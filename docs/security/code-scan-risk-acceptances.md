@@ -130,8 +130,8 @@ the code is not merely unreachable, it is not shipped.
 
 | File                                                                       | Line |
 | -------------------------------------------------------------------------- | ---- |
-| `apps/food-waste-backend/scripts/migrations/fix-wrongly-expired-orders.js` | 57   |
-| `apps/food-waste-backend/scripts/migrations/fix-wrongly-expired-orders.js` | 70   |
+| `apps/food-waste-backend/scripts/migrations/fix-wrongly-expired-orders.ts` | 150  |
+| `apps/food-waste-backend/scripts/migrations/fix-wrongly-expired-orders.ts` | 160  |
 | `apps/food-waste-backend/src/seeds/create-admin-direct.ts`                 | 48   |
 | `apps/food-waste-backend/src/seeds/reset-admin-password.ts`                | 52   |
 
@@ -170,15 +170,15 @@ containing no user input at all, confirming the rule fires on a database-sourced
 
 ### 2.2 Remaining false positives
 
-| File:line                        | Rule                     | What is actually there                                                                                                                                                                  |
-| -------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth.controller.ts:288`, `:495` | HardcodedNonCryptoSecret | Swagger `@ApiResponse` examples containing `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...`, the public base64 of the JWT header `{"alg":"HS256","typ":"JWT"}`, truncated with an ellipsis     |
-| `cookie-security.util.ts:20`     | HardcodedNonCryptoSecret | Cookie **names** (`__Host-access_token`), RFC 6265bis prefixes                                                                                                                          |
-| `cookie-security.util.ts:199`    | HardcodedNonCryptoSecret | The `getSecurityConfig` diagnostics block. Not a secret - but it did carry a genuine defect, a stale `'365 days'` literal, fixed separately. The values are now read from configuration |
-| `BiometricAuth.ts:90`            | HardcodedNonCryptoSecret | A Keychain **key name**, `biometric_auth_verification`                                                                                                                                  |
-| `SecureStorage.ts:18`            | HardcodedNonCryptoSecret | Storage **key names** such as `auth_access_token`                                                                                                                                       |
-| `spacing-snapshot.mjs:154`       | HardcodedNonCryptoSecret | A Tailwind spacing-token regex                                                                                                                                                          |
-| `user.controller.ts:74`, `:85`   | NoHardcodedPasswords     | OpenAPI `@ApiBody` request examples rendered into Swagger UI                                                                                                                            |
+| File:line                        | Rule                     | What is actually there                                                                                                                                                                                        |
+| -------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.controller.ts:277`, `:467` | HardcodedNonCryptoSecret | Swagger `@ApiResponse` examples. Now the placeholders `<jwt-access-token>` / `<jwt-refresh-token>`; the rule still fires because it keys on the property name `accessToken`, which is the public API contract |
+| `cookie-security.util.ts:20`     | HardcodedNonCryptoSecret | Cookie **names** (`__Host-access_token`), RFC 6265bis prefixes                                                                                                                                                |
+| `cookie-security.util.ts:199`    | HardcodedNonCryptoSecret | The `getSecurityConfig` diagnostics block. Not a secret - but it did carry a genuine defect, a stale `'365 days'` literal, fixed separately. The values are now read from configuration                       |
+| `BiometricAuth.ts:90`            | HardcodedNonCryptoSecret | A Keychain **key name**, `biometric_auth_verification`                                                                                                                                                        |
+| `SecureStorage.ts:18`            | HardcodedNonCryptoSecret | Storage **key names** such as `auth_access_token`                                                                                                                                                             |
+| `spacing-snapshot.mjs:154`       | HardcodedNonCryptoSecret | A Tailwind spacing-token regex                                                                                                                                                                                |
+| `user.controller.ts:74`, `:85`   | NoHardcodedPasswords     | OpenAPI `@ApiBody` request examples rendered into Swagger UI                                                                                                                                                  |
 
 **Correction (2026-09-10).** An earlier revision listed
 `dev-mock-api/server.mjs:760` here as a false positive, described as a
@@ -188,6 +188,70 @@ the plain-HTTP server, and the report is correct. It has been moved to section
 1.3 as an accepted development-only risk. Recording the error rather than
 editing it away: a triage that quietly reclassifies its own mistakes is not
 auditable.
+
+---
+
+## Update 2026-10-10 - three findings re-worked
+
+**`auth.controller.ts:843` HttpOnly explicitly disabled - closed, not
+accepted.** The CSRF cookie was `httpOnly: false` on the stated ground that "JS
+must read it". Nothing does: no web or mobile code reads the cookie or calls
+`/auth/csrf-token`, and that endpoint already returns the token in its body.
+That is OWASP's signed double-submit, which works with an HttpOnly cookie, so
+the cookie is now HttpOnly and takes the `__Host-` prefix in production like the
+session cookies. Snyk no longer reports it.
+
+**`fix-wrongly-expired-orders` - still a false positive, but the script had real
+defects.** It is now a typed `.ts` migration, dry-run by default. What changed
+and why, none of which was the Snyk finding itself:
+
+- **Wrong selector.** It restored every `expired` + `paymentStatus: 'paid'`
+  order to `picked_up`. Konnect orders are paid at checkout, so a paid order
+  that genuinely expired unclaimed would have been marked collected, and a
+  delivery order set to a status that never occurs in delivery mode. It now
+  requires `pickupDetails.actualPickupTime`, which `confirmPickup` wrote
+  throughout the bug window, and excludes `deliveryMode: 'delivery'`.
+- **No validation of DB-read values.** A malformed item (`quantity: -100`, a
+  string, a missing `offerId`) reached `$inc` directly. Every value is now
+  type-checked, and an order with any bad item is skipped whole.
+- **Partial writes and double runs.** Each order is one transaction, conditional
+  on the order still being expired, so a crash rolls back and a concurrent rerun
+  cannot add inventory back twice.
+
+Covered by `test/migrations/fix-wrongly-expired-orders.spec.ts` (29 unit) and
+`.integration.spec.ts` (9, real replica set; mutation-checked - reverting the
+selector or dropping the session fails 4 of them).
+
+Snyk still flags both `updateOne` calls, and every integration-test call site
+that hands a `MongoClient` to the migration. Tested on 2026-10-10: neither
+re-wrapping the id in `ObjectId.createFromHexString` nor an inline
+`// deepcode ignore NoSqli: <reason>` comment changes the CLI result. Platform
+ignores remain the only suppression mechanism.
+
+**`.snyk` now excludes `dist/`, `.next/` and `coverage/`.** These are gitignored
+build output; scanning them reported each source finding a second time against
+stale compiled code. No source file is excluded. Note that the CLI reads `.snyk`
+from the scanned folder only, so `snyk code test apps/food-waste-backend` does
+not see the root file; the IDE (workspace root) does.
+
+### Open - not fixed here
+
+- **`CsrfGuard` is not registered anywhere.** The class, its HMAC validation and
+  `/auth/csrf-token` exist, but no module provides the guard and no client sends
+  `x-csrf-token`. Cookie-authenticated web requests are protected only by
+  `SameSite=Lax` and the CORS allowlist. That stops cross-site form posts, but
+  not requests from a same-site subdomain. Mobile is unaffected: it sends
+  `Authorization: Bearer`, which a browser never attaches on its own.
+- **ioredis `SNYK-JS-IOREDIS-19963957`** (RESP parser recursion), fixed only in
+  6.0.0, a major. Exploiting it requires a malicious or compromised Redis
+  server, which is our own infrastructure.
+- **zod `SNYK-JS-ZOD-20510278`**, every version, no fix. The backend never
+  parses request input with zod (class-validator does that), and Nest's default
+  100 KB JSON body limit caps array size.
+- **deepmerge `SNYK-JS-DEEPMERGE-19964053`**, no fix. Only path:
+  `@foodwaste/email-templates > @react-email/render > html-to-text > deepmerge`,
+  merging option objects written in our code, not request data.
+  `@react-email/render` 2.1.0 still depends on `html-to-text`.
 
 ---
 
