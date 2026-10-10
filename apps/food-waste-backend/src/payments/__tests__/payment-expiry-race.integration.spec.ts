@@ -25,7 +25,6 @@
 
 import mongoose, { Connection, Model, Types, type ClientSession } from 'mongoose';
 
-import { OfferSchema, type OfferDocument } from '../../offers/schemas/offer.schema';
 import { OrderSchema, OrderStatus, type OrderDocument } from '../../orders/schemas/order.schema';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { PaymentAttemptSchema, type PaymentAttempt } from '../schemas/payment-attempt.schema';
@@ -41,7 +40,8 @@ type Payment = 'pending' | 'completed';
 describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replica set', () => {
   let connection: Connection;
   let orderModel: Model<OrderDocument>;
-  let offerModel: Model<OfferDocument>;
+  /** Schemaless: payments may not import the offers module (import/no-restricted-paths). */
+  let offerModel: Model<Record<string, unknown>>;
   let attemptModel: Model<PaymentAttempt>;
   let refundModel: Model<unknown>;
   let webhook: KonnectOrderService;
@@ -180,7 +180,10 @@ describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replic
     });
     await connection.asPromise();
     orderModel = connection.model('Order', OrderSchema) as unknown as Model<OrderDocument>;
-    offerModel = connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>;
+    offerModel = connection.model<Record<string, unknown>>(
+      'Offer',
+      new mongoose.Schema<Record<string, unknown>>({}, { strict: false }),
+    );
     attemptModel = connection.model(
       'PaymentAttempt',
       PaymentAttemptSchema,
