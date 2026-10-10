@@ -23,9 +23,10 @@
  */
 
 import { UserRole } from '@foodwaste/shared';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { OrderManagementService } from '../../admin/services/order-management.service';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
 import { OrdersService } from '../../orders/order.service';
@@ -54,6 +55,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
   let cashModel: Model<DriverDeliveryCashDocument>;
   let driverCash: DriverCashService;
   let orders: OrdersService;
+  let admin: OrderManagementService;
 
   const refundService = {
     processCancelledOrderRefund: jest.fn(),
@@ -310,6 +312,17 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
           : null;
       }),
     });
+
+    admin = Object.create(OrderManagementService.prototype) as OrderManagementService;
+    Object.assign(admin, {
+      orderModel,
+      offerModel,
+      konnectOrderService,
+      auditService: { createAuditLog: jest.fn().mockResolvedValue(undefined) },
+      logger: noop(),
+      // The detail view is a separate populated read; not under test.
+      getOrderDetail: jest.fn().mockResolvedValue({}),
+    });
   }, 60_000);
 
   beforeEach(() => {
@@ -511,10 +524,12 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
     });
 
-    it('a cancel that read the order before it was delivered releases nothing', async () => {
+    it('a cancel that read the order before it was collected and delivered releases nothing', async () => {
       const offerId = await offer({ reserved: 2 });
-      const p = await outForDelivery(offerId, 2);
+      const p = await placeOrder({ offerId, qty: 2, status: OrderStatus.DRIVER_ASSIGNED });
+      // Read while still cancellable; by the time it acts, the order is delivered.
       const read = await orderModel.findById(p.orderId).lean();
+      await driverCash.onMerchantPickup(p.orderId.toString(), p.driverId.toString());
       await deliver(p, 28);
       staleRead = { ...read, merchantId: { _id: p.merchantId }, customerId: { _id: p.customerId } };
 
@@ -714,6 +729,357 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
         cancellationReason: 'Order expired automatically',
       });
       expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+  });
+
+  // ─── Cancellation after the driver's pickup ───────────────────────────────
+
+  describe('cancellation after the driver collected the food', () => {
+    const adminCancel = async (p: Placed): Promise<Record<string, unknown>> => {
+      const detail = await admin.adminCancelOrder(
+        p.orderId.toString(),
+        { reason: 'Customer called support' } as never,
+        { adminId: new Types.ObjectId().toString(), adminEmail: 'ops@test.local' } as never,
+      );
+      return detail;
+    };
+
+    const commissionDueOf = async (orderId: Types.ObjectId): Promise<number> => {
+      const order = await orderModel.findById(orderId).select('establishmentId').lean();
+      const est = await connection
+        .collection('establishments')
+        .findOne({ _id: order?.establishmentId as Types.ObjectId });
+      return (est?.['commissionDue'] as number) ?? 0;
+    };
+
+    /** Everything a rejected cancellation must leave exactly as it was. */
+    const snapshot = async (p: Placed, offerId: Types.ObjectId) => ({
+      order: await orderModel.findById(p.orderId).lean(),
+      cash: await cashModel.findOne({ orderId: p.orderId }).lean(),
+      stock: await stock(offerId),
+      commissionDue: await commissionDueOf(p.orderId),
+    });
+
+    it.each([
+      [
+        'the customer',
+        async (p: Placed): Promise<unknown> => {
+          const result: unknown = await cancelAs(p, UserRole.CONSUMER);
+          return result;
+        },
+      ],
+      [
+        'the merchant',
+        async (p: Placed): Promise<unknown> => {
+          const result: unknown = await cancelAs(p, UserRole.MERCHANT);
+          return result;
+        },
+      ],
+      [
+        'an admin, through the order endpoint',
+        async (p: Placed): Promise<unknown> => {
+          const result: unknown = await cancelAs(p, UserRole.ADMIN);
+          return result;
+        },
+      ],
+      [
+        'an admin, through the admin endpoint',
+        async (p: Placed): Promise<unknown> => {
+          const result: unknown = await adminCancel(p);
+          return result;
+        },
+      ],
+    ])('%s is refused with a conflict, and nothing changes', async (_who, cancel) => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      const before = await snapshot(p, offerId);
+
+      await expect(cancel(p)).rejects.toBeInstanceOf(ConflictException);
+
+      expect(await snapshot(p, offerId)).toEqual(before);
+      expect(before.order?.status).toBe(OrderStatus.OUT_FOR_DELIVERY);
+      expect(before.cash?.status).toBe('EXPECTED');
+    });
+
+    it('an online-paid order is refused before any refund is requested', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2, 'online');
+
+      await expect(cancelAs(p, UserRole.CONSUMER)).rejects.toBeInstanceOf(ConflictException);
+      await expect(adminCancel(p)).rejects.toBeInstanceOf(ConflictException);
+
+      expect(konnectOrderService.processRefundRequest).not.toHaveBeenCalled();
+      expect(await orderModel.findById(p.orderId).lean()).toMatchObject({
+        status: OrderStatus.OUT_FOR_DELIVERY,
+        paymentStatus: 'paid',
+      });
+    });
+
+    it('the conflict carries a translated message, not a technical one', async () => {
+      const offerId = await offer({ reserved: 1 });
+      const p = await outForDelivery(offerId, 1);
+
+      const error = (await cancelAs(p, UserRole.CONSUMER).catch(
+        (e: unknown) => e,
+      )) as ConflictException;
+
+      expect(JSON.stringify(error.getResponse())).toContain('ORDER_OUT_FOR_DELIVERY');
+    });
+
+    /*
+     * Each path reads the order its own way: cancel() through the populated
+     * OrdersService.findById (staleRead), the admin endpoint through
+     * orderModel.findById. Stub only that read, so the claim and its status
+     * re-check still hit the real database.
+     */
+    it.each([
+      [
+        'customer',
+        async (p: Placed, read: Record<string, unknown>): Promise<unknown> => {
+          staleRead = {
+            ...read,
+            merchantId: { _id: p.merchantId },
+            customerId: { _id: p.customerId },
+          };
+          const result: unknown = await cancelAs(p, UserRole.CONSUMER);
+          return result;
+        },
+      ],
+      [
+        'admin',
+        async (p: Placed, read: Record<string, unknown>): Promise<unknown> => {
+          jest
+            .spyOn(orderModel, 'findById')
+            .mockResolvedValueOnce(orderModel.hydrate(read) as never);
+          const result: unknown = await adminCancel(p);
+          return result;
+        },
+      ],
+    ])(
+      'a %s cancel that read the order just before the driver collected it is refused, and releases nothing',
+      async (_who, cancel) => {
+        const offerId = await offer({ reserved: 2 });
+        const p = await placeOrder({ offerId, qty: 2, status: OrderStatus.DRIVER_ASSIGNED });
+        const read = await orderModel.findById(p.orderId).lean();
+        await driverCash.onMerchantPickup(p.orderId.toString(), p.driverId.toString());
+        // The cancel acts on what it read: DRIVER_ASSIGNED.
+        await expect(cancel(p, read as Record<string, unknown>)).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+        jest.restoreAllMocks();
+        staleRead = null;
+
+        expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2, soldQuantity: 0 });
+        expect((await cashModel.findOne({ orderId: p.orderId }).lean())?.status).toBe('EXPECTED');
+      },
+    );
+
+    it("cancel and the driver's pickup racing: either cancelled and released, or collected and still reserved", async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({ offerId, qty: 2, status: OrderStatus.DRIVER_ASSIGNED });
+
+      const [pickup, cancel] = await Promise.allSettled([
+        driverCash.onMerchantPickup(p.orderId.toString(), p.driverId.toString()),
+        cancelAs(p, UserRole.MERCHANT),
+      ]);
+
+      expect([pickup.status, cancel.status].filter(s => s === 'fulfilled')).toHaveLength(1);
+      const cash = await cashModel.countDocuments({ orderId: p.orderId });
+      if (pickup.status === 'fulfilled') {
+        expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2 });
+        expect(cash).toBe(1);
+      } else {
+        expect(await statusOf(p.orderId)).toBe(OrderStatus.CANCELLED);
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+        expect(cash).toBe(0); // the merchant was never paid from the float
+      }
+    });
+
+    describe('the failed-delivery workflow is the way to end it', () => {
+      it('returned to the merchant: cash back, commission reversed, stock released - once', async () => {
+        const offerId = await offer({ reserved: 2 });
+        const p = await outForDelivery(offerId, 2);
+        expect(await commissionDueOf(p.orderId)).toBeGreaterThan(0); // NORMAL sale accrued at pickup
+        await expect(cancelAs(p, UserRole.CONSUMER)).rejects.toBeInstanceOf(ConflictException);
+
+        await fail(p, 'RETURNED_TO_MERCHANT');
+        await expect(fail(p, 'RETURNED_TO_MERCHANT')).rejects.toBeInstanceOf(NotFoundException);
+
+        expect(await orderModel.findById(p.orderId).lean()).toMatchObject({
+          status: OrderStatus.CANCELLED,
+          deliveryFailure: { reason: 'CUSTOMER_REFUSED', recovery: 'RETURNED_TO_MERCHANT' },
+        });
+        expect(await cashModel.findOne({ orderId: p.orderId }).lean()).toMatchObject({
+          status: 'FAILED',
+          merchantReturnedCash: 24,
+          lossAmount: 0,
+        });
+        expect(await commissionDueOf(p.orderId)).toBe(0);
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+      });
+
+      it('lost: the sale and its commission stand, stock is sold, the loss is booked - once', async () => {
+        const offerId = await offer({ reserved: 2 });
+        const p = await outForDelivery(offerId, 2);
+        const commission = await commissionDueOf(p.orderId);
+
+        await fail(p, 'UNRECOVERABLE');
+        await expect(fail(p, 'UNRECOVERABLE')).rejects.toBeInstanceOf(NotFoundException);
+
+        expect(await cashModel.findOne({ orderId: p.orderId }).lean()).toMatchObject({
+          status: 'FAILED',
+          lossAmount: 24,
+        });
+        expect(await commissionDueOf(p.orderId)).toBe(commission);
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+      });
+
+      it('a failure report and a cancel at the same moment: the failure wins, settled once', async () => {
+        const offerId = await offer({ reserved: 2 });
+        const p = await outForDelivery(offerId, 2);
+
+        const [failed, cancelled, adminCancelled] = await Promise.allSettled([
+          fail(p, 'RETURNED_TO_MERCHANT'),
+          cancelAs(p, UserRole.CONSUMER),
+          adminCancel(p),
+        ]);
+
+        expect(failed.status).toBe('fulfilled');
+        expect(cancelled.status).toBe('rejected');
+        expect(adminCancelled.status).toBe('rejected');
+        expect(await cashModel.findOne({ orderId: p.orderId }).lean()).toMatchObject({
+          status: 'FAILED',
+          merchantReturnedCash: 24,
+        });
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+      });
+
+      it('two concurrent failure reports settle once', async () => {
+        const offerId = await offer({ reserved: 2 });
+        const p = await outForDelivery(offerId, 2);
+
+        const results = await Promise.allSettled([
+          fail(p, 'RETURNED_TO_MERCHANT'),
+          fail(p, 'UNRECOVERABLE'),
+        ]);
+
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await cashModel.countDocuments({ orderId: p.orderId, status: 'FAILED' })).toBe(1);
+        const after = await stock(offerId);
+        expect(after.reservedQuantity).toBe(0);
+        expect([0, 2]).toContain(after.soldQuantity);
+      });
+    });
+
+    describe('before the driver collects, ordinary cancellation still works (regression)', () => {
+      it.each([
+        [
+          OrderStatus.CONFIRMED,
+          'customer',
+          async (p: Placed): Promise<unknown> => {
+            const result: unknown = await cancelAs(p, UserRole.CONSUMER);
+            return result;
+          },
+        ],
+        [
+          OrderStatus.CONFIRMED,
+          'merchant',
+          async (p: Placed): Promise<unknown> => {
+            const result: unknown = await cancelAs(p, UserRole.MERCHANT);
+            return result;
+          },
+        ],
+        [
+          OrderStatus.DRIVER_ASSIGNED,
+          'merchant',
+          async (p: Placed): Promise<unknown> => {
+            const result: unknown = await cancelAs(p, UserRole.MERCHANT);
+            return result;
+          },
+        ],
+        [
+          OrderStatus.DRIVER_ASSIGNED,
+          'admin (admin endpoint)',
+          async (p: Placed): Promise<unknown> => {
+            const result: unknown = await adminCancel(p);
+            return result;
+          },
+        ],
+        [
+          OrderStatus.CONFIRMED,
+          'admin (admin endpoint)',
+          async (p: Placed): Promise<unknown> => {
+            const result: unknown = await adminCancel(p);
+            return result;
+          },
+        ],
+      ])(
+        '%s delivery order, cancelled by the %s: cancelled and released once',
+        async (status, _who, cancel) => {
+          const offerId = await offer({ reserved: 2 });
+          const p = await placeOrder({ offerId, qty: 2, status });
+
+          await cancel(p);
+
+          expect(await statusOf(p.orderId)).toBe(OrderStatus.CANCELLED);
+          expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+          expect(await cashModel.countDocuments({ orderId: p.orderId })).toBe(0);
+        },
+      );
+
+      it('an admin cancel of an online-paid order still requests the refund, and marks it pending', async () => {
+        const offerId = await offer({ reserved: 1 });
+        const p = await placeOrder({
+          offerId,
+          qty: 1,
+          status: OrderStatus.CONFIRMED,
+          deliveryMode: 'pickup',
+          method: 'online',
+        });
+
+        await adminCancel(p);
+
+        expect(konnectOrderService.processRefundRequest).toHaveBeenCalledTimes(1);
+        expect(await orderModel.findById(p.orderId).lean()).toMatchObject({
+          status: OrderStatus.CANCELLED,
+          paymentStatus: 'refund_pending',
+          cancellationReason: '[Admin] Customer called support',
+        });
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+      });
+
+      it('a repeated or concurrent admin cancel releases the stock once', async () => {
+        const offerId = await offer({ reserved: 2 });
+        const p = await placeOrder({ offerId, qty: 2, status: OrderStatus.CONFIRMED });
+
+        const results = await Promise.allSettled([adminCancel(p), adminCancel(p)]);
+        await expect(adminCancel(p)).rejects.toBeInstanceOf(BadRequestException);
+
+        expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+      });
+
+      it('a refund request that fails rolls the admin cancel and the release back', async () => {
+        const offerId = await offer({ reserved: 1 });
+        const p = await placeOrder({
+          offerId,
+          qty: 1,
+          status: OrderStatus.CONFIRMED,
+          deliveryMode: 'pickup',
+          method: 'online',
+        });
+        konnectOrderService.processRefundRequest.mockRejectedValueOnce(new Error('ledger down'));
+
+        await expect(adminCancel(p)).rejects.toThrow('ledger down');
+
+        expect(await orderModel.findById(p.orderId).lean()).toMatchObject({
+          status: OrderStatus.CONFIRMED,
+          paymentStatus: 'paid',
+        });
+        expect(await stock(offerId)).toMatchObject({ reservedQuantity: 1 });
+      });
     });
   });
 });

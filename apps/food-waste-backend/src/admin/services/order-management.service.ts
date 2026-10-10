@@ -6,7 +6,13 @@ import { OrderStatus, PaymentStatus as OrderPaymentStatus } from '@foodwaste/sha
 import { OrderRefundedEvent } from '../../common/events';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+import { Offer, type OfferDocument } from '../../offers/schemas/offer.schema';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
+import { releaseReservation } from '../../orders/utils/offer-inventory.util';
+import {
+  assertCancellableBeforePickup,
+  claimCancellation,
+} from '../../orders/utils/order-cancellation.util';
 import { CommissionService } from '../../payments/services/commission.service';
 import { KonnectOrderService } from '../../payments/services/konnect-order.service';
 import { RefundRequest, RefundRequestDocument } from '../../payments/schemas/refund-request.schema';
@@ -78,6 +84,7 @@ export class OrderManagementService {
     private readonly auditService: AdminAuditService,
     private readonly regexSecurityUtil: RegexSecurityUtil,
     private readonly eventBus: EventBusService,
+    @InjectModel(Offer.name) private readonly offerModel: Model<OfferDocument>,
   ) {}
 
   // ── List Orders ───────────────────────────────────────────────────────────
@@ -416,16 +423,30 @@ export class OrderManagementService {
     if (terminalStatuses.includes(order.status)) {
       throw new BadRequestException(appError('ORDER_CANNOT_BE_CANCELLED'));
     }
+    // After the driver's pickup, only the failed-delivery workflow may end it.
+    assertCancellableBeforePickup(order.status);
+
+    const refund =
+      order.paymentProvider === 'konnect' && order.paymentStatus === OrderPaymentStatus.PAID;
 
     const session = await this.orderModel.db.startSession();
     try {
       await session.withTransaction(async () => {
-        // If online-paid, trigger refund
-        if (
-          order.paymentProvider === 'konnect' &&
-          order.paymentStatus === OrderPaymentStatus.PAID
-        ) {
-          order.paymentStatus = OrderPaymentStatus.REFUND_PENDING;
+        // Claim first, on the status read above: a pickup, delivery, expiry or
+        // second cancellation in between wins, and nothing below runs.
+        await claimCancellation(
+          this.orderModel,
+          order,
+          {
+            status: OrderStatus.CANCELLED,
+            cancellationReason: `[Admin] ${dto.reason}`,
+            cancelledAt: new Date(),
+            ...(refund ? { paymentStatus: OrderPaymentStatus.REFUND_PENDING } : {}),
+          },
+          session,
+        );
+
+        if (refund) {
           await this.konnectOrderService.processRefundRequest(
             order,
             new Types.ObjectId(audit.adminId),
@@ -434,10 +455,9 @@ export class OrderManagementService {
           );
         }
 
-        order.status = OrderStatus.CANCELLED;
-        order.cancellationReason = `[Admin] ${dto.reason}`;
-        order.cancelledAt = new Date();
-        await order.save({ session });
+        // Every other cancellation path returns the reservation; this one
+        // never did, so the stock stayed reserved forever.
+        await releaseReservation(this.offerModel, order.items, session);
       });
     } finally {
       await session.endSession();
