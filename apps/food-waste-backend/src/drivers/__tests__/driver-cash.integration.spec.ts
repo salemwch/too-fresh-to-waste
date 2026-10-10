@@ -21,6 +21,7 @@ import {
   EstablishmentSchema,
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
+import { OfferSchema, type OfferDocument } from '../../offers/schemas/offer.schema';
 import { COMMISSION_MOMENT_EXPR } from '../../merchant-sales/merchant-sales.expressions';
 import { OrderSchema, OrderStatus, type OrderDocument } from '../../orders/schemas/order.schema';
 import {
@@ -193,6 +194,7 @@ describe('DriverCashService — against a real MongoDB replica set', () => {
       floatModel,
       paymentModel,
       commission,
+      connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>,
     );
   }, 60_000);
 

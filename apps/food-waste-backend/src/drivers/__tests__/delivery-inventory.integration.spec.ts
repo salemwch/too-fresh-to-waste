@@ -1,0 +1,719 @@
+/**
+ * Offer stock across the delivery lifecycle, against a real MongoDB replica set.
+ *
+ * Every order reserves its quantity at creation, and that reservation must end
+ * exactly once: sold when the sale completes, available again when it does
+ * not. A delivered order used to keep its reservation forever (nothing moved
+ * it to sold), so soldQuantity-based statistics never counted a delivery, and
+ * two writers that released stock without re-checking the status (cancel and
+ * the expiry cron) could release it a second time.
+ *
+ * Failed deliveries follow their commission ("Failed deliveries" in
+ * `.claude/work/commission-settlement-model.md`): returned to the merchant ->
+ * available; lost -> sold; pending -> still reserved until an admin resolves it.
+ *
+ * Real code throughout: DriverCashService, CommissionService, and
+ * OrdersService.cancel / updateExpiredOrders, built the same way as
+ * driver-cash.integration.spec.ts and pickup-refund-event-flow.integration.spec.ts.
+ * Only collaborators outside the stock path (refunds, cache, the populated
+ * order read) are stubbed.
+ *
+ *   docker compose up -d mongodb mongo-init
+ *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
+ */
+
+import { UserRole } from '@foodwaste/shared';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import mongoose, { Connection, Model, Types } from 'mongoose';
+
+import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
+import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
+import { OrdersService } from '../../orders/order.service';
+import { OrderSchema, OrderStatus, type OrderDocument } from '../../orders/schemas/order.schema';
+import { CommissionLedgerSchema } from '../../payments/schemas/commission-ledger.schema';
+import { PaymentSchema } from '../../payments/schemas/payment.schema';
+import { PlatformTransactionSchema } from '../../payments/schemas/platform-transaction.schema';
+import { CommissionService } from '../../payments/services/commission.service';
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { DriverCashHandoverSchema } from '../schemas/driver-cash-handover.schema';
+import {
+  DriverDeliveryCashSchema,
+  type DriverDeliveryCashDocument,
+} from '../schemas/driver-delivery-cash.schema';
+import { DriverFloatMovementSchema } from '../schemas/driver-float-movement.schema';
+import { DriverCashService } from '../services/driver-cash.service';
+
+const MONGO_URI = requireMongoTestUri();
+
+type Stock = { reservedQuantity: unknown; soldQuantity: number; status: string };
+
+describe('Delivery inventory accounting - against a real MongoDB replica set', () => {
+  let connection: Connection;
+  let orderModel: Model<OrderDocument>;
+  let offerModel: Model<OfferDocument>;
+  let cashModel: Model<DriverDeliveryCashDocument>;
+  let driverCash: DriverCashService;
+  let orders: OrdersService;
+
+  const refundService = {
+    processCancelledOrderRefund: jest.fn(),
+    scheduleRefundRetry: jest.fn(),
+  };
+  const konnectOrderService = { processRefundRequest: jest.fn() };
+  /** When set, the next cancel() reads this instead of the stored order. */
+  let staleRead: Record<string, unknown> | null = null;
+
+  const noop = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
+
+  // ─── Fixtures ─────────────────────────────────────────────────────────────
+
+  const offer = async (counters: {
+    reserved: unknown;
+    sold?: number;
+    total?: number;
+    status?: OfferStatus;
+  }): Promise<Types.ObjectId> => {
+    const id = new Types.ObjectId();
+    await offerModel.collection.insertOne({
+      _id: id,
+      title: 'Surprise bag',
+      totalQuantity: counters.total ?? 10,
+      reservedQuantity: counters.reserved,
+      soldQuantity: counters.sold ?? 0,
+      status: counters.status ?? OfferStatus.ACTIVE,
+    } as never);
+    return id;
+  };
+
+  const stock = async (id: Types.ObjectId): Promise<Stock> => {
+    const o = await offerModel.collection.findOne({ _id: id });
+    return {
+      reservedQuantity: o?.['reservedQuantity'],
+      soldQuantity: o?.['soldQuantity'] as number,
+      status: o?.['status'] as string,
+    };
+  };
+
+  const statusOf = async (id: Types.ObjectId): Promise<string | undefined> =>
+    (await orderModel.findById(id).select('status').lean())?.status;
+
+  const establishment = async (): Promise<Types.ObjectId> => {
+    const id = new Types.ObjectId();
+    await connection.collection('establishments').insertOne({
+      _id: id,
+      name: 'Patisserie Test',
+      ownerId: new Types.ObjectId(),
+      commissionDue: 0,
+    });
+    return id;
+  };
+
+  interface Placed {
+    orderId: Types.ObjectId;
+    driverId: Types.ObjectId;
+    merchantId: Types.ObjectId;
+    customerId: Types.ObjectId;
+  }
+
+  /** An order holding a reservation of `qty` on `offerId`, in `status`. */
+  const placeOrder = async (opts: {
+    offerId: Types.ObjectId;
+    qty: number;
+    status: OrderStatus;
+    deliveryMode?: 'pickup' | 'delivery';
+    method?: 'pay_on_delivery' | 'online' | 'cash_on_pickup';
+    extra?: Record<string, unknown>;
+  }): Promise<Placed> => {
+    const orderId = new Types.ObjectId();
+    const driverId = new Types.ObjectId();
+    const merchantId = new Types.ObjectId();
+    const customerId = new Types.ObjectId();
+    const delivery = (opts.deliveryMode ?? 'delivery') === 'delivery';
+    const method = opts.method ?? (delivery ? 'pay_on_delivery' : 'cash_on_pickup');
+    const online = method === 'online';
+    const subtotal = 12 * opts.qty;
+    const fee = delivery ? 4 : 0;
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await orderModel.collection.insertOne({
+      _id: orderId,
+      orderNumber: `ORD-${orderId.toString().slice(-8)}`,
+      customerId,
+      merchantId,
+      establishmentId: await establishment(),
+      status: opts.status,
+      deliveryMode: delivery ? 'delivery' : 'pickup',
+      ...(delivery ? { driverId } : {}),
+      paymentStatus: online ? 'paid' : 'pending',
+      paymentDetails: { method, amount: subtotal + fee, currency: 'TND' },
+      paymentControl: online
+        ? { controlledBy: 'TFTW', collector: 'PAYMENT_GATEWAY' }
+        : { controlledBy: 'TFTW', collector: delivery ? 'DRIVER' : 'MERCHANT' },
+      ...(online ? { paymentProvider: 'konnect' } : {}),
+      pricing: {
+        subtotal,
+        discountAmount: 0,
+        taxAmount: 0,
+        deliveryFee: fee,
+        total: subtotal + fee,
+        currency: 'TND',
+      },
+      ...(delivery ? { driverEarnings: 3.2, platformDeliveryCommission: 0.8 } : {}),
+      items: [
+        {
+          offerId: opts.offerId,
+          offerTitle: 'Surprise bag',
+          quantity: opts.qty,
+          unitPrice: 12,
+          totalPrice: subtotal,
+          originalPrice: 30,
+          discountAmount: 18,
+        },
+      ],
+      expiresAt: tomorrow,
+      pickupDetails: {
+        timeSlot: { startTime: '17:00', endTime: '18:00' },
+        scheduledDate: tomorrow,
+        pickupCode: orderId.toString().slice(-6),
+        qrCode: `QR-${orderId.toString()}`,
+      },
+      ...opts.extra,
+    } as never);
+    return { orderId, driverId, merchantId, customerId };
+  };
+
+  /** A delivery the driver has collected from the merchant (cash record EXPECTED). */
+  const outForDelivery = async (
+    offerId: Types.ObjectId,
+    qty: number,
+    method: 'pay_on_delivery' | 'online' = 'pay_on_delivery',
+  ): Promise<Placed> => {
+    const placed = await placeOrder({
+      offerId,
+      qty,
+      status: OrderStatus.DRIVER_ASSIGNED,
+      method,
+    });
+    await driverCash.onMerchantPickup(placed.orderId.toString(), placed.driverId.toString());
+    return placed;
+  };
+
+  const deliver = async (p: Placed, cash?: number): Promise<OrderDocument> => {
+    const order = await driverCash.onDelivered(p.orderId.toString(), p.driverId.toString(), cash);
+    return order;
+  };
+
+  const fail = async (
+    p: Placed,
+    recovery: 'RETURNED_TO_MERCHANT' | 'UNRECOVERABLE' | 'RECOVERABLE_PENDING',
+  ): Promise<OrderDocument> => {
+    const order = await driverCash.onFailed(p.orderId.toString(), p.driverId.toString(), {
+      reason: 'CUSTOMER_REFUSED',
+      recovery,
+    });
+    return order;
+  };
+
+  const cancelAs = async (p: Placed, role: UserRole): Promise<OrderDocument> => {
+    const order = await orders.cancel(
+      p.orderId.toString(),
+      { reason: 'Test cancellation' } as never,
+      role === UserRole.MERCHANT ? p.merchantId.toString() : p.customerId.toString(),
+      role,
+    );
+    return order;
+  };
+
+  // ─── Setup ────────────────────────────────────────────────────────────────
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `delivery_inventory_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+
+    orderModel = connection.model('Order', OrderSchema) as unknown as Model<OrderDocument>;
+    offerModel = connection.model('Offer', OfferSchema) as unknown as Model<OfferDocument>;
+    cashModel = connection.model(
+      'DriverDeliveryCash',
+      DriverDeliveryCashSchema,
+    ) as unknown as Model<DriverDeliveryCashDocument>;
+    const establishmentModel = connection.model('Establishment', EstablishmentSchema);
+    const ledgerModel = connection.model('CommissionLedger', CommissionLedgerSchema);
+    const handoverModel = connection.model('DriverCashHandover', DriverCashHandoverSchema);
+    const floatModel = connection.model('DriverFloatMovement', DriverFloatMovementSchema);
+    const paymentModel = connection.model('Payment', PaymentSchema);
+    const platformTxModel = connection.model('PlatformTransaction', PlatformTransactionSchema);
+
+    // Collections must exist before a transaction writes to them, and the
+    // unique indexes are part of the idempotency guarantees.
+    const models: Model<never>[] = [
+      orderModel,
+      offerModel,
+      cashModel,
+      establishmentModel,
+      ledgerModel,
+      handoverModel,
+      floatModel,
+      paymentModel,
+      platformTxModel,
+    ] as never;
+    for (const m of models) {
+      await m.createCollection();
+      await m.syncIndexes();
+    }
+
+    const commission = Object.create(CommissionService.prototype) as CommissionService;
+    Object.assign(commission, {
+      establishmentModel,
+      ledgerModel,
+      orderModel,
+      platformTxModel,
+      configService: {
+        get: (key: string) =>
+          key === 'COMMISSION_MODEL_EFFECTIVE_AT' ? '2026-01-01T00:00:00+01:00' : undefined,
+      },
+      logger: noop(),
+    });
+
+    driverCash = new DriverCashService(
+      connection,
+      orderModel,
+      cashModel,
+      handoverModel as never,
+      floatModel as never,
+      paymentModel as never,
+      commission,
+      offerModel,
+    );
+
+    orders = Object.create(OrdersService.prototype) as OrdersService;
+    Object.assign(orders, {
+      orderModel,
+      offerModel,
+      paymentAttemptModel: { updateMany: jest.fn().mockResolvedValue({}) },
+      refundService,
+      konnectOrderService,
+      appLogger: noop(),
+      logger: noop(),
+      cacheService: { delByPrefix: jest.fn().mockResolvedValue(undefined) },
+      // The populated read is not under test; the status it returns is.
+      findById: jest.fn(async (id: string) => {
+        if (staleRead) {
+          const read = staleRead;
+          staleRead = null;
+          return read;
+        }
+        const o = await orderModel.findById(id).lean();
+        return o
+          ? { ...o, merchantId: { _id: o.merchantId }, customerId: { _id: o.customerId } }
+          : null;
+      }),
+    });
+  }, 60_000);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    staleRead = null;
+    refundService.processCancelledOrderRefund.mockResolvedValue({
+      success: true,
+      paymentId: '',
+      amount: 0,
+    });
+    konnectOrderService.processRefundRequest.mockResolvedValue(undefined);
+  });
+
+  afterAll(async () => {
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  // ─── Successful delivery ──────────────────────────────────────────────────
+
+  describe('successful delivery', () => {
+    it('moves the reservation to sold, once', async () => {
+      const offerId = await offer({ reserved: 5, sold: 1 });
+      const p = await outForDelivery(offerId, 2);
+
+      await deliver(p, 28);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.DELIVERED);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 3, soldQuantity: 3 });
+    });
+
+    it('a retried delivery is rejected and moves nothing', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      await deliver(p, 28);
+
+      await expect(deliver(p, 28)).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+
+    it('two concurrent deliveries of the same order move the stock once', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+
+      const results = await Promise.allSettled([deliver(p, 28), deliver(p, 28)]);
+
+      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+
+    it('is what soldQuantity-based sales statistics now count', async () => {
+      const offerId = await offer({ reserved: 3 });
+      const a = await outForDelivery(offerId, 1);
+      const b = await outForDelivery(offerId, 2);
+
+      await deliver(a, 16);
+      await deliver(b, 28);
+
+      // The figure admin category sales, sell-through and totalSoldBags sum.
+      const totals = await offerModel.aggregate<{ sold: number }>([
+        { $match: { _id: offerId } },
+        { $group: { _id: null, sold: { $sum: '$soldQuantity' } } },
+      ]);
+      expect(totals).toEqual([{ _id: null, sold: 3 }]);
+    });
+  });
+
+  // ─── Failed delivery ──────────────────────────────────────────────────────
+
+  describe('failed delivery', () => {
+    it('food returned to the merchant: the reservation is released and a sold-out offer reopens', async () => {
+      const offerId = await offer({ reserved: 2, sold: 8, status: OfferStatus.SOLD_OUT });
+      const p = await outForDelivery(offerId, 2);
+
+      await fail(p, 'RETURNED_TO_MERCHANT');
+
+      expect(await stock(offerId)).toEqual({
+        reservedQuantity: 0,
+        soldQuantity: 8,
+        status: OfferStatus.ACTIVE,
+      });
+    });
+
+    it('food lost: the sale stands, so the reservation becomes sold', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+
+      await fail(p, 'UNRECOVERABLE');
+
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+
+    it('recovery pending: still reserved, then settled once when an admin resolves it', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+
+      await fail(p, 'RECOVERABLE_PENDING');
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2, soldQuantity: 0 });
+
+      await driverCash.resolveFailedRecovery(p.orderId.toString(), 'RETURNED_TO_MERCHANT');
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+
+      await expect(
+        driverCash.resolveFailedRecovery(p.orderId.toString(), 'UNRECOVERABLE'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+    });
+
+    it('recovery pending, resolved as lost: sold', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      await fail(p, 'RECOVERABLE_PENDING');
+
+      await driverCash.resolveFailedRecovery(p.orderId.toString(), 'UNRECOVERABLE');
+
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+
+    it('two concurrent resolutions settle the stock once', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      await fail(p, 'RECOVERABLE_PENDING');
+
+      const results = await Promise.allSettled([
+        driverCash.resolveFailedRecovery(p.orderId.toString(), 'RETURNED_TO_MERCHANT'),
+        driverCash.resolveFailedRecovery(p.orderId.toString(), 'UNRECOVERABLE'),
+      ]);
+
+      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+      const after = await stock(offerId);
+      expect(after.reservedQuantity).toBe(0);
+      expect([0, 2]).toContain(after.soldQuantity);
+    });
+
+    it('a retried failure report is rejected and moves nothing', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      await fail(p, 'RETURNED_TO_MERCHANT');
+
+      await expect(fail(p, 'RETURNED_TO_MERCHANT')).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+    });
+
+    it('delivered and failed racing for the same order: exactly one wins, stock matches it', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+
+      const [delivered] = await Promise.allSettled([
+        deliver(p, 28),
+        fail(p, 'RETURNED_TO_MERCHANT'),
+      ]);
+
+      const after = await stock(offerId);
+      expect(after.reservedQuantity).toBe(0);
+      expect(after.soldQuantity).toBe(delivered.status === 'fulfilled' ? 2 : 0);
+      expect(await statusOf(p.orderId)).toBe(
+        delivered.status === 'fulfilled' ? OrderStatus.DELIVERED : OrderStatus.CANCELLED,
+      );
+    });
+  });
+
+  // ─── Transaction failure ──────────────────────────────────────────────────
+
+  describe('transaction failure', () => {
+    it('a stock update the server rejects rolls the whole delivery back', async () => {
+      const offerId = await offer({ reserved: 'n/a' }); // $inc on a string fails
+      const p = await outForDelivery(offerId, 2);
+
+      await expect(deliver(p, 28)).rejects.toThrow(/non-numeric/);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+      expect((await cashModel.findOne({ orderId: p.orderId }).lean())?.status).toBe('EXPECTED');
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 'n/a', soldQuantity: 0 });
+    });
+
+    it('a failure after the stock moved (cash claimed on an online order) undoes the stock too', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2, 'online');
+
+      await expect(deliver(p, 28)).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2, soldQuantity: 0 });
+    });
+  });
+
+  // ─── Cancellation ─────────────────────────────────────────────────────────
+
+  describe('cancellation', () => {
+    it('a merchant cancelling an assigned delivery releases its reservation once', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({ offerId, qty: 2, status: OrderStatus.DRIVER_ASSIGNED });
+
+      await cancelAs(p, UserRole.MERCHANT);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.CANCELLED);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+    });
+
+    it('a cancel that read the order before it was delivered releases nothing', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      const read = await orderModel.findById(p.orderId).lean();
+      await deliver(p, 28);
+      staleRead = { ...read, merchantId: { _id: p.merchantId }, customerId: { _id: p.customerId } };
+
+      await expect(cancelAs(p, UserRole.MERCHANT)).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.DELIVERED);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+
+    it('cancel and deliver racing: the stock is sold or released, never both', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+
+      const [delivered] = await Promise.allSettled([
+        deliver(p, 28),
+        cancelAs(p, UserRole.MERCHANT),
+      ]);
+
+      const after = await stock(offerId);
+      expect(after.reservedQuantity).toBe(0);
+      expect(after.soldQuantity).toBe(delivered.status === 'fulfilled' ? 2 : 0);
+    });
+
+    it('two concurrent cancellations release the stock once', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({ offerId, qty: 2, status: OrderStatus.CONFIRMED });
+
+      const results = await Promise.allSettled([
+        cancelAs(p, UserRole.MERCHANT),
+        cancelAs(p, UserRole.MERCHANT),
+      ]);
+
+      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+
+    it('a refunded order cannot be cancelled, so its sold stock is never released', async () => {
+      const offerId = await offer({ reserved: 0, sold: 2 });
+      const p = await placeOrder({ offerId, qty: 2, status: OrderStatus.REFUNDED });
+
+      await expect(cancelAs(p, UserRole.MERCHANT)).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+  });
+
+  // ─── Expiry cron ──────────────────────────────────────────────────────────
+
+  describe('expiry cron', () => {
+    const past = { expiresAt: new Date(Date.now() - 60 * 60 * 1000) };
+
+    it('never expires a delivery the driver has collected', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      await orderModel.updateOne({ _id: p.orderId }, { $set: past });
+
+      await orders.updateExpiredOrders();
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2 });
+
+      // ...so the late delivery still completes, and counts as sold.
+      await deliver(p, 28);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+
+    it('expires an assigned delivery before collection and releases it once', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({
+        offerId,
+        qty: 2,
+        status: OrderStatus.DRIVER_ASSIGNED,
+        extra: past,
+      });
+
+      await Promise.all([orders.updateExpiredOrders(), orders.updateExpiredOrders()]);
+      await orders.updateExpiredOrders();
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.EXPIRED);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+
+    it('releases nothing for an order delivered after the cron listed it', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await outForDelivery(offerId, 2);
+      await deliver(p, 28);
+      // The cron's find ran before the delivery: it hands back the stale id.
+      const find = jest.spyOn(orderModel, 'find').mockReturnValueOnce({
+        select: () => ({
+          lean: () => ({
+            limit: () => ({
+              exec: async () => {
+                const stale = await Promise.resolve([{ _id: p.orderId }]);
+                return stale;
+              },
+            }),
+          }),
+        }),
+      } as never);
+
+      await orders.updateExpiredOrders();
+      find.mockRestore();
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.DELIVERED);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 2 });
+    });
+  });
+
+  // ─── Pickup regression ────────────────────────────────────────────────────
+
+  describe('pickup orders (regression)', () => {
+    it('a consumer cancelling a reservation 1+ hour ahead releases it once and refunds', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({
+        offerId,
+        qty: 2,
+        status: OrderStatus.RESERVED,
+        deliveryMode: 'pickup',
+      });
+
+      await cancelAs(p, UserRole.CONSUMER);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.CANCELLED);
+      expect(refundService.processCancelledOrderRefund).toHaveBeenCalledTimes(1);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0, soldQuantity: 0 });
+    });
+
+    it('cancelling an online-paid pickup releases it once and requests one refund', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({
+        offerId,
+        qty: 2,
+        status: OrderStatus.CONFIRMED,
+        deliveryMode: 'pickup',
+        method: 'online',
+      });
+
+      await cancelAs(p, UserRole.MERCHANT);
+
+      const stored = await orderModel.findById(p.orderId).lean();
+      expect(stored).toMatchObject({
+        status: OrderStatus.CANCELLED,
+        paymentStatus: 'refund_pending',
+      });
+      expect(konnectOrderService.processRefundRequest).toHaveBeenCalledTimes(1);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+
+    it('cancelling an unpaid online order releases it once', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({
+        offerId,
+        qty: 2,
+        status: OrderStatus.PENDING_PAYMENT,
+        deliveryMode: 'pickup',
+        extra: { paymentProvider: 'konnect' },
+      });
+
+      await cancelAs(p, UserRole.CONSUMER);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.CANCELLED);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+
+    it('a refund that fails rolls the cancellation and the release back', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({
+        offerId,
+        qty: 2,
+        status: OrderStatus.CONFIRMED,
+        deliveryMode: 'pickup',
+        method: 'online',
+      });
+      konnectOrderService.processRefundRequest.mockRejectedValueOnce(new Error('ledger down'));
+
+      await expect(cancelAs(p, UserRole.MERCHANT)).rejects.toThrow('ledger down');
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.CONFIRMED);
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 2 });
+    });
+
+    it('expiry of an unclaimed pickup releases it once', async () => {
+      const offerId = await offer({ reserved: 2 });
+      const p = await placeOrder({
+        offerId,
+        qty: 2,
+        status: OrderStatus.READY_FOR_PICKUP,
+        deliveryMode: 'pickup',
+        extra: { expiresAt: new Date(Date.now() - 60 * 60 * 1000) },
+      });
+
+      await orders.updateExpiredOrders();
+      await orders.updateExpiredOrders();
+
+      expect(await orderModel.findById(p.orderId).lean()).toMatchObject({
+        status: OrderStatus.EXPIRED,
+        cancellationReason: 'Order expired automatically',
+      });
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+  });
+});
