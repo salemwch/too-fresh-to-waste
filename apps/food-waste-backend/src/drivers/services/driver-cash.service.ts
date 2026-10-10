@@ -4,6 +4,8 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types, isValidObjectId } from 'mongoose';
 
+import { Offer, type OfferDocument } from '../../offers/schemas/offer.schema';
+import { moveReservedToSold, releaseReservation } from '../../orders/utils/offer-inventory.util';
 import { CommissionService } from '../../payments/services/commission.service';
 import { Payment, PaymentDocument, PaymentStatus } from '../../payments/schemas/payment.schema';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
@@ -86,7 +88,28 @@ export class DriverCashService {
     private readonly floatModel: Model<DriverFloatMovementDocument>,
     @InjectModel(Payment.name) private readonly paymentModel: Model<PaymentDocument>,
     private readonly commissionService: CommissionService,
+    @InjectModel(Offer.name) private readonly offerModel: Model<OfferDocument>,
   ) {}
+
+  /**
+   * Where a failed delivery's reservation goes, following its commission (see
+   * "Failed deliveries" in the commission-settlement model): food back with
+   * the merchant undoes the sale, so the stock is available again; food lost
+   * leaves the sale standing, so it is sold; a pending recovery leaves it
+   * reserved until an admin resolves it, which then does one of the two.
+   * Called only after the claim that makes the step happen once.
+   */
+  private async settleFailedStock(
+    order: OrderDocument,
+    recovery: DeliveryRecovery,
+    session: ClientSession,
+  ): Promise<void> {
+    if (recovery === 'RETURNED_TO_MERCHANT') {
+      await releaseReservation(this.offerModel, order.items, session);
+    } else if (recovery === 'UNRECOVERABLE') {
+      await moveReservedToSold(this.offerModel, order.items, session);
+    }
+  }
 
   private async inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
     const session = await this.connection.startSession();
@@ -226,6 +249,10 @@ export class DriverCashService {
         throw new NotFoundException(appError('DRIVER_ORDER_NOT_YOURS'));
       }
 
+      // The sale is complete: what the order reserved is now sold, once -
+      // a retried or concurrent call found no OUT_FOR_DELIVERY order above.
+      await moveReservedToSold(this.offerModel, delivered.items, session);
+
       const record = await this.cashModel
         .findOne({ orderId: delivered._id, status: 'EXPECTED' })
         .session(session);
@@ -344,6 +371,7 @@ export class DriverCashService {
       if (input.recovery === 'RETURNED_TO_MERCHANT') {
         await this.undoSale(failed, session);
       }
+      await this.settleFailedStock(failed, input.recovery, session);
 
       return failed;
     });
@@ -397,6 +425,7 @@ export class DriverCashService {
       if (recovery === 'RETURNED_TO_MERCHANT') {
         await this.undoSale(order, session);
       }
+      await this.settleFailedStock(order, recovery, session);
     });
   }
 
