@@ -26,6 +26,9 @@ import { appError } from '../../common/errors';
  * therefore uses `pricing.subtotal`, the food line.
  */
 
+/** The order left PENDING_PAYMENT between the webhook's read and its claim. */
+class OrderClosedBeforePayment extends Error {}
+
 @Injectable()
 export class KonnectOrderService implements OnModuleInit {
   private readonly logger = new Logger(KonnectOrderService.name);
@@ -243,31 +246,7 @@ export class KonnectOrderService implements OnModuleInit {
     }
 
     if ([OrderStatus.CANCELLED, OrderStatus.EXPIRED].includes(order.status as OrderStatus)) {
-      this.logger.warn(
-        `Webhook: order ${order._id} is ${order.status}, creating anomalous refund case for ref ${paymentRef}`,
-      );
-      await this.paymentAttemptModel.findByIdAndUpdate(attempt._id, {
-        status: 'anomalous',
-        active: false,
-        konnectPaymentId: details.payment.id,
-        failedReason: `Order already ${order.status} when payment completed`,
-      });
-      await this.refundRequestModel.findOneAndUpdate(
-        { orderId: order._id },
-        {
-          $setOnInsert: {
-            orderId: order._id,
-            requestedBy: order.customerId,
-            reason: 'anomalous_payment',
-            amount: attempt.amount,
-            currency: 'TND',
-            providerReference: paymentRef,
-            status: 'pending',
-            notes: `Payment completed after order was ${order.status}`,
-          },
-        },
-        { upsert: true },
-      );
+      await this.recordPaymentForClosedOrder(order, attempt, paymentRef, details.payment.id);
       return;
     }
 
@@ -278,6 +257,18 @@ export class KonnectOrderService implements OnModuleInit {
     );
 
     if (!claimed) {
+      // The expiry task closes the order and its attempts in one transaction.
+      // If that committed after the order was read above, the attempt is no
+      // longer pending - but the money was captured, so it must still reach
+      // the refund path rather than be dropped as "already claimed".
+      const current = await this.orderModel.findById(order._id);
+      if (current && [OrderStatus.CANCELLED, OrderStatus.EXPIRED].includes(current.status)) {
+        const latest = await this.paymentAttemptModel.findById(attempt._id).select('status').lean();
+        if (latest?.status === 'expired' || latest?.status === 'failed') {
+          await this.recordPaymentForClosedOrder(current, attempt, paymentRef, details.payment.id);
+          return;
+        }
+      }
       this.logger.log(`Webhook: ref ${paymentRef} already claimed, skipping`);
       return;
     }
@@ -298,14 +289,25 @@ export class KonnectOrderService implements OnModuleInit {
         const nextStatus =
           order.deliveryMode === 'delivery' ? OrderStatus.CONFIRMED : OrderStatus.RESERVED;
 
-        await this.orderModel.findByIdAndUpdate(
-          order._id,
+        // Conditional on the order still awaiting payment. The read above came
+        // before this transaction; if the expiry task (or a cancellation) closed
+        // the order since, its stock is already released, and confirming it
+        // now would sell stock that is no longer reserved.
+        const confirmed = await this.orderModel.findOneAndUpdate(
+          {
+            _id: order._id,
+            status: OrderStatus.PENDING_PAYMENT,
+            paymentStatus: { $ne: PaymentStatus.PAID },
+          },
           {
             paymentStatus: PaymentStatus.PAID,
             status: nextStatus,
           },
-          { session },
+          { session, projection: { _id: 1 } },
         );
+        if (!confirmed) {
+          throw new OrderClosedBeforePayment();
+        }
 
         await this.createSaleRecords(
           order,
@@ -316,6 +318,16 @@ export class KonnectOrderService implements OnModuleInit {
 
       this.logger.log(`Webhook: order ${order._id} confirmed PAID via ref ${paymentRef}`);
     } catch (txError) {
+      if (txError instanceof OrderClosedBeforePayment) {
+        // The transaction rolled back: no 'paid' attempt, no sale records.
+        // The money was still captured, so treat it exactly like a payment
+        // that arrived for an order already closed.
+        const closed = await this.orderModel.findById(order._id);
+        if (closed) {
+          await this.recordPaymentForClosedOrder(closed, attempt, paymentRef, details.payment.id);
+        }
+        return;
+      }
       await this.paymentAttemptModel.findByIdAndUpdate(attempt._id, {
         status: 'pending',
         claimedAt: null,
@@ -327,6 +339,44 @@ export class KonnectOrderService implements OnModuleInit {
     } finally {
       await session.endSession();
     }
+  }
+
+  /**
+   * A captured payment for an order that is no longer awaiting it (cancelled,
+   * expired, or closed while this payment was in flight): never credit the
+   * merchant; flag the attempt and open a refund case, once per order.
+   */
+  private async recordPaymentForClosedOrder(
+    order: OrderDocument,
+    attempt: { _id: unknown; amount: number },
+    paymentRef: string,
+    konnectPaymentId: string,
+  ): Promise<void> {
+    this.logger.warn(
+      `Webhook: order ${order._id} is ${order.status}, creating anomalous refund case for ref ${paymentRef}`,
+    );
+    await this.paymentAttemptModel.findByIdAndUpdate(attempt._id, {
+      status: 'anomalous',
+      active: false,
+      konnectPaymentId,
+      failedReason: `Order already ${order.status} when payment completed`,
+    });
+    await this.refundRequestModel.findOneAndUpdate(
+      { orderId: order._id },
+      {
+        $setOnInsert: {
+          orderId: order._id,
+          requestedBy: order.customerId,
+          reason: 'anomalous_payment',
+          amount: attempt.amount,
+          currency: 'TND',
+          providerReference: paymentRef,
+          status: 'pending',
+          notes: `Payment completed after order was ${order.status}`,
+        },
+      },
+      { upsert: true },
+    );
   }
 
   async createRetrySession(

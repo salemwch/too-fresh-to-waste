@@ -284,6 +284,7 @@ describe('KonnectOrderService', () => {
         attemptModel.findOneAndUpdate.mockResolvedValue(makeAttempt({ status: 'processing' }));
         attemptModel.findByIdAndUpdate.mockResolvedValue({});
         orderModel.findByIdAndUpdate.mockResolvedValue({});
+        orderModel.findOneAndUpdate.mockResolvedValue({ _id: ORDER_ID });
         establishmentModel.findById.mockReturnValue({
           select: jest.fn().mockReturnValue({
             lean: jest.fn().mockResolvedValue({ _id: ESTABLISHMENT_ID, ownerId: MERCHANT_ID }),
@@ -295,9 +296,14 @@ describe('KonnectOrderService', () => {
 
         await service.handleOrderWebhook(PAYMENT_REF);
 
-        const orderUpdateCall = orderModel.findByIdAndUpdate.mock.calls.find(
+        const orderUpdateCall = orderModel.findOneAndUpdate.mock.calls.find(
           (c: any[]) => c[1]?.paymentStatus === PaymentStatus.PAID,
         );
+        expect(orderUpdateCall[0]).toEqual({
+          _id: ORDER_ID,
+          status: OrderStatus.PENDING_PAYMENT,
+          paymentStatus: { $ne: PaymentStatus.PAID },
+        });
         expect(orderUpdateCall).toBeDefined();
         expect(orderUpdateCall[1].status).toBe(OrderStatus.RESERVED);
       });
@@ -313,6 +319,7 @@ describe('KonnectOrderService', () => {
         attemptModel.findOneAndUpdate.mockResolvedValue(makeAttempt({ status: 'processing' }));
         attemptModel.findByIdAndUpdate.mockResolvedValue({});
         orderModel.findByIdAndUpdate.mockResolvedValue({});
+        orderModel.findOneAndUpdate.mockResolvedValue({ _id: ORDER_ID });
         establishmentModel.findById.mockReturnValue({
           select: jest.fn().mockReturnValue({
             lean: jest.fn().mockResolvedValue({ _id: ESTABLISHMENT_ID, ownerId: MERCHANT_ID }),
@@ -339,6 +346,7 @@ describe('KonnectOrderService', () => {
         attemptModel.findOneAndUpdate.mockResolvedValue(makeAttempt({ status: 'processing' }));
         attemptModel.findByIdAndUpdate.mockResolvedValue({});
         orderModel.findByIdAndUpdate.mockResolvedValue({});
+        orderModel.findOneAndUpdate.mockResolvedValue({ _id: ORDER_ID });
         establishmentModel.findById.mockReturnValue({
           select: jest.fn().mockReturnValue({
             lean: jest.fn().mockResolvedValue({ _id: ESTABLISHMENT_ID, ownerId: MERCHANT_ID }),
@@ -350,9 +358,14 @@ describe('KonnectOrderService', () => {
 
         await service.handleOrderWebhook(PAYMENT_REF);
 
-        const orderUpdateCall = orderModel.findByIdAndUpdate.mock.calls.find(
+        const orderUpdateCall = orderModel.findOneAndUpdate.mock.calls.find(
           (c: any[]) => c[1]?.paymentStatus === PaymentStatus.PAID,
         );
+        expect(orderUpdateCall[0]).toEqual({
+          _id: ORDER_ID,
+          status: OrderStatus.PENDING_PAYMENT,
+          paymentStatus: { $ne: PaymentStatus.PAID },
+        });
         expect(orderUpdateCall[1].status).toBe(OrderStatus.CONFIRMED);
       });
     });
@@ -365,6 +378,7 @@ describe('KonnectOrderService', () => {
         attemptModel.findOneAndUpdate.mockResolvedValue(makeAttempt({ status: 'processing' }));
         attemptModel.findByIdAndUpdate.mockResolvedValue({});
         orderModel.findByIdAndUpdate.mockResolvedValue({});
+        orderModel.findOneAndUpdate.mockResolvedValue({ _id: ORDER_ID });
         establishmentModel.findById.mockReturnValue({
           select: jest.fn().mockReturnValue({
             lean: jest.fn().mockResolvedValue({ _id: ESTABLISHMENT_ID, ownerId: MERCHANT_ID }),
@@ -608,6 +622,65 @@ describe('KonnectOrderService', () => {
           );
         },
       );
+    });
+
+    describe('Order closed while the payment was in flight', () => {
+      const closedOrder = makeOrder({ status: OrderStatus.EXPIRED });
+
+      it('a lost confirmation claim refunds the payment instead of resetting it to pending', async () => {
+        attemptModel.findOne.mockResolvedValue(makeAttempt());
+        konnectService.getPaymentDetails.mockResolvedValue(completedPaymentDetails);
+        // Read as awaiting payment; expired by the time the claim runs.
+        orderModel.findById.mockResolvedValueOnce(makeOrder()).mockResolvedValueOnce(closedOrder);
+        attemptModel.findOneAndUpdate.mockResolvedValue(makeAttempt({ status: 'processing' }));
+        attemptModel.findByIdAndUpdate.mockResolvedValue({});
+        orderModel.findOneAndUpdate.mockResolvedValue(null);
+        refundRequestModel.findOneAndUpdate.mockResolvedValue({});
+
+        await service.handleOrderWebhook(PAYMENT_REF);
+
+        expect(attemptModel.findByIdAndUpdate).toHaveBeenCalledWith(
+          ATTEMPT_ID,
+          expect.objectContaining({ status: 'anomalous', active: false }),
+        );
+        expect(attemptModel.findByIdAndUpdate).not.toHaveBeenCalledWith(
+          ATTEMPT_ID,
+          expect.objectContaining({ status: 'pending' }),
+        );
+        expect(refundRequestModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
+        expect(walletModel.findOneAndUpdate).not.toHaveBeenCalled();
+      });
+
+      it('an attempt the expiry already closed is refunded, not dropped as already claimed', async () => {
+        attemptModel.findOne.mockResolvedValue(makeAttempt());
+        konnectService.getPaymentDetails.mockResolvedValue(completedPaymentDetails);
+        orderModel.findById.mockResolvedValueOnce(makeOrder()).mockResolvedValueOnce(closedOrder);
+        attemptModel.findOneAndUpdate.mockResolvedValue(null); // claim lost
+        attemptModel.findById.mockReturnValue({
+          select: jest.fn().mockReturnValue({
+            lean: jest.fn().mockResolvedValue({ status: 'expired' }),
+          }),
+        });
+        attemptModel.findByIdAndUpdate.mockResolvedValue({});
+        refundRequestModel.findOneAndUpdate.mockResolvedValue({});
+
+        await service.handleOrderWebhook(PAYMENT_REF);
+
+        expect(refundRequestModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
+        expect(mockConnection.startSession).not.toHaveBeenCalled();
+      });
+
+      it('a claim lost to another webhook for an open order is still skipped', async () => {
+        attemptModel.findOne.mockResolvedValue(makeAttempt());
+        konnectService.getPaymentDetails.mockResolvedValue(completedPaymentDetails);
+        orderModel.findById.mockResolvedValue(makeOrder());
+        attemptModel.findOneAndUpdate.mockResolvedValue(null);
+
+        await service.handleOrderWebhook(PAYMENT_REF);
+
+        expect(refundRequestModel.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(mockConnection.startSession).not.toHaveBeenCalled();
+      });
     });
 
     describe('Transaction rollback on failure', () => {

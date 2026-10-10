@@ -86,27 +86,30 @@ export class PaymentExpiryTask {
     }
   }
 
+  /**
+   * Claim first, then release, in one transaction. The candidate was selected
+   * (and Konnect asked) before this runs; in between, the payment webhook may
+   * have confirmed it, a customer cancelled it, or another run expired it. The
+   * claim re-checks what made it a candidate, so any of those wins and nothing
+   * here is written - not the status, not the stock, not the attempts.
+   */
   private async expireOrder(order: OrderDocument): Promise<void> {
     const session = await this.connection.startSession();
+    let expired = false;
     try {
       await session.withTransaction(async () => {
-        await this.orderModel.findByIdAndUpdate(
-          order._id,
+        const claimed = await this.orderModel.findOneAndUpdate(
           {
-            status: OrderStatus.EXPIRED,
-            paymentStatus: PaymentStatus.FAILED,
+            _id: order._id,
+            status: OrderStatus.PENDING_PAYMENT,
+            paymentStatus: { $ne: PaymentStatus.PAID },
           },
-          { session },
+          { status: OrderStatus.EXPIRED, paymentStatus: PaymentStatus.FAILED },
+          { session, projection: { items: 1 } },
         );
-
-        if (order.items?.length) {
-          for (const item of order.items) {
-            await this.offerModel.findByIdAndUpdate(
-              item.offerId,
-              { $inc: { reservedQuantity: -(item.quantity ?? 1) } },
-              { session },
-            );
-          }
+        expired = claimed !== null;
+        if (!claimed) {
+          return;
         }
 
         await this.paymentAttemptModel.updateMany(
@@ -114,9 +117,23 @@ export class PaymentExpiryTask {
           { status: 'expired', active: false },
           { session },
         );
+
+        // The claimed document's items, not the candidate's: the same read
+        // that won the claim.
+        for (const item of claimed.items ?? []) {
+          await this.offerModel.findByIdAndUpdate(
+            item.offerId,
+            { $inc: { reservedQuantity: -(item.quantity ?? 1) } },
+            { session },
+          );
+        }
       });
 
-      this.logger.log(`Payment expired for order ${order._id}, inventory released`);
+      this.logger.log(
+        expired
+          ? `Payment expired for order ${order._id}, inventory released`
+          : `Payment expiry: order ${order._id} changed since it was selected, left as is`,
+      );
     } finally {
       await session.endSession();
     }
