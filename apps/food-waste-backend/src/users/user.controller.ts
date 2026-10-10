@@ -39,10 +39,11 @@ import { CreateUserDto } from './DTO/create-user.dto';
 import { SendPhoneVerificationDto } from './DTO/send-phone-verification.dto';
 import { UpdateLocationDto } from './DTO/update-location.dto';
 import { UpdatePasswordDto } from './DTO/update-password.dto';
-import { UpdateUserDto } from './DTO/update-user.dto';
+import { UpdateProfileDto, UpdateUserDto } from './DTO/update-user.dto';
 import { VerifyPhoneDto } from './DTO/verify-phone.dto';
 import { UserRole, UserStatus } from './schemas/user.schema';
 import { UsersService } from './user.service';
+import { resolvePublicRegistrationRole } from './constants/public-registration-roles.constant';
 
 import { appError, toHttpException } from '../common/errors';
 @ApiTags('👥 User Management')
@@ -166,6 +167,7 @@ export class UsersController {
 
       const user = await this.usersService.create({
         ...createUserDto,
+        role: resolvePublicRegistrationRole(createUserDto.role),
         profileImage: profileImageUrl ?? undefined,
       });
 
@@ -257,14 +259,18 @@ export class UsersController {
   }
 
   @Patch('profile')
-  async updateProfile(@Request() req: AuthenticatedRequest, @Body() updateUserDto: UpdateUserDto) {
+  async updateProfile(
+    @Request() req: AuthenticatedRequest,
+    @Body() updateProfileDto: UpdateProfileDto,
+  ) {
     try {
       // `phone` is the shared-type / frontend field name.
       // The DB schema stores the same value as `phoneNumber` — remap here
       // so the service receives the correct field without leaking this
       // translation concern into the generic update() method.
-      const { phone, ...rest } = updateUserDto;
-      const payload: UpdateUserDto = phone !== undefined ? { ...rest, phoneNumber: phone } : rest;
+      const { phone, ...rest } = updateProfileDto;
+      const payload: UpdateProfileDto =
+        phone !== undefined ? { ...rest, phoneNumber: phone } : rest;
 
       const updatedUser = await this.usersService.update(req.user.userId, payload);
       // Note: TransformInterceptor adds statusCode and timestamp

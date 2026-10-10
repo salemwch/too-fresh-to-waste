@@ -23,6 +23,7 @@ import { PhoneNumberService } from 'src/common/services/phone-number.service';
 import { CryptoUtil } from 'src/common/utils/crypto.util';
 import { EmailService } from 'src/email/email.service';
 
+import { resolvePublicRegistrationRole } from 'src/users/constants/public-registration-roles.constant';
 import { UsersService } from 'src/users/user.service';
 
 import { UserRegisteredEvent } from '../common/events';
@@ -170,15 +171,9 @@ export class AuthService {
     const emailVerificationToken = CryptoUtil.generateRandomToken(32);
     const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-    let role: UserRole = UserRole.CONSUMER;
-
-    if (
-      registerDto.role !== null &&
-      registerDto.role !== undefined &&
-      registerDto.role !== UserRole.ADMIN
-    ) {
-      role = registerDto.role;
-    }
+    // Allowlist, not a blocklist: refusing only ADMIN let a caller register as
+    // moderator, driver or location manager.
+    const role = resolvePublicRegistrationRole(registerDto.role);
 
     // Create user with normalized phone number + persist referral code on the document
     const user = await this.usersService.create({

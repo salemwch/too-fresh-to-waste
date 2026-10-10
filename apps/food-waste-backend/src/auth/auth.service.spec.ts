@@ -244,7 +244,7 @@ describe('AuthService', () => {
 
       it('should_RegisterUserWithMerchantRole_When_RoleProvided', async () => {
         // Arrange
-        const merchantRegisterDto = { ...mockRegisterDto, role: UserRole.MERCHANT };
+        const merchantRegisterDto: RegisterDto = { ...mockRegisterDto, role: UserRole.MERCHANT };
         const merchantUser = createMockUser({ role: UserRole.MERCHANT });
         jest.spyOn(usersService, 'findByEmail').mockResolvedValue(null as unknown as UserDocument);
         jest.spyOn(passwordPolicyService, 'validatePasswordStrength').mockImplementation();
@@ -314,25 +314,34 @@ describe('AuthService', () => {
         expect(usersService.create).not.toHaveBeenCalled();
       });
 
-      it('should_RejectAdminRole_When_AdminRoleProvided', async () => {
-        // Arrange
-        const adminRegisterDto = { ...mockRegisterDto, role: UserRole.ADMIN };
-        jest.spyOn(usersService, 'findByEmail').mockResolvedValue(null as unknown as UserDocument);
-        jest.spyOn(passwordPolicyService, 'validatePasswordStrength').mockImplementation();
-        jest
-          .spyOn(usersService, 'create')
-          .mockResolvedValue(createMockUser() as unknown as UserDocument);
+      // RegisterDto rejects these roles at the HTTP boundary (covered over HTTP in
+      // users/__tests__/role-assignment.integration.spec.ts). This drives the
+      // service directly, as if validation were bypassed, to prove the
+      // server-side allowlist holds on its own: the cast is the point.
+      it.each([UserRole.ADMIN, UserRole.MODERATOR, UserRole.DRIVER, UserRole.LOCATION_MANAGER])(
+        'should_AssignConsumer_When_PrivilegedRole_%s_ReachesTheService',
+        async role => {
+          // Arrange
+          const privilegedRegisterDto = { ...mockRegisterDto, role } as unknown as RegisterDto;
+          jest
+            .spyOn(usersService, 'findByEmail')
+            .mockResolvedValue(null as unknown as UserDocument);
+          jest.spyOn(passwordPolicyService, 'validatePasswordStrength').mockImplementation();
+          jest
+            .spyOn(usersService, 'create')
+            .mockResolvedValue(createMockUser() as unknown as UserDocument);
 
-        // Act
-        await service.register(adminRegisterDto);
+          // Act
+          await service.register(privilegedRegisterDto);
 
-        // Assert - Admin role should be ignored and default to CONSUMER
-        expect(usersService.create).toHaveBeenCalledWith(
-          expect.objectContaining({
-            role: UserRole.CONSUMER,
-          }),
-        );
-      });
+          // Assert - only consumer or merchant can come out of public registration
+          expect(usersService.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+              role: UserRole.CONSUMER,
+            }),
+          );
+        },
+      );
     });
 
     describe('Edge Cases - Registration Boundaries', () => {

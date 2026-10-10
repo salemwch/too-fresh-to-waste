@@ -7,13 +7,16 @@ import {
   MinLength,
   MaxLength,
   IsOptional,
-  IsEnum,
+  IsIn,
 } from 'class-validator';
 
 import type { CreateUserInput } from '@foodwaste/shared';
 
 import { IsValidPhoneNumber } from '../../common/validators/is-valid-phone-number.validator';
-import { UserRole, UserStatus } from '../schemas/user.schema';
+import {
+  PUBLIC_REGISTRATION_ROLES,
+  type PublicRegistrationRole,
+} from '../constants/public-registration-roles.constant';
 
 function trimTransform({ value }: { value: unknown }): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -64,15 +67,13 @@ export class CreateUserDto implements CreateUserInput {
   })
   phoneNumber?: string | undefined;
 
+  /**
+   * Public sign-up input (`POST /users`): consumer or merchant only. Account
+   * state (status, email verification) is never client input; the service sets
+   * it. Privileged roles come from server-side workflows only - see
+   * PUBLIC_REGISTRATION_ROLES.
+   */
   @IsOptional()
-  @IsEnum(UserRole)
-  role?: UserRole | undefined;
-
-  @IsOptional()
-  @IsString()
-  isEmailVerified?: boolean | undefined;
-
-  @IsOptional()
-  @IsString()
-  status?: UserStatus | undefined;
+  @IsIn(PUBLIC_REGISTRATION_ROLES)
+  role?: PublicRegistrationRole | undefined;
 }
