@@ -24,6 +24,7 @@ import {
   ValidateNested,
   IsArray,
   ValidateIf,
+  IsIn,
 } from 'class-validator';
 
 import {
@@ -32,6 +33,10 @@ import {
   SanitizePhoneNumber,
 } from '../../common/decorators/sanitize.decorator';
 import { IsValidPhoneNumber } from '../../common/validators/is-valid-phone-number.validator';
+import {
+  PUBLIC_REGISTRATION_ROLES,
+  type PublicRegistrationRole,
+} from '../../users/constants/public-registration-roles.constant';
 
 /**
  * Nested DTO for address components from Google Places API
@@ -238,14 +243,15 @@ export class RegisterDto implements RegisterInput {
   phoneNumber?: string | undefined;
 
   @ApiPropertyOptional({
-    description: 'User role (defaults to "consumer" if not specified)',
-    enum: UserRole,
+    description:
+      'Self-service role: "consumer" (default) or "merchant". Every other role is granted by an authorised server-side workflow.',
+    enum: PUBLIC_REGISTRATION_ROLES,
     example: UserRole.CONSUMER,
     default: UserRole.CONSUMER,
   })
   @IsOptional()
-  @IsEnum(UserRole, { message: 'Invalid user role' })
-  role?: UserRole | undefined;
+  @IsIn(PUBLIC_REGISTRATION_ROLES, { message: 'Invalid user role' })
+  role?: PublicRegistrationRole | undefined;
 
   @ApiPropertyOptional({
     description: 'Referral code from an existing user (for friend/business referral rewards)',

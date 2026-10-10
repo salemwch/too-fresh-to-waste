@@ -1,6 +1,19 @@
 import type { CreateUserDto } from '../DTO/create-user.dto';
 import type { UpdateUserDto } from '../DTO/update-user.dto';
-import type { UserDocument, UserStatus, User } from '../schemas/user.schema';
+import type { UserDocument, UserRole, UserStatus, User } from '../schemas/user.schema';
+
+/**
+ * What a server-side workflow passes to UsersService.create. `role` is chosen
+ * by that workflow - public sign-up resolves it with
+ * resolvePublicRegistrationRole, the admin bootstrap sets ADMIN - and is never
+ * copied unchecked from an HTTP body.
+ */
+export type CreateUserData = Omit<CreateUserDto, 'role'> & {
+  role?: UserRole | undefined;
+  emailVerificationToken?: string | undefined;
+  emailVerificationExpires?: Date | undefined;
+  profileImage?: string | undefined;
+};
 
 /**
  * Interface for Users Service
@@ -19,11 +32,7 @@ export interface IUsersService {
    * @returns Created user document
    */
   create(
-    createUserDto: CreateUserDto & {
-      emailVerificationToken?: string;
-      emailVerificationExpires?: Date;
-      profileImage?: string;
-    },
+    createUserDto: CreateUserData,
     auditData?: { ipAddress: string; userAgent: string },
   ): Promise<UserDocument>;
 

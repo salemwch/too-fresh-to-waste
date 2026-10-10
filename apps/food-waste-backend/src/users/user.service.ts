@@ -26,9 +26,8 @@ import { CryptoUtil } from '../common/utils/crypto.util';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
 import { SmsNotificationService } from '../notifications/services/sms-notification.service';
 
-import { CreateUserDto } from './DTO/create-user.dto';
 import { UpdateUserDto } from './DTO/update-user.dto';
-import { IUsersService } from './interfaces/users-service.interface';
+import { CreateUserData, IUsersService } from './interfaces/users-service.interface';
 import { User, UserDocument, UserRole, UserStatus, IAuditLogDetails } from './schemas/user.schema';
 
 import { appError } from '../common/errors';
@@ -173,11 +172,7 @@ export class UsersService implements IUsersService {
   // ========================================================================
 
   async create(
-    createUserDto: CreateUserDto & {
-      emailVerificationToken?: string | undefined;
-      emailVerificationExpires?: Date | undefined;
-      profileImage?: string | undefined;
-    },
+    createUserDto: CreateUserData,
     auditData?: { ipAddress: string; userAgent: string },
   ): Promise<UserDocument> {
     // 1. Input validation for required fields
