@@ -1165,10 +1165,6 @@ export class OrdersService {
     userRole: UserRole,
   ): Promise<OrderDocument> {
     const order = await this.findById(orderId);
-    this.appLogger.log(
-      `Order pickup details: ${JSON.stringify(order.pickupDetails)}`,
-      'OrderService',
-    );
 
     // Security: Check if order is locked due to too many failed attempts
     if (order.pickupLocked) {
@@ -1241,8 +1237,10 @@ export class OrdersService {
     const isValidCode =
       order.pickupDetails.pickupCode === confirmDto.pickupCode ||
       (confirmDto.qrCode !== undefined && order.pickupDetails.qrCode === confirmDto.qrCode);
+    // Never log pickupDetails: it holds the pickup code and the QR code, the
+    // two credentials that let someone collect this order.
     this.appLogger.log(
-      `Validating pickup - Order details: ${JSON.stringify(order.pickupDetails)}`,
+      `Pickup credentials ${isValidCode ? 'accepted' : 'rejected'} for order ${orderId}`,
       'OrderService',
     );
 
