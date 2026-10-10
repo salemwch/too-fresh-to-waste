@@ -933,13 +933,13 @@ ThrottlerModule.forRoot({
 
 ### 4. CSRF Protection
 
-**Double-Submit Cookie Pattern:**
+**Signed Double-Submit Cookie Pattern (HttpOnly):**
 
 ```typescript
 // 1. Client requests CSRF token
 GET /auth/csrf-token
 → Response: { token: "abc123" }
-→ Cookie: csrf-token=abc123 (HttpOnly: false, SameSite: Strict)
+→ Cookie: csrf-token=abc123 (HttpOnly, SameSite: Strict; `__Host-csrf-token` in production)
 
 // 2. Client includes token in state-changing requests
 POST /auth/login
@@ -1486,18 +1486,17 @@ console.log('Stored token:', token);
 
 ```typescript
 // Check if cookie present
-console.log('CSRF cookie:', req.cookies['csrf-token']);
+console.log('CSRF cookie:', req.cookies[COOKIE_NAMES.CSRF_TOKEN]);
 console.log('CSRF header:', req.headers['x-csrf-token']);
 ```
 
-**Solution:** Ensure frontend reads cookie and sends in header:
+**Solution:** The cookie is HttpOnly, so the frontend cannot read it. Take the
+token from the `/auth/csrf-token` response body and send it in the header:
 
 ```typescript
 // Frontend
-const csrfToken = document.cookie.match(/csrf-token=([^;]+)/)?.[1];
-fetch('/auth/login', {
-  headers: { 'X-CSRF-Token': csrfToken },
-});
+const { token } = (await api.get('/auth/csrf-token')).data.data;
+await api.post('/auth/login', body, { headers: { 'X-CSRF-Token': token } });
 ```
 
 ---

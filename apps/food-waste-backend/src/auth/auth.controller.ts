@@ -274,8 +274,8 @@ export class AuthController {
           role: 'user',
         },
         tokens: {
-          accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-          refreshToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+          accessToken: '<jwt-access-token>',
+          refreshToken: '<jwt-refresh-token>',
         },
         sessionId: 'sess_abc123def456',
         deviceInfo: {
@@ -464,8 +464,8 @@ export class AuthController {
       example: {
         message: 'Tokens refreshed successfully',
         tokens: {
-          accessToken: 'eyJhbGciOiJIUzI1NiIs...',
-          refreshToken: 'eyJhbGciOiJIUzI1NiIs...',
+          accessToken: '<jwt-access-token>',
+          refreshToken: '<jwt-refresh-token>',
           expiresIn: 900,
         },
       },
@@ -834,14 +834,12 @@ export class AuthController {
     const { token, expiresAt } = this.csrfService.generateToken();
     const isProduction = this.configService.get<string>('NODE_ENV') === 'production';
 
-    // Double-submit CSRF: the client must be able to read this value and echo
-    // it back in a header, so httpOnly is deliberately off. It carries no
-    // authority on its own — the session lives in a separate HttpOnly cookie.
-    // The suppression must sit on the res.cookie() call, which is the line the
-    // rule matches; on the httpOnly property it silently did nothing.
-    // nosemgrep: tftw-cookie-missing-httponly
+    // Signed double-submit (OWASP CSRF Cheat Sheet): the client gets the token
+    // from this response body and echoes it in `x-csrf-token`; the guard
+    // compares it with this cookie and verifies the HMAC. JS never needs to
+    // read the cookie, so it is HttpOnly like every other web credential.
     res.cookie(COOKIE_NAMES.CSRF_TOKEN, token, {
-      httpOnly: false,
+      httpOnly: true,
       secure: isProduction,
       sameSite: isProduction ? 'strict' : 'lax',
       maxAge: 60 * 60 * 1000, // 1 hour
