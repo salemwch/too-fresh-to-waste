@@ -2430,104 +2430,180 @@ export class OrdersService {
    * @returns Number of orders cancelled
    */
   async cancelUserPendingOrders(userId: string, reason: string): Promise<number> {
-    try {
-      const pendingStatuses = [
-        OrderStatus.PENDING,
-        OrderStatus.PENDING_PAYMENT,
-        OrderStatus.CONFIRMED,
-        OrderStatus.READY_FOR_PICKUP,
-      ];
+    const candidates = await this.orderModel
+      .find({
+        customerId: new Types.ObjectId(userId),
+        status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE },
+      })
+      .select('_id')
+      .lean();
 
-      const ordersToCancel = await this.orderModel
-        .find({
-          customerId: new Types.ObjectId(userId),
-          status: { $in: pendingStatuses },
-        })
-        .select('_id items merchantId')
-        .lean();
+    if (candidates.length === 0) {
+      this.appLogger.debug(
+        `No pending orders to cancel for user ${userId}`,
+        'OrderService.cancelUserPendingOrders',
+      );
+      return 0;
+    }
 
-      if (ordersToCancel.length === 0) {
-        this.appLogger.debug(
-          `No pending orders to cancel for user ${userId}`,
+    // One transaction per order: a failure rolls back that order only, and
+    // is reported after the others have been handled.
+    const merchantIds = new Set<string>();
+    const failures: string[] = [];
+    // Only this call's own claims: a concurrent call's cancellations are its.
+    let cancelled = 0;
+    for (const candidate of candidates) {
+      try {
+        const merchantId = await this.cancelForAccountClosure(candidate._id, reason);
+        if (merchantId) {
+          cancelled++;
+          merchantIds.add(merchantId);
+        }
+      } catch (error) {
+        failures.push(candidate._id.toString());
+        this.appLogger.error(
+          `Failed to cancel order ${candidate._id.toString()} for user ${userId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
           'OrderService.cancelUserPendingOrders',
         );
-        return 0;
       }
+    }
 
-      // Update orders to cancelled status
-      const result = await this.orderModel.updateMany(
-        {
-          customerId: new Types.ObjectId(userId),
-          status: { $in: pendingStatuses },
+    this.appLogger.log(
+      `Cancelled ${cancelled} pending orders for user ${userId}. Reason: ${reason}`,
+      'OrderService.cancelUserPendingOrders',
+    );
+
+    // Not awaited - the cancellations already committed - but caught, so a
+    // Redis outage is logged rather than swallowed by the global
+    // unhandledRejection handler in main.ts.
+    Promise.all(
+      [`orders:stats:${userId}`, ...[...merchantIds].map(mid => `orders:stats:${mid}`)].map(
+        async prefix => {
+          await this.cacheService.delByPrefix(prefix);
         },
-        {
-          $set: {
+      ),
+    ).catch((err: unknown) => {
+      this.appLogger.error(
+        `Cache invalidation failed after cancelling orders for user ${userId}: ${String(err)}`,
+        'OrderService.cancelUserPendingOrders',
+      );
+    });
+
+    if (failures.length > 0) {
+      // Not thrown: the deletion listener anonymises the user's orders after
+      // this, and one order's failure must not skip that. Each failed order
+      // rolled back whole and is unchanged; a rerun picks up exactly those.
+      this.appLogger.error(
+        `Cancelled ${cancelled} order(s) for user ${userId}; ${failures.length} could not be cancelled and are unchanged: ${failures.join(', ')}`,
+        'OrderService.cancelUserPendingOrders',
+      );
+    }
+    return cancelled;
+  }
+
+  /**
+   * Statuses an account closure cancels. Unchanged from before; it never
+   * included OUT_FOR_DELIVERY, which only the failed-delivery workflow may
+   * end (see order-cancellation.util.ts).
+   */
+  private static readonly ACCOUNT_CLOSURE_CANCELLABLE: OrderStatus[] = [
+    OrderStatus.PENDING,
+    OrderStatus.PENDING_PAYMENT,
+    OrderStatus.CONFIRMED,
+    OrderStatus.READY_FOR_PICKUP,
+  ];
+
+  /**
+   * Cancel one order for an account closure: claim, then everything the
+   * claim implies, in one transaction.
+   *
+   * The claim re-checks eligibility on the stored order and returns its
+   * pre-image, so the refund and stock decisions are made on the state the
+   * claim actually won - an order paid, picked up, refunded or cancelled in
+   * between is left exactly as it is. Refunds follow the rules every other
+   * cancellation path uses: a Konnect-paid order gets its refund case and its
+   * wallet reversal; a legacy held or completed payment is refunded through
+   * the refund service. The reservation is released once.
+   *
+   * @returns the merchant id when this call cancelled the order, else null
+   */
+  private async cancelForAccountClosure(
+    orderId: Types.ObjectId,
+    reason: string,
+  ): Promise<string | null> {
+    const session = await this.orderModel.db.startSession();
+    let merchantId: string | null = null;
+    let transitions: SoldOutTransition[] = [];
+    try {
+      await session.withTransaction(async () => {
+        merchantId = null;
+        const before = await this.orderModel.findOneAndUpdate(
+          { _id: orderId, status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE } },
+          {
             status: OrderStatus.CANCELLED,
             cancellationReason: reason,
             cancelledAt: new Date(),
             cancelledBy: 'system',
           },
-        },
-      );
-
-      this.appLogger.log(
-        `Cancelled ${result.modifiedCount} pending orders for user ${userId}. Reason: ${reason}`,
-        'OrderService.cancelUserPendingOrders',
-      );
-
-      const merchantIds = [...new Set(ordersToCancel.map(o => o.merchantId.toString()))];
-      // Not awaited — the cancellations already committed — but caught, so a
-      // Redis outage is logged rather than swallowed by the global
-      // unhandledRejection handler in main.ts.
-      Promise.all(
-        [`orders:stats:${userId}`, ...merchantIds.map(mid => `orders:stats:${mid}`)].map(
-          async prefix => {
-            await this.cacheService.delByPrefix(prefix);
-          },
-        ),
-      ).catch((err: unknown) => {
-        this.appLogger.error(
-          `Cache invalidation failed after cancelling orders for user ${userId}: ${String(err)}`,
-          'OrderService.cancelUserPendingOrders',
+          { session, new: false },
         );
-      });
-
-      // Process refunds for cancelled orders
-      for (const order of ordersToCancel) {
-        try {
-          // Check if payment needs refund
-          const payment = await this.paymentModel.findOne({
-            orderId: order._id,
-            status: { $in: [PaymentStatus.HELD, PaymentStatus.COMPLETED] },
-          });
-
-          if (payment !== null && payment !== undefined) {
-            await this.refundService.processFullRefund(payment._id.toString(), reason);
-            this.appLogger.log(
-              `Initiated refund for order ${order._id.toString()} payment ${payment._id.toString()}`,
-              'OrderService.cancelUserPendingOrders',
-            );
-          }
-        } catch (refundError) {
-          const refundMessage =
-            refundError instanceof Error ? refundError.message : String(refundError);
-          this.appLogger.error(
-            `Failed to process refund for order ${order._id.toString()}: ${refundMessage}`,
-            'OrderService.cancelUserPendingOrders',
-          );
-          // Continue with other orders even if one refund fails
+        if (!before) {
+          return;
         }
-      }
 
-      return result.modifiedCount;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.appLogger.error(
-        `Failed to cancel pending orders for user ${userId}: ${errorMessage}`,
-        'OrderService.cancelUserPendingOrders',
-      );
-      throw error;
+        if (before.status === OrderStatus.PENDING_PAYMENT) {
+          await this.paymentAttemptModel.updateMany(
+            { orderId, active: true },
+            { status: 'expired', active: false, failedReason: 'Order cancelled' },
+            { session },
+          );
+        }
+
+        if (
+          before.paymentProvider === 'konnect' &&
+          before.paymentStatus === OrderPaymentStatus.PAID
+        ) {
+          await this.orderModel.updateOne(
+            { _id: orderId },
+            { paymentStatus: OrderPaymentStatus.REFUND_PENDING },
+            { session },
+          );
+          await this.konnectOrderService.processRefundRequest(
+            before,
+            before.customerId as Types.ObjectId,
+            'merchant_cancel',
+            session,
+          );
+        } else {
+          const payment = await this.paymentModel
+            .findOne({
+              orderId,
+              status: { $in: [PaymentStatus.HELD, PaymentStatus.COMPLETED] },
+            })
+            .session(session);
+          if (payment) {
+            const refund = await this.refundService.processFullRefund(
+              payment._id.toString(),
+              reason,
+              session,
+            );
+            if (!refund.success) {
+              // Aborts this order's transaction: never cancelled-but-unrefunded.
+              throw new Error(`refund failed: ${refund.error ?? 'unknown'}`);
+            }
+          }
+        }
+
+        transitions = await releaseReservation(this.offerModel, before.items, session);
+        merchantId = String(before.merchantId);
+      });
+    } finally {
+      await session.endSession();
     }
+    this.logSoldOutTransitions(transitions);
+    return merchantId;
   }
 
   /**

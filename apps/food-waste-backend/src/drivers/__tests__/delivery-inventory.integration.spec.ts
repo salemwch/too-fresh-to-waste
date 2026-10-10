@@ -32,7 +32,8 @@ import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schem
 import { OrdersService } from '../../orders/order.service';
 import { OrderSchema, OrderStatus, type OrderDocument } from '../../orders/schemas/order.schema';
 import { CommissionLedgerSchema } from '../../payments/schemas/commission-ledger.schema';
-import { PaymentSchema } from '../../payments/schemas/payment.schema';
+import { PaymentAttemptSchema } from '../../payments/schemas/payment-attempt.schema';
+import { PaymentSchema, PaymentStatus } from '../../payments/schemas/payment.schema';
 import { PlatformTransactionSchema } from '../../payments/schemas/platform-transaction.schema';
 import { CommissionService } from '../../payments/services/commission.service';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -58,6 +59,7 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
   let admin: OrderManagementService;
 
   const refundService = {
+    processFullRefund: jest.fn(),
     processCancelledOrderRefund: jest.fn(),
     scheduleRefundRetry: jest.fn(),
   };
@@ -293,7 +295,8 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
     Object.assign(orders, {
       orderModel,
       offerModel,
-      paymentAttemptModel: { updateMany: jest.fn().mockResolvedValue({}) },
+      paymentAttemptModel: connection.model('PaymentAttempt', PaymentAttemptSchema),
+      paymentModel,
       refundService,
       konnectOrderService,
       appLogger: noop(),
@@ -1080,6 +1083,249 @@ describe('Delivery inventory accounting - against a real MongoDB replica set', (
         });
         expect(await stock(offerId)).toMatchObject({ reservedQuantity: 1 });
       });
+    });
+  });
+
+  // ─── Account closure (admin suspend / block / delete) ─────────────────────
+
+  describe("cancelling a closed account's pending orders", () => {
+    const user = () => new Types.ObjectId();
+    const attempts = () => connection.collection('payment_attempts');
+    const payments = () => connection.collection('payments');
+
+    /** An order of `customerId` holding 1 of a fresh offer. */
+    const userOrder = async (
+      customerId: Types.ObjectId,
+      status: OrderStatus,
+      extra: Record<string, unknown> = {},
+    ) => {
+      const offerId = await offer({ reserved: 1 });
+      const placed = await placeOrder({
+        offerId,
+        qty: 1,
+        status,
+        deliveryMode: 'pickup',
+        extra: { customerId, ...extra },
+      });
+      return { ...placed, offerId };
+    };
+
+    const legacyPayment = async (orderId: Types.ObjectId): Promise<void> => {
+      await payments().insertOne({
+        orderId,
+        status: PaymentStatus.HELD,
+        amount: 12,
+        merchantTransactionId: `MTX-${orderId.toString()}`,
+      });
+    };
+
+    beforeEach(() => {
+      refundService.processFullRefund.mockResolvedValue({
+        success: true,
+        paymentId: 'p',
+        amount: 12,
+      });
+    });
+
+    it('cancels every eligible order, refunds it by its payment type, and releases its stock once', async () => {
+      const customer = user();
+      const pending = await userOrder(customer, OrderStatus.PENDING);
+      const unpaid = await userOrder(customer, OrderStatus.PENDING_PAYMENT, {
+        paymentProvider: 'konnect',
+      });
+      await attempts().insertOne({
+        orderId: unpaid.orderId,
+        attemptNumber: 1,
+        reference: `r-${unpaid.orderId.toString()}`,
+        amount: 12,
+        status: 'pending',
+        active: true,
+      });
+      const paidOnline = await userOrder(customer, OrderStatus.CONFIRMED, {
+        paymentProvider: 'konnect',
+        paymentStatus: 'paid',
+      });
+      const legacy = await userOrder(customer, OrderStatus.READY_FOR_PICKUP);
+      await legacyPayment(legacy.orderId);
+
+      await expect(
+        orders.cancelUserPendingOrders(customer.toString(), 'Account suspended'),
+      ).resolves.toBe(4);
+
+      for (const o of [pending, unpaid, paidOnline, legacy]) {
+        expect(await orderModel.findById(o.orderId).lean()).toMatchObject({
+          // cancelledBy is not on the Order schema, so strict mode drops it on
+          // every cancel path (pre-existing, reported); the reason is stored.
+          status: OrderStatus.CANCELLED,
+          cancellationReason: 'Account suspended',
+        });
+        expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 0 });
+      }
+      expect(await attempts().findOne({ orderId: unpaid.orderId })).toMatchObject({
+        status: 'expired',
+        active: false,
+      });
+      expect((await orderModel.findById(paidOnline.orderId).lean())?.paymentStatus).toBe(
+        'refund_pending',
+      );
+      expect(konnectOrderService.processRefundRequest).toHaveBeenCalledTimes(1);
+      expect(refundService.processFullRefund).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      OrderStatus.COMPLETED,
+      OrderStatus.PICKED_UP,
+      OrderStatus.DELIVERED,
+      OrderStatus.REFUNDED,
+      OrderStatus.CANCELLED,
+      OrderStatus.EXPIRED,
+      OrderStatus.RESERVED,
+      OrderStatus.DRIVER_ASSIGNED,
+    ])('leaves a %s order exactly as it is', async status => {
+      const customer = user();
+      const o = await userOrder(customer, status, {
+        paymentProvider: 'konnect',
+        paymentStatus: 'paid',
+      });
+      const before = await orderModel.findById(o.orderId).lean();
+
+      await expect(
+        orders.cancelUserPendingOrders(customer.toString(), 'Account blocked'),
+      ).resolves.toBe(0);
+
+      expect(await orderModel.findById(o.orderId).lean()).toEqual(before);
+      expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 1 });
+      expect(konnectOrderService.processRefundRequest).not.toHaveBeenCalled();
+    });
+
+    it('never ends an order out for delivery: the driver and the cash record are untouched', async () => {
+      const customer = user();
+      const offerId = await offer({ reserved: 1 });
+      const p = await placeOrder({
+        offerId,
+        qty: 1,
+        status: OrderStatus.DRIVER_ASSIGNED,
+        extra: { customerId: customer },
+      });
+      await driverCash.onMerchantPickup(p.orderId.toString(), p.driverId.toString());
+
+      await expect(
+        orders.cancelUserPendingOrders(customer.toString(), 'Account deleted'),
+      ).resolves.toBe(0);
+
+      expect(await statusOf(p.orderId)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+      expect((await cashModel.findOne({ orderId: p.orderId }).lean())?.status).toBe('EXPECTED');
+      expect(await stock(offerId)).toMatchObject({ reservedQuantity: 1 });
+    });
+
+    it('a second call, or two at once, cancel, refund and release once', async () => {
+      const customer = user();
+      const a = await userOrder(customer, OrderStatus.CONFIRMED, {
+        paymentProvider: 'konnect',
+        paymentStatus: 'paid',
+      });
+      const b = await userOrder(customer, OrderStatus.PENDING);
+
+      const [first, second] = await Promise.all([
+        orders.cancelUserPendingOrders(customer.toString(), 'Account suspended'),
+        orders.cancelUserPendingOrders(customer.toString(), 'Account suspended'),
+      ]);
+      const third = await orders.cancelUserPendingOrders(customer.toString(), 'Account suspended');
+
+      expect(first + second).toBe(2);
+      expect(third).toBe(0);
+      expect(konnectOrderService.processRefundRequest).toHaveBeenCalledTimes(1);
+      expect(await stock(a.offerId)).toMatchObject({ reservedQuantity: 0 });
+      expect(await stock(b.offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+
+    it('an order paid after it was listed is not cancelled, refunded or released', async () => {
+      const customer = user();
+      const o = await userOrder(customer, OrderStatus.PENDING_PAYMENT, {
+        paymentProvider: 'konnect',
+      });
+      // Listed while awaiting payment...
+      jest.spyOn(orderModel, 'find').mockReturnValueOnce({
+        select: () => ({
+          lean: async () => {
+            const listed = await Promise.resolve([{ _id: o.orderId }]);
+            return listed;
+          },
+        }),
+      } as never);
+      // ...then the payment webhook confirmed it.
+      await orderModel.updateOne(
+        { _id: o.orderId },
+        { status: OrderStatus.RESERVED, paymentStatus: 'paid' },
+      );
+
+      await expect(
+        orders.cancelUserPendingOrders(customer.toString(), 'Account suspended'),
+      ).resolves.toBe(0);
+      jest.restoreAllMocks();
+
+      expect(await orderModel.findById(o.orderId).lean()).toMatchObject({
+        status: OrderStatus.RESERVED,
+        paymentStatus: 'paid',
+      });
+      expect(konnectOrderService.processRefundRequest).not.toHaveBeenCalled();
+      expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 1 });
+    });
+
+    it('the customer cancelling at the same moment: stock released once', async () => {
+      const customer = user();
+      const o = await userOrder(customer, OrderStatus.CONFIRMED);
+
+      await Promise.allSettled([
+        orders.cancelUserPendingOrders(customer.toString(), 'Account suspended'),
+        cancelAs({ ...o, customerId: customer }, UserRole.CONSUMER),
+      ]);
+
+      expect(await statusOf(o.orderId)).toBe(OrderStatus.CANCELLED);
+      expect(await stock(o.offerId)).toMatchObject({ reservedQuantity: 0 });
+    });
+
+    it.each([
+      ['a legacy refund that fails', 'legacy'],
+      ['a Konnect refund case that cannot be written', 'konnect'],
+    ])('%s rolls that order back whole; the others still close', async (_label, kind) => {
+      const customer = user();
+      const failing =
+        kind === 'legacy'
+          ? await userOrder(customer, OrderStatus.CONFIRMED)
+          : await userOrder(customer, OrderStatus.CONFIRMED, {
+              paymentProvider: 'konnect',
+              paymentStatus: 'paid',
+            });
+      if (kind === 'legacy') {
+        await legacyPayment(failing.orderId);
+        refundService.processFullRefund.mockResolvedValueOnce({
+          success: false,
+          paymentId: 'p',
+          error: 'gateway down',
+        });
+      } else {
+        konnectOrderService.processRefundRequest.mockRejectedValueOnce(
+          new Error('refund store down'),
+        );
+      }
+      const fine = await userOrder(customer, OrderStatus.PENDING);
+      const before = await orderModel.findById(failing.orderId).lean();
+
+      await expect(
+        orders.cancelUserPendingOrders(customer.toString(), 'Account deleted'),
+      ).resolves.toBe(1);
+
+      expect(await orderModel.findById(failing.orderId).lean()).toEqual(before);
+      expect(await stock(failing.offerId)).toMatchObject({ reservedQuantity: 1 });
+      expect(await statusOf(fine.orderId)).toBe(OrderStatus.CANCELLED);
+      expect(await stock(fine.offerId)).toMatchObject({ reservedQuantity: 0 });
+
+      // A rerun closes exactly what failed.
+      await expect(
+        orders.cancelUserPendingOrders(customer.toString(), 'Account deleted'),
+      ).resolves.toBe(1);
+      expect(await stock(failing.offerId)).toMatchObject({ reservedQuantity: 0 });
     });
   });
 });
