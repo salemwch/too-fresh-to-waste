@@ -507,8 +507,11 @@ export class OrderManagementService {
     }
 
     // Check for existing refund request
+    // A case for a stray payment (reason 'anomalous_payment') is about a
+    // different capture, not the one this refunds.
     const existingRefund = await this.refundRequestModel.findOne({
       orderId: new Types.ObjectId(orderId),
+      reason: { $ne: 'anomalous_payment' },
       status: { $in: ['pending', 'approved'] },
     });
 

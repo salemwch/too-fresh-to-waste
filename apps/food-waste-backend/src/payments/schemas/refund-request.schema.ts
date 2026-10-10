@@ -49,5 +49,16 @@ export class RefundRequest {
 
 export const RefundRequestSchema = SchemaFactory.createForClass(RefundRequest);
 
-RefundRequestSchema.index({ orderId: 1 }, { unique: true });
+/*
+ * A refund case belongs to a captured payment, not to an order: one order can
+ * have several (a superseded attempt captured late, then the attempt that
+ * paid). Unique per order meant the second captured payment silently got no
+ * case, and an order with an anomalous case could not be refunded at all.
+ * Replaces { orderId: 1 } unique - see scripts/migrations/scope-refund-request-index.ts.
+ */
+RefundRequestSchema.index(
+  { providerReference: 1 },
+  { unique: true, partialFilterExpression: { providerReference: { $type: 'string' } } },
+);
+RefundRequestSchema.index({ orderId: 1, createdAt: -1 });
 RefundRequestSchema.index({ status: 1, createdAt: -1 });
