@@ -253,6 +253,40 @@ not see the root file; the IDE (workspace root) does.
   merging option objects written in our code, not request data.
   `@react-email/render` 2.1.0 still depends on `html-to-text`.
 
+### Correction (2026-10-10, later the same day)
+
+The "wrong selector" bullet above overstated it. **The old selector was correct
+when it was written.** On 2026-05-04 (`8e0f2df5`) payments were cash only, and
+`paymentStatus` became `PAID` only at pickup-code confirmation, as the script's
+own header says, so `expired` + `paid` did mean a corrupted pickup. It became
+unsafe only for runs after two later changes: delivery statuses (`68584120`,
+2026-05-13) and Konnect order payments (`1972857c`, 2026-07-16). Whether it
+caused damage depends on whether and when it ran, which nothing in the
+repository records: no migration log, no CI or `render.yaml` reference.
+
+Found while checking that:
+
+- **A second copy of the old script is still in the tree:**
+  `src/seeds/fix-wrongly-expired-orders.ts`, added in the same commit with the
+  same `expired` + `paid` selector. Run today, it would mark unclaimed Konnect
+  orders as picked up. Not removed here.
+- **Forensic marker.** The expiry cron has set `expiredAt` since the initial
+  commit, `EXPIRED` has always been terminal (`[OrderStatus.EXPIRED]: []`), and
+  neither old script unset `expiredAt`. So `status: 'picked_up'` with an
+  `expiredAt` date cannot come from the application, only from a direct database
+  write such as one of these scripts. The `.ts` copy (Mongoose
+  `findByIdAndUpdate`, `timestamps: true`) moved `updatedAt` to the run time.
+  The `.js` copy (raw driver, `$set: { status }` only) did not, so a run of it
+  leaves no `updatedAt` cluster at all.
+- **Delivered orders could be expired too.** From 2026-05-13 until `1972857c`
+  (2026-07-16) the cron's exclusion list had no `DELIVERED`, so a delivered
+  order past `expiresAt` could be overwritten to `EXPIRED`. The new migration
+  excludes delivery orders, so it does not repair these.
+- **`picked_up` without `actualPickupTime` is not by itself damage.** Until
+  `c44a0417` (2026-09-25), `PATCH /orders/:id/status` had no `@Roles` and only
+  restricted merchants, so `findByIdAndUpdate` could set `picked_up` with no
+  pickup timestamp.
+
 ---
 
 ## Deliberately not done
