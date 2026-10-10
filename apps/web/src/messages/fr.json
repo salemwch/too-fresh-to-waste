@@ -1949,6 +1949,7 @@
       "statusExpired": "Expirée",
       "statusRefunded": "Remboursée",
       "cancelOrder": "Annuler la commande",
+      "cancelUnavailableOutForDelivery": "Le livreur a déjà récupéré cette commande, elle ne peut donc plus être annulée. Si la livraison ne peut pas aboutir, le livreur le signalera.",
       "cancelConfirmTitle": "Annuler cette commande ?",
       "cancelConfirmDesc": "Veuillez fournir une raison. Le client sera notifié.",
       "cancelReasonPlaceholder": "Raison de l'annulation...",

@@ -1949,6 +1949,7 @@
       "statusExpired": "منتهي",
       "statusRefunded": "مسترد",
       "cancelOrder": "إلغاء الطلب",
+      "cancelUnavailableOutForDelivery": "استلم السائق هذا الطلب بالفعل، لذلك لم يعد بالإمكان إلغاؤه. إذا تعذّر إتمام التوصيل، فسيبلّغ السائق عن ذلك.",
       "cancelConfirmTitle": "إلغاء هذا الطلب؟",
       "cancelConfirmDesc": "يرجى تقديم سبب. سيتم إخطار العميل.",
       "cancelReasonPlaceholder": "سبب الإلغاء...",
