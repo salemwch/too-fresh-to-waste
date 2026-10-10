@@ -8,6 +8,8 @@
  */
 import { z } from 'zod';
 
+import { PICKUP_CODE_PATTERN } from '../constants/order.constants';
+
 // ============================================================================
 // Constants
 // ============================================================================
@@ -108,7 +110,7 @@ export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 // ============================================================================
 
 export const ConfirmPickupSchema = z.object({
-  pickupCode: z.string().length(6, 'Pickup code must be exactly 6 characters'),
+  pickupCode: z.string().regex(PICKUP_CODE_PATTERN, 'Pickup code must be exactly 6 digits'),
   qrCode: z.string().optional(),
   notes: z.string().max(500).optional(),
 });

@@ -1,4 +1,9 @@
-import { OrderStatus, PaymentStatus, DEFAULT_CURRENCY } from '@foodwaste/shared';
+import {
+  OrderStatus,
+  PaymentStatus,
+  DEFAULT_CURRENCY,
+  PICKUP_CODE_PATTERN,
+} from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Query, Types } from 'mongoose';
 
@@ -134,7 +139,14 @@ export class Order {
       scheduledDate: { type: Date, required: true },
       actualPickupTime: Date,
       qrCode: { type: String, required: true },
-      pickupCode: { type: String, required: true, length: 6 },
+      // `length` is not a Mongoose validator: it was silently ignored. The
+      // message must not echo the value - the default one does ({VALUE}), and
+      // the code is what lets someone collect the order.
+      pickupCode: {
+        type: String,
+        required: true,
+        match: [PICKUP_CODE_PATTERN, 'Pickup code must be exactly 6 digits.'],
+      },
       instructions: String,
     },
   })
