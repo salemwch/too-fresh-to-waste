@@ -455,7 +455,13 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
   // ─── The index migration ──────────────────────────────────────────────────
 
   describe('scope-refund-request-index migration', () => {
-    const legacyDb = () => connection.useDb(`refund_index_legacy_${Date.now()}`).db!;
+    const legacyDb = () => {
+      const db = connection.useDb(`refund_index_legacy_${Date.now()}`).db;
+      if (!db) {
+        throw new Error('No database handle on the test connection.');
+      }
+      return db;
+    };
 
     it('dry run reports the steps and changes nothing; execute applies them once', async () => {
       const db = legacyDb();
