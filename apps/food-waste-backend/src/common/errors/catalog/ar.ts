@@ -230,6 +230,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   PICKUP_MERCHANT_ONLY: 'لا يمكن تأكيد هذا الاستلام إلا من المحل.',
   PICKUP_OWNER_ONLY: 'لا يمكن تأكيد الاستلام إلا من العميل صاحب الطلب.',
   ORDER_NOT_CANCELLABLE: 'لم يعد بالإمكان إلغاء هذا الطلب.',
+  ORDER_OUT_FOR_DELIVERY:
+    'هذا الطلب قيد التوصيل بالفعل ولم يعد بالإمكان إلغاؤه. إذا تعذّر إتمام التوصيل، فسيبلّغ السائق عن ذلك.',
   ORDER_ALREADY_CANCELLED: 'تم إلغاء هذا الطلب بالفعل.',
   ORDER_NOT_LOCKED: 'هذا الطلب غير مقفل.',
   ORDER_STATUS_NOT_SETTABLE: 'لا يمكن تعيين الحالة {status} مباشرة. استخدم إجراء الطلب المناسب.',

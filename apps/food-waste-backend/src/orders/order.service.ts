@@ -33,6 +33,7 @@ import {
   calculateOrderPricing,
 } from './utils/order-pricing.util';
 import { releaseReservation, type SoldOutTransition } from './utils/offer-inventory.util';
+import { assertCancellableBeforePickup, claimCancellation } from './utils/order-cancellation.util';
 import {
   assertPaymentMatchesFulfilment,
   resolvePaymentControl,
@@ -1531,6 +1532,9 @@ export class OrdersService {
       throw new ForbiddenException(appError('ACCESS_DENIED'));
     }
 
+    // After the driver's pickup, only the failed-delivery workflow may end it.
+    assertCancellableBeforePickup(order.status);
+
     // Cancel PENDING_PAYMENT order (not yet paid) — expire attempts, release inventory
     if (order.status === OrderStatus.PENDING_PAYMENT) {
       const session = await this.orderModel.db.startSession();
@@ -1708,25 +1712,13 @@ export class OrdersService {
     });
   }
 
-  /**
-   * The status claim that makes a cancellation happen once. It filters on the
-   * status cancel() read, so a pickup, delivery, expiry or second cancellation
-   * that landed in between wins, and this transaction aborts - taking every
-   * stock release already made inside it with it.
-   */
+  /** See orders/utils/order-cancellation.util.ts. */
   private async claimCancellation(
     order: Pick<OrderDocument, '_id' | 'status'>,
     update: Record<string, unknown>,
     session: ClientSession,
   ): Promise<void> {
-    const claimed = await this.orderModel.findOneAndUpdate(
-      { _id: order._id, status: order.status },
-      update,
-      { session, projection: { _id: 1 } },
-    );
-    if (!claimed) {
-      throw new BadRequestException(appError('ORDER_NOT_CANCELLABLE'));
-    }
+    await claimCancellation(this.orderModel, order, update, session);
   }
 
   /**

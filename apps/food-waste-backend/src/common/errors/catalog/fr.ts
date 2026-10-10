@@ -253,6 +253,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   PICKUP_MERCHANT_ONLY: 'Seul l’établissement peut confirmer ce retrait.',
   PICKUP_OWNER_ONLY: 'Seul le client qui a passé la commande peut confirmer le retrait.',
   ORDER_NOT_CANCELLABLE: 'Cette commande ne peut plus être annulée.',
+  ORDER_OUT_FOR_DELIVERY:
+    'Cette commande est déjà en cours de livraison et ne peut plus être annulée. Si la livraison ne peut pas aboutir, le livreur le signalera.',
   ORDER_ALREADY_CANCELLED: 'Cette commande a déjà été annulée.',
   ORDER_NOT_LOCKED: 'Cette commande n’est pas verrouillée.',
   ORDER_STATUS_NOT_SETTABLE:
