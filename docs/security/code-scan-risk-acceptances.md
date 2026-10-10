@@ -269,7 +269,9 @@ Found while checking that:
 - **A second copy of the old script is still in the tree:**
   `src/seeds/fix-wrongly-expired-orders.ts`, added in the same commit with the
   same `expired` + `paid` selector. Run today, it would mark unclaimed Konnect
-  orders as picked up. Not removed here.
+  orders as picked up. Not removed here. _Removed later the same day: nothing
+  imported or ran it, and being under `src/` it was compiled into the shipped
+  image._
 - **Forensic marker.** The expiry cron has set `expiredAt` since the initial
   commit, `EXPIRED` has always been terminal (`[OrderStatus.EXPIRED]: []`), and
   neither old script unset `expiredAt`. So `status: 'picked_up'` with an
