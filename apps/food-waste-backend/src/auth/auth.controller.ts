@@ -274,8 +274,8 @@ export class AuthController {
           role: 'user',
         },
         tokens: {
-          accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-          refreshToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+          accessToken: '<jwt-access-token>',
+          refreshToken: '<jwt-refresh-token>',
         },
         sessionId: 'sess_abc123def456',
         deviceInfo: {
@@ -464,8 +464,8 @@ export class AuthController {
       example: {
         message: 'Tokens refreshed successfully',
         tokens: {
-          accessToken: 'eyJhbGciOiJIUzI1NiIs...',
-          refreshToken: 'eyJhbGciOiJIUzI1NiIs...',
+          accessToken: '<jwt-access-token>',
+          refreshToken: '<jwt-refresh-token>',
           expiresIn: 900,
         },
       },
