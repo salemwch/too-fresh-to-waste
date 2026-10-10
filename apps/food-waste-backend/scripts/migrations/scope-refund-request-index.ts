@@ -3,7 +3,7 @@
  * REFUND CASES: UNIQUE PER PAYMENT, NOT PER ORDER
  * =========================================
  *
- * Replaces the unique `{ orderId: 1 }` index on `refundrequests` with a unique
+ * Replaces the unique `{ orderId: 1 }` index on `refund_requests` with a unique
  * `{ providerReference: 1 }` (partial: only where it is a string) and a plain
  * `{ orderId: 1, createdAt: -1 }`.
  *
@@ -31,9 +31,23 @@ import * as path from 'path';
 import * as dotenv from 'dotenv';
 import { MongoClient, type Db } from 'mongodb';
 
+import { RefundRequestSchema } from '../../src/payments/schemas/refund-request.schema';
+
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-export const COLLECTION = 'refundrequests';
+/**
+ * Read from the schema, never typed by hand: the schema names it explicitly
+ * (`refund_requests`), not the default pluralisation, and a migration aimed at
+ * the wrong collection finds no index, reports nothing to do, and leaves the
+ * old unique index in place.
+ */
+export const COLLECTION: string = (() => {
+  const name = RefundRequestSchema.get('collection') as string | undefined;
+  if (!name) {
+    throw new Error('RefundRequestSchema declares no collection name.');
+  }
+  return name;
+})();
 export const OLD_INDEX = 'orderId_1';
 export const PAYMENT_INDEX = {
   name: 'providerReference_1',

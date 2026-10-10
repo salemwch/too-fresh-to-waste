@@ -28,6 +28,7 @@ import { OrderSchema, OrderStatus, type OrderDocument } from '../../orders/schem
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import {
   applyRefundIndexScope,
+  COLLECTION as REFUND_COLLECTION,
   planRefundIndexScope,
 } from '../../../scripts/migrations/scope-refund-request-index';
 import { PaymentAttemptSchema, type PaymentAttempt } from '../schemas/payment-attempt.schema';
@@ -463,9 +464,15 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
       return db;
     };
 
+    it('targets the collection the RefundRequest model actually uses', () => {
+      // The schema names it explicitly; the default pluralisation is wrong.
+      expect(REFUND_COLLECTION).toBe(refundModel.collection.collectionName);
+      expect(REFUND_COLLECTION).toBe('refund_requests');
+    });
+
     it('dry run reports the steps and changes nothing; execute applies them once', async () => {
       const db = legacyDb();
-      const col = db.collection('refundrequests');
+      const col = db.collection(REFUND_COLLECTION);
       await col.createIndex({ orderId: 1 }, { unique: true, name: 'orderId_1' });
       await col.insertOne({ orderId: new Types.ObjectId(), providerReference: 'p-1' });
       const before = (await col.indexes()).map(i => i.name).sort();
@@ -499,7 +506,7 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
 
     it('refuses before touching anything when one payment already has two cases', async () => {
       const db = legacyDb();
-      const col = db.collection('refundrequests');
+      const col = db.collection(REFUND_COLLECTION);
       await col.insertMany([
         { orderId: new Types.ObjectId(), providerReference: 'dup' },
         { orderId: new Types.ObjectId(), providerReference: 'dup' },
