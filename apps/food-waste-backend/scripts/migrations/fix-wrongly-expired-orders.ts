@@ -26,9 +26,17 @@
  *   conditional on it still being EXPIRED, so a crash mid-order rolls back and
  *   a concurrent or repeated run cannot add the quantity back twice.
  *
+ * Target. DATABASE_URL comes from apps/food-waste-backend/.env, which may point
+ * at Atlas. A dry run only reads and may run anywhere. --execute writes only to
+ * a target whose every host is this machine; anything else is refused before a
+ * connection is opened unless both --allow-remote and
+ * --confirm-target=<host>/<database> are given, the latter matching exactly.
+ *
  * Usage:
  *   pnpm migration:fix-wrongly-expired-orders            # Dry run (preview)
- *   pnpm migration:fix-wrongly-expired-orders:execute    # Execute
+ *   pnpm migration:fix-wrongly-expired-orders:execute    # Execute, local only
+ *   pnpm migration:fix-wrongly-expired-orders:execute -- \
+ *     --allow-remote --confirm-target=<host>/<database>  # Execute on a remote target
  */
 
 import * as path from 'path';
@@ -181,41 +189,131 @@ export async function repairWronglyExpiredOrders(
   return summary;
 }
 
-async function run(): Promise<void> {
-  const uri = process.env['DATABASE_URL'];
-  if (!uri) {
-    throw new Error('DATABASE_URL is not set. Refusing to guess a connection string.');
-  }
-  const execute = process.argv.includes('--execute');
+// ─── CLI: where it may write ────────────────────────────────────────────────
 
-  const client = new MongoClient(uri);
+/**
+ * Hosts that are this machine. Decided from the parsed connection string, never
+ * from NODE_ENV or any other variable: a flag can say "local" while
+ * DATABASE_URL points at Atlas, and the backend .env does exactly that.
+ */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+export interface CliOptions {
+  execute: boolean;
+  allowRemote: boolean;
+  confirmTarget: string | undefined;
+}
+
+/** Strict: an unknown or misspelt argument is an error, never silently ignored. */
+export function parseCliArgs(argv: readonly string[]): CliOptions {
+  const options: CliOptions = { execute: false, allowRemote: false, confirmTarget: undefined };
+  for (const arg of argv) {
+    if (arg === '--') {
+      continue; // the separator `pnpm run <script> -- <args>` may forward
+    } else if (arg === '--execute') {
+      options.execute = true;
+    } else if (arg === '--allow-remote') {
+      options.allowRemote = true;
+    } else if (arg.startsWith('--confirm-target=')) {
+      options.confirmTarget = arg.slice('--confirm-target='.length);
+    } else {
+      throw new Error(`Unknown argument "${arg}".`);
+    }
+  }
+  return options;
+}
+
+export interface Target {
+  /** `<hosts>/<database>`: the exact value --confirm-target must repeat. No credentials. */
+  label: string;
+  isLocal: boolean;
+}
+
+/** Reads the target from the parsed URI. Does not connect. */
+export function describeTarget(client: MongoClient): Target {
+  const { srvHost, hosts } = client.options;
+  const names = srvHost !== undefined ? [srvHost] : hosts.map(h => h.host ?? h.socketPath ?? '');
+  const isLocal = srvHost === undefined && names.length > 0 && names.every(h => LOCAL_HOSTS.has(h));
+  return { label: `${names.join(',')}/${client.db().databaseName}`, isLocal };
+}
+
+export class RemoteExecutionRefused extends Error {}
+
+/**
+ * Fails closed. A dry run only reads, so it may run anywhere. Writing to
+ * anything that is not this machine needs two deliberate, separate acts:
+ * --allow-remote, and --confirm-target repeating the exact host and database.
+ */
+export function authorizeRun(target: Target, options: CliOptions): void {
+  if (!options.execute || target.isLocal) {
+    return;
+  }
+  if (!options.allowRemote || options.confirmTarget !== target.label) {
+    throw new RemoteExecutionRefused(
+      `Refusing to write to remote target ${target.label}. ` +
+        `Re-run with --allow-remote --confirm-target=${target.label} only if this is intended.`,
+    );
+  }
+}
+
+/** Resolves to the process exit code. Authorisation happens before any connection. */
+export async function main(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+  log: Pick<Console, 'log' | 'error'> = console,
+): Promise<number> {
+  const uri = env['DATABASE_URL'];
+  if (!uri) {
+    log.error('DATABASE_URL is not set. Refusing to guess a connection string.');
+    return 1;
+  }
+
+  let options: CliOptions;
+  let client: MongoClient;
+  try {
+    options = parseCliArgs(argv);
+    client = new MongoClient(uri);
+    authorizeRun(describeTarget(client), options);
+  } catch (err) {
+    log.error(err instanceof Error ? err.message : String(err));
+    return 1;
+  }
+
+  const { label } = describeTarget(client);
   try {
     await client.connect();
-    console.log(execute ? 'EXECUTE' : 'DRY RUN');
+    log.log(`${options.execute ? 'EXECUTE' : 'DRY RUN'} on ${label}`);
     const { found, fixed, inventoryFixed, errors } = await repairWronglyExpiredOrders(
       client,
-      execute,
+      options.execute,
+      { log: line => log.log(line) },
     );
 
-    console.log(
+    log.log(
       `\nDone - ${fixed}/${found} orders restored, ` +
         `${inventoryFixed} offer inventory entries corrected, ${errors.length} error(s).`,
     );
+    if (!options.execute) {
+      log.log('\nNo changes written. Re-run with --execute to apply.');
+    }
     if (errors.length > 0) {
-      console.error(`\nErrors:\n${errors.map(e => `  ✗ ${e}`).join('\n')}`);
-      process.exitCode = 1;
+      log.error(`\nErrors:\n${errors.map(e => `  ✗ ${e}`).join('\n')}`);
+      return 1;
     }
-    if (!execute) {
-      console.log('\nNo changes written. Re-run with --execute to apply.');
-    }
+    return 0;
   } finally {
     await client.close();
   }
 }
 
 if (require.main === module) {
-  run().catch((err: unknown) => {
-    console.error('Migration failed:', err);
-    process.exit(1);
-  });
+  main(process.argv.slice(2)).then(
+    code => {
+      process.exitCode = code;
+    },
+    (err: unknown) => {
+      console.error('Migration failed:', err instanceof Error ? err.message : String(err));
+      process.exitCode = 1;
+    },
+  );
 }
