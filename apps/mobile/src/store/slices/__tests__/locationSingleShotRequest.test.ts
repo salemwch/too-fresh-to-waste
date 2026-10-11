@@ -109,11 +109,17 @@ describe('requestLocationAsync issues a single position request', () => {
     mockGetCurrentPosition.mockImplementation(() => undefined);
     const store = makeStore();
 
-    void store.dispatch(requestLocationAsync());
+    const pending = store.dispatch(requestLocationAsync());
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
 
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+
+    // Settle the request before the test ends. Left pending, its 30 s timeout
+    // outlives the test and fails a single-worker Jest run after teardown.
+    captureCallbacks().success()(position(36.8008, 10.1817));
+    await pending;
     expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
   });
 
