@@ -15,6 +15,10 @@ import { Model, Types } from 'mongoose';
 import { PasswordHistoryService } from '../auth/services/password-history.service';
 import { PasswordPolicyService } from '../auth/services/password-policy.service';
 import {
+  ACCESS_TOKEN_SUBJECT_FIELDS,
+  type AccessTokenSubject,
+} from '../auth/strategies/access-token-subject';
+import {
   USER_AUDIT_LOG_MAX,
   USER_LOGIN_HISTORY_MAX,
   USER_LOCATION_HISTORY_MAX,
@@ -441,6 +445,21 @@ export class UsersService implements IUsersService {
 
     return user;
   }
+
+  /**
+   * The account an access token names, with only the fields its per-request
+   * check reads (see access-token-subject.ts). Soft-deleted accounts are not
+   * found.
+   */
+  async findAccessTokenSubject(userId: string): Promise<AccessTokenSubject | null> {
+    const subject = await this.userModel
+      .findOne({ _id: userId, deletedAt: null })
+      .select(ACCESS_TOKEN_SUBJECT_FIELDS)
+      .lean<AccessTokenSubject>()
+      .exec();
+    return subject;
+  }
+
   async findByEmail(email: string): Promise<UserDocument | null> {
     // Normalize email to lowercase for case-insensitive matching
     // This matches the normalization done in create() method
@@ -1198,17 +1217,30 @@ export class UsersService implements IUsersService {
 
   /**
    * Increment token revocation version
-   * Forces logout from all devices by incrementing version
+   * Forces logout from all devices by incrementing version: JwtStrategy and
+   * refresh both reject a token whose `ver` is not the current version.
    *
    * @param userId - User ID
+   * @returns The new version, read from the same atomic update, so a flow that
+   *   revokes and then issues tokens (forced password change) issues them at
+   *   the version that is now current.
    */
-  async incrementTokenRevocationVersion(userId: string): Promise<void> {
+  async incrementTokenRevocationVersion(userId: string): Promise<number> {
     try {
-      await this.userModel.findByIdAndUpdate(userId, {
-        $inc: { tokenRevocationVersion: 1 },
-      });
+      const updated = await this.userModel
+        .findByIdAndUpdate(
+          userId,
+          { $inc: { tokenRevocationVersion: 1 } },
+          { new: true, projection: { tokenRevocationVersion: 1 } },
+        )
+        .lean<{ tokenRevocationVersion?: number }>()
+        .exec();
+      if (updated === null) {
+        throw new NotFoundException(appError('USER_NOT_FOUND'));
+      }
 
       this.logger.log('Token revocation version incremented', { userId });
+      return updated.tokenRevocationVersion ?? 0;
     } catch (error) {
       this.logger.error('Error incrementing token revocation version', {
         userId,

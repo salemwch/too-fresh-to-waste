@@ -1060,6 +1060,19 @@ export class AuthService {
     }
   }
 
+  /**
+   * End every session of the account, whatever device asks. Revokes every
+   * refresh token and bumps the revocation version, so every access token
+   * already issued stops working on its next request (JwtStrategy compares
+   * versions). logout() is not used here: given the caller's refresh token it
+   * revokes only that one, which left every other device signed in.
+   */
+  async logoutAllDevices(userId: string): Promise<void> {
+    await this.tokenService.revokeAllUserTokens(userId, 'User logout (all devices)');
+    await this.usersService.incrementTokenRevocationVersion(userId);
+    this.logger.log('All sessions ended - logout from all devices', { userId });
+  }
+
   private async _generateTokens(
     userId: string,
     email: string,
@@ -1117,7 +1130,10 @@ export class AuthService {
 
     await this.tokenService.revokeAllUserTokens(userId, 'Forced password change');
     await this.usersService.markTokenInvalidation(userId);
-    await this.usersService.incrementTokenRevocationVersion(userId);
+    // The new tokens carry the version this bump makes current. `user` was read
+    // before it, so its version is the revoked one: tokens issued with it were
+    // refused at once (access) or at the first refresh.
+    const currentVersion = await this.usersService.incrementTokenRevocationVersion(userId);
 
     const tokens = await this.tokenService.generateTokenPair(
       userId,
@@ -1126,7 +1142,7 @@ export class AuthService {
       undefined,
       undefined,
       undefined,
-      user.tokenRevocationVersion ?? 0,
+      currentVersion,
       false,
       false, // requiresPasswordChange is now false
       user.organizationId?.toString(),

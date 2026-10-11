@@ -178,7 +178,11 @@ export class TokenService {
       tokenHash: this.hashToken(refreshToken),
       userId,
       familyId,
-      issuedAt: new Date(now * 1000),
+      // Full precision, not the JWT's whole-second `iat`: validateRefreshToken
+      // compares this with lastTokenInvalidation (milliseconds), and a token
+      // issued in the same second as an invalidation, after it (the forced
+      // password change does both), was otherwise refused as older.
+      issuedAt: new Date(),
       expiresAt: new Date((now + refreshExpiresInSec) * 1000),
       deviceInfo,
       parentJti,

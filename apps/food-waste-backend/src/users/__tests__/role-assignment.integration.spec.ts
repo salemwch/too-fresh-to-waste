@@ -755,6 +755,12 @@ describe('Role assignment - public registration and self-service cannot grant pr
         expect(doc?.isEmailVerified).toBe(true);
         expect(doc?.googleId).toBe(sub);
         expect(await sessionsOf(account.id)).toBeGreaterThan(0);
+        // Recovery bumps the revocation version; the token it returns must be
+        // issued at the new one, or the account is signed out at once.
+        const issued = reply.body['tokens'] as { accessToken: string };
+        expect((await call('GET', '/users/profile', undefined, issued.accessToken)).status).toBe(
+          200,
+        );
       },
     );
 
