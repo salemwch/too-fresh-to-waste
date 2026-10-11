@@ -28,8 +28,7 @@ const TSLIB_IGNORE = 'tslib';
  * `compat.extends('@foodwaste/eslint-config/react-native')` - because those
  * configs are still authored in the legacy format. Knip resolves static
  * imports, not config strings, so every plugin they pull in reads as an unused
- * devDependency. Same blind spot as `jest-environment-jsdom` below, which is
- * named as a bare string in packages/jest-config.
+ * devDependency.
  *
  * Deleting any of these breaks `pnpm lint` immediately, so the check that they
  * are genuinely needed is the lint run itself.
@@ -134,6 +133,19 @@ const config: KnipConfig = {
         // as config strings. The rest of that preset's plugins are covered by
         // FLAT_COMPAT_ESLINT_PLUGINS in the global list above.
         'eslint-plugin-react-native-a11y',
+        // Required, but only node_modules imports it: react-native-svg 15.15
+        // (resolveAssetUri) and @react-native-vector-icons/common 12.4 (dynamic
+        // font loading) import `@react-native/assets-registry/registry` without
+        // declaring it, and React Native 0.87 stopped installing it (c691ea49).
+        // This direct dependency is what puts it in the tree, so removing it
+        // breaks asset resolution in the bundle. Re-check when either library
+        // declares it.
+        '@react-native/assets-registry',
+        // src/__tests__/metroSentryCoreDedupe.test.ts resolves @sentry/core
+        // through @sentry/react-native on purpose, to prove Metro bundles the
+        // one copy Sentry uses. Declaring it here would add the second copy
+        // that test exists to catch.
+        '@sentry/core',
       ],
       jest: {
         entry: ['src/**/*.test.{ts,tsx}', 'src/**/*.spec.{ts,tsx}'],
@@ -174,11 +186,9 @@ const config: KnipConfig = {
          * eslint.config.mjs now imports both statically and knip follows them
          * on its own - keeping the ignores would just hide a real removal.
          */
-        // Named as a bare string in packages/jest-config/next.js
-        // (`testEnvironment: 'jest-environment-jsdom'`). Jest resolves it from
-        // THIS workspace at runtime, so the devDependency is required here — but
-        // knip cannot follow a string literal across a workspace boundary.
-        'jest-environment-jsdom',
+        // jest-environment-jsdom is not listed: test files now carry an
+        // `@jest-environment jsdom` docblock, which knip reads, so an ignore
+        // here only drew a "remove from ignoreDependencies" hint.
         // Side-effect import in jest.setup.ts (`import '@testing-library/jest-dom'`)
         // augments Jest's expect with DOM matchers. Knip cannot trace bare imports.
         '@testing-library/jest-dom',
