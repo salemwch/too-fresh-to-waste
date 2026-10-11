@@ -125,7 +125,7 @@ describe('query params reach the screen that needs them', () => {
 describe('percent-decoding, the behaviour that blocks the 0.5.0 upgrade', () => {
   it('returns a token that needs no decoding byte for byte', () => {
     // Base64url tokens are the common case and contain nothing to decode.
-    const token = 'eyJhbGciOiJIUzI1NiJ9.abc-_123';
+    const token = 'eyJhbGciOiJIUzI1NiJ9.abc-_123'; // gitleaks:allow - fabricated token in a deep-link parsing test
     const params = paramsFor(parse(`reset-password?token=${token}`), 'ResetPassword');
     expect(params?.['token']).toBe(token);
   });
