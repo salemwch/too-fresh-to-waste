@@ -1523,9 +1523,9 @@ export type DriverActivity = 'offline' | 'en_route' | 'idle' | 'stale';
  * than a case for the UI to render. Keeping it narrow means a `switch` over
  * these two is exhaustive and the compiler says so.
  */
-export type ActiveAssignmentStatus = 'driver_assigned' | 'out_for_delivery';
+type ActiveAssignmentStatus = 'driver_assigned' | 'out_for_delivery';
 
-export interface LiveDriverAssignment {
+interface LiveDriverAssignment {
   orderId: string;
   orderNumber: string;
   status: ActiveAssignmentStatus;
@@ -1676,7 +1676,7 @@ export interface CommissionQuery {
 
 // ─── Review moderation ───────────────────────────────────────────────────────
 
-export type AdminReviewStatus = 'pending' | 'approved' | 'rejected' | 'flagged' | 'spam' | 'hidden';
+type AdminReviewStatus = 'pending' | 'approved' | 'rejected' | 'flagged' | 'spam' | 'hidden';
 
 /**
  * A review as the moderation queue needs it.

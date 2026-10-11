@@ -3396,24 +3396,6 @@
       "h:28": 1
     }
   },
-  "apps/web/src/components/dashboard/admin/quick-actions.tsx": {
-    "A": {
-      "gap:8": 2,
-      "p:16": 1,
-      "px:4": 1
-    },
-    "B": {
-      "size:20": 1
-    },
-    "C": {
-      "h:16": 1,
-      "min-w:16": 1
-    },
-    "D": {
-      "end:8": 1,
-      "top:8": 1
-    }
-  },
   "apps/web/src/components/dashboard/admin/status-badge.tsx": {
     "A": {
       "px:8": 1,

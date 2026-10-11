@@ -134,7 +134,7 @@ interface OrderPaymentDetails {
  * confirmed - `order.commission` is written by `CommissionService` at that
  * point, never before. Never delivery money.
  */
-export interface OrderCommission {
+interface OrderCommission {
   merchantAmount: number;
 }
 
