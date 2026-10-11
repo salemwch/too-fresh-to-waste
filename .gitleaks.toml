@@ -1,0 +1,53 @@
+# Gitleaks configuration - Too Fresh To Waste
+#
+# Extends the upstream default rules and adds one rule they lack. On
+# 2026-10-11 the default rules did NOT flag a live-format Upstash Redis URL
+# (`rediss://default:<password>@<host>.upstash.io`) committed in a test spec,
+# or the historical MongoDB Atlas `mongodb+srv://user:password@...` strings.
+# Credentials embedded in connection URIs are the exact class this repository
+# has leaked, so they get an explicit rule.
+#
+# Policy (see .claude/work/gitlab-ci-validation.md):
+# - No path, file or regex allowlist may hide a credential for a reachable
+#   system. The only allowlist below excludes hosts that are never reachable
+#   systems: loopback, docker-compose service names and documentation hosts.
+# - Intentional secret-shaped fixtures are annotated on their own line with
+#   `gitleaks:allow` and a reason, so each exception is visible in review.
+# - Known historical findings are NOT allowlisted here. The full-history job
+#   compares its findings against .gitleaks-known-history.txt and prints every
+#   known one on every run; anything else fails.
+
+title = "Too Fresh To Waste gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "connection-uri-credentials"
+description = "Database, cache or broker URI with an embedded password"
+regex = '''(?i)\b(?:mongodb(?:\+srv)?|rediss?|amqps?|postgres(?:ql)?|mysql)://[^:@/\s'"`<>$]{1,64}:([^@/\s'"`<>]{6,})@[a-z0-9._-]+'''
+secretGroup = 1
+keywords = [
+  "mongodb://",
+  "mongodb+srv://",
+  "redis://",
+  "rediss://",
+  "amqp://",
+  "amqps://",
+  "postgres://",
+  "postgresql://",
+  "mysql://",
+]
+
+[[rules.allowlists]]
+description = "Hosts that are never reachable systems: loopback, docker-compose service names, RFC 2606 documentation domains"
+regexTarget = "match"
+regexes = [
+  '''@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|mongo|mongodb|mongo-rs|redis|rabbitmq)(?::\d+)?(?:[/?\s'"`]|$)''',
+  '''@(?:[a-z0-9-]+\.)*example\.(?:com|org|net)(?::\d+)?(?:[/?\s'"`]|$)''',
+]
+
+[[rules.allowlists]]
+description = "Environment-variable interpolation is a reference, not a value"
+regexTarget = "match"
+regexes = ['''://[^:@/\s]*:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?@''']

@@ -1,0 +1,59 @@
+# Known historical gitleaks findings (fingerprint = commit:file:rule:line). NO secret values here.
+# Generated 2026-10-11 from a full-history scan (all refs) with .gitleaks.toml.
+# The CI job `secrets:history` prints every entry below on every run and FAILS on any finding
+# not listed. This file is NOT an ignore list for the working-tree or commit-range scans.
+# INCIDENT entries stay open until the credential is rotated/revoked AND history is redacted;
+# see .claude/work/gitlab-ci-validation.md and docs/security/incident-2026-10-11.md.
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/md-file/EVENT-PUBLISHERS-STATUS.md:curl-auth-user:270  # DEV-LITERAL local rabbitmq compose password
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/md-file/MVP-PRODUCTION-READINESS.md:curl-auth-user:107  # DEV-LITERAL local rabbitmq compose password
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/md-file/MVP-PRODUCTION-READINESS.md:curl-auth-user:110  # DEV-LITERAL local rabbitmq compose password
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/md-file/ORDERS-EVENT-ANALYSIS.md:curl-auth-user:309  # DEV-LITERAL local rabbitmq compose password
+25f118bd9bfc6fd0841961ff33de1afca8c4c03d:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:282  # DOC-EXAMPLE placeholder or truncated token header
+25f118bd9bfc6fd0841961ff33de1afca8c4c03d:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:283  # DOC-EXAMPLE placeholder or truncated token header
+25f118bd9bfc6fd0841961ff33de1afca8c4c03d:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:449  # DOC-EXAMPLE placeholder or truncated token header
+25f118bd9bfc6fd0841961ff33de1afca8c4c03d:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:450  # DOC-EXAMPLE placeholder or truncated token header
+9336a7826f6c4485ae09cac4d7182d64f45536d4:.claude/agents/api-architect.md:generic-api-key:325  # DOC-EXAMPLE placeholder or truncated token header
+9336a7826f6c4485ae09cac4d7182d64f45536d4:.claude/agents/api-architect.md:generic-api-key:698  # DOC-EXAMPLE placeholder or truncated token header
+9336a7826f6c4485ae09cac4d7182d64f45536d4:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:265  # DOC-EXAMPLE placeholder or truncated token header
+9336a7826f6c4485ae09cac4d7182d64f45536d4:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:266  # DOC-EXAMPLE placeholder or truncated token header
+9336a7826f6c4485ae09cac4d7182d64f45536d4:apps/food-waste-backend/src/auth/README.md:generic-api-key:135  # DOC-EXAMPLE placeholder or truncated token header
+9336a7826f6c4485ae09cac4d7182d64f45536d4:apps/food-waste-backend/src/auth/README.md:generic-api-key:136  # DOC-EXAMPLE placeholder or truncated token header
+94f01ef6e48ff32850979c3e6acb8307c7149282:docs/superpowers/specs/2026-05-13-admin-create-driver.md:generic-api-key:273  # DOC-EXAMPLE placeholder or truncated token header
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/md-file/RABBITMQ_MIGRATION_SUMMARY.md:connection-uri-credentials:374  # DOC-EXAMPLE placeholder or truncated token header
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/scripts/diagnose-featured-offers.js:curl-auth-header:161  # DOC-EXAMPLE placeholder or truncated token header
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/src/search/search.md:curl-auth-header:853  # DOC-EXAMPLE placeholder or truncated token header
+b5f9cad86409d441353635ed13354494d4de2603:IMAGE-UPDATE-ENDPOINT-ADDED.md:curl-auth-header:225  # DOC-EXAMPLE placeholder or truncated token header
+b5f9cad86409d441353635ed13354494d4de2603:IMAGE-UPDATE-ENDPOINT-ADDED.md:curl-auth-header:248  # DOC-EXAMPLE placeholder or truncated token header
+b5f9cad86409d441353635ed13354494d4de2603:md-files/PICKUP-DATE-FILTERING-GUIDE.md:curl-auth-header:345  # DOC-EXAMPLE placeholder or truncated token header
+b5f9cad86409d441353635ed13354494d4de2603:REFRESH-TOKEN-TESTING-GUIDE.md:generic-api-key:266  # DOC-EXAMPLE placeholder or truncated token header
+d1de0064e2e027a58e0a80ddcec6bc6e3a1ce73c:packages/shared/openapi.json:generic-api-key:220  # DOC-EXAMPLE placeholder or truncated token header
+d1de0064e2e027a58e0a80ddcec6bc6e3a1ce73c:packages/shared/openapi.json:generic-api-key:221  # DOC-EXAMPLE placeholder or truncated token header
+d1de0064e2e027a58e0a80ddcec6bc6e3a1ce73c:packages/shared/openapi.json:generic-api-key:339  # DOC-EXAMPLE placeholder or truncated token header
+d1de0064e2e027a58e0a80ddcec6bc6e3a1ce73c:packages/shared/openapi.json:generic-api-key:340  # DOC-EXAMPLE placeholder or truncated token header
+ee2ea4b50902949521038e50546389644d3f9602:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:420  # DOC-EXAMPLE placeholder or truncated token header
+ee2ea4b50902949521038e50546389644d3f9602:apps/food-waste-backend/src/auth/auth.controller.ts:generic-api-key:421  # DOC-EXAMPLE placeholder or truncated token header
+ab8b5d789d75e6f820cd6abcc9a312195a42e87c:apps/mobile/src/dev/devSession.ts:jwt:101  # FIXTURE alg:none dev token (risk acceptance 1.1)
+ab8b5d789d75e6f820cd6abcc9a312195a42e87c:apps/mobile/src/dev/devSession.ts:jwt:99  # FIXTURE alg:none dev token (risk acceptance 1.1)
+f09e3f651d7ff136e77e7cccbf16d10360b025d2:docs/security/code-scan-risk-acceptances.md:jwt:28  # FIXTURE alg:none dev token (risk acceptance 1.1)
+f09e3f651d7ff136e77e7cccbf16d10360b025d2:docs/security/code-scan-risk-acceptances.md:jwt:29  # FIXTURE alg:none dev token (risk acceptance 1.1)
+25f118bd9bfc6fd0841961ff33de1afca8c4c03d:apps/food-waste-backend/src/common/utils/cookie-security.util.spec.ts:generic-api-key:321  # FIXTURE test-only value
+4b5d968819abbea67c248cb0edfb0f6704b05d8e:apps/food-waste-backend/src/redis/redis.config.spec.ts:connection-uri-credentials:62  # FIXTURE test-only value
+698fbb083ca94ad858a9f68dd1785f57052c0e45:apps/food-waste-backend/src/redis/redis.config.spec.ts:connection-uri-credentials:51  # FIXTURE test-only value
+714530c04f64e627784d3412b1f444095f9618a3:apps/mobile/src/navigation/__tests__/linking.test.ts:generic-api-key:116  # FIXTURE test-only value
+7f7a4fc59768f8a38d8c5e3686bcd3a90aebb932:apps/food-waste-backend/src/common/utils/__tests__/cookie-security-lifetimes.spec.ts:generic-api-key:51  # FIXTURE test-only value
+7f7a4fc59768f8a38d8c5e3686bcd3a90aebb932:apps/food-waste-backend/src/common/utils/__tests__/cookie-security-lifetimes.spec.ts:generic-api-key:52  # FIXTURE test-only value
+8fd84c8f95c9e776b590990379951e49b036a27e:apps/food-waste-backend/test/migrations/fix-wrongly-expired-orders.cli.spec.ts:connection-uri-credentials:13  # FIXTURE test-only value
+9336a7826f6c4485ae09cac4d7182d64f45536d4:apps/food-waste-backend/src/common/utils/cookie-security.util.spec.ts:generic-api-key:320  # FIXTURE test-only value
+f37579f108cb030afab7d25441f373922801ce2f:apps/web/src/__tests__/middleware.test.ts:generic-api-key:22  # FIXTURE test-only value
+698fbb083ca94ad858a9f68dd1785f57052c0e45:apps/food-waste-backend/src/redis/redis.config.spec.ts:connection-uri-credentials:37  # INCIDENT SEC-001 upstash-redis
+8e0f2df5b5d3d6a49c05345df4ada7d5e661dcdb:apps/food-waste-backend/scripts/migrations/fix-wrongly-expired-orders.js:connection-uri-credentials:13  # INCIDENT SEC-002 atlas-historical-user
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/.env.example:connection-uri-credentials:59  # INCIDENT SEC-002 atlas-historical-user
+b5f9cad86409d441353635ed13354494d4de2603:apps/food-waste-backend/src/analytics/README.md:connection-uri-credentials:109  # INCIDENT SEC-002 atlas-historical-user
+eafaa94a21610abab914952c266e826b1e73a7f9:apps/food-waste-backend/scripts/activate-offer.js:connection-uri-credentials:9  # INCIDENT SEC-002 atlas-historical-user
+eafaa94a21610abab914952c266e826b1e73a7f9:apps/food-waste-backend/scripts/check-offer.js:connection-uri-credentials:11  # INCIDENT SEC-002 atlas-historical-user
+eafaa94a21610abab914952c266e826b1e73a7f9:apps/food-waste-backend/scripts/fix-offer-dates.js:connection-uri-credentials:9  # INCIDENT SEC-002 atlas-historical-user
+eafaa94a21610abab914952c266e826b1e73a7f9:apps/food-waste-backend/scripts/list-all-offers.js:connection-uri-credentials:9  # INCIDENT SEC-002 atlas-historical-user
+eafaa94a21610abab914952c266e826b1e73a7f9:apps/food-waste-backend/scripts/mark-as-featured.js:connection-uri-credentials:9  # INCIDENT SEC-002 atlas-historical-user
+ff911fc4203476dc78256211f11e3afaa5b383de:apps/mobile/ios/sentry.properties:sentry-org-token:2  # INCIDENT SEC-010 sentry-org-token
+ee2ea4b50902949521038e50546389644d3f9602:apps/food-waste-backend/.env.example:generic-api-key:239  # INCIDENT SEC-011 twilio-auth-token
+9336a7826f6c4485ae09cac4d7182d64f45536d4:apps/food-waste-backend/src/utils/redis-test.util.ts:generic-api-key:11  # INCIDENT SEC-012 redis-cloud-password
