@@ -184,7 +184,7 @@ const toDateOrNull = (value: Date | string | null | undefined): Date | null => {
 };
 
 /** JS mirror of `COMMISSION_MOMENT_EXPR`. */
-export function commissionMomentOf(order: OrderMomentFields): Date | null {
+function commissionMomentOf(order: OrderMomentFields): Date | null {
   const raw =
     order.deliveryMode === 'delivery'
       ? order.driverPickedUpAt

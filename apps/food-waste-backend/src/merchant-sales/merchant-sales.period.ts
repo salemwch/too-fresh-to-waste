@@ -9,10 +9,11 @@ import { SALES_PERIODS, type SalesGranularity, type SalesPeriod } from '@foodwas
  *
  * `SalesPeriod`/`SalesGranularity`/`SALES_PERIODS` moved to
  * `@foodwaste/shared` (Task 17 A13) so the web app imports the same contract
- * instead of hand-copying it. Re-exported here so every existing backend
- * import site keeps working unchanged.
+ * instead of hand-copying it. `SalesPeriod` and `SALES_PERIODS` are
+ * re-exported here because backend import sites use this module;
+ * `SalesGranularity` has no such importer, so it is only used locally.
  */
-export { SALES_PERIODS, type SalesGranularity, type SalesPeriod };
+export { SALES_PERIODS, type SalesPeriod };
 export const SALES_TIMEZONE = 'Africa/Tunis';
 
 export interface SalesRange {
