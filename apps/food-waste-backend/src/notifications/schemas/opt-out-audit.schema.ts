@@ -3,13 +3,7 @@ import { Document, Types } from 'mongoose';
 
 /** The actions an opt-out record can be audited for. */
 export type OptOutAuditAction =
-  | 'opt_out'
-  | 'opt_in'
-  | 'status_change'
-  | 'expired'
-  | 'revoked'
-  | 'created'
-  | 'updated';
+  'opt_out' | 'opt_in' | 'status_change' | 'expired' | 'revoked' | 'created' | 'updated';
 
 /**
  * Audit trail for an OptOutRecord — one row per event.

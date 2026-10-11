@@ -2,9 +2,11 @@
 
 ## Problem Statement
 
-**Issue:** Email verification links using custom URI schemes (`foodwaste://`) appear as styled text but are NOT clickable in email clients.
+**Issue:** Email verification links using custom URI schemes (`foodwaste://`)
+appear as styled text but are NOT clickable in email clients.
 
-**Root Cause:** Email clients (Gmail, Outlook, Apple Mail, Yahoo, etc.) **BLOCK custom URI schemes** for security reasons to prevent phishing attacks.
+**Root Cause:** Email clients (Gmail, Outlook, Apple Mail, Yahoo, etc.) **BLOCK
+custom URI schemes** for security reasons to prevent phishing attacks.
 
 ---
 
@@ -12,7 +14,8 @@
 
 ### Industry Standard: HTTPS Smart Redirect
 
-All major companies (Uber, Airbnb, Instagram, Slack, Gmail, Facebook) use the **same pattern**:
+All major companies (Uber, Airbnb, Instagram, Slack, Gmail, Facebook) use the
+**same pattern**:
 
 1. **Email contains HTTPS link** (never custom schemes)
 2. **Backend serves HTML redirect page**
@@ -101,7 +104,10 @@ const mobileDeepLink = `foodwaste://auth/verify-email?token=${token}&email=${ema
 **After:**
 
 ```typescript
-const backendUrl = this.configService.get<string>('BACKEND_URL', 'http://localhost:3000');
+const backendUrl = this.configService.get<string>(
+  'BACKEND_URL',
+  'http://localhost:3000',
+);
 const verificationUrl = `${backendUrl}/auth/verify-email?token=${token}&email=${encodeURIComponent(email)}`;
 // ✅ Works in ALL email clients
 ```
@@ -317,23 +323,23 @@ For production-grade deep linking without the 2-second delay:
 
 ### Links Still Not Clickable
 
-**Cause:** Email client rendering issue
-**Solution:** Check email HTML source - ensure `<a href="https://...">`
+**Cause:** Email client rendering issue **Solution:** Check email HTML source -
+ensure `<a href="https://...">`
 
 ### Deep Link Doesn't Open App
 
-**Cause:** App not installed or not configured
-**Solution:** This is expected - fallback handles it
+**Cause:** App not installed or not configured **Solution:** This is expected -
+fallback handles it
 
 ### "Verify in Browser" Button Doesn't Work
 
-**Cause:** CORS or API endpoint issue
-**Solution:** Check browser console, verify API is accessible
+**Cause:** CORS or API endpoint issue **Solution:** Check browser console,
+verify API is accessible
 
 ### 404 on Redirect Endpoint
 
-**Cause:** AuthRedirectController not registered
-**Solution:** Restart backend (`pnpm dev`)
+**Cause:** AuthRedirectController not registered **Solution:** Restart backend
+(`pnpm dev`)
 
 ---
 
@@ -423,7 +429,8 @@ gtag('event', 'verification_complete', {
 
 **Problem Solved:** ✅ Email verification links now work in ALL email clients
 
-**Implementation:** Enterprise-grade smart redirect pattern (same as Uber, Slack, Airbnb)
+**Implementation:** Enterprise-grade smart redirect pattern (same as Uber,
+Slack, Airbnb)
 
 **Files Changed:**
 
@@ -433,7 +440,8 @@ gtag('event', 'verification_complete', {
 - `.env` (UPDATED)
 - `.env.example` (UPDATED)
 
-**User Experience:** Seamless verification on mobile (app opens) and desktop (browser verification)
+**User Experience:** Seamless verification on mobile (app opens) and desktop
+(browser verification)
 
 **Next Steps:**
 
@@ -445,6 +453,5 @@ gtag('event', 'verification_complete', {
 
 ---
 
-**Built by:** Senior Software Architect
-**Pattern:** Industry-standard smart redirect
-**Production-Ready:** ✅ Yes
+**Built by:** Senior Software Architect **Pattern:** Industry-standard smart
+redirect **Production-Ready:** ✅ Yes

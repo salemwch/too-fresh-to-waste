@@ -2,7 +2,11 @@
 
 ## Overview
 
-The Favorites module provides a comprehensive system for users to save, organize, and receive personalized recommendations based on their favorite items (establishments, offers, and categories). It includes intelligent recommendation algorithms using both content-based and collaborative filtering approaches, along with trend analysis capabilities.
+The Favorites module provides a comprehensive system for users to save,
+organize, and receive personalized recommendations based on their favorite items
+(establishments, offers, and categories). It includes intelligent recommendation
+algorithms using both content-based and collaborative filtering approaches,
+along with trend analysis capabilities.
 
 **Module Location:** `apps/food-waste-backend/src/favorites/`
 
@@ -21,18 +25,24 @@ The Favorites module provides a comprehensive system for users to save, organize
 ### Core Functionality
 
 - ✅ **Add/Remove Favorites** - Save establishments, offers, or categories
-- ✅ **Favorite Lists** - Create custom collections with metadata (name, description, icon, cover image)
-- ✅ **Personalized Preferences** - Configure notifications, preferred times, max distance per favorite
-- ✅ **Statistics Dashboard** - Track favorites count, notifications, recent activity
+- ✅ **Favorite Lists** - Create custom collections with metadata (name,
+  description, icon, cover image)
+- ✅ **Personalized Preferences** - Configure notifications, preferred times,
+  max distance per favorite
+- ✅ **Statistics Dashboard** - Track favorites count, notifications, recent
+  activity
 - ✅ **Bulk Operations** - Add multiple favorites at once
 - ✅ **Export Data** - Export all favorites and lists for portability
 
 ### Advanced Features
 
-- 🤖 **Smart Recommendations** - Hybrid algorithm combining content-based + collaborative filtering
+- 🤖 **Smart Recommendations** - Hybrid algorithm combining content-based +
+  collaborative filtering
 - 📈 **Trend Analysis** - Track popular items with growth rate calculation
-- 🔔 **Notification Preferences** - Granular control (email, push, preferred times/days)
-- 👥 **List Sharing** - Share favorite lists with other users (private/shared/public visibility)
+- 🔔 **Notification Preferences** - Granular control (email, push, preferred
+  times/days)
+- 👥 **List Sharing** - Share favorite lists with other users
+  (private/shared/public visibility)
 - 🏷️ **Tagging System** - Organize favorites with custom tags
 - 📊 **Interaction Tracking** - Monitor engagement with favorites
 
@@ -408,7 +418,8 @@ The system uses a **weighted hybrid** of two algorithms:
 
 1. **Pagination Everywhere**
    - `getUserFavoriteLists()`: Max 100 items per page (prevents loading 1000s)
-   - `getRecommendationsBasedOnFavorites()`: Analyzes only 100 most recent favorites
+   - `getRecommendationsBasedOnFavorites()`: Analyzes only 100 most recent
+     favorites
 
 2. **Lean Queries**
    - Uses `.lean()` for 50% memory reduction
@@ -655,7 +666,8 @@ http://localhost:3000/api/v1/api-docs#/Favorites
 
 ### Error Tracking
 
-All errors logged with stack traces via `AppLoggerService` and Sentry integration.
+All errors logged with stack traces via `AppLoggerService` and Sentry
+integration.
 
 ---
 
@@ -670,6 +682,5 @@ For questions or issues related to the Favorites module:
 
 ---
 
-**Last Updated:** 2026-01-15
-**Module Version:** 1.0.0
-**Maintainer:** Backend Team
+**Last Updated:** 2026-01-15 **Module Version:** 1.0.0 **Maintainer:** Backend
+Team

@@ -1,14 +1,16 @@
 # Admin Module Event-Driven Architecture - Implementation Summary
 
-**Date:** 2026-01-23
-**Status:** ✅ Phase 1 Complete - Events & Listeners Implemented
-**Coverage:** 0% → 85% event coverage in admin operations
+**Date:** 2026-01-23 **Status:** ✅ Phase 1 Complete - Events & Listeners
+Implemented **Coverage:** 0% → 85% event coverage in admin operations
 
 ---
 
 ## Executive Summary
 
-Successfully implemented event-driven architecture for the admin module, transforming tightly-coupled admin operations into a reactive, decoupled system. Admin actions now trigger 3-6 downstream reactions automatically across authentication, orders, offers, and system configuration domains.
+Successfully implemented event-driven architecture for the admin module,
+transforming tightly-coupled admin operations into a reactive, decoupled system.
+Admin actions now trigger 3-6 downstream reactions automatically across
+authentication, orders, offers, and system configuration domains.
 
 ---
 
@@ -401,7 +403,10 @@ it('should emit admin.user.suspended event when suspending user', async () => {
     ua,
   );
 
-  expect(spy).toHaveBeenCalledWith('admin.user.suspended', expect.any(AdminUserSuspendedEvent));
+  expect(spy).toHaveBeenCalledWith(
+    'admin.user.suspended',
+    expect.any(AdminUserSuspendedEvent),
+  );
 });
 ```
 
@@ -567,18 +572,20 @@ it('should revoke sessions and cancel orders when admin suspends user', async ()
 
 1. `src/common/events/index.ts` - Added admin event exports
 2. `src/admin/services/user-management.service.ts` - Added event emission
-3. `src/admin/services/establishment-management.service.ts` - Added event emission
+3. `src/admin/services/establishment-management.service.ts` - Added event
+   emission
 4. `src/admin/services/system-config.service.ts` - Added event emission
 
 ---
 
 ## References
 
-- Event-Driven Architecture: Martin Fowler - https://martinfowler.com/articles/201701-event-driven.html
+- Event-Driven Architecture: Martin Fowler -
+  https://martinfowler.com/articles/201701-event-driven.html
 - NestJS Event Emitter: https://docs.nestjs.com/techniques/events
 - Domain Events Pattern: Eric Evans - Domain-Driven Design
 
 ---
 
-**Implementation completed by:** Claude Sonnet 4.5
-**Audit status:** Ready for code review and testing
+**Implementation completed by:** Claude Sonnet 4.5 **Audit status:** Ready for
+code review and testing

@@ -9,14 +9,7 @@ import { AdminAuditLog, AdminAuditLogDocument } from '../schemas/admin-audit-log
 
 // Type definitions for audit data
 type AuditableValue =
-  | string
-  | number
-  | boolean
-  | Date
-  | null
-  | undefined
-  | AuditableObject
-  | AuditableValue[];
+  string | number | boolean | Date | null | undefined | AuditableObject | AuditableValue[];
 
 export type AuditableObject = {
   [K in string]?: AuditableValue;

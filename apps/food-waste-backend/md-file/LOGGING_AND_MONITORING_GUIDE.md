@@ -17,19 +17,29 @@
 
 ## Overview
 
-The Food Waste Backend implements an enterprise-grade logging and monitoring infrastructure with:
+The Food Waste Backend implements an enterprise-grade logging and monitoring
+infrastructure with:
 
 ### Key Features
 
-- **✅ Structured JSON Logging** - Winston-based logging with JSON format for log aggregators (ELK, Splunk, Datadog)
-- **✅ Error ID Generation** - Unique error IDs for cross-system tracking and customer support
-- **✅ Correlation ID Tracking** - Distributed tracing across microservices and requests
-- **✅ Real-time Error Tracking** - Sentry integration for production error monitoring and alerting
-- **✅ Performance Monitoring** - Request/response timing, memory usage, and slow query detection
-- **✅ Daily Log Rotation** - Automatic log file rotation with compression and retention policies
-- **✅ PII Protection** - Automatic redaction of sensitive data (passwords, tokens, PII)
-- **✅ Security Event Logging** - Dedicated logging for authentication, authorization, and security events
-- **✅ Multiple Transports** - Console (development) and file (production) logging
+- **✅ Structured JSON Logging** - Winston-based logging with JSON format for
+  log aggregators (ELK, Splunk, Datadog)
+- **✅ Error ID Generation** - Unique error IDs for cross-system tracking and
+  customer support
+- **✅ Correlation ID Tracking** - Distributed tracing across microservices and
+  requests
+- **✅ Real-time Error Tracking** - Sentry integration for production error
+  monitoring and alerting
+- **✅ Performance Monitoring** - Request/response timing, memory usage, and
+  slow query detection
+- **✅ Daily Log Rotation** - Automatic log file rotation with compression and
+  retention policies
+- **✅ PII Protection** - Automatic redaction of sensitive data (passwords,
+  tokens, PII)
+- **✅ Security Event Logging** - Dedicated logging for authentication,
+  authorization, and security events
+- **✅ Multiple Transports** - Console (development) and file (production)
+  logging
 - **✅ Context Enrichment** - User, request, and environment context in all logs
 
 ---
@@ -171,7 +181,8 @@ All logs include structured metadata for easy filtering:
 
 ### Overview
 
-Sentry provides real-time error tracking, performance monitoring, and alerting for production issues.
+Sentry provides real-time error tracking, performance monitoring, and alerting
+for production issues.
 
 **Website:** https://sentry.io
 
@@ -198,7 +209,8 @@ Sentry provides real-time error tracking, performance monitoring, and alerting f
 
 #### 1. Automatic Error Capture
 
-All errors logged via `AppLoggerService.error()` are automatically sent to Sentry:
+All errors logged via `AppLoggerService.error()` are automatically sent to
+Sentry:
 
 ```typescript
 try {
@@ -445,9 +457,14 @@ export class OrderService {
       return order;
     } catch (error) {
       // Error log (sent to Sentry)
-      const errorId = this.logger.error('Failed to create order', error, 'OrderService', {
-        userId: data.userId,
-      });
+      const errorId = this.logger.error(
+        'Failed to create order',
+        error,
+        'OrderService',
+        {
+          userId: data.userId,
+        },
+      );
 
       throw new InternalServerErrorException({
         message: 'Order creation failed',
@@ -828,14 +845,17 @@ logger.log('User registered', 'AuthService', sanitized);
 - **Winston:** https://github.com/winstonjs/winston
 - **Sentry Node:** https://docs.sentry.io/platforms/node/
 - **NestJS Logging:** https://docs.nestjs.com/techniques/logger
-- **OWASP Logging:** https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+- **OWASP Logging:**
+  https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 
 ### Code Locations
 
 - **AppLoggerService:** `src/common/services/logger.service.ts`
 - **SentryService:** `src/common/services/sentry.service.ts`
-- **CorrelationIdMiddleware:** `src/common/middleware/correlation-id.middleware.ts`
-- **RequestLoggingInterceptor:** `src/common/interceptors/request-logging.interceptor.ts`
+- **CorrelationIdMiddleware:**
+  `src/common/middleware/correlation-id.middleware.ts`
+- **RequestLoggingInterceptor:**
+  `src/common/interceptors/request-logging.interceptor.ts`
 - **AllExceptionsFilter:** `src/common/filters/all-exceptions.filter.ts`
 
 ### Environment Configuration
@@ -848,17 +868,17 @@ logger.log('User registered', 'AuthService', sanitized);
 
 The Food Waste Backend logging infrastructure provides:
 
-✅ **Comprehensive Logging** - Winston with structured JSON, daily rotation, and retention policies
-✅ **Real-time Error Tracking** - Sentry integration with automatic error capture
-✅ **Distributed Tracing** - Correlation IDs across all logs and systems
-✅ **Performance Monitoring** - Request timing, memory usage, and slow query detection
-✅ **Security & Compliance** - PII redaction, secure stack traces, and audit trails
-✅ **Production-Ready** - Tested, documented, and optimized for scale
+✅ **Comprehensive Logging** - Winston with structured JSON, daily rotation, and
+retention policies ✅ **Real-time Error Tracking** - Sentry integration with
+automatic error capture ✅ **Distributed Tracing** - Correlation IDs across all
+logs and systems ✅ **Performance Monitoring** - Request timing, memory usage,
+and slow query detection ✅ **Security & Compliance** - PII redaction, secure
+stack traces, and audit trails ✅ **Production-Ready** - Tested, documented, and
+optimized for scale
 
 For support or questions, contact the development team.
 
 ---
 
-**Last Updated:** 2025-01-15
-**Version:** 1.0.0
-**Author:** Food Waste Development Team
+**Last Updated:** 2025-01-15 **Version:** 1.0.0 **Author:** Food Waste
+Development Team

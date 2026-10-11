@@ -1,7 +1,7 @@
 # Establishments Module - Event Analysis for MVP
 
-**Date:** 2026-01-23
-**Question:** Does establishments module need EventBusService for MVP?
+**Date:** 2026-01-23 **Question:** Does establishments module need
+EventBusService for MVP?
 
 ---
 
@@ -9,8 +9,8 @@
 
 ### Events Being Emitted (7 total)
 
-**Publisher:** `establishments.service.ts`
-**Method:** Using **EventEmitter2** (old pattern, not RabbitMQ)
+**Publisher:** `establishments.service.ts` **Method:** Using **EventEmitter2**
+(old pattern, not RabbitMQ)
 
 ```typescript
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -112,7 +112,8 @@ If we added listeners, these events could be useful for:
 
 ### 3. establishment.deleted
 
-- **Offers:** Deactivate all offers (⚠️ already handled by admin.establishment.suspended)
+- **Offers:** Deactivate all offers (⚠️ already handled by
+  admin.establishment.suspended)
 - **Orders:** Cancel pending orders
 - **Reviews:** Mark as deleted
 
@@ -136,11 +137,14 @@ If we added listeners, these events could be useful for:
 
 **Reasons:**
 
-1. ✅ **Critical flows already work** - Admin establishment events (suspend/approve) are migrated and handle offers
+1. ✅ **Critical flows already work** - Admin establishment events
+   (suspend/approve) are migrated and handle offers
 2. ❌ **No listeners exist** - Events are emitted but nobody consumes them
-3. ⏱️ **Time vs value** - Would take 1-2 days to migrate with no immediate benefit
+3. ⏱️ **Time vs value** - Would take 1-2 days to migrate with no immediate
+   benefit
 4. 📊 **Analytics not critical for MVP** - Can track manually or add in v2
-5. 🔔 **Notifications not critical for MVP** - Can send emails directly from service
+5. 🔔 **Notifications not critical for MVP** - Can send emails directly from
+   service
 
 **Impact of skipping:**
 
@@ -205,7 +209,9 @@ Only create if you need the functionality:
 | **Critical for MVP?**     | ✅ YES (deactivate offers on suspend)                | ❌ NO (analytics/notifications)            |
 | **Events Published**      | 6 (suspended, approved, etc.)                        | 7 (created, updated, etc.)                 |
 
-**Key insight:** Admin events are more critical because they enforce business rules (deactivate offers when suspended). Regular establishment events are more for observability/notifications.
+**Key insight:** Admin events are more critical because they enforce business
+rules (deactivate offers when suspended). Regular establishment events are more
+for observability/notifications.
 
 ---
 
@@ -239,6 +245,5 @@ Only create if you need the functionality:
 
 ---
 
-**Prepared By:** Claude Sonnet 4.5
-**Date:** 2026-01-23
-**Decision:** SKIP for MVP ✅
+**Prepared By:** Claude Sonnet 4.5 **Date:** 2026-01-23 **Decision:** SKIP for
+MVP ✅

@@ -38,8 +38,7 @@ describe('AnalyticsService.getRealTimeMetrics — revenue today', () => {
 
     const pipeline = paymentAggregate.mock.calls[0]?.[0] as Array<Record<string, unknown>>;
     const matchStage = pipeline.find(stage => '$match' in stage)?.['$match'] as
-      | { status?: unknown }
-      | undefined;
+      { status?: unknown } | undefined;
 
     expect(matchStage?.status).toEqual({
       $in: [PaymentStatus.EARNED, PaymentStatus.COMPLETED],

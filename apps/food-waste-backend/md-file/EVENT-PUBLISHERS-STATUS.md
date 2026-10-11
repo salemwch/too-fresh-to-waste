@@ -1,7 +1,7 @@
 # Event Publishers Status Report
 
-**Date:** 2026-01-23
-**Purpose:** Identify which modules publish events to RabbitMQ
+**Date:** 2026-01-23 **Purpose:** Identify which modules publish events to
+RabbitMQ
 
 ---
 
@@ -113,7 +113,8 @@ From `EVENTS_SUMMARY.md:109-119`:
 - [ ] Implement listener business logic (replace TODOs)
 ```
 
-**Impact:** Users module has listeners ready to receive events via RabbitMQ, but nothing is publishing those events yet.
+**Impact:** Users module has listeners ready to receive events via RabbitMQ, but
+nothing is publishing those events yet.
 
 ### Example: What's Needed
 
@@ -187,19 +188,23 @@ export class UserService {
 
 **✅ Admin actions:**
 
-- Admin suspends user → `admin.user.suspended` event → Auth/Orders listeners invalidate sessions/cancel orders
+- Admin suspends user → `admin.user.suspended` event → Auth/Orders listeners
+  invalidate sessions/cancel orders
 
 **✅ Order completion:**
 
-- Order completed → `order.completed` event → Donations/Loyalty listeners process round-up/points
+- Order completed → `order.completed` event → Donations/Loyalty listeners
+  process round-up/points
 
 **✅ Favorites:**
 
-- User favorites offer → `favorite.added` event → Offers listener increments count
+- User favorites offer → `favorite.added` event → Offers listener increments
+  count
 
 **✅ Reviews:**
 
-- User reviews offer → `review.created` event → Analytics/Cache/Notifications processed
+- User reviews offer → `review.created` event → Analytics/Cache/Notifications
+  processed
 
 ### What Doesn't Work (Missing)
 
@@ -209,11 +214,13 @@ export class UserService {
 
 **❌ Email verification:**
 
-- User verifies email → ❌ No `user.email.verified` event → Trust score not updated
+- User verifies email → ❌ No `user.email.verified` event → Trust score not
+  updated
 
 **❌ Password change:**
 
-- User changes password → ❌ No `user.password.changed` event → Sessions not invalidated
+- User changes password → ❌ No `user.password.changed` event → Sessions not
+  invalidated
 
 **❌ Account lockout:**
 
@@ -225,7 +232,8 @@ export class UserService {
 
 **❌ GDPR deletion:**
 
-- User requests deletion → ❌ No `user.data_deletion.requested` event → Cascade deletion not triggered
+- User requests deletion → ❌ No `user.data_deletion.requested` event → Cascade
+  deletion not triggered
 
 ---
 
@@ -241,7 +249,8 @@ export class UserService {
 
 **Rationale:**
 
-- MVP already has critical financial protection (donations + loyalty idempotency)
+- MVP already has critical financial protection (donations + loyalty
+  idempotency)
 - Admin can manually handle edge cases
 - Reduces scope and risk for MVP launch
 
@@ -316,5 +325,4 @@ curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues/%2Ffoodwas
 
 ---
 
-**Prepared By:** Claude Sonnet 4.5
-**Date:** 2026-01-23
+**Prepared By:** Claude Sonnet 4.5 **Date:** 2026-01-23

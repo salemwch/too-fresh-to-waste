@@ -2,10 +2,12 @@
 
 ## Overview
 
-The Establishments module manages food business locations (restaurants, bakeries, grocery stores, etc.) within the Too Fresh To Waste marketplace. It handles merchant registration, verification, geolocation-based discovery, legal document management, and business profile administration.
+The Establishments module manages food business locations (restaurants,
+bakeries, grocery stores, etc.) within the Too Fresh To Waste marketplace. It
+handles merchant registration, verification, geolocation-based discovery, legal
+document management, and business profile administration.
 
-**Module Path:** `src/establishments/`
-**API Base:** `/api/v1/establishments`
+**Module Path:** `src/establishments/` **API Base:** `/api/v1/establishments`
 **Swagger Tag:** `🏪 Establishments Management`
 
 ---
@@ -60,8 +62,7 @@ establishments/
 
 ### Establishment Model
 
-**Collection:** `establishments`
-**Timestamps:** Enabled (createdAt, updatedAt)
+**Collection:** `establishments` **Timestamps:** Enabled (createdAt, updatedAt)
 
 #### Core Fields
 
@@ -86,7 +87,14 @@ establishments/
 **EstablishmentType:**
 
 ```typescript
-RESTAURANT | BAKERY | GROCERY_STORE | CAFE | FAST_FOOD | SUPERMARKET | HOTEL | OTHER;
+RESTAURANT |
+  BAKERY |
+  GROCERY_STORE |
+  CAFE |
+  FAST_FOOD |
+  SUPERMARKET |
+  HOTEL |
+  OTHER;
 ```
 
 **EstablishmentStatus:**
@@ -231,16 +239,20 @@ The schema includes 18 production-grade indexes for optimal query performance:
 
 6. **Email Lookup:** `{ email: 1 }`
 7. **Phone Lookup:** `{ phoneNumber: 1 }`
-8. **Premium Listing:** `{ isActive: 1, isVerified: 1, status: 1, averageRating: -1 }`
+8. **Premium Listing:**
+   `{ isActive: 1, isVerified: 1, status: 1, averageRating: -1 }`
 9. **Type + Rating:** `{ type: 1, isActive: 1, averageRating: -1 }`
 10. **Verification Audit:** `{ isVerified: 1, verifiedAt: 1 }` (sparse)
 11. **Pending Queue:** `{ status: 1, isVerified: 1, createdAt: 1 }`
 12. **Activity Tracking:** `{ lastActiveAt: 1, isActive: 1 }` (sparse)
-13. **Performance Analytics:** `{ ownerId: 1, completedOrders: -1, averageRating: -1 }`
+13. **Performance Analytics:**
+    `{ ownerId: 1, completedOrders: -1, averageRating: -1 }`
 14. **Rejection Analysis:** `{ status: 1, rejectionReason: 1 }` (sparse)
 15. **Document Verification:** `{ 'legalDocuments.*.verified': 1 }` (sparse)
 16. **City Discovery:** `{ 'address.city': 1, type: 1, isActive: 1 }`
-17. **Scheduled Reactivation:** `{ 'metadata.scheduledReactivation.status': 1, 'metadata.scheduledReactivation.scheduledFor': 1 }` (sparse)
+17. **Scheduled Reactivation:**
+    `{ 'metadata.scheduledReactivation.status': 1, 'metadata.scheduledReactivation.scheduledFor': 1 }`
+    (sparse)
 18. **Soft Delete Recovery:** `{ isDeleted: 1, deletedAt: 1 }` (sparse)
 
 #### Query Middleware
@@ -266,7 +278,8 @@ EstablishmentSchema.pre('aggregate', function () {
 
 ### Authentication
 
-All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoints require `RolesGuard`.
+All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific
+endpoints require `RolesGuard`.
 
 ### Endpoint Summary
 
@@ -292,9 +305,8 @@ All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoin
 
 ### 1. Create Establishment
 
-**Endpoint:** `POST /establishments`
-**Roles:** MERCHANT
-**Content-Type:** `multipart/form-data`
+**Endpoint:** `POST /establishments` **Roles:** MERCHANT **Content-Type:**
+`multipart/form-data`
 
 #### Request Body
 
@@ -327,9 +339,7 @@ All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoin
     "sunday": { "open": "00:00", "close": "00:00", "closed": true }
   },
   "acceptsReservations": true,
-  "images": [
-    /* File objects */
-  ]
+  "images": [/* File objects */]
 }
 ```
 
@@ -356,9 +366,7 @@ All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoin
       "http://localhost:3000/storage/establishments/storefront_1625097600000_abc123.jpg",
       "http://localhost:3000/storage/establishments/interior_1625097600000_def456.jpg"
     ],
-    "address": {
-      /* ... */
-    },
+    "address": {/* ... */},
     "phoneNumber": "+33612345678",
     "email": "contact@freshcorner.fr",
     "ownerId": "507f1f77bcf86cd799439022",
@@ -380,8 +388,8 @@ All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoin
 
 ### 2. List Establishments
 
-**Endpoint:** `GET /establishments?page=1&limit=10`
-**Roles:** Public (authenticated users)
+**Endpoint:** `GET /establishments?page=1&limit=10` **Roles:** Public
+(authenticated users)
 
 #### Query Parameters
 
@@ -410,9 +418,7 @@ All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoin
       "name": "Fresh Corner Bakery",
       "type": "bakery",
       "status": "active",
-      "address": {
-        /* ... */
-      },
+      "address": {/* ... */},
       "images": ["..."],
       "averageRating": 4.5,
       "totalReviews": 123,
@@ -432,15 +438,15 @@ All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoin
 
 - **Field selection:** Only essential fields returned (not full document)
 - **Lean queries:** `.lean()` for 50% memory reduction
-- **Population:** Owner info pre-fetched (firstName, lastName, email, phoneNumber)
+- **Population:** Owner info pre-fetched (firstName, lastName, email,
+  phoneNumber)
 - **Max limit:** Capped at 100 to prevent DOS
 
 ---
 
 ### 3. Get My Establishments
 
-**Endpoint:** `GET /establishments/my-establishment`
-**Roles:** MERCHANT
+**Endpoint:** `GET /establishments/my-establishment` **Roles:** MERCHANT
 
 #### Response (200 OK)
 
@@ -465,7 +471,8 @@ All endpoints require JWT authentication (`JwtAuthGuard`). Role-specific endpoin
 
 ### 4. Nearby Establishments
 
-**Endpoint:** `GET /establishments/nearby?longitude=2.3522&latitude=48.8566&maxDistance=5000`
+**Endpoint:**
+`GET /establishments/nearby?longitude=2.3522&latitude=48.8566&maxDistance=5000`
 **Roles:** Public
 
 #### Query Parameters (Required)
@@ -523,8 +530,7 @@ Uses MongoDB `$near` operator with 2dsphere index:
 
 ### 5. Pending Approvals (Admin)
 
-**Endpoint:** `GET /establishments/pending?page=1&limit=10`
-**Roles:** ADMIN
+**Endpoint:** `GET /establishments/pending?page=1&limit=10` **Roles:** ADMIN
 
 #### Response (200 OK)
 
@@ -557,8 +563,7 @@ Uses MongoDB `$near` operator with 2dsphere index:
 
 ### 6. Get Establishment Details
 
-**Endpoint:** `GET /establishments/:id`
-**Roles:** Public
+**Endpoint:** `GET /establishments/:id` **Roles:** Public
 
 #### Response (200 OK)
 
@@ -571,17 +576,13 @@ Uses MongoDB `$near` operator with 2dsphere index:
     "description": "Artisanal bakery...",
     "type": "bakery",
     "status": "active",
-    "address": {
-      /* ... */
-    },
+    "address": {/* ... */},
     "phoneNumber": "+33612345678",
     "email": "contact@freshcorner.fr",
     "website": "https://freshcorner.fr",
     "images": ["..."],
     "cuisineTypes": ["bakery", "french"],
-    "businessHours": {
-      /* ... */
-    },
+    "businessHours": {/* ... */},
     "averageRating": 4.5,
     "totalReviews": 123,
     "totalOffers": 12,
@@ -603,8 +604,8 @@ Uses MongoDB `$near` operator with 2dsphere index:
 
 ### 7. Get Establishment Statistics
 
-**Endpoint:** `GET /establishments/:id/stats`
-**Roles:** OWNER (of establishment), ADMIN
+**Endpoint:** `GET /establishments/:id/stats` **Roles:** OWNER (of
+establishment), ADMIN
 
 #### Response (200 OK)
 
@@ -635,9 +636,8 @@ Non-owners and non-admins receive:
 
 ### 8. Update Establishment
 
-**Endpoint:** `PATCH /establishments/:id`
-**Roles:** OWNER (of establishment), ADMIN
-**Content-Type:** `multipart/form-data`
+**Endpoint:** `PATCH /establishments/:id` **Roles:** OWNER (of establishment),
+ADMIN **Content-Type:** `multipart/form-data`
 
 #### Request Body (Partial Update)
 
@@ -645,16 +645,15 @@ Non-owners and non-admins receive:
 {
   "name": "Updated Bakery Name",
   "description": "New description",
-  "images": [
-    /* New file objects */
-  ]
+  "images": [/* New file objects */]
 }
 ```
 
 #### Image Handling
 
 - New images are **appended** to existing images (not replaced)
-- To replace images, delete establishment and recreate (or implement image removal endpoint)
+- To replace images, delete establishment and recreate (or implement image
+  removal endpoint)
 
 #### Response (200 OK)
 
@@ -679,8 +678,7 @@ Non-owners and non-admins receive:
 
 ### 9. Update Status (Admin)
 
-**Endpoint:** `PATCH /establishments/:id/status`
-**Roles:** ADMIN
+**Endpoint:** `PATCH /establishments/:id/status` **Roles:** ADMIN
 
 #### Request Body
 
@@ -717,8 +715,7 @@ Non-owners and non-admins receive:
 
 ### 10. Quick Verify (Admin)
 
-**Endpoint:** `PATCH /establishments/:id/verify`
-**Roles:** ADMIN
+**Endpoint:** `PATCH /establishments/:id/verify` **Roles:** ADMIN
 
 Shortcut for `PATCH /establishments/:id/status` with `status: 'active'`
 
@@ -740,8 +737,7 @@ Shortcut for `PATCH /establishments/:id/status` with `status: 'active'`
 
 ### 11. Quick Reject (Admin)
 
-**Endpoint:** `PATCH /establishments/:id/reject`
-**Roles:** ADMIN
+**Endpoint:** `PATCH /establishments/:id/reject` **Roles:** ADMIN
 
 Shortcut for `PATCH /establishments/:id/status` with `status: 'rejected'`
 
@@ -770,9 +766,8 @@ Shortcut for `PATCH /establishments/:id/status` with `status: 'rejected'`
 
 ### 12. Upload Legal Document
 
-**Endpoint:** `POST /establishments/:id/documents`
-**Roles:** MERCHANT (owner), ADMIN
-**Content-Type:** `multipart/form-data`
+**Endpoint:** `POST /establishments/:id/documents` **Roles:** MERCHANT (owner),
+ADMIN **Content-Type:** `multipart/form-data`
 
 #### Request Body
 
@@ -872,8 +867,8 @@ Updates document metadata:
 
 ### 14. Delete Document
 
-**Endpoint:** `DELETE /establishments/:id/documents/:documentType`
-**Roles:** OWNER (of establishment), ADMIN
+**Endpoint:** `DELETE /establishments/:id/documents/:documentType` **Roles:**
+OWNER (of establishment), ADMIN
 
 #### Response (200 OK)
 
@@ -895,8 +890,8 @@ Updates document metadata:
 
 ### 15. Delete Establishment (Soft Delete)
 
-**Endpoint:** `DELETE /establishments/:id`
-**Roles:** OWNER (of establishment), ADMIN
+**Endpoint:** `DELETE /establishments/:id` **Roles:** OWNER (of establishment),
+ADMIN
 
 #### Response (204 No Content)
 
@@ -917,7 +912,8 @@ Sets the following fields:
 - `isActive: false`
 - `status: 'inactive'`
 
-**Query middleware** automatically excludes soft-deleted establishments from all queries.
+**Query middleware** automatically excludes soft-deleted establishments from all
+queries.
 
 #### Recovery
 
@@ -1188,7 +1184,8 @@ All coordinates stored as GeoJSON `Point`:
 }
 ```
 
-**Important:** GeoJSON uses `[longitude, latitude]` order (opposite of Google Maps).
+**Important:** GeoJSON uses `[longitude, latitude]` order (opposite of Google
+Maps).
 
 ### Coordinate Validation
 
@@ -1245,7 +1242,8 @@ db.establishments.find({
 
 ### Distance Calculation
 
-MongoDB's `$near` operator automatically sorts results by distance. To get actual distance values, use aggregation with `$geoNear`:
+MongoDB's `$near` operator automatically sorts results by distance. To get
+actual distance values, use aggregation with `$geoNear`:
 
 ```typescript
 db.establishments.aggregate([
@@ -1352,7 +1350,8 @@ All document operations tracked via metadata:
 
 ### Query Middleware Optimization
 
-Auto-filter soft-deleted records at middleware level (prevents accidental exposure):
+Auto-filter soft-deleted records at middleware level (prevents accidental
+exposure):
 
 ```typescript
 EstablishmentSchema.pre(/^find/, function (next) {
@@ -1368,7 +1367,14 @@ For complex queries, use aggregation with `$match` → `$lookup` → `$project`:
 ```typescript
 db.establishments.aggregate([
   { $match: { isDeleted: { $ne: true }, status: 'active' } },
-  { $lookup: { from: 'users', localField: 'ownerId', foreignField: '_id', as: 'owner' } },
+  {
+    $lookup: {
+      from: 'users',
+      localField: 'ownerId',
+      foreignField: '_id',
+      as: 'owner',
+    },
+  },
   { $project: { name: 1, type: 1, 'owner.firstName': 1, 'owner.lastName': 1 } },
   { $sort: { averageRating: -1 } },
   { $limit: 10 },
@@ -1588,7 +1594,8 @@ const uploadDocument = async (
 - **Users Module** - Owner (merchant) profile management
 - **Offers Module** - Surplus food listings for establishments
 - **Orders Module** - Order processing for establishment offers
-- **Reviews Module** - Rating/review system (updates `averageRating`, `totalReviews`)
+- **Reviews Module** - Rating/review system (updates `averageRating`,
+  `totalReviews`)
 - **Common Module** - LocalStorageService for file uploads
 
 ---
@@ -1647,7 +1654,8 @@ const uploadDocument = async (
 
 ## Maintainers
 
-For questions or issues related to the Establishments module, contact the backend team or refer to:
+For questions or issues related to the Establishments module, contact the
+backend team or refer to:
 
 - Repository: C:\WFA\apps\food-waste-backend\src\establishments\
 - Swagger Documentation: http://localhost:3000/api/v1/api-docs
@@ -1655,6 +1663,4 @@ For questions or issues related to the Establishments module, contact the backen
 
 ---
 
-**Last Updated:** 2025-01-15
-**Version:** 1.0.0
-**API Version:** v1
+**Last Updated:** 2025-01-15 **Version:** 1.0.0 **API Version:** v1

@@ -112,12 +112,7 @@ module.exports = [
         'error',
         {
           // Test files may use devDependencies (@nestjs/testing and friends).
-          devDependencies: [
-            '**/*.spec.ts',
-            '**/*.test.ts',
-            '**/test/**',
-            '**/__tests__/**',
-          ],
+          devDependencies: ['**/*.spec.ts', '**/*.test.ts', '**/test/**', '**/__tests__/**'],
           optionalDependencies: false,
           peerDependencies: false,
         },

@@ -2,7 +2,10 @@
 
 ## Overview
 
-The Admin module provides comprehensive administrative capabilities for the Too Fresh To Waste platform. It enables privileged users to manage users, establishments, system configurations, analytics, and audit logs through a secure, role-based access control system.
+The Admin module provides comprehensive administrative capabilities for the Too
+Fresh To Waste platform. It enables privileged users to manage users,
+establishments, system configurations, analytics, and audit logs through a
+secure, role-based access control system.
 
 **Base Route:** `/admin/*`
 
@@ -57,7 +60,8 @@ admin/
 
 ### 1. Admin Analytics Service
 
-**Purpose:** Provides comprehensive platform analytics and business intelligence.
+**Purpose:** Provides comprehensive platform analytics and business
+intelligence.
 
 **Key Methods:**
 
@@ -89,7 +93,8 @@ console.log(analytics.offers.wasteReductionImpact.totalKgSaved);
 
 ### 2. Admin Audit Service
 
-**Purpose:** Comprehensive audit logging for all administrative actions with automatic sensitive data sanitization.
+**Purpose:** Comprehensive audit logging for all administrative actions with
+automatic sensitive data sanitization.
 
 **Key Methods:**
 
@@ -168,7 +173,8 @@ await adminAuditService.logUserAction({
 
 ### 3. System Config Service
 
-**Purpose:** Manage platform-wide configuration with versioning, validation, and rollback capabilities.
+**Purpose:** Manage platform-wide configuration with versioning, validation, and
+rollback capabilities.
 
 **Configuration Categories:**
 
@@ -197,7 +203,8 @@ await adminAuditService.logUserAction({
 - `loginAttemptWindow` (minutes) - Time window for attempts
 - `accountLockoutDuration` (minutes) - Lockout period
 - `passwordMinLength` (6-128) - Password requirements
-- `passwordRequireSpecialChar` / `passwordRequireNumbers` / `passwordRequireUppercase`
+- `passwordRequireSpecialChar` / `passwordRequireNumbers` /
+  `passwordRequireUppercase`
 - `sessionTimeout` (30-1440 minutes) - Session duration
 - `twoFactorAuthRequired` - Enforce 2FA
 
@@ -262,7 +269,8 @@ await systemConfigService.updateSystemConfig(
 
 ### 4. User Management Service
 
-**Purpose:** Administrative user operations including status changes, bulk actions, and user analytics.
+**Purpose:** Administrative user operations including status changes, bulk
+actions, and user analytics.
 
 **Key Methods:**
 
@@ -302,7 +310,8 @@ await systemConfigService.updateSystemConfig(
 
 ### 5. Establishment Management Service
 
-**Purpose:** Manage merchant establishments including approval workflows, status changes, and performance tracking.
+**Purpose:** Manage merchant establishments including approval workflows, status
+changes, and performance tracking.
 
 **Key Methods:**
 
@@ -335,7 +344,8 @@ await systemConfigService.updateSystemConfig(
 
 ### 6. Admin Only Guard
 
-**Purpose:** Authorization guard ensuring only users with ADMIN role can access admin endpoints.
+**Purpose:** Authorization guard ensuring only users with ADMIN role can access
+admin endpoints.
 
 **Implementation:**
 
@@ -543,7 +553,8 @@ await userManagementService.suspendUser(
 
 ```typescript
 // Review pending establishment
-const establishment = await establishmentManagementService.getEstablishmentById(establishmentId);
+const establishment =
+  await establishmentManagementService.getEstablishmentById(establishmentId);
 
 // Approve
 await establishmentManagementService.approveEstablishment(
@@ -584,7 +595,11 @@ await systemConfigService.updateSystemConfig(
 const startDate = new Date('2024-01-01');
 const endDate = new Date('2024-12-31');
 
-const csvData = await adminAuditService.exportAuditLogs(startDate, endDate, 'csv');
+const csvData = await adminAuditService.exportAuditLogs(
+  startDate,
+  endDate,
+  'csv',
+);
 
 // Save to file or send to admin
 ```
@@ -612,7 +627,8 @@ await userManagementService.performBulkAction(
 
 ### 1. Always Provide Reasons
 
-When suspending, blocking, or rejecting entities, always provide a clear reason for accountability and transparency.
+When suspending, blocking, or rejecting entities, always provide a clear reason
+for accountability and transparency.
 
 ### 2. Use Audit Logs
 
@@ -633,7 +649,8 @@ Before applying system config changes in production:
 
 ### 4. Paginate Large Queries
 
-Always use pagination when retrieving user/establishment lists to avoid performance issues.
+Always use pagination when retrieving user/establishment lists to avoid
+performance issues.
 
 ### 5. Monitor Analytics
 
@@ -730,6 +747,5 @@ For issues, questions, or feature requests related to the admin module:
 
 ---
 
-**Last Updated:** 2026-01-15
-**Module Version:** 1.0.0
-**Compatible Backend Version:** NestJS 11+ | Node.js 24+
+**Last Updated:** 2026-01-15 **Module Version:** 1.0.0 **Compatible Backend
+Version:** NestJS 11+ | Node.js 24+

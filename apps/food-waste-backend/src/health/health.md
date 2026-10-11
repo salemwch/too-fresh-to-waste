@@ -2,7 +2,10 @@
 
 ## Overview
 
-Production-ready health monitoring system built with `@nestjs/terminus` for Kubernetes deployments, load balancers, and monitoring systems. Provides comprehensive checks for database, Redis, and memory resources with custom indicators.
+Production-ready health monitoring system built with `@nestjs/terminus` for
+Kubernetes deployments, load balancers, and monitoring systems. Provides
+comprehensive checks for database, Redis, and memory resources with custom
+indicators.
 
 **Endpoints:**
 
@@ -53,7 +56,8 @@ Client → Controller → HealthCheckService → Indicators → Response
 
 **Route:** `GET /health`
 
-**Purpose:** Full system health validation for monitoring dashboards and alerting.
+**Purpose:** Full system health validation for monitoring dashboards and
+alerting.
 
 **Checks:**
 
@@ -143,7 +147,8 @@ Client → Controller → HealthCheckService → Indicators → Response
 
 **Route:** `GET /health/liveness`
 
-**Purpose:** Verify application process is running. Does NOT check external dependencies.
+**Purpose:** Verify application process is running. Does NOT check external
+dependencies.
 
 **Checks:**
 
@@ -186,7 +191,8 @@ livenessProbe:
 
 **Route:** `GET /health/readiness`
 
-**Purpose:** Verify application can accept traffic. Checks critical dependencies.
+**Purpose:** Verify application can accept traffic. Checks critical
+dependencies.
 
 **Checks:**
 
@@ -250,7 +256,8 @@ readinessProbe:
 
 **Location:** `src/health/indicators/redis.health.ts`
 
-**Purpose:** Custom health indicator for Redis connectivity with latency measurement.
+**Purpose:** Custom health indicator for Redis connectivity with latency
+measurement.
 
 **Features:**
 
@@ -286,8 +293,7 @@ async isHealthy(key: string): Promise<HealthIndicatorResult> {
 }
 ```
 
-**Configuration:**
-Uses standard Redis environment variables:
+**Configuration:** Uses standard Redis environment variables:
 
 - `REDIS_HOST` (default: localhost)
 - `REDIS_PORT` (default: 6379)
@@ -295,8 +301,8 @@ Uses standard Redis environment variables:
 - `REDIS_USERNAME` (default: default)
 - `REDIS_TLS` (set to 'true' for TLS)
 
-**Cleanup:**
-Implements `onModuleDestroy()` to gracefully close Redis connection on shutdown.
+**Cleanup:** Implements `onModuleDestroy()` to gracefully close Redis connection
+on shutdown.
 
 ---
 
@@ -318,7 +324,8 @@ Implements `onModuleDestroy()` to gracefully close Redis connection on shutdown.
 
 - **Development:** 150MB is sufficient
 - **Production:** Increase to 512MB-1GB based on load
-- **High traffic:** Monitor actual usage and set threshold at 80% of container limit
+- **High traffic:** Monitor actual usage and set threshold at 80% of container
+  limit
 
 ### Database Timeout
 
@@ -749,7 +756,11 @@ aws elbv2 describe-target-health --target-group-arn arn:...
 ```typescript
 // src/health/indicators/external-api.health.ts
 import { Injectable } from '@nestjs/common';
-import { HealthIndicator, HealthIndicatorResult, HealthCheckError } from '@nestjs/terminus';
+import {
+  HealthIndicator,
+  HealthIndicatorResult,
+  HealthCheckError,
+} from '@nestjs/terminus';
 import { HttpService } from '@nestjs/axios';
 import { lastValueFrom } from 'rxjs';
 
@@ -911,8 +922,10 @@ Database connections = 3 concurrent pings
 ### External Documentation
 
 - **@nestjs/terminus**: https://docs.nestjs.com/recipes/terminus
-- **Kubernetes probes**: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-- **Docker HEALTHCHECK**: https://docs.docker.com/engine/reference/builder/#healthcheck
+- **Kubernetes probes**:
+  https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+- **Docker HEALTHCHECK**:
+  https://docs.docker.com/engine/reference/builder/#healthcheck
 
 ---
 

@@ -57,9 +57,7 @@ interface OrderRow {
 async function run(): Promise<void> {
   const uri = process.env['DATABASE_URL'];
   if (!uri) {
-    throw new Error(
-      'DATABASE_URL is not set. Configure .env before running this migration.',
-    );
+    throw new Error('DATABASE_URL is not set. Configure .env before running this migration.');
   }
 
   const conn = await mongoose.connect(uri);
@@ -72,7 +70,9 @@ async function run(): Promise<void> {
   // password. This is the first line of output in both modes so an operator
   // with a misconfigured .env sees the real target before anything is read,
   // let alone written.
-  log(`Target: ${conn.connection.host}/${conn.connection.name} (${dryRun ? 'dry run' : 'EXECUTE'})`);
+  log(
+    `Target: ${conn.connection.host}/${conn.connection.name} (${dryRun ? 'dry run' : 'EXECUTE'})`,
+  );
 
   const donations = db.collection<DonationRow>(DONATIONS);
   const orders = db.collection<OrderRow>(ORDERS);
@@ -93,9 +93,7 @@ async function run(): Promise<void> {
 
   for (let i = 0; i < pending.length; i += BATCH_SIZE) {
     const batch = pending.slice(i, i + BATCH_SIZE);
-    const orderIds = batch
-      .map(d => d.orderId)
-      .filter((id): id is mongoose.Types.ObjectId => !!id);
+    const orderIds = batch.map(d => d.orderId).filter((id): id is mongoose.Types.ObjectId => !!id);
 
     // Batched $in read plus a Map, never one findById per donation.
     const orderDocs = await orders
@@ -106,9 +104,7 @@ async function run(): Promise<void> {
 
     const ops = [];
     for (const donation of batch) {
-      const order = donation.orderId
-        ? byId.get(donation.orderId.toString())
-        : undefined;
+      const order = donation.orderId ? byId.get(donation.orderId.toString()) : undefined;
       if (!order?.merchantId) {
         orphaned += 1;
         continue;
@@ -120,9 +116,7 @@ async function run(): Promise<void> {
           update: {
             $set: {
               merchantId: order.merchantId,
-              ...(order.establishmentId
-                ? { establishmentId: order.establishmentId }
-                : {}),
+              ...(order.establishmentId ? { establishmentId: order.establishmentId } : {}),
             },
           },
         },
@@ -142,9 +136,7 @@ async function run(): Promise<void> {
   log('');
   log(dryRun ? '--- DRY RUN, nothing written ---' : '--- EXECUTED ---');
   log(`attributed: ${updated}`);
-  log(
-    `orphaned (order missing or has no merchantId, left untouched): ${orphaned}`,
-  );
+  log(`orphaned (order missing or has no merchantId, left untouched): ${orphaned}`);
   if (dryRun) {
     log('Re-run with --execute to write.');
   }

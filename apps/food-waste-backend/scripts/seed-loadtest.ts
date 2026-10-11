@@ -255,10 +255,7 @@ async function seedActors(ctx: SeedContext): Promise<{
   return { consumers, merchants, drivers };
 }
 
-async function seedDriverProfiles(
-  ctx: SeedContext,
-  driverIds: Types.ObjectId[],
-): Promise<void> {
+async function seedDriverProfiles(ctx: SeedContext, driverIds: Types.ObjectId[]): Promise<void> {
   for (const [index, userId] of driverIds.entries()) {
     const { latitude, longitude } = jitteredLocation(index);
     await ctx.driverProfileModel.collection.updateOne(

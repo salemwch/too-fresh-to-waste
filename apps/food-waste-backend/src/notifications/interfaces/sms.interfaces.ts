@@ -1,13 +1,7 @@
 export interface TwilioWebhookData {
   MessageSid: string;
   MessageStatus:
-    | 'queued'
-    | 'sent'
-    | 'delivered'
-    | 'failed'
-    | 'undelivered'
-    | 'receiving'
-    | 'received';
+    'queued' | 'sent' | 'delivered' | 'failed' | 'undelivered' | 'receiving' | 'received';
   ErrorCode?: string;
   ErrorMessage?: string;
   AccountSid: string;

@@ -2,62 +2,79 @@
 
 ## Overview
 
-This guide documents the event-driven architecture implementation for the Establishments module. Events enable loose coupling between modules and allow cross-module communication without direct dependencies.
+This guide documents the event-driven architecture implementation for the
+Establishments module. Events enable loose coupling between modules and allow
+cross-module communication without direct dependencies.
 
 ## Event Emission Strategy
 
 ### ✅ WHERE EVENTS SHOULD BE USED
 
-Events are emitted for **state changes** and **important business actions** that other modules need to react to:
+Events are emitted for **state changes** and **important business actions** that
+other modules need to react to:
 
 1. **EstablishmentCreatedEvent** (`establishment.created`)
    - **Triggered by:** `create()` method
    - **Use case:** New establishment registration
-   - **Listeners:** Analytics (track merchant signup), Notifications (confirmation email), Admin (review queue)
+   - **Listeners:** Analytics (track merchant signup), Notifications
+     (confirmation email), Admin (review queue)
 
 2. **EstablishmentUpdatedEvent** (`establishment.updated`)
    - **Triggered by:** `update()` method (significant changes only)
-   - **Use case:** Address change, contact info update, business hours modification
-   - **Listeners:** Search (re-indexing), Cache (invalidation), Notifications (if address changed)
-   - **Note:** Only emitted for significant fields (address, contact, businessHours, type, name)
+   - **Use case:** Address change, contact info update, business hours
+     modification
+   - **Listeners:** Search (re-indexing), Cache (invalidation), Notifications
+     (if address changed)
+   - **Note:** Only emitted for significant fields (address, contact,
+     businessHours, type, name)
 
 3. **EstablishmentDeletedEvent** (`establishment.deleted`)
    - **Triggered by:** `remove()` method (soft delete)
    - **Use case:** Establishment deactivation/deletion
-   - **Listeners:** Offers (deactivate all), Orders (cancel pending), Reviews (mark deleted), Analytics
+   - **Listeners:** Offers (deactivate all), Orders (cancel pending), Reviews
+     (mark deleted), Analytics
 
 4. **EstablishmentDocumentUploadedEvent** (`establishment.document.uploaded`)
    - **Triggered by:** `uploadDocument()` method
-   - **Use case:** Legal document uploaded (business license, food safety certificate, etc.)
-   - **Listeners:** Admin (verification queue), Notifications, Compliance (tracking), Analytics
+   - **Use case:** Legal document uploaded (business license, food safety
+     certificate, etc.)
+   - **Listeners:** Admin (verification queue), Notifications, Compliance
+     (tracking), Analytics
 
 5. **EstablishmentDocumentVerifiedEvent** (`establishment.document.verified`)
    - **Triggered by:** `verifyDocument()` method (admin only)
    - **Use case:** Document verified by admin
-   - **Listeners:** Notifications (merchant notification), Analytics, Compliance (audit trail)
-   - **Special:** May trigger establishment approval if all required documents are verified
+   - **Listeners:** Notifications (merchant notification), Analytics, Compliance
+     (audit trail)
+   - **Special:** May trigger establishment approval if all required documents
+     are verified
 
 6. **EstablishmentDocumentDeletedEvent** (`establishment.document.deleted`)
    - **Triggered by:** `deleteDocument()` method
    - **Use case:** Document removed
-   - **Listeners:** Admin (notify for re-verification), Analytics, Compliance (audit trail)
+   - **Listeners:** Admin (notify for re-verification), Analytics, Compliance
+     (audit trail)
 
 7. **EstablishmentStatsUpdatedEvent** (`establishment.stats.updated`)
    - **Triggered by:** `updateStats()` method
    - **Use case:** Stats recalculation (rating, reviews, orders, offers)
-   - **Listeners:** Analytics (performance tracking), Cache (invalidation), Search (ranking update)
+   - **Listeners:** Analytics (performance tracking), Cache (invalidation),
+     Search (ranking update)
 
 ### ❌ WHERE EVENTS SHOULD NOT BE USED
 
 Events are **NOT emitted** for:
 
-1. **Read operations** - `findAll()`, `findById()`, `findByOwnerId()`, `getNearby()`, `getStats()`
+1. **Read operations** - `findAll()`, `findById()`, `findByOwnerId()`,
+   `getNearby()`, `getStats()`
    - Read operations don't change state
    - No need to notify other modules
 
-2. **Internal calculations** - `updateStats()` is triggered BY other events, not emitting to itself
+2. **Internal calculations** - `updateStats()` is triggered BY other events, not
+   emitting to itself
 
-3. **Admin status changes** - Already handled by admin-specific events in `common/events/admin-establishment.events.ts`:
+3. **Admin status changes** - Already handled by admin-specific events in
+   `common/events/admin-establishment.events.ts`:
    - `admin.establishment.approved`
    - `admin.establishment.rejected`
    - `admin.establishment.suspended`
@@ -83,7 +100,8 @@ Examples:
 
 ### Example: Listen for Establishment Deletion in Offers Module
 
-Create `apps/food-waste-backend/src/offers/listeners/establishment-events.listener.ts`:
+Create
+`apps/food-waste-backend/src/offers/listeners/establishment-events.listener.ts`:
 
 ```typescript
 import { Injectable, Logger } from '@nestjs/common';
@@ -101,17 +119,20 @@ export class EstablishmentEventsListener {
    * When an establishment is deleted, deactivate all its offers
    */
   @OnEvent('establishment.deleted')
-  async handleEstablishmentDeleted(event: EstablishmentDeletedEvent): Promise<void> {
+  async handleEstablishmentDeleted(
+    event: EstablishmentDeletedEvent,
+  ): Promise<void> {
     try {
       this.logger.log(
         `Establishment ${event.establishmentId} (${event.establishmentName}) deleted. Deactivating all offers.`,
       );
 
       // Deactivate all offers for this establishment
-      const deactivatedCount = await this.offersService.deactivateEstablishmentOffers(
-        event.establishmentId,
-        `Establishment deleted: ${event.deletionReason}`,
-      );
+      const deactivatedCount =
+        await this.offersService.deactivateEstablishmentOffers(
+          event.establishmentId,
+          `Establishment deleted: ${event.deletionReason}`,
+        );
 
       this.logger.log(
         `Successfully deactivated ${deactivatedCount} offers for deleted establishment ${event.establishmentId}`,
@@ -164,12 +185,15 @@ async handleEstablishmentCreated(event: EstablishmentCreatedEvent): Promise<void
 ### 2. Log Event Processing
 
 ```typescript
-this.logger.log(`Processing establishment.created event for ${event.establishmentId}`);
+this.logger.log(
+  `Processing establishment.created event for ${event.establishmentId}`,
+);
 ```
 
 ### 3. Don't Throw Errors
 
-Event listeners should be resilient. Log errors but don't throw them to prevent breaking other listeners.
+Event listeners should be resilient. Log errors but don't throw them to prevent
+breaking other listeners.
 
 ### 4. Keep Listeners Focused
 
@@ -183,7 +207,8 @@ Event handlers should be async to handle I/O operations properly.
 
 ### Offers Module
 
-- **Listen to:** `establishment.deleted`, `establishment.updated` (address changes)
+- **Listen to:** `establishment.deleted`, `establishment.updated` (address
+  changes)
 - **Action:** Deactivate offers, update offer locations
 
 ### Orders Module
@@ -198,13 +223,15 @@ Event handlers should be async to handle I/O operations properly.
 
 ### Notifications Module
 
-- **Listen to:** `establishment.created`, `establishment.document.verified`, `establishment.deleted`
+- **Listen to:** `establishment.created`, `establishment.document.verified`,
+  `establishment.deleted`
 - **Action:** Send confirmation emails, document verification notifications
 
 ### Analytics Module
 
 - **Listen to:** All establishment events
-- **Action:** Track merchant onboarding, document completion rates, deletion reasons
+- **Action:** Track merchant onboarding, document completion rates, deletion
+  reasons
 
 ### Admin Module
 
@@ -250,9 +277,7 @@ describe('EstablishmentsService - Events', () => {
   });
 
   it('should emit establishment.created event', async () => {
-    const dto = {
-      /* ... */
-    };
+    const dto = {/* ... */};
     const result = await service.create(dto, 'userId');
 
     expect(eventEmitter.emit).toHaveBeenCalledWith(
@@ -268,10 +293,14 @@ describe('EstablishmentsService - Events', () => {
 
 ## Performance Considerations
 
-1. **Event Listeners Run Asynchronously** - The main operation completes before listeners finish
-2. **No Transaction Guarantees** - If an event listener fails, the main operation has already committed
-3. **Use Queues for Heavy Operations** - For long-running tasks, emit an event that triggers a Bull queue job
-4. **Idempotency** - Listeners should handle duplicate events gracefully (use unique IDs)
+1. **Event Listeners Run Asynchronously** - The main operation completes before
+   listeners finish
+2. **No Transaction Guarantees** - If an event listener fails, the main
+   operation has already committed
+3. **Use Queues for Heavy Operations** - For long-running tasks, emit an event
+   that triggers a Bull queue job
+4. **Idempotency** - Listeners should handle duplicate events gracefully (use
+   unique IDs)
 
 ## Migration Notes
 
@@ -285,7 +314,8 @@ describe('EstablishmentsService - Events', () => {
 - **Event Definitions:** `src/common/events/establishment.events.ts`
 - **Admin Events:** `src/common/events/admin-establishment.events.ts`
 - **Service Implementation:** `src/establishments/establishments.service.ts`
-- **Example Listener:** `src/offers/listeners/admin-establishment-events.listener.ts`
+- **Example Listener:**
+  `src/offers/listeners/admin-establishment-events.listener.ts`
 
 ## Next Steps
 
