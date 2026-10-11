@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useId } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatCurrency } from '@foodwaste/shared';
 import {
@@ -626,6 +626,11 @@ export function OrderDetailContent({
   const pickupCode = order.pickupDetails?.pickupCode;
   const currency = order.pricing?.currency ?? 'TND';
   const canCancel = isActive && order.status !== 'picked_up' && order.status !== 'completed';
+  // Once the driver has collected the food, ordinary cancellation is refused
+  // (409 ORDER_OUT_FOR_DELIVERY): only the driver's failed-delivery report can
+  // end the order. Say so, rather than offer an action that will fail.
+  const collectedByDriver = order.status === 'out_for_delivery';
+  const cancelNoteId = useId();
 
   return (
     <div className='p-2xl space-y-xl'>
@@ -789,7 +794,7 @@ export function OrderDetailContent({
       </section>
 
       {/* Cancel button */}
-      {canCancel && (
+      {canCancel && !collectedByDriver && (
         <button
           onClick={onCancel}
           className='w-full h-9 rounded-lg bg-destructive/10 text-destructive text-xs font-semibold hover:bg-destructive/20 transition-colors flex items-center justify-center gap-1.5'
@@ -797,6 +802,24 @@ export function OrderDetailContent({
           <Ban className='h-3.5 w-3.5' />
           {t('cancelOrder')}
         </button>
+      )}
+      {canCancel && collectedByDriver && (
+        <div>
+          {/* Disabled per DESIGN.md: aria-disabled keeps it focusable so the
+              explanation is announced; inert and flat, never the only state. */}
+          <button
+            type='button'
+            aria-disabled='true'
+            aria-describedby={cancelNoteId}
+            className='w-full h-9 rounded-lg bg-destructive/10 text-destructive text-xs font-semibold opacity-50 pointer-events-none flex items-center justify-center gap-1.5'
+          >
+            <Ban className='h-3.5 w-3.5' />
+            {t('cancelOrder')}
+          </button>
+          <p id={cancelNoteId} className='mt-xs text-xs text-muted-foreground'>
+            {t('cancelUnavailableOutForDelivery')}
+          </p>
+        </div>
       )}
     </div>
   );

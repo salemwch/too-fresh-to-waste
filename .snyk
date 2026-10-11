@@ -1,3 +1,8 @@
 exclude:
   global:
     - "**/node_modules/**"
+    # Build output (gitignored). Scanning it reports every source finding a
+    # second time against stale compiled code; the source is still scanned.
+    - "**/dist/**"
+    - "**/.next/**"
+    - "**/coverage/**"

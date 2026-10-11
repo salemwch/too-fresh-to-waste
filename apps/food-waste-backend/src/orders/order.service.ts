@@ -32,6 +32,8 @@ import {
   calculateFoodRevenueSplit,
   calculateOrderPricing,
 } from './utils/order-pricing.util';
+import { releaseReservation, type SoldOutTransition } from './utils/offer-inventory.util';
+import { assertCancellableBeforePickup, claimCancellation } from './utils/order-cancellation.util';
 import {
   assertPaymentMatchesFulfilment,
   resolvePaymentControl,
@@ -72,7 +74,6 @@ import {
   Order,
   OrderDocument,
   OrderStatus,
-  OrderItem,
   PaymentStatus as OrderPaymentStatus,
 } from './schemas/order.schema';
 
@@ -1136,6 +1137,23 @@ export class OrdersService {
   ];
 
   /**
+   * Statuses the expiry cron never touches: every terminal one, and
+   * OUT_FOR_DELIVERY. After the driver collects, they hold the food and have
+   * paid the merchant, so the order is never released by time - it ends as
+   * DELIVERED or as a failed delivery, and a stuck one surfaces as
+   * STALE_UNDELIVERED on the driver-cash reconciliation instead.
+   */
+  private static readonly NOT_EXPIRABLE: OrderStatus[] = [
+    OrderStatus.EXPIRED,
+    OrderStatus.PICKED_UP,
+    OrderStatus.COMPLETED,
+    OrderStatus.DELIVERED,
+    OrderStatus.CANCELLED,
+    OrderStatus.REFUNDED,
+    OrderStatus.OUT_FOR_DELIVERY,
+  ];
+
+  /**
    * Maximum failed pickup attempts before lockout
    */
   private readonly MAX_FAILED_PICKUP_ATTEMPTS = 5;
@@ -1165,10 +1183,6 @@ export class OrdersService {
     userRole: UserRole,
   ): Promise<OrderDocument> {
     const order = await this.findById(orderId);
-    this.appLogger.log(
-      `Order pickup details: ${JSON.stringify(order.pickupDetails)}`,
-      'OrderService',
-    );
 
     // Security: Check if order is locked due to too many failed attempts
     if (order.pickupLocked) {
@@ -1241,8 +1255,10 @@ export class OrdersService {
     const isValidCode =
       order.pickupDetails.pickupCode === confirmDto.pickupCode ||
       (confirmDto.qrCode !== undefined && order.pickupDetails.qrCode === confirmDto.qrCode);
+    // Never log pickupDetails: it holds the pickup code and the QR code, the
+    // two credentials that let someone collect this order.
     this.appLogger.log(
-      `Validating pickup - Order details: ${JSON.stringify(order.pickupDetails)}`,
+      `Pickup credentials ${isValidCode ? 'accepted' : 'rejected'} for order ${orderId}`,
       'OrderService',
     );
 
@@ -1500,6 +1516,9 @@ export class OrdersService {
         OrderStatus.DELIVERED,
         OrderStatus.CANCELLED,
         OrderStatus.EXPIRED,
+        // Terminal in the transition map. Cancelling it released stock that
+        // had already been sold.
+        OrderStatus.REFUNDED,
       ].includes(order.status)
     ) {
       throw new BadRequestException(appError('ORDER_NOT_CANCELLABLE'));
@@ -1513,39 +1532,34 @@ export class OrdersService {
       throw new ForbiddenException(appError('ACCESS_DENIED'));
     }
 
+    // After the driver's pickup, only the failed-delivery workflow may end it.
+    assertCancellableBeforePickup(order.status);
+
     // Cancel PENDING_PAYMENT order (not yet paid) — expire attempts, release inventory
     if (order.status === OrderStatus.PENDING_PAYMENT) {
       const session = await this.orderModel.db.startSession();
       try {
+        let transitions: SoldOutTransition[] = [];
         await session.withTransaction(async () => {
+          await this.claimCancellation(
+            order,
+            {
+              status: OrderStatus.CANCELLED,
+              cancellationReason: cancelDto.reason,
+              merchantNotes: cancelDto.additionalNotes,
+            },
+            session,
+          );
+
           await this.paymentAttemptModel.updateMany(
             { orderId: order._id, active: true },
             { status: 'expired', active: false, failedReason: 'Order cancelled' },
             { session },
           );
 
-          const releasedOffers = await Promise.all(
-            order.items.map(item =>
-              this.offerModel.findByIdAndUpdate(
-                item.offerId,
-                { $inc: { reservedQuantity: -item.quantity } },
-                { session, new: true },
-              ),
-            ),
-          );
-
-          await this.autoUpdateOfferSoldOutStatus(releasedOffers as OfferDocument[], session);
-
-          await this.orderModel.findByIdAndUpdate(
-            orderId,
-            {
-              status: OrderStatus.CANCELLED,
-              cancellationReason: cancelDto.reason,
-              merchantNotes: cancelDto.additionalNotes,
-            },
-            { session },
-          );
+          transitions = await releaseReservation(this.offerModel, order.items, session);
         });
+        this.logSoldOutTransitions(transitions);
         void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
         return this.findById(orderId, undefined, undefined, {
           includeCommission: canSeeCommission(userRole),
@@ -1559,28 +1573,20 @@ export class OrdersService {
     if (order.paymentProvider === 'konnect' && order.paymentStatus === OrderPaymentStatus.PAID) {
       const session = await this.orderModel.db.startSession();
       try {
+        let transitions: SoldOutTransition[] = [];
         await session.withTransaction(async () => {
-          const releasedOffers = await Promise.all(
-            order.items.map(item =>
-              this.offerModel.findByIdAndUpdate(
-                item.offerId,
-                { $inc: { reservedQuantity: -item.quantity } },
-                { session, new: true },
-              ),
-            ),
-          );
-          await this.autoUpdateOfferSoldOutStatus(releasedOffers as OfferDocument[], session);
-
-          await this.orderModel.findByIdAndUpdate(
-            orderId,
+          await this.claimCancellation(
+            order,
             {
               status: OrderStatus.CANCELLED,
               paymentStatus: OrderPaymentStatus.REFUND_PENDING,
               cancellationReason: cancelDto.reason,
               merchantNotes: cancelDto.additionalNotes,
             },
-            { session },
+            session,
           );
+
+          transitions = await releaseReservation(this.offerModel, order.items, session);
 
           const isConsumer = userRole === UserRole.CONSUMER;
           await this.konnectOrderService.processRefundRequest(
@@ -1590,6 +1596,7 @@ export class OrdersService {
             session,
           );
         });
+        this.logSoldOutTransitions(transitions);
         void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
         return this.findById(orderId, undefined, undefined, {
           includeCommission: canSeeCommission(userRole),
@@ -1619,22 +1626,26 @@ export class OrdersService {
       const session = await this.orderModel.db.startSession();
 
       try {
+        let transitions: SoldOutTransition[] = [];
         await session.withTransaction(async () => {
-          // 1. Release reserved inventory
-          const releasedOffers = await Promise.all(
-            order.items.map(item =>
-              this.offerModel.findByIdAndUpdate(
-                item.offerId,
-                { $inc: { reservedQuantity: -item.quantity } },
-                { session, new: true },
-              ),
-            ),
+          // 1. Claim the cancellation. First, so the refund below cannot run
+          //    for an order something else already moved on.
+          await this.claimCancellation(
+            order,
+            {
+              status: OrderStatus.CANCELLED,
+              cancellationReason: cancelDto.reason,
+              merchantNotes: cancelDto.additionalNotes,
+              cancelledAt: new Date(),
+              cancelledBy: 'consumer',
+            },
+            session,
           );
 
-          // Revert sold_out → active if bags became available again
-          await this.autoUpdateOfferSoldOutStatus(releasedOffers as OfferDocument[], session);
+          // 2. Release reserved inventory, reopening a sold-out offer
+          transitions = await releaseReservation(this.offerModel, order.items, session);
 
-          // 2. Process refund via RefundService
+          // 3. Process refund via RefundService
           const refundResult = await this.refundService.processCancelledOrderRefund(
             orderId,
             cancelDto.reason || 'Consumer cancellation',
@@ -1656,21 +1667,9 @@ export class OrdersService {
               'OrdersService.cancel',
             );
           }
-
-          // 3. Update order status (done by refundService, but ensure it's cancelled)
-          await this.orderModel.findByIdAndUpdate(
-            orderId,
-            {
-              status: OrderStatus.CANCELLED,
-              cancellationReason: cancelDto.reason,
-              merchantNotes: cancelDto.additionalNotes,
-              cancelledAt: new Date(),
-              cancelledBy: 'consumer',
-            },
-            { session },
-          );
         });
 
+        this.logSoldOutTransitions(transitions);
         void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
         return this.findById(orderId, undefined, undefined, {
           includeCommission: canSeeCommission(userRole),
@@ -1683,32 +1682,43 @@ export class OrdersService {
     // Merchant cancellation or legacy order cancellation (PENDING/CONFIRMED)
     // For merchant cancellation of RESERVED orders: no refund processed here
     // (merchant should contact support for edge cases)
-    const [, ...releasedOffers] = await Promise.all([
-      this.orderModel.findByIdAndUpdate(orderId, {
-        status: OrderStatus.CANCELLED,
-        cancellationReason: cancelDto.reason,
-        merchantNotes: cancelDto.additionalNotes,
-        cancelledAt: new Date(),
-        cancelledBy: userRole === UserRole.MERCHANT ? 'merchant' : 'consumer',
-      }),
-      ...order.items.map(item =>
-        this.offerModel.findByIdAndUpdate(
-          item.offerId,
+    // One transaction, claim first: the status and the stock release commit
+    // together or not at all, and only for the status that was read.
+    const session = await this.orderModel.db.startSession();
+    try {
+      let transitions: SoldOutTransition[] = [];
+      await session.withTransaction(async () => {
+        await this.claimCancellation(
+          order,
           {
-            $inc: { reservedQuantity: -item.quantity },
+            status: OrderStatus.CANCELLED,
+            cancellationReason: cancelDto.reason,
+            merchantNotes: cancelDto.additionalNotes,
+            cancelledAt: new Date(),
+            cancelledBy: userRole === UserRole.MERCHANT ? 'merchant' : 'consumer',
           },
-          { new: true },
-        ),
-      ),
-    ]);
-
-    // Revert sold_out → active if bags became available again
-    await this.autoUpdateOfferSoldOutStatus(releasedOffers as OfferDocument[]);
+          session,
+        );
+        transitions = await releaseReservation(this.offerModel, order.items, session);
+      });
+      this.logSoldOutTransitions(transitions);
+    } finally {
+      await session.endSession();
+    }
 
     void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
     return this.findById(orderId, undefined, undefined, {
       includeCommission: canSeeCommission(userRole),
     });
+  }
+
+  /** See orders/utils/order-cancellation.util.ts. */
+  private async claimCancellation(
+    order: Pick<OrderDocument, '_id' | 'status'>,
+    update: Record<string, unknown>,
+    session: ClientSession,
+  ): Promise<void> {
+    await claimCancellation(this.orderModel, order, update, session);
   }
 
   /**
@@ -1902,22 +1912,11 @@ export class OrdersService {
     while (true) {
       batchNumber++;
 
+      const expirable = { expiresAt: { $lte: now }, status: { $nin: OrdersService.NOT_EXPIRABLE } };
       const expiredOrders = await this.orderModel
-        .find({
-          expiresAt: { $lte: now },
-          status: {
-            $nin: [
-              OrderStatus.EXPIRED,
-              OrderStatus.PICKED_UP,
-              OrderStatus.COMPLETED,
-              OrderStatus.DELIVERED,
-              OrderStatus.CANCELLED,
-              OrderStatus.REFUNDED,
-            ],
-          },
-        })
-        .select('_id items') // ✅ Only fetch required fields
-        .lean() // ✅ 50% memory reduction
+        .find(expirable)
+        .select('_id') // the claim below returns the items it releases
+        .lean()
         .limit(BATCH_SIZE)
         .exec();
 
@@ -1925,36 +1924,40 @@ export class OrdersService {
         break;
       }
 
-      // Update each expired order in batch
+      // Each order: claim, then release, in one transaction. The claim
+      // re-checks the status, so a pickup, delivery or cancellation that landed
+      // after the find above wins and nothing is released for it.
       for (const order of expiredOrders) {
+        const session = await this.orderModel.db.startSession();
         try {
-          const releasedOffers = await Promise.all(
-            order.items.map((item: OrderItem) =>
-              this.offerModel.findByIdAndUpdate(
-                item.offerId,
-                {
-                  $inc: { reservedQuantity: -item.quantity },
-                },
-                { new: true },
-              ),
-            ),
-          );
-
-          // Revert sold_out → active if bags became available
-          await this.autoUpdateOfferSoldOutStatus(releasedOffers as OfferDocument[]);
-
-          await this.orderModel.findByIdAndUpdate(order._id, {
-            status: OrderStatus.EXPIRED,
-            expiredAt: now,
-            cancellationReason: 'Order expired automatically',
+          let transitions: SoldOutTransition[] = [];
+          let claimed = false;
+          await session.withTransaction(async () => {
+            const expired = await this.orderModel.findOneAndUpdate(
+              { _id: order._id, ...expirable },
+              {
+                status: OrderStatus.EXPIRED,
+                expiredAt: now,
+                cancellationReason: 'Order expired automatically',
+              },
+              { session, projection: { items: 1 } },
+            );
+            claimed = expired !== null;
+            transitions = expired
+              ? await releaseReservation(this.offerModel, expired.items, session)
+              : [];
           });
-
-          updatedCount++;
+          this.logSoldOutTransitions(transitions);
+          if (claimed) {
+            updatedCount++;
+          }
         } catch (error) {
           this.appLogger.error(
             `Failed to update expired order ${order._id}: ${(error as Error).message}`,
             'OrderService',
           );
+        } finally {
+          await session.endSession();
         }
       }
 
@@ -2110,39 +2113,15 @@ export class OrdersService {
     ];
   }
 
-  /**
-   * After any quantity change (reserve, release, sold), check each offer and
-   * atomically transition:
-   *   ACTIVE   → SOLD_OUT  when availableQuantity <= 0
-   *   SOLD_OUT → ACTIVE    when availableQuantity > 0
-   *
-   * Mongoose pre-save hooks don't fire for findByIdAndUpdate, so this must
-   * be called explicitly after every $inc on reservedQuantity / soldQuantity.
-   */
-  private async autoUpdateOfferSoldOutStatus(
-    offers: (OfferDocument | null)[],
-    session?: ClientSession,
-  ): Promise<void> {
-    for (const offer of offers) {
-      if (!offer) {
-        continue;
-      }
-      const available = offer.totalQuantity - offer.reservedQuantity - offer.soldQuantity;
-
-      const opts = session ? { session } : {};
-      if (available <= 0 && offer.status === OfferStatus.ACTIVE) {
-        await this.offerModel.findByIdAndUpdate(offer._id, { status: OfferStatus.SOLD_OUT }, opts);
-        this.appLogger.log(
-          `Offer ${offer._id} auto-transitioned to SOLD_OUT (available=${available})`,
-          'OrderService',
-        );
-      } else if (available > 0 && offer.status === OfferStatus.SOLD_OUT) {
-        await this.offerModel.findByIdAndUpdate(offer._id, { status: OfferStatus.ACTIVE }, opts);
-        this.appLogger.log(
-          `Offer ${offer._id} auto-reverted to ACTIVE (available=${available})`,
-          'OrderService',
-        );
-      }
+  /** Logs the sold-out transitions a release made, after its transaction commits. */
+  private logSoldOutTransitions(transitions: readonly SoldOutTransition[]): void {
+    for (const { offerId, to, available } of transitions) {
+      this.appLogger.log(
+        to === OfferStatus.SOLD_OUT
+          ? `Offer ${String(offerId)} auto-transitioned to SOLD_OUT (available=${available})`
+          : `Offer ${String(offerId)} auto-reverted to ACTIVE (available=${available})`,
+        'OrderService',
+      );
     }
   }
 
@@ -2449,104 +2428,180 @@ export class OrdersService {
    * @returns Number of orders cancelled
    */
   async cancelUserPendingOrders(userId: string, reason: string): Promise<number> {
-    try {
-      const pendingStatuses = [
-        OrderStatus.PENDING,
-        OrderStatus.PENDING_PAYMENT,
-        OrderStatus.CONFIRMED,
-        OrderStatus.READY_FOR_PICKUP,
-      ];
+    const candidates = await this.orderModel
+      .find({
+        customerId: new Types.ObjectId(userId),
+        status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE },
+      })
+      .select('_id')
+      .lean();
 
-      const ordersToCancel = await this.orderModel
-        .find({
-          customerId: new Types.ObjectId(userId),
-          status: { $in: pendingStatuses },
-        })
-        .select('_id items merchantId')
-        .lean();
+    if (candidates.length === 0) {
+      this.appLogger.debug(
+        `No pending orders to cancel for user ${userId}`,
+        'OrderService.cancelUserPendingOrders',
+      );
+      return 0;
+    }
 
-      if (ordersToCancel.length === 0) {
-        this.appLogger.debug(
-          `No pending orders to cancel for user ${userId}`,
+    // One transaction per order: a failure rolls back that order only, and
+    // is reported after the others have been handled.
+    const merchantIds = new Set<string>();
+    const failures: string[] = [];
+    // Only this call's own claims: a concurrent call's cancellations are its.
+    let cancelled = 0;
+    for (const candidate of candidates) {
+      try {
+        const merchantId = await this.cancelForAccountClosure(candidate._id, reason);
+        if (merchantId) {
+          cancelled++;
+          merchantIds.add(merchantId);
+        }
+      } catch (error) {
+        failures.push(candidate._id.toString());
+        this.appLogger.error(
+          `Failed to cancel order ${candidate._id.toString()} for user ${userId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
           'OrderService.cancelUserPendingOrders',
         );
-        return 0;
       }
+    }
 
-      // Update orders to cancelled status
-      const result = await this.orderModel.updateMany(
-        {
-          customerId: new Types.ObjectId(userId),
-          status: { $in: pendingStatuses },
+    this.appLogger.log(
+      `Cancelled ${cancelled} pending orders for user ${userId}. Reason: ${reason}`,
+      'OrderService.cancelUserPendingOrders',
+    );
+
+    // Not awaited - the cancellations already committed - but caught, so a
+    // Redis outage is logged rather than swallowed by the global
+    // unhandledRejection handler in main.ts.
+    Promise.all(
+      [`orders:stats:${userId}`, ...[...merchantIds].map(mid => `orders:stats:${mid}`)].map(
+        async prefix => {
+          await this.cacheService.delByPrefix(prefix);
         },
-        {
-          $set: {
+      ),
+    ).catch((err: unknown) => {
+      this.appLogger.error(
+        `Cache invalidation failed after cancelling orders for user ${userId}: ${String(err)}`,
+        'OrderService.cancelUserPendingOrders',
+      );
+    });
+
+    if (failures.length > 0) {
+      // Not thrown: the deletion listener anonymises the user's orders after
+      // this, and one order's failure must not skip that. Each failed order
+      // rolled back whole and is unchanged; a rerun picks up exactly those.
+      this.appLogger.error(
+        `Cancelled ${cancelled} order(s) for user ${userId}; ${failures.length} could not be cancelled and are unchanged: ${failures.join(', ')}`,
+        'OrderService.cancelUserPendingOrders',
+      );
+    }
+    return cancelled;
+  }
+
+  /**
+   * Statuses an account closure cancels. Unchanged from before; it never
+   * included OUT_FOR_DELIVERY, which only the failed-delivery workflow may
+   * end (see order-cancellation.util.ts).
+   */
+  private static readonly ACCOUNT_CLOSURE_CANCELLABLE: OrderStatus[] = [
+    OrderStatus.PENDING,
+    OrderStatus.PENDING_PAYMENT,
+    OrderStatus.CONFIRMED,
+    OrderStatus.READY_FOR_PICKUP,
+  ];
+
+  /**
+   * Cancel one order for an account closure: claim, then everything the
+   * claim implies, in one transaction.
+   *
+   * The claim re-checks eligibility on the stored order and returns its
+   * pre-image, so the refund and stock decisions are made on the state the
+   * claim actually won - an order paid, picked up, refunded or cancelled in
+   * between is left exactly as it is. Refunds follow the rules every other
+   * cancellation path uses: a Konnect-paid order gets its refund case and its
+   * wallet reversal; a legacy held or completed payment is refunded through
+   * the refund service. The reservation is released once.
+   *
+   * @returns the merchant id when this call cancelled the order, else null
+   */
+  private async cancelForAccountClosure(
+    orderId: Types.ObjectId,
+    reason: string,
+  ): Promise<string | null> {
+    const session = await this.orderModel.db.startSession();
+    let merchantId: string | null = null;
+    let transitions: SoldOutTransition[] = [];
+    try {
+      await session.withTransaction(async () => {
+        merchantId = null;
+        const before = await this.orderModel.findOneAndUpdate(
+          { _id: orderId, status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE } },
+          {
             status: OrderStatus.CANCELLED,
             cancellationReason: reason,
             cancelledAt: new Date(),
             cancelledBy: 'system',
           },
-        },
-      );
-
-      this.appLogger.log(
-        `Cancelled ${result.modifiedCount} pending orders for user ${userId}. Reason: ${reason}`,
-        'OrderService.cancelUserPendingOrders',
-      );
-
-      const merchantIds = [...new Set(ordersToCancel.map(o => o.merchantId.toString()))];
-      // Not awaited — the cancellations already committed — but caught, so a
-      // Redis outage is logged rather than swallowed by the global
-      // unhandledRejection handler in main.ts.
-      Promise.all(
-        [`orders:stats:${userId}`, ...merchantIds.map(mid => `orders:stats:${mid}`)].map(
-          async prefix => {
-            await this.cacheService.delByPrefix(prefix);
-          },
-        ),
-      ).catch((err: unknown) => {
-        this.appLogger.error(
-          `Cache invalidation failed after cancelling orders for user ${userId}: ${String(err)}`,
-          'OrderService.cancelUserPendingOrders',
+          { session, new: false },
         );
-      });
-
-      // Process refunds for cancelled orders
-      for (const order of ordersToCancel) {
-        try {
-          // Check if payment needs refund
-          const payment = await this.paymentModel.findOne({
-            orderId: order._id,
-            status: { $in: [PaymentStatus.HELD, PaymentStatus.COMPLETED] },
-          });
-
-          if (payment !== null && payment !== undefined) {
-            await this.refundService.processFullRefund(payment._id.toString(), reason);
-            this.appLogger.log(
-              `Initiated refund for order ${order._id.toString()} payment ${payment._id.toString()}`,
-              'OrderService.cancelUserPendingOrders',
-            );
-          }
-        } catch (refundError) {
-          const refundMessage =
-            refundError instanceof Error ? refundError.message : String(refundError);
-          this.appLogger.error(
-            `Failed to process refund for order ${order._id.toString()}: ${refundMessage}`,
-            'OrderService.cancelUserPendingOrders',
-          );
-          // Continue with other orders even if one refund fails
+        if (!before) {
+          return;
         }
-      }
 
-      return result.modifiedCount;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.appLogger.error(
-        `Failed to cancel pending orders for user ${userId}: ${errorMessage}`,
-        'OrderService.cancelUserPendingOrders',
-      );
-      throw error;
+        if (before.status === OrderStatus.PENDING_PAYMENT) {
+          await this.paymentAttemptModel.updateMany(
+            { orderId, active: true },
+            { status: 'expired', active: false, failedReason: 'Order cancelled' },
+            { session },
+          );
+        }
+
+        if (
+          before.paymentProvider === 'konnect' &&
+          before.paymentStatus === OrderPaymentStatus.PAID
+        ) {
+          await this.orderModel.updateOne(
+            { _id: orderId },
+            { paymentStatus: OrderPaymentStatus.REFUND_PENDING },
+            { session },
+          );
+          await this.konnectOrderService.processRefundRequest(
+            before,
+            before.customerId as Types.ObjectId,
+            'merchant_cancel',
+            session,
+          );
+        } else {
+          const payment = await this.paymentModel
+            .findOne({
+              orderId,
+              status: { $in: [PaymentStatus.HELD, PaymentStatus.COMPLETED] },
+            })
+            .session(session);
+          if (payment) {
+            const refund = await this.refundService.processFullRefund(
+              payment._id.toString(),
+              reason,
+              session,
+            );
+            if (!refund.success) {
+              // Aborts this order's transaction: never cancelled-but-unrefunded.
+              throw new Error(`refund failed: ${refund.error ?? 'unknown'}`);
+            }
+          }
+        }
+
+        transitions = await releaseReservation(this.offerModel, before.items, session);
+        merchantId = String(before.merchantId);
+      });
+    } finally {
+      await session.endSession();
     }
+    this.logSoldOutTransitions(transitions);
+    return merchantId;
   }
 
   /**

@@ -251,6 +251,8 @@ export const EN = {
   PICKUP_MERCHANT_ONLY: 'Only the establishment can confirm this pickup.',
   PICKUP_OWNER_ONLY: 'Only the customer who placed this order can confirm the pickup.',
   ORDER_NOT_CANCELLABLE: 'This order can no longer be cancelled.',
+  ORDER_OUT_FOR_DELIVERY:
+    'This order is already out for delivery and can no longer be cancelled. If the delivery cannot be completed, the driver will report it.',
   ORDER_ALREADY_CANCELLED: 'This order was already cancelled.',
   ORDER_NOT_LOCKED: 'This order is not locked.',
   ORDER_STATUS_NOT_SETTABLE:

@@ -33,10 +33,10 @@ export const COOKIE_NAMES = {
   ACCESS_TOKEN: IS_PRODUCTION ? '__Host-access_token' : 'access_token',
   REFRESH_TOKEN: IS_PRODUCTION ? '__Host-refresh_token' : 'refresh_token',
   SESSION_ID: IS_PRODUCTION ? '__Host-session_id' : 'session_id',
-  // CSRF token intentionally has no __Host- prefix: it must be readable by JS
-  // (double-submit cookie pattern). __Secure- would work but adds no value here
-  // since SameSite=Lax + HMAC-SHA256 verification already prevents CSRF.
-  CSRF_TOKEN: 'csrf-token',
+  // HttpOnly signed double-submit: the client receives the token in the
+  // `/auth/csrf-token` response body, never by reading this cookie, so it can
+  // take the same __Host- prefix as the session cookies.
+  CSRF_TOKEN: IS_PRODUCTION ? '__Host-csrf-token' : 'csrf-token',
 } as const;
 
 export interface SecureCookieOptions {

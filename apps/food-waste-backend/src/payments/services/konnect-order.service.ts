@@ -26,6 +26,14 @@ import { appError } from '../../common/errors';
  * therefore uses `pricing.subtotal`, the food line.
  */
 
+/** The order left PENDING_PAYMENT between the webhook's read and its claim. */
+class OrderClosedBeforePayment extends Error {}
+
+/** Attempt states nobody is settling: any webhook may reconcile them. */
+const RECONCILABLE_BY_ANYONE: readonly string[] = ['pending', 'expired', 'failed'];
+/** The webhook that claimed an attempt ('processing') may also reconcile it. */
+const RECONCILABLE_BY_OWNER: readonly string[] = ['processing', 'expired', 'failed'];
+
 @Injectable()
 export class KonnectOrderService implements OnModuleInit {
   private readonly logger = new Logger(KonnectOrderService.name);
@@ -177,31 +185,30 @@ export class KonnectOrderService implements OnModuleInit {
       // NOT credit the merchant, but flag it as an anomaly and open a refund
       // request so it is reconciled — otherwise the attempt stays pending and
       // both this webhook and the expiry task reprocess it forever.
-      await this.paymentAttemptModel.findByIdAndUpdate(attempt._id, {
-        status: 'anomalous',
-        active: false,
-        konnectPaymentId: details.payment.id,
-        failedReason: `Amount mismatch: expected ${expectedMillimes} millimes, got ${details.payment.amount}`,
-      });
+      const failedReason = `Amount mismatch: expected ${expectedMillimes} millimes, got ${details.payment.amount}`;
       const mismatchOrder = await this.orderModel.findById(attempt.orderId);
-      if (mismatchOrder) {
-        await this.refundRequestModel.findOneAndUpdate(
-          { orderId: mismatchOrder._id },
+      if (!mismatchOrder) {
+        // No order to attach a refund case to: flag it for manual handling.
+        await this.paymentAttemptModel.findOneAndUpdate(
+          { _id: attempt._id, status: { $in: RECONCILABLE_BY_ANYONE } },
           {
-            $setOnInsert: {
-              orderId: mismatchOrder._id,
-              requestedBy: mismatchOrder.customerId,
-              reason: 'anomalous_payment',
-              amount: attempt.amount,
-              currency: 'TND',
-              providerReference: paymentRef,
-              status: 'pending',
-              notes: `Amount mismatch: charged ${details.payment.amount} millimes, expected ${expectedMillimes}`,
-            },
+            status: 'anomalous',
+            active: false,
+            konnectPaymentId: details.payment.id,
+            failedReason,
           },
-          { upsert: true },
         );
+        return;
       }
+      await this.reconcileUnfulfilledPayment({
+        attempt,
+        order: mismatchOrder,
+        paymentRef,
+        konnectPaymentId: details.payment.id,
+        from: RECONCILABLE_BY_ANYONE,
+        failedReason,
+        notes: `Amount mismatch: charged ${details.payment.amount} millimes, expected ${expectedMillimes}`,
+      });
       return;
     }
 
@@ -212,61 +219,28 @@ export class KonnectOrderService implements OnModuleInit {
     }
 
     if (order.paymentStatus === PaymentStatus.PAID) {
-      if (order.paymentSession?.reference !== paymentRef) {
-        this.logger.warn(
-          `Webhook: late capture on ref ${paymentRef} - order already PAID by different attempt. Marking ANOMALOUS.`,
-        );
-        await this.paymentAttemptModel.findByIdAndUpdate(attempt._id, {
-          status: 'anomalous',
-          active: false,
-          konnectPaymentId: details.payment.id,
-          failedReason: 'Late capture: order already paid by another attempt',
-        });
-        await this.refundRequestModel.findOneAndUpdate(
-          { orderId: order._id },
-          {
-            $setOnInsert: {
-              orderId: order._id,
-              requestedBy: order.customerId,
-              reason: 'anomalous_payment',
-              amount: attempt.amount,
-              currency: 'TND',
-              providerReference: paymentRef,
-              status: 'pending',
-              notes: `Late capture: attempt #${attempt.attemptNumber} completed after order was already paid`,
-            },
-          },
-          { upsert: true },
-        );
-      }
+      // Paid by another attempt: this capture is a second payment. A repeat of
+      // the webhook that paid it finds its own attempt 'paid', which the claim
+      // inside the reconciliation does not match, so it changes nothing.
+      await this.reconcileUnfulfilledPayment({
+        attempt,
+        order,
+        paymentRef,
+        konnectPaymentId: details.payment.id,
+        from: RECONCILABLE_BY_ANYONE,
+        failedReason: 'Late capture: order already paid by another attempt',
+        notes: `Late capture: attempt #${attempt.attemptNumber} completed after order was already paid`,
+      });
       return;
     }
 
     if ([OrderStatus.CANCELLED, OrderStatus.EXPIRED].includes(order.status as OrderStatus)) {
-      this.logger.warn(
-        `Webhook: order ${order._id} is ${order.status}, creating anomalous refund case for ref ${paymentRef}`,
-      );
-      await this.paymentAttemptModel.findByIdAndUpdate(attempt._id, {
-        status: 'anomalous',
-        active: false,
-        konnectPaymentId: details.payment.id,
-        failedReason: `Order already ${order.status} when payment completed`,
-      });
-      await this.refundRequestModel.findOneAndUpdate(
-        { orderId: order._id },
-        {
-          $setOnInsert: {
-            orderId: order._id,
-            requestedBy: order.customerId,
-            reason: 'anomalous_payment',
-            amount: attempt.amount,
-            currency: 'TND',
-            providerReference: paymentRef,
-            status: 'pending',
-            notes: `Payment completed after order was ${order.status}`,
-          },
-        },
-        { upsert: true },
+      await this.reconcileClosedOrderPayment(
+        order,
+        attempt,
+        paymentRef,
+        details.payment.id,
+        RECONCILABLE_BY_ANYONE,
       );
       return;
     }
@@ -278,6 +252,27 @@ export class KonnectOrderService implements OnModuleInit {
     );
 
     if (!claimed) {
+      /*
+       * The attempt is no longer pending. If another webhook holds it
+       * ('processing') or settled it ('paid', 'anomalous'), this delivery is a
+       * duplicate. If it was closed - by the expiry task, or superseded by a
+       * retry - the money was still captured, and an attempt that is not the
+       * order's live one must never fulfil it: refund, never drop.
+       */
+      const latest = await this.paymentAttemptModel.findById(attempt._id).select('status').lean();
+      if (latest?.status === 'expired' || latest?.status === 'failed') {
+        const current = (await this.orderModel.findById(order._id)) ?? order;
+        await this.reconcileUnfulfilledPayment({
+          attempt,
+          order: current,
+          paymentRef,
+          konnectPaymentId: details.payment.id,
+          from: RECONCILABLE_BY_ANYONE,
+          failedReason: `Captured after the attempt was ${latest.status}`,
+          notes: `Payment completed on attempt #${attempt.attemptNumber} after it was ${latest.status} (order ${current.status}); order not fulfilled from it`,
+        });
+        return;
+      }
       this.logger.log(`Webhook: ref ${paymentRef} already claimed, skipping`);
       return;
     }
@@ -285,27 +280,39 @@ export class KonnectOrderService implements OnModuleInit {
     const session = await this.connection.startSession();
     try {
       await session.withTransaction(async () => {
-        await this.paymentAttemptModel.findByIdAndUpdate(
-          attempt._id,
-          {
-            status: 'paid',
-            active: false,
-            konnectPaymentId: details.payment.id,
-          },
-          { session },
+        // Still ours: the expiry task closes 'processing' attempts with the
+        // order, and then the order claim below fails as well.
+        const paid = await this.paymentAttemptModel.findOneAndUpdate(
+          { _id: attempt._id, status: 'processing' },
+          { status: 'paid', active: false, konnectPaymentId: details.payment.id },
+          { session, projection: { _id: 1 } },
         );
+        if (!paid) {
+          throw new OrderClosedBeforePayment();
+        }
 
         const nextStatus =
           order.deliveryMode === 'delivery' ? OrderStatus.CONFIRMED : OrderStatus.RESERVED;
 
-        await this.orderModel.findByIdAndUpdate(
-          order._id,
+        // Conditional on the order still awaiting payment. The read above came
+        // before this transaction; if the expiry task (or a cancellation) closed
+        // the order since, its stock is already released, and confirming it
+        // now would sell stock that is no longer reserved.
+        const confirmed = await this.orderModel.findOneAndUpdate(
+          {
+            _id: order._id,
+            status: OrderStatus.PENDING_PAYMENT,
+            paymentStatus: { $ne: PaymentStatus.PAID },
+          },
           {
             paymentStatus: PaymentStatus.PAID,
             status: nextStatus,
           },
-          { session },
+          { session, projection: { _id: 1 } },
         );
+        if (!confirmed) {
+          throw new OrderClosedBeforePayment();
+        }
 
         await this.createSaleRecords(
           order,
@@ -316,16 +323,117 @@ export class KonnectOrderService implements OnModuleInit {
 
       this.logger.log(`Webhook: order ${order._id} confirmed PAID via ref ${paymentRef}`);
     } catch (txError) {
-      await this.paymentAttemptModel.findByIdAndUpdate(attempt._id, {
-        status: 'pending',
-        claimedAt: null,
-      });
+      if (txError instanceof OrderClosedBeforePayment) {
+        // The transaction rolled back: no 'paid' attempt, no sale records.
+        // The money was still captured, so treat it exactly like a payment
+        // that arrived for an order already closed.
+        const closed = (await this.orderModel.findById(order._id)) ?? order;
+        await this.reconcileClosedOrderPayment(
+          closed,
+          attempt,
+          paymentRef,
+          details.payment.id,
+          RECONCILABLE_BY_OWNER,
+        );
+        return;
+      }
+      // Hand the attempt back for the provider's retry - only if still ours.
+      await this.paymentAttemptModel.findOneAndUpdate(
+        { _id: attempt._id, status: 'processing' },
+        { status: 'pending', claimedAt: null },
+      );
       this.logger.error(
         `Webhook: transaction failed for ref ${paymentRef}: ${(txError as Error).message}`,
       );
       throw txError;
     } finally {
       await session.endSession();
+    }
+  }
+
+  /** A captured payment for an order that was cancelled or expired. */
+  private async reconcileClosedOrderPayment(
+    order: OrderDocument,
+    attempt: { _id: unknown; amount: number },
+    paymentRef: string,
+    konnectPaymentId: string,
+    from: readonly string[],
+  ): Promise<void> {
+    await this.reconcileUnfulfilledPayment({
+      attempt,
+      order,
+      paymentRef,
+      konnectPaymentId,
+      from,
+      failedReason: `Order already ${order.status} when payment completed`,
+      notes: `Payment completed after order was ${order.status}`,
+    });
+  }
+
+  /**
+   * The one way a captured payment that will not fulfil its order is
+   * reconciled: the attempt becomes 'anomalous' and a refund case is opened
+   * for that payment, together or not at all. The merchant is never credited
+   * and the order and its stock are not touched.
+   *
+   * Exactly once per payment: the attempt claim only matches from `from`, so
+   * a duplicate or concurrent webhook finds it already 'anomalous'; and the
+   * refund case is keyed by the provider reference (unique), not by order -
+   * an order can have more than one captured payment, and each needs its own.
+   * If either write fails the transaction rolls back and this throws, so the
+   * webhook errors and the provider's retry reprocesses it.
+   */
+  private async reconcileUnfulfilledPayment(input: {
+    attempt: { _id: unknown; amount: number };
+    order: Pick<OrderDocument, '_id' | 'customerId'>;
+    paymentRef: string;
+    konnectPaymentId: string;
+    from: readonly string[];
+    failedReason: string;
+    notes: string;
+  }): Promise<void> {
+    const session = await this.connection.startSession();
+    let reconciled = false;
+    try {
+      await session.withTransaction(async () => {
+        const claimed = await this.paymentAttemptModel.findOneAndUpdate(
+          { _id: input.attempt._id, status: { $in: input.from } },
+          {
+            status: 'anomalous',
+            active: false,
+            konnectPaymentId: input.konnectPaymentId,
+            failedReason: input.failedReason,
+          },
+          { session, projection: { _id: 1 } },
+        );
+        reconciled = claimed !== null;
+        if (!claimed) {
+          return;
+        }
+        await this.refundRequestModel.findOneAndUpdate(
+          { providerReference: input.paymentRef },
+          {
+            $setOnInsert: {
+              orderId: input.order._id,
+              requestedBy: input.order.customerId,
+              reason: 'anomalous_payment',
+              amount: input.attempt.amount,
+              currency: 'TND',
+              providerReference: input.paymentRef,
+              status: 'pending',
+              notes: input.notes,
+            },
+          },
+          { upsert: true, session },
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
+    if (reconciled) {
+      this.logger.warn(
+        `Webhook: ref ${input.paymentRef} on order ${String(input.order._id)} will not fulfil it (${input.failedReason}); refund case opened`,
+      );
     }
   }
 
@@ -374,11 +482,22 @@ export class KonnectOrderService implements OnModuleInit {
         );
       }
 
-      await this.paymentAttemptModel.findByIdAndUpdate(activeAttempt._id, {
-        status: 'expired',
-        active: false,
-        failedReason: 'Superseded by retry',
-      });
+      // Only a pending attempt can be superseded. One a webhook is already
+      // settling ('processing' or 'paid') means the customer has paid: opening
+      // a second session would invite a second charge.
+      const superseded = await this.paymentAttemptModel.findOneAndUpdate(
+        { _id: activeAttempt._id, status: 'pending' },
+        { status: 'expired', active: false, failedReason: 'Superseded by retry' },
+      );
+      if (!superseded) {
+        const latest = await this.paymentAttemptModel
+          .findById(activeAttempt._id)
+          .select('status')
+          .lean();
+        if (latest?.status === 'processing' || latest?.status === 'paid') {
+          throw new BadRequestException(appError('PAYMENT_ALREADY_SUCCEEDED'));
+        }
+      }
     }
 
     return this.initOrderPayment(order, user);
@@ -516,6 +635,16 @@ export class KonnectOrderService implements OnModuleInit {
 
     await this.reverseLegacyPaymentBookings(order, session);
 
+    // The payment being refunded is the attempt that paid the order. Refund
+    // cases are unique per provider reference, so a second refund of the same
+    // payment fails here instead of being opened twice.
+    const paidAttempt = await this.paymentAttemptModel
+      .findOne({ orderId: order._id, status: 'paid' })
+      .select('reference')
+      .session(session)
+      .lean();
+    const providerReference = paidAttempt?.reference ?? order.paymentSession?.reference;
+
     await this.refundRequestModel.create(
       [
         {
@@ -524,7 +653,7 @@ export class KonnectOrderService implements OnModuleInit {
           reason,
           amount: order.pricing.total,
           currency: 'TND',
-          providerReference: order.paymentSession?.reference,
+          ...(providerReference ? { providerReference } : {}),
           status: 'pending',
         },
       ],

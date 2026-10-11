@@ -1949,6 +1949,7 @@
       "statusExpired": "Expired",
       "statusRefunded": "Refunded",
       "cancelOrder": "Cancel Order",
+      "cancelUnavailableOutForDelivery": "The driver has already collected this order, so it can no longer be cancelled. If the delivery cannot be completed, the driver will report it.",
       "cancelConfirmTitle": "Cancel this order?",
       "cancelConfirmDesc": "Please provide a reason. The customer will be notified.",
       "cancelReasonPlaceholder": "Reason for cancellation...",

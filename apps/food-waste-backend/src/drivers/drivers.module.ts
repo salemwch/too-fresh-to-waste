@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { CommonModule } from '../common/common.module';
 
 import { NotificationsModule } from '../notifications/notifications.module';
+import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { PaymentModule } from '../payments/payments.module';
 import { Payment, PaymentSchema } from '../payments/schemas/payment.schema';
@@ -34,6 +35,7 @@ import { DriverNotificationsService } from './services/driver-notifications.serv
   imports: [
     MongooseModule.forFeature([
       { name: Order.name, schema: OrderSchema },
+      { name: Offer.name, schema: OfferSchema },
       { name: DriverProfile.name, schema: DriverProfileSchema },
       { name: DriverDeliveryCash.name, schema: DriverDeliveryCashSchema },
       { name: DriverCashHandover.name, schema: DriverCashHandoverSchema },

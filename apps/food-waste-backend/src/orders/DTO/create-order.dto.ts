@@ -32,6 +32,7 @@ import {
   IsNotProfane,
 } from '../../common/validators/business-constraints.validator';
 
+import { PICKUP_CODE_PATTERN } from '@foodwaste/shared';
 import type {
   CreateOrderInput,
   ConfirmPickupInput,
@@ -199,6 +200,9 @@ export class ConfirmPickupDto implements ConfirmPickupInput {
   @IsNotEmpty()
   @IsString()
   @Length(6, 6)
+  // SanitizeNumeric only strips strings: a JSON number such as 1234.5 arrives
+  // as "1234.5", which Length(6, 6) alone accepted.
+  @Matches(PICKUP_CODE_PATTERN)
   pickupCode!: string;
 
   @IsOptional()
