@@ -407,7 +407,7 @@ RABBITMQ_ENABLED_EVENTS=admin.*,favorite.*,review.*
 **1. Strong Credentials**:
 
 ```bash
-RABBITMQ_URL=amqps://foodwaste_prod:STRONG_RANDOM_PASSWORD@rabbitmq.internal:5671/foodwaste
+RABBITMQ_URL=amqps://foodwaste_prod:<strong-password>@rabbitmq.internal:5671/foodwaste
 ```
 
 **2. TLS/SSL**:

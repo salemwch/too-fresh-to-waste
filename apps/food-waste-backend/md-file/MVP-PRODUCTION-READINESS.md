@@ -121,10 +121,10 @@ issues)
 http://localhost:15672 (admin/rabbitmq_dev_password)
 
 # Check queue depth
-curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues
+curl -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" http://localhost:15672/api/queues
 
 # Check dead letter queue
-curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.dlx
+curl -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.dlx
 
 # Watch application logs
 tail -f logs/app.log | grep "RabbitMQ"

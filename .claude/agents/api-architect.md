@@ -322,7 +322,7 @@ app.get('/api/v1/users/me', authenticate, (req, res) => {
 
 ```
 GET /api/v1/offers
-X-API-Key: sk_live_abc123...
+X-API-Key: <api-key>...
 ```
 
 ### Rate Limiting
@@ -695,7 +695,7 @@ Authorization: Bearer <token>
 Request:
 {
   "email": "user@example.com",
-  "password": "secret123456789"
+  "password": "<password>"
 }
 
 Response (201 Created):

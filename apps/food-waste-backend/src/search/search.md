@@ -967,7 +967,7 @@ curl -X GET "http://localhost:3000/api/v1/search/suggestions?query=bak&limit=10&
 ```bash
 curl -X POST http://localhost:3000/api/v1/search \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Authorization: Bearer <jwt>" \
   -d '{
     "query": "vegan",
     "dietaryRestrictions": ["vegan"],

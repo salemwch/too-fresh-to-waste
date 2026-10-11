@@ -304,7 +304,7 @@ curl -X POST http://localhost:3000/api/v1/auth/register \
   -d '{"email": "test@example.com", "password": "Test123!@#", "firstName": "Test", "lastName": "User"}'
 
 # Check RabbitMQ queue
-curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.loyalty.user-registered
+curl -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.loyalty.user-registered
 
 # Expected: message count = 1
 # Expected: Loyalty account created for test@example.com

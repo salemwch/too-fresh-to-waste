@@ -25,8 +25,8 @@ rather than on the values being self-evidently inert.
 `javascript/HardcodedNonCryptoSecret` (CWE-547), High.
 
 ```
-DEV_ACCESS_TOKEN  = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJkZXYtZml4dHVyZSJ9.not-a-real-signature'
-DEV_REFRESH_TOKEN = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJkZXYtZml4dHVyZS1yZWZyZXNoIn0.not-a-real-signature'
+DEV_ACCESS_TOKEN  = <alg:none fixture - see apps/mobile/src/dev/devSession.ts:119>
+DEV_REFRESH_TOKEN = <alg:none fixture - see apps/mobile/src/dev/devSession.ts:121>
 ```
 
 **Why non-production.** They seed an authenticated session against a local mock

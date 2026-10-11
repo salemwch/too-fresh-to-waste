@@ -338,8 +338,8 @@ curl -X POST http://localhost:3000/api/v1/orders/:orderId/confirm-pickup \
   -H "Authorization: Bearer $MERCHANT_TOKEN"
 
 # Check RabbitMQ queues
-curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.donations.order-completed
-curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.loyalty.order-completed
+curl -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.donations.order-completed
+curl -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.loyalty.order-completed
 
 # Verify donation created
 GET http://localhost:3000/api/v1/donations/pool
