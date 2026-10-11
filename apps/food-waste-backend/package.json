@@ -16,7 +16,7 @@
     "test": "jest",
     "check:ts": "tsc --noEmit",
     "check:lint": "eslint src scripts",
-    "check:format": "prettier --check .",
+    "check:format": "prettier --check . --ignore-path ../../.gitignore --ignore-path ../../.prettierignore",
     "check:test": "jest --passWithNoTests",
     "check:docs": "node ../../scripts/check-module-readmes.js",
     "check:all": "pnpm check:ts && pnpm check:lint && pnpm check:format && pnpm check:test && pnpm check:docs",
