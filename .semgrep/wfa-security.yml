@@ -26,6 +26,10 @@ rules:
       exclude:
         - "apps/food-waste-backend/src/main.ts"
         - "apps/food-waste-backend/src/common/pipes/validation-pipes.ts"
+        # Where the global pipe is now built (createAppValidationPipe, moved out
+        # of main.ts in 588aa410). It is the pipe this rule protects; main.ts
+        # and the HTTP tests only pass it to app.useGlobalPipes().
+        - "apps/food-waste-backend/src/common/errors/validation-pipe.ts"
         - "**/*.spec.ts"
 
   - id: wfa-validation-pipe-missing-whitelist

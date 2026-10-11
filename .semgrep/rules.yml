@@ -1,17 +1,16 @@
 rules:
   # ─── OPEN REDIRECT ───────────────────────────────────────────────────────────
 
+  # One pattern only. A `pattern-not` here used to describe the validated shape
+  # (`const $VAR = ... $RAW ...;`), which is not valid TypeScript pattern syntax:
+  # Semgrep rejected the whole rule as a parse error, so it never ran. It was
+  # also redundant: this pattern only matches when the value read from
+  # `callbackUrl` is itself pushed, and a validated flow pushes a new variable.
   - id: tftw-unvalidated-callback-url
-    patterns:
-      - pattern: |
-          const $VAR = $PARAMS.get('callbackUrl');
-          ...
-          router.push($VAR);
-      - pattern-not: |
-          const $RAW = $PARAMS.get('callbackUrl');
-          const $VAR = ... $RAW ...;
-          ...
-          router.push($VAR);
+    pattern: |
+      const $VAR = $PARAMS.get('callbackUrl');
+      ...
+      router.push($VAR);
     message: >
       Unvalidated `callbackUrl` redirect — an attacker can supply
       `?callbackUrl=https://evil.com` and redirect post-login.
