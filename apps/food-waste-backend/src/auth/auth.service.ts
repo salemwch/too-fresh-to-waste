@@ -23,7 +23,10 @@ import { PhoneNumberService } from 'src/common/services/phone-number.service';
 import { CryptoUtil } from 'src/common/utils/crypto.util';
 import { EmailService } from 'src/email/email.service';
 
-import { resolvePublicRegistrationRole } from 'src/users/constants/public-registration-roles.constant';
+import {
+  isPublicRegistrationRole,
+  resolvePublicRegistrationRole,
+} from 'src/users/constants/public-registration-roles.constant';
 import { UsersService } from 'src/users/user.service';
 
 import { UserRegisteredEvent } from '../common/events';
@@ -248,6 +251,17 @@ export class AuthService {
     const user = await this.usersService.findByEmailVerificationToken(token, expectedEmail);
 
     if (!user) {
+      throw new BadRequestException(appError('VERIFICATION_TOKEN_INVALID'));
+    }
+
+    // A pending privileged account predates the sign-up allowlist; verifying it
+    // would activate the role it requested. Same answer as an unknown token, and
+    // nothing is written or issued.
+    if (!isPublicRegistrationRole(user.role)) {
+      this.logger.warn('Refused email verification for a pending privileged account', {
+        userId: user._id.toString(),
+        role: user.role,
+      });
       throw new BadRequestException(appError('VERIFICATION_TOKEN_INVALID'));
     }
 
@@ -869,6 +883,19 @@ export class AuthService {
     if (user.isEmailVerified) {
       this.logger.log('Verification email requested for a verified account', {
         userId: user._id.toString(),
+      });
+      return {
+        message:
+          'If an account with this email exists and is not verified, a new verification email will be sent.',
+      };
+    }
+
+    // No link for a pending privileged account: it could only activate a role
+    // that public sign-up no longer grants (see verifyEmailByToken).
+    if (!isPublicRegistrationRole(user.role)) {
+      this.logger.warn('Refused verification email for a pending privileged account', {
+        userId: user._id.toString(),
+        role: user.role,
       });
       return {
         message:

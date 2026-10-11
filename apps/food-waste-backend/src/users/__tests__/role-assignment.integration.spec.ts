@@ -36,11 +36,17 @@ import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongo
 import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
+import cookieParser from 'cookie-parser';
+import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { Connection, Model } from 'mongoose';
 
 import { AuthController } from '../../auth/auth.controller';
 import { AuthService } from '../../auth/auth.service';
-import { RefreshToken, RefreshTokenSchema } from '../../auth/schemas/refresh-token.schema';
+import {
+  RefreshToken,
+  RefreshTokenSchema,
+  type RefreshTokenDocument,
+} from '../../auth/schemas/refresh-token.schema';
 import { AuthSecurityService } from '../../auth/services/auth-security.service';
 import { CaptchaService } from '../../auth/services/captcha.service';
 import { CsrfService } from '../../auth/services/csrf.service';
@@ -80,14 +86,20 @@ const PRIVILEGED_ROLES = [
 /** Role values that are not a valid role at all, in shapes a client could send. */
 const MALFORMED_ROLES: unknown[] = ['superuser', 'ADMIN', ' admin', ['admin'], { $eq: 'admin' }, 7];
 
-/** Stub for a collaborator outside the role path: every method is a no-op mock. */
-function sideChannel<T>(): T {
+/**
+ * Stub for a collaborator outside the role path: every method is a no-op mock,
+ * except the plain functions in `overrides`, which survive Jest's mock resets.
+ */
+function sideChannel<T>(overrides: Record<PropertyKey, unknown> = {}): T {
   const fns = new Map<PropertyKey, jest.Mock>();
   return new Proxy({} as Record<PropertyKey, unknown>, {
     get: (_target, prop) => {
       // Never look like a promise or a lifecycle hook to Nest.
       if (prop === 'then' || prop === 'onModuleInit' || prop === 'onModuleDestroy') {
         return undefined;
+      }
+      if (prop in overrides) {
+        return overrides[prop];
       }
       if (!fns.has(prop)) {
         fns.set(prop, jest.fn().mockResolvedValue(undefined));
@@ -108,6 +120,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
   let baseUrl: string;
   let connection: Connection;
   let userModel: Model<UserDocument>;
+  let refreshTokenModel: Model<RefreshTokenDocument>;
   let usersService: UsersService;
   let authService: AuthService;
   let tokenService: TokenService;
@@ -121,7 +134,20 @@ describe('Role assignment - public registration and self-service cannot grant pr
       const sent = await Promise.resolve(true);
       return sent;
     }),
+    // Google sign-in notifies the owner when it links an existing verified account.
+    sendGoogleLinkedEmail: jest.fn(async () => {
+      const sent = await Promise.resolve(true);
+      return sent;
+    }),
   };
+
+  /** Session store stub: the Google route needs a session id back to set its cookies. */
+  const sessions = sideChannel<SessionManagementService>({
+    createSession: async () => {
+      const session = await Promise.resolve({ sessionId: 'it-session' });
+      return session;
+    },
+  });
 
   let seq = 0;
   const freshEmail = (): string => `role-it-${process.pid}-${Date.now()}-${++seq}@example.test`;
@@ -231,6 +257,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
       JWT_EXPIRES_IN: '15m',
       JWT_REFRESH_EXPIRES_IN: '30d',
       JWT_REFRESH_REMEMBER_ME_EXPIRES_IN: '365d',
+      GOOGLE_CLIENT_ID: 'role-assignment-it.apps.googleusercontent.com',
     };
 
     const moduleRef = await Test.createTestingModule({
@@ -262,14 +289,18 @@ describe('Role assignment - public registration and self-service cannot grant pr
         { provide: AuthSecurityService, useValue: sideChannel() },
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
-        { provide: SessionManagementService, useValue: sideChannel() },
+        { provide: SessionManagementService, useValue: sessions },
         { provide: MfaService, useValue: sideChannel() },
-        { provide: GoogleAuthService, useValue: sideChannel() },
+        // Real: its account decision tree is under test. Only Google's own
+        // ID-token check is replaced, per test, through googleVouchesFor().
+        GoogleAuthService,
         { provide: SupabaseStorageService, useValue: sideChannel() },
       ],
     }).compile();
 
     app = moduleRef.createNestApplication({ logger: false });
+    // As main.ts does: the session cookie set by sign-in routes is signed.
+    app.use(cookieParser(randomBytes(32).toString('hex')));
     app.useGlobalPipes(createAppValidationPipe());
     await app.listen(0);
     const { port } = app.getHttpServer().address() as AddressInfo;
@@ -277,6 +308,9 @@ describe('Role assignment - public registration and self-service cannot grant pr
 
     connection = moduleRef.get<Connection>(getConnectionToken());
     userModel = moduleRef.get<Model<UserDocument>>(getModelToken(User.name));
+    refreshTokenModel = moduleRef.get<Model<RefreshTokenDocument>>(
+      getModelToken(RefreshToken.name),
+    );
     usersService = moduleRef.get(UsersService);
     authService = moduleRef.get(AuthService);
     tokenService = moduleRef.get(TokenService);
@@ -561,6 +595,193 @@ describe('Role assignment - public registration and self-service cannot grant pr
 
       expect(reply.status).toBe(200);
       expect((await stored(target.email))?.status).toBe(UserStatus.BLOCKED);
+    });
+  });
+
+  // ─── Privileged accounts stored before the fix ──────────────────────────────
+  //
+  // The routes above no longer create privileged accounts, but the database can
+  // still hold PENDING ones that public sign-up created before. Every authorised
+  // workflow creates a privileged account already ACTIVE and verified, so a
+  // pending one can only have come from that sign-up. Self-service activation -
+  // the verification link, asking for a new one, Google recovery of an
+  // unverified account - must never complete for it.
+
+  describe('privileged accounts stored before the fix', () => {
+    /** The document pre-fix public sign-up stored: PENDING, unverified, role as requested. */
+    const storedPendingAccount = async (
+      role: UserRole,
+      verificationToken?: string,
+    ): Promise<{ id: string; email: string }> => {
+      const email = freshEmail();
+      const user = await usersService.create({
+        email,
+        password: PASSWORD,
+        firstName: 'Stored',
+        lastName: 'Signup',
+        role,
+        ...(verificationToken
+          ? {
+              emailVerificationToken: verificationToken,
+              emailVerificationExpires: new Date(Date.now() + 60 * 60 * 1000),
+            }
+          : {}),
+      });
+      return { id: user._id.toString(), email };
+    };
+
+    /**
+     * Google's own ID-token check, answered as Google would for this address.
+     * Only the network call to Google is replaced; GoogleAuthService and
+     * everything after it are real. Restored after each test (restoreMocks).
+     */
+    const googleVouchesFor = (email: string): string => {
+      const sub = `google-${randomBytes(8).toString('hex')}`;
+      const ticket = new LoginTicket(undefined, {
+        iss: 'https://accounts.google.com',
+        aud: 'role-assignment-it.apps.googleusercontent.com',
+        sub,
+        iat: 0,
+        exp: 0,
+        email,
+        email_verified: true,
+      });
+      // verifyIdToken is overloaded with a callback form returning void;
+      // signIn awaits the promise form, which is what this resolves.
+      jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue(ticket as never);
+      return sub;
+    };
+
+    /** Refresh-token sessions issued to a user: an issued session is a usable token. */
+    const sessionsOf = async (userId: string): Promise<number> => {
+      const count = await refreshTokenModel.countDocuments({ userId });
+      return count;
+    };
+
+    it.each(PRIVILEGED_ROLES)(
+      'a pending %s account cannot be activated by its outstanding verification link',
+      async role => {
+        const token = randomBytes(32).toString('hex');
+        const account = await storedPendingAccount(role, token);
+
+        const reply = await call('POST', '/auth/verify-email', { token });
+
+        expect(reply.status).toBe(400);
+        expect(reply.body['tokens']).toBeUndefined();
+        const doc = await stored(account.email);
+        expect(doc?.role).toBe(role);
+        expect(doc?.status).toBe(UserStatus.PENDING);
+        expect(doc?.isEmailVerified).toBe(false);
+        expect(await sessionsOf(account.id)).toBe(0);
+      },
+    );
+
+    it.each(PRIVILEGED_ROLES)(
+      'asking for a new verification email sends nothing to a pending %s account',
+      async role => {
+        const account = await storedPendingAccount(role);
+        const unknown = await call('POST', '/auth/resend-verification', { email: freshEmail() });
+
+        const reply = await call('POST', '/auth/resend-verification', { email: account.email });
+
+        // Same neutral answer as for an address with no account: no oracle.
+        expect(reply.status).toBe(200);
+        expect(reply.body).toEqual(unknown.body);
+        expect(await mailFor(account.email)).toBeUndefined();
+        const doc = await stored(account.email);
+        expect(doc?.emailVerificationToken).toBeUndefined();
+        expect(doc?.status).toBe(UserStatus.PENDING);
+        expect(doc?.isEmailVerified).toBe(false);
+        expect(await sessionsOf(account.id)).toBe(0);
+      },
+    );
+
+    it.each(PRIVILEGED_ROLES)(
+      'Google sign-in refuses to recover a pending %s account and leaves it untouched',
+      async role => {
+        const account = await storedPendingAccount(role);
+        const before = await stored(account.email);
+        googleVouchesFor(account.email);
+
+        const reply = await call('POST', '/auth/google', { idToken: 'google-id-token' });
+
+        expect(reply.status).toBe(401);
+        expect(reply.body['tokens']).toBeUndefined();
+        const after = await stored(account.email);
+        expect(after?.role).toBe(role);
+        expect(after?.status).toBe(UserStatus.PENDING);
+        expect(after?.isEmailVerified).toBe(false);
+        expect(after?.googleId).toBeUndefined();
+        expect(after?.authProvider).toBe(before?.authProvider);
+        expect(after?.password).toBe(before?.password);
+        expect(after?.tokenRevocationVersion).toBe(before?.tokenRevocationVersion);
+        expect(await sessionsOf(account.id)).toBe(0);
+      },
+    );
+
+    it.each([UserRole.CONSUMER, UserRole.MERCHANT])(
+      'a pending %s account still verifies through a freshly requested link and signs in',
+      async role => {
+        const account = await storedPendingAccount(role);
+
+        const resend = await call('POST', '/auth/resend-verification', { email: account.email });
+        expect(resend.status).toBe(200);
+        const { accessToken } = await verify(account.email);
+
+        expect(accessToken).toEqual(expect.any(String));
+        const doc = await stored(account.email);
+        expect(doc?.role).toBe(role);
+        expect(doc?.status).toBe(UserStatus.ACTIVE);
+        expect(doc?.isEmailVerified).toBe(true);
+        expect(await sessionsOf(account.id)).toBeGreaterThan(0);
+      },
+    );
+
+    it.each([UserRole.CONSUMER, UserRole.MERCHANT])(
+      'Google sign-in still recovers a pending %s account for the owner of the address',
+      async role => {
+        const account = await storedPendingAccount(role);
+        const sub = googleVouchesFor(account.email);
+
+        const reply = await call('POST', '/auth/google', { idToken: 'google-id-token' });
+
+        expect(reply.status).toBe(200);
+        expect(reply.body['tokens']).toEqual(
+          expect.objectContaining({ accessToken: expect.any(String) }),
+        );
+        const doc = await stored(account.email);
+        expect(doc?.role).toBe(role);
+        expect(doc?.status).toBe(UserStatus.ACTIVE);
+        expect(doc?.isEmailVerified).toBe(true);
+        expect(doc?.googleId).toBe(sub);
+        expect(await sessionsOf(account.id)).toBeGreaterThan(0);
+      },
+    );
+
+    it('Google sign-in still creates a consumer for an address with no account', async () => {
+      const email = freshEmail();
+      googleVouchesFor(email);
+
+      const reply = await call('POST', '/auth/google', { idToken: 'google-id-token' });
+
+      expect(reply.status).toBe(200);
+      const doc = await stored(email);
+      expect(doc?.role).toBe(UserRole.CONSUMER);
+      expect(doc?.status).toBe(UserStatus.ACTIVE);
+    });
+
+    it('an administrator from the authorised bootstrap can still link Google and sign in', async () => {
+      const admin = await bootstrapAdmin();
+      const adminDoc = await userModel.findById(admin.id).lean().exec();
+      const sub = googleVouchesFor(String(adminDoc?.email));
+
+      const reply = await call('POST', '/auth/google', { idToken: 'google-id-token' });
+
+      expect(reply.status).toBe(200);
+      const doc = await userModel.findById(admin.id).lean().exec();
+      expect(doc?.role).toBe(UserRole.ADMIN);
+      expect(doc?.status).toBe(UserStatus.ACTIVE);
+      expect(doc?.googleId).toBe(sub);
     });
   });
 });

@@ -19,6 +19,21 @@ export const PUBLIC_REGISTRATION_ROLES = [UserRole.CONSUMER, UserRole.MERCHANT] 
 export type PublicRegistrationRole = (typeof PUBLIC_REGISTRATION_ROLES)[number];
 
 /**
+ * Whether self-service activation may complete for an account holding `role`.
+ *
+ * Email verification, asking for a new verification email and Google recovery
+ * of an unverified account all turn a PENDING account ACTIVE at its holder's
+ * request. Every authorised workflow that grants another role creates the
+ * account already ACTIVE and verified (team invitations, driver onboarding,
+ * organisation invitations, the admin bootstrap), so a pending account with a
+ * privileged role can only have come from public sign-up before the allowlist
+ * above existed. Its holder must not be able to activate it.
+ */
+export function isPublicRegistrationRole(role: unknown): role is PublicRegistrationRole {
+  return (PUBLIC_REGISTRATION_ROLES as readonly unknown[]).includes(role);
+}
+
+/**
  * The role a public sign-up receives. The DTOs already reject anything outside
  * {@link PUBLIC_REGISTRATION_ROLES}; this is the server-side assignment that
  * does not depend on them, so a validation gap can never widen it.
