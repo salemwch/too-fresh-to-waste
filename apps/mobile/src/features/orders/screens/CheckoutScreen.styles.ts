@@ -38,9 +38,8 @@ const { base: sp } = spacingTokens;
 const SUCCESS_SURFACE = '#F0FDF4';
 const SUCCESS_TINT = '#D1FAE5';
 export const SUCCESS_TEXT = colorTokens.base.success[600];
-export const WARNING_TEXT = '#92400E';
 const ERROR_SURFACE = '#FEF2F2';
-export const ERROR_TEXT = '#991B1B';
+const ERROR_TEXT = '#991B1B';
 
 /**
  * Everything structural comes from the theme.

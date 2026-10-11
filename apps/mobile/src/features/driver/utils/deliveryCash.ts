@@ -18,7 +18,7 @@ export const FAILURE_REASONS = [
 
 export type DeliveryFailureReason = (typeof FAILURE_REASONS)[number];
 
-export const RECOVERIES = ['RECOVERABLE_PENDING', 'RETURNED_TO_MERCHANT', 'UNRECOVERABLE'] as const;
+const RECOVERIES = ['RECOVERABLE_PENDING', 'RETURNED_TO_MERCHANT', 'UNRECOVERABLE'] as const;
 
 export type DeliveryRecovery = (typeof RECOVERIES)[number];
 

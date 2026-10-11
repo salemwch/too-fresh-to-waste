@@ -79,7 +79,7 @@ const isAuthLogoutAction = (action: UnknownAction): boolean =>
 export type PermissionStatus = 'undetermined' | 'granted' | 'denied' | 'blocked';
 
 // Why a location request failed, as a code - see ./locationErrors.
-export { LOCATION_ERROR_CODES, type LocationErrorCode } from './locationErrors';
+export { type LocationErrorCode } from './locationErrors';
 
 /**
  * What the location header should say. Data, not text: the selector is

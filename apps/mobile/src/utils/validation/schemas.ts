@@ -34,8 +34,8 @@ import type { Translate } from '@/i18n/translate';
  */
 export const NAME_PATTERN = /^[A-Za-zÀ-ÖØ-öø-ɏ؀-ۿݐ-ݿ\s'’-]+$/;
 
-export const NAME_MIN_LENGTH = 2;
-export const NAME_MAX_LENGTH = 50;
+const NAME_MIN_LENGTH = 2;
+const NAME_MAX_LENGTH = 50;
 
 /** Characters the backend's `buildPasswordRegex()` allows, and nothing else. */
 const PASSWORD_ALLOWED_CHARS = new RegExp(
@@ -44,7 +44,7 @@ const PASSWORD_ALLOWED_CHARS = new RegExp(
 
 // ─── Field rules ─────────────────────────────────────────────────────────────
 
-export const emailRule = (t: Translate) =>
+const emailRule = (t: Translate) =>
   yup
     .string()
     .required(t('validation.emailRequired', {}))
@@ -114,8 +114,6 @@ export const createEmailSchema = (t: Translate) =>
   yup.object({
     email: emailRule(t),
   });
-
-export const createForgotPasswordSchema = createEmailSchema;
 
 export const createResetPasswordSchema = (t: Translate) =>
   yup.object({
