@@ -20,6 +20,7 @@ import { RequestLoggingInterceptor } from './common/interceptors/request-logging
 import { TransformInterceptor } from './common/interceptors/transFormInterceptor';
 import { AppLoggerService } from './common/services/logger.service';
 import { PrometheusMetricsService } from './common/services/prometheus-metrics.service';
+import { formatReleaseIdentity, getReleaseIdentity } from './common/utils/release-identity';
 import { RedisService } from './redis/redis.service';
 import { RedisIoAdapter } from './websocket/adapters/redis-io.adapter';
 import { SecureIoAdapter } from './websocket/adapters/secure-io.adapter';
@@ -121,6 +122,14 @@ async function bootstrap() {
   }
 
   const logger = new AppLoggerService();
+
+  // Logged before the app is created, so a boot that fails later still records
+  // which commit tried to start. Every API and worker instance writes this line;
+  // a deploy is complete only when every instance logging after it reports the
+  // intended commit.
+  const release = getReleaseIdentity();
+  logger.startup(formatReleaseIdentity(release, process.pid), { ...release, pid: process.pid });
+
   if (sentryDsn) {
     logger.log(`Sentry initialized for environment: ${environment}`, 'Bootstrap');
   }

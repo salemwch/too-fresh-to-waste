@@ -25,6 +25,7 @@ import {
 import { SkipThrottle } from '@nestjs/throttler';
 
 import { Public } from '../common/decorators/public.decorator';
+import { getReleaseIdentity } from '../common/utils/release-identity';
 
 import { DatabasePoolHealthIndicator } from './indicators/database-pool.health';
 import { RedisHealthIndicator } from './indicators/redis.health';
@@ -33,6 +34,12 @@ import { RedisHealthIndicator } from './indicators/redis.health';
 @SkipThrottle()
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 export class HealthController {
+  /**
+   * The commit this process was built from, read once. Only the commit is
+   * exposed publicly; the instance identifier stays in the boot log.
+   */
+  private readonly releaseCommit = getReleaseIdentity().commit;
+
   constructor(
     private readonly health: HealthCheckService,
     private readonly db: MongooseHealthIndicator,
@@ -140,6 +147,7 @@ export class HealthController {
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
       environment: this.configService.get<string>('NODE_ENV', 'development'),
+      release: { commit: this.releaseCommit },
     };
   }
 
