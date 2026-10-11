@@ -124,7 +124,7 @@ export interface IUsersService {
   /**
    * Increment token revocation version (force logout from all devices)
    */
-  incrementTokenRevocationVersion(userId: string): Promise<void>;
+  incrementTokenRevocationVersion(userId: string): Promise<number>;
 
   /**
    * Update last login information

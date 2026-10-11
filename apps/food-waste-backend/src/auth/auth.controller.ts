@@ -48,6 +48,7 @@ import { ResetPasswordDto } from './DTO/reset-password.dto';
 import { VerifyEmailDto } from './DTO/verify-email.dto';
 import { AuthThrottlerGuard } from './guards/auth-throttler.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { readAccessTokenClaims } from './strategies/access-token-subject';
 import { GoogleAuthDto } from './DTO/google-auth.dto';
 import { CsrfService } from './services/csrf.service';
 import { GoogleAuthService } from './services/google-auth.service';
@@ -507,10 +508,25 @@ export class AuthController {
         ip,
         userAgent: userAgent.substring(0, 100),
       });
+      this.clearCookiesSafely(res);
       throw new BadRequestException(appError('SESSION_EXPIRED'));
     }
 
-    const tokens = await this.authService.refreshTokens(decoded.userId, refreshToken);
+    let tokens: Awaited<ReturnType<AuthService['refreshTokens']>>;
+    try {
+      tokens = await this.authService.refreshTokens(decoded.userId, refreshToken);
+    } catch (error) {
+      // A refused refresh ends the browser session too. Without this the
+      // still-unexpired access cookie survived a revocation (password reset,
+      // log out of all devices): the web middleware, which checks only its
+      // signature, kept redirecting /login back to the dashboard, whose API
+      // calls were refused, until the cookie expired. Server errors and rate
+      // limits are not refusals and keep the session.
+      if (error instanceof HttpException && [400, 401, 403].includes(error.getStatus())) {
+        this.clearCookiesSafely(res);
+      }
+      throw error;
+    }
 
     // ✅ Security logging for audit trail
     this.logger.log('Tokens refreshed successfully', {
@@ -603,12 +619,15 @@ export class AuthController {
 
     try {
       const token = authHeader.substring(7);
-      const payload = this.jwtService.verify<{ sub?: unknown }>(token, {
+      const payload = this.jwtService.verify<Record<string, unknown>>(token, {
         ignoreExpiration: true,
         algorithms: ['HS256'],
       });
 
-      return typeof payload.sub === 'string' ? payload.sub : undefined;
+      // Only an access token identifies who is logging out. The MFA step token
+      // is signed with the same secret and, without this, could end every
+      // session of an account whose second factor was never presented.
+      return readAccessTokenClaims(payload)?.userId;
     } catch (error) {
       // Unsigned, tampered, or malformed. Deliberately returns undefined
       // rather than the claimed subject: an unverifiable token identifies
@@ -692,11 +711,12 @@ export class AuthController {
 
     this.logger.log('Logout from all devices initiated', { userId });
 
-    // Terminate all user sessions and invalidate tokens
-    await Promise.allSettled([
-      this.sessionManagementService.destroyAllUserSessions(userId),
-      this.authService.logout(userId, req.cookies?.[COOKIE_NAMES.REFRESH_TOKEN]),
-    ]);
+    // Ending every token is what logs the other devices out, so it must succeed
+    // or the request fails: answering "logged out" after a failed revocation
+    // would leave the user believing a stolen session was gone. Removing the
+    // server-side session records stays best effort.
+    await this.authService.logoutAllDevices(userId);
+    await Promise.allSettled([this.sessionManagementService.destroyAllUserSessions(userId)]);
 
     this.clearCookiesSafely(res);
 

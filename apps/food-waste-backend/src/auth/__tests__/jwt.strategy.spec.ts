@@ -2,174 +2,192 @@ import { UserRole, UserStatus } from '@foodwaste/shared';
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
 
 import { UsersService } from '../../users/user.service';
+import {
+  type AccessTokenSubject,
+  decideAccessToken,
+  readAccessTokenClaims,
+} from '../strategies/access-token-subject';
 import { JwtStrategy } from '../strategies/jwt.strategie';
 
-import type { JwtPayload } from '../strategies/jwt.strategie';
 import type { TestingModule } from '@nestjs/testing';
 
-const MOCK_USER_ID = '507f1f77bcf86cd799439011';
-const MOCK_EMAIL = 'test@example.com';
-const MOCK_ORG_ID = '607f1f77bcf86cd799439022';
-const MOCK_ESTABLISHMENT_ID = '707f1f77bcf86cd799439033';
+/*
+ * Unit coverage of the per-request access-token decision. The end-to-end
+ * behaviour (demotion, reset, logout-all, over HTTP against MongoDB) is in
+ * access-token-revocation.integration.spec.ts; this file enumerates every
+ * claim shape and account state the decision can meet.
+ */
 
-const createActiveUser = (overrides: Record<string, unknown> = {}) => ({
-  _id: MOCK_USER_ID,
-  email: MOCK_EMAIL,
+const USER_ID = '507f1f77bcf86cd799439011';
+const ORG_ID = '607f1f77bcf86cd799439022';
+const ESTABLISHMENT_ID = '707f1f77bcf86cd799439033';
+
+const account = (overrides: Partial<AccessTokenSubject> = {}): AccessTokenSubject => ({
+  _id: new Types.ObjectId(USER_ID),
+  email: 'account@example.com',
   role: UserRole.CONSUMER,
   status: UserStatus.ACTIVE,
+  tokenRevocationVersion: 3,
   ...overrides,
+});
+
+const accessToken = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  sub: USER_ID,
+  email: 'claimed@example.com',
+  role: UserRole.CONSUMER,
+  ver: 3,
+  jti: 'access-jti',
+  iat: 1,
+  exp: 2,
+  ...overrides,
+});
+
+describe('readAccessTokenClaims', () => {
+  it('reads the subject and version of an access token', () => {
+    expect(readAccessTokenClaims(accessToken())).toEqual({ userId: USER_ID, ver: 3 });
+  });
+
+  it.each([
+    ['the MFA step token', { purpose: 'mfa' }],
+    ['any other purpose-bound token', { purpose: 'anything' }],
+    ['no subject', { sub: undefined }],
+    ['a non-string subject', { sub: 42 }],
+    ['a subject that is not an ObjectId', { sub: 'admin' }],
+    [
+      'a 12-character subject (valid to ObjectId.isValid, not an id string)',
+      { sub: 'abcdefghijkl' },
+    ],
+    ['an upper-case hex subject (not the canonical id string)', { sub: USER_ID.toUpperCase() }],
+    ['no version', { ver: undefined }],
+    ['a string version', { ver: '3' }],
+    ['a fractional version', { ver: 1.5 }],
+    ['a negative version', { ver: -1 }],
+  ])('refuses %s', (_case, overrides) => {
+    expect(readAccessTokenClaims(accessToken(overrides))).toBeNull();
+  });
+});
+
+describe('decideAccessToken', () => {
+  const claims = { userId: USER_ID, ver: 3 };
+
+  it('accepts an ACTIVE account at the token version, with role and email from the account', () => {
+    const decision = decideAccessToken(claims, account({ role: UserRole.ADMIN }));
+    expect(decision).toEqual({
+      ok: true,
+      account: { userId: USER_ID, email: 'account@example.com', role: UserRole.ADMIN },
+    });
+  });
+
+  it('refuses when the account does not exist', () => {
+    expect(decideAccessToken(claims, null)).toEqual({ ok: false, reason: 'no-account' });
+  });
+
+  it.each([
+    UserStatus.PENDING,
+    UserStatus.SUSPENDED,
+    UserStatus.BLOCKED,
+    UserStatus.DELETED,
+    UserStatus.ANONYMIZED,
+  ])('refuses a %s account', status => {
+    expect(decideAccessToken(claims, account({ status }))).toEqual({
+      ok: false,
+      reason: 'inactive',
+    });
+  });
+
+  it.each([
+    ['revoked since issue (account version higher)', 4],
+    ['ahead of the account (version rolled back)', 2],
+  ])('refuses a token %s', (_case, accountVersion) => {
+    expect(decideAccessToken(claims, account({ tokenRevocationVersion: accountVersion }))).toEqual({
+      ok: false,
+      reason: 'revoked',
+    });
+  });
+
+  it.each([undefined, null])(
+    'treats a missing account version (%p, documents older than the field) as 0',
+    missing => {
+      expect(
+        decideAccessToken({ userId: USER_ID, ver: 0 }, account({ tokenRevocationVersion: missing }))
+          .ok,
+      ).toBe(true);
+      expect(
+        decideAccessToken({ userId: USER_ID, ver: 1 }, account({ tokenRevocationVersion: missing }))
+          .ok,
+      ).toBe(false);
+    },
+  );
+
+  it('adds organisation fields from the account only when it has them', () => {
+    const withOrg = decideAccessToken(
+      claims,
+      account({
+        organizationId: new Types.ObjectId(ORG_ID),
+        assignedEstablishmentId: new Types.ObjectId(ESTABLISHMENT_ID),
+      }),
+    );
+    expect(withOrg.ok && withOrg.account).toEqual({
+      userId: USER_ID,
+      email: 'account@example.com',
+      role: UserRole.CONSUMER,
+      organizationId: ORG_ID,
+      assignedEstablishmentId: ESTABLISHMENT_ID,
+    });
+
+    const without = decideAccessToken(claims, account({ organizationId: null }));
+    expect(without.ok && Object.keys(without.account).sort()).toEqual(['email', 'role', 'userId']);
+  });
 });
 
 describe('JwtStrategy.validate()', () => {
   let strategy: JwtStrategy;
-  let usersService: { findByEmail: jest.Mock };
+  let usersService: { findAccessTokenSubject: jest.Mock };
 
   beforeEach(async () => {
-    usersService = {
-      findByEmail: jest.fn().mockResolvedValue(createActiveUser()),
-    };
-
+    usersService = { findAccessTokenSubject: jest.fn().mockResolvedValue(account()) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JwtStrategy,
         { provide: UsersService, useValue: usersService },
         {
           provide: ConfigService,
-          useValue: {
-            getOrThrow: jest.fn().mockReturnValue('test-jwt-secret-key'),
-          },
+          useValue: { getOrThrow: jest.fn().mockReturnValue('test-jwt-secret-key') },
         },
       ],
     }).compile();
-
     strategy = module.get<JwtStrategy>(JwtStrategy);
   });
 
-  const basePayload: JwtPayload = {
-    sub: MOCK_USER_ID,
-    email: MOCK_EMAIL,
-    role: UserRole.CONSUMER,
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + 900,
-  };
+  it('returns the account (userId from sub; role and email from the account), not token claims', async () => {
+    const result = await strategy.validate(accessToken({ role: UserRole.ADMIN }));
 
-  describe('payload shape — userId mapping', () => {
-    it('should map payload.sub to userId (not _id, id, or sub)', async () => {
-      const result = await strategy.validate(basePayload);
-
-      expect(result).toHaveProperty('userId', MOCK_USER_ID);
-      expect(result).not.toHaveProperty('_id');
-      expect(result).not.toHaveProperty('id');
-      expect(result).not.toHaveProperty('sub');
+    expect(usersService.findAccessTokenSubject).toHaveBeenCalledWith(USER_ID);
+    expect(result).toEqual({
+      userId: USER_ID,
+      email: 'account@example.com',
+      role: UserRole.CONSUMER,
     });
-
-    it('should return email directly from payload', async () => {
-      const result = await strategy.validate(basePayload);
-      expect(result).toHaveProperty('email', MOCK_EMAIL);
-    });
-
-    it('should return role directly from payload', async () => {
-      const result = await strategy.validate(basePayload);
-      expect(result).toHaveProperty('role', UserRole.CONSUMER);
-    });
-
-    it('should NOT include iat or exp in returned object', async () => {
-      const result = await strategy.validate(basePayload);
-      expect(result).not.toHaveProperty('iat');
-      expect(result).not.toHaveProperty('exp');
-    });
-
-    it('should return exactly { userId, email, role } for consumer', async () => {
-      const result = await strategy.validate(basePayload);
-      expect(Object.keys(result)).toEqual(['userId', 'email', 'role']);
-    });
+    expect(result).not.toHaveProperty('iat');
+    expect(result).not.toHaveProperty('exp');
   });
 
-  describe('optional fields — conditional spread', () => {
-    it('should include organizationId when present in payload', async () => {
-      const payload = { ...basePayload, organizationId: MOCK_ORG_ID };
-      usersService.findByEmail.mockResolvedValue(createActiveUser({ role: UserRole.MERCHANT }));
-
-      const result = await strategy.validate(payload);
-      expect(result).toHaveProperty('organizationId', MOCK_ORG_ID);
-    });
-
-    it('should include assignedEstablishmentId when present in payload', async () => {
-      const payload = { ...basePayload, assignedEstablishmentId: MOCK_ESTABLISHMENT_ID };
-      usersService.findByEmail.mockResolvedValue(createActiveUser({ role: UserRole.MERCHANT }));
-
-      const result = await strategy.validate(payload);
-      expect(result).toHaveProperty('assignedEstablishmentId', MOCK_ESTABLISHMENT_ID);
-    });
-
-    it('should NOT include organizationId key when absent from payload', async () => {
-      const result = await strategy.validate(basePayload);
-      expect(result).not.toHaveProperty('organizationId');
-      expect(Object.keys(result)).not.toContain('organizationId');
-    });
-
-    it('should NOT include assignedEstablishmentId key when absent', async () => {
-      const result = await strategy.validate(basePayload);
-      expect(Object.keys(result)).not.toContain('assignedEstablishmentId');
-    });
-
-    it('should include both optional fields for merchant with establishment', async () => {
-      const payload = {
-        ...basePayload,
-        organizationId: MOCK_ORG_ID,
-        assignedEstablishmentId: MOCK_ESTABLISHMENT_ID,
-      };
-      usersService.findByEmail.mockResolvedValue(createActiveUser({ role: UserRole.MERCHANT }));
-
-      const result = await strategy.validate(payload);
-      expect(Object.keys(result).sort()).toEqual([
-        'assignedEstablishmentId',
-        'email',
-        'organizationId',
-        'role',
-        'userId',
-      ]);
-    });
+  it('never looks up an account for a token that is not an access token', async () => {
+    await expect(strategy.validate(accessToken({ purpose: 'mfa' }))).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(usersService.findAccessTokenSubject).not.toHaveBeenCalled();
   });
 
-  describe('user status checks', () => {
-    it('should throw UnauthorizedException when user is inactive', async () => {
-      usersService.findByEmail.mockResolvedValue(
-        createActiveUser({ status: UserStatus.SUSPENDED }),
-      );
-
-      await expect(strategy.validate(basePayload)).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('should throw UnauthorizedException when user not found', async () => {
-      usersService.findByEmail.mockResolvedValue(null);
-
-      await expect(strategy.validate(basePayload)).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('should throw UnauthorizedException when user is soft-deleted', async () => {
-      usersService.findByEmail.mockResolvedValue(createActiveUser({ status: UserStatus.DELETED }));
-
-      await expect(strategy.validate(basePayload)).rejects.toThrow(UnauthorizedException);
-    });
-
-    it('should look up user by email from JWT payload', async () => {
-      await strategy.validate(basePayload);
-      expect(usersService.findByEmail).toHaveBeenCalledWith(MOCK_EMAIL);
-    });
-  });
-
-  describe('role variants', () => {
-    const roles = [UserRole.CONSUMER, UserRole.MERCHANT, UserRole.ADMIN, UserRole.MODERATOR];
-
-    it.each(roles)('should pass through role %s from payload', async role => {
-      const payload = { ...basePayload, role };
-      usersService.findByEmail.mockResolvedValue(createActiveUser({ role }));
-
-      const result = await strategy.validate(payload);
-      expect(result.role).toBe(role);
-    });
+  it.each([
+    ['no account', null],
+    ['an inactive account', account({ status: UserStatus.SUSPENDED })],
+    ['a revoked version', account({ tokenRevocationVersion: 4 })],
+  ])('rejects %s with 401', async (_case, subject) => {
+    usersService.findAccessTokenSubject.mockResolvedValue(subject);
+    await expect(strategy.validate(accessToken())).rejects.toThrow(UnauthorizedException);
   });
 });
