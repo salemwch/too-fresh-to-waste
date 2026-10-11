@@ -1,4 +1,3 @@
-import { UserStatus } from '@foodwaste/shared';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
@@ -9,10 +8,21 @@ import { UsersService } from 'src/users/user.service';
 import { COOKIE_NAMES } from 'src/common/utils/cookie-security.util';
 
 import { appError } from '../../common/errors';
+
+import {
+  type AuthenticatedAccount,
+  decideAccessToken,
+  readAccessTokenClaims,
+} from './access-token-subject';
+
+/** The claims TokenService.generateTokenPair puts in an access token. */
 export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
+  ver: number;
+  jti?: string;
+  requiresPasswordChange?: boolean;
   organizationId?: string;
   assignedEstablishmentId?: string;
   iat?: number;
@@ -46,21 +56,25 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: JwtPayload) {
-    const user = await this.usersService.findByEmail(payload.email);
-
-    if (user?.status !== UserStatus.ACTIVE) {
-      throw new UnauthorizedException(appError('ACCOUNT_INACTIVE'));
+  /**
+   * The signature and expiry are already verified. The account decides the
+   * rest on every request (see access-token-subject.ts): the token must be an
+   * access token, for an ACTIVE account, at the account's current revocation
+   * version. Role, email and organisation come from the account.
+   */
+  async validate(payload: Record<string, unknown>): Promise<AuthenticatedAccount> {
+    const claims = readAccessTokenClaims(payload);
+    if (claims === null) {
+      throw new UnauthorizedException(appError('SESSION_EXPIRED'));
     }
 
-    return {
-      userId: payload.sub,
-      email: payload.email,
-      role: payload.role,
-      ...(payload.organizationId ? { organizationId: payload.organizationId } : {}),
-      ...(payload.assignedEstablishmentId
-        ? { assignedEstablishmentId: payload.assignedEstablishmentId }
-        : {}),
-    };
+    const subject = await this.usersService.findAccessTokenSubject(claims.userId);
+    const decision = decideAccessToken(claims, subject);
+    if (!decision.ok) {
+      throw new UnauthorizedException(
+        appError(decision.reason === 'revoked' ? 'SESSION_EXPIRED' : 'ACCOUNT_INACTIVE'),
+      );
+    }
+    return decision.account;
   }
 }

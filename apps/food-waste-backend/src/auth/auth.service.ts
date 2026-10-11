@@ -23,6 +23,10 @@ import { PhoneNumberService } from 'src/common/services/phone-number.service';
 import { CryptoUtil } from 'src/common/utils/crypto.util';
 import { EmailService } from 'src/email/email.service';
 
+import {
+  isPublicRegistrationRole,
+  resolvePublicRegistrationRole,
+} from 'src/users/constants/public-registration-roles.constant';
 import { UsersService } from 'src/users/user.service';
 
 import { UserRegisteredEvent } from '../common/events';
@@ -170,15 +174,9 @@ export class AuthService {
     const emailVerificationToken = CryptoUtil.generateRandomToken(32);
     const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-    let role: UserRole = UserRole.CONSUMER;
-
-    if (
-      registerDto.role !== null &&
-      registerDto.role !== undefined &&
-      registerDto.role !== UserRole.ADMIN
-    ) {
-      role = registerDto.role;
-    }
+    // Allowlist, not a blocklist: refusing only ADMIN let a caller register as
+    // moderator, driver or location manager.
+    const role = resolvePublicRegistrationRole(registerDto.role);
 
     // Create user with normalized phone number + persist referral code on the document
     const user = await this.usersService.create({
@@ -253,6 +251,17 @@ export class AuthService {
     const user = await this.usersService.findByEmailVerificationToken(token, expectedEmail);
 
     if (!user) {
+      throw new BadRequestException(appError('VERIFICATION_TOKEN_INVALID'));
+    }
+
+    // A pending privileged account predates the sign-up allowlist; verifying it
+    // would activate the role it requested. Same answer as an unknown token, and
+    // nothing is written or issued.
+    if (!isPublicRegistrationRole(user.role)) {
+      this.logger.warn('Refused email verification for a pending privileged account', {
+        userId: user._id.toString(),
+        role: user.role,
+      });
       throw new BadRequestException(appError('VERIFICATION_TOKEN_INVALID'));
     }
 
@@ -881,6 +890,19 @@ export class AuthService {
       };
     }
 
+    // No link for a pending privileged account: it could only activate a role
+    // that public sign-up no longer grants (see verifyEmailByToken).
+    if (!isPublicRegistrationRole(user.role)) {
+      this.logger.warn('Refused verification email for a pending privileged account', {
+        userId: user._id.toString(),
+        role: user.role,
+      });
+      return {
+        message:
+          'If an account with this email exists and is not verified, a new verification email will be sent.',
+      };
+    }
+
     // Generate new verification token with 24h expiry
     const emailVerificationToken = CryptoUtil.generateRandomToken(32);
     const emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -1038,6 +1060,19 @@ export class AuthService {
     }
   }
 
+  /**
+   * End every session of the account, whatever device asks. Revokes every
+   * refresh token and bumps the revocation version, so every access token
+   * already issued stops working on its next request (JwtStrategy compares
+   * versions). logout() is not used here: given the caller's refresh token it
+   * revokes only that one, which left every other device signed in.
+   */
+  async logoutAllDevices(userId: string): Promise<void> {
+    await this.tokenService.revokeAllUserTokens(userId, 'User logout (all devices)');
+    await this.usersService.incrementTokenRevocationVersion(userId);
+    this.logger.log('All sessions ended - logout from all devices', { userId });
+  }
+
   private async _generateTokens(
     userId: string,
     email: string,
@@ -1095,7 +1130,10 @@ export class AuthService {
 
     await this.tokenService.revokeAllUserTokens(userId, 'Forced password change');
     await this.usersService.markTokenInvalidation(userId);
-    await this.usersService.incrementTokenRevocationVersion(userId);
+    // The new tokens carry the version this bump makes current. `user` was read
+    // before it, so its version is the revoked one: tokens issued with it were
+    // refused at once (access) or at the first refresh.
+    const currentVersion = await this.usersService.incrementTokenRevocationVersion(userId);
 
     const tokens = await this.tokenService.generateTokenPair(
       userId,
@@ -1104,7 +1142,7 @@ export class AuthService {
       undefined,
       undefined,
       undefined,
-      user.tokenRevocationVersion ?? 0,
+      currentVersion,
       false,
       false, // requiresPasswordChange is now false
       user.organizationId?.toString(),

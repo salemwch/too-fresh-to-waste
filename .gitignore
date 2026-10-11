@@ -232,3 +232,9 @@ apps/mobile/device-verification/shots/
 # Mobile illustration source masters (multi-MB; see assets-src/README.md)
 apps/mobile/assets-src/*.png
 apps/mobile/assets-src/*.jpg
+
+# Credential files - never commit
+gitlab-token.md
+# Scratch files
+file.md
+image.png

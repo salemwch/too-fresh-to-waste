@@ -6,6 +6,7 @@ import { UserRole, UserStatus } from '@foodwaste/shared';
 import { UserRegisteredEvent } from 'src/common/events';
 import { EventBusService } from 'src/common/services/event-bus/event-bus.service';
 import { EmailService } from 'src/email/email.service';
+import { isPublicRegistrationRole } from 'src/users/constants/public-registration-roles.constant';
 import { UserDocument } from 'src/users/schemas/user.schema';
 import { UsersService } from 'src/users/user.service';
 
@@ -90,6 +91,17 @@ export class GoogleAuthService {
             .catch((err: Error) =>
               this.logger.warn('Failed to send Google-linked email', { error: err.message }),
             );
+        } else if (!isPublicRegistrationRole(existing.role)) {
+          // Case 3 refused: recovery would activate a privileged role that
+          // public sign-up stored before its allowlist. Left untouched for
+          // review, and answered as the inactive account it is.
+          this.logger.warn('Refused Google recovery of a pending privileged account', {
+            userId: existing._id.toString(),
+            role: existing.role,
+          });
+          throw new UnauthorizedException(
+            appError('ACCOUNT_INACTIVE', undefined, { type: 'ACCOUNT_INACTIVE' }),
+          );
         } else {
           // Case 3: squatted unverified account — recover
           user = await this.usersService.linkGoogleToSquattedAccount(

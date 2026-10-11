@@ -1,15 +1,35 @@
 import { PartialType, OmitType } from '@nestjs/mapped-types';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, IsUrl } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUrl } from 'class-validator';
 
 import type { UpdateUserInput } from '@foodwaste/shared';
 
+import { UserRole, UserStatus } from '../schemas/user.schema';
+
 import { CreateUserDto } from './create-user.dto';
 
+/**
+ * Admin user update (`PATCH /users/:id`, `@Roles(ADMIN)`). It may set any
+ * role and the account-state fields, exactly as before; those three are
+ * declared here rather than inherited because the public sign-up DTO no longer
+ * carries them. Self-service uses UpdateProfileDto, which omits them.
+ */
 export class UpdateUserDto
-  extends PartialType(OmitType(CreateUserDto, ['password', 'email'] as const))
+  extends PartialType(OmitType(CreateUserDto, ['password', 'email', 'role'] as const))
   implements UpdateUserInput
 {
+  @IsOptional()
+  @IsEnum(UserRole)
+  role?: UserRole | undefined;
+
+  @IsOptional()
+  @IsString()
+  isEmailVerified?: boolean | undefined;
+
+  @IsOptional()
+  @IsString()
+  status?: UserStatus | undefined;
+
   /**
    * Phone field accepted from the frontend/shared UpdateProfileRequest type.
    * The controller remaps this to `phoneNumber` (the schema field) before
@@ -52,3 +72,15 @@ export class UpdateUserDto
       }
     | undefined;
 }
+
+/**
+ * Self-service profile update (`PATCH /users/profile`). A user may not change
+ * their own role or account state: refresh re-reads the role from the database,
+ * so a self-written role became a real privilege at the next token refresh.
+ * Clients send only names, phone and address here.
+ */
+export class UpdateProfileDto extends OmitType(UpdateUserDto, [
+  'role',
+  'status',
+  'isEmailVerified',
+] as const) {}

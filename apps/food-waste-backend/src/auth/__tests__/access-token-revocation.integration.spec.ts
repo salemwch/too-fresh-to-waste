@@ -1,0 +1,688 @@
+/**
+ * Access tokens are revocable - against a real MongoDB replica set, over HTTP.
+ *
+ * An access token lives 15 minutes. Before this suite, JwtStrategy took the
+ * role from the token and ignored its `ver` claim, so a demoted administrator
+ * kept admin access, and a password reset or "log out of all devices" left
+ * every issued access token working, until expiry.
+ *
+ * The contract: on every request the account is the source of truth. The
+ * token must be an access token, its subject must be an ACTIVE account, and
+ * its `ver` must equal the account's `tokenRevocationVersion`; the role and
+ * organisation claims are read from the account, not the token.
+ *
+ * The whole pipeline is real: the global ValidationPipe, AuthController,
+ * UsersController, AuthService, UsersService, TokenService, JwtStrategy,
+ * JwtAuthGuard, RolesGuard, AuthThrottlerGuard (throttling skipped), writing
+ * to MongoDB. Only side channels are stubbed (email capture, SMS, events,
+ * captcha, sessions, MFA, Google, file storage).
+ *
+ *   docker compose up -d mongodb mongo-init
+ *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
+ */
+
+import { randomBytes } from 'crypto';
+import type { AddressInfo } from 'net';
+
+import { UserRole, UserStatus } from '@foodwaste/shared';
+import { INestApplication } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
+import { PassportModule } from '@nestjs/passport';
+import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
+import cookieParser from 'cookie-parser';
+import { Connection, Model, Types } from 'mongoose';
+
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { EventBusService } from '../../common/services/event-bus/event-bus.service';
+import { PhoneNumberService } from '../../common/services/phone-number.service';
+import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
+import { COOKIE_NAMES } from '../../common/utils/cookie-security.util';
+import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+import { EmailService } from '../../email/email.service';
+import { SmsNotificationService } from '../../notifications/services/sms-notification.service';
+import { User, UserSchema, type UserDocument } from '../../users/schemas/user.schema';
+import { UsersController } from '../../users/user.controller';
+import { UsersService } from '../../users/user.service';
+import { AuthController } from '../auth.controller';
+import { AuthService } from '../auth.service';
+import {
+  RefreshToken,
+  RefreshTokenSchema,
+  type RefreshTokenDocument,
+} from '../schemas/refresh-token.schema';
+import { AuthSecurityService } from '../services/auth-security.service';
+import { CaptchaService } from '../services/captcha.service';
+import { CsrfService } from '../services/csrf.service';
+import { GoogleAuthService } from '../services/google-auth.service';
+import { MfaService } from '../services/mfa.service';
+import { PasswordHistoryService } from '../services/password-history.service';
+import { PasswordPolicyService } from '../services/password-policy.service';
+import { SessionManagementService } from '../services/session-management.service';
+import { TokenService } from '../services/token.service';
+import { JwtStrategy } from '../strategies/jwt.strategie';
+
+const MONGO_URI = requireMongoTestUri();
+const DB_NAME = `access_revocation_it_${process.pid}_${Date.now()}`;
+
+/** Satisfy the shared password policy; contain no personal information. */
+const PASSWORD = 'Kq7@vW2!mZp9$Lx';
+const NEW_PASSWORD = 'Rt4%nB8!xQw2&Zc';
+
+/**
+ * Stub for a collaborator outside the token path: every method is a no-op
+ * mock, except the plain functions in `overrides`, which survive mock resets.
+ */
+function sideChannel<T>(overrides: Record<PropertyKey, unknown> = {}): T {
+  const fns = new Map<PropertyKey, jest.Mock>();
+  return new Proxy({} as Record<PropertyKey, unknown>, {
+    get: (_target, prop) => {
+      if (prop === 'then' || prop === 'onModuleInit' || prop === 'onModuleDestroy') {
+        return undefined;
+      }
+      if (prop in overrides) {
+        return overrides[prop];
+      }
+      if (!fns.has(prop)) {
+        fns.set(prop, jest.fn().mockResolvedValue(undefined));
+      }
+      return fns.get(prop);
+    },
+  }) as T;
+}
+
+type Json = Record<string, unknown>;
+interface Reply {
+  status: number;
+  body: Json;
+  /** Each Set-Cookie header of the response. */
+  setCookie: string[];
+}
+interface Session {
+  accessToken: string;
+  refreshToken: string;
+}
+
+describe('Access tokens are revocable - the account is the source of truth on every request', () => {
+  let app: INestApplication;
+  let baseUrl: string;
+  let connection: Connection;
+  let userModel: Model<UserDocument>;
+  let usersService: UsersService;
+  let tokenService: TokenService;
+  let jwtService: JwtService;
+  let jwtStrategy: JwtStrategy;
+  let refreshTokenModel: Model<RefreshTokenDocument>;
+
+  /** Tokens captured from outgoing email, by address and kind. */
+  const verificationMail = new Map<string, string>();
+  const resetMail = new Map<string, string>();
+  const emailService = {
+    sendVerificationEmail: jest.fn(async (user: { email: string }, token: string) => {
+      verificationMail.set(user.email, token);
+      const sent = await Promise.resolve(true);
+      return sent;
+    }),
+    sendPasswordResetEmail: jest.fn(async (user: { email: string }, token: string) => {
+      resetMail.set(user.email, token);
+      const sent = await Promise.resolve(true);
+      return sent;
+    }),
+  };
+
+  let seq = 0;
+  const freshEmail = (): string => `revoke-it-${process.pid}-${Date.now()}-${++seq}@example.test`;
+
+  const call = async (
+    method: string,
+    path: string,
+    options: { body?: unknown; bearer?: string; cookie?: string } = {},
+  ): Promise<Reply> => {
+    const res = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(options.bearer ? { authorization: `Bearer ${options.bearer}` } : {}),
+        ...(options.cookie ? { cookie: options.cookie } : {}),
+      },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    });
+    const text = await res.text();
+    const parsed = text ? (JSON.parse(text) as Json) : {};
+    return { status: res.status, body: parsed, setCookie: res.headers.getSetCookie() };
+  };
+
+  /** True when the response tells the browser to delete the cookie `name`. */
+  const clears = (reply: Reply, name: string): boolean =>
+    reply.setCookie.some(
+      header =>
+        header.startsWith(`${name}=;`) &&
+        (/Expires=Thu, 01 Jan 1970/i.test(header) || /Max-Age=0/i.test(header)),
+    );
+
+  const stored = async (email: string) => {
+    const doc = await userModel.findOne({ email }).lean().exec();
+    return doc;
+  };
+
+  /** Waits for a mail sent in the background after the HTTP reply. */
+  const mailIn = async (box: Map<string, string>, email: string): Promise<string> => {
+    const deadline = Date.now() + 2_000;
+    while (!box.has(email) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    const token = box.get(email);
+    if (token === undefined) {
+      throw new Error(`no mail was sent to ${email}`);
+    }
+    return token;
+  };
+
+  /** A verified, active consumer and its first session, exactly as sign-up issues it. */
+  const aConsumer = async (): Promise<{ id: string; email: string; session: Session }> => {
+    const email = freshEmail();
+    const reg = await call('POST', '/auth/register', {
+      body: { email, password: PASSWORD, firstName: 'Revoke', lastName: 'Tester' },
+    });
+    expect(reg.status).toBe(201);
+    const verified = await call('POST', '/auth/verify-email', {
+      body: { token: await mailIn(verificationMail, email) },
+    });
+    expect(verified.status).toBe(200);
+    const session = verified.body['tokens'] as Session;
+    const doc = await stored(email);
+    return { id: String(doc?._id), email, session };
+  };
+
+  /** A further session for the same account, as login or refresh would issue it now. */
+  const anotherSession = async (email: string): Promise<Session> => {
+    const doc = await stored(email);
+    const pair = await tokenService.generateTokenPair(
+      String(doc?._id),
+      email,
+      doc?.role as UserRole,
+      undefined,
+      undefined,
+      undefined,
+      doc?.tokenRevocationVersion ?? 0,
+    );
+    return { accessToken: pair.accessToken, refreshToken: pair.refreshToken };
+  };
+
+  /** The legitimate bootstrap path (seeds/seed-admin.ts), then a real session. */
+  const anAdmin = async (): Promise<{ id: string; email: string; session: Session }> => {
+    const email = freshEmail();
+    const admin = await usersService.create({
+      email,
+      password: PASSWORD,
+      firstName: 'Bootstrap',
+      lastName: 'Admin',
+      role: UserRole.ADMIN,
+    });
+    await usersService.verifyEmail(admin._id.toString());
+    return { id: admin._id.toString(), email, session: await anotherSession(email) };
+  };
+
+  /** An authenticated read any signed-in account may make. */
+  const profile = async (accessToken: string): Promise<Reply> => {
+    const reply = await call('GET', '/users/profile', { bearer: accessToken });
+    return reply;
+  };
+
+  /** An administrator-only read (`GET /users`, `@Roles(ADMIN)`). */
+  const adminList = async (accessToken: string): Promise<Reply> => {
+    const reply = await call('GET', '/users?page=1&limit=1', { bearer: accessToken });
+    return reply;
+  };
+
+  beforeAll(async () => {
+    const config = {
+      NODE_ENV: 'test',
+      JWT_SECRET: randomBytes(32).toString('hex'),
+      JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
+      JWT_EXPIRES_IN: '15m',
+      JWT_REFRESH_EXPIRES_IN: '30d',
+      JWT_REFRESH_REMEMBER_ME_EXPIRES_IN: '365d',
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => config] }),
+        MongooseModule.forRoot(MONGO_URI, { dbName: DB_NAME }),
+        MongooseModule.forFeature([
+          { name: User.name, schema: UserSchema },
+          { name: RefreshToken.name, schema: RefreshTokenSchema },
+        ]),
+        PassportModule,
+        // The module secret is JWT_SECRET, as in AuthModule: the MFA step
+        // token is signed with it, which is why it must never authenticate.
+        JwtModule.register({ secret: config.JWT_SECRET }),
+        ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 1 }], skipIf: () => true }),
+      ],
+      controllers: [AuthController, UsersController],
+      providers: [
+        AuthService,
+        UsersService,
+        TokenService,
+        JwtStrategy,
+        PasswordPolicyService,
+        // Real: the password reset and change paths under test use its results.
+        PasswordHistoryService,
+        PhoneNumberService,
+        RegexSecurityUtil,
+        { provide: EmailService, useValue: emailService },
+        { provide: SmsNotificationService, useValue: sideChannel() },
+        { provide: EventBusService, useValue: sideChannel() },
+        // Rate limiting is not under test: every sign-in is allowed.
+        {
+          provide: AuthSecurityService,
+          useValue: sideChannel({
+            isIpBlocked: async () => {
+              const blocked = await Promise.resolve(false);
+              return blocked;
+            },
+            detectSuspiciousActivity: async () => {
+              const suspicious = await Promise.resolve(false);
+              return suspicious;
+            },
+            checkLoginAttempts: async () => {
+              const check = await Promise.resolve({
+                allowed: true,
+                captchaRequired: false,
+                remainingAttempts: 10,
+              });
+              return check;
+            },
+          }),
+        },
+        { provide: CaptchaService, useValue: sideChannel() },
+        { provide: CsrfService, useValue: sideChannel() },
+        {
+          provide: SessionManagementService,
+          useValue: sideChannel({
+            // The shape SessionManagementService.createSession returns.
+            createSession: async () => {
+              const session = await Promise.resolve({
+                sessionId: 'it-session',
+                deviceInfo: { deviceName: 'it', platform: 'it', browser: 'it' },
+              });
+              return session;
+            },
+          }),
+        },
+        { provide: MfaService, useValue: sideChannel() },
+        { provide: GoogleAuthService, useValue: sideChannel() },
+        { provide: SupabaseStorageService, useValue: sideChannel() },
+      ],
+    }).compile();
+
+    app = moduleRef.createNestApplication({ logger: false });
+    app.use(cookieParser(randomBytes(32).toString('hex')));
+    app.useGlobalPipes(createAppValidationPipe());
+    await app.listen(0);
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    baseUrl = `http://127.0.0.1:${port}`;
+
+    connection = moduleRef.get<Connection>(getConnectionToken());
+    userModel = moduleRef.get<Model<UserDocument>>(getModelToken(User.name));
+    usersService = moduleRef.get(UsersService);
+    tokenService = moduleRef.get(TokenService);
+    jwtService = moduleRef.get(JwtService);
+    jwtStrategy = moduleRef.get(JwtStrategy);
+    refreshTokenModel = moduleRef.get<Model<RefreshTokenDocument>>(
+      getModelToken(RefreshToken.name),
+    );
+  });
+
+  afterAll(async () => {
+    await connection?.dropDatabase();
+    await app?.close();
+  });
+
+  // ─── Role and account state come from the account ──────────────────────────
+
+  describe('role and account state', () => {
+    it('an administrator demoted by another administrator loses admin access on the next request', async () => {
+      const demoted = await anAdmin();
+      const other = await anAdmin();
+      expect((await adminList(demoted.session.accessToken)).status).toBe(200);
+
+      const demotion = await call('PATCH', `/users/${demoted.id}`, {
+        body: { role: UserRole.CONSUMER },
+        bearer: other.session.accessToken,
+      });
+      expect(demotion.status).toBe(200);
+
+      expect((await adminList(demoted.session.accessToken)).status).toBe(403);
+      expect((await profile(demoted.session.accessToken)).status).toBe(200);
+    });
+
+    it('a genuinely signed token claiming admin for a consumer grants no admin access', async () => {
+      const consumer = await aConsumer();
+      const doc = await stored(consumer.email);
+      const pair = await tokenService.generateTokenPair(
+        consumer.id,
+        consumer.email,
+        UserRole.ADMIN,
+        undefined,
+        undefined,
+        undefined,
+        doc?.tokenRevocationVersion ?? 0,
+      );
+
+      expect((await adminList(pair.accessToken)).status).toBe(403);
+      expect((await profile(pair.accessToken)).status).toBe(200);
+    });
+
+    it('a suspended account is refused on the next request', async () => {
+      const admin = await anAdmin();
+      const consumer = await aConsumer();
+      expect((await profile(consumer.session.accessToken)).status).toBe(200);
+
+      const suspend = await call('PATCH', `/users/${consumer.id}/status`, {
+        body: { status: UserStatus.SUSPENDED },
+        bearer: admin.session.accessToken,
+      });
+      expect(suspend.status).toBe(200);
+
+      expect((await profile(consumer.session.accessToken)).status).toBe(401);
+    });
+
+    it('a deleted account is refused on the next request', async () => {
+      const admin = await anAdmin();
+      const consumer = await aConsumer();
+
+      const remove = await call('DELETE', `/users/${consumer.id}`, {
+        bearer: admin.session.accessToken,
+      });
+      expect(remove.status).toBeLessThan(300);
+
+      expect((await profile(consumer.session.accessToken)).status).toBe(401);
+    });
+  });
+
+  // ─── Revocation ends every issued access token at once ─────────────────────
+
+  describe('revocation', () => {
+    it('resetting the password ends existing access tokens at once', async () => {
+      const consumer = await aConsumer();
+      expect((await profile(consumer.session.accessToken)).status).toBe(200);
+
+      const forgot = await call('POST', '/auth/forgot-password', {
+        body: { email: consumer.email },
+      });
+      expect(forgot.status).toBe(200);
+      const reset = await call('POST', '/auth/reset-password', {
+        body: { token: await mailIn(resetMail, consumer.email), newPassword: NEW_PASSWORD },
+      });
+      expect(reset.status).toBe(200);
+
+      expect((await profile(consumer.session.accessToken)).status).toBe(401);
+    });
+
+    it('changing the password ends the access tokens of every session', async () => {
+      const consumer = await aConsumer();
+      const second = await anotherSession(consumer.email);
+      expect((await profile(second.accessToken)).status).toBe(200);
+
+      const change = await call('PATCH', '/users/me/password', {
+        body: { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+        bearer: consumer.session.accessToken,
+      });
+      expect(change.status).toBe(200);
+
+      expect((await profile(second.accessToken)).status).toBe(401);
+      expect((await profile(consumer.session.accessToken)).status).toBe(401);
+    });
+
+    it.each([
+      ['a mobile client (bearer only)', false],
+      ['a web client (its refresh-token cookie sent along)', true],
+    ])(
+      'log out of all devices, from %s, ends the access and refresh tokens of every device',
+      async (_client, withCookie) => {
+        const consumer = await aConsumer();
+        const other = await anotherSession(consumer.email);
+        expect((await profile(other.accessToken)).status).toBe(200);
+
+        const logoutAll = await call('POST', '/auth/logout-all', {
+          bearer: consumer.session.accessToken,
+          ...(withCookie
+            ? { cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${consumer.session.refreshToken}` }
+            : {}),
+        });
+        expect(logoutAll.status).toBe(200);
+
+        // Refresh first: it isolates the refresh-token revocation from the
+        // access-token one, which are separate defects.
+        const refresh = await call('POST', '/auth/refresh', {
+          body: { refreshToken: other.refreshToken },
+        });
+        expect(refresh.status).toBe(401);
+        expect((await profile(other.accessToken)).status).toBe(401);
+        expect((await profile(consumer.session.accessToken)).status).toBe(401);
+      },
+    );
+  });
+
+  // ─── Only an access token for a live account authenticates ─────────────────
+
+  describe('token shape', () => {
+    it('the MFA step token cannot be used as an access token', async () => {
+      const consumer = await aConsumer();
+      const mfaStepToken = jwtService.sign(
+        { sub: consumer.id, purpose: 'mfa' },
+        { expiresIn: '5m' },
+      );
+
+      expect((await profile(mfaStepToken)).status).toBe(401);
+    });
+
+    it('a token without a revocation version is refused', async () => {
+      const consumer = await aConsumer();
+      const unversioned = jwtService.sign(
+        { sub: consumer.id, email: consumer.email, role: UserRole.CONSUMER },
+        { expiresIn: '5m' },
+      );
+
+      expect((await profile(unversioned)).status).toBe(401);
+    });
+
+    it('a token whose subject is not an account is refused', async () => {
+      const pair = await tokenService.generateTokenPair(
+        new Types.ObjectId().toString(),
+        freshEmail(),
+        UserRole.CONSUMER,
+      );
+
+      expect((await profile(pair.accessToken)).status).toBe(401);
+    });
+  });
+
+  // ─── Nothing changes for an unchanged account ──────────────────────────────
+
+  describe('unchanged accounts', () => {
+    it('the same token keeps working, and a session refreshed afterwards works too', async () => {
+      const consumer = await aConsumer();
+
+      expect((await profile(consumer.session.accessToken)).status).toBe(200);
+      expect((await profile(consumer.session.accessToken)).status).toBe(200);
+
+      const refresh = await call('POST', '/auth/refresh', {
+        body: { refreshToken: consumer.session.refreshToken },
+      });
+      expect(refresh.status).toBe(200);
+      const renewed = (refresh.body['tokens'] ?? refresh.body['data'] ?? refresh.body) as Session;
+      expect((await profile(renewed.accessToken)).status).toBe(200);
+    });
+
+    it('an e-mail change does not end the session: the subject is the account id', async () => {
+      const consumer = await aConsumer();
+      const renamed = freshEmail();
+      await userModel.updateOne({ _id: consumer.id }, { $set: { email: renamed } });
+
+      const reply = await profile(consumer.session.accessToken);
+
+      expect(reply.status).toBe(200);
+      expect(JSON.stringify(reply.body)).toContain(renamed);
+    });
+  });
+
+  // ─── Flows that revoke and re-issue in the same request ────────────────────
+
+  describe('flows that revoke and re-issue', () => {
+    it('completing a forced password change returns tokens that work, and ends the old ones', async () => {
+      // As driver onboarding and team invitations leave a new account.
+      const account = await aConsumer();
+      await userModel.updateOne({ _id: account.id }, { $set: { requiresPasswordChange: true } });
+
+      const change = await call('POST', '/auth/force-password-change', {
+        body: { newPassword: NEW_PASSWORD },
+        bearer: account.session.accessToken,
+      });
+      expect(change.status).toBe(200);
+      const issued = change.body['data'] as Session;
+
+      expect((await profile(issued.accessToken)).status).toBe(200);
+      const refresh = await call('POST', '/auth/refresh', {
+        body: { refreshToken: issued.refreshToken },
+      });
+      expect(refresh.status).toBe(200);
+      expect((await profile(account.session.accessToken)).status).toBe(401);
+    });
+
+    it('signing in after a revocation issues tokens that work', async () => {
+      const consumer = await aConsumer();
+      const logoutAll = await call('POST', '/auth/logout-all', {
+        bearer: consumer.session.accessToken,
+      });
+      expect(logoutAll.status).toBe(200);
+
+      const login = await call('POST', '/auth/login', {
+        body: { email: consumer.email, password: PASSWORD },
+      });
+      expect(login.status).toBe(200);
+      const fresh = login.body['tokens'] as Session;
+
+      expect((await profile(fresh.accessToken)).status).toBe(200);
+      const refresh = await call('POST', '/auth/refresh', {
+        body: { refreshToken: fresh.refreshToken },
+      });
+      expect(refresh.status).toBe(200);
+    });
+  });
+
+  // ─── Side effects that must hold ──────────────────────────────────────────
+
+  describe('side effects', () => {
+    it('log out of all devices marks every stored refresh token revoked', async () => {
+      const consumer = await aConsumer();
+      await anotherSession(consumer.email);
+      expect(
+        await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+      ).toBe(2);
+
+      const logoutAll = await call('POST', '/auth/logout-all', {
+        bearer: consumer.session.accessToken,
+      });
+      expect(logoutAll.status).toBe(200);
+
+      expect(
+        await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+      ).toBe(0);
+    });
+
+    it('log out of all devices does not answer success when the revocation fails', async () => {
+      const consumer = await aConsumer();
+      // Local MongoDB cannot inject a write failure (no fail points), so the
+      // one write that ends every access token is made to fail here.
+      jest
+        .spyOn(usersService, 'incrementTokenRevocationVersion')
+        .mockRejectedValueOnce(new Error('simulated write failure'));
+
+      const logoutAll = await call('POST', '/auth/logout-all', {
+        bearer: consumer.session.accessToken,
+      });
+
+      expect(logoutAll.status).toBeGreaterThanOrEqual(500);
+      expect(JSON.stringify(logoutAll.body)).not.toContain('Logged out from all devices');
+    });
+
+    it('a refused refresh clears the browser session cookies', async () => {
+      const consumer = await aConsumer();
+      const browser = await anotherSession(consumer.email);
+      const logoutAll = await call('POST', '/auth/logout-all', {
+        bearer: consumer.session.accessToken,
+      });
+      expect(logoutAll.status).toBe(200);
+
+      const refresh = await call('POST', '/auth/refresh', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${browser.refreshToken}`,
+      });
+
+      expect(refresh.status).toBe(401);
+      expect(clears(refresh, COOKIE_NAMES.ACCESS_TOKEN)).toBe(true);
+      expect(clears(refresh, COOKIE_NAMES.REFRESH_TOKEN)).toBe(true);
+    });
+
+    it('the MFA step token cannot log anyone out', async () => {
+      const consumer = await aConsumer();
+      const mfaStepToken = jwtService.sign(
+        { sub: consumer.id, purpose: 'mfa' },
+        { expiresIn: '5m' },
+      );
+
+      const logout = await call('POST', '/auth/logout', { bearer: mfaStepToken });
+      expect(logout.status).toBe(200); // logout always answers 200, by design
+
+      expect(
+        await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+      ).toBe(1);
+      expect((await profile(consumer.session.accessToken)).status).toBe(200);
+    });
+  });
+
+  // ─── req.user is built from the account ────────────────────────────────────
+
+  describe('the authenticated identity', () => {
+    it('carries the email and organisation of the account, whatever the token claims', async () => {
+      const manager = await aConsumer();
+      const organizationId = new Types.ObjectId();
+      const assignedEstablishmentId = new Types.ObjectId();
+      await userModel.updateOne(
+        { _id: manager.id },
+        { $set: { organizationId, assignedEstablishmentId } },
+      );
+      const doc = await stored(manager.email);
+      // A genuine token whose organisation claims are stale.
+      const pair = await tokenService.generateTokenPair(
+        manager.id,
+        'stale@example.test',
+        UserRole.ADMIN,
+        undefined,
+        undefined,
+        undefined,
+        doc?.tokenRevocationVersion ?? 0,
+        false,
+        false,
+        new Types.ObjectId().toString(),
+        new Types.ObjectId().toString(),
+      );
+
+      const identity = await jwtStrategy.validate(
+        jwtService.decode<Record<string, unknown>>(pair.accessToken),
+      );
+
+      expect(identity).toEqual({
+        userId: manager.id,
+        email: manager.email,
+        role: UserRole.CONSUMER,
+        organizationId: organizationId.toString(),
+        assignedEstablishmentId: assignedEstablishmentId.toString(),
+      });
+    });
+  });
+});
