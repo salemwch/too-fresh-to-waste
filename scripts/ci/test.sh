@@ -1,7 +1,8 @@
 #!/bin/sh
 # Every test suite, then the index gate, against the job's own MongoDB and
 # Redis services. Nothing here can reach a shared or production database: the
-# hosts default to the CI service aliases and the databases are disposable.
+# hosts default to the CI service aliases (Mongo through a loopback relay) and
+# the databases are disposable.
 #
 # Unit suites run through turbo, which builds what they depend on and runs in
 # strict env mode, so they see none of the variables below - they need none,
@@ -21,12 +22,19 @@ JWT_SECRET=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32
 JWT_REFRESH_SECRET=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
 export JWT_SECRET JWT_REFRESH_SECRET
 
+# Every Mongo client in this job connects to 127.0.0.1, relayed to the service.
+# The migration suites refuse any non-loopback host, by design; see the relay.
+# The replica set step below is the first client, so it also proves the relay.
+node scripts/ci/loopback-relay.cjs 27017 "$MONGO_HOST" 27017 &
+relay_pid=$!
+trap 'kill "$relay_pid" 2>/dev/null || true' EXIT
+
 mongo_uri() {
-  printf 'mongodb://%s:27017/%s?replicaSet=rs0&directConnection=true' "$MONGO_HOST" "$1"
+  printf 'mongodb://127.0.0.1:27017/%s?replicaSet=rs0&directConnection=true' "$1"
 }
 
 run_step 'mongo replica set' \
-  node scripts/ci/mongo-replset-init.cjs "mongodb://$MONGO_HOST:27017/?directConnection=true"
+  node scripts/ci/mongo-replset-init.cjs "mongodb://127.0.0.1:27017/?directConnection=true"
 run_step 'unit tests with coverage (all workspaces)' pnpm turbo run test:ci --continue
 run_step 'backend integration (test:db)' \
   env MONGO_TEST_URI="$(mongo_uri test_integration)" pnpm --filter @foodwaste/backend test:db
