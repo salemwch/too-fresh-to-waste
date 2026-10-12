@@ -48,12 +48,15 @@ GitLab, adds secret scanning, and deploys nothing.
 - [x] Mobile suite finishes on a 2-core runner (7189e7a5): see Decisions 9.
 - [x] Semgrep ERROR gate meaningful again (7c771a06): see Decisions 10.
 - [x] Every job reproduced locally in its pinned image (Measurements).
-- [ ] `packages/shared` coverage gate: DECISION REQUIRED (Open questions). The
-      `test` job is red on this alone.
-- [ ] `secrets:tree` red until the Upstash credential is rotated and
-      `redis.config.spec.ts` is cleaned, in that order.
-- [ ] First pipeline observed on GitLab. BLOCKED: this session has no GitLab API
-      or UI access.
+- [x] `packages/shared` coverage gate: two tiers, see Decisions 11. 712 tests;
+      every live util and the password policy at 100% per file.
+- [x] `secrets:tree`: Upstash rotated by the owner (2026-10-12), then
+      `redis.config.spec.ts` moved to RFC 2606 hosts (Decisions 12). The pinned
+      gitleaks image finds no leaks in the tracked tree.
+- [ ] `test` job, backend integration: the two migration suites refuse the CI
+      Mongo host `mongo` (Decisions 13). OWNER DECISION.
+- [x] First pipeline observed on GitLab (abde9b66, owner-supplied logs): 4 jobs
+      green; `secrets:tree` and `test` red for the reasons above.
 - [ ] GitLab settings (owner): protect `master`; Merge checks > "Pipelines must
       succeed" once the two red jobs are resolved (leave "Skipped pipelines are
       considered successful" off); keep "Minimum role to use pipeline variables"
@@ -137,9 +140,51 @@ month. Pushing without an open MR only runs pipelines on `ci/*` branches and
     ValidationPipe moved to `common/errors/validation-pipe.ts`, and one did not
     parse at all, so it never ran.
 
+11. **Shared coverage gate: two tiers, not one lowered number** (2026-10-12).
+    Option (a) above would have made the job green while the delivery-fee split
+    (money) and the password policy (security) stayed untested. Instead: tests
+    first for every module an app imports (deliveryFee, order, api, date and
+    format utils, password policy, loyalty tiers), then `jest.config.js` on the
+    shared `@foodwaste/jest-config` base with per-file 100% on `src/utils/**`
+    and `src/validation/**` (a glob key applies to each file on its own, and
+    matched files leave the global pool), and a measured floor for the remainder
+    (5 / 5 / 16 / 5). Barrels, generated types and enums are not measured:
+    declarations have nothing to cover. Most zod schemas have no consumer in any
+    app, so tests for them would cover dead code. Gate proven: an untested util
+    file fails it, and skipping the split tests drops deliveryFee.ts to 28.57%
+    branches and fails it.
+12. **Secret-shaped fixtures move to documentation hosts.** The rotated Upstash
+    URL and the `secret` fixtures in redis.config.spec.ts now use
+    `cache.example.com`, which the connection-URI rule already allowlists, so no
+    `gitleaks:allow` exception was needed and the assertions are unchanged.
+13. **Integration suites vs the CI Mongo alias: not resolved.** On GitLab the
+    service is reached as `mongo`; the two fix-wrongly-expired-orders suites and
+    the migration CLI accept only loopback, by design (the CLI decides "local"
+    from the URI alone, never from a variable). Locally they pass because
+    compose publishes the port on localhost. A loopback relay in the job
+    (127.0.0.1:27017 to mongo:27017) was proposed and blocked by this session's
+    permission classifier as weakening a safety guard; it is the owner's call.
+    Not chosen: adding `mongo` to the allowlists (the CLI would still call it
+    remote, and widening it weakens a production guard) or an env-var allowlist
+    (contradicts the CLI's documented rule).
+
 ## Open questions
 
-- **Blocking, owner decision: the `packages/shared` coverage gate.** The 80%
+- **Blocking, owner decision: Decisions 13.** Options: (1) the loopback relay,
+  which changes only scripts/ci and keeps every guard as written; (2) run mongod
+  inside the job container so the database really is local (slower, bigger
+  image); (3) exclude the two migration suites from CI and keep them a local
+  pre-run gate for that migration only.
+- **Non-blocking, defects found by the new shared tests** (pinned at current
+  behaviour, each test says "flip when fixed"): `getEstablishmentImage` throws
+  on a deleted establishment (`null` populate); `isExpired` returns false for an
+  unparseable date and true for `null`; `formatCountdown` renders "NaNh NaNm";
+  shared `unwrapBackendResponse` rejects every real response (expects a string
+  status; unused, mobile has its own); `splitDeliveryFee` does not conserve
+  sub-cent fees (unreachable today: fees are whole TND); `COMMON_PASSWORDS` can
+  never match a password that passes the regex.
+
+- **Superseded by Decisions 11: the `packages/shared` coverage gate.** The 80%
   global threshold dates from the initial commit and was vacuous until the
   package's first spec (2026-09-21); since then `test:ci` fails on every run
   (statements 5%, branches 18.55%, lines 4.45%, functions 5.61%). Options: (a)
