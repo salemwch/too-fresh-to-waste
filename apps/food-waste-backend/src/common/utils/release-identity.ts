@@ -52,16 +52,28 @@ export function getReleaseIdentity(env: NodeJS.ProcessEnv = process.env): Releas
 }
 
 /**
+ * Sentry's release-name rules (https://docs.sentry.io/product/releases/naming-releases/):
+ * no newline, tab, forward slash or backslash; not `.`, `..` or a single space;
+ * at most 200 characters. An explicit value that breaks them is ignored rather
+ * than sent and rejected.
+ */
+function isValidSentryRelease(name: string): boolean {
+  return (
+    name !== '' && name.length <= 200 && !/[\n\r\t/\\]/.test(name) && name !== '.' && name !== '..'
+  );
+}
+
+/**
  * The Sentry release this process reports: `SENTRY_RELEASE` when set, else
  * `foodwaste-backend@<commit>` on Render, else the package version (local
  * runs). The package version is `1.0.0` for every build, so without the commit
  * an error could not be traced to the code that threw it, and Sentry could not
  * tell which deploy introduced or resolved an issue. An empty `SENTRY_RELEASE`
- * (as `.env.example` ships it) counts as unset.
+ * (as `.env.example` ships it), or one Sentry would reject, counts as unset.
  */
 export function sentryReleaseName(env: NodeJS.ProcessEnv = process.env): string {
   const explicit = env['SENTRY_RELEASE']?.trim() ?? '';
-  if (explicit !== '') {
+  if (isValidSentryRelease(explicit)) {
     return explicit;
   }
   const { commit } = getReleaseIdentity(env);

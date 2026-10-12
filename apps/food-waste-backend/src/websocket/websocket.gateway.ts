@@ -76,8 +76,9 @@ export class WebSocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
   /**
    * Authenticates a connecting socket against the account its token names
    * (SocketSessionService). Without a valid session the socket proceeds
-   * unauthenticated: it may join public rooms, the message guard refuses the
-   * rest, and the authentication timeout closes it.
+   * unauthenticated: it receives only broadcasts sent to every socket, the
+   * message guard refuses its room joins, and AUTH_TIMEOUT_MS later it gets
+   * one more authentication attempt before it is closed.
    */
   async authenticateHandshake(client: AuthenticatedSocket): Promise<void> {
     const token = this.sessions.extractToken(client);
@@ -98,7 +99,7 @@ export class WebSocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
    * Registers an authenticated socket in its user and role rooms, so
    * sendToUser() reaches it even if the client never emits join_room. Gives an
    * unauthenticated one AUTH_TIMEOUT_MS to authenticate through a guarded
-   * message, then closes it.
+   * message, then decides it (closeIfUnauthenticated).
    */
   async handleConnection(client: AuthenticatedSocket): Promise<void> {
     this.logger.log(`Client connected: ${client.id}`);
@@ -110,14 +111,7 @@ export class WebSocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
     });
 
     if (client.isAuthenticated === true) {
-      try {
-        await this.webSocketService.registerUserSocket(client);
-        client.emit('authenticated', { userId: client.userId });
-      } catch (error) {
-        // join_room registers again, so a failure here costs only the window
-        // before the client's first room join.
-        this.logger.error(`Registering socket ${client.id} failed: ${(error as Error).message}`);
-      }
+      await this.register(client);
       return;
     }
 
@@ -125,22 +119,64 @@ export class WebSocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
     // to be cleared by a client-sent `authenticated` event, which let any
     // client keep an unauthenticated socket open by sending one.
     const timeout = setTimeout(() => {
-      if (client.isAuthenticated !== true) {
-        this.logger.warn(`Connection timeout for unauthenticated client: ${client.id}`);
-        client.emit(WebSocketEvents.ERROR, {
-          message: 'Authentication timeout',
-          code: 'AUTH_TIMEOUT',
-        });
-        // `true` closes the underlying transport. The default (false) only
-        // sends a Socket.IO namespace DISCONNECT packet and leaves the TCP
-        // connection open, so a client that keeps answering Engine.IO pings
-        // holds a socket indefinitely despite having failed authentication.
-        client.disconnect(true);
-      }
+      void this.closeIfUnauthenticated(client);
     }, AUTH_TIMEOUT_MS);
     client.once('disconnect', () => {
       clearTimeout(timeout);
     });
+  }
+
+  /**
+   * At the end of the authentication window: a socket that presented a token
+   * gets one more attempt before it is closed. A handshake that met a database
+   * blip carries a valid token, and its client will not reconnect after a
+   * server-initiated disconnect (the web merchant hook sends its one guarded
+   * message straight after connecting, inside the same blip), so closing it
+   * would end its real-time feed until the page reloads.
+   */
+  async closeIfUnauthenticated(client: AuthenticatedSocket): Promise<void> {
+    if (this.isDecided(client)) {
+      return;
+    }
+    const token = this.sessions.extractToken(client);
+    const session = token === null ? null : await this.sessions.authenticate(token);
+    // The lookup yields: the client may have left, or a guarded message may
+    // have authenticated the socket, in the meantime.
+    if (this.isDecided(client)) {
+      return;
+    }
+    if (session !== null) {
+      this.sessions.attach(client, session);
+      await this.register(client);
+      return;
+    }
+
+    this.logger.warn(`Connection timeout for unauthenticated client: ${client.id}`);
+    client.emit(WebSocketEvents.ERROR, {
+      message: 'Authentication timeout',
+      code: 'AUTH_TIMEOUT',
+    });
+    // `true` closes the underlying transport. The default (false) only
+    // sends a Socket.IO namespace DISCONNECT packet and leaves the TCP
+    // connection open, so a client that keeps answering Engine.IO pings
+    // holds a socket indefinitely despite having failed authentication.
+    client.disconnect(true);
+  }
+
+  /** Authenticated already, or gone. A method, so each call reads the socket afresh across awaits. */
+  private isDecided(client: AuthenticatedSocket): boolean {
+    return client.isAuthenticated === true || client.connected === false;
+  }
+
+  private async register(client: AuthenticatedSocket): Promise<void> {
+    try {
+      await this.webSocketService.registerUserSocket(client);
+      client.emit('authenticated', { userId: client.userId });
+    } catch (error) {
+      // join_room registers again, so a failure here costs only the window
+      // before the client's first room join.
+      this.logger.error(`Registering socket ${client.id} failed: ${(error as Error).message}`);
+    }
   }
 
   handleDisconnect(client: AuthenticatedSocket): void {

@@ -149,10 +149,11 @@ export class SocketSessionService implements OnModuleDestroy {
    *
    * An expired access token is deliberately not a reason, for the same
    * reason. So a socket lives as long as the account stays ACTIVE at the
-   * token's revocation version: revoking a single refresh token (signing out
-   * one device, refresh-token reuse) does not end it, because neither changes
-   * the version. Signing out of every device, a password reset and a status
-   * change all do.
+   * token's revocation version. Revoking refresh tokens alone does not end it,
+   * because that leaves the version unchanged: signing out one device,
+   * refresh-token reuse, and `logout` without a refresh cookie (which revokes
+   * every refresh token). `POST /auth/logout-all`, a password reset and a
+   * status change do end it.
    *
    * A failed account lookup leaves every socket as it is (fails open) until
    * the next run, rather than dropping every client during a database blip.
@@ -273,8 +274,9 @@ export class SocketSessionService implements OnModuleDestroy {
         this.webSocketService.leaveRoom(socket, room.name);
       }
     }
-    // Same rule as registerUserSocket: no `role-undefined` room, and no join
-    // for a socket that closed while the rooms above were being left.
+    // No `role-undefined` room (registerUserSocket's rule too), and no join
+    // for a socket that closed while the rooms above were being left: its
+    // rooms are already cleaned up, and a join now would outlive it.
     if (role !== undefined && role !== null && socket.connected !== false) {
       await socket.join(`role-${role}`);
     }

@@ -70,9 +70,13 @@ function fakeSocket(id: string, handshake: Record<string, unknown> = {}) {
 
 type FakeSocket = ReturnType<typeof fakeSocket>;
 
-/** An account table standing in for UsersService's two lookups. */
+/**
+ * An account table standing in for UsersService's two lookups. `state.down`
+ * makes every lookup fail, as during a database outage.
+ */
 function accountTable() {
   const statuses = new Map<string, UserStatus>();
+  const state = { down: false };
   const subject = (id: string) => ({
     _id: new Types.ObjectId(id),
     email: `${id}@example.com`,
@@ -80,18 +84,27 @@ function accountTable() {
     status: statuses.get(id) ?? UserStatus.ACTIVE,
     tokenRevocationVersion: 0,
   });
+  const available = async (): Promise<void> => {
+    await Promise.resolve();
+    if (state.down) {
+      throw new Error('database unavailable');
+    }
+  };
   const lookup = {
     findAccessTokenSubject: async (id: string) => {
-      const found = await Promise.resolve(subject(id));
-      return found;
+      await available();
+      return subject(id);
     },
     findAccessTokenSubjects: async (ids: readonly string[]) => {
-      const found = await Promise.resolve(ids.map(subject));
-      return found;
+      await available();
+      return ids.map(subject);
     },
   } as unknown as UsersService;
-  return { statuses, lookup };
+  return { statuses, state, lookup };
 }
+
+const tokenFor = (userId: string): string =>
+  jwt.sign({ sub: userId, ver: 0 }, { expiresIn: '15m' });
 
 function sessionsWith(lookup: UsersService, webSocketService: WebSocketService) {
   return new SocketSessionService(
@@ -150,11 +163,13 @@ describe('WebSocketGateway authentication timeout', () => {
   let webSocketService: WebSocketService;
   let gateway: WebSocketGateway;
   let guard: WebSocketAuthGuard;
+  let accounts: ReturnType<typeof accountTable>;
 
   beforeEach(() => {
     jest.useFakeTimers(FAKE_TIMERS);
     webSocketService = new WebSocketService();
-    const sessions = sessionsWith(accountTable().lookup, webSocketService);
+    accounts = accountTable();
+    const sessions = sessionsWith(accounts.lookup, webSocketService);
     gateway = new WebSocketGateway(webSocketService, sessions);
     guard = new WebSocketAuthGuard(sessions, webSocketService);
   });
@@ -221,6 +236,126 @@ describe('WebSocketGateway authentication timeout', () => {
     socket.receive('disconnect');
 
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a socket whose handshake met a database outage, once the database is back', async () => {
+    // The web merchant hook sends its only guarded message right after
+    // connecting, inside the same outage, and never reconnects after the
+    // server closes it.
+    const userId = String(new Types.ObjectId());
+    const socket = fakeSocket('outage', { auth: { token: tokenFor(userId) } });
+    accounts.state.down = true;
+    await gateway.authenticateHandshake(socket);
+    await gateway.handleConnection(socket);
+    await expect(guard.canActivate(contextFor(socket))).resolves.toBe(false);
+
+    accounts.state.down = false;
+    await jest.advanceTimersByTimeAsync(AUTH_TIMEOUT_MS);
+
+    expect(socket.connected).toBe(true);
+    expect(webSocketService.isUserOnline(userId)).toBe(true);
+    expect(socket.emitted).toContainEqual(['authenticated', { userId }]);
+  });
+
+  it('closes a socket whose token is still refused at the end of the window', async () => {
+    const userId = String(new Types.ObjectId());
+    accounts.statuses.set(userId, UserStatus.SUSPENDED);
+    const socket = fakeSocket('refused', { auth: { token: tokenFor(userId) } });
+    await gateway.handleConnection(socket);
+
+    await jest.advanceTimersByTimeAsync(AUTH_TIMEOUT_MS);
+
+    expect(socket.closedWith).toBe(true);
+    expect(webSocketService.isUserOnline(userId)).toBe(false);
+  });
+});
+
+describe('WebSocketAuthGuard on a socket that is not yet authenticated', () => {
+  it('authenticates it once when two messages race through the lookup', async () => {
+    // Each lookup waits until the test answers it, so the two can finish in
+    // either order. The later message's lookup answers first, with the
+    // account's current role; the earlier one answers last, with a stale one.
+    const answers: Array<(role: UserRole) => void> = [];
+    const lookup = {
+      findAccessTokenSubject: async (id: string) => {
+        const role = await new Promise<UserRole>(resolve => {
+          answers.push(resolve);
+        });
+        return {
+          _id: new Types.ObjectId(id),
+          email: `${id}@example.com`,
+          role,
+          status: UserStatus.ACTIVE,
+          tokenRevocationVersion: 0,
+        };
+      },
+    } as unknown as UsersService;
+    const webSocketService = new WebSocketService();
+    const guard = new WebSocketAuthGuard(sessionsWith(lookup, webSocketService), webSocketService);
+    const socket = fakeSocket('racing', {
+      auth: { token: tokenFor(String(new Types.ObjectId())) },
+    });
+
+    const first = guard.canActivate(contextFor(socket));
+    const second = guard.canActivate(contextFor(socket));
+    while (answers.length < 2) {
+      await new Promise(resolve => {
+        setImmediate(resolve);
+      });
+    }
+    answers[1]?.(UserRole.MERCHANT);
+    await expect(second).resolves.toBe(true);
+    answers[0]?.(UserRole.ADMIN);
+    await expect(first).resolves.toBe(true);
+
+    expect(socket.role).toBe(UserRole.MERCHANT);
+    expect(socket.rooms.has('role-merchant')).toBe(true);
+    expect(socket.rooms.has('role-admin')).toBe(false);
+  });
+
+  it('keeps a registration failure away from the client', async () => {
+    const webSocketService = new WebSocketService();
+    jest
+      .spyOn(webSocketService, 'registerUserSocket')
+      .mockRejectedValue(new Error('adapter unavailable'));
+    const guard = new WebSocketAuthGuard(
+      sessionsWith(accountTable().lookup, webSocketService),
+      webSocketService,
+    );
+    const socket = fakeSocket('register-fails', {
+      auth: { token: tokenFor(String(new Types.ObjectId())) },
+    });
+
+    // A rejection would reach the client through the exception filter.
+    await expect(guard.canActivate(contextFor(socket))).resolves.toBe(true);
+    expect(socket.isAuthenticated).toBe(true);
+  });
+});
+
+describe('SocketSessionService.extractToken in production', () => {
+  it('reads the __Host- cookie production sets, and not the development one', async () => {
+    const previous = process.env['NODE_ENV'];
+    process.env['NODE_ENV'] = 'production';
+    try {
+      await jest.isolateModulesAsync(async () => {
+        // The cookie names are fixed when cookie-security.util loads, so the
+        // service is loaded afresh under NODE_ENV=production.
+        const isolated = await import('../socket-session.service');
+        const sessions = new isolated.SocketSessionService(
+          jwt,
+          new ConfigService({ JWT_SECRET: SECRET }),
+          accountTable().lookup,
+          new WebSocketService(),
+        );
+        const withCookie = (cookie: string) =>
+          sessions.extractToken(fakeSocket('prod', { headers: { cookie } }));
+
+        expect(withCookie('__Host-access_token=from-production')).toBe('from-production');
+        expect(withCookie('access_token=from-development')).toBeNull();
+      });
+    } finally {
+      process.env['NODE_ENV'] = previous;
+    }
   });
 });
 

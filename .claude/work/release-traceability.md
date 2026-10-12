@@ -41,6 +41,13 @@ at all (`meta: {}`).
       metadata have none. Confirm the next git-triggered production deploy
       carries `meta.githubCommitSha` (or the GitLab equivalent) and that its
       Sentry events show that release.
+- [x] An explicit `SENTRY_RELEASE` that breaks Sentry's naming rules (slash,
+      backslash, newline, tab, `.`, `..`, a lone space, over 200 characters) is
+      ignored instead of sent (second review round).
+- [ ] After the next preview deployment: a Sentry event from it is filed under
+      `preview`, not `production`. Unit tests cannot show this: the browser
+      value exists only once Next.js inlines it at build time, and CI builds
+      without `NEXT_PUBLIC_VERCEL_ENV`.
 - [ ] Tag each production release (`vYYYY.MM.DD-N`) on the deployed commit.
 
 ## Decisions
@@ -52,6 +59,15 @@ at all (`meta: {}`).
 2. **2026-10-12 - The web environment helper reads literal `process.env.X`.**
    Next.js inlines only that form into the browser bundle; a helper that took
    `process.env` as a parameter would have reported `undefined` in the browser.
+
+3. **2026-10-12 - Correction to Decision 2.** "Next.js inlines only that form"
+   overstated it: Next's webpack also inlines `process.env['X']`, and what
+   Turbopack (the bundler this build uses) does with that form was not checked.
+   What holds, and what the helper relies on, is that a value reached through a
+   variable is not inlined. The comment now says only that.
+4. **2026-10-12 - The `main.ts` and `SentryService` call sites are not
+   unit-tested.** `main.ts` is not importable in a test, and `SentryService`'s
+   init is mocked in its spec. The post-deploy check above is their test.
 
 ## Open questions
 

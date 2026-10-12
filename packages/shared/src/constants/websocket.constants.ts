@@ -66,7 +66,8 @@ export interface WebSocketRoom {
   name: string;
   description: string;
   /**
-   * Roles that may join. Unset means any authenticated user, so a room that
+   * Roles that may join. Unset means anyone `requiresAuth` admits (any
+   * authenticated user, or any socket at all when it is false), so a room that
    * carries role-specific traffic must set it: `joinRoom` only enforces what is
    * listed here.
    */

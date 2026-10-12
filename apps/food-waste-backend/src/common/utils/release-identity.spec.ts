@@ -104,6 +104,26 @@ describe('sentryReleaseName', () => {
     );
   });
 
+  it.each([
+    ['a forward slash', 'feature/x'],
+    ['a backslash', 'a\\b'],
+    ['a newline', 'v1\nv2'],
+    ['a tab', 'v1\tv2'],
+    ['a lone period', '.'],
+    ['a double period', '..'],
+    ['a lone space', ' '],
+    ['more than 200 characters', 'x'.repeat(201)],
+  ])('ignores a SENTRY_RELEASE with %s, which Sentry would reject', (_label, value) => {
+    expect(sentryReleaseName({ ...RENDER_ENV, SENTRY_RELEASE: value })).toBe(
+      `foodwaste-backend@${SHA}`,
+    );
+  });
+
+  it('accepts a SENTRY_RELEASE of exactly 200 characters', () => {
+    const name = 'x'.repeat(200);
+    expect(sentryReleaseName({ ...RENDER_ENV, SENTRY_RELEASE: name })).toBe(name);
+  });
+
   it('falls back to the package version outside Render, then to 1.0.0', () => {
     expect(sentryReleaseName({ npm_package_version: '1.2.3' })).toBe('foodwaste-backend@1.2.3');
     expect(sentryReleaseName({})).toBe('foodwaste-backend@1.0.0');

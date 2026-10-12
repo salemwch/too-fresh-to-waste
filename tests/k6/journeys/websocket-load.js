@@ -90,10 +90,9 @@ export function connectionStorm(session) {
         if (authOk) socket.close();
       }
 
-      // Authenticated event — emitted by the gateway's connect middleware
-      // (websocket.gateway.ts afterInit) once the JWT verifies.
-      // The middleware emits this BEFORE calling next(), so it can arrive
-      // before the CONNECT ack. Close only when both have been received.
+      // Authenticated event — emitted by the gateway's handleConnection once
+      // the handshake session is registered, after the CONNECT ack. Either
+      // order is accepted below, so the check does not depend on it.
       if (isEvent(packet, 'authenticated')) {
         authOk = true;
         wsAuthenticated.add(1);

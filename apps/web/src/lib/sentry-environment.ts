@@ -9,9 +9,10 @@
  * runs, tests, a project that does not expose it) NODE_ENV stands in, which is
  * what every runtime reported before.
  *
- * Both are read as literal `process.env.X` expressions on purpose: Next.js
- * inlines only that exact form into the browser bundle. Reading them through a
- * variable (`const env = process.env; env.X`) yields undefined in the browser.
+ * Both are read as direct `process.env.X` expressions on purpose: that is the
+ * form Next.js replaces with its value when it builds the browser bundle. A
+ * value reached through a variable (`const env = process.env; env.X`) is not
+ * replaced, and is undefined in the browser.
  */
 export function sentryEnvironment(): string | undefined {
   const vercelEnv = process.env.NEXT_PUBLIC_VERCEL_ENV;

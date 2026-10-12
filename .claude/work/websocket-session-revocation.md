@@ -109,6 +109,25 @@ joined `role-admin`.
       | Admin in `admin_alerts` demoted, sends `join_room`, then waits  | `get_stats` still returns admin stats  | `get_stats` refused (`Admin role required`), stays connected |
       | Anonymous socket sends `authenticated` itself                   | still open after 40 s                  | closed at 30.0 s with `AUTH_TIMEOUT`                |
 
+- [x] Second review round (four lenses on `12ebc7e1` and `daf8a95b`), fixed
+      2026-10-12: - the guard no longer registers a socket that left during its
+      lookup, and no longer re-attaches one a concurrent message authenticated
+      (which could leave it in two role rooms); - a registration failure in the
+      guard is logged, not thrown to the client through the exception filter; -
+      the authentication timeout gives a socket that presented a token one more
+      attempt before closing it (Decision 7); - CI now boots the API
+      (`scripts/ci/boot-smoke.sh`, in the `test` job). Proven: with
+      `UsersModule` dropped from `WebSocketModule` imports in a way that
+      type-checks, `check:ts` and `nest build` pass and the boot step fails with
+      `Nest can't resolve dependencies of the       SocketSessionService`; -
+      tests added for a multi-socket sweep (two sockets of one account, a
+      suspended and a soft-deleted account in one run), a socket closing
+      mid-move, the production `__Host-` cookie, two racing messages, a
+      registration failure, and the timeout retry both ways. Unit 21,
+      integration 29. Seven further mutants, each killed by a failing test (not
+      by a compile error). - stale references fixed:
+      `docs/security/csrf-design.md` and the k6 WebSocket journey comment.
+
 ## Decisions
 
 1. **2026-10-12 - Re-check by sweep, not by event.** A 60-second sweep of each
@@ -153,6 +172,16 @@ joined `role-admin`.
    (every version of `socketService.ts` and `use-merchant-orders-socket.ts` in
    git history), and a token in the URL lands in proxy and platform request
    logs. HTTP never accepted one.
+7. **2026-10-12 - Correction to Decision 5: one more attempt at the timeout.**
+   Two things in Decision 5 were wrong. Mongoose does not buffer here
+   (`bufferCommands: false`, `app.module.ts:140`); a lookup during an outage
+   waits for server selection (30 s, `:127`) or fails at once. And "the guard
+   retries on the client's next message" assumed a next message the web merchant
+   hook never sends: it emits `join_room` once, right after connecting, inside
+   the same outage. So the timeout now re-authenticates a socket that presented
+   a token before closing it. A handshake caught by a short outage recovers 30 s
+   later; one longer than the window still loses the feed until reload. A
+   refused token costs one extra lookup at 30 s.
 
 ## Known, not changed here
 
@@ -169,8 +198,13 @@ joined `role-admin`.
   `Invalid room name` error event. Cleanup candidate.
 - The re-check does not compare `organizationId` / `assignedEstablishmentId`; no
   socket path reads either.
-- No test boots `AppModule`; module wiring is proven only by the end-to-end boot
-  below and by production. A boot smoke test in CI is a follow-up.
+- An anonymous socket cannot join `global` through `join_room`: the guarded
+  handler refuses it (no token) and the raw listener expects a string. It still
+  receives `broadcast()`, which emits to every socket, until the timeout closes
+  it.
+- Web Sentry `tracesSampleRate` and `enabled` still key off `NODE_ENV`, so a
+  preview deployment now reports `preview` but samples like production, as
+  before.
 
 ## Open questions
 

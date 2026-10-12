@@ -330,6 +330,45 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       expect(result.checked).toBe(0);
     });
 
+    it('decides every socket of one sweep, matched to its own account', async () => {
+      // One account with two sockets, one suspended, one soft-deleted (which
+      // the batch lookup leaves out entirely), in a single sweep.
+      const { id: activeId, socket: first } = await openSocket({});
+      const second = fakeSocket();
+      const again = await sessions.authenticate(accessToken(activeId, 0));
+      if (again === null) {
+        throw new Error('fixture account did not authenticate');
+      }
+      sessions.attach(second, again);
+      const { id: suspendedId, socket: suspended } = await openSocket({});
+      const { id: deletedId, socket: deleted } = await openSocket({});
+      await userModel.collection.updateOne(
+        { _id: suspendedId },
+        { $set: { status: UserStatus.SUSPENDED } },
+      );
+      await userModel.collection.updateOne({ _id: deletedId }, { $set: { deletedAt: new Date() } });
+
+      const result = await sessions.recheck([suspended, first, deleted, second]);
+
+      expect(result).toEqual({ checked: 4, revoked: 2, roleChanged: 0 });
+      expect([first, second].map(s => s.connected)).toEqual([true, true]);
+      expect([suspended, deleted].map(s => s.connected)).toEqual([false, false]);
+    });
+
+    it('does not join the new role room for a socket that closes while leaving the old one', async () => {
+      const { id, socket } = await openSocket({ role: UserRole.ADMIN });
+      await userModel.collection.updateOne({ _id: id }, { $set: { role: UserRole.CONSUMER } });
+      const leave = socket.leave.bind(socket);
+      socket.leave = ((room: string) => {
+        void leave(room);
+        socket.connected = false; // the client leaves at this await
+      }) as typeof socket.leave;
+
+      await sessions.recheck([socket]);
+
+      expect(socket.rooms.has('role-consumer')).toBe(false);
+    });
+
     it('keeps every socket when the account lookup fails (fails open)', async () => {
       const { socket } = await openSocket({});
       const failing = new SocketSessionService(
@@ -408,6 +447,34 @@ describe('WebSocket sessions follow the account (F-25)', () => {
     it('lets a socket without a token through unauthenticated', async () => {
       const socket = fakeSocket();
       await handshake(socket);
+      expect(socket.isAuthenticated).toBe(false);
+    });
+
+    it('does not register a socket whose client leaves during the guard lookup', async () => {
+      const id = await insertUser({});
+      const socket = fakeSocket(accessToken(id, 0));
+      const leavingDuringLookup = new SocketSessionService(
+        jwt,
+        new ConfigService({ JWT_SECRET: SECRET }),
+        {
+          findAccessTokenSubject: async (userId: string) => {
+            const subject = await UsersService.prototype.findAccessTokenSubject.call(
+              { userModel } as unknown as UsersService,
+              userId,
+            );
+            socket.connected = false;
+            return subject;
+          },
+        } as unknown as UsersService,
+        webSocketService,
+      );
+
+      await expect(
+        new WebSocketAuthGuard(leavingDuringLookup, webSocketService).canActivate(
+          contextFor(socket),
+        ),
+      ).resolves.toBe(false);
+      expect(webSocketService.isUserOnline(String(id))).toBe(false);
       expect(socket.isAuthenticated).toBe(false);
     });
 

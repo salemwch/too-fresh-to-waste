@@ -41,13 +41,31 @@ export class WebSocketAuthGuard implements CanActivate {
     }
 
     const session = await this.sessions.authenticate(token);
+    // The lookup yields. A client that left meanwhile has already been
+    // cleaned up, so registering it now would leave entries nothing removes.
+    if (client.connected === false) {
+      return false;
+    }
+    // Another message from the same socket may have authenticated it during
+    // the lookup. Attaching again could overwrite its role without moving its
+    // rooms, which only recheck() may do.
+    if (client.isAuthenticated === true && client.userId) {
+      return true;
+    }
     if (session === null) {
       this.logger.warn(`WebSocket message with an invalid or revoked session from ${client.id}`);
       return false;
     }
 
     this.sessions.attach(client, session);
-    await this.webSocketService.registerUserSocket(client);
+    try {
+      await this.webSocketService.registerUserSocket(client);
+    } catch (error) {
+      // Thrown here, the error would reach the client through the exception
+      // filter. The socket is authenticated either way, and join_room
+      // registers it again.
+      this.logger.error(`Registering socket ${client.id} failed: ${(error as Error).message}`);
+    }
     return true;
   }
 }
