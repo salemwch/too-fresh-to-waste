@@ -51,22 +51,28 @@ confirm two-factor authentication is on.
 
 ## One user account is compromised
 
-HTTP requests are cut off at once:
-
 - **Admin:** suspend the account. Any status other than `ACTIVE` rejects the
   user's access tokens on the next HTTP request
-  (`auth/strategies/access-token-subject.ts:83-85`).
+  (`auth/strategies/access-token-subject.ts:84-86`).
 - **User-driven:** "log out of all devices" (`POST /api/v1/auth/logout-all`) or
   a password reset. Both revoke the refresh tokens and bump the user's token
   version (`auth/auth.service.ts:852`, `:1072`).
 
-**WebSocket connections are not.** The socket handshake checks only the token's
-signature (`websocket/websocket.gateway.ts:65-72`), not the account status or
-token version, and open sockets are never re-checked. A suspended user keeps
-open sockets and can open new ones until the access token expires
-(`JWT_EXPIRES_IN`, 15 minutes by default, `auth/services/token.service.ts:128`).
-To cut existing sockets immediately, restart the API (Render -> **Manual Deploy
--> Restart service**). Tracked as a code fix.
+Either way, HTTP requests stop at once. WebSocket connections follow the same
+account check (`websocket/socket-session.service.ts`):
+
+- A new socket for the account is not authenticated. It may still connect
+  anonymously and receive public broadcasts until the 30-second authentication
+  timeout closes it.
+- Sockets already open are closed within about 60 seconds, when each API process
+  re-checks its sockets. A re-check that cannot reach the database keeps every
+  socket until a later one succeeds.
+- To close them sooner, restart the API (Render -> **Manual Deploy -> Restart
+  service**).
+
+Signing out of a single device does **not** close the account's other open
+sockets: it revokes one refresh token and leaves the token version unchanged.
+For a compromised account, always use one of the two actions above.
 
 ## Verify after any rotation
 

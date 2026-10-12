@@ -34,4 +34,6 @@ export interface AuthenticatedSocket extends Socket {
   email: string;
   role: UserRole;
   isAuthenticated: boolean;
+  /** Revocation version of the token that authenticated it (SocketSessionService). */
+  tokenVersion?: number;
 }

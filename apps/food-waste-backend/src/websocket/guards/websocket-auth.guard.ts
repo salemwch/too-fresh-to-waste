@@ -1,128 +1,53 @@
-import { UserRole } from '@foodwaste/shared';
 import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
-import { parse as parseCookies } from 'cookie';
 
 import { AuthenticatedSocket } from '../interfaces/websocket.interface';
-import { COOKIE_NAMES } from 'src/common/utils/cookie-security.util';
+import { SocketSessionService } from '../socket-session.service';
+import { WebSocketService } from '../websocket.service';
 
-interface WebSocketJwtPayload {
-  sub?: string;
-  userId?: string;
-  email?: string;
-  role?: string;
-}
-
+/**
+ * Guards socket messages with the same account check as HTTP requests
+ * (SocketSessionService): a valid access token for an ACTIVE account at the
+ * token's revocation version, with the role taken from the account.
+ *
+ * A socket authenticated at the handshake passes without another lookup. Its
+ * session is held current by SocketSessionService.recheck(), which ends a
+ * revoked socket and moves a changed role's rooms. Re-reading the account here
+ * would add a query per message, and rewriting the role here would hide a
+ * demotion from the re-check while leaving the old rooms joined.
+ *
+ * A socket that is not authenticated yet (its handshake carried no usable
+ * session, for example during a database blip) is authenticated here from
+ * its handshake credentials, then registered for its user and role rooms.
+ */
 @Injectable()
 export class WebSocketAuthGuard implements CanActivate {
   private readonly logger = new Logger(WebSocketAuthGuard.name);
 
   constructor(
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
+    private readonly sessions: SocketSessionService,
+    private readonly webSocketService: WebSocketService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    try {
-      const client: AuthenticatedSocket = context.switchToWs().getClient();
-      const token = this.extractTokenFromHandshake(client);
-
-      if (!token) {
-        this.logger.warn(`WebSocket connection attempted without token from ${client.id}`);
-        return false;
-      }
-
-      const payload = await this.verifyToken(token);
-      if (!payload) {
-        this.logger.warn(`WebSocket connection attempted with invalid token from ${client.id}`);
-        return false;
-      }
-
-      // Attach user information to the socket
-      // JWT uses `sub` (standard claim) for userId — fall back to `userId` for compat
-      const resolvedUserId = payload.sub ?? payload.userId;
-      if (!resolvedUserId) {
-        this.logger.warn(`WebSocket token missing userId for client: ${client.id}`);
-        return false;
-      }
-      client.userId = resolvedUserId;
-      client.email = payload.email;
-      client.role = payload.role as UserRole;
-      client.isAuthenticated = true;
-
-      this.logger.log(`WebSocket authenticated: ${payload.email} (${client.id})`);
+    const client: AuthenticatedSocket = context.switchToWs().getClient();
+    if (client.isAuthenticated === true && client.userId) {
       return true;
-    } catch (error) {
-      this.logger.error('WebSocket authentication failed:', error);
+    }
+
+    const token = this.sessions.extractToken(client);
+    if (!token) {
+      this.logger.warn(`WebSocket message without token from ${client.id}`);
       return false;
     }
-  }
 
-  private extractTokenFromHandshake(client: AuthenticatedSocket): string | null {
-    try {
-      // Priority order:
-      // 1. Handshake auth object (mobile apps)
-      // 2. Query parameter (legacy fallback)
-      // 3. Authorization header (Bearer token)
-      // 4. HttpOnly cookie (web app — browser sends it with withCredentials: true)
-      const queryToken = client.handshake?.query?.['token'];
-      const token =
-        (client.handshake?.auth?.['token'] as string | undefined) ??
-        (Array.isArray(queryToken) ? queryToken[0] : queryToken) ??
-        client.handshake?.headers?.authorization?.replace('Bearer ', '') ??
-        this.extractTokenFromCookieHeader(client.handshake?.headers?.cookie);
-
-      return token ?? null;
-    } catch (error) {
-      this.logger.error('Failed to extract token from handshake:', error);
-      return null;
+    const session = await this.sessions.authenticate(token);
+    if (session === null) {
+      this.logger.warn(`WebSocket message with an invalid or revoked session from ${client.id}`);
+      return false;
     }
-  }
 
-  /** Parse the raw Cookie header to extract the access_token value. */
-  private extractTokenFromCookieHeader(cookieHeader?: string): string | null {
-    if (!cookieHeader) {
-      return null;
-    }
-    // Use the `cookie` package for spec-compliant parsing — handles edge cases
-    // (values with `=`, whitespace, URL-encoded chars) that a simple regex misses.
-    const cookies = parseCookies(cookieHeader);
-    return cookies[COOKIE_NAMES.ACCESS_TOKEN] ?? null;
-  }
-
-  private async verifyToken(
-    token: string,
-  ): Promise<{ sub?: string; userId: string; email: string; role: string } | null> {
-    try {
-      const secret = this.configService.get<string>('JWT_SECRET');
-      if (!secret) {
-        throw new Error('JWT_SECRET is not configured');
-      }
-      const payload = await this.jwtService.verifyAsync<WebSocketJwtPayload>(token, { secret });
-
-      // Verify token structure — JWT standard uses `sub` for userId
-      const userId = payload.sub ?? payload.userId;
-      if (
-        userId === null ||
-        userId === undefined ||
-        payload.email === null ||
-        payload.email === undefined ||
-        payload.role === null ||
-        payload.role === undefined
-      ) {
-        throw new Error('Invalid token payload structure');
-      }
-
-      return {
-        ...payload,
-        userId,
-        email: payload.email,
-        role: payload.role,
-      };
-    } catch (error) {
-      this.logger.error('Token verification failed:', error);
-      return null;
-    }
+    this.sessions.attach(client, session);
+    await this.webSocketService.registerUserSocket(client);
+    return true;
   }
 }
