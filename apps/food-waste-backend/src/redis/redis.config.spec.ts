@@ -33,25 +33,22 @@ describe('redis.config', () => {
 
   it('parses REDIS_URL into discrete connection parts (Upstash/Render convention)', () => {
     const redisConfig = getRedisConnectionConfigFromEnv({
-      REDIS_URL:
-        'rediss://default:gQAAAAAAAX7eAAIncDFkNzJkYThmMTQ0MzE0NTlhOWZiY2E1Y2FiNWIwYmYyZXAxOTgwMTQ@nice-chamois-98014.upstash.io:6379',
+      REDIS_URL: 'rediss://default:placeholder-not-a-real-token@cache.example.com:6379',
     });
 
-    expect(redisConfig.host).toBe('nice-chamois-98014.upstash.io');
+    expect(redisConfig.host).toBe('cache.example.com');
     expect(redisConfig.port).toBe(6379);
     expect(redisConfig.username).toBe('default');
-    expect(redisConfig.password).toBe(
-      'gQAAAAAAAX7eAAIncDFkNzJkYThmMTQ0MzE0NTlhOWZiY2E1Y2FiNWIwYmYyZXAxOTgwMTQ',
-    );
+    expect(redisConfig.password).toBe('placeholder-not-a-real-token');
     expect(redisConfig.useTls).toBe(true);
   });
 
   it('recovers when a full connection URL was accidentally pasted into REDIS_HOST', () => {
     const redisConfig = getRedisConnectionConfigFromEnv({
-      REDIS_HOST: 'rediss://default:secret@nice-chamois-98014.upstash.io:6379',
+      REDIS_HOST: 'rediss://default:secret@cache.example.com:6379',
     });
 
-    expect(redisConfig.host).toBe('nice-chamois-98014.upstash.io');
+    expect(redisConfig.host).toBe('cache.example.com');
     expect(redisConfig.port).toBe(6379);
     expect(redisConfig.password).toBe('secret');
     expect(redisConfig.useTls).toBe(true);
@@ -59,7 +56,7 @@ describe('redis.config', () => {
 
   it('URL protocol is authoritative over REDIS_TLS env var', () => {
     const redisConfig = getRedisConnectionConfigFromEnv({
-      REDIS_URL: 'rediss://default:secret@nice-chamois-98014.upstash.io:6379',
+      REDIS_URL: 'rediss://default:secret@cache.example.com:6379',
       REDIS_TLS: 'false',
     });
 
