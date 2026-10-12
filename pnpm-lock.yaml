@@ -1047,6 +1047,9 @@ importers:
         specifier: 3.25.76
         version: 3.25.76
     devDependencies:
+      '@foodwaste/jest-config':
+        specifier: workspace:*
+        version: link:../jest-config
       '@foodwaste/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
