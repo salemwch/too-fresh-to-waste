@@ -9,6 +9,7 @@ import {
   MessageBody,
   ConnectedSocket,
 } from '@nestjs/websockets';
+import { SOCKET_CLOSE_CODES } from '@foodwaste/shared';
 import { Server, Socket } from 'socket.io';
 
 import { WebSocketExceptionFilter } from './filters/websocket-exception.filter';
@@ -154,7 +155,7 @@ export class WebSocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
     this.logger.warn(`Connection timeout for unauthenticated client: ${client.id}`);
     client.emit(WebSocketEvents.ERROR, {
       message: 'Authentication timeout',
-      code: 'AUTH_TIMEOUT',
+      code: SOCKET_CLOSE_CODES.AUTH_TIMEOUT,
     });
     // `true` closes the underlying transport. The default (false) only
     // sends a Socket.IO namespace DISCONNECT packet and leaves the TCP

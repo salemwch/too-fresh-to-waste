@@ -79,6 +79,29 @@ export interface TokenValidationResult {
  * 4. Hashed storage (defense in depth)
  * 5. Automatic cleanup of expired/revoked tokens
  */
+/**
+ * Revocation reasons that continue a session rather than end it: a refresh
+ * rotates the old token out, and rotation recovery revokes a child the client
+ * never received before re-issuing from its parent. Every other reason - a
+ * logout, reuse detection, logout from every device, a password change - ends
+ * the session (findLiveSessionIds).
+ */
+export const ROTATION_REVOKE_REASON = 'Token rotated during refresh';
+export const ORPHANED_REVOKE_REASON = 'Orphaned by rotation recovery';
+const SESSION_CONTINUING_REASONS: readonly string[] = [
+  ROTATION_REVOKE_REASON,
+  ORPHANED_REVOKE_REASON,
+];
+
+/** The reason single-device logout records. Terminal, unlike a rotation. */
+export const LOGOUT_REVOKE_REASON = 'User logout';
+
+/** A socket's session: the refresh-token family named by its token's `sid`. */
+export interface SessionRef {
+  userId: string;
+  sessionId: string;
+}
+
 @Injectable()
 export class TokenService {
   private readonly logger = new Logger(TokenService.name);
@@ -145,6 +168,9 @@ export class TokenService {
       role,
       jti: uuidv4(), // Access token gets its own JTI
       ver: tokenRevocationVersion,
+      // The session this token belongs to: its refresh-token family. Long-lived
+      // connections check it (findLiveSessionIds); HTTP does not read it.
+      sid: familyId,
       requiresPasswordChange,
       ...(organizationId ? { organizationId } : {}),
       ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
@@ -276,7 +302,7 @@ export class TokenService {
         // locked, network dropped mid-response). Allow re-issue by revoking
         // the orphaned child and falling through to the remaining checks.
         // This is the "automatic reuse detection" pattern (Auth0, Okta, RFC).
-        if (tokenRecord.revokedReason === 'Token rotated during refresh') {
+        if (tokenRecord.revokedReason === ROTATION_REVOKE_REASON) {
           const childToken = await this.refreshTokenModel.findOne({
             parentJti: payload.jti,
             familyId: tokenRecord.familyId,
@@ -290,7 +316,7 @@ export class TokenService {
                 $set: {
                   isRevoked: true,
                   revokedAt: new Date(),
-                  revokedReason: 'Orphaned by rotation recovery',
+                  revokedReason: ORPHANED_REVOKE_REASON,
                 },
               },
             );
@@ -459,7 +485,7 @@ export class TokenService {
           $set: {
             isRevoked: true,
             revokedAt: new Date(),
-            revokedReason: 'Token rotated during refresh',
+            revokedReason: ROTATION_REVOKE_REASON,
           },
           $inc: {
             'securityMetadata.rotationCount': 1,
@@ -526,6 +552,54 @@ export class TokenService {
    * @param familyId - Token family ID
    * @param reason - Revocation reason
    */
+  /**
+   * Ends the session the given refresh token belongs to (single-device
+   * logout). The whole family is revoked with a terminal reason, so neither
+   * the token nor any sibling can refresh again, and open sockets of that
+   * session close at their next re-check. Returns false when the token is
+   * unknown.
+   */
+  async endSession(jti: string, reason: string = LOGOUT_REVOKE_REASON): Promise<boolean> {
+    const record = await this.refreshTokenModel
+      .findOne({ jti })
+      .select('familyId')
+      .lean<{ familyId: string }>()
+      .exec();
+    if (record === null) {
+      this.logger.warn('Cannot end session - token not found', { jti });
+      return false;
+    }
+    await this.revokeFamilyTokens(record.familyId, reason);
+    return true;
+  }
+
+  /**
+   * The ids, among `sessions`, of sessions that are still live: the family
+   * has a token that has not expired, and no token revoked for a reason that
+   * ends a session. Rotated tokens count as live on purpose: a refresh revokes
+   * the old token before it stores the new one, and that instant must not read
+   * as a logout. Two queries, whatever the number of sessions.
+   */
+  async findLiveSessionIds(sessions: readonly SessionRef[]): Promise<Set<string>> {
+    if (sessions.length === 0) {
+      return new Set();
+    }
+    const scope = {
+      userId: { $in: [...new Set(sessions.map(session => session.userId))] },
+      familyId: { $in: [...new Set(sessions.map(session => session.sessionId))] },
+    };
+    const [unexpired, ended] = await Promise.all([
+      this.refreshTokenModel.distinct('familyId', { ...scope, expiresAt: { $gt: new Date() } }),
+      this.refreshTokenModel.distinct('familyId', {
+        ...scope,
+        isRevoked: true,
+        revokedReason: { $nin: SESSION_CONTINUING_REASONS },
+      }),
+    ]);
+    const endedIds = new Set(ended.map(String));
+    return new Set(unexpired.map(String).filter(id => !endedIds.has(id)));
+  }
+
   async revokeFamilyTokens(familyId: string, reason: string): Promise<number> {
     try {
       const result = await this.refreshTokenModel.updateMany(

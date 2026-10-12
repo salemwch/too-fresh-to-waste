@@ -1036,9 +1036,13 @@ export class AuthService {
         });
 
         if (payload.jti !== null && payload.jti !== undefined) {
-          // Revoke the specific token
-          await this.tokenService.rotateToken(payload.jti);
-          this.logger.log('Single token revoked during logout', {
+          // End this device's session: its whole refresh-token family, with a
+          // terminal reason. rotateToken() used to do this, which recorded the
+          // logout as a refresh ('Token rotated during refresh'), so nothing
+          // could tell the session had ended - the device's open sockets
+          // stayed up (websocket session re-check, findLiveSessionIds).
+          await this.tokenService.endSession(payload.jti);
+          this.logger.log('Session ended during logout', {
             userId,
             jti: payload.jti,
           });
@@ -1050,7 +1054,7 @@ export class AuthService {
         });
       }
 
-      // The token is revoked above via rotateToken(jti) against the hashed
+      // The session is ended above via endSession(jti) against the hashed
       // RefreshToken collection — that is the whole of single-session logout.
     } else {
       // Logout from all devices

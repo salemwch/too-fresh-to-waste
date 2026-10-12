@@ -1207,7 +1207,7 @@ export class UsersService implements IUsersService {
   // not a security control.
   //
   // To revoke sessions, use TokenService: `revokeAllUserTokens(userId, reason)`
-  // for every device, or `rotateToken(jti)` for one.
+  // for every device, or `endSession(jti)` for one.
 
   /**
    * Mark token invalidation timestamp

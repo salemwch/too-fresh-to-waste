@@ -50,6 +50,14 @@ describe('readAccessTokenClaims', () => {
     expect(readAccessTokenClaims(accessToken())).toEqual({ userId: USER_ID, ver: 3 });
   });
 
+  it('reads the session of a token that names one', () => {
+    expect(readAccessTokenClaims(accessToken({ sid: 'family-1' }))).toEqual({
+      userId: USER_ID,
+      ver: 3,
+      sid: 'family-1',
+    });
+  });
+
   it.each([
     ['the MFA step token', { purpose: 'mfa' }],
     ['any other purpose-bound token', { purpose: 'anything' }],
@@ -65,6 +73,9 @@ describe('readAccessTokenClaims', () => {
     ['a string version', { ver: '3' }],
     ['a fractional version', { ver: 1.5 }],
     ['a negative version', { ver: -1 }],
+    ['a non-string session', { sid: 7 }],
+    ['an empty session', { sid: '' }],
+    ['an oversized session', { sid: 'x'.repeat(101) }],
   ])('refuses %s', (_case, overrides) => {
     expect(readAccessTokenClaims(accessToken(overrides))).toBeNull();
   });
