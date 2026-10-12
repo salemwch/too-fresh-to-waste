@@ -36,11 +36,12 @@ at all (`meta: {}`).
       Unit-tested and mutation-checked.
 - [ ] After the next backend deploy: a Sentry event from production shows the
       deployed commit as its release.
-- [ ] Web release: `@sentry/nextjs` names the release after
-      `VERCEL_GIT_COMMIT_SHA` when the build has one. Deployments without git
-      metadata have none. Confirm the next git-triggered production deploy
-      carries `meta.githubCommitSha` (or the GitLab equivalent) and that its
-      Sentry events show that release.
+- [x] Web release: already the commit, verified 2026-10-13 (Decision 5). The
+      build log of `dpl_52RWQ5...` reads
+      `Cloning     gitlab.com/support1336/too-fresh-to-waste (Branch: master, Commit:     84f0a81)`,
+      and every web error event in Sentry for the last 30 days carries a full
+      commit SHA as its release (`e5ddb6c2`, `ad680dae`, `a8c272ec`, all commits
+      in this repository).
 - [x] An explicit `SENTRY_RELEASE` that breaks Sentry's naming rules (slash,
       backslash, newline, tab, `.`, `..`, a lone space, over 200 characters) is
       ignored instead of sent (second review round).
@@ -68,10 +69,18 @@ at all (`meta: {}`).
 4. **2026-10-12 - The `main.ts` and `SentryService` call sites are not
    unit-tested.** `main.ts` is not importable in a test, and `SentryService`'s
    init is mocked in its spec. The post-deploy check above is their test.
+5. **2026-10-13 - Correction to the Intent, to the audit (F-12) and to the
+   2026-10-12 hand-over: web deployments do carry their commit.** All three
+   inferred "no commit" from the Vercel API's `meta: {}`. That field is filled
+   for GitHub-linked deployments (`githubCommitSha` on the older `dpl_8VvC7...`)
+   and was empty for the GitLab-linked ones, but the build log shows each was
+   cloned from the mirror at a named commit, and Sentry's web events carry full
+   SHAs as releases. `meta` is not evidence of a missing commit; the build log
+   and the release tag are. No web change was needed.
 
 ## Open questions
 
-- Non-blocking: how were `dpl_52RWQ5...` and `dpl_8qXRsx...` (2026-10-12)
-  created? Empty `meta` means they were not built from a git push, so they carry
-  no commit. If they came from the CLI or a dashboard redeploy of such a
-  deployment, the release process should go through the mirror push instead.
+- Non-blocking: release tags. The commit already identifies every API and web
+  release (Render deploy list, Vercel build log, Sentry release), so a tag would
+  add a human-readable name only. Creating it in CI needs a project access token
+  with write access, which is an owner decision.

@@ -72,7 +72,12 @@ Treat them as the plan of record from 2026-10-12.
       exactly one step, `dropIndex orderId_1`, and no `BLOCKED` line. A
       different host or database, or any other step (for example two
       `createIndex` lines), means the wrong database: stop.
-- [ ] D3 - Execute. Output: `EXECUTED:` followed by `dropIndex orderId_1`.
+- [x] D3 - Execute, owner, 2026-10-13. Output:
+      `Target:     toofreshtowaste.puzhwhb.mongodb.net / toofreshtowaste`,
+      `EXECUTED:`, `dropIndex orderId_1`. The dry run was repeated first in the
+      same session, because the URI was typed again. Production was serving
+      `84f0a81d`, and the merge deploying next (`988d26a4`) also contains
+      `7784777e`.
 - [ ] D4 - Atlas shows four indexes and no `orderId_1`.
 - [ ] D5 - Seven days with no duplicate-key error on `refund_requests` in Render
       logs or Sentry.
