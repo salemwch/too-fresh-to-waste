@@ -20,7 +20,11 @@ import { RequestLoggingInterceptor } from './common/interceptors/request-logging
 import { TransformInterceptor } from './common/interceptors/transFormInterceptor';
 import { AppLoggerService } from './common/services/logger.service';
 import { PrometheusMetricsService } from './common/services/prometheus-metrics.service';
-import { formatReleaseIdentity, getReleaseIdentity } from './common/utils/release-identity';
+import {
+  formatReleaseIdentity,
+  getReleaseIdentity,
+  sentryReleaseName,
+} from './common/utils/release-identity';
 import { RedisService } from './redis/redis.service';
 import { RedisIoAdapter } from './websocket/adapters/redis-io.adapter';
 import { SecureIoAdapter } from './websocket/adapters/secure-io.adapter';
@@ -57,11 +61,10 @@ async function bootstrap() {
   // ============================================================================
   const sentryDsn = configService.get<string>('SENTRY_DSN');
   if (sentryDsn) {
-    const packageVersion = configService.get<string>('npm_package_version') ?? '1.0.0';
     Sentry.init({
       dsn: sentryDsn,
       environment,
-      release: `foodwaste-backend@${packageVersion}`,
+      release: sentryReleaseName(),
 
       // Performance monitoring
       tracesSampleRate: isProduction ? 0.1 : 1.0,

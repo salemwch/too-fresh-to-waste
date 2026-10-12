@@ -51,6 +51,27 @@ export function getReleaseIdentity(env: NodeJS.ProcessEnv = process.env): Releas
   };
 }
 
+/**
+ * The Sentry release this process reports: `SENTRY_RELEASE` when set, else
+ * `foodwaste-backend@<commit>` on Render, else the package version (local
+ * runs). The package version is `1.0.0` for every build, so without the commit
+ * an error could not be traced to the code that threw it, and Sentry could not
+ * tell which deploy introduced or resolved an issue. An empty `SENTRY_RELEASE`
+ * (as `.env.example` ships it) counts as unset.
+ */
+export function sentryReleaseName(env: NodeJS.ProcessEnv = process.env): string {
+  const explicit = env['SENTRY_RELEASE']?.trim() ?? '';
+  if (explicit !== '') {
+    return explicit;
+  }
+  const { commit } = getReleaseIdentity(env);
+  if (commit !== UNKNOWN) {
+    return `foodwaste-backend@${commit}`;
+  }
+  const version = env['npm_package_version']?.trim() ?? '';
+  return `foodwaste-backend@${version !== '' ? identifier(version) : '1.0.0'}`;
+}
+
 export function formatReleaseIdentity(identity: ReleaseIdentity, pid: number): string {
   return (
     `release commit=${identity.commit} repo=${identity.repo} branch=${identity.branch} ` +
