@@ -480,3 +480,16 @@ workspace's own specifier (the lockfile records the backend's `uuid` specifier
 as the override value), so editing the backend manifest alone changes nothing.
 Fix it on its own: move the override to `"uuid": "^14.0.2"`, regenerate the
 lockfile, run the backend tests.
+
+## `uuid` declared and installed now agree (2026-10-12)
+
+Closes the "Found, not fixed here" note in the entry above. The override is now
+`"uuid": "^14.0.3"` and the backend declares `"uuid": "14.0.3"`; the lockfile
+resolves 14.0.3 everywhere, and the diff is the `uuid` entries alone (the
+resolved set is still 2,436 packages). Not a security bump: 14.0.2 fixed v1/v7
+generation bugs and 14.0.3 is a CI-only release (uuid CHANGELOG); the backend
+uses only `v4`, which neither touched. The floor is the version that resolves,
+not the one the manifest happened to name, because `^14.0.2` resolved 14.0.3 and
+would have recreated the same divergence one patch higher. Verified:
+`check:lockfile`, `pnpm audit --audit-level=high` (unchanged: only accepted
+advisories), backend unit suite (168 suites, 2,761 tests).
