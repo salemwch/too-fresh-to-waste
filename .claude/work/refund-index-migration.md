@@ -61,8 +61,13 @@ Treat them as the plan of record from 2026-10-12.
       documents.
 - [x] Backup the same day: encrypted dump `tftw-prod-20261012-2015.7z`
       (owner-reported restore test).
-- [ ] D2 - Dry run against production. Expected output: a dotenv banner line
-      (`[dotenv@...] injected env ...`), then `Target:` naming the production
+- [x] D2 - Dry run against production, owner, 2026-10-12. Output: the dotenv
+      banner, `Target: toofreshtowaste.puzhwhb.mongodb.net / toofreshtowaste`,
+      `DRY RUN - would perform:` and the single step `dropIndex orderId_1`.
+      Render still served `84f0a81d` (deploy `dep-db6hkt8473hc73df6sag`), which
+      contains `7784777e` (Decision 3). Expected output: a dotenv banner line
+      (`[dotenv@...] injected env ...` or, in newer dotenv,
+      `◇ injected env (N) from .env`), then `Target:` naming the production
       cluster host and `toofreshtowaste`, then `DRY RUN - would perform:` with
       exactly one step, `dropIndex orderId_1`, and no `BLOCKED` line. A
       different host or database, or any other step (for example two
