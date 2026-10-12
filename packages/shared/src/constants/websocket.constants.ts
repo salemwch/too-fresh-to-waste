@@ -60,6 +60,29 @@ export enum WebSocketEvents {
   RATE_LIMITED = 'rate_limited',
 }
 
+// ─── Why the server closes a socket ──────────────────────────────────────────
+
+/**
+ * Sent as `code` in the event the server emits just before it closes a socket
+ * (`unauthorized` for the first two, `error` for AUTH_TIMEOUT). Clients decide
+ * whether to reconnect from it; see socketReconnectDelayMs.
+ *
+ * - SESSION_REVOKED: the account or the session no longer authenticates
+ *   (suspended, signed out, password changed). Do not reconnect on this
+ *   session; let the auth layer settle it.
+ * - TOKEN_EXPIRED: the token named no session and has expired. Reconnect once
+ *   a current token is held.
+ * - AUTH_TIMEOUT: the socket never authenticated. Reconnect with a current
+ *   token.
+ */
+export const SOCKET_CLOSE_CODES = {
+  SESSION_REVOKED: 'SESSION_REVOKED',
+  TOKEN_EXPIRED: 'TOKEN_EXPIRED',
+  AUTH_TIMEOUT: 'AUTH_TIMEOUT',
+} as const;
+
+export type SocketCloseCode = (typeof SOCKET_CLOSE_CODES)[keyof typeof SOCKET_CLOSE_CODES];
+
 // ─── Room definitions ────────────────────────────────────────────────────────
 
 export interface WebSocketRoom {
