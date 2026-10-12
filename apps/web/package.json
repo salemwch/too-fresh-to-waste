@@ -10,7 +10,7 @@
     "lint:fix": "eslint . --fix",
     "type-check": "tsc --noEmit",
     "test": "jest",
-    "test:ci": "jest --ci --coverage --watchAll=false --passWithNoTests",
+    "test:ci": "jest --ci --coverage --watchAll=false",
     "format": "prettier --write \"src/**/*.{ts,tsx,json,css,md}\"",
     "check:opacity": "node scripts/check-opacity-scale.mjs",
     "fix:opacity": "node scripts/check-opacity-scale.mjs --fix",

@@ -11,7 +11,7 @@
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix --cache",
     "type-check": "tsc --noEmit",
     "test": "jest --passWithNoTests",
-    "test:ci": "jest --ci --coverage --watchAll=false --passWithNoTests",
+    "test:ci": "jest --ci --coverage --watchAll=false",
     "test:watch": "jest --watch",
     "clean": "rimraf dist node_modules",
     "spec:fetch": "node scripts/fetch-openapi-spec.mjs",
