@@ -18,11 +18,18 @@
  *
  * ## What it checks
  *
- * For every simple `name: version` override, any workspace declaring that same
- * package at a version the override would have to raise is reported. Only
- * plain-name overrides are considered - `parent>child` and `pkg@range` forms
- * target a specific consumer on purpose, which is exactly what overrides are
- * for, so they are skipped.
+ * 1. For every simple `name: version` override, any workspace declaring that
+ *    same package at a version the override would have to raise is reported.
+ *    Only plain-name overrides are considered - `parent>child` and `pkg@range`
+ *    forms target a specific consumer on purpose, which is exactly what
+ *    overrides are for, so they are skipped.
+ * 2. No override range may be open-ended (`>=x`, `>x`, `*`, `latest`). An open
+ *    range resolves the newest release, so the next `pnpm fix:lockfile` can jump
+ *    a major silently: nodemailer went to 10.0.1 that way, and on 2026-10-12
+ *    `uuid` and `react-email>glob` were found already moved across majors.
+ * 3. No workspace's `test:ci` may pass `--passWithNoTests`. In CI a run that
+ *    finds no tests is a broken gate, not a pass; local `test` scripts may keep
+ *    the flag.
  *
  *   node scripts/check-manifest-overrides.mjs
  */
@@ -90,19 +97,65 @@ for (const [label, manifestPath] of workspaces) {
   }
 }
 
+/** True when any `||` alternative has a lower bound and no upper bound. */
+function isOpenEnded(range) {
+  const value = String(range).trim();
+  if (value === '*' || value === 'latest') return true;
+  return value.split('||').some(alt => /(^|\s)>=?\s*\d/.test(alt) && !alt.includes('<'));
+}
+
+const openOverrides = Object.entries(overrides)
+  .filter(([, range]) => isOpenEnded(range))
+  .map(([selector, range]) => `package.json  pnpm.overrides["${selector}"] = "${range}"`);
+
+const zeroTestGates = [];
+for (const [label, manifestPath] of workspaces) {
+  const script = JSON.parse(readFileSync(manifestPath, 'utf8')).scripts?.['test:ci'];
+  if (script && /--passWithNoTests\b/.test(script)) {
+    zeroTestGates.push(`${label}/package.json  scripts["test:ci"] = "${script}"`);
+  }
+}
+
+let failed = false;
+
 if (findings.length > 0) {
+  failed = true;
   console.error('Manifests declaring a version the root overrides have to rescue:\n');
   for (const f of findings) console.error('  ' + f);
   console.error(
     '\nRaise the manifest to match. `pnpm audit` cannot see this - it reads the\n' +
       'resolved tree, not the declaration. See .claude/rules/dependencies.md,\n' +
-      '"An override can hide a vulnerable pin in an app manifest".',
+      '"An override can hide a vulnerable pin in an app manifest".\n',
   );
-  process.exit(1);
 }
+
+if (openOverrides.length > 0) {
+  failed = true;
+  console.error(
+    'Open-ended override ranges (they can cross a major on the next lockfile regeneration):\n',
+  );
+  for (const f of openOverrides) console.error('  ' + f);
+  console.error(
+    '\nBound each at the major the lockfile resolves today (`^x`), not at the\n' +
+      'security floor if the tree has already moved past it. See\n' +
+      '.claude/rules/dependencies.md, 2026-10-12.\n',
+  );
+}
+
+if (zeroTestGates.length > 0) {
+  failed = true;
+  console.error('CI test scripts that pass when they find no tests:\n');
+  for (const f of zeroTestGates) console.error('  ' + f);
+  console.error(
+    '\nRemove --passWithNoTests from test:ci; keep it in the local test script if wanted.\n',
+  );
+}
+
+if (failed) process.exit(1);
 
 console.log(
   `manifest/override agreement: no workspace under-declares any of the ` +
     `${Object.keys(overrides).filter(k => !k.includes('>') && !k.includes('@')).length} ` +
-    `plain-name overrides`,
+    `plain-name overrides; all ${Object.keys(overrides).length} override ranges are bounded; ` +
+    `no test:ci passes on zero tests`,
 );
