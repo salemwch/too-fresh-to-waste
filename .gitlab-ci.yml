@@ -1,8 +1,12 @@
 # GitLab CI - validation only (phase 1).
 #
 # What this pipeline deliberately does not do:
-# - Deploy. Render and Vercel deploy master on their own; no job talks to
-#   either, and nothing here changes when or what they deploy.
+# - Deploy. No job talks to Render or Vercel. But this pipeline is the API's
+#   release gate: the production Render service (`toofreshtowaste`) builds from
+#   this repository with auto-deploy "After CI Checks Pass" (a dashboard setting,
+#   not in render.yaml; confirmed 2026-10-12), so a red master pipeline stops the
+#   API deploy. The web app is released by pushing master to the Vercel-linked
+#   mirror by hand, after this pipeline is green.
 # - Use credentials. It needs no CI/CD variables. Databases are job-local
 #   services, and test JWT secrets are generated per run.
 #
@@ -95,6 +99,45 @@ test:
       alias: redis
   script:
     - sh scripts/ci/test.sh
+
+# The image Render ships, built from the same Dockerfile and context, with its
+# native addons exercised. Nothing is pushed. Runs where the image can change,
+# and always on master, where Render deploys only after this pipeline passes.
+build:image:
+  stage: verify
+  needs: []
+  timeout: 30 minutes
+  image: docker:29.7.2-cli@sha256:3f4743208d2338c934d7b8bcfbe1bb54c0b2355c510ad5e0f31c0c4a54bd704e
+  services:
+    - name: docker:29.7.2-dind@sha256:3ef33f2e220b79ed3ef3b99d81746f06f306cd6340e2cb7331d17ae996e74cb6
+      alias: docker
+  variables:
+    GIT_DEPTH: "1"
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH =~ /^ci\//
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - apps/food-waste-backend/**/*
+        - packages/shared/**/*
+        - packages/email-templates/**/*
+        - packages/tsconfig/**/*
+        - packages/eslint-config/**/*
+        - packages/jest-config/**/*
+        - patches/**/*
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .dockerignore
+        - .gitlab-ci.yml
+        - scripts/ci/build-image.sh
+  script:
+    - sh scripts/ci/build-image.sh
 
 # ─── security ────────────────────────────────────────────────────────────────
 

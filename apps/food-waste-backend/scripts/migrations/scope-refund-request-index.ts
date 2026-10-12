@@ -112,16 +112,36 @@ export async function applyRefundIndexScope(db: Db): Promise<IndexPlan> {
   return plan;
 }
 
+/**
+ * The database a connection string names in its path, or null when it names
+ * none. Without one the driver falls back to `test` without a word, and this
+ * migration would build indexes on an empty database and report success.
+ */
+export function databaseNameOf(uri: string): string | null {
+  const match = /^[a-z][a-z0-9+.-]*:\/\/[^/?]*\/([^?]+)/i.exec(uri);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
 async function run(): Promise<void> {
   const uri = process.env['DATABASE_URL'];
   if (!uri) {
     throw new Error('DATABASE_URL is not set. Configure .env before running this migration.');
   }
+  const database = databaseNameOf(uri);
+  if (!database) {
+    throw new Error(
+      'DATABASE_URL names no database. Put it in the path (.../toofreshtowaste) so the target is explicit.',
+    );
+  }
   const execute = process.argv.includes('--execute');
   const client = new MongoClient(uri);
   try {
     await client.connect();
-    const db = client.db();
+    // Printed before anything is read or written, without credentials, so the
+    // operator can stop if this is not the database they meant.
+    const host = client.options.srvHost || client.options.hosts.map(h => h.toString()).join(',');
+    console.log(`Target: ${host} / ${database}`);
+    const db = client.db(database);
     const plan = execute ? await applyRefundIndexScope(db) : await planRefundIndexScope(db);
     console.log(`${execute ? 'EXECUTED' : 'DRY RUN - would perform'}:`);
     for (const step of plan.steps.length > 0 ? plan.steps : ['nothing (already scoped)']) {

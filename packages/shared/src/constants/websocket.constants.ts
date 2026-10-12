@@ -9,7 +9,7 @@
  * Mobile:  (future — Socket.IO for consumer notifications)
  */
 
-import type { UserRole } from '../enums/user.enum';
+import { UserRole } from '../enums/user.enum';
 
 // ─── Event names ─────────────────────────────────────────────────────────────
 
@@ -65,7 +65,13 @@ export enum WebSocketEvents {
 export interface WebSocketRoom {
   name: string;
   description: string;
-  allowedRoles?: UserRole[];
+  /**
+   * Roles that may join. Unset means anyone `requiresAuth` admits (any
+   * authenticated user, or any socket at all when it is false), so a room that
+   * carries role-specific traffic must set it: `joinRoom` only enforces what is
+   * listed here.
+   */
+  allowedRoles?: readonly UserRole[];
   maxConnections?: number;
   requiresAuth: boolean;
 }
@@ -95,11 +101,13 @@ export const WEBSOCKET_ROOMS = {
     name: 'merchant_dashboard',
     description: 'Merchant business updates',
     requiresAuth: true,
+    allowedRoles: [UserRole.MERCHANT, UserRole.LOCATION_MANAGER],
   },
   ADMIN_ALERTS: {
     name: 'admin_alerts',
     description: 'Administrative alerts and monitoring',
     requiresAuth: true,
+    allowedRoles: [UserRole.ADMIN],
   },
 } as const satisfies Record<string, WebSocketRoom>;
 

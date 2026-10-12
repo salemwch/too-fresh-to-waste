@@ -443,3 +443,53 @@ Verified: audit at high is clean (13 advisories down to 4, the high one and a
 moderate already in `ignoreGhsas`), `pnpm type-check`, backend `check:ts` and
 `test:ci`, web lint, tests and production build (289 static pages), mobile tests
 and snapshots, `pnpm check:lockfile`.
+
+## The rest of the open-ended overrides, bounded at the resolved major (2026-10-12)
+
+**Correction to the 2026-10-06 entry.** It says the `">=x"` overrides were
+bounded; five were. Fourteen were still open (`@babel/core` already had an upper
+bound). All fourteen are now `"^x"`.
+
+**`^` of the security floor was wrong for two of them.** An open override does
+not hold the floor: it resolves the newest version, and two had already crossed
+majors. `react-email>glob` (`>=10.5.0`) resolved 13.0.6, and `uuid` (`>=11.1.1`)
+resolved 14.0.0 for the whole tree. `^10.5.0` and `^11.1.1` would have
+downgraded both across a major. The rule: bound at the **resolved** major,
+`^floor` only when the floor is already on it. Here that gave `^13.0.6` and
+`^14.0.0`. For `0.x` packages (`esbuild`, `react-email>esbuild`,
+`websocket-driver`) a caret holds the **minor** (`^0.28.1` is `<0.29.0`), which
+semver treats as the breaking position below 1.0: a consumer that later needs
+`esbuild ^0.29` is held back until the override moves with it.
+
+**Now enforced.** `scripts/check-manifest-overrides.mjs` (run by
+`check:manifests` in CI and by `check:lockfile`) fails on any open-ended
+override range (`>=x`, `>x`, `*`, `latest`) and on `--passWithNoTests` in a
+`test:ci` script.
+
+**Proven by output, not by reading.** After `pnpm fix:lockfile`, the resolved
+package set (2,436 entries) and the whole `snapshots:` section are identical to
+`HEAD`. The lockfile diff is the 14 override strings plus three places that echo
+them (the backend's `uuid` specifier and two `@opentelemetry/core` lines).
+`check:lockfile` and `check:manifests` pass.
+
+**Found, not fixed here:** the backend declares `"uuid": "14.0.2"` while the
+override installs 14.0.0. That is the 2026-09-21 manifest/override divergence in
+the opposite direction, which `check:manifests` does not catch (it only reports
+manifests the override must raise). A plain-name override replaces the
+workspace's own specifier (the lockfile records the backend's `uuid` specifier
+as the override value), so editing the backend manifest alone changes nothing.
+Fix it on its own: move the override to `"uuid": "^14.0.2"`, regenerate the
+lockfile, run the backend tests.
+
+## `uuid` declared and installed now agree (2026-10-12)
+
+Closes the "Found, not fixed here" note in the entry above. The override is now
+`"uuid": "^14.0.3"` and the backend declares `"uuid": "14.0.3"`; the lockfile
+resolves 14.0.3 everywhere, and the diff is the `uuid` entries alone (the
+resolved set is still 2,436 packages). Not a security bump: 14.0.2 fixed v1/v7
+generation bugs and 14.0.3 is a CI-only release (uuid CHANGELOG); the backend
+uses only `v4`, which neither touched. The floor is the version that resolves,
+not the one the manifest happened to name, because `^14.0.2` resolved 14.0.3 and
+would have recreated the same divergence one patch higher. Verified:
+`check:lockfile`, `pnpm audit --audit-level=high` (unchanged: only accepted
+advisories), backend unit suite (168 suites, 2,761 tests).

@@ -1,4 +1,4 @@
-import { formatReleaseIdentity, getReleaseIdentity } from './release-identity';
+import { formatReleaseIdentity, getReleaseIdentity, sentryReleaseName } from './release-identity';
 
 const SHA = '9a123b06c2f1e0d4b5a6978877665544332211ff';
 
@@ -82,5 +82,54 @@ describe('formatReleaseIdentity', () => {
       `release commit=${SHA} repo=too-fresh-to-waste-group/too-fresh-to-waste branch=master ` +
         'service=foodwaste-worker instance=srv-abc123-hibernate-7f9c role=worker pid=4242',
     );
+  });
+});
+
+describe('sentryReleaseName', () => {
+  it('names the release after the commit on Render, so an error traces to the code', () => {
+    expect(sentryReleaseName({ ...RENDER_ENV, npm_package_version: '1.0.0' })).toBe(
+      `foodwaste-backend@${SHA}`,
+    );
+  });
+
+  it('lets an explicit SENTRY_RELEASE win', () => {
+    expect(sentryReleaseName({ ...RENDER_ENV, SENTRY_RELEASE: ' v2026.10.12-1 ' })).toBe(
+      'v2026.10.12-1',
+    );
+  });
+
+  it('treats an empty SENTRY_RELEASE, as .env.example ships it, as unset', () => {
+    expect(sentryReleaseName({ ...RENDER_ENV, SENTRY_RELEASE: '' })).toBe(
+      `foodwaste-backend@${SHA}`,
+    );
+  });
+
+  it.each([
+    ['a forward slash', 'feature/x'],
+    ['a backslash', 'a\\b'],
+    ['a newline', 'v1\nv2'],
+    ['a tab', 'v1\tv2'],
+    ['a lone period', '.'],
+    ['a double period', '..'],
+    ['a lone space', ' '],
+    ['more than 200 characters', 'x'.repeat(201)],
+  ])('ignores a SENTRY_RELEASE with %s, which Sentry would reject', (_label, value) => {
+    expect(sentryReleaseName({ ...RENDER_ENV, SENTRY_RELEASE: value })).toBe(
+      `foodwaste-backend@${SHA}`,
+    );
+  });
+
+  it('accepts a SENTRY_RELEASE of exactly 200 characters', () => {
+    const name = 'x'.repeat(200);
+    expect(sentryReleaseName({ ...RENDER_ENV, SENTRY_RELEASE: name })).toBe(name);
+  });
+
+  it('falls back to the package version outside Render, then to 1.0.0', () => {
+    expect(sentryReleaseName({ npm_package_version: '1.2.3' })).toBe('foodwaste-backend@1.2.3');
+    expect(sentryReleaseName({})).toBe('foodwaste-backend@1.0.0');
+  });
+
+  it('never names a release after a malformed commit', () => {
+    expect(sentryReleaseName({ RENDER_GIT_COMMIT: 'master' })).toBe('foodwaste-backend@1.0.0');
   });
 });

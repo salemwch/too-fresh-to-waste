@@ -43,4 +43,12 @@ run_step 'indexes: create from schemas' \
 run_step 'indexes: no drift (strict)' \
   env DATABASE_URL="$(mongo_uri index_gate)" pnpm --filter @foodwaste/backend verify:indexes:strict
 
+# No suite starts the API, so nothing above proves Nest can resolve the real
+# module graph; a provider or module import left out passes check:ts, the
+# build and every test. See boot-smoke.sh.
+run_step 'backend build' pnpm --filter @foodwaste/backend build
+run_step 'backend boot (module wiring)' \
+  env BOOT_DATABASE_URL="$(mongo_uri boot_smoke)" BOOT_REDIS_HOST="$REDIS_HOST" \
+  BOOT_REDIS_PORT="$REDIS_PORT" sh scripts/ci/boot-smoke.sh
+
 finish

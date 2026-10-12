@@ -460,6 +460,23 @@ export class UsersService implements IUsersService {
     return subject;
   }
 
+  /**
+   * Several access-token subjects in one query, for re-checking every open
+   * WebSocket at once. Same fields and same soft-delete rule as
+   * findAccessTokenSubject; a missing id is simply absent from the result.
+   */
+  async findAccessTokenSubjects(userIds: readonly string[]): Promise<AccessTokenSubject[]> {
+    if (userIds.length === 0) {
+      return [];
+    }
+    const subjects = await this.userModel
+      .find({ _id: { $in: userIds }, deletedAt: null })
+      .select(ACCESS_TOKEN_SUBJECT_FIELDS)
+      .lean<AccessTokenSubject[]>()
+      .exec();
+    return subjects;
+  }
+
   async findByEmail(email: string): Promise<UserDocument | null> {
     // Normalize email to lowercase for case-insensitive matching
     // This matches the normalization done in create() method

@@ -379,6 +379,11 @@ export class WebSocketService {
     };
   }
 
+  /** The sockets connected to this process (not the whole cluster). */
+  getLocalSockets(): AuthenticatedSocket[] {
+    return [...this.connectedClients.values()];
+  }
+
   /**
    * Check if user is online
    */

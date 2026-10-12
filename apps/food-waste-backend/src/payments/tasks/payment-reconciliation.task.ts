@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectModel } from '@nestjs/mongoose';
+import * as Sentry from '@sentry/node';
 import { Model } from 'mongoose';
 
 import { PaymentStatus } from '@foodwaste/shared';
@@ -10,6 +11,31 @@ import { CronLockService } from '../../common/services/cron-lock.service';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { PaymentAttempt } from '../schemas/payment-attempt.schema';
 import { KonnectOrderService } from '../services/konnect-order.service';
+
+/** One value feeds the scheduler and the Sentry monitor, so they cannot drift. */
+export const RECONCILIATION_SCHEDULE = '*/5 * * * *';
+export const RECONCILIATION_TIMEZONE = 'Africa/Tunis';
+
+/**
+ * Sentry cron monitor for this job (audit F-09). Every Sentry plan includes
+ * one cron monitor and each further one is paid, so it goes to the job whose
+ * silence costs most: reconciliation is the safety net that settles payments
+ * whose webhook never arrived. It also runs every five minutes, so a missed
+ * check-in doubles as a heartbeat for the scheduler and the process: on the
+ * free Render plan, an instance that has spun down runs no cron at all.
+ *
+ * Two consecutive missed or failed runs open an issue (about ten minutes), so
+ * a single slow tick does not page anyone.
+ */
+export const RECONCILIATION_MONITOR_SLUG = 'payment-reconciliation';
+export const RECONCILIATION_MONITOR: Parameters<typeof Sentry.withMonitor>[2] = {
+  schedule: { type: 'crontab', value: RECONCILIATION_SCHEDULE },
+  timezone: RECONCILIATION_TIMEZONE,
+  checkinMargin: 2,
+  maxRuntime: 10,
+  failureIssueThreshold: 2,
+  recoveryThreshold: 1,
+};
 
 @Injectable()
 export class PaymentReconciliationTask {
@@ -26,15 +52,22 @@ export class PaymentReconciliationTask {
 
   /**
    * Re-queries the provider for payments stuck in limbo. Locked because two
-   * replicas reconciling the same attempt can both settle it.
+   * replicas reconciling the same attempt can both settle it. Only the process
+   * that wins the lock reports to the Sentry monitor, since only it ran.
    */
-  @Cron('*/5 * * * *', { timeZone: 'Africa/Tunis' })
+  @Cron(RECONCILIATION_SCHEDULE, { timeZone: RECONCILIATION_TIMEZONE })
   async reconcilePendingPayments(): Promise<void> {
     await this.cronLock.runExclusive(
       CronLockName.PAYMENT_RECONCILIATION,
       CronLockTtl.STANDARD,
       async () => {
-        await this.runReconciliation();
+        await Sentry.withMonitor(
+          RECONCILIATION_MONITOR_SLUG,
+          async () => {
+            await this.runReconciliation();
+          },
+          RECONCILIATION_MONITOR,
+        );
       },
     );
   }

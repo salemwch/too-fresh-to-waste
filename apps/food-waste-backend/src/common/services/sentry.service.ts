@@ -21,6 +21,8 @@ import { ConfigService } from '@nestjs/config';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 
+import { sentryReleaseName } from '../utils/release-identity';
+
 export interface SentryUser {
   id: string;
   email?: string;
@@ -89,9 +91,9 @@ export class SentryService implements OnModuleInit {
         dsn,
         environment: this.environment,
 
-        release:
-          this.configService.get<string>('SENTRY_RELEASE') ??
-          `foodwaste-backend@${this.configService.get<string>('npm_package_version') ?? '1.0.0'}`,
+        // Same name as main.ts, so a process reports one release whichever
+        // init runs first.
+        release: sentryReleaseName(),
 
         tracesSampleRate: this.getTracesSampleRate(),
         profilesSampleRate: this.getProfilesSampleRate(),
