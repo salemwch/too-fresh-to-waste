@@ -11,7 +11,6 @@ export {
   type EarningsRow,
   type EarningsRowsPage,
   type EarningsTab,
-  type LineTotals,
   type MerchantSalesChart,
   type MerchantSalesSummary,
   type PaymentLine,

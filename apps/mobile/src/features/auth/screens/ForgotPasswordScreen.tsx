@@ -11,10 +11,7 @@ import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 're
 
 import { Button, Input, Text, Card, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
-import {
-  createForgotPasswordSchema,
-  type ForgotPasswordFormData,
-} from '@/utils/validation/schemas';
+import { createEmailSchema, type ForgotPasswordFormData } from '@/utils/validation/schemas';
 
 import { authService } from '../services/authService';
 
@@ -30,7 +27,7 @@ interface ForgotPasswordScreenProps {
 export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navigation }) => {
   const theme = useTheme();
   const { t } = useTranslation();
-  const forgotPasswordSchema = useMemo(() => createForgotPasswordSchema(t), [t]);
+  const forgotPasswordSchema = useMemo(() => createEmailSchema(t), [t]);
 
   // React Hook Form setup with Yup validation
   const {

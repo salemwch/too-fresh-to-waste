@@ -122,15 +122,17 @@ describe('getCurrentPositionOnce', () => {
     callArgs(0).success(position(36.8, 10.1));
     await first;
 
-    // Not awaited: this second request is never completed by the mock, so
-    // awaiting it would hang. Only the fact that it reached the native layer
-    // matters here.
-    void getCurrentPositionOnce().catch(() => undefined);
+    const second = getCurrentPositionOnce();
     await Promise.resolve();
 
     // The guard is scoped to in-flight requests only. A permanent lock would
     // mean the app never gets a position again after the first one.
     expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+
+    // Complete the second request too. Left pending, its 30 s timeout outlives
+    // the test and fails a single-worker Jest run after teardown.
+    callArgs(1).success(position(36.8, 10.1));
+    await second;
   });
 
   it('allows a new native request after the previous one failed', async () => {
@@ -138,12 +140,16 @@ describe('getCurrentPositionOnce', () => {
     callArgs(0).error(nativeError(3, 'timeout'));
     await expect(first).rejects.toMatchObject({ code: 3 });
 
-    void getCurrentPositionOnce().catch(() => undefined);
+    const second = getCurrentPositionOnce();
     await Promise.resolve();
 
     // Leaking the in-flight slot on the failure path would dead-end every
     // future location request in the app — the driver heartbeat included.
     expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+
+    // Complete the second request too, for the same reason as the test above.
+    callArgs(1).success(position(36.8, 10.1));
+    await second;
   });
 
   it('is inert when the native layer delivers twice', async () => {

@@ -37,7 +37,10 @@ import * as path from 'path';
 import * as dotenv from 'dotenv';
 import * as mongoose from 'mongoose';
 
-import { nextSubscriptionExpiry, toSubscriptionCycle } from '../../src/subscription/subscription-period';
+import {
+  nextSubscriptionExpiry,
+  toSubscriptionCycle,
+} from '../../src/subscription/subscription-period';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 

@@ -1,15 +1,17 @@
 # Phase 2B Completion Report: Decorator Migration
 
-**Date:** 2026-01-22
-**Status:** ✅ COMPLETE
-**Risk Level:** LOW (Import path changes only)
-**Verification:** ✅ TypeScript compilation passed | ✅ No new test regressions | ✅ 20.7% violation reduction
+**Date:** 2026-01-22 **Status:** ✅ COMPLETE **Risk Level:** LOW (Import path
+changes only) **Verification:** ✅ TypeScript compilation passed | ✅ No new
+test regressions | ✅ 20.7% violation reduction
 
 ---
 
 ## Executive Summary
 
-Successfully migrated 5 decorators from `auth/decorators/` to `common/decorators/`, establishing a centralized location for framework-wide decorators. This eliminates module boundary violations where business logic modules were importing from the auth module.
+Successfully migrated 5 decorators from `auth/decorators/` to
+`common/decorators/`, establishing a centralized location for framework-wide
+decorators. This eliminates module boundary violations where business logic
+modules were importing from the auth module.
 
 **Impact:**
 
@@ -39,7 +41,8 @@ Successfully migrated 5 decorators from `auth/decorators/` to `common/decorators
 
 3. **`permissions.decorator.ts`**
    - Specifies required permissions for routes
-   - Exports 3 decorators: `@Permissions`, `@RequireAllPermissions`, `@RequireAnyPermission`
+   - Exports 3 decorators: `@Permissions`, `@RequireAllPermissions`,
+     `@RequireAnyPermission`
    - Pure metadata decorator, no dependencies
 
 4. **`check-ownership.decorator.ts`**
@@ -49,7 +52,8 @@ Successfully migrated 5 decorators from `auth/decorators/` to `common/decorators
 
 5. **`roles.decorator.ts`**
    - Specifies required roles for routes
-   - **Updated import path:** `from '../enums/user.enum'` (previously `../../common/enums/user.enum`)
+   - **Updated import path:** `from '../enums/user.enum'` (previously
+     `../../common/enums/user.enum`)
    - Now correctly imports from centralized enum location
 
 ---
@@ -89,23 +93,30 @@ src/geolocation/controllers/user-location.controller.ts (1 import)
 
 #### B. Auth Module Files (5 files)
 
-Auth module files that imported from local `./decorators/` → `../common/decorators/`:
+Auth module files that imported from local `./decorators/` →
+`../common/decorators/`:
 
 1. **`auth/admin-auth.controller.ts`**
-   - Changed `./decorators/roles.decorator` → `../common/decorators/roles.decorator`
-   - Changed `./decorators/get-user.decorator` → `../common/decorators/get-user.decorator`
+   - Changed `./decorators/roles.decorator` →
+     `../common/decorators/roles.decorator`
+   - Changed `./decorators/get-user.decorator` →
+     `../common/decorators/get-user.decorator`
 
 2. **`auth/auth.controller.ts`**
-   - Changed `./decorators/public.decorator` → `../common/decorators/public.decorator`
+   - Changed `./decorators/public.decorator` →
+     `../common/decorators/public.decorator`
 
 3. **`auth/guards/roles.guard.ts`**
-   - Changed `../decorators/roles.decorator` → `../../common/decorators/roles.decorator`
+   - Changed `../decorators/roles.decorator` →
+     `../../common/decorators/roles.decorator`
 
 4. **`auth/guards/permissions.guard.ts`**
-   - Changed `../decorators/permissions.decorator` → `../../common/decorators/permissions.decorator`
+   - Changed `../decorators/permissions.decorator` →
+     `../../common/decorators/permissions.decorator`
 
 5. **`auth/guards/resource-ownership.guard.ts`**
-   - Changed `../decorators/check-ownership.decorator` → `../../common/decorators/check-ownership.decorator`
+   - Changed `../decorators/check-ownership.decorator` →
+     `../../common/decorators/check-ownership.decorator`
 
 ---
 
@@ -166,8 +177,7 @@ x 23 dependency violations (0 errors, 23 warnings)
 423 modules, 1879 dependencies cruised
 ```
 
-**Before Phase 2B:** 29 violations
-**After Phase 2B:** 23 violations
+**Before Phase 2B:** 29 violations **After Phase 2B:** 23 violations
 **Improvement:** **6 violations fixed (20.7% reduction!)**
 
 ---
@@ -280,7 +290,8 @@ All Modules → Common Module → Decorators
    (Correct layering!)
 ```
 
-**Result:** Business logic modules no longer depend on auth module for basic decorators.
+**Result:** Business logic modules no longer depend on auth module for basic
+decorators.
 
 ---
 
@@ -305,8 +316,10 @@ All Modules → Common Module → Decorators
 1. Use `@nestjs/event-emitter` (already installed)
 2. Implement events for cross-module communication:
    - `user.registered` → Loyalty listens (fixes auth → loyalty)
-   - `order.completed` → Loyalty/Donations listen (fixes orders → loyalty/donations)
-   - `user.dataRequested` → Orders/Favorites listen (fixes users → orders/favorites)
+   - `order.completed` → Loyalty/Donations listen (fixes orders →
+     loyalty/donations)
+   - `user.dataRequested` → Orders/Favorites listen (fixes users →
+     orders/favorites)
 
 **Expected violations fixed:** 10-12 additional violations
 
@@ -364,7 +377,10 @@ All Phase 2B changes are in a single commit, easily reversible.
 
 ## Conclusion
 
-Phase 2B successfully migrated 5 decorators to `common/decorators/`, eliminating 6 module boundary violations (20.7% improvement). The codebase now has proper layering with framework-wide decorators in the common module, significantly reducing coupling between business logic and auth modules.
+Phase 2B successfully migrated 5 decorators to `common/decorators/`, eliminating
+6 module boundary violations (20.7% improvement). The codebase now has proper
+layering with framework-wide decorators in the common module, significantly
+reducing coupling between business logic and auth modules.
 
 **Combined with Phase 2A:** 7 violations fixed (**23.3% total improvement**)
 

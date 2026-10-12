@@ -422,3 +422,24 @@ truncated escapes must parse in under a second.
 for 1,000 (super-linear). The test uses 16,000, which the new parser handles
 within its 1 s bound, so a regression to anything like the old behaviour fails
 it.
+
+## Next.js 16.3.8 and handlebars 4.7.10, found by the first GitLab gate (2026-10-11)
+
+`pnpm audit --audit-level=high` had been failing on master unseen, because the
+only job that ran it was on the locked GitHub Actions. It reported two critical
+handlebars advisories (GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f) and one high
+Next.js SSRF in image optimization (GHSA-cjq9-62q9-8jv4).
+
+Both fixes stay inside the major in use. `handlebars` has no production path in
+any app (`pnpm why handlebars -P` is empty in backend, web, mobile and shared;
+the one path is `ts-jest`), so the existing global override moved from `^4.7.9`
+to `^4.7.10`. `next` and `eslint-config-next` moved together from 16.3.6 to
+16.3.8, which is a security-only release (one high, five medium, one low
+advisory); 16.3.7 between them is a single turbo-tasks bug fix. The lockfile
+changed in exactly 13 packages (12 in the Next family, plus handlebars) and
+nothing else.
+
+Verified: audit at high is clean (13 advisories down to 4, the high one and a
+moderate already in `ignoreGhsas`), `pnpm type-check`, backend `check:ts` and
+`test:ci`, web lint, tests and production build (289 static pages), mobile tests
+and snapshots, `pnpm check:lockfile`.

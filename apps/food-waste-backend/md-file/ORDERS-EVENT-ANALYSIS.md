@@ -1,7 +1,7 @@
 # Orders Module - Event Analysis for MVP
 
-**Date:** 2026-01-23
-**Question:** Does orders module need EventBusService improvements for MVP?
+**Date:** 2026-01-23 **Question:** Does orders module need EventBusService
+improvements for MVP?
 
 ---
 
@@ -59,7 +59,8 @@ await this.eventBus.emit(
 **Listeners (2 active):**
 
 1. ✅ `donations/listeners/order-events.listener.ts` - Creates 1% donation
-2. ✅ `loyalty/listeners/order-events.listener.ts` - Awards loyalty points (10 per bag)
+2. ✅ `loyalty/listeners/order-events.listener.ts` - Awards loyalty points (10
+   per bag)
 
 **Both listeners migrated to RabbitMQ with idempotency protection** ✅
 
@@ -130,7 +131,8 @@ export class OrderCancelledEvent {
 
 **Status:** ✅ Fully implemented and tested
 
-**Impact if missing:** 🔴 Users don't get donations or points (critical business logic)
+**Impact if missing:** 🔴 Users don't get donations or points (critical business
+logic)
 
 ---
 
@@ -144,7 +146,8 @@ export class OrderCancelledEvent {
 
 **Status:** ❌ Not implemented
 
-**Impact if missing:** 🟡 No automated confirmation emails, manual analytics (acceptable for MVP)
+**Impact if missing:** 🟡 No automated confirmation emails, manual analytics
+(acceptable for MVP)
 
 **Workaround:** Confirmation emails sent synchronously in `create()` method
 
@@ -160,7 +163,8 @@ export class OrderCancelledEvent {
 
 **Status:** ❌ Not implemented
 
-**Impact if missing:** 🟡 No automated cancellation notifications, manual refunds (acceptable for MVP)
+**Impact if missing:** 🟡 No automated cancellation notifications, manual
+refunds (acceptable for MVP)
 
 **Workaround:** Refunds handled synchronously in `cancelOrder()` method
 
@@ -217,10 +221,12 @@ export class OrderCancelledEvent {
 
 **Reasons:**
 
-1. ✅ **Critical flow works** - `order.completed` event triggers donations + loyalty
+1. ✅ **Critical flow works** - `order.completed` event triggers donations +
+   loyalty
 2. ✅ **EventBusService integrated** - Already using RabbitMQ
 3. ✅ **Idempotency protected** - No duplicate donations/points
-4. 🟡 **Missing events not critical** - `order.created` and `order.cancelled` are for analytics/notifications
+4. 🟡 **Missing events not critical** - `order.created` and `order.cancelled`
+   are for analytics/notifications
 
 **Impact of current state:**
 
@@ -332,8 +338,8 @@ curl -X POST http://localhost:3000/api/v1/orders/:orderId/confirm-pickup \
   -H "Authorization: Bearer $MERCHANT_TOKEN"
 
 # Check RabbitMQ queues
-curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.donations.order-completed
-curl -u admin:rabbitmq_dev_password http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.loyalty.order-completed
+curl -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.donations.order-completed
+curl -u "$RABBITMQ_DEFAULT_USER:$RABBITMQ_DEFAULT_PASS" http://localhost:15672/api/queues/%2Ffoodwaste/foodwaste.loyalty.order-completed
 
 # Verify donation created
 GET http://localhost:3000/api/v1/donations/pool
@@ -368,6 +374,5 @@ GET http://localhost:3000/api/v1/loyalty/account
 
 ---
 
-**Prepared By:** Claude Sonnet 4.5
-**Date:** 2026-01-23
-**Decision:** NO ACTION NEEDED ✅
+**Prepared By:** Claude Sonnet 4.5 **Date:** 2026-01-23 **Decision:** NO ACTION
+NEEDED ✅

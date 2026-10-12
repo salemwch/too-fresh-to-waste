@@ -19,7 +19,7 @@
 import { SignJWT } from 'jose';
 import { NextRequest, NextResponse } from 'next/server';
 
-const JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256-signing';
+const JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256-signing'; // gitleaks:allow - test-only HS256 secret
 
 // next-intl's middleware is a separate concern; stub it to a pass-through so
 // the assertions below are about auth, redirects and locale only.

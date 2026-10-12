@@ -1,7 +1,7 @@
 ● Event-Driven Architecture - Purpose & Benefits
 
-Role: Senior Software Architect
-Goal: Explain the fundamental purpose of event-driven architecture
+Role: Senior Software Architect Goal: Explain the fundamental purpose of
+event-driven architecture
 
 ---
 
@@ -9,12 +9,13 @@ What Events Are Made For
 
 1. Decoupling (Primary Purpose)
 
-Event-driven architecture breaks direct dependencies between modules. Instead of:
-OrderService → InventoryService → NotificationService → AnalyticsService
-You have:
-OrderService → Event Bus → [InventoryService, NotificationService, AnalyticsService]
+Event-driven architecture breaks direct dependencies between modules. Instead
+of: OrderService → InventoryService → NotificationService → AnalyticsService You
+have: OrderService → Event Bus → [InventoryService, NotificationService,
+AnalyticsService]
 
-Benefit: OrderService doesn't know or care who listens. Add/remove listeners without touching order logic.
+Benefit: OrderService doesn't know or care who listens. Add/remove listeners
+without touching order logic.
 
 ---
 
@@ -23,9 +24,11 @@ Benefit: OrderService doesn't know or care who listens. Add/remove listeners wit
 Events allow non-blocking operations:
 
 - User places order (200ms) → returns success immediately
-- Background: send email (2s), update analytics (500ms), adjust inventory (300ms)
+- Background: send email (2s), update analytics (500ms), adjust inventory
+  (300ms)
 
-Benefit: Fast response times, better UX, fault tolerance (if email fails, order still succeeds).
+Benefit: Fast response times, better UX, fault tolerance (if email fails, order
+still succeeds).
 
 ---
 
@@ -84,10 +87,9 @@ Benefit: Open/Closed Principle (SOLID), easier testing, reduced regression risk.
 
 When NOT to Use Events
 
-❌ Synchronous validation (e.g., check user balance before charging)
-❌ Simple CRUD with no side effects
-❌ Single responsibility workflows
-❌ Real-time request-response (use RPC/GraphQL subscriptions)
+❌ Synchronous validation (e.g., check user balance before charging) ❌ Simple
+CRUD with no side effects ❌ Single responsibility workflows ❌ Real-time
+request-response (use RPC/GraphQL subscriptions)
 
 ---
 

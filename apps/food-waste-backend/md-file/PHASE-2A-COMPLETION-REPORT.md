@@ -1,15 +1,17 @@
 # Phase 2A Completion Report: Enum Extraction
 
-**Date:** 2026-01-22
-**Status:** ✅ COMPLETE
-**Risk Level:** LOW (Import path changes only)
-**Verification:** ✅ TypeScript compilation passed | ⚠️ Pre-existing test failures unaffected
+**Date:** 2026-01-22 **Status:** ✅ COMPLETE **Risk Level:** LOW (Import path
+changes only) **Verification:** ✅ TypeScript compilation passed | ⚠️
+Pre-existing test failures unaffected
 
 ---
 
 ## Executive Summary
 
-Successfully extracted `UserRole` and `UserStatus` enums from feature modules to `common/enums/user.enum.ts`, establishing a centralized source of truth for user-related enumerations. This lays the foundation for moving auth decorators to common in Phase 2B.
+Successfully extracted `UserRole` and `UserStatus` enums from feature modules to
+`common/enums/user.enum.ts`, establishing a centralized source of truth for
+user-related enumerations. This lays the foundation for moving auth decorators
+to common in Phase 2B.
 
 **Impact:**
 
@@ -69,16 +71,19 @@ import { UserRole } from '../../common/enums/user.enum';
 
 **Updated modules:**
 
-- Auth (14 files): decorators, DTOs, guards, interfaces, schemas, seeds, services
+- Auth (14 files): decorators, DTOs, guards, interfaces, schemas, seeds,
+  services
 - Moderation (6 files): guards, controllers, services
 - Admin (4 files): guards, controllers, services, DTOs
-- Other (11 files): establishments, inventory, loyalty, offers, orders, payments, reviews, websocket
+- Other (11 files): establishments, inventory, loyalty, offers, orders,
+  payments, reviews, websocket
 
 ---
 
 #### Pattern 2: Split Imports (5 files)
 
-Files importing `User`/`UserDocument` **WITH** `UserRole`/`UserStatus` - split into two lines:
+Files importing `User`/`UserDocument` **WITH** `UserRole`/`UserStatus` - split
+into two lines:
 
 **Before:**
 
@@ -105,9 +110,11 @@ import { UserRole } from 'src/common/enums/user.enum';
 
 #### Pattern 3: Unchanged (20 files)
 
-Files importing only `User`, `UserDocument`, or `UserSchema` (no enums) remain unchanged:
+Files importing only `User`, `UserDocument`, or `UserSchema` (no enums) remain
+unchanged:
 
-- Module files (9): admin, analytics, common, geolocation, notifications, orders, payments, reviews, search
+- Module files (9): admin, analytics, common, geolocation, notifications,
+  orders, payments, reviews, search
 - Service files (8): analytics, geolocation, processors, etc.
 - Other (3): email services, controllers
 
@@ -144,7 +151,8 @@ import { UserRole, UserStatus } from '../enums/user.enum';
 export { UserRole, UserStatus }; // Re-export for backward compatibility
 ```
 
-**Note:** The obsolete enum had different values (USER, ESTABLISHMENT_OWNER, SUPER_ADMIN) that were **NEVER used** in the codebase.
+**Note:** The obsolete enum had different values (USER, ESTABLISHMENT_OWNER,
+SUPER_ADMIN) that were **NEVER used** in the codebase.
 
 ---
 
@@ -175,8 +183,10 @@ Tests:       61 failed, 246 passed, 307 total
 **Analysis:**
 
 - ✅ **246 tests passed** (no regressions introduced)
-- ❌ **61 tests failed** (pre-existing failures - DI setup issues, not related to our changes)
-- **Failures:** Missing `PhoneNumberService` mocks in test modules (existed before our changes)
+- ❌ **61 tests failed** (pre-existing failures - DI setup issues, not related
+  to our changes)
+- **Failures:** Missing `PhoneNumberService` mocks in test modules (existed
+  before our changes)
 
 ---
 
@@ -189,8 +199,7 @@ x 29 dependency violations (0 errors, 29 warnings)
 423 modules, 1879 dependencies cruised
 ```
 
-**Before Phase 2A:** 30 violations
-**After Phase 2A:** 29 violations
+**Before Phase 2A:** 30 violations **After Phase 2A:** 29 violations
 **Improvement:** 3.3% reduction (1 violation fixed)
 
 ---
@@ -337,6 +346,9 @@ All changes are in a single commit, easily reversible.
 
 ## Conclusion
 
-Phase 2A successfully extracted UserRole and UserStatus enums to a centralized location, eliminating duplicate definitions and reducing module coupling. The codebase now has a single source of truth for user-related enumerations, paving the way for Phase 2B decorator migration.
+Phase 2A successfully extracted UserRole and UserStatus enums to a centralized
+location, eliminating duplicate definitions and reducing module coupling. The
+codebase now has a single source of truth for user-related enumerations, paving
+the way for Phase 2B decorator migration.
 
 **Status:** ✅ Ready to proceed to Phase 2B

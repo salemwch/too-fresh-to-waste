@@ -270,7 +270,7 @@ On success: modal (non-auto-dismissing) displays:
 ```
 ✅ Driver account created
 
-Temporary password:   Drv-3a7f2c-9b1e4d   [Copy]
+Temporary password:   <generated-temporary-password>   [Copy]
 
 Share this with the driver — it will never be shown again.
                                         [Close]

@@ -2,9 +2,11 @@
 
 ## Overview
 
-Real-time inventory management system for surplus food items with stock tracking, reservations, automated alerts, and business analytics.
+Real-time inventory management system for surplus food items with stock
+tracking, reservations, automated alerts, and business analytics.
 
-**Purpose**: Track available, reserved, and sold stock for merchant offers with automated expiry monitoring, low-stock alerts, and comprehensive audit trails.
+**Purpose**: Track available, reserved, and sold stock for merchant offers with
+automated expiry monitoring, low-stock alerts, and comprehensive audit trails.
 
 **Status**: Production-ready | Full CRUD + stock management + analytics
 
@@ -201,7 +203,8 @@ POST /api/v1/inventory/:id/confirm-sale
 
 1. Order placed → Reserve stock (`reservedStock += quantity`)
 2. Order cancelled → Release stock (`reservedStock -= quantity`)
-3. Order completed → Confirm sale (`currentStock -= quantity, reservedStock -= quantity`)
+3. Order completed → Confirm sale
+   (`currentStock -= quantity, reservedStock -= quantity`)
 
 **Validation**:
 
@@ -283,9 +286,12 @@ Returns aggregated metrics:
 
 ### CreateInventoryItemDto
 
-Required fields: `offerId`, `establishmentId`, `name`, `initialStock`, `expiryDate`, `originalPrice`, `discountedPrice`
+Required fields: `offerId`, `establishmentId`, `name`, `initialStock`,
+`expiryDate`, `originalPrice`, `discountedPrice`
 
-Optional fields: `description`, `lowStockThreshold` (default: 5), `batchNumber`, `categories`, `tags`, `location`, `storageConditions`, `autoUpdateStatus` (default: true)
+Optional fields: `description`, `lowStockThreshold` (default: 5), `batchNumber`,
+`categories`, `tags`, `location`, `storageConditions`, `autoUpdateStatus`
+(default: true)
 
 ### StockUpdateDto
 
@@ -367,7 +373,8 @@ Run `pnpm verify:indexes` after schema changes.
 - `404 NotFoundException`: Inventory item not found
 - `400 BadRequestException`: Insufficient stock for reservation
 - `400 BadRequestException`: Cannot release more than reserved
-- `400 BadRequestException`: Cannot confirm sale without sufficient reserved stock
+- `400 BadRequestException`: Cannot confirm sale without sufficient reserved
+  stock
 - `403 ForbiddenException`: User lacks required role
 
 ### Validation
@@ -397,7 +404,8 @@ Role-based access control:
 
 ### Resource Ownership
 
-Merchants can only update inventory for their own establishments (enforced in service layer).
+Merchants can only update inventory for their own establishments (enforced in
+service layer).
 
 ---
 
@@ -493,7 +501,8 @@ Returns sorted stock movements with timestamps and reasons.
 ### Not Implemented
 
 - `PUT /:id` - Update inventory item (controller returns error)
-- `POST /alerts/:alertId/acknowledge` - Acknowledge alert (controller returns error)
+- `POST /alerts/:alertId/acknowledge` - Acknowledge alert (controller returns
+  error)
 
 ### Limitations
 
@@ -520,7 +529,8 @@ Compound indexes optimize common queries:
 
 ### Aggregation Pipeline
 
-Analytics endpoint uses MongoDB aggregation for efficient calculations without loading all documents into memory.
+Analytics endpoint uses MongoDB aggregation for efficient calculations without
+loading all documents into memory.
 
 ---
 
@@ -607,7 +617,8 @@ Inventory module health included in `/health/readiness`:
 
 - [Offers Module](../offers/offer.md) - Surplus food listings
 - [Orders Module](../orders/order.md) - Order processing
-- [Establishments Module](../establishments/establishment.md) - Merchant management
+- [Establishments Module](../establishments/establishment.md) - Merchant
+  management
 - [Auth Module](../auth/auth.md) - Authentication & authorization
 - [Backend CLAUDE.md](../../CLAUDE.md) - Project architecture
 
@@ -635,6 +646,5 @@ For questions or issues related to inventory management:
 4. Check MongoDB indexes and query performance
 5. Review stock history for audit trail
 
-**Last Updated**: 2026-01-15
-**Module Version**: 1.0.0
-**Status**: Production-ready
+**Last Updated**: 2026-01-15 **Module Version**: 1.0.0 **Status**:
+Production-ready

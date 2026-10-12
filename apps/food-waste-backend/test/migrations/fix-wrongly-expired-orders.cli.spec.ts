@@ -10,7 +10,7 @@ import {
   type Target,
 } from '../../scripts/migrations/fix-wrongly-expired-orders';
 
-const ATLAS = 'mongodb+srv://svc:s3cret-pw@cluster0.abc12.mongodb.net/toofreshtowaste';
+const ATLAS = 'mongodb+srv://svc:s3cret-pw@cluster0.abc12.mongodb.net/toofreshtowaste'; // gitleaks:allow - fabricated remote URI that proves remote execution is refused
 const ATLAS_TARGET = 'cluster0.abc12.mongodb.net/toofreshtowaste';
 
 const target = (uri: string): Target => describeTarget(new MongoClient(uri));

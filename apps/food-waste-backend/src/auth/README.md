@@ -132,8 +132,8 @@ Module definition └── README.md # This file \`\`\`
 **Request:** \`\`\`typescript { "email": "user@example.com", "password":
 "SecurePass123!" } \`\`\`
 
-**Response (200 OK):** \`\`\`typescript { "accessToken": "eyJhbGciOiJIUzI1...",
-"refreshToken": "eyJhbGciOiJIUzI1...", "user": { "id": "uuid", "email":
+**Response (200 OK):** \`\`\`typescript { "accessToken": "<jwt-access-token>",
+"refreshToken": "<jwt-refresh-token>", "user": { "id": "uuid", "email":
 "user@example.com", "role": "consumer" } } \`\`\`
 
 **Cookies Set:** \`\`\` access_token (HttpOnly, Secure, SameSite=Strict, 15min)

@@ -116,9 +116,9 @@ const devUser = (role: 'consumer' | 'driver') => ({
  * the validator reads expiry from the stored session metadata, never from the
  * token body, so nothing here needs to decode.
  */
-const DEV_ACCESS_TOKEN = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJkZXYtZml4dHVyZSJ9.not-a-real-signature';
+const DEV_ACCESS_TOKEN = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJkZXYtZml4dHVyZSJ9.not-a-real-signature'; // gitleaks:allow - alg:none dev fixture, see docs/security/code-scan-risk-acceptances.md 1.1
 const DEV_REFRESH_TOKEN =
-  'eyJhbGciOiJub25lIn0.eyJzdWIiOiJkZXYtZml4dHVyZS1yZWZyZXNoIn0.not-a-real-signature';
+  'eyJhbGciOiJub25lIn0.eyJzdWIiOiJkZXYtZml4dHVyZS1yZWZyZXNoIn0.not-a-real-signature'; // gitleaks:allow - alg:none dev fixture, see docs/security/code-scan-risk-acceptances.md 1.1
 
 interface DevSessionResult {
   seeded: boolean;

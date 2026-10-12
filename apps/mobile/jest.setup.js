@@ -21,6 +21,51 @@ if (typeof global.requestIdleCallback !== 'function') {
   global.cancelIdleCallback = handle => clearTimeout(handle);
 }
 
+/*
+ * requestAnimationFrame that never touches `jest` from a timer.
+ *
+ * @react-native/jest-preset defines it as setTimeout(() => callback(jest.now()), 0).
+ * A test that asserts synchronously while an Animated spring is still running
+ * (PasswordStrengthIndicator starts one on mount) leaves one frame queued; when
+ * it fires after the file's environment is torn down, `jest.now()` throws
+ * "You are trying to access a property or method of the Jest environment after
+ * it has been torn down", and Jest exits 1 although every test passed. Only a
+ * single-worker run sees it: a worker's late error dies with the worker.
+ *
+ * Date.now() is the same timestamp under real timers, and under fake timers
+ * Jest replaces requestAnimationFrame itself, so this polyfill is not used.
+ * The preset's cancelAnimationFrame (clearTimeout) still pairs with it.
+ */
+global.requestAnimationFrame = callback => setTimeout(() => callback(Date.now()), 0);
+
+/*
+ * TanStack Query cache timers must not keep Jest alive.
+ *
+ * A query or mutation schedules a garbage-collection timer when its last
+ * observer unsubscribes: 5 minutes by default, up to an hour in some hooks,
+ * and a hook's own gcTime overrides any test client default. With one worker,
+ * which is what Jest picks on a 2-core CI runner, tests run inside Jest's own
+ * process, and 33 of these timers were still pending after the last test:
+ * Jest printed "did not exit" and the job hung. Local runs hid it because
+ * worker processes are killed at the end of a run.
+ *
+ * Same callbacks, same delays, and the global timer is looked up per call so
+ * suites using fake timers still control it; the timer is only unref'd, so a
+ * pending cache cleanup can no longer hold the process open.
+ * https://tanstack.com/query/latest/docs/reference/timeoutManager
+ */
+const { timeoutManager } = require('@tanstack/react-query');
+const unref = timer => {
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  return timer;
+};
+timeoutManager.setTimeoutProvider({
+  setTimeout: (callback, delay) => unref(setTimeout(callback, delay)),
+  clearTimeout: timeoutId => clearTimeout(timeoutId),
+  setInterval: (callback, delay) => unref(setInterval(callback, delay)),
+  clearInterval: intervalId => clearInterval(intervalId),
+});
+
 // AsyncStorage mock
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -149,9 +194,7 @@ jest.mock('react-native-config', () => ({ Config: {} }));
 // so any component that ends up touching the API client transitively needs this
 // mock. Returning a fixed en-US locale keeps translation output deterministic.
 jest.mock('react-native-localize', () => ({
-  getLocales: () => [
-    { countryCode: 'US', languageTag: 'en-US', languageCode: 'en', isRTL: false },
-  ],
+  getLocales: () => [{ countryCode: 'US', languageTag: 'en-US', languageCode: 'en', isRTL: false }],
   findBestLanguageTag: () => ({ languageTag: 'en-US', isRTL: false }),
   getNumberFormatSettings: () => ({ decimalSeparator: '.', groupingSeparator: ',' }),
   getCalendar: () => 'gregorian',

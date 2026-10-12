@@ -123,8 +123,7 @@ export class QueryPerformanceService implements OnModuleDestroy {
             ? this['op']
             : (this['constructor'] as { name?: string } | undefined)?.name) ?? 'unknown';
         const mongooseCollection = this['mongooseCollection'] as
-          | { collectionName?: string }
-          | undefined;
+          { collectionName?: string } | undefined;
         const collection = mongooseCollection?.collectionName ?? 'unknown';
 
         // Track query statistics (use service reference)

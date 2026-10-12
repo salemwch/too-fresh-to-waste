@@ -1,19 +1,20 @@
 # Idempotency Implementation Summary
 
-**Date:** 2026-01-23
-**Status:** ✅ COMPLETE (MVP Ready)
-**Modules:** Donations, Loyalty
+**Date:** 2026-01-23 **Status:** ✅ COMPLETE (MVP Ready) **Modules:** Donations,
+Loyalty
 
 ---
 
 ## Executive Summary
 
-Successfully implemented idempotency protection for all financial operations in the MVP:
+Successfully implemented idempotency protection for all financial operations in
+the MVP:
 
 - **Donations:** Prevents double-charging users 1% donation on order completion
 - **Loyalty:** Prevents double-awarding loyalty points (10 points per bag)
 
-**Implementation Strategy:** Combination of database-level protection (unique indexes) and application-level checks (business logic)
+**Implementation Strategy:** Combination of database-level protection (unique
+indexes) and application-level checks (business logic)
 
 ---
 
@@ -31,7 +32,8 @@ Successfully implemented idempotency protection for all financial operations in 
 UserDonationSchema.index({ orderId: 1 }, { unique: true });
 ```
 
-**Benefit:** MongoDB enforces uniqueness at database level. Duplicate inserts throw error code 11000.
+**Benefit:** MongoDB enforces uniqueness at database level. Duplicate inserts
+throw error code 11000.
 
 #### Application Protection
 
@@ -50,15 +52,18 @@ if (existingDonation) {
 }
 ```
 
-**Benefit:** Prevents unnecessary database operations and provides clear logging.
+**Benefit:** Prevents unnecessary database operations and provides clear
+logging.
 
 #### Event Listener
 
 **File:** `src/donations/listeners/order-events.listener.ts`
 
-The listener calls `donationsService.createDonation()`, which already has idempotency.
+The listener calls `donationsService.createDonation()`, which already has
+idempotency.
 
-**Error Handling:** If database unique constraint fails (race condition), the service throws error code 11000, which the listener can catch and ACK safely.
+**Error Handling:** If database unique constraint fails (race condition), the
+service throws error code 11000, which the listener can catch and ACK safely.
 
 **Test Scenario:**
 
@@ -103,7 +108,8 @@ export class PointTransaction {
 }
 ```
 
-**Note:** `PointTransaction` is embedded in `LoyaltyAccount.pointsHistory` array (not a separate collection).
+**Note:** `PointTransaction` is embedded in `LoyaltyAccount.pointsHistory` array
+(not a separate collection).
 
 #### Application Protection (NEW)
 
@@ -114,8 +120,9 @@ export class PointTransaction {
 if (addPointsDto.orderId) {
   const orderIdObj = new Types.ObjectId(addPointsDto.orderId);
   const alreadyProcessed = account.pointsHistory.some(
-    (transaction) =>
-      transaction.orderId && transaction.orderId.toString() === orderIdObj.toString(),
+    transaction =>
+      transaction.orderId &&
+      transaction.orderId.toString() === orderIdObj.toString(),
   );
 
   if (alreadyProcessed) {
@@ -182,7 +189,8 @@ await this.loyaltyService.addPoints(event.userId, {
 - ❌ Extra database roundtrip on duplicate
 - ❌ Requires unique constraint on field
 
-**When to use:** Financial transactions with separate document per operation (donations, payouts)
+**When to use:** Financial transactions with separate document per operation
+(donations, payouts)
 
 ### Application-Level Protection (Loyalty)
 
@@ -197,7 +205,8 @@ await this.loyaltyService.addPoints(event.userId, {
 - ❌ Requires fetching full document first
 - ❌ Potential race condition if multiple requests for same user (rare)
 
-**When to use:** Operations with embedded transaction history (loyalty points, gamification)
+**When to use:** Operations with embedded transaction history (loyalty points,
+gamification)
 
 ---
 
@@ -339,7 +348,7 @@ it('should handle duplicate order.completed events idempotently', async () => {
   await eventBus.emit('order.completed', event);
 
   // Wait for processing
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await new Promise(resolve => setTimeout(resolve, 1000));
 
   // Verify only 10 points awarded (not 20)
   const account = await loyaltyService.getLoyaltyAccount('user123');
@@ -368,7 +377,8 @@ it('should handle duplicate order.completed events idempotently', async () => {
 - **Worst case:** Power users with 10,000 transactions → ~1ms scan
 - **Impact:** Low (in-memory array search is fast)
 
-**Optimization (future):** If pointsHistory grows very large (>10,000), consider:
+**Optimization (future):** If pointsHistory grows very large (>10,000),
+consider:
 
 - Creating separate `PointTransaction` collection with unique index on `orderId`
 - Current approach is sufficient for MVP
@@ -391,7 +401,8 @@ it('should handle duplicate order.completed events idempotently', async () => {
 
 - [ ] Add automated E2E tests for idempotency
 - [ ] Monitor duplicate detection logs in production
-- [ ] Add Redis-based deduplication for non-financial events (favorites, notifications)
+- [ ] Add Redis-based deduplication for non-financial events (favorites,
+      notifications)
 - [ ] Add Prometheus metrics for duplicate event rate
 
 ---
@@ -438,7 +449,8 @@ modified: apps/food-waste-backend/src/loyalty/loyalty.service.ts
 
 **Remaining risks (acceptable for MVP):**
 
-- 🟡 **Loyalty race condition:** Two concurrent requests for same user could both pass idempotency check (extremely rare, requires <10ms timing)
+- 🟡 **Loyalty race condition:** Two concurrent requests for same user could
+  both pass idempotency check (extremely rare, requires <10ms timing)
 - 🟡 **No metrics:** Can't track duplicate event rate (add Prometheus in v2)
 
 **Mitigation for remaining risks:**
@@ -467,6 +479,5 @@ modified: apps/food-waste-backend/src/loyalty/loyalty.service.ts
 
 ---
 
-**Implementation Lead:** Claude Sonnet 4.5
-**Completion Date:** 2026-01-23
+**Implementation Lead:** Claude Sonnet 4.5 **Completion Date:** 2026-01-23
 **Status:** ✅ **MVP READY - SAFE TO DEPLOY**

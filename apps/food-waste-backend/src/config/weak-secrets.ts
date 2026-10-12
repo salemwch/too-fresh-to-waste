@@ -31,7 +31,7 @@ export const KNOWN_DEV_SECRETS: readonly string[] = [
  * value is drawn from `[0-9a-f]`, which cannot spell any of these, and a
  * base64url value spelling one by chance is vanishingly unlikely.
  */
-export const PLACEHOLDER_MARKERS: readonly string[] = [
+const PLACEHOLDER_MARKERS: readonly string[] = [
   'change_me',
   'changeme',
   'change-me',

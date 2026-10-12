@@ -829,8 +829,7 @@ describe('VotingService (extended)', () => {
       // The loyalty aggregate pipeline must include $ifNull bagCount → 1
       const pipeline = loyaltyModel.aggregate.mock.calls[0]![0] as Array<Record<string, unknown>>;
       const addFieldsStage = pipeline.find(s => '$addFields' in s) as
-        | { $addFields: { bags: { $ifNull: [string, number] } } }
-        | undefined;
+        { $addFields: { bags: { $ifNull: [string, number] } } } | undefined;
 
       expect(addFieldsStage).toBeDefined();
       expect(addFieldsStage!.$addFields.bags).toMatchObject({
@@ -1304,8 +1303,7 @@ describe('VotingService (extended)', () => {
 
       const pipeline = voteModel.aggregate.mock.calls[0]![0] as Array<Record<string, unknown>>;
       const sortStage = pipeline.find(s => '$sort' in s) as
-        | { $sort: Record<string, number> }
-        | undefined;
+        { $sort: Record<string, number> } | undefined;
 
       expect(sortStage).toBeDefined();
       expect(sortStage!.$sort).toMatchObject({

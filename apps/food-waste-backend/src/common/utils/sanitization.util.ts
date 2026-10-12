@@ -8,10 +8,7 @@ interface SanitizableObject {
   [key: string]: SanitizableValue | SanitizableArray | SanitizableObject | SanitizableObject[];
 }
 type SanitizableInput =
-  | SanitizableValue
-  | SanitizableArray
-  | SanitizableObject
-  | SanitizableObject[];
+  SanitizableValue | SanitizableArray | SanitizableObject | SanitizableObject[];
 
 interface NotificationPayload {
   title: string;

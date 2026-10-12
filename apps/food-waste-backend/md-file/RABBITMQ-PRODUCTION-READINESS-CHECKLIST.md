@@ -1,14 +1,14 @@
 # RabbitMQ Production Readiness Checklist
 
-**Date:** 2026-01-23
-**Status:** In Progress
-**Goal:** Ensure production-grade reliability, observability, and fault tolerance
+**Date:** 2026-01-23 **Status:** In Progress **Goal:** Ensure production-grade
+reliability, observability, and fault tolerance
 
 ---
 
 ## Overview
 
-This document addresses 5 critical production concerns for the RabbitMQ event-driven architecture migration:
+This document addresses 5 critical production concerns for the RabbitMQ
+event-driven architecture migration:
 
 1. **Dead Letter Queues (DLQ)** - ✅ COMPLETE
 2. **Message Versioning / Schema** - ⚠️ PARTIAL
@@ -22,7 +22,8 @@ This document addresses 5 critical production concerns for the RabbitMQ event-dr
 
 ### Status: ✅ COMPLETE
 
-**Purpose:** Failed messages don't disappear into the void. They're routed to a DLX for manual inspection and retry.
+**Purpose:** Failed messages don't disappear into the void. They're routed to a
+DLX for manual inspection and retry.
 
 ### Current Implementation
 
@@ -42,7 +43,8 @@ queueOptions: {
 
 **File:** `src/rabbitmq/rabbitmq.module.ts`
 
-The DLX is automatically created by RabbitMQ when the first message fails. It routes failed messages based on:
+The DLX is automatically created by RabbitMQ when the first message fails. It
+routes failed messages based on:
 
 - **Message expiration** (TTL exceeded)
 - **Consumer Nack with requeue=false**
@@ -50,7 +52,8 @@ The DLX is automatically created by RabbitMQ when the first message fails. It ro
 
 ### Dead Letter Queue Naming Convention
 
-Failed messages from `foodwaste.{module}.{event}` → `foodwaste.dlx.{module}.{event}`
+Failed messages from `foodwaste.{module}.{event}` →
+`foodwaste.dlx.{module}.{event}`
 
 **Example:**
 
@@ -97,7 +100,8 @@ http://localhost:15672/#/queues/%2Ffoodwaste
 
 ### Current State
 
-**Event Definitions:** Event classes exist in `src/common/events/` but **lack explicit versioning**.
+**Event Definitions:** Event classes exist in `src/common/events/` but **lack
+explicit versioning**.
 
 **Example - Current:**
 
@@ -184,7 +188,8 @@ async handleOrderCompletedRabbitMQ(msg: any): Promise<void | Nack> {
 
 1. **Patch version (1.0.0 → 1.0.1):** Bug fixes, no schema change
 2. **Minor version (1.0.0 → 1.1.0):** Add optional fields (backward compatible)
-3. **Major version (1.0.0 → 2.0.0):** Add required fields or remove fields (breaking change)
+3. **Major version (1.0.0 → 2.0.0):** Add required fields or remove fields
+   (breaking change)
 
 **Breaking Change Migration:**
 
@@ -208,13 +213,15 @@ async handleOrderCompletedRabbitMQ(msg: any): Promise<void | Nack> {
 
 ### Status: ⚠️ PARTIAL (Exists in Some Modules, Not All)
 
-**Purpose:** Retrying messages doesn't double-charge users, double-award points, or double-confirm pickups.
+**Purpose:** Retrying messages doesn't double-charge users, double-award points,
+or double-confirm pickups.
 
 ### Current State
 
 **✅ Idempotency EXISTS in:**
 
-- **Orders:** `order.service.ts:234` - Checks `existingLedger` before creating payout entry
+- **Orders:** `order.service.ts:234` - Checks `existingLedger` before creating
+  payout entry
 - **Payments:** Uses `orderId` as idempotency key for payout ledger
 
 **❌ Idempotency MISSING in:**
@@ -358,7 +365,8 @@ DonationSchema.index({ orderId: 1 }, { unique: true });
   - `loyalty_transactions.orderId` (unique)
   - `merchant_payout_ledger.orderId` (unique)
 - [ ] **TODO:** Test retry scenarios with duplicate message delivery
-- [ ] **TODO:** Document idempotency patterns in `EVENTS_IMPLEMENTATION_GUIDE.md`
+- [ ] **TODO:** Document idempotency patterns in
+      `EVENTS_IMPLEMENTATION_GUIDE.md`
 
 **Priority:** CRITICAL (before Phase 4 rollout)
 
@@ -368,7 +376,8 @@ DonationSchema.index({ orderId: 1 }, { unique: true });
 
 ### Status: ⚠️ PARTIAL (Logging Exists, Metrics/Tracing Missing)
 
-**Purpose:** Debug when things silently fail. Track event processing latency, failure rates, and message throughput.
+**Purpose:** Debug when things silently fail. Track event processing latency,
+failure rates, and message throughput.
 
 ### Current State
 
@@ -422,9 +431,7 @@ export class OrderEventsListener {
     private readonly errorCounter: Counter<string>,
   ) {}
 
-  @RabbitSubscribe({
-    /* ... */
-  })
+  @RabbitSubscribe({/* ... */})
   async handleOrderCompletedRabbitMQ(msg: any): Promise<void | Nack> {
     const startTime = Date.now();
     const labels = { event: 'order.completed', module: 'donations' };
@@ -449,7 +456,8 @@ export class OrderEventsListener {
 
 - `event_processing_duration_ms{event, module}` - Processing latency (histogram)
 - `event_processing_total{event, module}` - Total events processed (counter)
-- `event_processing_errors_total{event, module, error}` - Failed events (counter)
+- `event_processing_errors_total{event, module, error}` - Failed events
+  (counter)
 - `rabbitmq_queue_depth{queue}` - Messages waiting in queue (gauge)
 - `rabbitmq_consumer_lag_seconds{queue}` - Time since oldest message (gauge)
 
@@ -507,7 +515,10 @@ export class RabbitMQMetricsService {
     for (const queue of queues) {
       this.queueDepthGauge.set({ queue: queue.name }, queue.messages);
 
-      this.consumerLagGauge.set({ queue: queue.name }, this.calculateLag(queue.idle_since));
+      this.consumerLagGauge.set(
+        { queue: queue.name },
+        this.calculateLag(queue.idle_since),
+      );
     }
   }
 }
@@ -538,7 +549,8 @@ export class RabbitMQMetricsService {
 
 ### Status: ✅ COMPLETE
 
-**Purpose:** Run both in-memory (EventEmitter2) + RabbitMQ temporarily during migration. If RabbitMQ fails, events still process via in-memory fallback.
+**Purpose:** Run both in-memory (EventEmitter2) + RabbitMQ temporarily during
+migration. If RabbitMQ fails, events still process via in-memory fallback.
 
 ### Current Implementation
 
@@ -574,10 +586,13 @@ RABBITMQ_ENABLED_EVENTS=admin.*,order.* # Pattern-based routing
 
 ### Hybrid Mode Benefits
 
-1. **Zero Downtime Migration:** Enable RabbitMQ gradually without breaking existing flows
+1. **Zero Downtime Migration:** Enable RabbitMQ gradually without breaking
+   existing flows
 2. **Instant Rollback:** Set `RABBITMQ_ENABLED=false` to revert to EventEmitter2
-3. **Pattern-Based Testing:** Test specific event patterns (`admin.*`) before full rollout
-4. **Failure Resilience:** If RabbitMQ crashes, events still process via EventEmitter2
+3. **Pattern-Based Testing:** Test specific event patterns (`admin.*`) before
+   full rollout
+4. **Failure Resilience:** If RabbitMQ crashes, events still process via
+   EventEmitter2
 
 ### Optional Enhancement: Dual-Publish (Safety Net)
 
@@ -600,9 +615,11 @@ async emit(eventName: string, payload: object): Promise<void> {
 }
 ```
 
-**Benefit:** If RabbitMQ publish fails, EventEmitter2 immediately processes the event.
+**Benefit:** If RabbitMQ publish fails, EventEmitter2 immediately processes the
+event.
 
-**Drawback:** Listeners process events twice (once from RabbitMQ, once from EventEmitter2).
+**Drawback:** Listeners process events twice (once from RabbitMQ, once from
+EventEmitter2).
 
 **Solution:** Add idempotency checks (see Section 3).
 
@@ -652,6 +669,5 @@ async emit(eventName: string, payload: object): Promise<void> {
 
 ---
 
-**Report Author:** Claude Sonnet 4.5
-**Last Updated:** 2026-01-23
-**Next Review:** After implementing idempotency and versioning
+**Report Author:** Claude Sonnet 4.5 **Last Updated:** 2026-01-23 **Next
+Review:** After implementing idempotency and versioning

@@ -221,9 +221,7 @@ const widget: CreateWidgetDto = {
     colorScheme: ['#3B82F6', '#EF4444', '#10B981'],
   },
   filters: {
-    dateRange: {
-      /* ... */
-    },
+    dateRange: {/* ... */},
     granularity: { period: 'month' },
   },
   refreshInterval: 30, // minutes

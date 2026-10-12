@@ -48,8 +48,8 @@ describe('getSecurityConfig — tokenLifetime reflects real configuration', () =
         EMAIL_FROM_ADDRESS: 'noreply@example.com',
         BACKEND_URL: 'http://localhost:3000',
         FRONTEND_URL: 'http://localhost:3001',
-        JWT_SECRET: 'a3f9c1e07b2d8456af90c3e1b7d264809fbc3e5a1d7024689acf3b1e5d708246',
-        JWT_REFRESH_SECRET: '77e0b1c94da2386f05b1cd7e4a9236801fce4b7a2d80369145bce70a2f581693',
+        JWT_SECRET: 'a3f9c1e07b2d8456af90c3e1b7d264809fbc3e5a1d7024689acf3b1e5d708246', // gitleaks:allow - test-only env-validation value, never a deployed secret
+        JWT_REFRESH_SECRET: '77e0b1c94da2386f05b1cd7e4a9236801fce4b7a2d80369145bce70a2f581693', // gitleaks:allow - test-only env-validation value, never a deployed secret
       },
       { allowUnknown: true },
     );

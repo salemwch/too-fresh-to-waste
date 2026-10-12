@@ -1,14 +1,14 @@
 # Module Boundaries Analysis Report
 
-**Date:** 2026-01-22
-**Architecture:** Modular Monolith
-**Status:** Phase 1 Complete (Non-breaking)
+**Date:** 2026-01-22 **Architecture:** Modular Monolith **Status:** Phase 1
+Complete (Non-breaking)
 
 ---
 
 ## Summary
 
-Phase 1 implementation complete. Added dependency analysis and ESLint boundary enforcement in **warn mode** (non-blocking).
+Phase 1 implementation complete. Added dependency analysis and ESLint boundary
+enforcement in **warn mode** (non-blocking).
 
 **Current State:**
 
@@ -74,8 +74,9 @@ src/payments/payments.controller.ts
 └── → src/auth/decorators/public.decorator.ts
 ```
 
-**Issue:** Payments imports auth guards/decorators.
-**Recommendation:** Move guards/decorators to `common/` or create a shared `@Public()` decorator in common.
+**Issue:** Payments imports auth guards/decorators. **Recommendation:** Move
+guards/decorators to `common/` or create a shared `@Public()` decorator in
+common.
 
 ---
 
@@ -91,8 +92,8 @@ src/orders/order.module.ts
 └── → src/donations/donations.module.ts
 ```
 
-**Issue:** Orders directly calls loyalty/donations.
-**Recommendation:** Emit `order.completed` event → Loyalty/Donations listen and react.
+**Issue:** Orders directly calls loyalty/donations. **Recommendation:** Emit
+`order.completed` event → Loyalty/Donations listen and react.
 
 ---
 
@@ -110,8 +111,7 @@ src/offers/offers.controller.ts
 └── → src/auth/decorators/public.decorator.ts
 ```
 
-**Issue:** Offers imports user schema + auth decorators.
-**Recommendation:**
+**Issue:** Offers imports user schema + auth decorators. **Recommendation:**
 
 - Move auth decorators to `common/`
 - Query users via `UsersService` facade instead of direct schema import
@@ -134,8 +134,8 @@ src/common/common.module.ts
 └── → src/users/schemas/user.schema.ts
 ```
 
-**Issue:** Common depends on feature modules (violates "stable dependencies" principle).
-**Recommendation:**
+**Issue:** Common depends on feature modules (violates "stable dependencies"
+principle). **Recommendation:**
 
 - Move `@Public()` decorator to `common/decorators/`
 - Move session management to `auth/` or use abstract interfaces
@@ -152,8 +152,8 @@ src/auth/auth.module.ts
 └── → src/loyalty/loyalty.module.ts
 ```
 
-**Issue:** Auth imports loyalty for signup rewards.
-**Recommendation:** Emit `user.registered` event → Loyalty listens.
+**Issue:** Auth imports loyalty for signup rewards. **Recommendation:** Emit
+`user.registered` event → Loyalty listens.
 
 ---
 
@@ -167,8 +167,8 @@ src/users/user.module.ts
 src/reviwes/reviwes.module.ts
 ```
 
-**Issue:** Reviews ↔ Users circular dependency.
-**Recommendation:** Use `forwardRef()` or introduce event-driven communication.
+**Issue:** Reviews ↔ Users circular dependency. **Recommendation:** Use
+`forwardRef()` or introduce event-driven communication.
 
 ---
 
@@ -180,15 +180,15 @@ src/reviwes/reviwes.module.ts
 - src/payments/schemas/payment-method.schema.ts
 ```
 
-**Issue:** Files not imported anywhere.
-**Recommendation:** Remove if unused, or add to appropriate modules.
+**Issue:** Files not imported anywhere. **Recommendation:** Remove if unused, or
+add to appropriate modules.
 
 ---
 
 ## ESLint Boundary Rules
 
-**Mode:** `warn` (non-blocking)
-**Coverage:** 70+ boundary rules across all modules
+**Mode:** `warn` (non-blocking) **Coverage:** 70+ boundary rules across all
+modules
 
 **Example violations detected:**
 

@@ -2,7 +2,10 @@
 
 ## Overview
 
-The Analytics Module provides comprehensive business intelligence, data analytics, and reporting capabilities for the Too Fresh To Waste platform. It delivers real-time metrics, customizable dashboards, predictive analytics, and sustainability impact tracking.
+The Analytics Module provides comprehensive business intelligence, data
+analytics, and reporting capabilities for the Too Fresh To Waste platform. It
+delivers real-time metrics, customizable dashboards, predictive analytics, and
+sustainability impact tracking.
 
 ---
 
@@ -51,7 +54,8 @@ analytics/
 
 **File**: `analytics.module.ts`
 
-**Purpose**: Core analytics module providing comprehensive business metrics, customizable dashboards, real-time monitoring, and sustainability tracking.
+**Purpose**: Core analytics module providing comprehensive business metrics,
+customizable dashboards, real-time monitoring, and sustainability tracking.
 
 **Imports**:
 
@@ -78,7 +82,8 @@ analytics/
 
 **Initialization**:
 
-- Automatically creates default dashboard templates on startup via `initializeDefaultTemplates()`
+- Automatically creates default dashboard templates on startup via
+  `initializeDefaultTemplates()`
 
 ---
 
@@ -155,7 +160,8 @@ analytics/
 - `createdAt` (Date) - Cache creation timestamp
 - `expiresAt` (Date, indexed) - Expiration timestamp
 
-**Indexes**: Compound index on `key + expiresAt` for efficient lookups and cleanup.
+**Indexes**: Compound index on `key + expiresAt` for efficient lookups and
+cleanup.
 
 ---
 
@@ -312,7 +318,8 @@ DATABASE_URL=mongodb+srv://...                   # MongoDB connection
 ### Caching Strategy
 
 1. **Query Result Caching**: Expensive aggregations cached with configurable TTL
-2. **Cache Invalidation**: Smart invalidation on data mutations (new orders, offers)
+2. **Cache Invalidation**: Smart invalidation on data mutations (new orders,
+   offers)
 3. **Cache Key Generation**: Hash-based keys from filter parameters
 4. **Hit Rate Tracking**: Monitor cache effectiveness via `/cache/stats`
 
@@ -520,7 +527,8 @@ const alertRule = await analyticsService.createAlertRule({
 
 ### Planned Features
 
-1. **Machine Learning Integration**: Advanced predictive models using TensorFlow.js
+1. **Machine Learning Integration**: Advanced predictive models using
+   TensorFlow.js
 2. **Real-time Streaming**: Kafka integration for live data processing
 3. **Advanced Visualizations**: D3.js-powered 3D charts and interactive maps
 4. **Mobile Analytics SDK**: React Native dashboard components
@@ -542,7 +550,8 @@ const alertRule = await analyticsService.createAlertRule({
 
 ### Issue: Cache not working
 
-**Solution**: Verify `ANALYTICS_CACHE_ENABLED=true` and check MongoDB connection.
+**Solution**: Verify `ANALYTICS_CACHE_ENABLED=true` and check MongoDB
+connection.
 
 ```bash
 pnpm backend mongo:verify-indexes

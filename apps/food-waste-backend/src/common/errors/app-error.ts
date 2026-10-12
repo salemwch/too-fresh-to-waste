@@ -38,7 +38,7 @@ export const isErrorCode = (value: unknown): value is ErrorCode =>
  * Fills `{name}` placeholders. A placeholder without a value is left visible
  * rather than rendered as "undefined", so a missing param is noticed.
  */
-export function formatErrorMessage(template: string, params?: ErrorParams): string {
+function formatErrorMessage(template: string, params?: ErrorParams): string {
   if (!params) {
     return template;
   }

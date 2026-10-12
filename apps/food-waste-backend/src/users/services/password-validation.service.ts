@@ -279,8 +279,7 @@ export class PasswordValidationService {
   private validatePersonalInfo(
     password: string,
     userInfo:
-      | { email?: string; firstName?: string; lastName?: string; phoneNumber?: string }
-      | undefined,
+      { email?: string; firstName?: string; lastName?: string; phoneNumber?: string } | undefined,
     policy: PasswordPolicy,
     result: PasswordStrengthResult,
   ): void {
@@ -340,8 +339,7 @@ export class PasswordValidationService {
   private performZxcvbnAnalysis(
     password: string,
     userInfo:
-      | { email?: string; firstName?: string; lastName?: string; phoneNumber?: string }
-      | undefined,
+      { email?: string; firstName?: string; lastName?: string; phoneNumber?: string } | undefined,
     result: PasswordStrengthResult,
   ): void {
     const userInputs = this.buildUserInputsForZxcvbn(userInfo);
@@ -351,8 +349,7 @@ export class PasswordValidationService {
 
   private buildUserInputsForZxcvbn(
     userInfo:
-      | { email?: string; firstName?: string; lastName?: string; phoneNumber?: string }
-      | undefined,
+      { email?: string; firstName?: string; lastName?: string; phoneNumber?: string } | undefined,
   ): string[] {
     return userInfo
       ? [userInfo.email, userInfo.firstName, userInfo.lastName, userInfo.phoneNumber].filter(

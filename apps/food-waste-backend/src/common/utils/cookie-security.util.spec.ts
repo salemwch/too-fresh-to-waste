@@ -371,7 +371,7 @@ describe('CookieSecurityUtil', () => {
 
   describe('isValidCookieValue', () => {
     it('should return true for valid cookie value', () => {
-      const validToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.test';
+      const validToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.test'; // gitleaks:allow - fabricated token for a parser test
 
       expect(CookieSecurityUtil.isValidCookieValue(validToken)).toBe(true);
     });

@@ -1,7 +1,6 @@
 # Admin Module Event-Driven Architecture - Phase 2 Complete ✅
 
-**Date:** 2026-01-23
-**Status:** ✅ **FULLY IMPLEMENTED AND INTEGRATED**
+**Date:** 2026-01-23 **Status:** ✅ **FULLY IMPLEMENTED AND INTEGRATED**
 **Coverage:** 85% event coverage (all critical admin operations)
 
 ---
@@ -14,7 +13,8 @@
 
 #### Method 1: `cancelUserPendingOrders(userId, reason)`
 
-- **Purpose:** Cancels all pending/confirmed/ready orders when user is suspended/blocked
+- **Purpose:** Cancels all pending/confirmed/ready orders when user is
+  suspended/blocked
 - **Features:**
   - Finds all pending orders (PENDING, CONFIRMED, READY statuses)
   - Updates orders to CANCELLED status
@@ -102,7 +102,8 @@
 **Listener Capabilities:**
 
 - Listens to `admin.establishment.suspended` → Deactivates all offers
-- Listens to `admin.establishment.reactivated` → Logs event (merchant must reactivate offers manually)
+- Listens to `admin.establishment.reactivated` → Logs event (merchant must
+  reactivate offers manually)
 - Listens to `admin.establishment.approved` → Logs approval
 
 ---
@@ -276,7 +277,8 @@ async handleUserSuspended(event: AdminUserSuspendedEvent): Promise<void> {
 
 1. ✅ `src/orders/order.service.ts` (Added 142 lines: methods + section header)
 2. ✅ `src/offers/offers.service.ts` (Added 79 lines: method + section header)
-3. ✅ Already emitting events from Phase 1 (UserManagementService, EstablishmentManagementService, SystemConfigService)
+3. ✅ Already emitting events from Phase 1 (UserManagementService,
+   EstablishmentManagementService, SystemConfigService)
 
 ### Modified Module Files (3 modules)
 
@@ -287,7 +289,8 @@ async handleUserSuspended(event: AdminUserSuspendedEvent): Promise<void> {
 ### Documentation Files (2 docs)
 
 1. ✅ `src/admin/ADMIN-EVENTS-IMPLEMENTATION-SUMMARY.md` (Phase 1 summary)
-2. ✅ `src/admin/ADMIN-EVENTS-PHASE2-COMPLETE.md` (This file - Phase 2 completion)
+2. ✅ `src/admin/ADMIN-EVENTS-PHASE2-COMPLETE.md` (This file - Phase 2
+   completion)
 
 ---
 
@@ -384,7 +387,9 @@ describe('cancelUserPendingOrders', () => {
     ];
 
     jest.spyOn(orderModel, 'find').mockResolvedValue(orders);
-    jest.spyOn(orderModel, 'updateMany').mockResolvedValue({ modifiedCount: 2 });
+    jest
+      .spyOn(orderModel, 'updateMany')
+      .mockResolvedValue({ modifiedCount: 2 });
     jest.spyOn(refundService, 'processRefund').mockResolvedValue({});
 
     // Act
@@ -393,7 +398,10 @@ describe('cancelUserPendingOrders', () => {
     // Assert
     expect(result).toBe(2);
     expect(orderModel.updateMany).toHaveBeenCalledWith(
-      { customerId: expect.any(Types.ObjectId), status: { $in: [expect.any(String)] } },
+      {
+        customerId: expect.any(Types.ObjectId),
+        status: { $in: [expect.any(String)] },
+      },
       { $set: expect.objectContaining({ status: OrderStatus.CANCELLED }) },
     );
     expect(refundService.processRefund).toHaveBeenCalledTimes(2);
@@ -449,7 +457,7 @@ describe('Admin User Suspension E2E', () => {
       .expect(200);
 
     // Wait for async event listeners
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise(resolve => setTimeout(resolve, 1000));
 
     // Assert: Session revoked
     const sessionDoc = await sessionModel.findById(session.id);
@@ -507,7 +515,8 @@ describe('Admin User Suspension E2E', () => {
 
 1. **High Failure Rate** - If listener success rate < 95%
 2. **Slow Processing** - If event processing > 5 seconds
-3. **High Suspension Volume** - If >10 users suspended in 1 hour (fraud detection)
+3. **High Suspension Volume** - If >10 users suspended in 1 hour (fraud
+   detection)
 4. **GDPR Compliance** - Every hard delete logged to compliance system
 
 ---
@@ -572,18 +581,18 @@ describe('Admin User Suspension E2E', () => {
 
 ## Summary
 
-✅ **Phase 2 Complete** - All helper methods implemented and listeners registered
-✅ **Event-Driven Architecture** - Fully functional across admin operations
-✅ **Decoupled Modules** - Auth, Orders, Offers react to admin events independently
-✅ **Production Ready** - Error handling, logging, audit trails in place
-✅ **GDPR Compliant** - Data anonymization for hard deletes
-✅ **Testable** - Unit and integration test patterns documented
+✅ **Phase 2 Complete** - All helper methods implemented and listeners
+registered ✅ **Event-Driven Architecture** - Fully functional across admin
+operations ✅ **Decoupled Modules** - Auth, Orders, Offers react to admin events
+independently ✅ **Production Ready** - Error handling, logging, audit trails in
+place ✅ **GDPR Compliant** - Data anonymization for hard deletes ✅
+**Testable** - Unit and integration test patterns documented
 
-**Before:** Admin operations only sent notifications
-**After:** Admin operations trigger 3-6 automated reactions across domains
+**Before:** Admin operations only sent notifications **After:** Admin operations
+trigger 3-6 automated reactions across domains
 
 ---
 
-**Implementation completed by:** Claude Sonnet 4.5
-**Total lines added:** ~650 lines (methods + listeners + module registration)
-**Status:** ✅ Ready for testing and production deployment
+**Implementation completed by:** Claude Sonnet 4.5 **Total lines added:** ~650
+lines (methods + listeners + module registration) **Status:** ✅ Ready for
+testing and production deployment

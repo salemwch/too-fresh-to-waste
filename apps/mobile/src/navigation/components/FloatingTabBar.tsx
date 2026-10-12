@@ -46,7 +46,6 @@ import { VotingLiveDot } from '@/features/voting/components/VotingLiveDot';
 
 import {
   TAB_BAR_SCRIM_OVERHANG,
-  TAB_BAR_LIFT,
   TAB_BAR_TOP_PAD,
   TAB_CANVAS_PAD,
   TAB_CIRCLE_SIZE,
@@ -557,6 +556,3 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
 });
-
-/** Re-exported so the navigator can keep the flow height in one place. */
-export { TAB_BAR_LIFT };

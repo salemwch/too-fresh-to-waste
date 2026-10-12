@@ -561,8 +561,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
            * before the first fetch narrows that fetch, instead of forcing a
            * second one afterwards.
            *
-           * `SkeletonHomeCategoryRail` is kept for a surface that composes this
-           * rail with genuinely remote data (per-category counts).
+           * `SkeletonHomeCategoryRail` was deleted as unused (knip). If a
+           * surface ever composes this rail with genuinely remote data
+           * (per-category counts), restore it from git history rather than
+           * gating this rail on the offer queries.
            */
           return (
             <HomeCategoryRail

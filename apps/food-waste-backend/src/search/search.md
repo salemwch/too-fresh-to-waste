@@ -2,9 +2,12 @@
 
 ## Overview
 
-Advanced search module for the Too Fresh To Waste platform, providing intelligent search capabilities for offers, establishments, and categories with analytics, caching, and personalized suggestions.
+Advanced search module for the Too Fresh To Waste platform, providing
+intelligent search capabilities for offers, establishments, and categories with
+analytics, caching, and personalized suggestions.
 
-**Status:** Production-ready | **API Version:** v1 | **Swagger Tag:** 🔍 Advanced Search
+**Status:** Production-ready | **API Version:** v1 | **Swagger Tag:** 🔍
+Advanced Search
 
 ---
 
@@ -55,7 +58,8 @@ search/
 
 ### 3. **Smart Sorting**
 
-Supported criteria: `relevance`, `price`, `discount`, `distance`, `rating`, `expiration`
+Supported criteria: `relevance`, `price`, `discount`, `distance`, `rating`,
+`expiration`
 
 - **Sort order**: `asc` or `desc`
 - **Multi-factor relevance scoring**
@@ -98,8 +102,8 @@ Bull queues for async operations:
 
 ### POST /api/v1/search
 
-**Description**: Execute a search query with filters
-**Auth**: Optional (personalization requires authentication)
+**Description**: Execute a search query with filters **Auth**: Optional
+(personalization requires authentication)
 
 **Request Body** (`SearchDto`):
 
@@ -168,8 +172,8 @@ Bull queues for async operations:
 
 ### GET /api/v1/search/suggestions
 
-**Description**: Get auto-complete suggestions
-**Auth**: Optional (personalization requires authentication)
+**Description**: Get auto-complete suggestions **Auth**: Optional
+(personalization requires authentication)
 
 **Query Parameters** (`SuggestionDto`):
 
@@ -327,8 +331,8 @@ Bull queues for async operations:
 
 ### SearchService (Main Orchestrator)
 
-**Location**: `search.service.ts`
-**Status**: Stub implementation (returns empty results)
+**Location**: `search.service.ts` **Status**: Stub implementation (returns empty
+results)
 
 **Purpose**: Coordinates all search operations
 
@@ -340,13 +344,14 @@ performSearch(query: string, filters: any): Promise<SearchResult>
 
 ### SearchCacheService
 
-**Location**: `services/search-cache.service.ts`
-**Redis Connection**: Shared instance with lazy connect
+**Location**: `services/search-cache.service.ts` **Redis Connection**: Shared
+instance with lazy connect
 
 **Methods**:
 
 - `get(key: string): Promise<any>` - Retrieve cached data
-- `set(key: string, value: any, ttl?: number): Promise<void>` - Cache with TTL (default: 300s)
+- `set(key: string, value: any, ttl?: number): Promise<void>` - Cache with TTL
+  (default: 300s)
 - `del(key: string): Promise<void>` - Delete cache entry
 - `clearPattern(pattern: string): Promise<void>` - Bulk delete by pattern
 
@@ -506,8 +511,8 @@ Personalized:
 
 ### SearchProcessor
 
-**Location**: `processors/search.processor.ts`
-**Queue**: `search-indexing` (main), `search-analytics`
+**Location**: `processors/search.processor.ts` **Queue**: `search-indexing`
+(main), `search-analytics`
 
 **Job Types**:
 
@@ -780,8 +785,8 @@ search_index_size{type="offers|establishments"}
 
 ### Unit Tests
 
-**Target**: Individual services and methods
-**Mocks**: Mongoose models, Redis client, Bull queues
+**Target**: Individual services and methods **Mocks**: Mongoose models, Redis
+client, Bull queues
 
 **Test Cases**:
 
@@ -793,8 +798,8 @@ search_index_size{type="offers|establishments"}
 
 ### Integration Tests
 
-**Target**: Controller endpoints with database
-**Setup**: In-memory MongoDB, Redis mock
+**Target**: Controller endpoints with database **Setup**: In-memory MongoDB,
+Redis mock
 
 **Test Cases**:
 
@@ -806,8 +811,7 @@ search_index_size{type="offers|establishments"}
 
 ### E2E Tests
 
-**Target**: Full search flow
-**Setup**: Test database, real Redis
+**Target**: Full search flow **Setup**: Test database, real Redis
 
 **Test Cases**:
 
@@ -845,17 +849,22 @@ search_index_size{type="offers|establishments"}
 
 ### Current Limitations
 
-1. **Stub implementation**: `SearchService.performSearch()` returns empty results (implementation pending)
+1. **Stub implementation**: `SearchService.performSearch()` returns empty
+   results (implementation pending)
 2. **No fuzzy matching**: Exact text matching only
-3. **Basic relevance scoring**: Simple weighted score (ML-based ranking not implemented)
+3. **Basic relevance scoring**: Simple weighted score (ML-based ranking not
+   implemented)
 4. **No query correction**: Typos return zero results
-5. **Limited location accuracy**: Relies on GPS/IP (no address geocoding fallback)
+5. **Limited location accuracy**: Relies on GPS/IP (no address geocoding
+   fallback)
 
 ### Technical Debt
 
-1. **Controller placeholders**: `/suggestions` and POST `/` return hardcoded responses
+1. **Controller placeholders**: `/suggestions` and POST `/` return hardcoded
+   responses
 2. **Missing tests**: No test coverage yet
-3. **Index storage**: Uses Redis cache (should migrate to dedicated search engine)
+3. **Index storage**: Uses Redis cache (should migrate to dedicated search
+   engine)
 4. **Analytics retention**: No automatic cleanup (manual cleanup job required)
 
 ### Dependencies on External Modules
@@ -863,7 +872,8 @@ search_index_size{type="offers|establishments"}
 - **Offers module**: Must exist with `OfferSchema`
 - **Establishments module**: Must exist with `EstablishmentSchema`
 - **Users module**: Must exist with `UserSchema`
-- **Redis**: Required for caching and queues (graceful degradation not implemented)
+- **Redis**: Required for caching and queues (graceful degradation not
+  implemented)
 
 ---
 
@@ -886,28 +896,28 @@ search_index_size{type="offers|establishments"}
 
 ### Problem: Zero results for valid queries
 
-**Cause**: Index not populated
-**Solution**: Run `rebuildIndex()` via admin endpoint or script
+**Cause**: Index not populated **Solution**: Run `rebuildIndex()` via admin
+endpoint or script
 
 ### Problem: Suggestions not appearing
 
-**Cause**: Cache miss + no suggestion documents
-**Solution**: Seed `SearchSuggestion` collection with common queries
+**Cause**: Cache miss + no suggestion documents **Solution**: Seed
+`SearchSuggestion` collection with common queries
 
 ### Problem: Slow search performance
 
-**Cause**: Cache disabled or Redis connection issue
-**Solution**: Check Redis connectivity, verify cache TTLs
+**Cause**: Cache disabled or Redis connection issue **Solution**: Check Redis
+connectivity, verify cache TTLs
 
 ### Problem: Duplicate suggestions
 
-**Cause**: Ranking algorithm not deduplicating
-**Solution**: Review `deduplicateAndRank()` logic in `SearchSuggestionService`
+**Cause**: Ranking algorithm not deduplicating **Solution**: Review
+`deduplicateAndRank()` logic in `SearchSuggestionService`
 
 ### Problem: Analytics not recording
 
-**Cause**: Bull queue not processing jobs
-**Solution**: Check Redis connection, verify queue configuration
+**Cause**: Bull queue not processing jobs **Solution**: Check Redis connection,
+verify queue configuration
 
 ---
 
@@ -957,7 +967,7 @@ curl -X GET "http://localhost:3000/api/v1/search/suggestions?query=bak&limit=10&
 ```bash
 curl -X POST http://localhost:3000/api/v1/search \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Authorization: Bearer <jwt>" \
   -d '{
     "query": "vegan",
     "dietaryRestrictions": ["vegan"],
@@ -995,6 +1005,6 @@ For questions or issues related to the search module:
 
 ---
 
-**Last Updated**: 2026-01-15
-**Maintained By**: Too Fresh To Waste Backend Team
-**Module Status**: ✅ Partially Implemented (Core infrastructure ready, search logic pending)
+**Last Updated**: 2026-01-15 **Maintained By**: Too Fresh To Waste Backend Team
+**Module Status**: ✅ Partially Implemented (Core infrastructure ready, search
+logic pending)
