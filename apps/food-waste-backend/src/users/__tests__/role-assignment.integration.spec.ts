@@ -783,6 +783,36 @@ describe('Role assignment - public registration and self-service cannot grant pr
       expect(doc?.status).toBe(UserStatus.ACTIVE);
     });
 
+    it('Google sign-in records the device it signed in from, as a password sign-in does', async () => {
+      // It used to record only the address and user agent, so the sessions
+      // list showed a Google user's device as unknown.
+      const androidChrome =
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36';
+      const email = freshEmail();
+      googleVouchesFor(email);
+
+      const res = await fetch(`${baseUrl}/auth/google`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': androidChrome },
+        body: JSON.stringify({ idToken: 'google-id-token' }),
+      });
+
+      expect(res.status).toBe(200);
+      const doc = await stored(email);
+      const token = await refreshTokenModel
+        .findOne({ userId: String(doc?._id) })
+        .lean()
+        .exec();
+      expect(token?.deviceInfo).toEqual(
+        expect.objectContaining({
+          platform: 'Android',
+          browser: 'Chrome',
+          userAgent: androidChrome,
+        }),
+      );
+      expect(token?.tokenVersion).toBe(doc?.tokenRevocationVersion ?? 0);
+    });
+
     it('an administrator from the authorised bootstrap can still link Google and sign in', async () => {
       const admin = await bootstrapAdmin();
       const adminDoc = await userModel.findById(admin.id).lean().exec();

@@ -38,13 +38,13 @@ import { CaptchaService } from './services/captcha.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import {
   TokenService,
-  DeviceInfo,
   SESSION_TERMINATED_REASON,
   type LiveSession,
 } from './services/token.service';
 
 import { appError } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
+import { deviceInfoFrom } from './utils/device-info';
 import { loginFailureReason, type LoginFailureReason } from './utils/login-failure';
 import {
   getDummyPasswordHash,
@@ -112,7 +112,9 @@ interface RefreshTokenPayload {
  * told apart.
  */
 export type LogoutTarget =
-  { kind: 'session'; userId: string; sessionId: string } | { kind: 'all-devices'; userId: string };
+  | { kind: 'session'; userId: string; sessionId: string }
+  /** A token from before `sid`: `ver` is the revocation version it was issued at. */
+  | { kind: 'all-devices'; userId: string; ver: number };
 
 /**
  * Account states allowed to receive authentication mail (password reset,
@@ -288,12 +290,7 @@ export class AuthService {
 
     // AUTO-LOGIN: Generate tokens so user goes directly to home
     // This is the same pattern used in login() for seamless UX
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo?.ipAddress ?? 'unknown',
-      userAgent: requestInfo?.userAgent ?? 'unknown',
-      platform: this.extractPlatform(requestInfo?.userAgent),
-      browser: this.extractBrowser(requestInfo?.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     const tokenPair = await this.tokenService.generateTokenPair(
       user._id.toString(),
@@ -542,12 +539,7 @@ export class AuthService {
     }
 
     // Generate tokens (on critical path — needed for response)
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo?.ipAddress ?? 'unknown',
-      userAgent: requestInfo?.userAgent ?? 'unknown',
-      platform: this.extractPlatform(requestInfo?.userAgent),
-      browser: this.extractBrowser(requestInfo?.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     // Run token generation in parallel with cleanup + audit writes.
     // Token generation is the only result needed for the response;
@@ -614,12 +606,7 @@ export class AuthService {
       throw new UnauthorizedException(appError('USER_NOT_FOUND'));
     }
 
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo.ipAddress,
-      userAgent: requestInfo.userAgent,
-      platform: this.extractPlatform(requestInfo.userAgent),
-      browser: this.extractBrowser(requestInfo.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     const [tokenPair] = await Promise.all([
       this.tokenService.generateTokenPair(
@@ -998,12 +985,7 @@ export class AuthService {
     await this.tokenService.rotateToken(validationResult.jti);
 
     // Generate new tokens in the same family
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo?.ipAddress ?? 'unknown',
-      userAgent: requestInfo?.userAgent ?? 'unknown',
-      platform: this.extractPlatform(requestInfo?.userAgent),
-      browser: this.extractBrowser(requestInfo?.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     const tokenPair = await this.tokenService.generateTokenPair(
       userId,
@@ -1068,6 +1050,17 @@ export class AuthService {
     // reach this device is to end every session, exactly as "log out of all
     // devices" does. That includes the version bump: revoking the refresh
     // tokens alone left every device's access token working until it expired.
+    //
+    // Only for a token still current. The route is public and accepts an
+    // expired token, so without this an old token, even one a password change
+    // had already revoked, could sign every device out again on every call.
+    const account = await this.usersService.findAccessTokenSubject(target.userId);
+    if (account === null || (account.tokenRevocationVersion ?? 0) !== target.ver) {
+      this.logger.warn('Sign-out with a superseded token ended nothing', {
+        userId: target.userId,
+      });
+      return;
+    }
     await this.logoutAllDevices(target.userId);
   }
 
@@ -1100,9 +1093,16 @@ export class AuthService {
     }
   }
 
-  /** The devices signed in to the account (see TokenService.listLiveSessions). */
+  /**
+   * The devices signed in to the account (see TokenService.listLiveSessions),
+   * judged against the same account state a refresh is checked against.
+   */
   async listSessions(userId: string): Promise<LiveSession[]> {
-    const sessions = await this.tokenService.listLiveSessions(userId);
+    const user = await this.usersService.findOneWithTokens(userId);
+    const sessions = await this.tokenService.listLiveSessions(userId, {
+      tokenRevocationVersion: user.tokenRevocationVersion || 0,
+      lastTokenInvalidation: user.lastTokenInvalidation,
+    });
     return sessions;
   }
 
@@ -1179,6 +1179,7 @@ export class AuthService {
   async forcePasswordChange(
     userId: string,
     newPassword: string,
+    requestInfo?: { ipAddress?: string; userAgent?: string },
   ): Promise<{ accessToken: string; refreshToken: string; user: object }> {
     const user = await this.usersService.findById(userId);
     if (!user?.requiresPasswordChange) {
@@ -1208,7 +1209,7 @@ export class AuthService {
       userId,
       user.email,
       user.role,
-      undefined,
+      deviceInfoFrom(requestInfo),
       undefined,
       undefined,
       currentVersion,
@@ -1250,65 +1251,5 @@ export class AuthService {
       this.logger.warn('Failed to decode refresh token', { error: (error as Error).message });
       return null;
     }
-  }
-
-  /**
-   * Extract platform from user agent string
-   * @param userAgent - User agent string
-   */
-  private extractPlatform(userAgent?: string): string {
-    if (!userAgent) {
-      return 'unknown';
-    }
-
-    const ua = userAgent.toLowerCase();
-
-    if (ua.includes('windows')) {
-      return 'Windows';
-    }
-    if (ua.includes('mac os')) {
-      return 'macOS';
-    }
-    if (ua.includes('linux')) {
-      return 'Linux';
-    }
-    if (ua.includes('android')) {
-      return 'Android';
-    }
-    if (ua.includes('iphone') || ua.includes('ipad')) {
-      return 'iOS';
-    }
-
-    return 'unknown';
-  }
-
-  /**
-   * Extract browser from user agent string
-   * @param userAgent - User agent string
-   */
-  private extractBrowser(userAgent?: string): string {
-    if (!userAgent) {
-      return 'unknown';
-    }
-
-    const ua = userAgent.toLowerCase();
-
-    if (ua.includes('edg')) {
-      return 'Edge';
-    }
-    if (ua.includes('chrome')) {
-      return 'Chrome';
-    }
-    if (ua.includes('firefox')) {
-      return 'Firefox';
-    }
-    if (ua.includes('safari')) {
-      return 'Safari';
-    }
-    if (ua.includes('opera')) {
-      return 'Opera';
-    }
-
-    return 'unknown';
   }
 }

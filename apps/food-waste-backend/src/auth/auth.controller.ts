@@ -622,7 +622,7 @@ export class AuthController {
     }
     return claims.sid !== undefined
       ? { kind: 'session', userId: claims.userId, sessionId: claims.sid }
-      : { kind: 'all-devices', userId: claims.userId };
+      : { kind: 'all-devices', userId: claims.userId, ver: claims.ver };
   }
 
   private bearerToken(authHeader: string | undefined): string | undefined {
@@ -778,6 +778,7 @@ export class AuthController {
   async terminateSession(
     @Param('sessionId') sessionId: string,
     @Request() req: AuthenticatedRequest,
+    @Response({ passthrough: true }) res: ExpressResponse,
   ) {
     const outcome = await this.authService.terminateSession(req.user.userId, sessionId);
     if (outcome === 'not-found') {
@@ -787,6 +788,11 @@ export class AuthController {
       // Reporting success here would tell the user a device is signed out
       // while its refresh token still works.
       throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
+    }
+    if (sessionId === req.user.sessionId) {
+      // Ending the session this request came from is a sign-out: drop the
+      // browser's cookies too, rather than leave it holding dead tokens.
+      this.clearAuthCookies(res);
     }
 
     return {
@@ -964,7 +970,10 @@ export class AuthController {
     @Request() req: AuthenticatedRequest,
     @Body() dto: ForcePasswordChangeDto,
   ) {
-    const result = await this.authService.forcePasswordChange(req.user.userId, dto.newPassword);
+    const result = await this.authService.forcePasswordChange(req.user.userId, dto.newPassword, {
+      ipAddress: req.ip ?? req.socket?.remoteAddress ?? 'unknown',
+      userAgent: req.get('User-Agent') ?? 'unknown',
+    });
     return {
       status: 'success',
       message: 'Password changed successfully',

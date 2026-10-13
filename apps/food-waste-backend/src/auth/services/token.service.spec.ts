@@ -46,6 +46,7 @@ describe('TokenService', () => {
   const mockUpdateOne = jest.fn();
   const mockUpdateMany = jest.fn();
   const mockMarkEnded = jest.fn();
+  const mockIsEnded = jest.fn();
 
   let configMap: Record<string, string>;
 
@@ -62,6 +63,7 @@ describe('TokenService', () => {
     mockUpdateOne.mockResolvedValue({ modifiedCount: 1 });
     mockUpdateMany.mockResolvedValue({ modifiedCount: 0 });
     mockMarkEnded.mockReset().mockResolvedValue(undefined);
+    mockIsEnded.mockReset().mockResolvedValue(false);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -90,7 +92,10 @@ describe('TokenService', () => {
             deleteMany: jest.fn().mockResolvedValue({ deletedCount: 0 }),
           },
         },
-        { provide: SessionRevocationService, useValue: { markEnded: mockMarkEnded } },
+        {
+          provide: SessionRevocationService,
+          useValue: { markEnded: mockMarkEnded, isEnded: mockIsEnded },
+        },
       ],
     }).compile();
 
@@ -958,14 +963,24 @@ describe('TokenService', () => {
   // revokeFamilyTokens — token theft response
   // =================================================================
   describe('revokeFamilyTokens', () => {
-    it('should revoke all non-revoked tokens in a family', async () => {
+    it('should revoke the live and the rotated tokens of a family', async () => {
       mockUpdateMany.mockResolvedValue({ modifiedCount: 3 });
 
       const count = await service.revokeFamilyTokens('fam-xyz', 'Token reuse detected');
 
       expect(count).toBe(3);
       expect(mockUpdateMany).toHaveBeenCalledWith(
-        { familyId: 'fam-xyz', isRevoked: false },
+        {
+          familyId: 'fam-xyz',
+          $or: [
+            { isRevoked: false },
+            {
+              revokedReason: {
+                $in: ['Token rotated during refresh', 'Orphaned by rotation recovery'],
+              },
+            },
+          ],
+        },
         {
           $set: {
             isRevoked: true,

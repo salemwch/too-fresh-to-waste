@@ -12,6 +12,8 @@ import { UsersService } from 'src/users/user.service';
 
 import { AuthTokens, UserResponse } from '../auth.service';
 
+import { deviceInfoFrom } from '../utils/device-info';
+
 import { TokenService } from './token.service';
 
 import { appError } from '../../common/errors';
@@ -171,7 +173,7 @@ export class GoogleAuthService {
       user._id.toString(),
       user.email,
       user.role as UserRole,
-      { ipAddress: requestInfo.ipAddress, userAgent: requestInfo.userAgent },
+      deviceInfoFrom(requestInfo),
       undefined,
       undefined,
       user.tokenRevocationVersion ?? 0,

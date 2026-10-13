@@ -27,14 +27,42 @@ import { RedisService } from '../../redis/redis.service';
  * makes, so a request waits for no extra round trip.
  *
  * Every entry is also kept in this process's memory. When Redis is unavailable
- * that copy answers alone: complete for a single process (production runs
- * WEB_CONCURRENCY=1), best effort across several until Redis returns, which is
- * never worse than before this list existed.
+ * that copy answers alone: complete for a single process, best effort across
+ * several until Redis returns, which is never worse than before this list
+ * existed. Production runs one process today (Render sets WEB_CONCURRENCY=1
+ * for the instance's CPU share, per its boot log); a larger instance would run
+ * more, and the fallback would then cover only the process that ended the
+ * session.
+ *
+ * Redis must never stall a request. node-redis keeps a client "open" while it
+ * reconnects and queues commands meanwhile, and no command timeout is set, so
+ * this service uses a client only when it is ready, and bounds every call.
  */
 
 const KEY_PREFIX = 'auth:ended-session:';
 const CLOCK_SKEW_SECONDS = 60;
 const WARN_INTERVAL_MS = 60_000;
+/**
+ * Longest a request waits for the ended-session lookup. A healthy reply takes
+ * a few milliseconds; past this, the request goes on with this process's copy.
+ */
+const LOOKUP_TIMEOUT_MS = 250;
+/** Longest a sign-out waits to record the session in Redis (the local copy is already written). */
+const RECORD_TIMEOUT_MS = 1_000;
+
+/** Rejects if `work` has not settled within `ms`. */
+async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`no reply within ${ms} ms`)), ms);
+  });
+  try {
+    const result = await Promise.race([work, expired]);
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 type RedisClient = Awaited<ReturnType<RedisService['getClient']>>;
 
@@ -81,7 +109,7 @@ export class SessionRevocationService {
       for (const id of ids) {
         batch.set(`${KEY_PREFIX}${id}`, '1', { EX: this.ttlSeconds });
       }
-      await batch.exec();
+      await within(RECORD_TIMEOUT_MS, batch.exec());
     } catch (error) {
       this.warn('record ended sessions in', error);
     }
@@ -97,7 +125,7 @@ export class SessionRevocationService {
       return false;
     }
     try {
-      const found = await client.exists(`${KEY_PREFIX}${sessionId}`);
+      const found = await within(LOOKUP_TIMEOUT_MS, client.exists(`${KEY_PREFIX}${sessionId}`));
       return found > 0;
     } catch (error) {
       this.warn('read ended sessions from', error);
@@ -133,7 +161,8 @@ export class SessionRevocationService {
     }
     try {
       const client = await this.redisService.getClient();
-      return client;
+      // Open is not enough: a reconnecting client is open and would queue the command.
+      return client.isReady ? client : null;
     } catch (error) {
       this.warn('reach', error);
       return null;

@@ -936,6 +936,52 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
     });
 
+    it('a sign-out whose database write failed still refuses the refresh, which completes the revocation', async () => {
+      // The ended-session list is written even when MongoDB is not. A refresh
+      // must agree with it, or it would hand out access tokens JwtStrategy
+      // refuses, and the client would loop between the two.
+      const { phone, laptop } = await onTwoDevices();
+      const laptopId = await sessionOf(laptop.refreshToken);
+      const failing = jest
+        .spyOn(refreshTokenModel, 'updateMany')
+        .mockRejectedValueOnce(new Error('primary stepped down'));
+      try {
+        const logout = await call('POST', '/auth/logout', {
+          cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${laptop.refreshToken}`,
+        });
+        expect(logout.status).toBe(200);
+      } finally {
+        failing.mockRestore();
+      }
+      expect(await refreshTokenModel.countDocuments({ familyId: laptopId, isRevoked: false })).toBe(
+        1,
+      );
+      expectSessionExpired(await profile(laptop.accessToken));
+
+      expectSessionExpired(await refresh(laptop.refreshToken));
+
+      expect(await refreshTokenModel.countDocuments({ familyId: laptopId, isRevoked: false })).toBe(
+        0,
+      );
+      expect((await profile(phone.accessToken)).status).toBe(200);
+    });
+
+    it('a superseded token from before sessions were named signs nobody out', async () => {
+      // The route is public and accepts an expired token. A token a later
+      // version bump revoked must not be able to end every session again.
+      const { consumer } = await onTwoDevices();
+      const before = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+      const superseded = jwtService.sign({ sub: consumer.id, ver: before }, { expiresIn: '15m' });
+      await usersService.incrementTokenRevocationVersion(consumer.id);
+      const current = await anotherSession(consumer.email);
+
+      const logout = await call('POST', '/auth/logout', { bearer: superseded });
+
+      expect(logout.status).toBe(200);
+      expect((await profile(current.accessToken)).status).toBe(200);
+      expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
+    });
+
     it('the ended session is in Redis, for the lifetime of its access tokens', async () => {
       const { phone } = await onTwoDevices();
       const sessionId = await sessionOf(phone.refreshToken);
@@ -1176,6 +1222,114 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       const listed = await listAs(phone.accessToken);
 
       expect(listed.map(l => l.sessionId)).not.toContain(laptopId);
+    });
+
+    it('a password change from the profile takes every older session off the list', async () => {
+      // PATCH /users/me/password bumps the version and the invalidation time
+      // without revoking refresh tokens: those families can no longer refresh.
+      const { consumer, phone, phoneId, laptopId } = await onTwoDevices();
+      const change = await call('PATCH', '/users/me/password', {
+        body: { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+        bearer: phone.accessToken,
+      });
+      expect(change.status).toBe(200);
+      const login = await call('POST', '/auth/login', {
+        body: { email: consumer.email, password: NEW_PASSWORD },
+      });
+      expect(login.status).toBe(200);
+      const fresh = login.body['tokens'] as Session;
+
+      const listed = (await listAs(fresh.accessToken)).map(l => l.sessionId);
+
+      expect(listed).toEqual([await sessionOf(fresh)]);
+      expect(listed).not.toContain(phoneId);
+      expect(listed).not.toContain(laptopId);
+    });
+
+    it('a version bump alone also takes the sessions it ended off the list', async () => {
+      // The Google link that ends a squatter's sessions bumps the version and
+      // records no invalidation time.
+      const { consumer, laptopId } = await onTwoDevices();
+      await usersService.incrementTokenRevocationVersion(consumer.id);
+      const current = await anotherSession(consumer.email);
+
+      const listed = (await listAs(current.accessToken)).map(l => l.sessionId);
+
+      expect(listed).toEqual([await sessionOf(current)]);
+      expect(listed).not.toContain(laptopId);
+    });
+
+    it('a session stored before tokens recorded their version is listed as before', async () => {
+      const { phone, laptopId } = await onTwoDevices();
+      await refreshTokenModel.updateMany({ familyId: laptopId }, { $unset: { tokenVersion: 1 } });
+
+      expect((await listAs(phone.accessToken)).map(l => l.sessionId)).toContain(laptopId);
+    });
+
+    it('a session stored before tokens recorded their version leaves the list after a password change', async () => {
+      // Production holds such tokens today: with no version to compare, the
+      // invalidation time is what tells the list they can no longer refresh.
+      const { consumer, phone, laptopId } = await onTwoDevices();
+      await refreshTokenModel.updateMany({ familyId: laptopId }, { $unset: { tokenVersion: 1 } });
+      const change = await call('PATCH', '/users/me/password', {
+        body: { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+        bearer: phone.accessToken,
+      });
+      expect(change.status).toBe(200);
+      const login = await call('POST', '/auth/login', {
+        body: { email: consumer.email, password: NEW_PASSWORD },
+      });
+      const fresh = login.body['tokens'] as Session;
+
+      expect((await listAs(fresh.accessToken)).map(l => l.sessionId)).not.toContain(laptopId);
+    });
+
+    it('names a device from its user agent when its sign-in recorded nothing else, and never says "unknown"', async () => {
+      const consumer = await aConsumer();
+      const version = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+      // What a Google sign-in recorded before deviceInfoFrom.
+      const userAgentOnly = await tokenService.generateTokenPair(
+        consumer.id,
+        consumer.email,
+        UserRole.CONSUMER,
+        { ipAddress: '203.0.113.9', userAgent: CHROME_ON_WINDOWS },
+        undefined,
+        undefined,
+        version,
+      );
+      // What a request without details recorded before deviceInfoFrom.
+      const unnamed = await tokenService.generateTokenPair(
+        consumer.id,
+        consumer.email,
+        UserRole.CONSUMER,
+        { ipAddress: 'unknown', userAgent: 'unknown', platform: 'unknown', browser: 'unknown' },
+        undefined,
+        undefined,
+        version,
+      );
+
+      const listed = await listAs(consumer.session.accessToken);
+
+      expect(listed.find(l => l.sessionId === userAgentOnly.familyId)?.deviceInfo).toEqual({
+        platform: 'Windows',
+        browser: 'Chrome',
+        ipAddress: '203.0.113.9',
+      });
+      expect(listed.find(l => l.sessionId === unnamed.familyId)?.deviceInfo).toEqual({});
+    });
+
+    it("terminating the browser's own session clears its cookies; terminating another device does not", async () => {
+      const { phone, phoneId, laptopId } = await onTwoDevices();
+      const asBrowser = { cookie: `${COOKIE_NAMES.ACCESS_TOKEN}=${phone.accessToken}` };
+
+      const other = await call('POST', `/auth/terminate-session/${laptopId}`, asBrowser);
+      expect(other.status).toBe(200);
+      expect(clears(other, COOKIE_NAMES.ACCESS_TOKEN)).toBe(false);
+
+      const own = await call('POST', `/auth/terminate-session/${phoneId}`, asBrowser);
+      expect(own.status).toBe(200);
+      expect(clears(own, COOKIE_NAMES.ACCESS_TOKEN)).toBe(true);
+      expect(clears(own, COOKIE_NAMES.REFRESH_TOKEN)).toBe(true);
     });
 
     it('a device that terminates its own session is signed out like a sign-out', async () => {

@@ -17,6 +17,10 @@ const KEY = (sid: string): string => `auth:ended-session:${sid}`;
 class FakeRedis {
   readonly keys = new Map<string, { value: string; ex: number }>();
   connected = true;
+  /** node-redis keeps a reconnecting client open but not ready. */
+  ready = true;
+  /** Commands are accepted and never answered (a half-open socket). */
+  hang = false;
   failWrites = false;
   failReads = false;
   failClient = false;
@@ -36,7 +40,12 @@ class FakeRedis {
   }
 
   private client(): unknown {
+    const fake = this;
+    const never = new Promise<never>(() => undefined);
     return {
+      get isReady(): boolean {
+        return fake.ready;
+      },
       multi: () => {
         const pending: Array<[string, string, number]> = [];
         const batch = {
@@ -45,6 +54,9 @@ class FakeRedis {
             return batch;
           },
           exec: async () => {
+            if (this.hang) {
+              await never;
+            }
             if (this.failWrites) {
               throw new Error('READONLY replica');
             }
@@ -59,6 +71,9 @@ class FakeRedis {
         return batch;
       },
       exists: async (key: string) => {
+        if (this.hang) {
+          await never;
+        }
         if (this.failReads) {
           throw new Error('connection reset');
         }
@@ -204,6 +219,63 @@ describe('SessionRevocationService', () => {
       now += 1;
       await process.isEnded('d');
       expect(warn).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('Redis never stalls a request', () => {
+    beforeEach(() => {
+      // Date stays on the spy above; only the timers are simulated.
+      jest.useFakeTimers({ doNotFake: ['Date'] });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('does not use a client that is open but not ready (reconnecting)', async () => {
+      redis.ready = false;
+      const process = aProcess();
+
+      await process.markEnded(['fam-1']);
+
+      expect(redis.batches).toBe(0);
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+      await expect(aProcess().isEnded('fam-1')).resolves.toBe(false);
+    });
+
+    it('answers a lookup Redis does not reply to within 250 ms from its own copy', async () => {
+      const process = aProcess();
+      await process.markEnded(['fam-1']);
+      redis.hang = true;
+
+      let settled: boolean | undefined;
+      void process.isEnded('fam-2').then(answer => {
+        settled = answer;
+      });
+      await jest.advanceTimersByTimeAsync(249);
+      expect(settled).toBeUndefined();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(false);
+
+      // A session this process ended is refused without asking Redis at all.
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+    });
+
+    it('lets a sign-out finish when the Redis write is never answered', async () => {
+      redis.hang = true;
+      const process = aProcess();
+
+      let done = false;
+      void process.markEnded(['fam-1']).then(() => {
+        done = true;
+      });
+      await jest.advanceTimersByTimeAsync(999);
+      expect(done).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+
+      redis.hang = false;
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
     });
   });
 

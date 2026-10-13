@@ -55,7 +55,6 @@ export interface SessionDeviceInfo {
   platform?: string;
   browser?: string;
   ipAddress?: string;
-  isTrusted?: boolean;
 }
 
 export interface ActiveSession {
