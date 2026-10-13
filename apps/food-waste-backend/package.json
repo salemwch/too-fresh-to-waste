@@ -58,7 +58,7 @@
     "diagnose:featured": "node scripts/diagnose-featured-offers.js",
     "test:security": "jest --testPathPatterns=security",
     "test:unit": "jest --testPathPatterns=spec.ts",
-    "test:integration": "jest --testPathPatterns=controller",
+    "test:integration": "sh ../../scripts/ci/test-integration.sh",
     "test:ci": "jest --ci --coverage --watchAll=false",
     "clean": "rimraf dist node_modules/.cache",
     "security:check": "pnpm audit --audit-level=high",

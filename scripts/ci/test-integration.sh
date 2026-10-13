@@ -9,9 +9,14 @@
 # that pass validation, and a literal here would be one more secret-shaped
 # string in the repository.
 set -eu
-. "$(dirname "$0")/lib.sh"
+# Turbo runs this from apps/food-waste-backend (the backend's test:integration
+# script); every path below is relative to the repository root.
+cd "$(dirname "$0")/../.."
+. scripts/ci/lib.sh
 
 MONGO_HOST=${MONGO_HOST:-mongo}
+# 27017 in CI. A developer's own replica set may listen elsewhere.
+MONGO_PORT=${MONGO_PORT:-27017}
 export REDIS_HOST="${REDIS_HOST:-redis}"
 export REDIS_PORT="${REDIS_PORT:-6379}"
 export REDIS_PASSWORD=''
@@ -26,17 +31,17 @@ export JWT_SECRET JWT_REFRESH_SECRET
 # GitHub Actions publishes the container onto the runner's own loopback, so
 # there MONGO_HOST is 127.0.0.1 already and no relay is needed.
 if [ "$MONGO_HOST" != 127.0.0.1 ] && [ "$MONGO_HOST" != localhost ]; then
-  node scripts/ci/loopback-relay.cjs 27017 "$MONGO_HOST" 27017 &
+  node scripts/ci/loopback-relay.cjs "$MONGO_PORT" "$MONGO_HOST" 27017 &
   relay_pid=$!
   trap 'kill "$relay_pid" 2>/dev/null || true' EXIT
 fi
 
 mongo_uri() {
-  printf 'mongodb://127.0.0.1:27017/%s?replicaSet=rs0&directConnection=true' "$1"
+  printf 'mongodb://127.0.0.1:%s/%s?replicaSet=rs0&directConnection=true' "$MONGO_PORT" "$1"
 }
 
 run_step 'mongo replica set' \
-  node scripts/ci/mongo-replset-init.cjs "mongodb://127.0.0.1:27017/?directConnection=true"
+  node scripts/ci/mongo-replset-init.cjs "mongodb://127.0.0.1:$MONGO_PORT/?directConnection=true"
 run_step 'backend integration (test:db)' \
   env MONGO_TEST_URI="$(mongo_uri test_integration)" pnpm --filter @foodwaste/backend test:db
 run_step 'indexes: create from schemas' \
