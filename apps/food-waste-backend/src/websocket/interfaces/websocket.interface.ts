@@ -38,6 +38,4 @@ export interface AuthenticatedSocket extends Socket {
   tokenVersion?: number;
   /** The session (refresh-token family) of that token, when it named one. */
   sessionId?: string;
-  /** That token's expiry in seconds; read only when it named no session. */
-  tokenExpiresAt?: number;
 }

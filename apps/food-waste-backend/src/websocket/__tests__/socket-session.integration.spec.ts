@@ -174,7 +174,6 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       expect(session).toEqual({
         account: expect.objectContaining({ userId: String(id), role: UserRole.CONSUMER }),
         tokenVersion: 0,
-        expiresAt: expect.any(Number),
       });
     });
 
@@ -254,7 +253,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
     it('keeps a socket whose account is unchanged', async () => {
       const { socket } = await openSocket({});
       const result = await sessions.recheck([socket]);
-      expect(result).toEqual({ checked: 1, revoked: 0, expired: 0, roleChanged: 0 });
+      expect(result).toEqual({ checked: 1, revoked: 0, roleChanged: 0 });
       expect(socket.connected).toBe(true);
     });
 
@@ -377,7 +376,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
 
       const result = await sessions.recheck([suspended, first, deleted, second]);
 
-      expect(result).toEqual({ checked: 4, revoked: 2, expired: 0, roleChanged: 0 });
+      expect(result).toEqual({ checked: 4, revoked: 2, roleChanged: 0 });
       expect([first, second].map(s => s.connected)).toEqual([true, true]);
       expect([suspended, deleted].map(s => s.connected)).toEqual([false, false]);
     });
@@ -619,7 +618,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       await logOutDevice(id, phone.refreshToken);
       const result = await sessions.recheck([onPhone, onLaptop]);
 
-      expect(result).toEqual({ checked: 2, revoked: 1, expired: 0, roleChanged: 0 });
+      expect(result).toEqual({ checked: 2, revoked: 1, roleChanged: 0 });
       expect(revokedWith(onPhone, 'SESSION_REVOKED')).toBe(true);
       expect(onLaptop.connected).toBe(true);
       // The phone's access token is still within its 15 minutes, but a new
@@ -692,19 +691,24 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       expect(revokedWith(socket, 'SESSION_REVOKED')).toBe(true);
     });
 
-    it('a token without a session is kept until it expires, then ended with TOKEN_EXPIRED', async () => {
+    it('a token issued before sessions existed is decided by account and version only', async () => {
+      // Such a token names no session, and this account has no refresh token
+      // at all: a session check would end the socket. Ending it at expiry
+      // instead would cut the feed of web builds that do not reconnect.
       const id = await insertUser({});
       const socket = await connectWith(accessToken(id, 0));
       expect(socket.sessionId).toBeUndefined();
 
-      expect((await sessions.recheck([socket])).expired).toBe(0);
+      expect(await sessions.recheck([socket])).toEqual({
+        checked: 1,
+        revoked: 0,
+        roleChanged: 0,
+      });
       expect(socket.connected).toBe(true);
 
-      socket.tokenExpiresAt = Math.floor(Date.now() / 1000) - 1;
-      const result = await sessions.recheck([socket]);
-
-      expect(result).toEqual({ checked: 1, revoked: 0, expired: 1, roleChanged: 0 });
-      expect(revokedWith(socket, 'TOKEN_EXPIRED')).toBe(true);
+      await userModel.collection.updateOne({ _id: id }, { $set: { status: UserStatus.SUSPENDED } });
+      await sessions.recheck([socket]);
+      expect(revokedWith(socket, 'SESSION_REVOKED')).toBe(true);
     });
 
     it('a failed session lookup keeps open sockets and refuses new ones', async () => {

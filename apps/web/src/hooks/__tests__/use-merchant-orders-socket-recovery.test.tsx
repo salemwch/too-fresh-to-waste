@@ -68,7 +68,7 @@ describe('useMerchantOrdersSocket - recovery after the server closes the socket'
 
   it.each([
     ['an authentication timeout', WebSocketEvents.ERROR, SOCKET_CLOSE_CODES.AUTH_TIMEOUT],
-    ['an expired token', WebSocketEvents.UNAUTHORIZED, SOCKET_CLOSE_CODES.TOKEN_EXPIRED],
+    ['a code this client does not know', WebSocketEvents.UNAUTHORIZED, 'A_LATER_CODE'],
     ['no stated reason', WebSocketEvents.ERROR, undefined],
   ])('reconnects after %s, once the session is refreshed', async (_label, event, code) => {
     refresh.mockResolvedValue('refreshed');

@@ -54,9 +54,9 @@ logout-all / password reset, or when its last token expires.
   per process per minute). Ended -> `SESSION_REVOKED`. Lookup failure -> fails
   closed at the handshake and open in the re-check, as for the account.
 - A token without `sid` (issued before the deploy) is checked by account and
-  version only, and its socket is ended with `TOKEN_EXPIRED` once that token
-  expires, so the client reconnects with a current token. That path closes
-  itself within 15 minutes of the deploy.
+  version only, as every socket was before (Decision 6). Such a token is at most
+  15 minutes old at the handshake, so only sockets opened in the first 15
+  minutes after the deploy lack the session check, until they reconnect.
 
 Alternatives considered:
 
@@ -96,16 +96,16 @@ asks the auth layer to re-check the session instead of reconnecting.
 - [x] Backend (2026-10-13): access tokens carry `sid`; single-device logout ends
       its family with `'User logout'` (`TokenService.endSession`);
       `findLiveSessionIds` (two queries per sweep); sockets check the session at
-      the handshake and every 60 s; tokens without `sid` end with
-      `TOKEN_EXPIRED` at expiry; close codes shared (`SOCKET_CLOSE_CODES`).
-      Real-MongoDB tests drive the real `TokenService` and the real
-      `AuthService.logout`: logging out one device ends that session's socket
-      and not the other device's, and refuses a new handshake with its
-      still-unexpired access token; a refresh (including the instant between
-      revoking the old token and storing the new one) and a rotation recovery
-      keep it; reuse, logout-all, a password reset and expiry end it; a failed
-      lookup keeps open sockets and refuses new ones. Nine mutants, each killed
-      by a failing test with a clean type-check.
+      the handshake and every 60 s; tokens without `sid` keep the account and
+      version check only (Decision 6); close codes shared
+      (`SOCKET_CLOSE_CODES`). Real-MongoDB tests drive the real `TokenService`
+      and the real `AuthService.logout`: logging out one device ends that
+      session's socket and not the other device's, and refuses a new handshake
+      with its still-unexpired access token; a refresh (including the instant
+      between revoking the old token and storing the new one) and a rotation
+      recovery keep it; reuse, logout-all, a password reset and expiry end it; a
+      failed lookup keeps open sockets and refuses new ones. Nine mutants, each
+      killed by a failing test with a clean type-check.
 - [x] Mobile: the token is read from the Keychain on every connection attempt;
       subscribers are kept by the service and attached to every socket it
       creates; server closes are recovered (not after `SESSION_REVOKED`). 14
@@ -143,6 +143,20 @@ asks the auth layer to re-check the session instead of reconnecting.
    it is the fastest correct outcome. Mobile's socket service has no store
    access; its next API call takes the same path, and reconnecting would only be
    refused again.
+6. **2026-10-13 - Reversal of the first design: tokens without `sid` are not
+   ended at expiry.** The first version closed their sockets with
+   `TOKEN_EXPIRED` when the token expired, so clients would reconnect with a
+   session-bearing token. That broke this spec's own constraint ("each piece
+   must be safe whichever deploys first"): the merchant web build in production
+   does not reconnect after a server close, so every merchant online during the
+   API deploy would have lost the live order feed until reloading, unless the
+   web shipped first. Keeping the pre-existing account-and-version rule for
+   those sockets costs only a bounded gap (sockets opened in the 15 minutes
+   after the deploy, until they reconnect) and removes the ordering. The
+   `TOKEN_EXPIRED` code, the token-expiry fields and the `expired` counter went
+   with it; clients treat any unknown close code like `AUTH_TIMEOUT`, and both
+   clients' tests now pin that. Found by re-reading the constraint before the
+   review, not by a test: no test can see a deploy order.
 
 ## Open questions
 

@@ -1,9 +1,4 @@
-import {
-  SOCKET_CLOSE_CODES,
-  type SocketCloseCode,
-  UserRole,
-  WEBSOCKET_ROOMS,
-} from '@foodwaste/shared';
+import { SOCKET_CLOSE_CODES, UserRole, WEBSOCKET_ROOMS } from '@foodwaste/shared';
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -39,6 +34,8 @@ import { WebSocketService } from './websocket.service';
  * issued in (`sid`). HTTP can let an access token run out its 15 minutes after
  * a logout, because the token is short-lived; a socket is not, so signing out
  * one device ends that device's sockets too (TokenService.findLiveSessionIds).
+ * A token issued before `sid` existed names no session; its socket is decided
+ * by account and version only, as every socket was before.
  */
 
 /** How often each process re-checks the accounts behind its own open sockets. */
@@ -50,21 +47,14 @@ export interface SocketSession {
   tokenVersion: number;
   /** The token's session (`sid`). Absent on tokens issued before the claim. */
   sessionId?: string;
-  /** The token's `exp`, in seconds. Read only for tokens without a session. */
-  expiresAt?: number;
 }
 
 export interface SocketRecheckResult {
   checked: number;
   /** Ended because the account or the session no longer authenticates. */
   revoked: number;
-  /** Ended because a token without a session expired (see recheck()). */
-  expired: number;
   roleChanged: number;
 }
-
-/** Why the server ended a socket, as sent in the `unauthorized` event. */
-export type SocketEndReason = Extract<SocketCloseCode, 'SESSION_REVOKED' | 'TOKEN_EXPIRED'>;
 
 type AccountLookup = Pick<UsersService, 'findAccessTokenSubject' | 'findAccessTokenSubjects'>;
 type SessionLookup = Pick<TokenService, 'findLiveSessionIds'>;
@@ -150,12 +140,10 @@ export class SocketSessionService implements OnModuleDestroy {
           return null;
         }
       }
-      const exp = payload['exp'];
       return {
         account: decision.account,
         tokenVersion: claims.ver,
         ...(claims.sid !== undefined ? { sessionId: claims.sid } : {}),
-        ...(typeof exp === 'number' ? { expiresAt: exp } : {}),
       };
     } catch (error) {
       this.logger.error(
@@ -178,9 +166,6 @@ export class SocketSessionService implements OnModuleDestroy {
     if (session.sessionId !== undefined) {
       socket.sessionId = session.sessionId;
     }
-    if (session.expiresAt !== undefined) {
-      socket.tokenExpiresAt = session.expiresAt;
-    }
     socket.isAuthenticated = true;
   }
 
@@ -195,12 +180,14 @@ export class SocketSessionService implements OnModuleDestroy {
    * reuse, logout from every device, a password change, or its last refresh
    * token expiring) is ended the same way.
    *
-   * An expired access token is not a reason by itself: the session outlives
-   * it through refresh, and is what the socket follows. The exception is a
-   * token issued before the `sid` claim existed, which names no session; its
-   * socket is ended with TOKEN_EXPIRED when the token expires, so the client
-   * reconnects with a current one. That path empties itself within 15
-   * minutes of the deploy that introduced `sid`.
+   * An expired access token is not a reason: the session outlives it
+   * through refresh, and is what the socket follows. A token issued before the
+   * `sid` claim existed names no session, so its socket is decided by account
+   * and version only, as before. Such a token is at most 15 minutes old at the
+   * handshake, so only sockets opened in the first 15 minutes after the deploy
+   * that introduced `sid` lack the session check, until they reconnect.
+   * Ending them at expiry instead would cut the order feed of every merchant
+   * online during the deploy on web builds that predate reconnect support.
    *
    * A failed lookup leaves the sockets it would have decided as they are
    * (fails open) until the next run, rather than dropping every client during
@@ -208,7 +195,7 @@ export class SocketSessionService implements OnModuleDestroy {
    */
   async recheck(sockets: readonly AuthenticatedSocket[]): Promise<SocketRecheckResult> {
     const open = sockets.filter(s => s.isAuthenticated && s.userId && s.connected !== false);
-    const result: SocketRecheckResult = { checked: 0, revoked: 0, expired: 0, roleChanged: 0 };
+    const result: SocketRecheckResult = { checked: 0, revoked: 0, roleChanged: 0 };
     if (open.length === 0) {
       return result;
     }
@@ -242,7 +229,7 @@ export class SocketSessionService implements OnModuleDestroy {
       );
       if (!decision.ok) {
         result.revoked += 1;
-        this.end(socket, SOCKET_CLOSE_CODES.SESSION_REVOKED);
+        this.end(socket);
         continue;
       }
       current.push({ socket, role: decision.account.role });
@@ -253,18 +240,9 @@ export class SocketSessionService implements OnModuleDestroy {
       if (socket.connected === false) {
         continue;
       }
-      if (socket.sessionId !== undefined) {
-        if (live !== null && !live.has(socket.sessionId)) {
-          result.revoked += 1;
-          this.end(socket, SOCKET_CLOSE_CODES.SESSION_REVOKED);
-          continue;
-        }
-      } else if (
-        socket.tokenExpiresAt !== undefined &&
-        Date.now() >= socket.tokenExpiresAt * 1000
-      ) {
-        result.expired += 1;
-        this.end(socket, SOCKET_CLOSE_CODES.TOKEN_EXPIRED);
+      if (socket.sessionId !== undefined && live !== null && !live.has(socket.sessionId)) {
+        result.revoked += 1;
+        this.end(socket);
         continue;
       }
       if (role !== socket.role) {
@@ -310,11 +288,9 @@ export class SocketSessionService implements OnModuleDestroy {
       }
       this.recheckRunning = true;
       this.recheck(localSockets())
-        .then(({ revoked, expired, roleChanged }) => {
-          if (revoked > 0 || expired > 0 || roleChanged > 0) {
-            this.logger.log(
-              `Socket re-check: ${revoked} revoked, ${expired} expired, ${roleChanged} role changes`,
-            );
+        .then(({ revoked, roleChanged }) => {
+          if (revoked > 0 || roleChanged > 0) {
+            this.logger.log(`Socket re-check: ${revoked} revoked, ${roleChanged} role changes`);
           }
         })
         .catch((error: unknown) => {
@@ -339,17 +315,13 @@ export class SocketSessionService implements OnModuleDestroy {
   }
 
   /**
-   * Tells the client why, then closes the socket. SESSION_REVOKED means the
-   * client must not reconnect on this session; TOKEN_EXPIRED means it should
-   * reconnect once it holds a current token.
+   * Tells the client why, then closes the socket. SESSION_REVOKED: the client
+   * must not reconnect on this session.
    */
-  private end(socket: AuthenticatedSocket, reason: SocketEndReason): void {
+  private end(socket: AuthenticatedSocket): void {
     socket.emit(WebSocketEvents.UNAUTHORIZED, {
-      message:
-        reason === SOCKET_CLOSE_CODES.SESSION_REVOKED
-          ? 'Your session has ended. Please sign in again.'
-          : 'Your connection needs a current session. Reconnecting.',
-      code: reason,
+      message: 'Your session has ended. Please sign in again.',
+      code: SOCKET_CLOSE_CODES.SESSION_REVOKED,
     });
     socket.isAuthenticated = false;
     socket.disconnect(true);
