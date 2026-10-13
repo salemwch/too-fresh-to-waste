@@ -29,6 +29,7 @@ import { randomBytes } from 'crypto';
 import type { AddressInfo } from 'net';
 
 import { UserRole, UserStatus } from '@foodwaste/shared';
+import { Nack } from '@golevelup/nestjs-rabbitmq';
 import { INestApplication, UnauthorizedException } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
@@ -43,6 +44,7 @@ import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import {
   AdminUserBlockedEvent,
   AdminUserDeletedEvent,
+  AdminUserStatusChangedEvent,
   AdminUserSuspendedEvent,
 } from '../../common/events/admin-user.events';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
@@ -1725,6 +1727,81 @@ describe('Access tokens are revocable - the account is the source of truth on ev
           await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
         ).toBe(0);
         expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
+      });
+
+      it.each([UserStatus.PENDING, UserStatus.DELETED, UserStatus.ANONYMIZED])(
+        'setting an account to %s ends every session (both transports)',
+        async status => {
+          // These statuses have no dedicated event; they used to leave every
+          // session running, and moving back to ACTIVE resumed them.
+          for (const viaRabbit of [false, true]) {
+            const consumer = await aConsumer();
+            await anotherSession(consumer.email);
+            const before = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+            const event = new AdminUserStatusChangedEvent(
+              consumer.id,
+              'admin',
+              'admin@example.test',
+              UserStatus.ACTIVE,
+              status,
+            );
+
+            if (viaRabbit) {
+              await expect(
+                listener().handleUserStatusChangedRabbitMQ({ ...event }),
+              ).resolves.toBeUndefined();
+            } else {
+              await listener().handleUserStatusChangedLegacy(event);
+            }
+
+            expect(
+              await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+            ).toBe(0);
+            expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
+          }
+        },
+      );
+
+      it.each([UserStatus.ACTIVE, UserStatus.SUSPENDED, UserStatus.BLOCKED])(
+        'the generic status event leaves %s to its own handler',
+        async status => {
+          const consumer = await aConsumer();
+          const before = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+
+          await listener().handleUserStatusChangedLegacy(
+            new AdminUserStatusChangedEvent(
+              consumer.id,
+              'admin',
+              'admin@example.test',
+              UserStatus.PENDING,
+              status,
+            ),
+          );
+
+          expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before);
+          expect(
+            await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+          ).toBeGreaterThan(0);
+        },
+      );
+
+      it('asks RabbitMQ to redeliver when the revocation fails, instead of acknowledging', async () => {
+        const consumer = await aConsumer();
+        const failing = jest
+          .spyOn(usersService, 'incrementTokenRevocationVersion')
+          .mockRejectedValueOnce(new Error('MongoServerSelectionError'));
+        try {
+          const outcome = await listener().handleUserSuspendedRabbitMQ({
+            userId: consumer.id,
+            adminId: 'admin',
+            adminEmail: 'admin@example.test',
+            suspensionReason: 'abuse',
+          });
+
+          expect(outcome).toBeInstanceOf(Nack);
+        } finally {
+          failing.mockRestore();
+        }
       });
 
       it('revokes the refresh tokens of an account deleted outright, without failing', async () => {

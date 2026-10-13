@@ -250,7 +250,8 @@ describe('Role assignment - public registration and self-service cannot grant pr
       NODE_ENV: 'test',
       JWT_SECRET: randomBytes(32).toString('hex'),
       JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
-      JWT_EXPIRES_IN: '15m',
+      // Not the 15-minute fallback, so a hardcoded 900 cannot pass for it.
+      JWT_EXPIRES_IN: '20m',
       JWT_REFRESH_EXPIRES_IN: '30d',
       JWT_REFRESH_REMEMBER_ME_EXPIRES_IN: '365d',
       GOOGLE_CLIENT_ID: 'role-assignment-it.apps.googleusercontent.com',
@@ -809,6 +810,30 @@ describe('Role assignment - public registration and self-service cannot grant pr
       expect(doc?.loginHistory).toHaveLength(1);
       expect(doc?.loginHistory?.[0]?.userAgent).toBe(androidChrome);
       expect(doc?.lastLoginAt).toBeInstanceOf(Date);
+    });
+
+    it('Google sign-in and the refresh after it report the configured access lifetime', async () => {
+      // Both responses, and the access cookie, said 900 s whatever
+      // JWT_EXPIRES_IN was; the app schedules its refresh from expiresIn.
+      const email = freshEmail();
+      googleVouchesFor(email);
+
+      const res = await fetch(`${baseUrl}/auth/google`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ idToken: 'google-id-token' }),
+      });
+      const signIn = (await res.json()) as { tokens: { refreshToken: string; expiresIn: number } };
+
+      expect(signIn.tokens.expiresIn).toBe(1_200);
+      const accessCookie = res.headers.getSetCookie().find(h => /access_token=/.test(h));
+      expect(accessCookie).toMatch(/Max-Age=1200/);
+
+      const refreshed = await call('POST', '/auth/refresh', {
+        refreshToken: signIn.tokens.refreshToken,
+      });
+      expect(refreshed.status).toBe(200);
+      expect((refreshed.body['tokens'] as { expiresIn: number }).expiresIn).toBe(1_200);
     });
 
     it('an administrator from the authorised bootstrap can still link Google and sign in', async () => {

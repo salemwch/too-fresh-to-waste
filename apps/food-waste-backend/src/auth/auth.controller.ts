@@ -524,7 +524,7 @@ export class AuthController {
       tokens: {
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
-        expiresIn: 900, // 15 minutes in seconds
+        expiresIn: tokens.expiresIn,
       },
     };
   }
@@ -1091,7 +1091,9 @@ export class AuthController {
         tokens.accessToken,
         isProduction,
         domain,
-        15 * 60 * 1000, // 15 minutes (short-lived)
+        // As long as the token it carries: JWT_EXPIRES_IN, read the way
+        // TokenService signs it, not a restated 15 minutes.
+        this.authService.accessTokenLifetimeSeconds() * 1000,
       );
 
       // ✓ CRITICAL: Set refresh token with maximum security

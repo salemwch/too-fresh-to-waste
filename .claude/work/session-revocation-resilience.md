@@ -128,19 +128,39 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
     (unchanged; not treated as a sign-in). During a Redis outage a refresh makes
     two identical MongoDB queries (`isFamilyEnded` and the fallback), not one.
 
+12. **2026-10-13 - The admin listener no longer hides failures.** Only "no
+    account left" (a hard delete) is tolerated when bumping the version; any
+    other failure propagates, so the RabbitMQ handlers return a Nack and the
+    broker redelivers (Nest's event emitter logs it: `suppressErrors` defaults
+    to true). It also handles `admin.user.status_changed` for PENDING, DELETED
+    and ANONYMIZED, which have no dedicated event and left every session
+    running. Kept as is: an activate consumed before its suspend still ends the
+    sessions; ending them late is the safe direction.
+13. **2026-10-13 - One access lifetime everywhere.** Google sign-in's
+    `expiresIn`, the refresh response's `expiresIn` and the access cookie's
+    Max-Age all said 900 s whatever `JWT_EXPIRES_IN` was. They now read
+    `AuthService.accessTokenLifetimeSeconds()` / the shared parser.
+14. **2026-10-13 - In-app TLS is opt-in.** Production tried to serve TLS itself
+    on every boot and logged a security warning when no certificate was found;
+    on Render TLS ends at the edge and the container must speak HTTP.
+    `resolveHttpsOptions` serves TLS only with `ENABLE_HTTPS=true`, and then
+    refuses to start without a readable certificate rather than downgrade. The
+    startup log no longer claims HTTPS in production. CAPTCHA: no web or mobile
+    client implements reCAPTCHA, so configuring the missing secret would lock
+    users out after three failed sign-ins; the owner action is
+    `CAPTCHA_ENABLED=false` (sign-in stays limited by the attempt counter).
+
 ## Known, not changed here
 
-- `GoogleAuthService` reports `expiresIn: 900` whatever `JWT_EXPIRES_IN` is.
 - `scripts/migrations/scope-refund-request-index.ts` loads `.env` on import, so
   its unit spec loads the developer `.env` into the test process (the pattern
   Decision 6 corrected in the new script).
 - With Redis and MongoDB both down, only the process that ended a session knows;
   the account lookup fails on its own in that state.
-- Admin listener (pre-existing): `revokeAllUserTokens` swallows database errors
-  and the handlers catch everything, so a RabbitMQ event is never retried when
-  MongoDB is down; an activate consumed before its suspend ends the sessions
-  after reactivation; status changes to DELETED, ANONYMIZED or PENDING emit no
-  event.
+- `revokeAllUserTokens` still returns 0 on a database error; the listener relies
+  on the version bump, which now throws.
+- reCAPTCHA is not implemented in the web or mobile client (owner decision
+  whether to build it).
 - Google and password sign-in run login history in parallel with token
   generation: if the history write fails, the sign-in fails but the stored
   refresh family stays (listed until it expires).

@@ -1,5 +1,6 @@
 import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { UserStatus } from '@foodwaste/shared';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { plainToClass } from 'class-transformer';
 
@@ -8,9 +9,20 @@ import {
   AdminUserBlockedEvent,
   AdminUserDeletedEvent,
   AdminUserActivatedEvent,
+  AdminUserStatusChangedEvent,
 } from '../../common/events/admin-user.events';
 import { UsersService } from '../../users/user.service';
 import { TokenService } from '../services/token.service';
+
+/**
+ * Statuses an administrator can set without a dedicated event. Suspended and
+ * blocked have their own; these arrive only as `admin.user.status_changed`.
+ */
+const STATUSES_ENDING_SESSIONS: ReadonlySet<UserStatus> = new Set([
+  UserStatus.PENDING,
+  UserStatus.DELETED,
+  UserStatus.ANONYMIZED,
+]);
 
 /**
  * Listener for admin user events in the Auth module
@@ -21,6 +33,11 @@ import { TokenService } from '../services/token.service';
  * after the account is reactivated. This listener used to delete Redis device
  * records instead, which ended nothing: the status check refused a suspended
  * account, but reactivating it brought every old session back.
+ *
+ * A failure is not swallowed: the RabbitMQ handlers return a Nack, so the
+ * broker redelivers until it succeeds or the message dead-letters after 24 h,
+ * and Nest's event emitter logs it (`suppressErrors` defaults to true). An
+ * account that could not be revoked must not look revoked.
  *
  * Dual-mode listener:
  * - @OnEvent: Legacy EventEmitter2 (fallback)
@@ -35,15 +52,22 @@ export class AdminUserEventsListener {
     private readonly usersService: UsersService,
   ) {}
 
-  /** Ends every session of the account; never throws (see the callers). */
+  /**
+   * Ends every session of the account. The version bump is what ends them for
+   * certain (no token issued before it is accepted), so its failure is thrown:
+   * the caller must not report the account as revoked.
+   */
   private async endAllSessions(userId: string, reason: string): Promise<void> {
     const revoked = await this.tokenService.revokeAllUserTokens(userId, reason);
     try {
       await this.usersService.incrementTokenRevocationVersion(userId);
     } catch (error) {
+      if (!(error instanceof NotFoundException)) {
+        throw error;
+      }
       // A hard-deleted account has no document left to bump; its refresh
       // tokens are revoked above and nothing can authenticate as it.
-      this.logger.warn(`Could not bump the revocation version of ${userId}`, error);
+      this.logger.warn(`No account left to bump for ${userId} (deleted outright)`);
     }
     this.logger.log(`Ended all sessions of ${userId} (${revoked} refresh tokens revoked)`);
   }
@@ -102,7 +126,9 @@ export class AdminUserEventsListener {
       this.logger.log(`Successfully revoked all sessions for ${reason} user ${userId}`);
     } catch (error) {
       this.logger.error(`Failed to revoke sessions for ${reason} user ${userId}:`, error);
-      // Don't throw - session revocation failure shouldn't block the operation
+      // Thrown on: the admin operation itself is already done (the event is
+      // emitted after it), and the broker must redeliver.
+      throw error;
     }
   }
 
@@ -216,7 +242,8 @@ export class AdminUserEventsListener {
       this.logger.log(`Successfully cleaned up auth data for deleted user ${userId}`);
     } catch (error) {
       this.logger.error(`Failed to clean up auth data for deleted user ${userId}:`, error);
-      // Don't throw - deletion should proceed even if cleanup fails
+      // Thrown on, as in revokeUserSessions: the deletion is already done.
+      throw error;
     }
   }
 
@@ -260,5 +287,57 @@ export class AdminUserEventsListener {
       this.logger.error(`RabbitMQ: Failed to process user.activated event`, error);
       return new Nack(false); // Don't requeue - just log
     }
+  }
+
+  // ============================================
+  // OTHER STATUS CHANGES
+  // ============================================
+
+  /**
+   * LEGACY: EventEmitter2 handler for every status change. Acts only on the
+   * statuses with no dedicated event: setting an account to PENDING, DELETED
+   * or ANONYMIZED used to leave every session running, and moving it back to
+   * ACTIVE resumed them.
+   */
+  @OnEvent('admin.user.status_changed')
+  async handleUserStatusChangedLegacy(event: AdminUserStatusChangedEvent): Promise<void> {
+    await this.endSessionsForStatus(event);
+  }
+
+  /**
+   * RABBITMQ: Message broker handler for every status change
+   */
+  @RabbitSubscribe({
+    exchange: 'foodwaste.events',
+    routingKey: 'admin.user.status_changed',
+    queue: 'foodwaste.auth.user-status-changed',
+    queueOptions: {
+      durable: true,
+      arguments: {
+        'x-dead-letter-exchange': 'foodwaste.dlx',
+        'x-message-ttl': 86400000, // 24 hours
+      },
+    },
+  })
+  async handleUserStatusChangedRabbitMQ(msg: object): Promise<void | Nack> {
+    try {
+      await this.endSessionsForStatus(plainToClass(AdminUserStatusChangedEvent, msg));
+    } catch (error) {
+      this.logger.error(`RabbitMQ: Failed to process user.status_changed event`, error);
+      return new Nack(true); // Requeue for retry
+    }
+  }
+
+  private async endSessionsForStatus(event: AdminUserStatusChangedEvent): Promise<void> {
+    if (!STATUSES_ENDING_SESSIONS.has(event.newStatus)) {
+      return;
+    }
+    this.logger.log(
+      `User ${event.userId} set to ${event.newStatus} by admin ${event.adminEmail}. Revoking all sessions.`,
+    );
+    await this.endAllSessions(
+      event.userId,
+      `Account set to ${event.newStatus} by an administrator`,
+    );
   }
 }

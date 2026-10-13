@@ -12,6 +12,11 @@ import { UsersService } from 'src/users/user.service';
 
 import { AuthTokens, UserResponse } from '../auth.service';
 
+import {
+  JWT_EXPIRES_IN_DEFAULT,
+  parseTokenLifetimeSeconds,
+  UNPARSEABLE_LIFETIME_SECONDS,
+} from '../../config/token-lifetimes';
 import { deviceInfoFrom } from '../utils/device-info';
 
 import { TokenService } from './token.service';
@@ -195,7 +200,11 @@ export class GoogleAuthService {
       tokens: {
         accessToken: tokenPair.accessToken,
         refreshToken: tokenPair.refreshToken,
-        expiresIn: 900,
+        // JWT_EXPIRES_IN, read the way TokenService signs it.
+        expiresIn:
+          parseTokenLifetimeSeconds(
+            this.configService.get<string>('JWT_EXPIRES_IN') ?? JWT_EXPIRES_IN_DEFAULT,
+          ) ?? UNPARSEABLE_LIFETIME_SECONDS,
         tokenType: 'Bearer',
       },
     };

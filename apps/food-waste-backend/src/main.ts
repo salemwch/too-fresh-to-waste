@@ -20,6 +20,7 @@ import { RequestLoggingInterceptor } from './common/interceptors/request-logging
 import { TransformInterceptor } from './common/interceptors/transFormInterceptor';
 import { AppLoggerService } from './common/services/logger.service';
 import { PrometheusMetricsService } from './common/services/prometheus-metrics.service';
+import { resolveHttpsOptions } from './common/utils/https-options';
 import {
   formatReleaseIdentity,
   getReleaseIdentity,
@@ -137,34 +138,24 @@ async function bootstrap() {
     logger.log(`Sentry initialized for environment: ${environment}`, 'Bootstrap');
   }
 
-  let app;
-  const enableHttps = configService.get<string>('ENABLE_HTTPS') === 'true';
-  if (isProduction || enableHttps) {
-    try {
-      const sslKeyPath =
+  // TLS ends at the platform's edge; the app serves it only on explicit
+  // request (see resolveHttpsOptions).
+  const httpsOptions = resolveHttpsOptions(
+    {
+      enableHttps: configService.get<string>('ENABLE_HTTPS') === 'true',
+      keyPath:
         getNonEmptyConfigValue(configService, 'SSL_KEY_PATH') ??
-        join(__dirname, '..', 'certs', 'server.key');
-      const sslCertPath =
+        join(__dirname, '..', 'certs', 'server.key'),
+      certPath:
         getNonEmptyConfigValue(configService, 'SSL_CERT_PATH') ??
-        join(__dirname, '..', 'certs', 'server.cert');
-
-      const httpsOptions = {
-        key: readFileSync(sslKeyPath),
-        cert: readFileSync(sslCertPath),
-      };
-      app = await NestFactory.create(AppModule, {
-        httpsOptions,
-        rawBody: true, // Preserve raw body for webhook signature verification
-      });
-    } catch (err) {
-      logger.security(
-        `HTTPS certificates not found, falling back to HTTP: ${(err as Error).message}`,
-      );
-      app = await NestFactory.create(AppModule, { rawBody: true });
-    }
-  } else {
-    app = await NestFactory.create(AppModule, { rawBody: true });
-  }
+        join(__dirname, '..', 'certs', 'server.cert'),
+    },
+    (path: string) => readFileSync(path),
+  );
+  const app = await NestFactory.create(AppModule, {
+    ...(httpsOptions ? { httpsOptions } : {}),
+    rawBody: true, // Preserve raw body for webhook signature verification
+  });
 
   const appConfigService = app.get(ConfigService);
   const metricsService = app.get(PrometheusMetricsService);
@@ -561,7 +552,8 @@ This API provides comprehensive endpoints for:
 
   // Joi coerces PORT to a number, so get it typed correctly and fall back to 3000.
   const port = appConfigService.get<number>('PORT') ?? 3000;
-  const protocol = isProduction || enableHttps ? 'HTTPS' : 'HTTP';
+  // What this process serves; behind Render's TLS edge that is HTTP.
+  const protocol = httpsOptions ? 'HTTPS' : 'HTTP';
 
   // Enable shutdown hooks for proper lifecycle management
   app.enableShutdownHooks();

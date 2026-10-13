@@ -338,7 +338,7 @@ export class AuthService {
       tokens: {
         accessToken: tokenPair.accessToken,
         refreshToken: tokenPair.refreshToken,
-        expiresIn: this.getAccessTokenExpiresInSeconds(),
+        expiresIn: this.accessTokenLifetimeSeconds(),
         tokenType: 'Bearer' as const,
       },
     };
@@ -592,7 +592,7 @@ export class AuthService {
       tokens: {
         accessToken: tokenPair.accessToken,
         refreshToken: tokenPair.refreshToken,
-        expiresIn: this.getAccessTokenExpiresInSeconds(),
+        expiresIn: this.accessTokenLifetimeSeconds(),
         tokenType: 'Bearer' as const,
       },
     };
@@ -646,16 +646,18 @@ export class AuthService {
       tokens: {
         accessToken: tokenPair.accessToken,
         refreshToken: tokenPair.refreshToken,
-        expiresIn: this.getAccessTokenExpiresInSeconds(),
+        expiresIn: this.accessTokenLifetimeSeconds(),
         tokenType: 'Bearer' as const,
       },
     };
   }
 
   /**
-   * Parse JWT expiration string (e.g., '15m', '1h', '7d') to seconds
+   * The access-token lifetime in seconds, as TokenService signs it (the same
+   * parser). Every response's expiresIn and the access cookie read this, so
+   * none restates 900.
    */
-  private getAccessTokenExpiresInSeconds(): number {
+  accessTokenLifetimeSeconds(): number {
     const expiration = this.configService.get<string>('JWT_EXPIRES_IN') ?? '15m';
     return parseTokenLifetimeSeconds(expiration) ?? UNPARSEABLE_LIFETIME_SECONDS;
   }
@@ -1025,7 +1027,7 @@ export class AuthService {
     return {
       accessToken: tokenPair.accessToken,
       refreshToken: tokenPair.refreshToken,
-      expiresIn: this.getAccessTokenExpiresInSeconds(),
+      expiresIn: this.accessTokenLifetimeSeconds(),
       tokenType: 'Bearer' as const,
       rememberMe: validationResult.rememberMe ?? false,
     };
@@ -1180,7 +1182,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      expiresIn: this.getAccessTokenExpiresInSeconds(),
+      expiresIn: this.accessTokenLifetimeSeconds(),
       tokenType: 'Bearer' as const,
     };
   }
