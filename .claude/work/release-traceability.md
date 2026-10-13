@@ -49,6 +49,8 @@ at all (`meta: {}`).
       `preview`, not `production`. Unit tests cannot show this: the browser
       value exists only once Next.js inlines it at build time, and CI builds
       without `NEXT_PUBLIC_VERCEL_ENV`.
+- [ ] The first web error event from a GitLab-built deployment shows that
+      deployment's commit as its release (Decision 6).
 - [ ] Tag each production release (`vYYYY.MM.DD-N`) on the deployed commit.
 
 ## Decisions
@@ -77,6 +79,16 @@ at all (`meta: {}`).
    cloned from the mirror at a named commit, and Sentry's web events carry full
    SHAs as releases. `meta` is not evidence of a missing commit; the build log
    and the release tag are. No web change was needed.
+6. **2026-10-13 - Correction to Decision 5's evidence.** The three Sentry
+   releases it cites (`e5ddb6c2`, `ad680dae`, `a8c272ec`, dated 2026-09-20/26)
+   all predate the move to GitLab on 2026-10-11, so they say nothing about the
+   GitLab-linked deployments in question. What does: the build log of
+   `dpl_52RWQ5...` names the cloned commit, and a git-triggered Vercel build
+   carries it in `VERCEL_GIT_COMMIT_SHA`, which `@sentry/nextjs` uses as the
+   release (the claims lens confirmed that resolution order in the installed
+   plugin). The web task above stays checked on that basis; the first web error
+   event from a GitLab-built deployment is still the direct proof, and is now an
+   open task.
 
 ## Open questions
 
