@@ -16,6 +16,8 @@ set -eu
 
 run_step 'tslib helpers' pnpm check:tslib
 run_step 'manifest overrides' pnpm check:manifests
+run_step 'jest test-count floors' pnpm check:jest-floors
+run_step 'repository check scripts' pnpm test:scripts
 run_step 'eslint project service' pnpm check:eslint-project-service
 run_step 'backend format' pnpm --filter @foodwaste/backend check:format
 run_step 'backend types' pnpm --filter @foodwaste/backend check:ts

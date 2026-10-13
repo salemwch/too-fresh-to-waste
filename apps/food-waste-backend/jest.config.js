@@ -32,15 +32,15 @@ module.exports = {
    *
    * Set just below current so a drop is caught while a green run stays green.
    * Raise as suites are added; 70% in the shared base stays the destination.
-   * Measured 2026-10-13: 25.61 / 18.92 / 25.21 / 17.98 (stmts / branches /
-   * lines / funcs), 2,863 tests passed.
+   * Measured 2026-10-13: 25.77 / 19.27 / 25.38 / 18.18 (stmts / branches /
+   * lines / funcs), 2,871 tests passed.
    */
   coverageThreshold: {
     global: {
       statements: 25,
-      branches: 18,
+      branches: 19,
       lines: 25,
-      functions: 17,
+      functions: 18,
     },
   },
 
@@ -51,5 +51,5 @@ module.exports = {
    * change that removes tests on purpose. See
    * packages/jest-config/min-tests-reporter.js.
    */
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 2863 }]],
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 2871 }]],
 };

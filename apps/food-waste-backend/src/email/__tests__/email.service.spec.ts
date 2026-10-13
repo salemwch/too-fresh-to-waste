@@ -177,6 +177,29 @@ describe('EmailService', () => {
       expect(sent().html).toMatch(/^<!DOCTYPE html/);
       expect(sent().html).toContain('Amira');
       expect(sent().subject).toBe('Google Sign-In linked to your Too Fresh To Waste account');
+      const html = prose(sent().html);
+      expect(html).toContain('has been linked to Google Sign-In');
+      expect(html).toContain('If you did not initiate this, please contact our support team');
+    });
+
+    // The window a link stays valid is security copy: the HTML must say what
+    // the tokens actually allow, and the plain-text part must agree with it.
+    it.each([
+      ['password reset', 'sendPasswordResetEmail', '1 hour'],
+      ['email verification', 'sendVerificationEmail', '24 hours'],
+    ] as const)('%s states that the link expires in %s', async (_name, method, window) => {
+      await build()[method](user(), 'tok');
+
+      expect(prose(sent().html)).toContain(`<strong>${window}</strong>`);
+      expect(sent().text).toContain(`expires in ${window}`);
+    });
+
+    it('OAuth sign-in hint names Google in the HTML and the text', async () => {
+      await build().sendOAuthSignInEmail(user({ authProvider: 'google' }));
+
+      expect(prose(sent().html)).toContain('Sign in with Google');
+      expect(prose(sent().html)).toContain('<strong>Google Sign-In</strong>');
+      expect(sent().text).toContain('sign in with Google');
     });
 
     it('escapes markup in a name the user chose, in every template', async () => {

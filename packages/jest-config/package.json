@@ -15,8 +15,8 @@
   ],
   "scripts": {
     "clean": "echo nothing to clean",
-    "test": "node --test",
-    "test:ci": "node --test"
+    "test": "node --test __tests__/min-tests-reporter.test.js __tests__/min-tests-reporter.jest-run.test.js",
+    "test:ci": "node --test __tests__/min-tests-reporter.test.js __tests__/min-tests-reporter.jest-run.test.js"
   },
   "peerDependencies": {
     "jest": ">=29",

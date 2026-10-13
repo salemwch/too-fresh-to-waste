@@ -14,7 +14,6 @@
 .gitlab/ @support1336
 scripts/ci/ @support1336
 apps/food-waste-backend/Dockerfile @support1336
-renovate.json @support1336
 package.json @support1336
 pnpm-lock.yaml @support1336
 pnpm-workspace.yaml @support1336

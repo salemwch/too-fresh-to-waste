@@ -44,7 +44,8 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// MANIFEST_CHECK_ROOT lets scripts/__tests__ run the check against a fixture tree.
+const ROOT = process.env.MANIFEST_CHECK_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const overrides = root.pnpm?.overrides ?? {};

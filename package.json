@@ -61,7 +61,9 @@
     "prepare-release": "turbo run build test:ci security:check && pnpm audit",
     "check:tslib": "node scripts/check-tslib-helpers.mjs",
     "check:manifests": "node scripts/check-manifest-overrides.mjs",
-    "check:eslint-project-service": "node scripts/check-eslint-project-service.mjs"
+    "check:eslint-project-service": "node scripts/check-eslint-project-service.mjs",
+    "check:jest-floors": "node scripts/check-jest-floors.mjs",
+    "test:scripts": "node --test scripts/__tests__/check-scripts.test.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.5.0",

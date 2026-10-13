@@ -1,0 +1,157 @@
+// Tests for the repository check scripts run by CI's verify step. Each check is
+// a gate: if it silently passed everything, nothing else would notice. They
+// run against throwaway fixture trees, never the real repository.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { floorOf, listConfigs, REPORTER } from '../check-jest-floors.mjs';
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
+const roots = [];
+
+function fixture(files) {
+  const root = mkdtempSync(join(tmpdir(), 'check-scripts-'));
+  roots.push(root);
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
+  }
+  return root;
+}
+
+function run(script, env) {
+  const result = spawnSync(process.execPath, [join(SCRIPTS, script)], {
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+  });
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+afterEach(() => {
+  while (roots.length > 0) rmSync(roots.pop(), { recursive: true, force: true });
+});
+
+describe('check-manifest-overrides', () => {
+  const app = { name: 'a', scripts: { 'test:ci': 'jest --ci' } };
+
+  it('passes a clean tree', () => {
+    const root = fixture({ 'package.json': { pnpm: { overrides: {} } }, 'apps/a/package.json': app });
+
+    const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+    assert.equal(status, 0, output);
+  });
+
+  for (const key of ['onlyBuiltDependencies', 'ignoredBuiltDependencies', 'neverBuiltDependencies']) {
+    it(`fails a build-script setting (${key}) in the root package.json`, () => {
+      const root = fixture({
+        'package.json': { pnpm: { overrides: {}, [key]: ['esbuild'] } },
+        'apps/a/package.json': app,
+      });
+
+      const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+      assert.equal(status, 1, output);
+      assert.match(output, new RegExp(`pnpm\\.${key}`));
+    });
+  }
+
+  it('fails an open-ended override range', () => {
+    const root = fixture({
+      'package.json': { pnpm: { overrides: { uuid: '>=11.0.0' } } },
+      'apps/a/package.json': app,
+    });
+
+    const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /Open-ended override ranges/);
+  });
+
+  it('fails a test:ci that passes on zero tests', () => {
+    const root = fixture({
+      'package.json': { pnpm: { overrides: {} } },
+      'apps/a/package.json': { name: 'a', scripts: { 'test:ci': 'jest --ci --passWithNoTests' } },
+    });
+
+    const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /pass when they find no tests/);
+  });
+
+  it('fails a manifest pinned below what the root override forces', () => {
+    const root = fixture({
+      'package.json': { pnpm: { overrides: { joi: '^18.2.9' } } },
+      'apps/a/package.json': { ...app, dependencies: { joi: '17.13.4' } },
+    });
+
+    const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /root overrides have to rescue/);
+  });
+});
+
+describe('check-jest-floors', () => {
+  it('reads the floor a config registers', () => {
+    assert.deepEqual(floorOf({ reporters: ['default', [REPORTER, { minPassedTests: 12 }]] }), {
+      floor: 12,
+    });
+  });
+
+  for (const [why, config] of [
+    ['no reporters', {}],
+    ['only the default reporter', { reporters: ['default'] }],
+    ['the reporter without options', { reporters: [REPORTER] }],
+    ['a zero floor', { reporters: [[REPORTER, { minPassedTests: 0 }]] }],
+    ['a string floor', { reporters: [[REPORTER, { minPassedTests: '12' }]] }],
+  ]) {
+    it(`rejects a config with ${why}`, () => {
+      assert.ok(floorOf(config).error);
+    });
+  }
+
+  it('lists jest*.config.js in every workspace and nothing deeper', () => {
+    const root = fixture({
+      'apps/api/jest.config.js': '',
+      'apps/api/jest-integration.config.js': '',
+      'apps/api/src/jest.config.js': '',
+      'packages/lib/jest.config.js': '',
+      'packages/lib/playwright.config.js': '',
+    });
+
+    assert.deepEqual(listConfigs(root), [
+      'apps/api/jest-integration.config.js',
+      'apps/api/jest.config.js',
+      'packages/lib/jest.config.js',
+    ]);
+  });
+
+  it('fails a workspace config that drops its floor', () => {
+    const root = fixture({
+      'apps/good/jest.config.js': `module.exports = { reporters: [['${REPORTER}', { minPassedTests: 3 }]] };`,
+      'apps/bad/jest.config.js': `module.exports = { reporters: ['default'] };`,
+    });
+
+    const { status, output } = run('check-jest-floors.mjs', { JEST_FLOORS_ROOT: root });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /apps\/bad\/jest\.config\.js {2}does not register/);
+    assert.doesNotMatch(output, /apps\/good/);
+  });
+
+  it('fails a tree with no Jest config at all', () => {
+    const root = fixture({ 'apps/a/package.json': {} });
+
+    const { status, output } = run('check-jest-floors.mjs', { JEST_FLOORS_ROOT: root });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /no Jest configs found/);
+  });
+});

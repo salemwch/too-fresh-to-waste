@@ -70,6 +70,13 @@ const config: KnipConfig = {
     '.': {
       entry: ['turbo.json'],
       project: ['*.{ts,js,cjs,mjs}'],
+      // `test:scripts` runs node --test, so knip's `node` plugin treats
+      // scripts/__tests__ as test entries.
+      node: { entry: ['scripts/__tests__/*.test.mjs'] },
+      // The k6 suites run inside the k6 binary, not Node: their k6/* imports
+      // resolve only there. A root node --test script makes the node plugin
+      // claim every *.test.js, so they are excluded from analysis outright.
+      ignore: ['tests/k6/**'],
     },
 
     // ─── Backend (NestJS) ────────────────────────────────────────────────────
@@ -222,6 +229,14 @@ const config: KnipConfig = {
         // of somebody else's private module.
         '@react-email/preview-server',
       ],
+    },
+
+    // ─── Shared Jest presets ────────────────────────────────────────────────
+    'packages/jest-config': {
+      node: { entry: ['__tests__/*.test.js'] },
+      // Loaded by path (`jest --config`) from min-tests-reporter.jest-run.test.js,
+      // never imported, so knip cannot trace them.
+      entry: ['__tests__/fixtures/**/*.js'],
     },
 
     // ─── Shared ESLint presets ──────────────────────────────────────────────

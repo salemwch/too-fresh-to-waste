@@ -79,6 +79,7 @@ describe('MinTestsReporter', () => {
 
   for (const [why, overrides] of [
     ['a path pattern', { testPathPattern: 'auth' }],
+    ['a Jest 30 path pattern', { testPathPatterns: { patterns: ['auth'] } }],
     ['a path argument', { nonFlagArgs: ['src/auth'] }],
     ['a test name pattern', { testNamePattern: 'login' }],
     ['--onlyChanged', { onlyChanged: true }],
@@ -104,6 +105,7 @@ describe('MinTestsReporter', () => {
     ['failed tests', { numFailedTests: 1 }],
     ['a suite that failed to run', { numRuntimeErrorTestSuites: 1 }],
     ['an execution error', { runExecError: { message: 'boom' } }],
+    ['a snapshot failure', { snapshot: { failure: true } }],
   ]) {
     it(`adds nothing to a run that already failed with ${why}`, () => {
       const reporter = new MinTestsReporter(FULL_RUN, { minPassedTests: 100 });
@@ -114,6 +116,17 @@ describe('MinTestsReporter', () => {
       assert.equal(written, '');
     });
   }
+
+  it('treats an empty Jest 30 pattern list as a full run', () => {
+    const reporter = new MinTestsReporter(
+      { ...FULL_RUN, testPathPatterns: { patterns: [] } },
+      { minPassedTests: 100 },
+    );
+
+    reporter.onRunComplete(new Set(), results({ numPassedTests: 1 }));
+
+    assert.ok(reporter.getLastError() instanceof Error);
+  });
 
   it('clears an earlier failure when a later run reaches the floor', () => {
     const reporter = new MinTestsReporter(FULL_RUN, { minPassedTests: 100 });

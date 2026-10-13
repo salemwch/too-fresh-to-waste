@@ -13,8 +13,15 @@
  *
  * Only a full run is checked. A run narrowed by a path, a test name, changed
  * files, a shard or watch mode is supposed to run fewer tests, so it is left
- * alone. A run that already failed is also left alone, so its real failure is
- * the only message.
+ * alone. A run whose tests or snapshots already failed is also left alone, so
+ * its real failure is the only message. (A coverage-threshold failure is
+ * reported by Jest's coverage reporter and is not visible here, so a run that
+ * loses tests and coverage prints both.)
+ *
+ * Not seen as narrowing, so they hit the floor: overriding test selection on
+ * the command line (`--testMatch`, `--testRegex`, `--roots`). And
+ * `--reporters` on the command line replaces the config's reporters, which
+ * removes this check for that run.
  *
  * Jest marks the run failed when a reporter's `getLastError()` returns an
  * error (`@jest/core` ReporterDispatcher.hasErrors). Jest does not print that
@@ -27,10 +34,13 @@
 'use strict';
 
 /**
- * The fields of Jest's GlobalConfig that narrow a run. Typed here rather than
+ * The fields of Jest's GlobalConfig that narrow a run. `testPathPattern` is
+ * Jest 29's string; Jest 30 replaced it with `testPathPatterns`, an object
+ * holding `patterns`. Typed here rather than
  * imported, because this package does not depend on @jest/types.
  * @typedef {{
  *   testPathPattern?: string,
+ *   testPathPatterns?: { patterns?: string[] },
  *   nonFlagArgs?: string[],
  *   testNamePattern?: string,
  *   onlyChanged?: boolean,
@@ -52,6 +62,7 @@
  *   numFailedTests: number,
  *   numRuntimeErrorTestSuites: number,
  *   runExecError?: unknown,
+ *   snapshot?: { failure?: boolean },
  * }} RunResults
  */
 
@@ -61,6 +72,8 @@
  */
 function narrowedBy(config) {
   if (config.testPathPattern) return 'a test path pattern';
+  const jest30Patterns = config.testPathPatterns && config.testPathPatterns.patterns;
+  if (jest30Patterns && jest30Patterns.length > 0) return 'a test path pattern';
   if (config.nonFlagArgs && config.nonFlagArgs.length > 0) return 'a test path';
   if (config.testNamePattern) return 'a test name pattern';
   if (config.onlyChanged || config.changedSince || config.lastCommit) return 'changed files';
@@ -100,7 +113,8 @@ class MinTestsReporter {
     const alreadyFailed =
       results.numFailedTests > 0 ||
       results.numRuntimeErrorTestSuites > 0 ||
-      Boolean(results.runExecError);
+      Boolean(results.runExecError) ||
+      Boolean(results.snapshot && results.snapshot.failure);
     if (alreadyFailed) return;
 
     if (results.numPassedTests < this._minPassedTests) {

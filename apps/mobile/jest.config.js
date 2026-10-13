@@ -20,15 +20,15 @@ module.exports = {
    *
    * Set just below current so a drop is caught while a green run stays green.
    * Raise as suites are added; 70% in the shared base stays the destination.
-   * Measured 2026-10-13: 41.92 / 38.92 / 41.62 / 36.67 (stmts / branches /
-   * lines / funcs), 2,808 tests passed.
+   * Measured 2026-10-13: 42.16 / 39.27 / 41.85 / 37.02 (stmts / branches /
+   * lines / funcs), 2,839 tests passed.
    */
   coverageThreshold: {
     global: {
-      statements: 41,
-      branches: 38,
+      statements: 42,
+      branches: 39,
       lines: 41,
-      functions: 36,
+      functions: 37,
     },
   },
 
@@ -39,7 +39,7 @@ module.exports = {
    * change that removes tests on purpose. See
    * packages/jest-config/min-tests-reporter.js.
    */
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 2808 }]],
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 2839 }]],
 
   /*
    * The react-native preset resolves packages through their `browser` field,
