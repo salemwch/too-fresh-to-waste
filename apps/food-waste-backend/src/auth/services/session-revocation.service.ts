@@ -88,13 +88,18 @@ export class SessionRevocationService {
     return this.ttlSeconds;
   }
 
-  /** Records sessions as ended. Never throws: ending a session must not fail on it. */
-  async markEnded(sessionIds: readonly string[]): Promise<void> {
+  /**
+   * Records sessions as ended. Never throws: ending a session must not fail on
+   * it. `keepForSeconds` keeps the entries longer than the access-token
+   * lifetime (never shorter), for a session the database could not end.
+   */
+  async markEnded(sessionIds: readonly string[], keepForSeconds?: number): Promise<void> {
     const ids = [...new Set(sessionIds.filter(id => id.length > 0))];
     if (ids.length === 0) {
       return;
     }
-    const until = Date.now() + this.ttlSeconds * 1_000;
+    const ttlSeconds = Math.max(this.ttlSeconds, keepForSeconds ?? 0);
+    const until = Date.now() + ttlSeconds * 1_000;
     this.prune();
     for (const id of ids) {
       this.local.set(id, until);
@@ -107,7 +112,7 @@ export class SessionRevocationService {
     try {
       const batch = client.multi();
       for (const id of ids) {
-        batch.set(`${KEY_PREFIX}${id}`, '1', { EX: this.ttlSeconds });
+        batch.set(`${KEY_PREFIX}${id}`, '1', { EX: ttlSeconds });
       }
       await within(RECORD_TIMEOUT_MS, batch.exec());
     } catch (error) {

@@ -514,7 +514,10 @@ export class AuthController {
 
     let tokens: Awaited<ReturnType<AuthService['refreshTokens']>>;
     try {
-      tokens = await this.authService.refreshTokens(decoded.userId, refreshToken);
+      tokens = await this.authService.refreshTokens(decoded.userId, refreshToken, {
+        ipAddress: ip,
+        userAgent,
+      });
     } catch (error) {
       // A refused refresh ends the browser session too. Without this the
       // still-unexpired access cookie survived a revocation (password reset,
@@ -784,15 +787,16 @@ export class AuthController {
     if (outcome === 'not-found') {
       throw new ForbiddenException(appError('SESSION_NOT_FOUND'));
     }
+    if (sessionId === req.user.sessionId) {
+      // Ending the session this request came from is a sign-out: drop the
+      // browser's cookies too, rather than leave it holding dead tokens. Even
+      // when the write failed: its access token is already refused.
+      this.clearAuthCookies(res);
+    }
     if (outcome === 'failed') {
       // Reporting success here would tell the user a device is signed out
       // while its refresh token still works.
       throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
-    }
-    if (sessionId === req.user.sessionId) {
-      // Ending the session this request came from is a sign-out: drop the
-      // browser's cookies too, rather than leave it holding dead tokens.
-      this.clearAuthCookies(res);
     }
 
     return {

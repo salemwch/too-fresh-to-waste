@@ -1019,21 +1019,26 @@ describe('TokenService', () => {
       ],
     ];
 
-    it.each(endings)('%s', async (_path, end) => {
+    it.each(endings)('%s, for the access-token lifetime', async (_path, end) => {
       mockUpdateMany.mockResolvedValue({ modifiedCount: 1 });
 
       await end(service);
 
-      expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1']);
+      // No longer lifetime: the database holds the end from here on.
+      expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1'], undefined);
     });
 
-    it.each(endings)('%s, even when the database write fails', async (_path, end) => {
-      mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
+    it.each(endings)(
+      '%s, even when the database write fails, for as long as a refresh token lives',
+      async (_path, end) => {
+        mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
 
-      await expect(end(service)).resolves.not.toThrow();
+        await expect(end(service)).resolves.not.toThrow();
 
-      expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1']);
-    });
+        // The longest refresh lifetime configured here: "remember me", 365d.
+        expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1'], 365 * 86_400);
+      },
+    );
 
     it('endFamily still reports a failed write as false', async () => {
       mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));

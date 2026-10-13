@@ -25,8 +25,12 @@
  * ESLint process), it asks ESLint for the config of each tracked source file
  * and collects what that file would hand the project service: the
  * `projectService` options, `tsconfigRootDir` and `jsDocParsingMode`. More
- * than one distinct value in a workspace fails. Files with `projectService`
- * off never create the service and are skipped.
+ * than one distinct value in a workspace fails. A file that would not start
+ * the service is skipped: typescript-estree starts it for `projectService`,
+ * or for `project` when TYPESCRIPT_ESLINT_PROJECT_SERVICE=true, and the check
+ * reads that variable the same way. The raw `tsconfigRootDir` and
+ * `jsDocParsingMode` are compared, not their resolved values, so two spellings
+ * of the same setting can raise a false alarm, never hide a split.
  *
  * To fix a failure, give the files a tsconfig rather than per-file
  * `allowDefaultProject` (typescript-eslint recommends this:
@@ -55,12 +59,19 @@ function stable(value) {
   return JSON.stringify(value ?? null);
 }
 
-/** What `createParseSettings` passes to `createProjectService` for this file. */
+/**
+ * What `createParseSettings` passes to `createProjectService` for this file,
+ * or null when it would start none (typescript-estree createParseSettings.js).
+ */
 function projectServiceKey(parserOptions) {
   const projectService = parserOptions?.projectService;
-  if (!projectService) return null;
+  const startedByProject =
+    Boolean(parserOptions?.project) &&
+    projectService !== false &&
+    process.env['TYPESCRIPT_ESLINT_PROJECT_SERVICE'] === 'true';
+  if (!projectService && !startedByProject) return null;
   return stable({
-    options: projectService === true ? {} : projectService,
+    options: typeof projectService === 'object' ? projectService : {},
     tsconfigRootDir: parserOptions.tsconfigRootDir,
     jsDocParsingMode: parserOptions.jsDocParsingMode,
   });

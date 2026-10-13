@@ -1222,6 +1222,41 @@ describe('AuthService', () => {
         expect(result.tokenType).toBe('Bearer');
       });
 
+      // The app computes when to refresh from expiresIn. The default mock
+      // answers 'mock-secret' for every key, which only ever reached the
+      // unparseable fallback; these read the lifetime that is configured.
+      it.each([
+        ['1h', 3_600],
+        ['30m', 1_800],
+        ['45s', 45],
+        ['2 hours', 900],
+      ])('reports JWT_EXPIRES_IN=%p as expiresIn %i', async (lifetime, seconds) => {
+        jest
+          .spyOn(configService, 'get')
+          .mockImplementation((key: string) =>
+            key === 'JWT_EXPIRES_IN' ? lifetime : 'mock-secret',
+          );
+        jest
+          .spyOn(usersService, 'findOneWithTokens')
+          .mockResolvedValue(createMockUser() as unknown as UserDocument);
+        jest.spyOn(tokenService, 'validateRefreshToken').mockResolvedValue({
+          isValid: true,
+          userId: mockUserId,
+          jti: 'old-jti',
+          familyId: 'fam-1',
+          rememberMe: false,
+        });
+        jest.spyOn(tokenService, 'rotateToken').mockResolvedValue(true);
+
+        const result = await service.refreshTokens(
+          mockUserId,
+          mockRefreshTokenStr,
+          mockRequestInfo,
+        );
+
+        expect(result.expiresIn).toBe(seconds);
+      });
+
       it('should rotate old token before generating new pair', async () => {
         jest
           .spyOn(usersService, 'findOneWithTokens')

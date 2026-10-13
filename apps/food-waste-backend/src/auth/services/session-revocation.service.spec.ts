@@ -129,6 +129,24 @@ describe('SessionRevocationService', () => {
 
       expect(redis.keys.get(KEY('fam-1'))).toEqual({ value: '1', ex: 3_660 });
     });
+
+    it('keeps an entry longer when asked (a session the database could not end)', async () => {
+      const yearAndADay = 366 * 86_400;
+      const process = aProcess('15m');
+
+      await process.markEnded(['fam-1'], yearAndADay);
+
+      expect(redis.keys.get(KEY('fam-1'))?.ex).toBe(yearAndADay);
+      redis.connected = false;
+      now += 30 * 86_400 * 1_000;
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+    });
+
+    it('never keeps an entry shorter than the access-token lifetime', async () => {
+      await aProcess('15m').markEnded(['fam-1'], 10);
+
+      expect(redis.keys.get(KEY('fam-1'))?.ex).toBe(15 * 60 + 60);
+    });
   });
 
   describe('with Redis answering', () => {

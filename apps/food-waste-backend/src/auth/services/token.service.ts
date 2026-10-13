@@ -146,16 +146,17 @@ const named = (value: string | undefined): string | undefined =>
   value !== undefined && !UNNAMED.has(value.toLowerCase()) ? value : undefined;
 
 /**
- * The device details the sessions list shows. Platform and browser come from
- * the recorded values, or from the recorded user agent when a sign-in did not
- * record them (Google sign-in, before deviceInfoFrom). "unknown" is left out,
- * so a client shows its own translated label.
+ * The device details the sessions list shows. Platform and browser are read
+ * from the recorded user agent first, with the recorded values as a fallback:
+ * tokens stored before deviceInfoFrom carry labels from a parser that read
+ * Android as Linux and an iPhone as macOS, and Google sign-ins recorded none.
+ * "unknown" is left out, so a client shows its own translated label.
  */
 function describeDevice(device: RefreshToken['deviceInfo']): LiveSession['deviceInfo'] {
   const userAgent = named(device?.userAgent);
   const deviceName = named(device?.deviceName);
-  const platform = named(device?.platform) ?? platformOf(userAgent);
-  const browser = named(device?.browser) ?? browserOf(userAgent);
+  const platform = platformOf(userAgent) ?? named(device?.platform);
+  const browser = browserOf(userAgent) ?? named(device?.browser);
   const ipAddress = named(device?.ipAddress);
   return {
     ...(deviceName ? { deviceName } : {}),
@@ -656,8 +657,13 @@ export class TokenService {
       });
     }
     // Recorded even when the write failed: the session was ended, so its
-    // access tokens must stop now rather than when they expire.
-    await this.endedSessions.markEnded([familyId]);
+    // access tokens must stop now rather than when they expire. A failed write
+    // is kept on the list for as long as a refresh token can live, so a late
+    // refresh is still refused (and retries the write) instead of reviving it.
+    await this.endedSessions.markEnded(
+      [familyId],
+      stored ? undefined : this.longestRefreshLifetimeSeconds(),
+    );
     return stored;
   }
 
@@ -807,6 +813,7 @@ export class TokenService {
    */
   async revokeFamilyTokens(familyId: string, reason: string): Promise<number> {
     let revoked = 0;
+    let stored = false;
     try {
       // Rotated tokens too, as endFamily does: if the family's newest token
       // was rotated and its successor is not stored yet, nothing would carry a
@@ -832,14 +839,19 @@ export class TokenService {
       });
 
       revoked = result.modifiedCount;
+      stored = true;
     } catch (error) {
       this.logger.error(`Error revoking family tokens`, {
         familyId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
-    // The family's access tokens may be in the thief's hands: refuse them now.
-    await this.endedSessions.markEnded([familyId]);
+    // The family's access tokens may be in the thief's hands: refuse them now,
+    // and for good if the write failed (see endFamily).
+    await this.endedSessions.markEnded(
+      [familyId],
+      stored ? undefined : this.longestRefreshLifetimeSeconds(),
+    );
     return revoked;
   }
 
@@ -850,6 +862,7 @@ export class TokenService {
    * @param reason - Compromise reason
    */
   async markFamilyAsCompromised(familyId: string, reason: string): Promise<void> {
+    let stored = false;
     try {
       await this.refreshTokenModel.updateMany(
         { familyId },
@@ -869,6 +882,7 @@ export class TokenService {
         familyId,
         reason,
       });
+      stored = true;
     } catch (error) {
       this.logger.error(`Error marking family as compromised`, {
         familyId,
@@ -876,7 +890,20 @@ export class TokenService {
       });
     }
     // Same as revokeFamilyTokens: the family's access tokens stop now.
-    await this.endedSessions.markEnded([familyId]);
+    await this.endedSessions.markEnded(
+      [familyId],
+      stored ? undefined : this.longestRefreshLifetimeSeconds(),
+    );
+  }
+
+  /** The longest a refresh token can be signed for, standard or "remember me". */
+  private longestRefreshLifetimeSeconds(): number {
+    return Math.max(
+      this.parseExpiration(this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ?? '30d'),
+      this.parseExpiration(
+        this.configService.get<string>('JWT_REFRESH_REMEMBER_ME_EXPIRES_IN') ?? '365d',
+      ),
+    );
   }
 
   /**

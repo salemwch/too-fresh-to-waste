@@ -1054,14 +1054,22 @@ export class AuthService {
     // Only for a token still current. The route is public and accepts an
     // expired token, so without this an old token, even one a password change
     // had already revoked, could sign every device out again on every call.
-    const account = await this.usersService.findAccessTokenSubject(target.userId);
-    if (account === null || (account.tokenRevocationVersion ?? 0) !== target.ver) {
+    // The check and the bump are one atomic write: two sign-outs with the same
+    // token cannot both pass and end a session created between them.
+    const bumped = await this.usersService.incrementTokenRevocationVersionFrom(
+      target.userId,
+      target.ver,
+    );
+    if (!bumped) {
       this.logger.warn('Sign-out with a superseded token ended nothing', {
         userId: target.userId,
       });
       return;
     }
-    await this.logoutAllDevices(target.userId);
+    await this.tokenService.revokeAllUserTokens(target.userId, 'User logout (all devices)');
+    this.logger.log('All sessions ended - sign-out with a token from before sessions were named', {
+      userId: target.userId,
+    });
   }
 
   /**

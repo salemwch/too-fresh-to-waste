@@ -957,6 +957,10 @@ describe('Access tokens are revocable - the account is the source of truth on ev
         1,
       );
       expectSessionExpired(await profile(laptop.accessToken));
+      // Kept for as long as a refresh token can live, not one access-token
+      // lifetime: a device that refreshes a day later is still refused.
+      const redis = await redisService.getClient();
+      expect(await redis.ttl(`auth:ended-session:${laptopId}`)).toBeGreaterThan(30 * 86_400);
 
       expectSessionExpired(await refresh(laptop.refreshToken));
 
@@ -979,6 +983,25 @@ describe('Access tokens are revocable - the account is the source of truth on ev
 
       expect(logout.status).toBe(200);
       expect((await profile(current.accessToken)).status).toBe(200);
+      expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
+    });
+
+    it('two sign-outs racing with the same old token bump the version once', async () => {
+      // Both read the version before either wrote it, so both used to pass,
+      // and the second could end a session signed in between them.
+      const { consumer } = await onTwoDevices();
+      const before = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+      const withoutSession = jwtService.sign(
+        { sub: consumer.id, ver: before },
+        { expiresIn: '15m' },
+      );
+
+      const replies = await Promise.all([
+        call('POST', '/auth/logout', { bearer: withoutSession }),
+        call('POST', '/auth/logout', { bearer: withoutSession }),
+      ]);
+
+      expect(replies.map(reply => reply.status)).toEqual([200, 200]);
       expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
     });
 
@@ -1050,6 +1073,8 @@ describe('Access tokens are revocable - the account is the source of truth on ev
   describe('the sessions list and terminating a session', () => {
     const CHROME_ON_WINDOWS =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36';
+    const CHROME_ON_ANDROID =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Mobile Safari/537.36';
 
     interface ListedSession {
       sessionId: string;
@@ -1316,6 +1341,118 @@ describe('Access tokens are revocable - the account is the source of truth on ev
         ipAddress: '203.0.113.9',
       });
       expect(listed.find(l => l.sessionId === unnamed.familyId)?.deviceInfo).toEqual({});
+    });
+
+    it('a device that refreshes is still shown as the device it is', async () => {
+      // POST /auth/refresh did not pass the request on, so a device lost its
+      // platform, browser and address at its first refresh.
+      const { phone, laptop, laptopId } = await onTwoDevices();
+
+      const refreshed = await call('POST', '/auth/refresh', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${laptop.refreshToken}`,
+        headers: { 'user-agent': CHROME_ON_WINDOWS },
+      });
+      expect(refreshed.status).toBe(200);
+
+      const listed = (await listAs(phone.accessToken)).find(l => l.sessionId === laptopId);
+      expect(listed?.deviceInfo).toEqual(
+        expect.objectContaining({ platform: 'Windows', browser: 'Chrome' }),
+      );
+      expect(typeof listed?.deviceInfo['ipAddress']).toBe('string');
+    });
+
+    it('the first session, from e-mail verification, records the device it came from', async () => {
+      const email = freshEmail();
+      const reg = await call('POST', '/auth/register', {
+        body: { email, password: PASSWORD, firstName: 'Device', lastName: 'Tester' },
+      });
+      expect(reg.status).toBe(201);
+      const verified = await call('POST', '/auth/verify-email', {
+        body: { token: await mailIn(verificationMail, email) },
+        headers: { 'user-agent': CHROME_ON_ANDROID },
+      });
+      expect(verified.status).toBe(200);
+      const session = verified.body['tokens'] as Session;
+
+      const [listed] = await listAs(session.accessToken);
+
+      expect(listed?.deviceInfo).toEqual(
+        expect.objectContaining({ platform: 'Android', browser: 'Chrome' }),
+      );
+    });
+
+    it('the session a forced password change issues records the device it came from', async () => {
+      const account = await aConsumer();
+      await userModel.updateOne({ _id: account.id }, { $set: { requiresPasswordChange: true } });
+
+      const change = await call('POST', '/auth/force-password-change', {
+        body: { newPassword: NEW_PASSWORD },
+        bearer: account.session.accessToken,
+        headers: { 'user-agent': CHROME_ON_WINDOWS },
+      });
+      expect(change.status).toBe(200);
+      const issued = change.body['data'] as Session;
+      const issuedId = await sessionOf(issued);
+
+      const listed = (await listAs(issued.accessToken)).find(l => l.sessionId === issuedId);
+      expect(listed?.deviceInfo).toEqual(
+        expect.objectContaining({ platform: 'Windows', browser: 'Chrome' }),
+      );
+    });
+
+    it('labels an older token from its user agent, not from the labels it was stored with', async () => {
+      // The parser before deviceInfoFrom stored an Android phone as "Linux".
+      const consumer = await aConsumer();
+      const version = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+      const older = await tokenService.generateTokenPair(
+        consumer.id,
+        consumer.email,
+        UserRole.CONSUMER,
+        {
+          ipAddress: '203.0.113.10',
+          userAgent: CHROME_ON_ANDROID,
+          platform: 'Linux',
+          browser: 'Chrome',
+        },
+        undefined,
+        undefined,
+        version,
+      );
+
+      const listed = (await listAs(consumer.session.accessToken)).find(
+        l => l.sessionId === older.familyId,
+      );
+
+      expect(listed?.deviceInfo).toEqual({
+        platform: 'Android',
+        browser: 'Chrome',
+        ipAddress: '203.0.113.10',
+      });
+    });
+
+    it('a session stored before tokens recorded their version leaves the list after a version bump alone', async () => {
+      // A version bump now also stamps the invalidation time, which is all
+      // such a token can be judged by.
+      const { consumer, laptopId } = await onTwoDevices();
+      await refreshTokenModel.updateMany({ familyId: laptopId }, { $unset: { tokenVersion: 1 } });
+      await usersService.incrementTokenRevocationVersion(consumer.id);
+      const current = await anotherSession(consumer.email);
+
+      expect((await listAs(current.accessToken)).map(l => l.sessionId)).not.toContain(laptopId);
+    });
+
+    it("clears the browser's cookies when it terminates its own session, even if the write fails", async () => {
+      const { phone, phoneId } = await onTwoDevices();
+      const failing = jest.spyOn(tokenService, 'endFamily').mockResolvedValueOnce(false);
+      try {
+        const own = await call('POST', `/auth/terminate-session/${phoneId}`, {
+          cookie: `${COOKIE_NAMES.ACCESS_TOKEN}=${phone.accessToken}`,
+        });
+        expect(own.status).toBe(500);
+        expect(clears(own, COOKIE_NAMES.ACCESS_TOKEN)).toBe(true);
+      } finally {
+        failing.mockRestore();
+      }
     });
 
     it("terminating the browser's own session clears its cookies; terminating another device does not", async () => {
