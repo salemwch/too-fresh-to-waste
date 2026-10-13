@@ -18,7 +18,10 @@ elif [ "${CI_COMMIT_BEFORE_SHA:-$zero}" != "$zero" ] &&
   git cat-file -e "${CI_COMMIT_BEFORE_SHA}^{commit}" 2>/dev/null; then
   base=$CI_COMMIT_BEFORE_SHA
 else
-  git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
+  # A full-depth checkout already has the default branch; fetch only if not.
+  if ! git rev-parse --verify --quiet "refs/remotes/origin/$CI_DEFAULT_BRANCH" >/dev/null; then
+    git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
+  fi
   base=$(git merge-base "origin/$CI_DEFAULT_BRANCH" "$CI_COMMIT_SHA")
 fi
 

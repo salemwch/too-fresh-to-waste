@@ -138,9 +138,12 @@ jobs:
       CI_MERGE_REQUEST_DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       CI_COMMIT_BEFORE_SHA: ${{ github.event.before }}
     steps:
+      # Full depth: the base commit and the default branch must be present,
+      # because the container has no credentials to fetch them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: gitleaks
         run: >-
           docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
@@ -172,14 +175,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      # The script fetches every branch, which needs the read-only job token.
+      # fetch-depth 0 brings every branch and tag, so the script skips its own
+      # fetch (CI_ALL_REFS_FETCHED) and no credentials are kept.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: gitleaks
         run: >-
           docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
-          --env CI_PROJECT_DIR=/repo
+          --env CI_PROJECT_DIR=/repo --env CI_ALL_REFS_FETCHED=1
           zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           scripts/ci/secrets-history.sh
 

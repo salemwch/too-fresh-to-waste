@@ -57,3 +57,4 @@ eafaa94a21610abab914952c266e826b1e73a7f9:apps/food-waste-backend/scripts/mark-as
 ff911fc4203476dc78256211f11e3afaa5b383de:apps/mobile/ios/sentry.properties:sentry-org-token:2  # INCIDENT SEC-010 sentry-org-token
 ee2ea4b50902949521038e50546389644d3f9602:apps/food-waste-backend/.env.example:generic-api-key:239  # INCIDENT SEC-011 twilio-auth-token
 9336a7826f6c4485ae09cac4d7182d64f45536d4:apps/food-waste-backend/src/utils/redis-test.util.ts:generic-api-key:11  # INCIDENT SEC-012 redis-cloud-password
+fa707e58d45573453f0a848a6fe63b44b3a820ea:apps/mobile/src/utils/__tests__/sentryScrub.test.ts:jwt:6  # TEST-FIXTURE fake JWT (alg HS256, signature "signature-value"), never a real token; built at run time since 2026-10-13
