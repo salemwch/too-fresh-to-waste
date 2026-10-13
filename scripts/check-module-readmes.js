@@ -182,7 +182,7 @@ function main() {
     });
     console.log(`\n${colors.yellow}Action Required:${colors.reset}`);
     console.log(`  1. Create README.md for each missing module`);
-    console.log(`  2. Use template: .github/MODULE_README_TEMPLATE.md`);
+    console.log(`  2. Use template: docs/templates/MODULE_README_TEMPLATE.md`);
     console.log(`  3. Run: node scripts/check-module-readmes.js to verify\n`);
 
     console.log('═'.repeat(64));
