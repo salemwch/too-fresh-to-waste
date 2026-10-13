@@ -16,9 +16,10 @@ git merge-base --is-ancestor 7784777e <commit>; if ($LASTEXITCODE -eq 0) { "cont
 ```
 
 Prefer **roll forward** when the problem is not urgent: revert the commit on a
-branch (`git revert <sha>`), open a merge request, merge it once the pipeline is
-green. Render deploys it after the pipeline passes (dashboard setting **After CI
-Checks Pass**, confirmed 2026-10-12).
+branch (`git revert <sha>`), open a pull request, merge it once CI is green (the
+`master` ruleset requires the `ci` check). Render deploys it after CI passes
+(dashboard setting **After CI Checks Pass**, on GitHub since 2026-10-13) and
+Vercel deploys the web on the same push.
 
 ## API (Render)
 
@@ -52,8 +53,9 @@ Checks Pass**, confirmed 2026-10-12).
    deployed, use **Undo Rollback** on the same tile and **select the new, fixed
    deployment** in the dialog. Selecting the deployment you rolled away from
    brings the broken build back.
-3. Web releases are a manual step after a green pipeline:
-   `git fetch origin; git push vercel origin/master:master`.
+3. Web releases are automatic: Vercel builds every push to `master` of the
+   GitHub repository (it does not wait for CI, so merge only green pull
+   requests). The GitLab mirror it used before 2026-10-13 is no longer read.
 4. Verify `https://toofreshtowaste.com` loads and signs in.
 
 ## Mobile

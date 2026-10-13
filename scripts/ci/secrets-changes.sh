@@ -4,7 +4,7 @@
 # secrets-history.sh; a credential still in the tree is the job of
 # secrets-tree.sh.
 #
-# Range: a merge request scans from its merge base. A branch push scans from
+# Range: a pull request scans everything it adds to its base (CI_DIFF_BASE_SHA). A branch push scans from
 # the previous tip when that commit is still present, otherwise (new branch,
 # force push) from where the branch left the default branch.
 set -eu
@@ -12,8 +12,8 @@ set -eu
 git config --global --add safe.directory "$CI_PROJECT_DIR"
 zero=0000000000000000000000000000000000000000
 
-if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then
-  base=$CI_MERGE_REQUEST_DIFF_BASE_SHA
+if [ -n "${CI_DIFF_BASE_SHA:-}" ]; then
+  base=$CI_DIFF_BASE_SHA
 elif [ "${CI_COMMIT_BEFORE_SHA:-$zero}" != "$zero" ] &&
   git cat-file -e "${CI_COMMIT_BEFORE_SHA}^{commit}" 2>/dev/null; then
   base=$CI_COMMIT_BEFORE_SHA

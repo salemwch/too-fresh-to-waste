@@ -51,8 +51,8 @@ const colors = {
 function isModule(dirPath) {
   try {
     const files = fs.readdirSync(dirPath);
-    return files.some((file) => file.endsWith('.module.ts'));
-  } catch (error) {
+    return files.some(file => file.endsWith('.module.ts'));
+  } catch {
     return false;
   }
 }
@@ -136,7 +136,7 @@ function main() {
   const modulesWithReadme = [];
   const modulesWithoutReadme = [];
 
-  modules.forEach((modulePath) => {
+  modules.forEach(modulePath => {
     const relativePath = getRelativePath(modulePath);
     const hasDoc = hasReadme(modulePath);
 

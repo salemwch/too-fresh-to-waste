@@ -52,7 +52,7 @@ const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 /** JSON with sorted keys, so two equal option objects compare equal. */
 function stable(value) {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
-  if (value && typeof value === 'object') {
+  if (value !== null && typeof value === 'object') {
     const keys = Object.keys(value).sort();
     return `{${keys.map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(',')}}`;
   }
@@ -69,7 +69,9 @@ function projectServiceKey(parserOptions) {
     Boolean(parserOptions?.project) &&
     projectService !== false &&
     process.env['TYPESCRIPT_ESLINT_PROJECT_SERVICE'] === 'true';
-  if (!projectService && !startedByProject) return null;
+  const startsService =
+    projectService !== undefined && projectService !== null && projectService !== false;
+  if (!startsService && !startedByProject) return null;
   return stable({
     options: typeof projectService === 'object' ? projectService : {},
     tsconfigRootDir: parserOptions.tsconfigRootDir,
@@ -111,7 +113,7 @@ for (const workspace of workspaces) {
   let checked = 0;
   for (const file of tracked) {
     const absolute = join(ROOT, file);
-    if (await eslint.isPathIgnored(absolute)) continue;
+    if ((await eslint.isPathIgnored(absolute)) === true) continue;
     const config = await eslint.calculateConfigForFile(absolute);
     const key = projectServiceKey(config?.languageOptions?.parserOptions);
     if (key === null) continue;

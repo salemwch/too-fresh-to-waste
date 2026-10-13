@@ -234,8 +234,8 @@ The repository contradicts itself:
   `__Host-refresh_token` **on the web origin**. In direct mode those cookies are
   host-only to the API host and never reach the web origin, so authenticated
   routing would not work. The middleware only works in proxy mode.
-- `NEXT_PUBLIC_API_URL` comes from a CI secret
-  (`.github/workflows/deploy-web.yml:63`).
+- `NEXT_PUBLIC_API_URL` is a Vercel project environment variable: Vercel builds
+  the web from GitHub (it was a CI secret in the removed `deploy-web.yml`).
 
 **Blocking for implementation, not for review:** the deployed
 `NEXT_PUBLIC_API_URL`, and in proxy mode whether Vercel's rewrite forwards

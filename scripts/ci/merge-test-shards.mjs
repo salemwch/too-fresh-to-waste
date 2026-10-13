@@ -95,7 +95,7 @@ export function summarize(coverage) {
     const lines = new Map();
     for (const [id, count] of Object.entries(data.s)) {
       const location = data.statementMap[id];
-      if (!location) continue;
+      if (location === undefined) continue;
       const line = location.start.line;
       lines.set(line, Math.max(lines.get(line) ?? 0, count));
     }

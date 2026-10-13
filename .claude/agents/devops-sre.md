@@ -1,5 +1,6 @@
 ---
-description: DevOps/SRE specialist for CI/CD, infrastructure-as-code, monitoring, and
+description:
+  DevOps/SRE specialist for CI/CD, infrastructure-as-code, monitoring, and
   incident response
 model: sonnet
 ---
@@ -69,7 +70,11 @@ Throughput SLI:
 
 ## Continuous Integration
 
-### Build Pipeline (GitHub Actions / GitLab CI)
+### Build Pipeline (GitHub Actions)
+
+This repository's real pipeline is `.github/workflows/ci.yml` (jobs run
+`scripts/ci/*`; actions pinned by SHA). Read it before proposing changes; the
+sketch below is generic.
 
 ```yaml
 # .github/workflows/ci.yml

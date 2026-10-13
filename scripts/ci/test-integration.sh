@@ -1,8 +1,9 @@
 #!/bin/sh
 # Backend integration suites, then the index gate, the build and the boot
-# test, against the job's own MongoDB and Redis. Nothing here can reach a
-# shared or production database: the hosts default to the CI service aliases
-# (Mongo through a loopback relay) and the databases are disposable.
+# test, against the job's own MongoDB and Redis on this machine's loopback.
+# Nothing here can reach a shared or production database: every client
+# connects to 127.0.0.1, and the migration suites refuse any other host by
+# design. The databases are disposable.
 #
 # The integration suites and the index scripts run directly and get the
 # services. The JWT secrets are random per run: the suites only need values
@@ -14,27 +15,15 @@ set -eu
 cd "$(dirname "$0")/../.."
 . scripts/ci/lib.sh
 
-MONGO_HOST=${MONGO_HOST:-mongo}
 # 27017 in CI. A developer's own replica set may listen elsewhere.
 MONGO_PORT=${MONGO_PORT:-27017}
-export REDIS_HOST="${REDIS_HOST:-redis}"
+export REDIS_HOST="${REDIS_HOST:-127.0.0.1}"
 export REDIS_PORT="${REDIS_PORT:-6379}"
 export REDIS_PASSWORD=''
 export NODE_ENV=test
 JWT_SECRET=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
 JWT_REFRESH_SECRET=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
 export JWT_SECRET JWT_REFRESH_SECRET
-
-# Every Mongo client in this job connects to 127.0.0.1, relayed to the service.
-# The migration suites refuse any non-loopback host, by design; see the relay.
-# The replica set step below is the first client, so it also proves the relay.
-# GitHub Actions publishes the container onto the runner's own loopback, so
-# there MONGO_HOST is 127.0.0.1 already and no relay is needed.
-if [ "$MONGO_HOST" != 127.0.0.1 ] && [ "$MONGO_HOST" != localhost ]; then
-  node scripts/ci/loopback-relay.cjs "$MONGO_PORT" "$MONGO_HOST" 27017 &
-  relay_pid=$!
-  trap 'kill "$relay_pid" 2>/dev/null || true' EXIT
-fi
 
 mongo_uri() {
   printf 'mongodb://127.0.0.1:%s/%s?replicaSet=rs0&directConnection=true' "$MONGO_PORT" "$1"

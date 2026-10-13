@@ -21,8 +21,14 @@ is proposed beyond what has already been established.
 
 ## P0 — Require the Semgrep gate in branch protection
 
-**Status:** Not done. The job runs and blocks at ERROR severity, but it is not a
-required status check, so a merge can proceed without it.
+**Status (2026-10-13): Done.** Semgrep runs as the `sast (semgrep)` job of
+`.github/workflows/ci.yml` and blocks at ERROR severity; the `master` ruleset
+requires the `ci` gate job, which fails unless every job (Semgrep included)
+passed. The history below is kept as it was.
+
+**Status before 2026-10-13:** Not done. The job runs and blocks at ERROR
+severity, but it is not a required status check, so a merge can proceed without
+it.
 
 **Why still open:** A workflow file cannot mark itself required. This is a
 GitHub repository setting only a maintainer with admin rights can apply.

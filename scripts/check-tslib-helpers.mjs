@@ -32,7 +32,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 function readJsonc(file) {
   const raw = readFileSync(file, 'utf8');
   const stripped = raw
-    .replace(/\\"|"(?:\\"|[^"])*"|(\/\/.*|\/\*[\s\S]*?\*\/)/g, (m, comment) => (comment ? '' : m))
+    .replace(/\\"|"(?:\\"|[^"])*"|(\/\/.*|\/\*[\s\S]*?\*\/)/g, (m, comment) =>
+      comment !== undefined ? '' : m,
+    )
     .replace(/,(\s*[}\]])/g, '$1');
   return JSON.parse(stripped);
 }
@@ -49,8 +51,10 @@ function effectiveImportHelpers(tsconfigPath, seen = new Set()) {
   const own = cfg.compilerOptions?.importHelpers;
   if (own !== undefined) return own;
 
-  if (!cfg.extends) return undefined;
-  const parents = Array.isArray(cfg.extends) ? cfg.extends : [cfg.extends];
+  if (cfg.extends === undefined || cfg.extends === null || cfg.extends === '') return undefined;
+  const parents = /** @type {string[]} */ (
+    Array.isArray(cfg.extends) ? cfg.extends : [cfg.extends]
+  );
   // later entries win in TS 5, so resolve right-to-left
   for (const parent of [...parents].reverse()) {
     const resolved = parent.startsWith('.')
@@ -63,18 +67,18 @@ function effectiveImportHelpers(tsconfigPath, seen = new Set()) {
   return undefined;
 }
 
-/** Resolve a bare `extends` like "@foodwaste/tsconfig/base.json" to a real path. */
+/**
+ * Resolve a bare `extends` like "@foodwaste/tsconfig/base.json" to a real path.
+ * @param {string} spec
+ */
 function resolvePackageTsconfig(spec) {
-  const candidates = [
-    join(ROOT, 'node_modules', spec),
-    join(ROOT, 'node_modules', spec + '.json'),
-  ];
+  const candidates = [join(ROOT, 'node_modules', spec), join(ROOT, 'node_modules', `${spec}.json`)];
   // @foodwaste/* are workspace links; follow them to source
   const workspaceMatch = spec.match(/^@foodwaste\/([^/]+)(?:\/(.+))?$/);
   if (workspaceMatch) {
     const [, pkg, file = 'tsconfig.json'] = workspaceMatch;
     candidates.unshift(join(ROOT, 'packages', pkg, file));
-    candidates.unshift(join(ROOT, 'packages', pkg, file + '.json'));
+    candidates.unshift(join(ROOT, 'packages', pkg, `${file}.json`));
   }
   return candidates.find(existsSync);
 }
@@ -120,7 +124,7 @@ for (const dir of findWorkspaces()) {
   // devDependencies is not enough: packages/shared/dist and the backend's dist
   // both carry a runtime `require("tslib")`, so a consumer installing with
   // --prod would resolve nothing and throw MODULE_NOT_FOUND at startup.
-  if (!declared) {
+  if (typeof declared !== 'string' || declared === '') {
     failures.push(
       `  ${rel} - inherits importHelpers:true but does not declare tslib in "dependencies"`,
     );
@@ -149,9 +153,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(
-  `tslib gate: ${checked.length} workspaces inherit importHelpers, all declare tslib.`,
-);
+console.log(`tslib gate: ${checked.length} workspaces inherit importHelpers, all declare tslib.`);
 for (const { rel, declared } of checked) {
   console.log(`  ${rel} -> ${declared}`);
 }
