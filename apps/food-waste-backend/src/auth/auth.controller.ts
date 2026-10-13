@@ -514,7 +514,10 @@ export class AuthController {
 
     let tokens: Awaited<ReturnType<AuthService['refreshTokens']>>;
     try {
-      tokens = await this.authService.refreshTokens(decoded.userId, refreshToken);
+      tokens = await this.authService.refreshTokens(decoded.userId, refreshToken, {
+        ipAddress: ip,
+        userAgent,
+      });
     } catch (error) {
       // A refused refresh ends the browser session too. Without this the
       // still-unexpired access cookie survived a revocation (password reset,
@@ -622,7 +625,7 @@ export class AuthController {
     }
     return claims.sid !== undefined
       ? { kind: 'session', userId: claims.userId, sessionId: claims.sid }
-      : { kind: 'all-devices', userId: claims.userId };
+      : { kind: 'all-devices', userId: claims.userId, ver: claims.ver };
   }
 
   private bearerToken(authHeader: string | undefined): string | undefined {
@@ -752,23 +755,22 @@ export class AuthController {
   @Get('sessions')
   @UseGuards(JwtAuthGuard)
   async getActiveSessions(@Request() req: AuthenticatedRequest) {
-    const sessions = await this.sessionManagementService.getUserSessions(req.user.userId);
+    // The signed-in devices are the live refresh-token families: what actually
+    // keeps a device signed in, and what terminate-session ends. The device
+    // records SessionManagementService keeps in Redis expire after 15 minutes
+    // without "remember me" and never revoked anything, so a device stayed
+    // signed in after it had vanished from this list or been "terminated".
+    const sessions = await this.authService.listSessions(req.user.userId);
 
     return {
       success: true,
       sessions: sessions.map(session => ({
         sessionId: session.sessionId,
-        deviceInfo: {
-          deviceName: session.deviceInfo.deviceName,
-          platform: session.deviceInfo.platform,
-          browser: session.deviceInfo.browser,
-          ipAddress: session.deviceInfo.ipAddress,
-          isTrusted: session.deviceInfo.isTrusted,
-        },
-        createdAt: session.createdAt,
+        deviceInfo: session.deviceInfo,
+        createdAt: session.startedAt,
         lastActivityAt: session.lastActivityAt,
         expiresAt: session.expiresAt,
-        isCurrentSession: session.sessionId === req.cookies?.[COOKIE_NAMES.SESSION_ID],
+        isCurrentSession: session.sessionId === req.user.sessionId,
       })),
     };
   }
@@ -779,16 +781,23 @@ export class AuthController {
   async terminateSession(
     @Param('sessionId') sessionId: string,
     @Request() req: AuthenticatedRequest,
+    @Response({ passthrough: true }) res: ExpressResponse,
   ) {
-    // Verify the session belongs to the current user
-    const userSessions = await this.sessionManagementService.getUserSessions(req.user.userId);
-    const sessionExists = userSessions.some(session => session.sessionId === sessionId);
-
-    if (!sessionExists) {
+    const outcome = await this.authService.terminateSession(req.user.userId, sessionId);
+    if (outcome === 'not-found') {
       throw new ForbiddenException(appError('SESSION_NOT_FOUND'));
     }
-
-    await this.sessionManagementService.destroySession(sessionId);
+    if (sessionId === req.user.sessionId) {
+      // Ending the session this request came from is a sign-out: drop the
+      // browser's cookies too, rather than leave it holding dead tokens. Even
+      // when the write failed: its access token is already refused.
+      this.clearAuthCookies(res);
+    }
+    if (outcome === 'failed') {
+      // Reporting success here would tell the user a device is signed out
+      // while its refresh token still works.
+      throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
+    }
 
     return {
       success: true,
@@ -965,7 +974,10 @@ export class AuthController {
     @Request() req: AuthenticatedRequest,
     @Body() dto: ForcePasswordChangeDto,
   ) {
-    const result = await this.authService.forcePasswordChange(req.user.userId, dto.newPassword);
+    const result = await this.authService.forcePasswordChange(req.user.userId, dto.newPassword, {
+      ipAddress: req.ip ?? req.socket?.remoteAddress ?? 'unknown',
+      userAgent: req.get('User-Agent') ?? 'unknown',
+    });
     return {
       status: 'success',
       message: 'Password changed successfully',

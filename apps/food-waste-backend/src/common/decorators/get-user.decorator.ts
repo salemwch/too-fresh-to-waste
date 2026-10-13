@@ -10,6 +10,11 @@ export interface AuthUser {
   role: UserRole;
   organizationId?: string;
   assignedEstablishmentId?: string;
+  /**
+   * The session (refresh-token family) the access token was issued in. Absent
+   * for a token issued before tokens named their session.
+   */
+  sessionId?: string;
 }
 
 /**

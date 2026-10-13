@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate: >-
   backend check:ts, unit tests, test:db (real MongoDB), CI boot step; web
@@ -232,12 +232,19 @@ asks the auth layer to re-check the session instead of reconnecting.
     out at its next token refresh, not its next API call; the access token can
     keep working over HTTP until it expires.
 
+13. **2026-10-13 - Merged as !116 (`3677a48d`), live on Render at 09:47 UTC**
+    (deploy `dep-db6vpvjm8hqs73f4jgo0`; the boot log names the commit). Status
+    set to done. The HTTP gap recorded under Known is handled in
+    `session-access-revocation.md`.
+
 ## Known, not changed here
 
 - HTTP access tokens are not checked against their session: after a sign-out, an
   already-issued access token keeps working for HTTP until it expires
   (`JWT_EXPIRES_IN`, 15 minutes by default), as before. Sockets and refresh are
-  cut at once.
+  cut at once. **Closed 2026-10-13** on
+  `fix/session-revocation-and-lint-determinism`: see
+  `session-access-revocation.md`.
 - A mobile app version that predates this change still sends no explicit token;
   whether its cookie-jar handshake authenticates (Decision 7) is unverified on a
   device.

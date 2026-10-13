@@ -8,7 +8,14 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 
+import {
+  parseTokenLifetimeSeconds,
+  UNPARSEABLE_LIFETIME_SECONDS,
+} from '../../config/token-lifetimes';
 import { RefreshToken, RefreshTokenDocument } from '../schemas/refresh-token.schema';
+import { browserOf, platformOf } from '../utils/device-info';
+
+import { SessionRevocationService } from './session-revocation.service';
 
 /**
  * Token Payload Interface
@@ -79,6 +86,9 @@ const SESSION_CONTINUING_REASONS: readonly string[] = [
 /** The reason single-device logout records. Terminal, unlike a rotation. */
 export const LOGOUT_REVOKE_REASON = 'User logout';
 
+/** The reason ending another device's session from the sessions list records. Terminal. */
+export const SESSION_TERMINATED_REASON = 'Session terminated by the user';
+
 /**
  * How long a token revoked by rotation keeps its session live without a stored
  * successor. A refresh revokes the old token before it stores the new one; the
@@ -92,6 +102,25 @@ export const ROTATION_GRACE_MS = 60_000;
 export interface SessionRef {
   userId: string;
   sessionId: string;
+}
+
+/** What validateRefreshToken checks a refresh token against, from the account. */
+export interface AccountTokenState {
+  tokenRevocationVersion: number;
+  lastTokenInvalidation?: Date | null | undefined;
+}
+
+/** A signed-in device as the sessions list shows it: one live refresh-token family. */
+export interface LiveSession {
+  /** The refresh-token family, which access tokens carry as `sid`. */
+  sessionId: string;
+  deviceInfo: Pick<DeviceInfo, 'deviceName' | 'platform' | 'browser' | 'ipAddress'>;
+  /** When the device signed in: the oldest token of the family still stored. */
+  startedAt: Date;
+  /** When the device last refreshed: its current token was issued then. */
+  lastActivityAt: Date;
+  /** When the device is signed out unless it refreshes first. */
+  expiresAt: Date;
 }
 
 /**
@@ -111,6 +140,32 @@ export interface SessionRef {
  * 4. Hashed storage (defense in depth)
  * 5. Automatic cleanup of expired/revoked tokens
  */
+/** A recorded value that names nothing, written by sign-ins before deviceInfoFrom. */
+const UNNAMED = new Set(['', 'unknown']);
+const named = (value: string | undefined): string | undefined =>
+  value !== undefined && !UNNAMED.has(value.toLowerCase()) ? value : undefined;
+
+/**
+ * The device details the sessions list shows. Platform and browser are read
+ * from the recorded user agent first, with the recorded values as a fallback:
+ * tokens stored before deviceInfoFrom carry labels from a parser that read
+ * Android as Linux and an iPhone as macOS, and Google sign-ins recorded none.
+ * "unknown" is left out, so a client shows its own translated label.
+ */
+function describeDevice(device: RefreshToken['deviceInfo']): LiveSession['deviceInfo'] {
+  const userAgent = named(device?.userAgent);
+  const deviceName = named(device?.deviceName);
+  const platform = platformOf(userAgent) ?? named(device?.platform);
+  const browser = browserOf(userAgent) ?? named(device?.browser);
+  const ipAddress = named(device?.ipAddress);
+  return {
+    ...(deviceName ? { deviceName } : {}),
+    ...(platform ? { platform } : {}),
+    ...(browser ? { browser } : {}),
+    ...(ipAddress ? { ipAddress } : {}),
+  };
+}
+
 @Injectable()
 export class TokenService {
   private readonly logger = new Logger(TokenService.name);
@@ -120,6 +175,7 @@ export class TokenService {
     private readonly refreshTokenModel: Model<RefreshTokenDocument>,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly endedSessions: SessionRevocationService,
   ) {}
 
   /**
@@ -220,6 +276,7 @@ export class TokenService {
       // password change does both), was otherwise refused as older.
       issuedAt: new Date(),
       expiresAt: new Date((now + refreshExpiresInSec) * 1000),
+      tokenVersion: tokenRevocationVersion,
       deviceInfo,
       parentJti,
       rememberMe,
@@ -581,6 +638,7 @@ export class TokenService {
     familyId: string,
     reason: string = LOGOUT_REVOKE_REASON,
   ): Promise<boolean> {
+    let stored = false;
     try {
       const result = await this.refreshTokenModel.updateMany(
         {
@@ -591,25 +649,43 @@ export class TokenService {
         { $set: { isRevoked: true, revokedAt: new Date(), revokedReason: reason } },
       );
       this.logger.log('Session ended', { familyId, count: result.modifiedCount, reason });
-      return true;
+      stored = true;
     } catch (error) {
       this.logger.error('Error ending session', {
         familyId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-      return false;
     }
+    // Recorded even when the write failed: the session was ended, so its
+    // access tokens must stop now rather than when they expire. A failed write
+    // is kept on the list for as long as a refresh token can live, so a late
+    // refresh is still refused (and retries the write) instead of reviving it.
+    await this.endedSessions.markEnded(
+      [familyId],
+      stored ? undefined : this.longestRefreshLifetimeSeconds(),
+    );
+    return stored;
   }
 
-  /** Whether a token of the family was revoked for a reason that ends a session. */
+  /**
+   * Whether the session has ended: a token of the family was revoked for a
+   * reason that ends a session, or the family is on the ended-session list.
+   * The list also holds a session whose database write failed (endFamily
+   * records it regardless), so a refresh of that session is refused and its
+   * caller retries the write, instead of issuing access tokens JwtStrategy
+   * would refuse.
+   */
   async isFamilyEnded(userId: string, familyId: string): Promise<boolean> {
-    const ended = await this.refreshTokenModel.exists({
-      userId,
-      familyId,
-      isRevoked: true,
-      revokedReason: { $nin: SESSION_CONTINUING_REASONS },
-    });
-    return ended !== null;
+    const [stored, listed] = await Promise.all([
+      this.refreshTokenModel.exists({
+        userId,
+        familyId,
+        isRevoked: true,
+        revokedReason: { $nin: SESSION_CONTINUING_REASONS },
+      }),
+      this.endedSessions.isEnded(familyId),
+    ]);
+    return stored !== null || listed;
   }
 
   /**
@@ -651,6 +727,83 @@ export class TokenService {
   }
 
   /**
+   * Every device signed in to the account: one entry per live refresh-token
+   * family, most recently active first. "Live" is findLiveSessionIds's
+   * definition, the one sockets and sign-out use, so a session listed here is
+   * exactly a session terminating would end.
+   *
+   * A family whose current token validateRefreshToken would refuse is not a
+   * signed-in device, so the account's revocation state applies here exactly
+   * as it does there: a token issued before `lastTokenInvalidation`, or at a
+   * version below the account's, is left out. Paths that bump the version
+   * without revoking refresh tokens (a password change from the profile, a
+   * Google link that ends a squatter's sessions) would otherwise list devices
+   * that can no longer refresh.
+   *
+   * The device details are those of the family's current token (each refresh
+   * records the device again), and the sign-in time is the oldest token still
+   * stored: revoked tokens are purged two days after revocation, so for a
+   * session older than that it is when its oldest surviving token was issued.
+   */
+  async listLiveSessions(userId: string, account: AccountTokenState): Promise<LiveSession[]> {
+    const current = await this.refreshTokenModel
+      .find({
+        userId,
+        isRevoked: false,
+        expiresAt: { $gt: new Date() },
+        ...(account.lastTokenInvalidation
+          ? { issuedAt: { $gte: account.lastTokenInvalidation } }
+          : {}),
+        $or: [
+          { tokenVersion: { $exists: false } },
+          { tokenVersion: { $gte: account.tokenRevocationVersion } },
+        ],
+      })
+      .select('familyId deviceInfo issuedAt expiresAt')
+      .sort({ issuedAt: -1 })
+      .lean<Array<Pick<RefreshToken, 'familyId' | 'deviceInfo' | 'issuedAt' | 'expiresAt'>>>()
+      .exec();
+
+    // Normally one unrevoked token per family; if a race left two, the newest wins.
+    const newest = new Map<string, (typeof current)[number]>();
+    for (const token of current) {
+      if (!newest.has(token.familyId)) {
+        newest.set(token.familyId, token);
+      }
+    }
+    if (newest.size === 0) {
+      return [];
+    }
+
+    const familyIds = [...newest.keys()];
+    const [live, starts] = await Promise.all([
+      this.findLiveSessionIds(familyIds.map(sessionId => ({ userId, sessionId }))),
+      this.refreshTokenModel
+        .aggregate<{ _id: string; startedAt: Date }>([
+          { $match: { userId, familyId: { $in: familyIds } } },
+          { $group: { _id: '$familyId', startedAt: { $min: '$issuedAt' } } },
+        ])
+        .exec(),
+    ]);
+    const startedAt = new Map(starts.map(start => [start._id, start.startedAt]));
+
+    const sessions: LiveSession[] = [];
+    for (const [sessionId, token] of newest) {
+      if (!live.has(sessionId)) {
+        continue;
+      }
+      sessions.push({
+        sessionId,
+        deviceInfo: describeDevice(token.deviceInfo),
+        startedAt: startedAt.get(sessionId) ?? token.issuedAt,
+        lastActivityAt: token.issuedAt,
+        expiresAt: token.expiresAt,
+      });
+    }
+    return sessions;
+  }
+
+  /**
    * Revoke all tokens in a token family
    *
    * Used when token theft is detected (reuse of rotated token)
@@ -659,9 +812,17 @@ export class TokenService {
    * @param reason - Revocation reason
    */
   async revokeFamilyTokens(familyId: string, reason: string): Promise<number> {
+    let revoked = 0;
+    let stored = false;
     try {
+      // Rotated tokens too, as endFamily does: if the family's newest token
+      // was rotated and its successor is not stored yet, nothing would carry a
+      // terminal reason, and the refresh in flight would succeed.
       const result = await this.refreshTokenModel.updateMany(
-        { familyId, isRevoked: false },
+        {
+          familyId,
+          $or: [{ isRevoked: false }, { revokedReason: { $in: SESSION_CONTINUING_REASONS } }],
+        },
         {
           $set: {
             isRevoked: true,
@@ -677,14 +838,21 @@ export class TokenService {
         reason,
       });
 
-      return result.modifiedCount;
+      revoked = result.modifiedCount;
+      stored = true;
     } catch (error) {
       this.logger.error(`Error revoking family tokens`, {
         familyId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-      return 0;
     }
+    // The family's access tokens may be in the thief's hands: refuse them now,
+    // and for good if the write failed (see endFamily).
+    await this.endedSessions.markEnded(
+      [familyId],
+      stored ? undefined : this.longestRefreshLifetimeSeconds(),
+    );
+    return revoked;
   }
 
   /**
@@ -694,6 +862,7 @@ export class TokenService {
    * @param reason - Compromise reason
    */
   async markFamilyAsCompromised(familyId: string, reason: string): Promise<void> {
+    let stored = false;
     try {
       await this.refreshTokenModel.updateMany(
         { familyId },
@@ -713,12 +882,28 @@ export class TokenService {
         familyId,
         reason,
       });
+      stored = true;
     } catch (error) {
       this.logger.error(`Error marking family as compromised`, {
         familyId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
+    // Same as revokeFamilyTokens: the family's access tokens stop now.
+    await this.endedSessions.markEnded(
+      [familyId],
+      stored ? undefined : this.longestRefreshLifetimeSeconds(),
+    );
+  }
+
+  /** The longest a refresh token can be signed for, standard or "remember me". */
+  private longestRefreshLifetimeSeconds(): number {
+    return Math.max(
+      this.parseExpiration(this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ?? '30d'),
+      this.parseExpiration(
+        this.configService.get<string>('JWT_REFRESH_REMEMBER_ME_EXPIRES_IN') ?? '365d',
+      ),
+    );
   }
 
   /**
@@ -784,6 +969,7 @@ export class TokenService {
     familyId: string;
     issuedAt: Date;
     expiresAt: Date;
+    tokenVersion: number;
     deviceInfo?: DeviceInfo | undefined;
     parentJti?: string | undefined;
     rememberMe?: boolean | undefined;
@@ -822,25 +1008,11 @@ export class TokenService {
    * @returns Seconds
    */
   private parseExpiration(expiration: string): number {
-    const match = expiration.match(/^(\d+)([smhd])$/);
-    if (!match) {
+    const seconds = parseTokenLifetimeSeconds(expiration);
+    if (seconds === null) {
       this.logger.warn(`Invalid expiration format: ${expiration}, defaulting to 15m`);
-      return 900; // 15 minutes default
+      return UNPARSEABLE_LIFETIME_SECONDS;
     }
-
-    const value = match[1] ?? '15';
-    const unit = match[2] ?? 'm';
-    const num = parseInt(value, 10);
-
-    const multipliers: Record<string, number> = {
-      s: 1,
-      m: 60,
-      h: 3600,
-      d: 86400,
-    };
-
-    const multiplier = multipliers[unit] ?? 60;
-
-    return num * multiplier;
+    return seconds;
   }
 }

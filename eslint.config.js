@@ -84,16 +84,18 @@ module.exports = [
   },
 
   /*
-   * Standalone Node scripts are not listed in any tsconfig (shared/ui both
-   * include only src), so type-aware linting could not resolve them and failed
-   * with "was not found by the project service".
+   * Standalone Node scripts. They get type information from their own
+   * `scripts/tsconfig.json`, so every type-aware rule runs on them exactly as
+   * on src.
    *
-   * `allowDefaultProject` is the fix typescript-eslint provides for exactly
-   * this - a handful of loose files that belong to no project. It hands them
-   * TypeScript's default project, so every type-aware rule keeps running and a
-   * real bug in this script is still reported. The alternative, switching
-   * projectService off and disabling the dozen-odd rules that then error, would
-   * have stopped the message rather than the problem.
+   * This block must not set `parserOptions.projectService`. typescript-eslint
+   * creates one project service per lint run, from the options of the first
+   * file it parses (typescript-eslint#10159). These scripts used to carry
+   * `allowDefaultProject` here while src carried plain `projectService: true`,
+   * so `pnpm lint` passed when the script was parsed first and failed with
+   * "was not found by the project service" when a .ts file was, and `--cache`
+   * kept replaying the failure. scripts/check-eslint-project-service.mjs fails
+   * CI if two files in one lint run see different project-service options.
    *
    * Console output is the point of a CLI script, so no-console is the one rule
    * genuinely turned off here.
@@ -103,12 +105,6 @@ module.exports = [
     languageOptions: {
       globals: globals.node,
       sourceType: 'module',
-      parserOptions: {
-        projectService: {
-          allowDefaultProject: ['packages/*/scripts/*.mjs', 'packages/*/scripts/*.cjs'],
-        },
-        tsconfigRootDir: __dirname,
-      },
     },
     rules: {
       'no-console': 'off',

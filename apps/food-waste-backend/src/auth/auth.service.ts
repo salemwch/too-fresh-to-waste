@@ -30,15 +30,21 @@ import {
 import { UsersService } from 'src/users/user.service';
 
 import { UserRegisteredEvent } from '../common/events';
+import { parseTokenLifetimeSeconds, UNPARSEABLE_LIFETIME_SECONDS } from '../config/token-lifetimes';
 
 import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-response.dto';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
 import { PasswordPolicyService } from './services/password-policy.service';
-import { TokenService, DeviceInfo } from './services/token.service';
+import {
+  TokenService,
+  SESSION_TERMINATED_REASON,
+  type LiveSession,
+} from './services/token.service';
 
 import { appError } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
+import { deviceInfoFrom } from './utils/device-info';
 import { loginFailureReason, type LoginFailureReason } from './utils/login-failure';
 import {
   getDummyPasswordHash,
@@ -106,7 +112,9 @@ interface RefreshTokenPayload {
  * told apart.
  */
 export type LogoutTarget =
-  { kind: 'session'; userId: string; sessionId: string } | { kind: 'all-devices'; userId: string };
+  | { kind: 'session'; userId: string; sessionId: string }
+  /** A token from before `sid`: `ver` is the revocation version it was issued at. */
+  | { kind: 'all-devices'; userId: string; ver: number };
 
 /**
  * Account states allowed to receive authentication mail (password reset,
@@ -282,12 +290,7 @@ export class AuthService {
 
     // AUTO-LOGIN: Generate tokens so user goes directly to home
     // This is the same pattern used in login() for seamless UX
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo?.ipAddress ?? 'unknown',
-      userAgent: requestInfo?.userAgent ?? 'unknown',
-      platform: this.extractPlatform(requestInfo?.userAgent),
-      browser: this.extractBrowser(requestInfo?.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     const tokenPair = await this.tokenService.generateTokenPair(
       user._id.toString(),
@@ -536,12 +539,7 @@ export class AuthService {
     }
 
     // Generate tokens (on critical path — needed for response)
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo?.ipAddress ?? 'unknown',
-      userAgent: requestInfo?.userAgent ?? 'unknown',
-      platform: this.extractPlatform(requestInfo?.userAgent),
-      browser: this.extractBrowser(requestInfo?.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     // Run token generation in parallel with cleanup + audit writes.
     // Token generation is the only result needed for the response;
@@ -608,12 +606,7 @@ export class AuthService {
       throw new UnauthorizedException(appError('USER_NOT_FOUND'));
     }
 
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo.ipAddress,
-      userAgent: requestInfo.userAgent,
-      platform: this.extractPlatform(requestInfo.userAgent),
-      browser: this.extractBrowser(requestInfo.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     const [tokenPair] = await Promise.all([
       this.tokenService.generateTokenPair(
@@ -663,15 +656,7 @@ export class AuthService {
    */
   private getAccessTokenExpiresInSeconds(): number {
     const expiration = this.configService.get<string>('JWT_EXPIRES_IN') ?? '15m';
-    const match = expiration.match(/^(\d+)([smhd])$/);
-    if (!match) {
-      return 900;
-    } // 15 minutes default
-
-    const [, value, unit] = match;
-    const num = parseInt(value ?? '15', 10);
-    const multipliers: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
-    return num * (multipliers[unit ?? 'm'] ?? 60);
+    return parseTokenLifetimeSeconds(expiration) ?? UNPARSEABLE_LIFETIME_SECONDS;
   }
 
   /**
@@ -1000,12 +985,7 @@ export class AuthService {
     await this.tokenService.rotateToken(validationResult.jti);
 
     // Generate new tokens in the same family
-    const deviceInfo: DeviceInfo = {
-      ipAddress: requestInfo?.ipAddress ?? 'unknown',
-      userAgent: requestInfo?.userAgent ?? 'unknown',
-      platform: this.extractPlatform(requestInfo?.userAgent),
-      browser: this.extractBrowser(requestInfo?.userAgent),
-    };
+    const deviceInfo = deviceInfoFrom(requestInfo);
 
     const tokenPair = await this.tokenService.generateTokenPair(
       userId,
@@ -1066,8 +1046,30 @@ export class AuthService {
       });
       return;
     }
+    // A token issued before `sid` cannot name its session, so the only way to
+    // reach this device is to end every session, exactly as "log out of all
+    // devices" does. That includes the version bump: revoking the refresh
+    // tokens alone left every device's access token working until it expired.
+    //
+    // Only for a token still current. The route is public and accepts an
+    // expired token, so without this an old token, even one a password change
+    // had already revoked, could sign every device out again on every call.
+    // The check and the bump are one atomic write: two sign-outs with the same
+    // token cannot both pass and end a session created between them.
+    const bumped = await this.usersService.incrementTokenRevocationVersionFrom(
+      target.userId,
+      target.ver,
+    );
+    if (!bumped) {
+      this.logger.warn('Sign-out with a superseded token ended nothing', {
+        userId: target.userId,
+      });
+      return;
+    }
     await this.tokenService.revokeAllUserTokens(target.userId, 'User logout (all devices)');
-    this.logger.log('All tokens revoked - logout from all devices', { userId: target.userId });
+    this.logger.log('All sessions ended - sign-out with a token from before sessions were named', {
+      userId: target.userId,
+    });
   }
 
   /**
@@ -1097,6 +1099,42 @@ export class AuthService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * The devices signed in to the account (see TokenService.listLiveSessions),
+   * judged against the same account state a refresh is checked against.
+   */
+  async listSessions(userId: string): Promise<LiveSession[]> {
+    const user = await this.usersService.findOneWithTokens(userId);
+    const sessions = await this.tokenService.listLiveSessions(userId, {
+      tokenRevocationVersion: user.tokenRevocationVersion || 0,
+      lastTokenInvalidation: user.lastTokenInvalidation,
+    });
+    return sessions;
+  }
+
+  /**
+   * Ends one of the account's sessions from the sessions list: its refresh
+   * tokens, its access tokens (at once) and its sockets (within a minute).
+   * Only a session of this account that is still live can be ended, so an id
+   * from another account, an unknown id and an already ended session all read
+   * as not found, and end nothing.
+   *
+   * This used to delete a separate device record in Redis and nothing else:
+   * the "terminated" device stayed signed in until its refresh token expired.
+   */
+  async terminateSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<'ended' | 'not-found' | 'failed'> {
+    const live = await this.tokenService.findLiveSessionIds([{ userId, sessionId }]);
+    if (!live.has(sessionId)) {
+      return 'not-found';
+    }
+    const ended = await this.tokenService.endFamily(userId, sessionId, SESSION_TERMINATED_REASON);
+    this.logger.log('Session terminated from the sessions list', { userId, sessionId, ended });
+    return ended ? 'ended' : 'failed';
   }
 
   /**
@@ -1149,6 +1187,7 @@ export class AuthService {
   async forcePasswordChange(
     userId: string,
     newPassword: string,
+    requestInfo?: { ipAddress?: string; userAgent?: string },
   ): Promise<{ accessToken: string; refreshToken: string; user: object }> {
     const user = await this.usersService.findById(userId);
     if (!user?.requiresPasswordChange) {
@@ -1178,7 +1217,7 @@ export class AuthService {
       userId,
       user.email,
       user.role,
-      undefined,
+      deviceInfoFrom(requestInfo),
       undefined,
       undefined,
       currentVersion,
@@ -1220,65 +1259,5 @@ export class AuthService {
       this.logger.warn('Failed to decode refresh token', { error: (error as Error).message });
       return null;
     }
-  }
-
-  /**
-   * Extract platform from user agent string
-   * @param userAgent - User agent string
-   */
-  private extractPlatform(userAgent?: string): string {
-    if (!userAgent) {
-      return 'unknown';
-    }
-
-    const ua = userAgent.toLowerCase();
-
-    if (ua.includes('windows')) {
-      return 'Windows';
-    }
-    if (ua.includes('mac os')) {
-      return 'macOS';
-    }
-    if (ua.includes('linux')) {
-      return 'Linux';
-    }
-    if (ua.includes('android')) {
-      return 'Android';
-    }
-    if (ua.includes('iphone') || ua.includes('ipad')) {
-      return 'iOS';
-    }
-
-    return 'unknown';
-  }
-
-  /**
-   * Extract browser from user agent string
-   * @param userAgent - User agent string
-   */
-  private extractBrowser(userAgent?: string): string {
-    if (!userAgent) {
-      return 'unknown';
-    }
-
-    const ua = userAgent.toLowerCase();
-
-    if (ua.includes('edg')) {
-      return 'Edge';
-    }
-    if (ua.includes('chrome')) {
-      return 'Chrome';
-    }
-    if (ua.includes('firefox')) {
-      return 'Firefox';
-    }
-    if (ua.includes('safari')) {
-      return 'Safari';
-    }
-    if (ua.includes('opera')) {
-      return 'Opera';
-    }
-
-    return 'unknown';
   }
 }

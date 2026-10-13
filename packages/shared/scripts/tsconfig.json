@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Type information for the standalone Node scripts in this folder.
+  //
+  // Not part of any build: `tsc --build` and `type-check` read the package's
+  // own tsconfig, which includes only src. This file exists so that
+  // typescript-eslint's project service finds these scripts in a project
+  // instead of needing `allowDefaultProject`. That option has to be identical
+  // for every file in a lint run, because the project service is created once,
+  // from the first file parsed (typescript-eslint#10159); giving it to the
+  // scripts alone made `pnpm lint` fail or pass depending on file order.
+  // See scripts/check-eslint-project-service.mjs at the repo root.
+  "extends": "@foodwaste/tsconfig/base",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "lib": ["es2022"],
+    "types": ["node"]
+  },
+  "include": ["*.mjs", "*.cjs"]
+}

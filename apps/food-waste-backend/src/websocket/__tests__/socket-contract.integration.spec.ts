@@ -29,7 +29,9 @@ import {
   type RefreshTokenDocument,
   RefreshTokenSchema,
 } from '../../auth/schemas/refresh-token.schema';
+import { SessionRevocationService } from '../../auth/services/session-revocation.service';
 import { TokenService } from '../../auth/services/token.service';
+import type { RedisService } from '../../redis/redis.service';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
 import type { AuthenticatedSocket } from '../interfaces/websocket.interface';
@@ -116,7 +118,15 @@ describe('Socket.IO contract: what real clients see', () => {
       RefreshToken.name,
       RefreshTokenSchema,
     ) as unknown as Model<RefreshTokenDocument>;
-    tokens = new TokenService(refreshTokenModel, jwt, config);
+    // No Redis here: the ended-session list runs on its in-process copy, which
+    // this suite does not read (sockets check sessions in MongoDB).
+    const noRedis = { isConnected: () => false } as unknown as RedisService;
+    tokens = new TokenService(
+      refreshTokenModel,
+      jwt,
+      config,
+      new SessionRevocationService(config, noRedis),
+    );
 
     const receiver = { userModel } as unknown as UsersService;
     const accounts = {

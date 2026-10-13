@@ -6,6 +6,8 @@ import { Test } from '@nestjs/testing';
 
 import { RefreshToken } from '../schemas/refresh-token.schema';
 
+import { SessionRevocationService } from './session-revocation.service';
+
 import { TokenService } from './token.service';
 
 import type { TestingModule } from '@nestjs/testing';
@@ -43,6 +45,8 @@ describe('TokenService', () => {
   const mockFindOne = jest.fn();
   const mockUpdateOne = jest.fn();
   const mockUpdateMany = jest.fn();
+  const mockMarkEnded = jest.fn();
+  const mockIsEnded = jest.fn();
 
   let configMap: Record<string, string>;
 
@@ -58,6 +62,8 @@ describe('TokenService', () => {
     mockFindOne.mockResolvedValue(null);
     mockUpdateOne.mockResolvedValue({ modifiedCount: 1 });
     mockUpdateMany.mockResolvedValue({ modifiedCount: 0 });
+    mockMarkEnded.mockReset().mockResolvedValue(undefined);
+    mockIsEnded.mockReset().mockResolvedValue(false);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -85,6 +91,10 @@ describe('TokenService', () => {
             countDocuments: jest.fn().mockResolvedValue(0),
             deleteMany: jest.fn().mockResolvedValue({ deletedCount: 0 }),
           },
+        },
+        {
+          provide: SessionRevocationService,
+          useValue: { markEnded: mockMarkEnded, isEnded: mockIsEnded },
         },
       ],
     }).compile();
@@ -953,14 +963,24 @@ describe('TokenService', () => {
   // revokeFamilyTokens — token theft response
   // =================================================================
   describe('revokeFamilyTokens', () => {
-    it('should revoke all non-revoked tokens in a family', async () => {
+    it('should revoke the live and the rotated tokens of a family', async () => {
       mockUpdateMany.mockResolvedValue({ modifiedCount: 3 });
 
       const count = await service.revokeFamilyTokens('fam-xyz', 'Token reuse detected');
 
       expect(count).toBe(3);
       expect(mockUpdateMany).toHaveBeenCalledWith(
-        { familyId: 'fam-xyz', isRevoked: false },
+        {
+          familyId: 'fam-xyz',
+          $or: [
+            { isRevoked: false },
+            {
+              revokedReason: {
+                $in: ['Token rotated during refresh', 'Orphaned by rotation recovery'],
+              },
+            },
+          ],
+        },
         {
           $set: {
             isRevoked: true,
@@ -969,6 +989,75 @@ describe('TokenService', () => {
           },
         },
       );
+    });
+  });
+
+  // =================================================================
+  // Ending a session also ends its access tokens (SessionRevocationService)
+  // =================================================================
+  describe('every path that ends one session records it as ended', () => {
+    const endings: ReadonlyArray<[string, (svc: TokenService) => Promise<unknown>]> = [
+      [
+        'endFamily (sign-out)',
+        async svc => {
+          const ended = await svc.endFamily('user-1', 'fam-1');
+          return ended;
+        },
+      ],
+      [
+        'revokeFamilyTokens (token reuse)',
+        async svc => {
+          const revoked = await svc.revokeFamilyTokens('fam-1', 'reuse');
+          return revoked;
+        },
+      ],
+      [
+        'markFamilyAsCompromised (fixation)',
+        async svc => {
+          await svc.markFamilyAsCompromised('fam-1', 'fixation');
+        },
+      ],
+    ];
+
+    it.each(endings)('%s, for the access-token lifetime', async (_path, end) => {
+      mockUpdateMany.mockResolvedValue({ modifiedCount: 1 });
+
+      await end(service);
+
+      // No longer lifetime: the database holds the end from here on.
+      expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1'], undefined);
+    });
+
+    it.each(endings)(
+      '%s, even when the database write fails, for as long as a refresh token lives',
+      async (_path, end) => {
+        mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
+
+        await expect(end(service)).resolves.not.toThrow();
+
+        // The longest refresh lifetime configured here: "remember me", 365d.
+        expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1'], 365 * 86_400);
+      },
+    );
+
+    it('endFamily still reports a failed write as false', async () => {
+      mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
+
+      await expect(service.endFamily('user-1', 'fam-1')).resolves.toBe(false);
+    });
+
+    it('revokeFamilyTokens still reports a failed write as 0 revoked', async () => {
+      mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
+
+      await expect(service.revokeFamilyTokens('fam-1', 'reuse')).resolves.toBe(0);
+    });
+
+    it('rotation records nothing: the session continues', async () => {
+      mockUpdateOne.mockResolvedValue({ modifiedCount: 1 });
+
+      await service.rotateToken('jti-1');
+
+      expect(mockMarkEnded).not.toHaveBeenCalled();
     });
   });
 

@@ -20,7 +20,9 @@ import {
   type RefreshTokenDocument,
   RefreshTokenSchema,
 } from '../../auth/schemas/refresh-token.schema';
+import { SessionRevocationService } from '../../auth/services/session-revocation.service';
 import { TokenService } from '../../auth/services/token.service';
+import type { RedisService } from '../../redis/redis.service';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
 import { WebSocketAuthGuard } from '../guards/websocket-auth.guard';
@@ -139,7 +141,15 @@ describe('WebSocket sessions follow the account (F-25)', () => {
     ) as unknown as Model<RefreshTokenDocument>;
     // The production session store: refresh tokens issued, rotated and revoked
     // by the real TokenService against this database.
-    tokens = new TokenService(refreshTokenModel, jwt, config);
+    // No Redis here: the ended-session list runs on its in-process copy, which
+    // this suite does not read (sockets check sessions in MongoDB).
+    const noRedis = { isConnected: () => false } as unknown as RedisService;
+    tokens = new TokenService(
+      refreshTokenModel,
+      jwt,
+      config,
+      new SessionRevocationService(config, noRedis),
+    );
 
     // The production queries, run against this database. UsersService itself
     // needs twenty unrelated collaborators, so its two methods are bound to a

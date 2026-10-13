@@ -24,3 +24,24 @@ export const JWT_REFRESH_EXPIRES_IN_DEFAULT = '30d';
 
 /** "Remember me" refresh lifetime. Longer by design - the user opted in. */
 export const JWT_REFRESH_REMEMBER_ME_EXPIRES_IN_DEFAULT = '365d';
+
+/** What a token whose configured lifetime does not parse is signed with. */
+export const UNPARSEABLE_LIFETIME_SECONDS = 900;
+
+const MULTIPLIERS = { s: 1, m: 60, h: 3_600, d: 86_400 } as const;
+
+/**
+ * Seconds in a lifetime written `<integer><s|m|h|d>` (`15m`, `30d`), or null
+ * for anything else. TokenService signs every token with exactly this number
+ * (falling back to UNPARSEABLE_LIFETIME_SECONDS), so code that has to outlive
+ * a token it never sees, such as the ended-session list, must read the same
+ * number rather than parse the setting its own way.
+ */
+export function parseTokenLifetimeSeconds(value: string): number | null {
+  const match = /^(\d+)([smhd])$/.exec(value);
+  if (match === null) {
+    return null;
+  }
+  const [, amount = '', unit = ''] = match;
+  return Number.parseInt(amount, 10) * MULTIPLIERS[unit as keyof typeof MULTIPLIERS];
+}

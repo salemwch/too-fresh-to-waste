@@ -16,6 +16,7 @@ set -eu
 
 run_step 'tslib helpers' pnpm check:tslib
 run_step 'manifest overrides' pnpm check:manifests
+run_step 'eslint project service' pnpm check:eslint-project-service
 run_step 'backend format' pnpm --filter @foodwaste/backend check:format
 run_step 'backend types' pnpm --filter @foodwaste/backend check:ts
 run_step 'backend lint' pnpm --filter @foodwaste/backend check:lint

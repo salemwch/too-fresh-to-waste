@@ -1247,7 +1247,10 @@ export class UsersService implements IUsersService {
       const updated = await this.userModel
         .findByIdAndUpdate(
           userId,
-          { $inc: { tokenRevocationVersion: 1 } },
+          // The invalidation time says the same thing for refresh tokens that
+          // do not record their version (stored before tokenVersion existed),
+          // so the sessions list can tell they are ended too.
+          { $inc: { tokenRevocationVersion: 1 }, $set: { lastTokenInvalidation: new Date() } },
           { new: true, projection: { tokenRevocationVersion: 1 } },
         )
         .lean<{ tokenRevocationVersion?: number }>()
@@ -1943,6 +1946,28 @@ export class UsersService implements IUsersService {
     return updated;
   }
 
+  /**
+   * Bumps the revocation version only if it is still `expected`: one atomic
+   * compare-and-set, so two requests acting on the same version cannot both
+   * bump it (the second would end sessions created after the first). False
+   * when the version has moved on or the account is gone.
+   */
+  async incrementTokenRevocationVersionFrom(userId: string, expected: number): Promise<boolean> {
+    const current =
+      expected === 0
+        ? { $or: [{ tokenRevocationVersion: 0 }, { tokenRevocationVersion: { $exists: false } }] }
+        : { tokenRevocationVersion: expected };
+    const updated = await this.userModel
+      .findOneAndUpdate(
+        { _id: userId, deletedAt: null, ...current },
+        { $inc: { tokenRevocationVersion: 1 }, $set: { lastTokenInvalidation: new Date() } },
+        { projection: { _id: 1 } },
+      )
+      .lean()
+      .exec();
+    return updated !== null;
+  }
+
   async linkGoogleToSquattedAccount(userId: string, googleId: string): Promise<UserDocument> {
     const updated = await this.userModel
       .findByIdAndUpdate(
@@ -1953,6 +1978,9 @@ export class UsersService implements IUsersService {
             authProvider: 'google',
             isEmailVerified: true,
             status: UserStatus.ACTIVE,
+            // With the bump below: the squatter's refresh tokens, including
+            // ones that do not record their version, are ended.
+            lastTokenInvalidation: new Date(),
           },
           $inc: { tokenRevocationVersion: 1 },
           $unset: { password: '' },

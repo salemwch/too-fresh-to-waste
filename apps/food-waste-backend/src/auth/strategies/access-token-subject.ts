@@ -34,6 +34,8 @@ export interface AuthenticatedAccount {
   role: UserRole;
   organizationId?: string;
   assignedEstablishmentId?: string;
+  /** The token's `sid`: the session it was issued in, when it names one. */
+  sessionId?: string;
 }
 
 export interface AccessTokenClaims {

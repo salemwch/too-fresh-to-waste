@@ -60,7 +60,8 @@
     "security:sast:ci": "semgrep --config=.semgrep/rules.yml --config=p/owasp-top-ten --config=p/jwt --config=p/nodejs --config=p/react --config=p/secrets --exclude=node_modules --exclude=dist --exclude=.next --exclude=android --exclude=ios --exclude=pnpm-lock.yaml --json apps/ packages/",
     "prepare-release": "turbo run build test:ci security:check && pnpm audit",
     "check:tslib": "node scripts/check-tslib-helpers.mjs",
-    "check:manifests": "node scripts/check-manifest-overrides.mjs"
+    "check:manifests": "node scripts/check-manifest-overrides.mjs",
+    "check:eslint-project-service": "node scripts/check-eslint-project-service.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.5.0",

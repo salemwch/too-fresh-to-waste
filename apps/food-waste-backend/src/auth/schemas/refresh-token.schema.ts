@@ -63,6 +63,16 @@ export class RefreshToken {
   expiresAt!: Date;
 
   /**
+   * The account's tokenRevocationVersion when the token was issued, the same
+   * value its JWT carries as `ver`. Stored so the sessions list can leave out a
+   * family a version bump has already ended, which validateRefreshToken would
+   * refuse. Absent on tokens stored before this field existed; those are
+   * treated as current until their next rotation stores a new token.
+   */
+  @Prop({ type: Number })
+  tokenVersion?: number;
+
+  /**
    * Device information for security auditing
    */
   @Prop({
