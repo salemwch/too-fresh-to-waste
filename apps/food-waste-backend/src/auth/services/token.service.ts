@@ -85,6 +85,9 @@ const SESSION_CONTINUING_REASONS: readonly string[] = [
 /** The reason single-device logout records. Terminal, unlike a rotation. */
 export const LOGOUT_REVOKE_REASON = 'User logout';
 
+/** The reason ending another device's session from the sessions list records. Terminal. */
+export const SESSION_TERMINATED_REASON = 'Session terminated by the user';
+
 /**
  * How long a token revoked by rotation keeps its session live without a stored
  * successor. A refresh revokes the old token before it stores the new one; the
@@ -98,6 +101,19 @@ export const ROTATION_GRACE_MS = 60_000;
 export interface SessionRef {
   userId: string;
   sessionId: string;
+}
+
+/** A signed-in device as the sessions list shows it: one live refresh-token family. */
+export interface LiveSession {
+  /** The refresh-token family, which access tokens carry as `sid`. */
+  sessionId: string;
+  deviceInfo: Pick<DeviceInfo, 'deviceName' | 'platform' | 'browser' | 'ipAddress'>;
+  /** When the device signed in: the oldest token of the family still stored. */
+  startedAt: Date;
+  /** When the device last refreshed: its current token was issued then. */
+  lastActivityAt: Date;
+  /** When the device is signed out unless it refreshes first. */
+  expiresAt: Date;
 }
 
 /**
@@ -659,6 +675,70 @@ export class TokenService {
     ]);
     const endedIds = new Set(ended.map(String));
     return new Set(unexpired.map(String).filter(id => !endedIds.has(id)));
+  }
+
+  /**
+   * Every device signed in to the account: one entry per live refresh-token
+   * family, most recently active first. "Live" is findLiveSessionIds's
+   * definition, the one sockets and sign-out use, so a session listed here is
+   * exactly a session terminating would end.
+   *
+   * The device details are those of the family's current token (each refresh
+   * records the device again), and the sign-in time is the oldest token still
+   * stored: revoked tokens are purged two days after revocation, so for a
+   * session older than that it is when its oldest surviving token was issued.
+   */
+  async listLiveSessions(userId: string): Promise<LiveSession[]> {
+    const current = await this.refreshTokenModel
+      .find({ userId, isRevoked: false, expiresAt: { $gt: new Date() } })
+      .select('familyId deviceInfo issuedAt expiresAt')
+      .sort({ issuedAt: -1 })
+      .lean<Array<Pick<RefreshToken, 'familyId' | 'deviceInfo' | 'issuedAt' | 'expiresAt'>>>()
+      .exec();
+
+    // Normally one unrevoked token per family; if a race left two, the newest wins.
+    const newest = new Map<string, (typeof current)[number]>();
+    for (const token of current) {
+      if (!newest.has(token.familyId)) {
+        newest.set(token.familyId, token);
+      }
+    }
+    if (newest.size === 0) {
+      return [];
+    }
+
+    const familyIds = [...newest.keys()];
+    const [live, starts] = await Promise.all([
+      this.findLiveSessionIds(familyIds.map(sessionId => ({ userId, sessionId }))),
+      this.refreshTokenModel
+        .aggregate<{ _id: string; startedAt: Date }>([
+          { $match: { userId, familyId: { $in: familyIds } } },
+          { $group: { _id: '$familyId', startedAt: { $min: '$issuedAt' } } },
+        ])
+        .exec(),
+    ]);
+    const startedAt = new Map(starts.map(start => [start._id, start.startedAt]));
+
+    const sessions: LiveSession[] = [];
+    for (const [sessionId, token] of newest) {
+      if (!live.has(sessionId)) {
+        continue;
+      }
+      const device = token.deviceInfo ?? {};
+      sessions.push({
+        sessionId,
+        deviceInfo: {
+          ...(device.deviceName ? { deviceName: device.deviceName } : {}),
+          ...(device.platform ? { platform: device.platform } : {}),
+          ...(device.browser ? { browser: device.browser } : {}),
+          ...(device.ipAddress ? { ipAddress: device.ipAddress } : {}),
+        },
+        startedAt: startedAt.get(sessionId) ?? token.issuedAt,
+        lastActivityAt: token.issuedAt,
+        expiresAt: token.expiresAt,
+      });
+    }
+    return sessions;
   }
 
   /**

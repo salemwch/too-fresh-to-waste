@@ -147,12 +147,18 @@ describe('Access tokens are revocable - the account is the source of truth on ev
   const call = async (
     method: string,
     path: string,
-    options: { body?: unknown; bearer?: string; cookie?: string } = {},
+    options: {
+      body?: unknown;
+      bearer?: string;
+      cookie?: string;
+      headers?: Record<string, string>;
+    } = {},
   ): Promise<Reply> => {
     const res = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
         'content-type': 'application/json',
+        ...(options.headers ?? {}),
         ...(options.bearer ? { authorization: `Bearer ${options.bearer}` } : {}),
         ...(options.cookie ? { cookie: options.cookie } : {}),
       },
@@ -993,6 +999,196 @@ describe('Access tokens are revocable - the account is the source of truth on ev
     });
   });
 
+  // ─── The sessions list is the refresh-token families ───────────────────────
+
+  describe('the sessions list and terminating a session', () => {
+    const CHROME_ON_WINDOWS =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36';
+
+    interface ListedSession {
+      sessionId: string;
+      deviceInfo: Record<string, unknown>;
+      createdAt: string;
+      lastActivityAt: string;
+      expiresAt: string;
+      isCurrentSession: boolean;
+    }
+
+    const listAs = async (accessToken: string): Promise<ListedSession[]> => {
+      const reply = await call('GET', '/auth/sessions', { bearer: accessToken });
+      expect(reply.status).toBe(200);
+      return reply.body['sessions'] as ListedSession[];
+    };
+
+    const terminate = async (accessToken: string, sessionId: string): Promise<Reply> => {
+      const reply = await call('POST', `/auth/terminate-session/${sessionId}`, {
+        bearer: accessToken,
+      });
+      return reply;
+    };
+
+    const refreshStatus = async (session: Session): Promise<number> => {
+      const reply = await call('POST', '/auth/refresh', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${session.refreshToken}`,
+      });
+      return reply.status;
+    };
+
+    const sessionOf = async (session: Session): Promise<string> => {
+      const ref = await authService.readRefreshSession(session.refreshToken);
+      if (ref === null) {
+        throw new Error('fixture refresh token did not name its session');
+      }
+      return ref.sessionId;
+    };
+
+    /** A consumer signed in on two devices: `phone` and `laptop`. */
+    const onTwoDevices = async () => {
+      const consumer = await aConsumer();
+      const laptop = await anotherSession(consumer.email);
+      return {
+        consumer,
+        phone: consumer.session,
+        laptop,
+        phoneId: await sessionOf(consumer.session),
+        laptopId: await sessionOf(laptop),
+      };
+    };
+
+    it('lists every signed-in device once and marks the one asking', async () => {
+      // The laptop's session was never given a Redis device record, as for
+      // every session older than 15 minutes before: it used to be invisible.
+      const { phone, laptop, phoneId, laptopId } = await onTwoDevices();
+
+      const asPhone = await listAs(phone.accessToken);
+      expect(asPhone.map(listed => listed.sessionId).sort()).toEqual([phoneId, laptopId].sort());
+      expect(asPhone.find(listed => listed.isCurrentSession)?.sessionId).toBe(phoneId);
+
+      const asLaptop = await listAs(laptop.accessToken);
+      expect(asLaptop.find(listed => listed.isCurrentSession)?.sessionId).toBe(laptopId);
+    });
+
+    it('a refreshed device stays one entry, signed in when it first signed in', async () => {
+      const { phone, laptop, laptopId } = await onTwoDevices();
+      const [before] = (await listAs(phone.accessToken)).filter(l => l.sessionId === laptopId);
+
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(await refreshStatus(laptop)).toBe(200);
+
+      const after = (await listAs(phone.accessToken)).filter(l => l.sessionId === laptopId);
+      expect(after).toHaveLength(1);
+      expect(after[0]?.createdAt).toBe(before?.createdAt);
+      expect(Date.parse(after[0]?.lastActivityAt ?? '')).toBeGreaterThan(
+        Date.parse(before?.lastActivityAt ?? ''),
+      );
+    });
+
+    it('shows the device a browser signed in from', async () => {
+      const consumer = await aConsumer();
+      const login = await call('POST', '/auth/login', {
+        body: { email: consumer.email, password: PASSWORD },
+        headers: { 'user-agent': CHROME_ON_WINDOWS },
+      });
+      expect(login.status).toBe(200);
+      const browser = login.body['tokens'] as Session;
+      const browserId = await sessionOf(browser);
+
+      const listed = (await listAs(consumer.session.accessToken)).find(
+        l => l.sessionId === browserId,
+      );
+      expect(listed?.deviceInfo).toEqual(
+        expect.objectContaining({ platform: 'Windows', browser: 'Chrome' }),
+      );
+      expect(typeof listed?.deviceInfo['ipAddress']).toBe('string');
+    });
+
+    it('terminating another device signs it out at once, everywhere', async () => {
+      const { phone, laptop, phoneId, laptopId } = await onTwoDevices();
+
+      const reply = await terminate(phone.accessToken, laptopId);
+      expect(reply.status).toBe(200);
+
+      expect(await refreshStatus(laptop)).toBe(401);
+      const laptopRequest = await profile(laptop.accessToken);
+      expect(laptopRequest.status).toBe(401);
+      expect(laptopRequest.body['code']).toBe('SESSION_EXPIRED');
+      expect((await listAs(phone.accessToken)).map(l => l.sessionId)).toEqual([phoneId]);
+      expect((await profile(phone.accessToken)).status).toBe(200);
+      expect(await refreshStatus(phone)).toBe(200);
+    });
+
+    it("another account's session cannot be terminated, and keeps working", async () => {
+      const victim = await onTwoDevices();
+      const attacker = await aConsumer();
+
+      const reply = await terminate(attacker.session.accessToken, victim.laptopId);
+
+      expect(reply.status).toBe(403);
+      expect(reply.body['code']).toBe('SESSION_NOT_FOUND');
+      expect((await profile(victim.laptop.accessToken)).status).toBe(200);
+      expect(await refreshStatus(victim.laptop)).toBe(200);
+    });
+
+    it('an unknown session, or one already ended, reads as not found', async () => {
+      const { phone, laptopId } = await onTwoDevices();
+
+      const unknown = await terminate(phone.accessToken, '00000000-0000-4000-8000-000000000000');
+      expect(unknown.status).toBe(403);
+
+      expect((await terminate(phone.accessToken, laptopId)).status).toBe(200);
+      const again = await terminate(phone.accessToken, laptopId);
+      expect(again.status).toBe(403);
+      expect(again.body['code']).toBe('SESSION_NOT_FOUND');
+    });
+
+    it('does not answer success when the session could not be ended', async () => {
+      const { phone, laptop, laptopId } = await onTwoDevices();
+      const failing = jest.spyOn(tokenService, 'endFamily').mockResolvedValueOnce(false);
+      try {
+        const reply = await terminate(phone.accessToken, laptopId);
+        expect(reply.status).toBe(500);
+      } finally {
+        failing.mockRestore();
+      }
+      // Nothing was ended, and the list still says so.
+      expect(await refreshStatus(laptop)).toBe(200);
+    });
+
+    it('does not list a session that has ended, even if a racing refresh stored a token in it', async () => {
+      // The window AuthService.refreshTokens closes after the fact: a token
+      // stored into a family a sign-out had already ended.
+      const { consumer, phone, laptopId } = await onTwoDevices();
+      expect((await terminate(phone.accessToken, laptopId)).status).toBe(200);
+      const doc = await stored(consumer.email);
+      await tokenService.generateTokenPair(
+        consumer.id,
+        consumer.email,
+        UserRole.CONSUMER,
+        undefined,
+        undefined,
+        laptopId,
+        doc?.tokenRevocationVersion ?? 0,
+      );
+      expect(await refreshTokenModel.countDocuments({ familyId: laptopId, isRevoked: false })).toBe(
+        1,
+      );
+
+      const listed = await listAs(phone.accessToken);
+
+      expect(listed.map(l => l.sessionId)).not.toContain(laptopId);
+    });
+
+    it('a device that terminates its own session is signed out like a sign-out', async () => {
+      const { phone, laptop, phoneId } = await onTwoDevices();
+
+      expect((await terminate(phone.accessToken, phoneId)).status).toBe(200);
+
+      expect((await profile(phone.accessToken)).status).toBe(401);
+      expect(await refreshStatus(phone)).toBe(401);
+      expect((await profile(laptop.accessToken)).status).toBe(200);
+    });
+  });
+
   // ─── req.user is built from the account ────────────────────────────────────
 
   describe('the authenticated identity', () => {
@@ -1030,6 +1226,8 @@ describe('Access tokens are revocable - the account is the source of truth on ev
         role: UserRole.CONSUMER,
         organizationId: organizationId.toString(),
         assignedEstablishmentId: assignedEstablishmentId.toString(),
+        // From the token, by design: which session this request belongs to.
+        sessionId: pair.familyId,
       });
     });
   });

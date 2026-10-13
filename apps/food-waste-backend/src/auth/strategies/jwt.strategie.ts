@@ -89,6 +89,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (sessionEnded) {
       throw new UnauthorizedException(appError('SESSION_EXPIRED'));
     }
-    return decision.account;
+    return claims.sid === undefined
+      ? decision.account
+      : { ...decision.account, sessionId: claims.sid };
   }
 }

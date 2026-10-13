@@ -218,10 +218,15 @@ describe('JwtStrategy.validate()', () => {
       expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
     });
 
-    it('accepts a token whose session is still open', async () => {
+    it('accepts a token whose session is still open, and says which session it is', async () => {
       const result = await strategy.validate(accessToken({ sid: 'family-1' }));
 
-      expect(result.userId).toBe(USER_ID);
+      expect(result).toEqual({
+        userId: USER_ID,
+        email: 'account@example.com',
+        role: UserRole.CONSUMER,
+        sessionId: 'family-1',
+      });
       expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
     });
 
@@ -229,6 +234,7 @@ describe('JwtStrategy.validate()', () => {
       const result = await strategy.validate(accessToken());
 
       expect(result.userId).toBe(USER_ID);
+      expect(result).not.toHaveProperty('sessionId');
       expect(endedSessions.isEnded).not.toHaveBeenCalled();
     });
 

@@ -36,7 +36,12 @@ import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-respons
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
 import { PasswordPolicyService } from './services/password-policy.service';
-import { TokenService, DeviceInfo } from './services/token.service';
+import {
+  TokenService,
+  DeviceInfo,
+  SESSION_TERMINATED_REASON,
+  type LiveSession,
+} from './services/token.service';
 
 import { appError } from '../common/errors';
 import { maskEmail } from '../common/utils/mask-email';
@@ -1093,6 +1098,35 @@ export class AuthService {
     } catch {
       return null;
     }
+  }
+
+  /** The devices signed in to the account (see TokenService.listLiveSessions). */
+  async listSessions(userId: string): Promise<LiveSession[]> {
+    const sessions = await this.tokenService.listLiveSessions(userId);
+    return sessions;
+  }
+
+  /**
+   * Ends one of the account's sessions from the sessions list: its refresh
+   * tokens, its access tokens (at once) and its sockets (within a minute).
+   * Only a session of this account that is still live can be ended, so an id
+   * from another account, an unknown id and an already ended session all read
+   * as not found, and end nothing.
+   *
+   * This used to delete a separate device record in Redis and nothing else:
+   * the "terminated" device stayed signed in until its refresh token expired.
+   */
+  async terminateSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<'ended' | 'not-found' | 'failed'> {
+    const live = await this.tokenService.findLiveSessionIds([{ userId, sessionId }]);
+    if (!live.has(sessionId)) {
+      return 'not-found';
+    }
+    const ended = await this.tokenService.endFamily(userId, sessionId, SESSION_TERMINATED_REASON);
+    this.logger.log('Session terminated from the sessions list', { userId, sessionId, ended });
+    return ended ? 'ended' : 'failed';
   }
 
   /**

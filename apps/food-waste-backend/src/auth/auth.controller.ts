@@ -752,23 +752,22 @@ export class AuthController {
   @Get('sessions')
   @UseGuards(JwtAuthGuard)
   async getActiveSessions(@Request() req: AuthenticatedRequest) {
-    const sessions = await this.sessionManagementService.getUserSessions(req.user.userId);
+    // The signed-in devices are the live refresh-token families: what actually
+    // keeps a device signed in, and what terminate-session ends. The device
+    // records SessionManagementService keeps in Redis expire after 15 minutes
+    // without "remember me" and never revoked anything, so a device stayed
+    // signed in after it had vanished from this list or been "terminated".
+    const sessions = await this.authService.listSessions(req.user.userId);
 
     return {
       success: true,
       sessions: sessions.map(session => ({
         sessionId: session.sessionId,
-        deviceInfo: {
-          deviceName: session.deviceInfo.deviceName,
-          platform: session.deviceInfo.platform,
-          browser: session.deviceInfo.browser,
-          ipAddress: session.deviceInfo.ipAddress,
-          isTrusted: session.deviceInfo.isTrusted,
-        },
-        createdAt: session.createdAt,
+        deviceInfo: session.deviceInfo,
+        createdAt: session.startedAt,
         lastActivityAt: session.lastActivityAt,
         expiresAt: session.expiresAt,
-        isCurrentSession: session.sessionId === req.cookies?.[COOKIE_NAMES.SESSION_ID],
+        isCurrentSession: session.sessionId === req.user.sessionId,
       })),
     };
   }
@@ -780,15 +779,15 @@ export class AuthController {
     @Param('sessionId') sessionId: string,
     @Request() req: AuthenticatedRequest,
   ) {
-    // Verify the session belongs to the current user
-    const userSessions = await this.sessionManagementService.getUserSessions(req.user.userId);
-    const sessionExists = userSessions.some(session => session.sessionId === sessionId);
-
-    if (!sessionExists) {
+    const outcome = await this.authService.terminateSession(req.user.userId, sessionId);
+    if (outcome === 'not-found') {
       throw new ForbiddenException(appError('SESSION_NOT_FOUND'));
     }
-
-    await this.sessionManagementService.destroySession(sessionId);
+    if (outcome === 'failed') {
+      // Reporting success here would tell the user a device is signed out
+      // while its refresh token still works.
+      throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
+    }
 
     return {
       success: true,
