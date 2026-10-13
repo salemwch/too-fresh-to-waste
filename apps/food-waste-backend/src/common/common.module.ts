@@ -17,7 +17,6 @@ import { EventEmitter2Adapter } from './services/event-bus/adapters/eventemitter
 import { RabbitMQAdapter } from './services/event-bus/adapters/rabbitmq.adapter';
 import { EventBusService } from './services/event-bus/event-bus.service';
 import { FirebaseAdminService } from './services/firebase-admin.service';
-import { LocalStorageService } from './services/local-storage.service';
 import { AppLoggerService } from './services/logger.service';
 import { PhoneNumberService } from './services/phone-number.service';
 import { PrometheusMetricsService } from './services/prometheus-metrics.service';
@@ -45,7 +44,6 @@ import { IsNotProfaneConstraint } from './validators/business-constraints.valida
     PrometheusMetricsService, // Prometheus metrics collection
     FirebaseAdminService,
     SupabaseStorageService,
-    LocalStorageService, // Local file storage for development
     PhoneNumberService,
     IsNotProfaneConstraint, // Injectable custom validator
     GlobalSanitizationMiddleware, // Global XSS prevention
@@ -65,7 +63,6 @@ import { IsNotProfaneConstraint } from './validators/business-constraints.valida
     PrometheusMetricsService, // Export for application-wide metrics
     FirebaseAdminService,
     SupabaseStorageService,
-    LocalStorageService, // Export for Establishments and Offers modules
     PhoneNumberService,
     IsNotProfaneConstraint,
     GlobalSanitizationMiddleware,

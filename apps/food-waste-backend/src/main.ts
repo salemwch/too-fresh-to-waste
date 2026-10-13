@@ -325,7 +325,9 @@ async function bootstrap() {
           res.status(200).json({
             status: 'ok',
             service: 'Too Fresh To Waste API',
-            docs: '/api/v1/api-docs',
+            // Swagger is mounted outside production only; production must
+            // not advertise a route that answers 404 (audit F-21).
+            ...(isProduction ? {} : { docs: '/api/v1/api-docs' }),
             health: '/health',
           });
           return;
@@ -363,17 +365,22 @@ async function bootstrap() {
    */
   app.use('/public', expressStatic(join(__dirname, '../..', 'public')));
 
-  // Legacy static uploads route — backward compatibility for existing DB URLs
-  // New uploads go to Supabase Storage; this serves old local files only
-  app.use(
-    '/uploads',
-    (_req: Request, res: Response, next: NextFunction) => {
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      next();
-    },
-    expressStatic(join(__dirname, '../..', 'uploads')),
-  );
+  // Local files from before Supabase Storage, for development data only. In
+  // production the container disk is rebuilt on every deploy, so nothing there
+  // persists and nothing writes there (uploads go to Supabase Storage); serving
+  // a writable container directory publicly would only ever expose whatever
+  // landed in it by accident (audit F-21).
+  if (!isProduction) {
+    app.use(
+      '/uploads',
+      (_req: Request, res: Response, next: NextFunction) => {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        next();
+      },
+      expressStatic(join(__dirname, '../..', 'uploads')),
+    );
+  }
 
   /**
    * MIDDLEWARE EXECUTION ORDER (Critical for Security):

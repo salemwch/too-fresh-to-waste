@@ -165,8 +165,8 @@ COPY --from=builder --chown=nestjs:nodejs /app/apps/food-waste-backend/dist ./ap
 COPY --from=builder --chown=nestjs:nodejs /app/apps/food-waste-backend/package.json ./apps/food-waste-backend/
 COPY --from=builder --chown=nestjs:nodejs /app/apps/food-waste-backend/ecosystem.config.js ./apps/food-waste-backend/
 
-RUN mkdir -p /app/logs /app/uploads && \
-    chown -R nestjs:nodejs /app/logs /app/uploads
+RUN mkdir -p /app/logs && \
+    chown -R nestjs:nodejs /app/logs
 
 USER nestjs
 
