@@ -19,7 +19,7 @@
  * The whole pipeline is real: the global ValidationPipe, AuthController,
  * UsersController, AuthService, UsersService, TokenService, JwtStrategy,
  * JwtAuthGuard and RolesGuard, writing to MongoDB. Only side channels are
- * stubbed (email capture, SMS, events, captcha, file storage, sessions). The
+ * stubbed (email capture, SMS, events, captcha, file storage). The
  * ended-session list is real but has no Redis here, so it runs on its
  * in-process copy; sign-out is covered with Redis in
  * auth/__tests__/access-token-revocation.integration.spec.ts.
@@ -57,7 +57,6 @@ import { GoogleAuthService } from '../../auth/services/google-auth.service';
 import { MfaService } from '../../auth/services/mfa.service';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
-import { SessionManagementService } from '../../auth/services/session-management.service';
 import { SessionRevocationService } from '../../auth/services/session-revocation.service';
 import { TokenService } from '../../auth/services/token.service';
 import { JwtStrategy } from '../../auth/strategies/jwt.strategie';
@@ -145,14 +144,6 @@ describe('Role assignment - public registration and self-service cannot grant pr
       return sent;
     }),
   };
-
-  /** Session store stub: the Google route needs a session id back to set its cookies. */
-  const sessions = sideChannel<SessionManagementService>({
-    createSession: async () => {
-      const session = await Promise.resolve({ sessionId: 'it-session' });
-      return session;
-    },
-  });
 
   let seq = 0;
   const freshEmail = (): string => `role-it-${process.pid}-${Date.now()}-${++seq}@example.test`;
@@ -296,7 +287,6 @@ describe('Role assignment - public registration and self-service cannot grant pr
         { provide: AuthSecurityService, useValue: sideChannel() },
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
-        { provide: SessionManagementService, useValue: sessions },
         { provide: MfaService, useValue: sideChannel() },
         // Real: its account decision tree is under test. Only Google's own
         // ID-token check is replaced, per test, through googleVouchesFor().
@@ -811,6 +801,11 @@ describe('Role assignment - public registration and self-service cannot grant pr
         }),
       );
       expect(token?.tokenVersion).toBe(doc?.tokenRevocationVersion ?? 0);
+      // Login history and lastLoginAt, as every other sign-in path records
+      // them; Google sign-ins never updated lastLoginAt.
+      expect(doc?.loginHistory).toHaveLength(1);
+      expect(doc?.loginHistory?.[0]?.userAgent).toBe(androidChrome);
+      expect(doc?.lastLoginAt).toBeInstanceOf(Date);
     });
 
     it('an administrator from the authorised bootstrap can still link Google and sign in', async () => {

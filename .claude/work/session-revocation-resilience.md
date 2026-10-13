@@ -34,18 +34,24 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
 
 ## Tasks & Acceptance
 
-- [ ] Redis unavailable (not ready, error, timeout): the ended-session lookup
+- [x] Redis unavailable (not ready, error, timeout): the ended-session lookup
       asks MongoDB, so every process refuses an ended session. HTTP test with a
-      second process whose Redis is down.
-- [ ] A Redis write that failed is retried until it succeeds or the entry
-      expires, so after the outage every process sees it through Redis.
-- [ ] Device records removed: no `createSession`/`destroySession` calls, no
-      `session_id` cookie set (still cleared, to remove old ones), the service
-      and its dead twin in `users/services` deleted.
-- [ ] Login history: one entry per sign-in, every path, Google included (it had
-      none but the device service's).
-- [ ] Login responses: `sessionId` is the refresh family (the id the sessions
-      list and terminate use), `deviceInfo` from `deviceInfoFrom`.
+      second process whose Redis is down; a second process with Redis healthy
+      proven not to query MongoDB.
+- [x] A Redis write that failed is retried every 5 s until it lands or the entry
+      expires (HTTP test: an entry recorded during the outage reaches Redis with
+      its remaining lifetime).
+- [x] Device records removed: no `createSession`/`destroySession` calls, no
+      `session_id` cookie set (still cleared), the service, its dead twin in
+      `users/services`, their three specs and the orphaned
+      `session.interface.ts` deleted; `geoip-lite` (only they used it) and the
+      dead `ip-address` override removed.
+- [x] Login history: one entry per sign-in, every path, Google included.
+- [x] Login responses: `sessionId` is the refresh family, `deviceInfo` from
+      `deviceInfoFrom`.
+- [x] Owner-run cleanup of the keys already in Redis
+      (`pnpm maintenance:device-session-keys`, dry run by default).
+- [ ] Owner: run the cleanup dry run, then `:execute`, after this deploys.
 - [ ] Gate, mutation checks, adversarial review.
 
 ## Decisions
@@ -57,6 +63,45 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
    spans one machine). Sources consulted: the Redis-first, database-fallback
    pattern (github.com/rajat-wyrm/InternOps/issues/2125) and best-effort
    revocation writes (github.com/madfam-org/janua/pull/695).
+
+2. **2026-10-13 - The device records go entirely.** Nothing read them since
+   !117. Rejected: keeping them for login history (`updateLastLogin` already
+   wrote it for every path but Google, and the two writers pushed at opposite
+   ends of the capped array, so the cap trimmed the newest entries). The login
+   response keeps `sessionId`, now the refresh family, so the id a client
+   receives at sign-in is the one the sessions list shows and
+   `terminate-session` accepts.
+3. **2026-10-13 - Google sign-in records login history like the others**
+   (`updateLastLogin`, in parallel with token generation, as the password
+   sign-in does). It had only the device record's entry and never updated
+   `lastLoginAt`, which the admin "active users" figure counts.
+4. **2026-10-13 - The admin listener keeps its documented intent.** On suspend,
+   block or delete it was meant to revoke all sessions but deleted device
+   records, which ended nothing: reactivating an account brought every old
+   session back, and its comment claimed refresh tokens lived in the user
+   document. It now revokes the refresh tokens and bumps the revocation version.
+   Behaviour change: a reactivated account signs in again.
+5. **2026-10-13 - `geoip-lite` removed** (the records used it for a location
+   guess), with the `ip-address` override that only it needed. Its in-memory
+   database was part of the ~370 MB baseline in `ecosystem.config.js` and
+   `render.yaml`; their comments now say so, and the limits stay until the
+   baseline is re-measured.
+6. **2026-10-13 - The keys already in Redis are removed by an owner-run
+   script.** `user:sessions:*` sets were written without a TTL and would
+   otherwise stay forever. Only unmistakable records are deleted (JSON naming
+   its own id, a user and device details; or a set), values are never printed
+   (IP addresses, user agents), and nothing is written without `--execute`. The
+   script loads `.env` only when run as a command: its first version did it on
+   import, and its spec then picked up a developer password.
+
+## Known, not changed here
+
+- `GoogleAuthService` reports `expiresIn: 900` whatever `JWT_EXPIRES_IN` is.
+- `scripts/migrations/scope-refund-request-index.ts` loads `.env` on import, so
+  its unit spec loads the developer `.env` into the test process (the pattern
+  Decision 6 corrected in the new script).
+- With Redis and MongoDB both down, only the process that ended a session knows;
+  the account lookup fails on its own in that state.
 
 ## Open questions
 

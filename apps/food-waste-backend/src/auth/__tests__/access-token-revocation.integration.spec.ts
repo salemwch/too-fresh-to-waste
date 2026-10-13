@@ -15,8 +15,8 @@
  * UsersController, AuthService, UsersService, TokenService, JwtStrategy,
  * JwtAuthGuard, RolesGuard, AuthThrottlerGuard (throttling skipped), writing
  * to MongoDB, and SessionRevocationService on a real Redis. Only side channels
- * are stubbed (email capture, SMS, events, captcha, device-session records,
- * MFA, Google, file storage).
+ * are stubbed (email capture, SMS, events, captcha, MFA, Google, file
+ * storage).
  *
  * Needs REDIS_HOST / REDIS_PORT / REDIS_PASSWORD (the local docker Redis, or
  * CI's redis service), as login-attempt-limit.integration.spec.ts does.
@@ -40,6 +40,10 @@ import cookieParser from 'cookie-parser';
 import { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import {
+  AdminUserDeletedEvent,
+  AdminUserSuspendedEvent,
+} from '../../common/events/admin-user.events';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
@@ -54,6 +58,7 @@ import { UsersController } from '../../users/user.controller';
 import { UsersService } from '../../users/user.service';
 import { AuthController } from '../auth.controller';
 import { AuthService } from '../auth.service';
+import { AdminUserEventsListener } from '../listeners/admin-user-events.listener';
 import {
   RefreshToken,
   RefreshTokenSchema,
@@ -66,7 +71,6 @@ import { GoogleAuthService } from '../services/google-auth.service';
 import { MfaService } from '../services/mfa.service';
 import { PasswordHistoryService } from '../services/password-history.service';
 import { PasswordPolicyService } from '../services/password-policy.service';
-import { SessionManagementService } from '../services/session-management.service';
 import { SessionRevocationService } from '../services/session-revocation.service';
 import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
@@ -321,19 +325,6 @@ describe('Access tokens are revocable - the account is the source of truth on ev
         },
         { provide: CaptchaService, useValue: sideChannel() },
         { provide: CsrfService, useValue: sideChannel() },
-        {
-          provide: SessionManagementService,
-          useValue: sideChannel({
-            // The shape SessionManagementService.createSession returns.
-            createSession: async () => {
-              const session = await Promise.resolve({
-                sessionId: 'it-session',
-                deviceInfo: { deviceName: 'it', platform: 'it', browser: 'it' },
-              });
-              return session;
-            },
-          }),
-        },
         { provide: MfaService, useValue: sideChannel() },
         { provide: GoogleAuthService, useValue: sideChannel() },
         { provide: SupabaseStorageService, useValue: sideChannel() },
@@ -1529,6 +1520,116 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       expect((await profile(phone.accessToken)).status).toBe(401);
       expect(await refreshStatus(phone)).toBe(401);
       expect((await profile(laptop.accessToken)).status).toBe(200);
+    });
+  });
+
+  // ─── Sign-in keeps no device record ────────────────────────────────────────
+
+  describe('sign-in without device records', () => {
+    const CHROME_ON_WINDOWS =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36';
+
+    const signIn = async (email: string): Promise<Reply> => {
+      const reply = await call('POST', '/auth/login', {
+        body: { email, password: PASSWORD },
+        headers: { 'user-agent': CHROME_ON_WINDOWS },
+      });
+      expect(reply.status).toBe(200);
+      return reply;
+    };
+
+    const familyOf = async (session: Session): Promise<string | undefined> => {
+      const ref = await authService.readRefreshSession(session.refreshToken);
+      return ref?.sessionId;
+    };
+
+    it('returns the session id the sessions list shows and terminate accepts', async () => {
+      // It used to be the id of a Redis device record nothing else understood.
+      const consumer = await aConsumer();
+
+      const login = await signIn(consumer.email);
+      const sessionId = login.body['sessionId'];
+
+      expect(sessionId).toBe(await familyOf(login.body['tokens'] as Session));
+      expect(login.body['deviceInfo']).toEqual({ platform: 'Windows', browser: 'Chrome' });
+      const listed = await call('GET', '/auth/sessions', { bearer: consumer.session.accessToken });
+      expect(
+        (listed.body['sessions'] as Array<{ sessionId: string }>).map(s => s.sessionId),
+      ).toContain(sessionId);
+      const ended = await call('POST', `/auth/terminate-session/${String(sessionId)}`, {
+        bearer: consumer.session.accessToken,
+      });
+      expect(ended.status).toBe(200);
+    });
+
+    it('sets no session-id cookie, and sign-out still clears one a browser kept', async () => {
+      const consumer = await aConsumer();
+
+      const login = await signIn(consumer.email);
+
+      expect(login.setCookie.some(h => h.startsWith(`${COOKIE_NAMES.SESSION_ID}=`))).toBe(false);
+      const tokens = login.body['tokens'] as Session;
+      const logout = await call('POST', '/auth/logout', {
+        cookie: `${COOKIE_NAMES.SESSION_ID}=from-before; ${COOKIE_NAMES.REFRESH_TOKEN}=${tokens.refreshToken}`,
+      });
+      expect(logout.status).toBe(200);
+      expect(clears(logout, COOKIE_NAMES.SESSION_ID)).toBe(true);
+    });
+
+    it('records one login-history entry per sign-in', async () => {
+      // The device service wrote a second entry, at the other end of the list,
+      // so the 20-entry cap trimmed the newest entries away.
+      const consumer = await aConsumer();
+      const before = (await stored(consumer.email))?.loginHistory?.length ?? 0;
+
+      await signIn(consumer.email);
+      await signIn(consumer.email);
+
+      const history = (await stored(consumer.email))?.loginHistory ?? [];
+      expect(history).toHaveLength(before + 2);
+      expect(history.at(-1)?.userAgent).toBe(CHROME_ON_WINDOWS);
+    });
+
+    describe('an administrator suspending or deleting an account', () => {
+      const listener = (): AdminUserEventsListener =>
+        new AdminUserEventsListener(tokenService, usersService);
+
+      it('ends every session, and reactivating the account does not bring them back', async () => {
+        // The listener deleted Redis device records, which ended nothing: once
+        // the account was active again, every old token worked again.
+        const consumer = await aConsumer();
+        const laptop = await anotherSession(consumer.email);
+        await userModel.updateOne({ _id: consumer.id }, { $set: { status: UserStatus.SUSPENDED } });
+
+        await listener().handleUserSuspendedLegacy(
+          new AdminUserSuspendedEvent(consumer.id, 'admin', 'admin@example.test', 'abuse'),
+        );
+        await userModel.updateOne({ _id: consumer.id }, { $set: { status: UserStatus.ACTIVE } });
+
+        expect((await profile(laptop.accessToken)).status).toBe(401);
+        const refreshed = await call('POST', '/auth/refresh', {
+          cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${laptop.refreshToken}`,
+        });
+        expect(refreshed.status).toBe(401);
+        expect(
+          await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+        ).toBe(0);
+      });
+
+      it('revokes the refresh tokens of an account deleted outright, without failing', async () => {
+        const consumer = await aConsumer();
+        await userModel.deleteOne({ _id: consumer.id });
+
+        await expect(
+          listener().handleUserDeletedLegacy(
+            new AdminUserDeletedEvent(consumer.id, 'admin', 'admin@example.test', true, 'gdpr'),
+          ),
+        ).resolves.toBeUndefined();
+
+        expect(
+          await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+        ).toBe(0);
+      });
     });
   });
 

@@ -86,11 +86,12 @@ export interface LoginResponse {
   message: string;
   user?: UserResponse;
   tokens?: AuthTokens;
+  /** The refresh-token family this sign-in opened (see AuthController.describeNewSession). */
   sessionId?: string;
   deviceInfo?: {
-    deviceName: string;
-    platform: string;
-    browser: string;
+    deviceName?: string;
+    platform?: string;
+    browser?: string;
   };
   captchaRequired?: boolean; // PRODUCTION-READY IMPROVEMENT
   remainingAttempts?: number; // PRODUCTION-READY IMPROVEMENT

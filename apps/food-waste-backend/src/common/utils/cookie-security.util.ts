@@ -6,14 +6,6 @@ import {
 } from '../../config/token-lifetimes';
 
 /**
- * Session cookie lifetime.
- *
- * Named rather than inlined so `setSessionCookie` and `getSecurityConfig`
- * cannot disagree about it, which is exactly how the refresh lifetime drifted.
- */
-export const SESSION_COOKIE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-/**
  * Environment-aware cookie names.
  *
  * In production the __Host- prefix is enforced by the browser itself:
@@ -32,6 +24,7 @@ const IS_PRODUCTION = process.env['NODE_ENV'] === 'production';
 export const COOKIE_NAMES = {
   ACCESS_TOKEN: IS_PRODUCTION ? '__Host-access_token' : 'access_token',
   REFRESH_TOKEN: IS_PRODUCTION ? '__Host-refresh_token' : 'refresh_token',
+  // No longer set: kept so sign-out clears copies browsers still hold.
   SESSION_ID: IS_PRODUCTION ? '__Host-session_id' : 'session_id',
   // HttpOnly signed double-submit: the client receives the token in the
   // `/auth/csrf-token` response body, never by reading this cookie, so it can
@@ -154,26 +147,6 @@ export class CookieSecurityUtil {
     res.clearCookie(COOKIE_NAMES.REFRESH_TOKEN, { ...base, path: refreshPath });
   }
 
-  /** Set the session cookie (24 h, signed). */
-  static setSessionCookie(
-    res: Response,
-    sessionId: string,
-    isProduction: boolean,
-    domain?: string,
-    expiresInMs: number = SESSION_COOKIE_MAX_AGE_MS,
-  ): void {
-    if (!this.isValidCookieValue(sessionId)) {
-      throw new Error('Invalid session ID format for cookie');
-    }
-
-    const options = this.getSecureOptions(isProduction, domain, {
-      maxAge: expiresInMs,
-      signed: true,
-    });
-
-    res.cookie(COOKIE_NAMES.SESSION_ID, sessionId, options); // nosemgrep: tftw-cookie-missing-httponly,tftw-cookie-missing-secure
-  }
-
   /** Validate a cookie value — rejects header-injection characters and oversized values. */
   static isValidCookieValue(value: string): boolean {
     if (!value || typeof value !== 'string') {
@@ -195,7 +168,7 @@ export class CookieSecurityUtil {
   ): {
     cookiePrefix: string;
     securityAttributes: { httpOnly: boolean; secure: boolean; sameSite: string; domain: string };
-    tokenLifetime: { accessToken: string; refreshToken: string; session: string };
+    tokenLifetime: { accessToken: string; refreshToken: string };
     compliance: { owasp: string; level: string };
   } {
     return {
@@ -224,7 +197,6 @@ export class CookieSecurityUtil {
       tokenLifetime: {
         accessToken: process.env['JWT_EXPIRES_IN'] ?? JWT_EXPIRES_IN_DEFAULT,
         refreshToken: process.env['JWT_REFRESH_EXPIRES_IN'] ?? JWT_REFRESH_EXPIRES_IN_DEFAULT,
-        session: `${SESSION_COOKIE_MAX_AGE_MS}ms`,
       },
       compliance: {
         owasp: 'OWASP Top 10 2021 — A01, A03, A05',

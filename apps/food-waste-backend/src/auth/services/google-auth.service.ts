@@ -168,17 +168,27 @@ export class GoogleAuthService {
       );
     }
 
-    // 4. Generate JWT tokens using existing TokenService pipeline
-    const tokenPair = await this.tokenService.generateTokenPair(
-      user._id.toString(),
-      user.email,
-      user.role as UserRole,
-      deviceInfoFrom(requestInfo),
-      undefined,
-      undefined,
-      user.tokenRevocationVersion ?? 0,
-      false,
-    );
+    // 4. Generate JWT tokens using existing TokenService pipeline, and record
+    // login history, lastLoginAt and the audit entry alongside, as the password
+    // sign-in does. Google sign-ins had only the entry the Redis device record
+    // wrote, and never updated lastLoginAt.
+    const [tokenPair] = await Promise.all([
+      this.tokenService.generateTokenPair(
+        user._id.toString(),
+        user.email,
+        user.role as UserRole,
+        deviceInfoFrom(requestInfo),
+        undefined,
+        undefined,
+        user.tokenRevocationVersion ?? 0,
+        false,
+      ),
+      this.usersService.updateLastLogin(
+        user._id.toString(),
+        requestInfo.ipAddress,
+        requestInfo.userAgent,
+      ),
+    ]);
 
     return {
       user: this.toUserResponse(user),

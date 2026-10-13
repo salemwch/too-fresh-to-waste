@@ -410,6 +410,17 @@ describe('SessionRevocationService', () => {
       expect(process.unsyncedCount).toBe(0);
     });
 
+    it('forgets entries that expire while Redis stays down, so the queue cannot grow without end', async () => {
+      redis.connected = false;
+      const process = aProcess('15m');
+      await process.markEnded(['fam-1']);
+
+      now += process.entryTtlSeconds * 1_000;
+      await process.retryUnsynced();
+
+      expect(process.unsyncedCount).toBe(0);
+    });
+
     it('queues nothing when the write lands the first time', async () => {
       const process = aProcess();
 

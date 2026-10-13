@@ -106,9 +106,11 @@ const instances = resources.resolveClusterInstances(process.env.WEB_CONCURRENCY)
  * last resort, not a tuning knob; it should never be the thing bounding normal
  * operation.
  *
- * Baseline is ~370 MB (geoip-lite's in-memory database, sharp, the Mongo and
- * Redis pools, warmed leaderboard caches). Anything at or below 512 MB is
- * therefore marginal — see the note in render.yaml.
+ * Baseline was measured at ~370 MB (geoip-lite's in-memory database, sharp,
+ * the Mongo and Redis pools, warmed leaderboard caches). geoip-lite was removed
+ * on 2026-10-13 with the device-session records that used it, so the real
+ * figure is now lower; re-measure before changing these limits. Anything at or
+ * below 512 MB is still marginal — see the note in render.yaml.
  */
 const apiMaxMemory = resources.resolveMaxMemoryRestart(0.9, '512M');
 const workerMaxMemory = resources.resolveMaxMemoryRestart(0.9, '512M');

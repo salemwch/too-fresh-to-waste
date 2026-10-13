@@ -51,10 +51,10 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { type AccessTokenClaims, readAccessTokenClaims } from './strategies/access-token-subject';
 import { GoogleAuthDto } from './DTO/google-auth.dto';
 import { CsrfService } from './services/csrf.service';
+import { deviceInfoFrom } from './utils/device-info';
 import { GoogleAuthService } from './services/google-auth.service';
 import { MfaService } from './services/mfa.service';
 import { PasswordPolicyService } from './services/password-policy.service';
-import { SessionManagementService } from './services/session-management.service';
 import { COOKIE_NAMES } from '../common/utils/cookie-security.util';
 
 import { appError, toHttpException } from '../common/errors';
@@ -84,7 +84,6 @@ export class AuthController {
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
     private readonly csrfService: CsrfService,
-    private readonly sessionManagementService: SessionManagementService,
     private readonly passwordPolicyService: PasswordPolicyService,
     private readonly mfaService: MfaService,
     private readonly usersService: UsersService,
@@ -315,25 +314,10 @@ export class AuthController {
       throw new InternalServerErrorException(appError('SIGN_IN_FAILED'));
     }
 
-    // Create session with device tracking
-    const sessionInfo = await this.sessionManagementService.createSession({
-      userId: loginResponse.user.userId,
-      userAgent: requestInfo.userAgent,
-      ipAddress: requestInfo.ipAddress,
-      rememberMe: loginDto.rememberMe ?? false,
-    });
+    this.setAuthCookies(res, loginResponse.tokens, loginDto.rememberMe);
+    const session = await this.describeNewSession(loginResponse.tokens.refreshToken, requestInfo);
 
-    this.setAuthCookies(res, loginResponse.tokens, sessionInfo.sessionId, loginDto.rememberMe);
-
-    return {
-      ...loginResponse,
-      sessionId: sessionInfo.sessionId,
-      deviceInfo: {
-        deviceName: sessionInfo.deviceInfo.deviceName,
-        platform: sessionInfo.deviceInfo.platform,
-        browser: sessionInfo.deviceInfo.browser,
-      },
-    };
+    return { ...loginResponse, ...session };
   }
 
   @Post('google')
@@ -354,21 +338,15 @@ export class AuthController {
 
     const result = await this.googleAuthService.signIn(dto.idToken, requestInfo, dto.referralCode);
 
-    const sessionInfo = await this.sessionManagementService.createSession({
-      userId: result.user.userId,
-      userAgent: requestInfo.userAgent,
-      ipAddress: requestInfo.ipAddress,
-      rememberMe: false,
-    });
-
-    this.setAuthCookies(res, result.tokens, sessionInfo.sessionId);
+    this.setAuthCookies(res, result.tokens);
+    const session = await this.describeNewSession(result.tokens.refreshToken, requestInfo);
 
     return {
       success: true,
       message: 'Google Sign-In successful',
       user: result.user,
       tokens: result.tokens,
-      sessionId: sessionInfo.sessionId,
+      ...session,
     };
   }
 
@@ -538,7 +516,7 @@ export class AuthController {
     });
 
     // Set cookies for web compatibility — preserve rememberMe across rotation
-    this.setAuthCookies(res, tokens, undefined, tokens.rememberMe);
+    this.setAuthCookies(res, tokens, tokens.rememberMe);
 
     // ✅ Return tokens in response body for mobile app
     return {
@@ -575,17 +553,8 @@ export class AuthController {
     @Request() req: ExpressRequest,
     @Response({ passthrough: true }) res: ExpressResponse,
   ): Promise<{ success: boolean; message: string }> {
-    const sessionId =
-      typeof req.cookies?.[COOKIE_NAMES.SESSION_ID] === 'string'
-        ? req.cookies[COOKIE_NAMES.SESSION_ID]
-        : undefined;
     const target = await this.resolveLogoutTarget(req);
-
-    // Execute cleanup operations in parallel (fire-and-forget, ~2x faster)
-    await Promise.allSettled([
-      this.destroySessionSafely(sessionId),
-      this.invalidateTokensSafely(target),
-    ]);
+    await this.invalidateTokensSafely(target);
     this.clearCookiesSafely(res);
 
     return { success: true, message: 'Logout successful' };
@@ -672,24 +641,6 @@ export class AuthController {
   }
 
   /**
-   * Destroy session safely - never throws, logs errors.
-   */
-  private async destroySessionSafely(sessionId: string | undefined): Promise<void> {
-    if (!sessionId) {
-      return;
-    }
-
-    try {
-      await this.sessionManagementService.destroySession(sessionId);
-    } catch (error) {
-      this.logger.warn('Failed to destroy session during logout', {
-        sessionId,
-        error: this.getErrorMessage(error),
-      });
-    }
-  }
-
-  /**
    * Invalidate tokens safely - never throws, logs errors.
    */
   private async invalidateTokensSafely(target: LogoutTarget | null): Promise<void> {
@@ -742,10 +693,8 @@ export class AuthController {
 
     // Ending every token is what logs the other devices out, so it must succeed
     // or the request fails: answering "logged out" after a failed revocation
-    // would leave the user believing a stolen session was gone. Removing the
-    // server-side session records stays best effort.
+    // would leave the user believing a stolen session was gone.
     await this.authService.logoutAllDevices(userId);
-    await Promise.allSettled([this.sessionManagementService.destroyAllUserSessions(userId)]);
 
     this.clearCookiesSafely(res);
 
@@ -856,13 +805,12 @@ export class AuthController {
     this.logger.log('Account self-deletion initiated', { userId, reason });
 
     try {
-      // 1. Soft-delete user (sets status=DELETED, invalidates tokens, appends audit log)
+      // 1. Soft-delete user (sets status=DELETED, appends audit log). Its
+      // revocation-version bump ends every session: no access or refresh
+      // token issued before it is accepted again.
       await this.usersService.softDelete(userId, reason, { ipAddress, userAgent });
 
-      // 2. Destroy all active sessions for this user
-      await this.sessionManagementService.destroyAllUserSessions(userId);
-
-      // 3. Clear auth cookies
+      // 2. Clear auth cookies
       this.clearAuthCookies(res);
 
       this.logger.log('Account self-deletion completed', { userId });
@@ -1056,24 +1004,10 @@ export class AuthController {
       throw new InternalServerErrorException(appError('INTERNAL_ERROR'));
     }
 
-    const sessionInfo = await this.sessionManagementService.createSession({
-      userId,
-      userAgent: requestInfo.userAgent,
-      ipAddress: requestInfo.ipAddress,
-      rememberMe: false,
-    });
+    this.setAuthCookies(res, loginResponse.tokens);
+    const session = await this.describeNewSession(loginResponse.tokens.refreshToken, requestInfo);
 
-    this.setAuthCookies(res, loginResponse.tokens, sessionInfo.sessionId);
-
-    return {
-      ...loginResponse,
-      sessionId: sessionInfo.sessionId,
-      deviceInfo: {
-        deviceName: sessionInfo.deviceInfo.deviceName,
-        platform: sessionInfo.deviceInfo.platform,
-        browser: sessionInfo.deviceInfo.browser,
-      },
-    };
+    return { ...loginResponse, ...session };
   }
 
   @Post('mfa/disable')
@@ -1144,7 +1078,6 @@ export class AuthController {
   private setAuthCookies(
     res: ExpressResponse,
     tokens: { accessToken: string; refreshToken: string },
-    sessionId?: string,
     rememberMe?: boolean,
   ) {
     const isProduction = this.configService.get<string>('NODE_ENV') === 'production';
@@ -1175,21 +1108,9 @@ export class AuthController {
         refreshMaxAge,
       );
 
-      // ✓ Set session cookie if provided
-      if (sessionId) {
-        CookieSecurityUtil.setSessionCookie(
-          res,
-          sessionId,
-          isProduction,
-          domain,
-          365 * 24 * 60 * 60 * 1000, // 365 days — matches refresh token lifetime
-        );
-      }
-
       this.logger.log('Authentication cookies set with enterprise-grade security', {
         hasAccessToken: !!tokens.accessToken,
         hasRefreshToken: !!tokens.refreshToken,
-        hasSession: !!sessionId,
         isProduction,
         domain: domain ?? 'current-domain-only',
         securityAttributes: {
@@ -1209,6 +1130,28 @@ export class AuthController {
   }
 
   /**
+   * What a sign-in response says about the session it opened. Its id is the
+   * refresh-token family: the id GET /auth/sessions lists and
+   * terminate-session accepts. It used to be the id of a Redis device record
+   * that nothing else understood. The device is described as deviceInfoFrom
+   * records it on the refresh token.
+   */
+  private async describeNewSession(
+    refreshToken: string,
+    requestInfo: { ipAddress: string; userAgent: string },
+  ): Promise<Pick<LoginResponse, 'sessionId' | 'deviceInfo'>> {
+    const session = await this.authService.readRefreshSession(refreshToken);
+    const device = deviceInfoFrom(requestInfo);
+    return {
+      ...(session !== null ? { sessionId: session.sessionId } : {}),
+      deviceInfo: {
+        ...(device.platform ? { platform: device.platform } : {}),
+        ...(device.browser ? { browser: device.browser } : {}),
+      },
+    };
+  }
+
+  /**
    * SECURE COOKIE CLEARER
    *
    * Clears authentication cookies during logout with proper security attributes.
@@ -1225,7 +1168,8 @@ export class AuthController {
       // ✓ Clear all authentication cookies using enterprise-grade utility
       CookieSecurityUtil.clearAuthCookies(res, isProduction, domain);
 
-      // ✓ Also clear session cookie with matching attributes
+      // The session-id cookie is no longer set (the device records it named
+      // are gone). Cleared still, so browsers that hold one from before drop it.
       const sessionOptions = CookieSecurityUtil.getSecureOptions(isProduction, domain, {
         maxAge: 0,
         path: '/',

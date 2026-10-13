@@ -3,7 +3,7 @@ import {
   JWT_EXPIRES_IN_DEFAULT,
   JWT_REFRESH_EXPIRES_IN_DEFAULT,
 } from '../../../config/token-lifetimes';
-import { CookieSecurityUtil, SESSION_COOKIE_MAX_AGE_MS } from '../cookie-security.util';
+import { CookieSecurityUtil } from '../cookie-security.util';
 
 /**
  * The pre-existing spec asserted only `toHaveProperty('tokenLifetime')`, which
@@ -70,9 +70,9 @@ describe('getSecurityConfig — tokenLifetime reflects real configuration', () =
     expect(tokenLifetime.accessToken).toBe('5m');
   });
 
-  it('reports the session lifetime actually applied by setSessionCookie', () => {
+  it('reports no session-cookie lifetime: that cookie is no longer set', () => {
+    // It reported 24 h while sign-in set the cookie for 365 days.
     const { tokenLifetime } = CookieSecurityUtil.getSecurityConfig(true);
-    expect(tokenLifetime.session).toBe(`${SESSION_COOKIE_MAX_AGE_MS}ms`);
-    expect(SESSION_COOKIE_MAX_AGE_MS).toBe(24 * 60 * 60 * 1000);
+    expect(Object.keys(tokenLifetime).sort()).toEqual(['accessToken', 'refreshToken']);
   });
 });

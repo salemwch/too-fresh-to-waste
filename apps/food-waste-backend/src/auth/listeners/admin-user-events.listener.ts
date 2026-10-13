@@ -9,11 +9,18 @@ import {
   AdminUserDeletedEvent,
   AdminUserActivatedEvent,
 } from '../../common/events/admin-user.events';
-import { SessionManagementService } from '../services/session-management.service';
+import { UsersService } from '../../users/user.service';
+import { TokenService } from '../services/token.service';
 
 /**
  * Listener for admin user events in the Auth module
  * Handles session revocation when users are suspended/blocked/deleted
+ *
+ * Revoking means ending the refresh-token families and bumping the account's
+ * revocation version, so nothing issued before the event works again, even
+ * after the account is reactivated. This listener used to delete Redis device
+ * records instead, which ended nothing: the status check refused a suspended
+ * account, but reactivating it brought every old session back.
  *
  * Dual-mode listener:
  * - @OnEvent: Legacy EventEmitter2 (fallback)
@@ -23,7 +30,23 @@ import { SessionManagementService } from '../services/session-management.service
 export class AdminUserEventsListener {
   private readonly logger = new Logger(AdminUserEventsListener.name);
 
-  constructor(private readonly sessionManagementService: SessionManagementService) {}
+  constructor(
+    private readonly tokenService: TokenService,
+    private readonly usersService: UsersService,
+  ) {}
+
+  /** Ends every session of the account; never throws (see the callers). */
+  private async endAllSessions(userId: string, reason: string): Promise<void> {
+    const revoked = await this.tokenService.revokeAllUserTokens(userId, reason);
+    try {
+      await this.usersService.incrementTokenRevocationVersion(userId);
+    } catch (error) {
+      // A hard-deleted account has no document left to bump; its refresh
+      // tokens are revoked above and nothing can authenticate as it.
+      this.logger.warn(`Could not bump the revocation version of ${userId}`, error);
+    }
+    this.logger.log(`Ended all sessions of ${userId} (${revoked} refresh tokens revoked)`);
+  }
 
   // ============================================
   // USER SUSPENDED HANDLERS
@@ -74,7 +97,7 @@ export class AdminUserEventsListener {
     try {
       this.logger.log(`User ${userId} ${reason} by admin ${adminEmail}. Revoking all sessions.`);
 
-      await this.sessionManagementService.destroyAllUserSessions(userId);
+      await this.endAllSessions(userId, `Account ${reason} by an administrator`);
 
       this.logger.log(`Successfully revoked all sessions for ${reason} user ${userId}`);
     } catch (error) {
@@ -179,12 +202,12 @@ export class AdminUserEventsListener {
       );
 
       // Revoke all sessions
-      await this.sessionManagementService.destroyAllUserSessions(userId);
+      await this.endAllSessions(userId, 'Account deleted by an administrator');
 
       // Additional cleanup for hard delete
       if (hardDelete) {
-        // Note: Refresh tokens are stored with user document, so they'll be deleted automatically
-        // MFA settings are also part of user document
+        // Refresh tokens live in their own collection and were revoked above;
+        // MFA settings are part of the user document
         this.logger.log(
           `Hard delete: Authentication data will be purged with user document for ${userId}`,
         );

@@ -271,57 +271,6 @@ describe('CookieSecurityUtil', () => {
     });
   });
 
-  describe('setSessionCookie', () => {
-    it('should set session cookie with HttpOnly flag', () => {
-      CookieSecurityUtil.setSessionCookie(
-        mockResponse as Response,
-        'test-session-id',
-        true,
-        'example.com',
-      );
-
-      const cookieOptions = (mockResponse.cookie as jest.Mock).mock.calls[0][2];
-      expect(cookieOptions.httpOnly).toBe(true);
-    });
-
-    it('should set session cookie with signed=true', () => {
-      CookieSecurityUtil.setSessionCookie(
-        mockResponse as Response,
-        'test-session-id',
-        true,
-        'example.com',
-      );
-
-      const cookieOptions = (mockResponse.cookie as jest.Mock).mock.calls[0][2];
-      expect(cookieOptions.signed).toBe(true);
-    });
-
-    it('should set session cookie with path=/', () => {
-      CookieSecurityUtil.setSessionCookie(
-        mockResponse as Response,
-        'test-session-id',
-        true,
-        'example.com',
-      );
-
-      const cookieOptions = (mockResponse.cookie as jest.Mock).mock.calls[0][2];
-      expect(cookieOptions.path).toBe('/');
-    });
-
-    it('should throw error for invalid session ID format', () => {
-      const invalidSessionId = 'invalid\0session';
-
-      expect(() =>
-        CookieSecurityUtil.setSessionCookie(
-          mockResponse as Response,
-          invalidSessionId,
-          true,
-          'example.com',
-        ),
-      ).toThrow('Invalid session ID format for cookie');
-    });
-  });
-
   describe('clearAuthCookies', () => {
     it('should clear access_token cookie with correct path', () => {
       CookieSecurityUtil.clearAuthCookies(mockResponse as Response, true, 'example.com');

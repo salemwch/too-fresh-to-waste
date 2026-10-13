@@ -29,7 +29,6 @@ import { CsrfService } from './services/csrf.service';
 import { MfaService } from './services/mfa.service';
 import { PasswordHistoryService } from './services/password-history.service';
 import { PasswordPolicyService } from './services/password-policy.service';
-import { SessionManagementService } from './services/session-management.service';
 import { SessionRevocationService } from './services/session-revocation.service';
 import { GoogleAuthService } from './services/google-auth.service';
 import { TokenService } from './services/token.service';
@@ -67,7 +66,6 @@ import type { StringValue } from 'ms';
     AuthService,
     AuthSecurityService,
     CsrfService,
-    SessionManagementService,
     // Ended sessions: TokenService records them, JwtStrategy refuses their access tokens.
     SessionRevocationService,
 
@@ -123,7 +121,6 @@ import type { StringValue } from 'ms';
     AuthSecurityService, // PRODUCTION-READY IMPROVEMENT: Export for use in other modules
     CaptchaService, // PRODUCTION-READY IMPROVEMENT: Export for use in other modules
     AdminNotificationService, // PRODUCTION-READY IMPROVEMENT: Export for use in other modules
-    SessionManagementService, // Export for use in users module
     JwtAuthGuard,
     RolesGuard,
     ResourceOwnershipGuard,
