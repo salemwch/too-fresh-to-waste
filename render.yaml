@@ -1,199 +1,90 @@
 # =============================================================================
-# Render Blueprint — Too Fresh To Waste backend
+# Render Blueprint - Too Fresh To Waste API (production)
 # =============================================================================
 #
-# Infrastructure as code for Render. Both services are defined here so that
-# scaling up is a plan change in the dashboard, never a code change and never a
-# service hand-configured from memory at the moment you can least afford a
-# mistake.
+# This file describes the one production service exactly as it runs (verified
+# against Render on 2026-10-13, audit F-20), so it can be adopted as a Render
+# Blueprint and become the place service settings are changed. Until it is
+# adopted (see below) it is documentation, and the dashboard is the truth.
 #
-# ## Applying it
+# ## Adopting it (once, by a workspace admin)
 #
-#   Render Dashboard → Blueprints → New Blueprint Instance → pick this repo.
+#   Render Dashboard -> Blueprints -> New Blueprint Instance -> this repository,
+#   branch master. Render matches `toofreshtowaste` to the existing service by
+#   name and lists every change it would make before applying anything; it
+#   should list none, or only `buildFilter`. If it proposes creating a NEW
+#   service, stop: the name or type no longer matches.
 #
-# An existing dashboard-configured service is NOT adopted automatically. Either
-# let the Blueprint create fresh services and cut DNS over, or keep managing the
-# current one by hand — running both against the same database is the one
-# combination to avoid, because two API services would both hold `PROCESS_ROLE`
-# defaults and run every cron twice. (The Redis lock makes that safe, but it is
-# still two of everything you are paying for.)
+# After that, change these settings here, in a pull request, never in the
+# dashboard: a dashboard edit is overwritten by the next Blueprint sync, and an
+# edit nobody committed is the drift this file exists to end.
 #
-# ## The two services
+# ## What it does not manage
 #
-# | Service              | Type              | Runs crons | Public URL |
-# | -------------------- | ----------------- | ---------- | ---------- |
-# | foodwaste-api        | web               | no*        | yes        |
-# | foodwaste-worker     | worker            | yes        | no         |
+# Secrets and per-environment values (DATABASE_URL, REDIS_*, JWT_*, API keys,
+# URLs) are deliberately absent. Render keeps the current value of every
+# variable a Blueprint does not declare, so nothing secret is ever committed
+# and a sync cannot blank one. The full list, and which are required in
+# production, is config/env.validation.ts in the backend.
 #
-# *`PROCESS_ROLE` below is `api` — correct ONLY because the worker service is
-# defined right beside it. On a deployment without the worker, that value stops
-# every scheduled job — payouts, order expiry, trial expiry — while health
-# checks stay green. If you delete the worker service, change it back to `all`.
+# ## Free plan, single service
 #
-# ## Free tier
-#
-# Background workers are not available on Render's free plan, and free web
-# services spin down after ~15 minutes idle — which also stops every cron,
-# since they are in-process timers. To run free, comment out the worker service
-# and set the API's PROCESS_ROLE to `all`; accept that scheduled jobs only fire
-# while the service happens to be awake.
-#
-# ## Memory: free (512 MB) is marginal for this app
-#
-# A fully booted API was measured at roughly 370 MB before serving any
-# traffic — geoip-lite held its IP database in memory, plus sharp, the Mongo
-# and Redis pools, and the warmed leaderboard caches. That left ~140 MB of
-# working room on a 512 MB instance. geoip-lite was removed on 2026-10-13, so
-# the baseline is now lower; re-measure before relying on the difference.
-#
-# This is not theoretical. PM2's max_memory_restart was 70% of the limit, which
-# on 512 MB is 358 MB — under the baseline — so every worker was recycled the
-# instant it finished booting, forever. The service answered health checks
-# between restarts, so it looked like intermittent 502s and "no open ports
-# detected" rather than a memory problem. The share is now 0.9
-# (ecosystem.config.js), which clears the baseline while still letting PM2
-# recycle before the kernel OOM-kills and drops in-flight requests.
-#
-# 0.9 stops the loop; it does not create headroom that is not there. `starter`
-# (2 GB) is the smallest plan this app genuinely fits in, and is what the
-# services below request.
+# - 512 MB. A booted API measured about 370 MB before geoip-lite was removed
+#   (lower now; re-measure before relying on it). PM2 recycles at 90% of the
+#   limit (ecosystem.config.js).
+# - It spins down after about 15 minutes idle. Scheduled jobs are in-process
+#   timers, so they only run while the service is awake.
+# - One service runs everything: PROCESS_ROLE=all. Setting `api` here without
+#   a separate worker service stops every scheduled job (order expiry, payouts,
+#   trial expiry) while health checks stay green.
 # =============================================================================
 
 services:
-  # ---------------------------------------------------------------------------
-  # API — serves HTTP and WebSocket traffic.
-  # ---------------------------------------------------------------------------
   - type: web
-    name: foodwaste-api
+    name: toofreshtowaste # Must stay the live name: Render matches by it.
     runtime: docker
-    dockerfilePath: ./apps/food-waste-backend/Dockerfile
-    # Build context is the repo root: the Dockerfile copies the pnpm workspace
-    # manifests and packages/shared, so a backend-only context cannot build.
-    dockerContext: .
-    plan: starter
-    region: frankfurt # Closest Render region to Tunisia.
+    repo: https://github.com/salemwch/too-fresh-to-waste
     branch: master
+    # Build context is the repository root: the Dockerfile copies the pnpm
+    # workspace manifests and packages/shared, so a backend-only context
+    # cannot build.
+    dockerfilePath: ./apps/food-waste-backend/Dockerfile
+    dockerContext: .
+    plan: free
+    region: frankfurt # Closest Render region to Tunisia.
+    numInstances: 1
     healthCheckPath: /health/liveness
 
-    # Docker CMD already targets the API app; repeated here so the Blueprint
-    # states it rather than depending on a default defined elsewhere.
-    dockerCommand: dumb-init pm2-runtime start ecosystem.config.js --only food-waste-api --env production
+    # Deploy master only after GitHub's required `ci` check passes.
+    autoDeployTrigger: checksPass
 
-    envVars:
-      - key: PROCESS_ROLE
-        value: api # See the warning above before changing.
+    # Only changes that can alter the API image trigger a deploy: the same
+    # paths the image is built from (Dockerfile COPY list and .dockerignore).
+    # A web-, mobile- or docs-only merge no longer restarts the API, which on
+    # the free plan means a cold start for the next request.
+    buildFilter:
+      paths:
+        - apps/food-waste-backend/**
+        - packages/shared/**
+        - packages/email-templates/**
+        - packages/tsconfig/**
+        - packages/eslint-config/**
+        - packages/jest-config/**
+        - patches/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .dockerignore
 
-      # Left unset on purpose. `container-resources.ts` reads the cgroup CPU
-      # limit, so the worker count follows the plan automatically — and returns
-      # 1 below two whole CPUs, where cluster mode is a net loss. Set this only
-      # to override a measured workload.
-      # - key: WEB_CONCURRENCY
-      #   value: 4
-
-      # Per PROCESS, not per service: total sockets are
-      # MONGO_MAX_POOL_SIZE × workers × instances. Sized for `starter`
-      # (1 worker). Raise deliberately when raising the plan, and check it
-      # against your cluster's connection limit — Atlas M0 allows 500, M10
-      # 1500.
-      - key: MONGO_MAX_POOL_SIZE
-        value: "40"
-      - key: MONGO_MIN_POOL_SIZE
-        value: "5"
-
-      - fromGroup: foodwaste-backend-shared
-
-  # ---------------------------------------------------------------------------
-  # Worker — owns every @Cron and drains the Bull queues.
-  #
-  # Separated so a heavy analytics rollup cannot block checkout: Node has one
-  # thread per process, and before this split they shared it.
-  # ---------------------------------------------------------------------------
-  - type: worker
-    name: foodwaste-worker
-    runtime: docker
-    dockerfilePath: ./apps/food-waste-backend/Dockerfile
-    dockerContext: .
-    plan: starter
-    region: frankfurt
-    branch: master
-
-    dockerCommand: dumb-init pm2-runtime start ecosystem.config.js --only food-waste-worker --env production
-
-    envVars:
-      - key: PROCESS_ROLE
-        value: worker
-
-      # Smaller than the API's: one fork-mode process, and queue concurrency
-      # (queue-concurrency.constant.ts) already bounds its in-flight work.
-      - key: MONGO_MAX_POOL_SIZE
-        value: "20"
-      - key: MONGO_MIN_POOL_SIZE
-        value: "5"
-
-      - fromGroup: foodwaste-backend-shared
-
-# =============================================================================
-# Shared configuration
-#
-# Everything both services must agree on lives in one env group, so they cannot
-# drift. Create it once:
-#
-#   Dashboard → Env Groups → New → name it `foodwaste-backend-shared`
-#
-# Secrets are deliberately NOT listed with values here — this file is committed.
-# Add them in the dashboard:
-#
-#   DATABASE_URL, REDIS_HOST, REDIS_PORT, REDIS_PASSWORD, JWT_SECRET,
-#   JWT_REFRESH_SECRET, RESEND_API_KEY, CORS_ORIGINS, SENTRY_DSN,
-#   KONNECT_API_KEY, KONNECT_WALLET_ID, FIREBASE_PROJECT_ID,
-#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, TWILIO_*,
-#   PRIVACY_ENCRYPTION_KEY, COOKIE_SECRET, BACKEND_URL, FRONTEND_URL,
-#   KONNECT_ORDER_WEBHOOK_URL, EMAIL_FROM_ADDRESS
-#
-# Firebase credentials: set **FIREBASE_SERVICE_ACCOUNT** to the service account
-# JSON itself, as a single env var. Do NOT use FIREBASE_SERVICE_ACCOUNT_PATH
-# here — it points at a file, and there is no secrets file in the image (the
-# JSON must never be committed). The schema accepts either and the app prefers
-# the path when both are set; on a container the inline form is the workable
-# one. Requiring the path alone is what crashlooped the first deploy: the API
-# exited on config validation, PM2 restarted it, no port was ever bound, and
-# Render reported only "no open ports detected".
-#
-# Render Secret Files are the alternative if you prefer a path: mount the JSON
-# and point FIREBASE_SERVICE_ACCOUNT_PATH at the mount location.
-#
-# Both services read the same DATABASE_URL and REDIS_* — that is required, not
-# incidental: the Redis cron lock only excludes replicas that share a Redis.
-# =============================================================================
-#
-# PORT is deliberately absent. Render assigns it per web service and then probes
-# that exact port to decide whether the deploy succeeded. Pinning it in a shared
-# group would override the assignment for the API service, the probe would find
-# nothing listening, and the deploy would fail with "no open ports detected"
-# while the app ran perfectly well on a port nobody was watching.
-envVarGroups:
-  - name: foodwaste-backend-shared
+    # Only values verified against the running service. Everything else keeps
+    # its dashboard value (see "What it does not manage").
     envVars:
       - key: NODE_ENV
         value: production
-
-      # SMS master switch. Off: Twilio is never constructed, so boot does not
-      # pay for it and no code path can reach the network.
-      #
-      # It is off because SMS is not in any user journey today. Order placement
-      # requires a phone *number* and never a verified one (order.service.ts),
-      # and the checkout modal only PATCHes /users/profile - no OTP is sent.
-      #
-      # It was also actively costing something. TWILIO_PHONE_NUMBER named a
-      # number the account does not own, so every worker boot ran the
-      # connectivity probe, failed after ~8.3s, and logged four ERROR lines -
-      # on a cold start, time the mobile client spends waiting on its first
-      # request before its 15s timeout.
-      #
-      # To re-enable: set this to true AND add TWILIO_ACCOUNT_SID,
-      # TWILIO_AUTH_TOKEN and a TWILIO_PHONE_NUMBER the account actually owns.
-      # env.validation.ts requires all three in production only when this is
-      # true, so turning it on without them fails the boot loudly rather than
-      # degrading in silence.
-      - key: SMS_ENABLED
+      # Single service: it must run the scheduled jobs (see the header).
+      - key: PROCESS_ROLE
+        value: all
+      # No client sends a reCAPTCHA token and the login check is disabled
+      # (auth.service.ts), so the flag must say off; see auth-scenarios.md.
+      - key: CAPTCHA_ENABLED
         value: "false"
