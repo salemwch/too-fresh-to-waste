@@ -1,0 +1,217 @@
+# CI - validation only. Ported from .gitlab-ci.yml on 2026-10-13, when the
+# project moved back to GitHub (GitLab Free's 400 compute minutes ran out).
+#
+# What this workflow deliberately does not do:
+# - Deploy. No job talks to Render or Vercel. It is the API's release gate:
+#   the production Render service auto-deploys master "after CI checks pass",
+#   so a red master stops the API deploy.
+# - Use credentials. It reads no repository secrets. Databases are job-local
+#   containers and test JWT secrets are generated per run.
+#
+# Every job runs one script from scripts/ci, so any job reproduces locally.
+# Actions are pinned by commit SHA and container images by digest: a moved tag
+# cannot change what runs here. The token is read-only.
+
+name: CI
+
+on:
+  push:
+    branches: [master, "ci/**"]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Mondays 05:17 UTC: dependency advisories and the full-history secret scan
+    # find new problems on unchanged code.
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A newer push to the same pull request makes the older run pointless; a
+  # master run is a release gate and always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "24.11.1"
+  HUSKY: "0"
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  PNPM_STORE_DIR: ${{ github.workspace }}/.pnpm-store
+  # The variables the scripts in scripts/ci were written against.
+  CI_PROJECT_DIR: ${{ github.workspace }}
+  CI_COMMIT_SHA: ${{ github.sha }}
+  CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Restore the pnpm store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pnpm-store
+          key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-v1-${{ runner.os }}-
+      - run: sh scripts/ci/install.sh
+      # Only master writes the cache, as on GitLab: a branch cannot seed what
+      # every other run restores.
+      - name: Save the pnpm store
+        if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pnpm-store
+          key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: sh scripts/ci/verify.sh
+
+  test:
+    name: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      MONGO_HOST: 127.0.0.1
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Not a service container: services cannot take command arguments, and
+      # mongod must start with --replSet (the suites use transactions).
+      - name: Start MongoDB (single-node replica set)
+        run: >-
+          docker run --detach --name mongo --publish 127.0.0.1:27017:27017
+          mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
+          --replSet rs0 --bind_ip_all
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Restore the pnpm store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pnpm-store
+          key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-v1-${{ runner.os }}-
+      - run: sh scripts/ci/install.sh
+      - run: sh scripts/ci/test.sh
+      - name: MongoDB log (on failure)
+        if: failure()
+        run: docker logs --tail 200 mongo
+
+  build-image:
+    name: build image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI_COMMIT_SHORT_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh scripts/ci/build-image.sh
+
+  secrets-changes:
+    name: secrets (new commits)
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Pull request: everything the branch adds to its base. Push: since the
+      # previous tip (the script falls back to the merge base when that commit
+      # is gone, e.g. a new branch).
+      CI_MERGE_REQUEST_DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      CI_COMMIT_BEFORE_SHA: ${{ github.event.before }}
+    steps:
+      # Full depth: the base commit and the default branch must be present,
+      # because the container has no credentials to fetch them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        run: >-
+          docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
+          --env CI_PROJECT_DIR=/repo --env CI_COMMIT_SHA --env CI_DEFAULT_BRANCH
+          --env CI_MERGE_REQUEST_DIFF_BASE_SHA --env CI_COMMIT_BEFORE_SHA
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          scripts/ci/secrets-changes.sh
+
+  secrets-tree:
+    name: secrets (tree)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: gitleaks
+        run: >-
+          docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
+          --env CI_PROJECT_DIR=/repo --env CI_COMMIT_SHA
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          scripts/ci/secrets-tree.sh
+
+  # Whole history of every branch and tag against .gitleaks-known-history.txt.
+  # Scheduled or manual: it reads every ref.
+  secrets-history:
+    name: secrets (history)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # fetch-depth 0 brings every branch and tag, so the script skips its own
+      # fetch (CI_ALL_REFS_FETCHED) and no credentials are kept.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        run: >-
+          docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
+          --env CI_PROJECT_DIR=/repo --env CI_ALL_REFS_FETCHED=1
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          scripts/ci/secrets-history.sh
+
+  sast:
+    name: sast (semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: semgrep
+        run: >-
+          docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
+          semgrep/semgrep:1.180.0@sha256:529ee8a277ec8adc5b534d7c74eea0a47e9de21d62852b6ba7ac6ba9566845c3
+          scripts/ci/sast.sh
+
+  # Needs the network, not an install.
+  deps-audit:
+    name: deps audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: sh scripts/ci/deps-audit.sh

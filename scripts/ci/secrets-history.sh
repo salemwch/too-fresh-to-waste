@@ -10,7 +10,11 @@
 set -eu
 
 git config --global --add safe.directory "$CI_PROJECT_DIR"
-git fetch --quiet --tags origin '+refs/heads/*:refs/remotes/origin/*'
+# GitHub Actions checks out with fetch-depth 0, which already brings every
+# branch and tag, and keeps no credentials for a container to fetch with.
+if [ -z "${CI_ALL_REFS_FETCHED:-}" ]; then
+  git fetch --quiet --tags origin '+refs/heads/*:refs/remotes/origin/*'
+fi
 
 work=$(mktemp -d)
 gitleaks git . --log-opts='--all' --config .gitleaks.toml \
