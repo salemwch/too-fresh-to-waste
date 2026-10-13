@@ -2,8 +2,9 @@
 
 Procedures for the incidents most likely to need them, written for the current
 platform: API on Render (`toofreshtowaste`, `srv-d9o7sjrm8hqs73fn8fbg`, custom
-domain `api.toofreshtowaste.com`), web on Vercel (Hobby, deployed from the
-`support1336/too-fresh-to-waste` mirror), MongoDB Atlas (Free cluster), Sentry.
+domain `api.toofreshtowaste.com`), web on Vercel (Hobby), both deployed from
+`master` of the GitHub repository `salemwch/too-fresh-to-waste` since
+2026-10-13, MongoDB Atlas (Free cluster), Sentry.
 
 | Runbook                                              | Use it when                               |
 | ---------------------------------------------------- | ----------------------------------------- |

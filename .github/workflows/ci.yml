@@ -1,5 +1,5 @@
-# CI - validation only. Ported from .gitlab-ci.yml on 2026-10-13, when the
-# project moved back to GitHub (GitLab Free's 400 compute minutes ran out).
+# CI - validation only. On GitHub since 2026-10-13 (it ran on GitLab CI
+# before; GitLab Free's 400 compute minutes ran out).
 #
 # What this workflow deliberately does not do:
 # - Deploy. No job talks to Render or Vercel. It is the API's release gate:
@@ -64,7 +64,7 @@ jobs:
           key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-store-v1-${{ runner.os }}-
       - run: sh scripts/ci/install.sh
-      # Only master writes the pnpm store, as on GitLab: a branch cannot seed
+      # Only master writes the pnpm store: a branch cannot seed
       # what every other run restores.
       - name: Save the pnpm store
         if: github.ref == 'refs/heads/master' && github.event_name == 'push'
@@ -210,7 +210,6 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
-      MONGO_HOST: 127.0.0.1
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
       # Part of the turbo hash for test:integration: a different database image
@@ -281,7 +280,7 @@ jobs:
       # Pull request: everything the branch adds to its base. Push: since the
       # previous tip (the script falls back to the merge base when that commit
       # is gone, e.g. a new branch).
-      CI_MERGE_REQUEST_DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      CI_DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       CI_COMMIT_BEFORE_SHA: ${{ github.event.before }}
     steps:
       # Full depth: the base commit and the default branch must be present,
@@ -294,7 +293,7 @@ jobs:
         run: >-
           docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
           --env CI_PROJECT_DIR=/repo --env CI_COMMIT_SHA --env CI_DEFAULT_BRANCH
-          --env CI_MERGE_REQUEST_DIFF_BASE_SHA --env CI_COMMIT_BEFORE_SHA
+          --env CI_DIFF_BASE_SHA --env CI_COMMIT_BEFORE_SHA
           zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           scripts/ci/secrets-changes.sh
 

@@ -97,9 +97,15 @@ module.exports = [
    * kept replaying the failure. scripts/check-eslint-project-service.mjs fails
    * CI if two files in one lint run see different project-service options.
    *
-   * Console output is the point of a CLI script, so no-console is the one rule
-   * genuinely turned off here.
+   * Console output is the point of a CLI script, so no-console is turned off
+   * here. Root scripts are linted by `pnpm lint:scripts` (CI verify), with
+   * type information from scripts/tsconfig.json.
    */
+  {
+    files: ['scripts/**/*.js'],
+    languageOptions: { globals: globals.node },
+    rules: { 'no-console': 'off' },
+  },
   {
     files: ['**/*.{mjs,cjs}'],
     languageOptions: {
@@ -108,6 +114,26 @@ module.exports = [
     },
     rules: {
       'no-console': 'off',
+      // node:test's describe/it/test return promises the runner itself awaits;
+      // typescript-eslint documents allowing them by name for exactly this.
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        {
+          allowForKnownSafeCalls: [
+            { from: 'package', package: 'node:test', name: ['describe', 'it', 'test'] },
+          ],
+        },
+      ],
+    },
+  },
+
+  // CommonJS scripts (.cjs, and .js under the root, whose package.json has no
+  // "type": "module"): require() is how they import.
+  {
+    files: ['**/*.cjs', 'scripts/**/*.js'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
     },
   },
 ];

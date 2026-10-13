@@ -1,0 +1,51 @@
+# Code owners, as GitHub reads them (.github/, root or docs/; this file).
+#
+# Owners are requested as reviewers on every pull request that touches their
+# paths. On a solo repository the master ruleset requires green CI rather than
+# an approval (an author cannot approve their own pull request), so these lines
+# document ownership and become a review gate when a second maintainer joins.
+# Later lines win over earlier ones. Docs:
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+#
+# Moved from .gitlab/CODEOWNERS on 2026-10-13 with the move back to GitHub;
+# GitLab's [section] headers became comments.
+
+* @salemwch
+
+# CI/CD and supply chain
+.github/ @salemwch
+scripts/ci/ @salemwch
+apps/food-waste-backend/Dockerfile @salemwch
+package.json @salemwch
+pnpm-lock.yaml @salemwch
+pnpm-workspace.yaml @salemwch
+/apps/*/package.json @salemwch
+/packages/*/package.json @salemwch
+**/.env.example @salemwch
+
+# Authentication and authorization
+apps/food-waste-backend/src/auth/ @salemwch
+apps/web/src/middleware.ts @salemwch
+apps/web/src/components/providers/auth-provider.tsx @salemwch
+apps/web/src/lib/api-client.ts @salemwch
+apps/web/src/components/auth/ @salemwch
+apps/mobile/src/features/auth/ @salemwch
+apps/mobile/src/store/middleware/authSessionMiddleware.ts @salemwch
+
+# Payments
+apps/food-waste-backend/src/payments/ @salemwch
+
+# Personal data and privacy
+apps/food-waste-backend/src/users/ @salemwch
+
+# Security middleware
+apps/food-waste-backend/src/common/middleware/ @salemwch
+apps/food-waste-backend/src/common/filters/ @salemwch
+apps/food-waste-backend/src/common/interceptors/ @salemwch
+
+# Admin and moderation
+apps/food-waste-backend/src/admin/ @salemwch
+apps/food-waste-backend/src/moderation/ @salemwch
+
+# Shared types
+packages/shared/src/ @salemwch

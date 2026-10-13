@@ -19,7 +19,10 @@ function fixture(files) {
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
+    writeFileSync(
+      join(root, path),
+      typeof content === 'string' ? content : JSON.stringify(content),
+    );
   }
   return root;
 }
@@ -40,14 +43,21 @@ describe('check-manifest-overrides', () => {
   const app = { name: 'a', scripts: { 'test:ci': 'jest --ci' } };
 
   it('passes a clean tree', () => {
-    const root = fixture({ 'package.json': { pnpm: { overrides: {} } }, 'apps/a/package.json': app });
+    const root = fixture({
+      'package.json': { pnpm: { overrides: {} } },
+      'apps/a/package.json': app,
+    });
 
     const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
 
     assert.equal(status, 0, output);
   });
 
-  for (const key of ['onlyBuiltDependencies', 'ignoredBuiltDependencies', 'neverBuiltDependencies']) {
+  for (const key of [
+    'onlyBuiltDependencies',
+    'ignoredBuiltDependencies',
+    'neverBuiltDependencies',
+  ]) {
     it(`fails a build-script setting (${key}) in the root package.json`, () => {
       const root = fixture({
         'package.json': { pnpm: { overrides: {}, [key]: ['esbuild'] } },

@@ -88,7 +88,7 @@ for (const [label, manifestPath] of workspaces) {
 
     for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
       const declared = pkg[field]?.[selector];
-      if (!declared) continue;
+      if (typeof declared !== 'string' || declared === '') continue;
       if (declared.startsWith('workspace:') || declared.startsWith('catalog:')) continue;
 
       const declaredFloor = floorOf(declared);
@@ -118,7 +118,7 @@ const openOverrides = Object.entries(overrides)
 const zeroTestGates = [];
 for (const [label, manifestPath] of workspaces) {
   const script = JSON.parse(readFileSync(manifestPath, 'utf8')).scripts?.['test:ci'];
-  if (script && /--passWithNoTests\b/.test(script)) {
+  if (typeof script === 'string' && /--passWithNoTests\b/.test(script)) {
     zeroTestGates.push(`${label}/package.json  scripts["test:ci"] = "${script}"`);
   }
 }
@@ -138,7 +138,7 @@ let failed = false;
 if (findings.length > 0) {
   failed = true;
   console.error('Manifests declaring a version the root overrides have to rescue:\n');
-  for (const f of findings) console.error('  ' + f);
+  for (const f of findings) console.error(`  ${f}`);
   console.error(
     '\nRaise the manifest to match. `pnpm audit` cannot see this - it reads the\n' +
       'resolved tree, not the declaration. See .claude/rules/dependencies.md,\n' +
@@ -151,7 +151,7 @@ if (openOverrides.length > 0) {
   console.error(
     'Open-ended override ranges (they can cross a major on the next lockfile regeneration):\n',
   );
-  for (const f of openOverrides) console.error('  ' + f);
+  for (const f of openOverrides) console.error(`  ${f}`);
   console.error(
     '\nBound each at the major the lockfile resolves today (`^x`), not at the\n' +
       'security floor if the tree has already moved past it. See\n' +
@@ -162,7 +162,7 @@ if (openOverrides.length > 0) {
 if (zeroTestGates.length > 0) {
   failed = true;
   console.error('CI test scripts that pass when they find no tests:\n');
-  for (const f of zeroTestGates) console.error('  ' + f);
+  for (const f of zeroTestGates) console.error(`  ${f}`);
   console.error(
     '\nRemove --passWithNoTests from test:ci; keep it in the local test script if wanted.\n',
   );
@@ -171,7 +171,7 @@ if (zeroTestGates.length > 0) {
 if (shadowedBuildSettings.length > 0) {
   failed = true;
   console.error('Build-script settings in package.json (pnpm-workspace.yaml is their home):\n');
-  for (const f of shadowedBuildSettings) console.error('  ' + f);
+  for (const f of shadowedBuildSettings) console.error(`  ${f}`);
   console.error(
     '\nMove them to pnpm-workspace.yaml and delete these. When both exist, pnpm runs\n' +
       'this copy and silently ignores the yaml one.\n',

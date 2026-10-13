@@ -7,7 +7,8 @@
 # Credentials embedded in connection URIs are the exact class this repository
 # has leaked, so they get an explicit rule.
 #
-# Policy (see .claude/work/gitlab-ci-validation.md):
+# Policy (decided in .claude/work/gitlab-ci-validation.md; the jobs now run in
+# .github/workflows/ci.yml):
 # - No path, file or regex allowlist may hide a credential for a reachable
 #   system. The only allowlist below excludes hosts that are never reachable
 #   systems: loopback, docker-compose service names and documentation hosts.

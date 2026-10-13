@@ -110,11 +110,10 @@
         "$TURBO_ROOT$/scripts/ci/test-integration.sh",
         "$TURBO_ROOT$/scripts/ci/boot-smoke.sh",
         "$TURBO_ROOT$/scripts/ci/lib.sh",
-        "$TURBO_ROOT$/scripts/ci/mongo-replset-init.cjs",
-        "$TURBO_ROOT$/scripts/ci/loopback-relay.cjs"
+        "$TURBO_ROOT$/scripts/ci/mongo-replset-init.cjs"
       ],
       "env": ["MONGO_IMAGE", "REDIS_IMAGE"],
-      "passThroughEnv": ["MONGO_HOST", "MONGO_PORT", "REDIS_HOST", "REDIS_PORT"],
+      "passThroughEnv": ["MONGO_PORT", "REDIS_HOST", "REDIS_PORT"],
       "outputs": []
     }
   }

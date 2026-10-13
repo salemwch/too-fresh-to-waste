@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate: >-
   pnpm turbo run test:ci --continue; backend test:db; backend check:ts; mobile
@@ -49,9 +49,13 @@ this month and the owner chose to keep going without CI.
       proven to fail a real run.
 - [x] **F-14, platform-neutral part** (9c0abf3e). One build-script allowlist in
       pnpm-workspace.yaml, enforced by `check:manifests`.
-- [ ] **F-14, update automation and scheduled pipeline.** Blocked on the CI
-      platform decision (see Open questions): Renovate on GitLab, or Dependabot
-      on GitHub.
+- [x] **F-14, update automation and scheduled pipeline** (2026-10-13, after the
+      move to GitHub). `.github/dependabot.yml` (npm, GitHub Actions, Docker,
+      Gradle; weekly, grouped, 7-day cooldown) with security updates on; the CI
+      workflow runs weekly (dependency audit and full-history secret scan). The
+      two `next@15` alerts (dev-only, via react-email) get their own override
+      PR; the `braces` alert was dismissed with the reason already recorded in
+      dependencies.md.
 
 ## Decisions
 
@@ -108,6 +112,11 @@ this month and the owner chose to keep going without CI.
      test files by name, since `node --test` exits 0 when it finds none.
    - Email: WaitlistEmail rendered in a real-MongoDB integration spec; expiry
      copy, the Google label and the Google-linked copy asserted.
+9. **2026-10-13 - Released from GitHub, verified.** Render deployed 49347590
+   (this batch and !118) at 17:42 UTC when the owner connected the repository,
+   then bcec7db2 after CI passed. Verified: liveness reports the commit, public
+   routes 200 and guarded ones 401 as designed, every web page 200, and no
+   Sentry issue first or last seen in the two hours after.
 
 ## Corrections to the audit report
 
@@ -160,8 +169,10 @@ this month and the owner chose to keep going without CI.
 
 ## Open questions
 
-- **Blocking for the rest of F-14: CI platform.** GitLab Free has 400 compute
-  minutes a month (spent by 2026-10-13); the owner has GitHub Education (Pro,
-  3,000 minutes). The GitHub account showed a billing lock on 2026-09-15 and
-  Dependabot runs still failed at startup on 2026-10-12. Decision is the
+- **Resolved 2026-10-13: the owner moved to GitHub** (Education, Pro). CI,
+  Render and Vercel run from GitHub; see .claude/work/github-actions-ci.md.
+- **Was blocking for the rest of F-14: CI platform.** GitLab Free has 400
+  compute minutes a month (spent by 2026-10-13); the owner has GitHub Education
+  (Pro, 3,000 minutes). The GitHub account showed a billing lock on 2026-09-15
+  and Dependabot runs still failed at startup on 2026-10-12. Decision is the
   owner's.
