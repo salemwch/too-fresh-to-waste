@@ -42,7 +42,11 @@ pre-push lint failure that kept recurring on
       accepted. 10 HTTP tests, including cross-account isolation; 8 of 9 mutants
       killed, the ninth equivalent (Decision 5).
 - [x] Pre-push lint: root cause found and fixed, guard in CI (Decision 6).
-- [ ] Adversarial review, four lenses.
+- [x] Adversarial review, round 1: edge cases and deletions reported (the claims
+      and verification lenses were cut off by a rate limit). Every finding fixed
+      or recorded below; 18 mutants for the fixes, all killed (Decisions 7-12).
+- [ ] Adversarial review, round 2: claims and verification gap on the final
+      code.
 - [ ] CI green on the MR; merge only on the owner's go-ahead (a merge is a
       production deploy).
 - [ ] After deploy: sign out on one device and confirm its next API call is 401
@@ -96,14 +100,65 @@ pre-push lint failure that kept recurring on
    the `eslint . --no-cache` run that preceded it deleted
    `packages/shared/.eslintcache`, which held the cached failure.
 
+7. **2026-10-13 - Review round 1: Redis must never stall a request.** The edge
+   lens found that node-redis keeps a reconnecting client open and queues
+   commands, and `RedisService` sets no command timeout, so the check could hold
+   every authenticated request for as long as Redis was unreachable. The service
+   now uses a client only when `isReady`, and bounds the lookup at 250 ms and
+   the record at 1 s; on either, the process's own copy answers.
+8. **2026-10-13 - A refresh agrees with the list.** `endFamily` records a
+   session even when its MongoDB write fails (Decision 1's intent: the user
+   asked to end it). Refresh read only MongoDB, so it issued access tokens the
+   strategy refused, a loop. `isFamilyEnded` now reads both, and the refresh
+   that finds the list entry retries the write. Theft revocation
+   (`revokeFamilyTokens`) also marks rotated tokens terminal, as `endFamily`
+   does, so a refresh in flight cannot complete after it.
+9. **2026-10-13 - The list applies refresh's own checks.** Paths that bump the
+   version without revoking refresh tokens (`PATCH /users/me/password`, the
+   Google link that ends a squatter's sessions) left dead families listed.
+   Refresh tokens now store `tokenVersion`, and the list filters on it and on
+   `lastTokenInvalidation`, the two rules `validateRefreshToken` applies.
+   Rejected: revoking refresh tokens in every version-bumping path (several
+   modules, and the list would still be wrong for tokens stored before). A
+   record without `tokenVersion` is judged by the invalidation time alone.
+10. **2026-10-13 - Correction to Decision 4.** Both lenses found that a
+    pre-`sid` token of any age, even one a password change had revoked, reached
+    the all-devices branch of the public `/auth/logout`, which now also bumps
+    the version. It now acts only when the token's `ver` is the account's
+    current version.
+11. **2026-10-13 - One device parser for every sign-in path**
+    (`deviceInfoFrom`). Google sign-in recorded no platform or browser, and
+    AuthService's parser read Android phones as Linux and iPhones as macOS; the
+    session service's parser, which the old list used, read Edge as Chrome.
+    Moving the list to the refresh tokens would have regressed phone labels. The
+    list also derives them from the stored user agent for older tokens and omits
+    "unknown", so the web shows its translated label.
+12. **2026-10-13 - Correction to Decision 2's "production runs one worker".**
+    That is Render's choice for the current instance
+    (`Setting WEB_CONCURRENCY=1 by default, based on available CPUs`, boot log),
+    not configuration in the repository: `render.yaml` leaves it unset, and a
+    larger instance would run more workers.
+
 ## Known, not changed here
 
 - `SessionManagementService` still creates its Redis device records at sign-in
-  (login history, the `session_id` cookie, the concurrent-session cap). They no
-  longer drive the sessions list; whether to keep them is a separate cleanup.
+  (login history, the `session_id` cookie, the concurrent-session cap), and
+  `logout`/`logoutAll` still destroy them. Nothing reads them for a decision or
+  a response any more. The login response's `sessionId` is one of these records,
+  not a refresh family, so `terminate-session` does not accept it; no client
+  reads it. Removing the records is a separate cleanup.
 - Root `scripts/*.mjs` are linted by no workspace (true before this change).
 - With several API processes and Redis down, a signed-out token is refused only
-  by the process that handled the sign-out (Decision 2).
+  by the process that handled the sign-out, and process copies are not pushed to
+  Redis when it returns (Decision 2).
+- Sockets follow MongoDB (`findLiveSessionIds`): if a sign-out's database write
+  fails, that session's sockets stay open until a later write succeeds (the
+  refresh retry of Decision 8, or another sign-out).
+- Lowering `JWT_EXPIRES_IN` takes full effect after one old lifetime: entries
+  recorded right after the deploy expire on the new, shorter lifetime, while
+  tokens signed before it live on the old one.
+- A family live only through the 60 s rotation grace (its newest token rotated,
+  the successor not yet stored) is terminable but not listed for that moment.
 
 ## Open questions
 
