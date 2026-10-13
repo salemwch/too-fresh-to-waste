@@ -85,7 +85,7 @@ async function main() {
 
   if (problems.length > 0) {
     console.error('Jest configs without a minimum-test floor:\n');
-    for (const p of problems) console.error('  ' + p);
+    for (const p of problems) console.error(`  ${p}`);
     console.error(
       `\nAdd reporters: ['default', ['${REPORTER}', { minPassedTests: <measured count> }]].\n` +
         'See packages/jest-config/min-tests-reporter.js.\n',

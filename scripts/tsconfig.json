@@ -1,0 +1,17 @@
+{
+  // Type information for linting the standalone scripts in this folder (see
+  // the "Standalone Node scripts" block in the root eslint.config.js). Never
+  // compiled: the scripts are plain JavaScript run by Node.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "skipLibCheck": true,
+    "strict": true
+  },
+  "include": ["**/*.js", "**/*.mjs", "**/*.cjs"]
+}
