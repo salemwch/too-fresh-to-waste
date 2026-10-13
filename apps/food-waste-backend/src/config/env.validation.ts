@@ -273,6 +273,15 @@ export const envValidationSchema = Joi.object({
   // .env but read by no code at all - a flag that looked live and did nothing.
   SMS_ENABLED: Joi.boolean().default(false),
 
+  // CAPTCHA at login. Declared so Joi coerces it: it is read as
+  // configService.get<boolean>(), and undeclared, CAPTCHA_ENABLED=false
+  // arrived as the string "false", which is truthy, so the flag could never be
+  // turned off (the ANALYTICS_CACHE_ENABLED trap, below). Off by default: no
+  // client sends a reCAPTCHA token yet, and the login check that would demand
+  // one is commented out in auth.service.ts. Turning it on needs reCAPTCHA in
+  // the web and mobile login forms first.
+  CAPTCHA_ENABLED: Joi.boolean().default(false),
+
   // ── Twilio SMS ───────────────────────────────────────────────────────
   // Required in production only when SMS_ENABLED is true. Demanding them
   // unconditionally is what forced a misconfigured TWILIO_PHONE_NUMBER to stay

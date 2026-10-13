@@ -60,7 +60,8 @@ export class CaptchaService {
     private readonly httpService: HttpService,
   ) {
     this.secretKey = this.configService.get<string>('RECAPTCHA_SECRET_KEY', '');
-    this.isEnabled = this.configService.get<boolean>('CAPTCHA_ENABLED', false);
+    // Strictly true: an unvalidated config can hold the truthy string "false".
+    this.isEnabled = this.configService.get<boolean>('CAPTCHA_ENABLED', false) === true;
     this.minScoreThreshold = this.configService.get<number>('RECAPTCHA_MIN_SCORE', 0.5);
 
     if (this.isEnabled && !this.secretKey) {
