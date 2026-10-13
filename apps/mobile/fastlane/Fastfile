@@ -7,8 +7,12 @@
 #   KEY_ALIAS           — Key alias inside the keystore
 #   KEY_PASSWORD        — Key password
 #   GOOGLE_PLAY_JSON_KEY — Full JSON content of the Google Play service account key
-#   VERSION_CODE        — Integer build number (e.g. GitHub Actions run_number)
-#   VERSION_NAME        — Semantic version string (e.g. "1.0.0")
+#   VERSION_CODE        - Integer, one more than the highest versionCode in the
+#                         Play Console. Required: the production release fails
+#                         without it.
+#   VERSION_NAME        - Optional; defaults to "version" in apps/mobile/package.json
+#
+# Release steps: docs/runbooks/android-release.md
 
 fastlane_version "2.226.0"
 
@@ -18,9 +22,12 @@ platform :android do
   # ─── build ────────────────────────────────────────────────────────────────
   desc "Build a signed release AAB (Android App Bundle) ready for Play Store"
   lane :build do
+    # The production flavour only: the dev and staging releases need their own
+    # env files and are not uploaded.
     gradle(
       project_dir: "android",
       task:        "bundle",
+      flavor:      "Production",
       build_type:  "Release",
       # Pass signing config via Gradle properties instead of modifying source
       # Docs: https://developer.android.com/studio/publish/app-signing#sign-apk
@@ -29,9 +36,13 @@ platform :android do
         "android.injected.signing.store.password" => ENV.fetch("KEYSTORE_PASSWORD"),
         "android.injected.signing.key.alias"      => ENV.fetch("KEY_ALIAS"),
         "android.injected.signing.key.password"   => ENV.fetch("KEY_PASSWORD"),
-        "VERSION_CODE"                            => ENV.fetch("VERSION_CODE", "1"),
-        "VERSION_NAME"                            => ENV.fetch("VERSION_NAME", "1.0.0"),
-      },
+        # Required, no default: Play refuses a versionCode that is not higher
+        # than the last upload, and a default of 1 failed only after uploading.
+        "VERSION_CODE"                            => ENV.fetch("VERSION_CODE"),
+        # Optional: unset is dropped by .compact, and build.gradle then takes
+        # the version from apps/mobile/package.json.
+        "VERSION_NAME"                            => ENV["VERSION_NAME"],
+      }.compact,
       print_command: false # hides signing passwords from logs
     )
   end

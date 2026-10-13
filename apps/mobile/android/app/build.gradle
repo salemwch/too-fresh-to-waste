@@ -36,6 +36,20 @@ apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.grad
  */
 def PLACEHOLDER_PREFIX = "REPLACE_WITH"
 
+/*
+ * Release identity (audit F-23). Google Play refuses an upload whose
+ * versionCode is not higher than every earlier one, and this used to default to
+ * 1 whenever VERSION_CODE was not set - so a release built without it went all
+ * the way to the Play Console before failing. A production release must now
+ * name its versionCode (VERSION_CODE env var or -PVERSION_CODE). The
+ * versionName comes from apps/mobile/package.json unless VERSION_NAME is set,
+ * so it has one source in the repository. Local and dev builds keep 1.
+ */
+def explicitVersionCode = System.getenv("VERSION_CODE") ?: findProperty("VERSION_CODE")
+def packageVersion = new groovy.json.JsonSlurper()
+    .parse(file("${rootProject.projectDir}/../package.json")).version
+def appVersionName = System.getenv("VERSION_NAME") ?: findProperty("VERSION_NAME") ?: packageVersion
+
 // Keys that must hold a real value in a release build. STORAGE_ENCRYPTION_KEY is
 // the one that hard-crashes; the rest are checked because a placeholder shipped to
 // users is a bug regardless of whether it happens to throw.
@@ -106,6 +120,17 @@ android.applicationVariants.all { variant ->
     if (variant.flavorName == "production") {
         variant.preBuildProvider.configure {
             doFirst {
+                if (explicitVersionCode == null || !(explicitVersionCode.toString() ==~ /[1-9][0-9]*/)) {
+                    throw new GradleException(
+                        "A production release needs its versionCode: set VERSION_CODE (or pass " +
+                        "-PVERSION_CODE) to one more than the last build in the Play Console. " +
+                        "It used to default to 1, which Play rejects only after the upload. " +
+                        "See docs/runbooks/android-release.md.")
+                }
+            }
+        }
+        variant.preBuildProvider.configure {
+            doFirst {
                 def dir = file("src/productionRelease/generated/baselineProfiles")
                 ["baseline-prof.txt", "startup-prof.txt"].each { name ->
                     if (!new File(dir, name).exists()) {
@@ -132,14 +157,10 @@ android {
         applicationId "com.toofreshtowaste.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Read from CI/CD env vars so each release can set VERSION_CODE/VERSION_NAME
-        // without touching source. Defaults to 1 / "1.0.0" for local builds.
-        // GitHub Actions example:
-        //   env:
-        //     VERSION_CODE: ${{ github.run_number }}
-        //     VERSION_NAME: "1.0.0"
-        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInteger()
-        versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
+        // See "Release identity" above: a production release fails without an
+        // explicit VERSION_CODE; other builds use 1.
+        versionCode = (explicitVersionCode ?: "1").toString().toInteger()
+        versionName = appVersionName
 
         // Enable MultiDex for large app
         multiDexEnabled true
