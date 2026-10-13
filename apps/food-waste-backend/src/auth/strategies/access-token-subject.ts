@@ -41,9 +41,9 @@ export interface AccessTokenClaims {
   ver: number;
   /**
    * The session (refresh-token family) the token was issued in. Absent on
-   * tokens issued before the claim existed. HTTP does not read it; long-lived
-   * connections do, because they outlive the token (TokenService
-   * findLiveSessionIds).
+   * tokens issued before the claim existed. HTTP requests only check its
+   * shape; long-lived connections check the session itself, because they
+   * outlive the token (TokenService findLiveSessionIds), and logout ends it.
    */
   sid?: string;
 }

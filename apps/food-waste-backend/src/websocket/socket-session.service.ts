@@ -147,7 +147,7 @@ export class SocketSessionService implements OnModuleDestroy {
       };
     } catch (error) {
       this.logger.error(
-        `Socket authentication refused: account lookup failed (${(error as Error).message})`,
+        `Socket authentication refused: account or session lookup failed (${(error as Error).message})`,
       );
       return null;
     }
@@ -177,8 +177,10 @@ export class SocketSessionService implements OnModuleDestroy {
    * server-initiated disconnect.
    *
    * A socket whose session has ended (signing out that device, refresh-token
-   * reuse, logout from every device, a password change, or its last refresh
-   * token expiring) is ended the same way.
+   * reuse, logout from every device, a password reset or forced change, or its
+   * last refresh token expiring) is ended the same way. A self-service
+   * password change ends it through the version check instead: it bumps the
+   * version and revokes no refresh token.
    *
    * An expired access token is not a reason: the session outlives it
    * through refresh, and is what the socket follows. A token issued before the

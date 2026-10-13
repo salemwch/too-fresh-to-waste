@@ -4,7 +4,7 @@
  * Socket.IO clients retry a dropped transport on their own, but not a
  * disconnect the server initiated (`io server disconnect`): that one is
  * final unless the client reconnects itself. The server closes a socket when
- * its session ended, when its token needs replacing, or when it never
+ * its account or session no longer authenticates, or when it never
  * authenticated, and announces which just before (SOCKET_CLOSE_CODES). Web and
  * mobile both decide from that announcement, with this delay.
  */

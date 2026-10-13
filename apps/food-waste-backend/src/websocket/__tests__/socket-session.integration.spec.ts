@@ -74,6 +74,11 @@ function fakeSocket(token?: string): FakeSocket {
       rooms.delete(room);
     },
     emit: (event: string, data: unknown) => {
+      // A closed socket delivers nothing, so a reason sent after the
+      // disconnect never reaches the client.
+      if (!socket.connected) {
+        return false;
+      }
       emitted.push([event, data]);
       return true;
     },
@@ -305,6 +310,42 @@ describe('WebSocket sessions follow the account (F-25)', () => {
 
       expect(socket.connected).toBe(true);
       expect([...socket.rooms].sort()).toEqual([GLOBAL, 'socket-id', `user-${String(id)}`].sort());
+    });
+
+    it('does not move the rooms of a socket that closed during the session lookup', async () => {
+      const { id, socket } = await openSocket({ role: UserRole.ADMIN });
+      await userModel.collection.updateOne({ _id: id }, { $set: { role: UserRole.CONSUMER } });
+      // The token from openSocket names no session, so attach one: only a
+      // socket with a session reaches the session lookup's await.
+      socket.sessionId = 'session-closing-during-lookup';
+      const closingDuringSessionLookup = new SocketSessionService(
+        jwt,
+        config,
+        {
+          findAccessTokenSubjects: async (ids: readonly string[]) => {
+            const subjects = await UsersService.prototype.findAccessTokenSubjects.call(
+              { userModel } as unknown as UsersService,
+              ids,
+            );
+            return subjects;
+          },
+        } as unknown as UsersService,
+        webSocketService,
+        {
+          findLiveSessionIds: async (refs: ReadonlyArray<{ sessionId: string }>) => {
+            const live = await Promise.resolve(new Set(refs.map(ref => ref.sessionId)));
+            socket.connected = false; // the client leaves during this lookup
+            return live;
+          },
+        },
+      );
+
+      const result = await closingDuringSessionLookup.recheck([socket]);
+
+      // Not only no join (moveRole guards that too): no role move at all.
+      expect(result.roleChanged).toBe(0);
+      expect(socket.role).toBe(UserRole.ADMIN);
+      expect(socket.rooms.has('role-consumer')).toBe(false);
     });
 
     it('does not move the rooms of a socket that closed during the account lookup', async () => {
@@ -583,7 +624,12 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       return socket;
     };
 
-    /** The real logout path, bound to the services it uses. */
+    /**
+     * The real logout path for a browser, bound to the services it uses: the
+     * session is read from the refresh token, then ended, as
+     * AuthController.resolveLogoutTarget does. The HTTP route itself is
+     * covered in access-token-revocation.integration.spec.ts.
+     */
     const logOutDevice = async (id: Types.ObjectId, refreshToken: string): Promise<void> => {
       const receiver = {
         configService: config,
@@ -591,7 +637,11 @@ describe('WebSocket sessions follow the account (F-25)', () => {
         tokenService: tokens,
         logger: { log: () => undefined, warn: () => undefined },
       } as unknown as AuthService;
-      await AuthService.prototype.logout.call(receiver, String(id), refreshToken);
+      const session = await AuthService.prototype.readRefreshSession.call(receiver, refreshToken);
+      if (session?.userId !== String(id)) {
+        throw new Error('fixture refresh token did not name its session');
+      }
+      await AuthService.prototype.logout.call(receiver, { kind: 'session', ...session });
     };
 
     const revokedWith = (socket: FakeSocket, code: string): boolean =>
@@ -648,18 +698,53 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       expect(socket.connected).toBe(true);
     });
 
-    it('a rotation recovery keeps the session', async () => {
+    it('a rotation recovery keeps the session, including mid-recovery', async () => {
+      const id = await insertUser({});
+      const parent = await signIn(id);
+      const socket = await connectWith(parent.accessToken);
+      // A refresh whose response never reached the client: the parent is
+      // rotated, the child stored and never used.
+      await tokens.rotateToken(parent.jti);
+      const reissue = async (): Promise<void> => {
+        await tokens.generateTokenPair(
+          String(id),
+          `${String(id)}@example.com`,
+          UserRole.CONSUMER,
+          undefined,
+          parent.jti,
+          parent.familyId,
+        );
+      };
+      await reissue();
+
+      // The client retries with the parent: the real validation orphans the
+      // child. Between that and the re-issue, no token of the family is
+      // unrevoked; both revocations are inside the grace window.
+      const retry = await tokens.validateRefreshToken(parent.refreshToken);
+      expect(retry.isValid).toBe(true);
+      await sessions.recheck([socket]);
+      expect(socket.connected).toBe(true);
+
+      await reissue();
+      await sessions.recheck([socket]);
+      expect(socket.connected).toBe(true);
+    });
+
+    it('a rotation whose successor was never stored ends the session after the grace window', async () => {
       const id = await insertUser({});
       const pair = await signIn(id);
       const socket = await connectWith(pair.accessToken);
+      // The refresh revoked the old token, then failed before storing the new
+      // one: no client can refresh this family any more.
+      await tokens.rotateToken(pair.jti);
       await refreshTokenModel.updateMany(
         { familyId: pair.familyId },
-        { $set: { isRevoked: true, revokedReason: 'Orphaned by rotation recovery' } },
+        { $set: { revokedAt: new Date(Date.now() - 61_000) } },
       );
 
       await sessions.recheck([socket]);
 
-      expect(socket.connected).toBe(true);
+      expect(revokedWith(socket, 'SESSION_REVOKED')).toBe(true);
     });
 
     it.each([

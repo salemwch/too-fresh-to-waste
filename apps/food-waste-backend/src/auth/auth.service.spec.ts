@@ -165,6 +165,9 @@ describe('AuthService', () => {
             validateRefreshToken: jest.fn(),
             rotateToken: jest.fn(),
             revokeFamilyTokens: jest.fn(),
+            // A family not ended while the refresh ran: the normal case.
+            isFamilyEnded: jest.fn().mockResolvedValue(false),
+            endFamily: jest.fn().mockResolvedValue(true),
           },
         },
         {

@@ -38,7 +38,7 @@ import { Public } from '../common/decorators/public.decorator';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
 import { CookieSecurityUtil } from '../common/utils/cookie-security.util';
 
-import { AuthService, RegisterResponse, LoginResponse } from './auth.service';
+import { AuthService, RegisterResponse, LoginResponse, type LogoutTarget } from './auth.service';
 import { ForgotPasswordDto } from './DTO/forget-password.dto';
 import { ForcePasswordChangeDto } from './DTO/force-password-change.dto';
 import { GeneratePasswordDto } from './DTO/generate-password.dto';
@@ -48,7 +48,7 @@ import { ResetPasswordDto } from './DTO/reset-password.dto';
 import { VerifyEmailDto } from './DTO/verify-email.dto';
 import { AuthThrottlerGuard } from './guards/auth-throttler.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { readAccessTokenClaims } from './strategies/access-token-subject';
+import { type AccessTokenClaims, readAccessTokenClaims } from './strategies/access-token-subject';
 import { GoogleAuthDto } from './DTO/google-auth.dto';
 import { CsrfService } from './services/csrf.service';
 import { GoogleAuthService } from './services/google-auth.service';
@@ -576,16 +576,12 @@ export class AuthController {
       typeof req.cookies?.[COOKIE_NAMES.SESSION_ID] === 'string'
         ? req.cookies[COOKIE_NAMES.SESSION_ID]
         : undefined;
-    const refreshToken =
-      typeof req.cookies?.[COOKIE_NAMES.REFRESH_TOKEN] === 'string'
-        ? req.cookies[COOKIE_NAMES.REFRESH_TOKEN]
-        : undefined;
-    const userId = this.extractUserIdFromAuthHeader(req.headers.authorization);
+    const target = await this.resolveLogoutTarget(req);
 
     // Execute cleanup operations in parallel (fire-and-forget, ~2x faster)
     await Promise.allSettled([
       this.destroySessionSafely(sessionId),
-      this.invalidateTokensSafely(userId, refreshToken),
+      this.invalidateTokensSafely(target),
     ]);
     this.clearCookiesSafely(res);
 
@@ -593,49 +589,82 @@ export class AuthController {
   }
 
   /**
-   * Extract the user id from the Authorization header, accepting an expired
-   * token but never an unsigned one.
+   * What this sign-out ends, from verified tokens only.
    *
-   * @security This previously used `decode()`, which parses a JWT without
-   * checking its signature. `POST /auth/logout` is `@Public()`, and when no
-   * refresh cookie is presented `authService.logout` takes the all-devices
-   * branch and calls `revokeAllUserTokens(userId)`. Together that was an
-   * unauthenticated, targeted session-kill: forge `{"sub": "<victim>"}` with
-   * any signature, send it with no cookies, and the victim is logged out of
-   * every device. Repeatable, so the account can be held signed-out.
+   * 1. The refresh cookie: it names the exact session a browser holds.
+   * 2. Otherwise an access token, from the Authorization header (the mobile
+   *    app) or the access cookie (a browser whose refresh cookie is scoped to
+   *    the refresh route, as in development). One that names its session
+   *    (`sid`) ends that session only.
+   * 3. An access token issued before `sid` existed cannot say which device it
+   *    is, so every refresh token is revoked, as sign-out without a refresh
+   *    cookie always did.
    *
-   * `verify` with `ignoreExpiration: true` keeps the property the original
-   * comment was reaching for — logout must still work once the access token
-   * has expired, or a mobile client loops 401 → refresh → logout → 401 — while
-   * requiring the signature to be ours. A forged or tampered token now yields
-   * `undefined`, which `invalidateTokensSafely` treats as "nothing to
-   * invalidate", and logout still returns 200 because it is idempotent by
-   * design.
+   * Before this, the user was read from the Authorization header alone: a
+   * browser's sign-out ended nothing server-side (its refresh token stayed
+   * valid for 30 to 365 days), and the mobile app's ended every device.
    */
-  private extractUserIdFromAuthHeader(authHeader: string | undefined): string | undefined {
-    if (authHeader?.startsWith('Bearer ') !== true) {
-      return undefined;
+  private async resolveLogoutTarget(req: ExpressRequest): Promise<LogoutTarget | null> {
+    const refreshToken: unknown = req.cookies?.[COOKIE_NAMES.REFRESH_TOKEN];
+    if (typeof refreshToken === 'string' && refreshToken !== '') {
+      const session = await this.authService.readRefreshSession(refreshToken);
+      if (session !== null) {
+        return { kind: 'session', ...session };
+      }
     }
 
+    const accessCookie: unknown = req.cookies?.[COOKIE_NAMES.ACCESS_TOKEN];
+    const claims =
+      this.readAccessClaims(this.bearerToken(req.headers.authorization)) ??
+      this.readAccessClaims(typeof accessCookie === 'string' ? accessCookie : undefined);
+    if (claims === null) {
+      return null;
+    }
+    return claims.sid !== undefined
+      ? { kind: 'session', userId: claims.userId, sessionId: claims.sid }
+      : { kind: 'all-devices', userId: claims.userId };
+  }
+
+  private bearerToken(authHeader: string | undefined): string | undefined {
+    return authHeader?.startsWith('Bearer ') === true ? authHeader.substring(7) : undefined;
+  }
+
+  /**
+   * The claims of an access token, accepting an expired one but never an
+   * unsigned one.
+   *
+   * @security This previously used `decode()`, which parses a JWT without
+   * checking its signature. `POST /auth/logout` is `@Public()`, and a token
+   * without a session takes the all-devices branch. Together that was an
+   * unauthenticated, targeted session-kill: forge `{"sub": "<victim>"}` with
+   * any signature and the victim is logged out of every device. Repeatable, so
+   * the account can be held signed-out.
+   *
+   * `verify` with `ignoreExpiration: true` keeps logout working once the
+   * access token has expired (or a mobile client loops 401 -> refresh ->
+   * logout -> 401) while requiring the signature to be ours. A forged or
+   * tampered token yields null, which ends nothing, and logout still returns
+   * 200 because it is idempotent by design.
+   */
+  private readAccessClaims(token: string | undefined): AccessTokenClaims | null {
+    if (token === undefined || token === '') {
+      return null;
+    }
     try {
-      const token = authHeader.substring(7);
       const payload = this.jwtService.verify<Record<string, unknown>>(token, {
         ignoreExpiration: true,
         algorithms: ['HS256'],
       });
-
       // Only an access token identifies who is logging out. The MFA step token
       // is signed with the same secret and, without this, could end every
       // session of an account whose second factor was never presented.
-      return readAccessTokenClaims(payload)?.userId;
+      return readAccessTokenClaims(payload);
     } catch (error) {
-      // Unsigned, tampered, or malformed. Deliberately returns undefined
-      // rather than the claimed subject: an unverifiable token identifies
-      // nobody.
+      // Unsigned, tampered, or malformed: identifies nobody.
       this.logger.debug('Could not verify token during logout', {
         error: this.getErrorMessage(error),
       });
-      return undefined;
+      return null;
     }
   }
 
@@ -660,21 +689,18 @@ export class AuthController {
   /**
    * Invalidate tokens safely - never throws, logs errors.
    */
-  private async invalidateTokensSafely(
-    userId: string | undefined,
-    refreshToken: string | undefined,
-  ): Promise<void> {
-    if (!userId) {
+  private async invalidateTokensSafely(target: LogoutTarget | null): Promise<void> {
+    if (target === null) {
       this.logger.log('Logout: no valid token to invalidate');
       return;
     }
 
     try {
-      await this.authService.logout(userId, refreshToken);
-      this.logger.log('Logout: tokens invalidated', { userId });
+      await this.authService.logout(target);
+      this.logger.log('Logout: tokens invalidated', { userId: target.userId, kind: target.kind });
     } catch (error) {
       this.logger.warn('Failed to invalidate tokens during logout', {
-        userId,
+        userId: target.userId,
         error: this.getErrorMessage(error),
       });
     }

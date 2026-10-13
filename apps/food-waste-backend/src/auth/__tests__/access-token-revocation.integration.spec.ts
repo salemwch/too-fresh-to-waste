@@ -25,7 +25,7 @@ import { randomBytes } from 'crypto';
 import type { AddressInfo } from 'net';
 
 import { UserRole, UserStatus } from '@foodwaste/shared';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, UnauthorizedException } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
@@ -113,6 +113,7 @@ describe('Access tokens are revocable - the account is the source of truth on ev
   let userModel: Model<UserDocument>;
   let usersService: UsersService;
   let tokenService: TokenService;
+  let authService: AuthService;
   let jwtService: JwtService;
   let jwtStrategy: JwtStrategy;
   let refreshTokenModel: Model<RefreshTokenDocument>;
@@ -330,6 +331,7 @@ describe('Access tokens are revocable - the account is the source of truth on ev
     userModel = moduleRef.get<Model<UserDocument>>(getModelToken(User.name));
     usersService = moduleRef.get(UsersService);
     tokenService = moduleRef.get(TokenService);
+    authService = moduleRef.get(AuthService);
     jwtService = moduleRef.get(JwtService);
     jwtStrategy = moduleRef.get(JwtStrategy);
     refreshTokenModel = moduleRef.get<Model<RefreshTokenDocument>>(
@@ -642,6 +644,159 @@ describe('Access tokens are revocable - the account is the source of truth on ev
         await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
       ).toBe(1);
       expect((await profile(consumer.session.accessToken)).status).toBe(200);
+    });
+  });
+
+  // ─── single-device sign-out ends exactly that device's session ─────────────
+
+  describe('signing out one device', () => {
+    const refreshWith = async (session: Session): Promise<number> => {
+      const reply = await call('POST', '/auth/refresh', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${session.refreshToken}`,
+      });
+      return reply.status;
+    };
+
+    /** A consumer signed in on two devices: `phone` and `laptop`. */
+    const onTwoDevices = async () => {
+      const consumer = await aConsumer();
+      const laptop = await anotherSession(consumer.email);
+      return { consumer, phone: consumer.session, laptop };
+    };
+
+    it('a browser (refresh cookie only) ends its own session, and only that one', async () => {
+      // The web client sends cookies and no Authorization header. Before, the
+      // user was read from that header alone, so this ended nothing.
+      const { phone, laptop } = await onTwoDevices();
+
+      const logout = await call('POST', '/auth/logout', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${laptop.refreshToken}`,
+      });
+
+      expect(logout.status).toBe(200);
+      expect(await refreshWith(laptop)).toBe(401);
+      expect(await refreshWith(phone)).toBe(200);
+    });
+
+    it('the app (Authorization header only) ends its own session, not the browser one', async () => {
+      // The app sends no refresh token. Before, that took the all-devices
+      // branch: signing out of the phone signed the laptop out too.
+      const { phone, laptop } = await onTwoDevices();
+
+      const logout = await call('POST', '/auth/logout', { bearer: phone.accessToken });
+
+      expect(logout.status).toBe(200);
+      expect(await refreshWith(phone)).toBe(401);
+      expect(await refreshWith(laptop)).toBe(200);
+    });
+
+    it('a browser whose refresh cookie is scoped elsewhere is identified by its access cookie', async () => {
+      const { phone, laptop } = await onTwoDevices();
+
+      await call('POST', '/auth/logout', {
+        cookie: `${COOKIE_NAMES.ACCESS_TOKEN}=${laptop.accessToken}`,
+      });
+
+      expect(await refreshWith(laptop)).toBe(401);
+      expect(await refreshWith(phone)).toBe(200);
+    });
+
+    it('an access token issued before tokens named their session signs out every device', async () => {
+      const { consumer, phone, laptop } = await onTwoDevices();
+      const doc = await stored(consumer.email);
+      const withoutSession = jwtService.sign(
+        { sub: consumer.id, ver: doc?.tokenRevocationVersion ?? 0 },
+        { expiresIn: '15m' },
+      );
+
+      await call('POST', '/auth/logout', { bearer: withoutSession });
+
+      expect(await refreshWith(phone)).toBe(401);
+      expect(await refreshWith(laptop)).toBe(401);
+    });
+
+    it('a refresh cookie that is not ours signs nobody out', async () => {
+      const { phone, laptop } = await onTwoDevices();
+      const forged = new JwtService({ secret: 'not-the-refresh-secret-0123456789' }).sign({
+        sub: (await stored((await aConsumer()).email))?._id.toString(),
+        familyId: 'any-family',
+      });
+
+      const logout = await call('POST', '/auth/logout', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${forged}`,
+      });
+
+      expect(logout.status).toBe(200);
+      expect(await refreshWith(phone)).toBe(200);
+      expect(await refreshWith(laptop)).toBe(200);
+    });
+
+    it.each([
+      ['after the token was validated, before it was rotated', 'before'],
+      ['after the token was rotated, before the new one was stored', 'after'],
+    ])('a sign-out that lands %s is not undone by the refresh', async (_label, moment) => {
+      const { consumer, laptop } = await onTwoDevices();
+      const session = await authService.readRefreshSession(laptop.refreshToken);
+      if (session === null) {
+        throw new Error('fixture refresh token did not name its session');
+      }
+      const signOut = async (): Promise<void> => {
+        await call('POST', '/auth/logout', {
+          cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${laptop.refreshToken}`,
+        });
+      };
+      // The real rotation, with the sign-out placed where a concurrent
+      // request could land.
+      const rotate = tokenService.rotateToken.bind(tokenService);
+      const spy = jest.spyOn(tokenService, 'rotateToken').mockImplementationOnce(async jti => {
+        if (moment === 'before') {
+          await signOut();
+        }
+        const rotated = await rotate(jti);
+        if (moment === 'after') {
+          await signOut();
+        }
+        return rotated;
+      });
+
+      try {
+        await expect(
+          authService.refreshTokens(consumer.id, laptop.refreshToken),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+      } finally {
+        spy.mockRestore();
+      }
+
+      // No token of the signed-out session is left usable, the one the
+      // racing refresh stored included.
+      expect(
+        await refreshTokenModel.countDocuments({
+          userId: consumer.id,
+          familyId: session.sessionId,
+          isRevoked: false,
+        }),
+      ).toBe(0);
+      expect((await tokenService.findLiveSessionIds([session])).size).toBe(0);
+    });
+
+    it('a signed-out session cannot be resumed with an older token of the same session', async () => {
+      // The refresh rotated the first token out; the sign-out must also mark
+      // that rotated token, or presenting it would look like a retried refresh.
+      const { laptop } = await onTwoDevices();
+      const refreshed = await call('POST', '/auth/refresh', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${laptop.refreshToken}`,
+      });
+      expect(refreshed.status).toBe(200);
+      const current = (refreshed.body['tokens'] ??
+        refreshed.body['data'] ??
+        refreshed.body) as Session;
+
+      await call('POST', '/auth/logout', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${current.refreshToken}`,
+      });
+
+      expect(await refreshWith(current)).toBe(401);
+      expect(await refreshWith(laptop)).toBe(401);
     });
   });
 
