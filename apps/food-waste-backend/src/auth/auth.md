@@ -88,7 +88,7 @@ Isolation** - Multi-tenant support for merchants
        │
        ▼
 ┌─────────────────────────────────────────┐
-│   SessionManagementService              │
+│   SessionManagementService (removed)    │
 │  ├─ Parse device info (user-agent)      │
 │  ├─ Store session in Redis              │
 │  └─ Return session ID                    │
@@ -590,6 +590,12 @@ async setupTotp(userId: string): Promise<MfaSetupResponse> {
 ---
 
 #### `SessionManagementService`
+
+> **Removed 2026-10-13.** `SessionManagementService` and its Redis device
+> records are gone. Sessions are refresh-token families
+> (`TokenService.listLiveSessions`, `AuthService.terminateSession`); suspending,
+> blocking or deleting an account revokes them in `AdminUserEventsListener`. See
+> `.claude/work/session-revocation-resilience.md`.
 
 **Location:** `services/session-management.service.ts`
 

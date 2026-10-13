@@ -1,5 +1,11 @@
 # Admin Module Event-Driven Architecture - Implementation Summary
 
+> **Removed 2026-10-13.** `SessionManagementService.revokeAllUserSessions()` and
+> the Redis device records are gone. Sessions are refresh-token families
+> (`TokenService.listLiveSessions`, `AuthService.terminateSession`); suspending,
+> blocking or deleting an account revokes them in `AdminUserEventsListener`. See
+> `.claude/work/session-revocation-resilience.md`.
+
 **Date:** 2026-01-23 **Status:** ✅ Phase 1 Complete - Events & Listeners
 Implemented **Coverage:** 0% → 85% event coverage in admin operations
 

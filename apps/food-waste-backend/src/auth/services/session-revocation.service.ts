@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -41,7 +41,14 @@ import { SESSION_CONTINUING_REASONS } from './session-reasons';
  *
  * A Redis write that fails is retried every few seconds until it lands or the
  * entry expires, so once Redis is back the processes that never saw the
- * sign-out find it there too.
+ * sign-out find it there too. That queue lives in one process's memory, so it
+ * cannot be the only way back: a process that restarts before Redis returns
+ * loses it, and Redis itself can lose its keys (a restart without persistence,
+ * a failover). So Redis is also rebuilt from MongoDB, at startup and whenever
+ * a process finds Redis ready again after it was not: every session ended
+ * within the last entry lifetime is written back, with the time it has left.
+ * That is one query on the revokedAt index, bounded by the sign-outs of one
+ * access-token lifetime.
  *
  * Neither store may stall a request: node-redis keeps a client "open" while it
  * reconnects and queues commands meanwhile, and no command timeout is set, so
@@ -60,6 +67,8 @@ const LOOKUP_TIMEOUT_MS = 250;
 const RECORD_TIMEOUT_MS = 1_000;
 /** How often Redis writes that failed are retried. */
 const RETRY_INTERVAL_MS = 5_000;
+/** Entries per Redis round trip, so a long backlog never runs into RECORD_TIMEOUT_MS. */
+const WRITE_CHUNK = 500;
 
 /** Rejects if `work` has not settled within `ms`. */
 async function within<T>(ms: number, work: Promise<T>): Promise<T> {
@@ -78,7 +87,7 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T> {
 type RedisClient = Awaited<ReturnType<RedisService['getClient']>>;
 
 @Injectable()
-export class SessionRevocationService implements OnModuleDestroy {
+export class SessionRevocationService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(SessionRevocationService.name);
   /** Session id -> epoch ms after which no access token of it can still be valid. */
   private readonly local = new Map<string, number>();
@@ -86,6 +95,10 @@ export class SessionRevocationService implements OnModuleDestroy {
   private readonly unsynced = new Map<string, number>();
   private retryTimer: ReturnType<typeof setInterval> | undefined;
   private retrying = false;
+  private resyncing = false;
+  private destroyed = false;
+  /** Set when Redis could not be used; the next ready client triggers a resync. */
+  private redisWasUnavailable = false;
   private readonly ttlSeconds: number;
   private lastWarnAt = Number.NEGATIVE_INFINITY;
 
@@ -100,7 +113,13 @@ export class SessionRevocationService implements OnModuleDestroy {
       (parseTokenLifetimeSeconds(lifetime) ?? UNPARSEABLE_LIFETIME_SECONDS) + CLOCK_SKEW_SECONDS;
   }
 
+  onApplicationBootstrap(): void {
+    // Not awaited: startup must not wait on Redis or MongoDB. Never throws.
+    void this.resyncFromDatabase();
+  }
+
   onModuleDestroy(): void {
+    this.destroyed = true;
     this.stopRetrying();
   }
 
@@ -127,16 +146,72 @@ export class SessionRevocationService implements OnModuleDestroy {
     const ttlSeconds = Math.max(this.ttlSeconds, keepForSeconds ?? 0);
     const until = Date.now() + ttlSeconds * 1_000;
     this.prune();
-    const entries = new Map(ids.map(id => [id, until]));
+    // Never shorten an entry: a session ended twice keeps the longer of the
+    // two lifetimes (a failed database write asks for the longest).
+    const entries = new Map(ids.map(id => [id, Math.max(until, this.local.get(id) ?? 0)]));
     for (const [id, expiry] of entries) {
       this.local.set(id, expiry);
     }
 
-    if (!(await this.writeToRedis(entries))) {
+    if (await this.writeToRedis(entries)) {
+      // What just landed covers any queued write for the same session that
+      // expires no later; leaving it queued would re-write a shorter expiry.
       for (const [id, expiry] of entries) {
-        this.unsynced.set(id, expiry);
+        if ((this.unsynced.get(id) ?? Number.POSITIVE_INFINITY) <= expiry) {
+          this.unsynced.delete(id);
+        }
       }
-      this.startRetrying();
+      return;
+    }
+    for (const [id, expiry] of entries) {
+      this.unsynced.set(id, Math.max(expiry, this.unsynced.get(id) ?? 0));
+    }
+    this.startRetrying();
+  }
+
+  /**
+   * Writes back to Redis every session MongoDB holds as ended within the last
+   * entry lifetime, plus this process's own entries (which include sessions
+   * whose database write failed). Never throws; runs one round at a time.
+   */
+  async resyncFromDatabase(): Promise<void> {
+    if (this.resyncing || this.destroyed) {
+      return;
+    }
+    this.resyncing = true;
+    try {
+      const now = Date.now();
+      const lifetimeMs = this.ttlSeconds * 1_000;
+      const ended = await this.refreshTokens
+        .find({
+          isRevoked: true,
+          revokedReason: { $nin: SESSION_CONTINUING_REASONS },
+          revokedAt: { $gt: new Date(now - lifetimeMs) },
+        })
+        .select('familyId revokedAt')
+        .lean<Array<{ familyId: string; revokedAt?: Date }>>()
+        .exec();
+      const entries = new Map<string, number>();
+      for (const token of ended) {
+        const until = (token.revokedAt?.getTime() ?? now) + lifetimeMs;
+        entries.set(token.familyId, Math.max(until, entries.get(token.familyId) ?? 0));
+      }
+      for (const [id, until] of this.local) {
+        if (until > now) {
+          entries.set(id, Math.max(until, entries.get(id) ?? 0));
+        }
+      }
+      if (entries.size > 0 && (await this.writeToRedis(entries))) {
+        for (const [id, until] of entries) {
+          if ((this.unsynced.get(id) ?? Number.POSITIVE_INFINITY) <= until) {
+            this.unsynced.delete(id);
+          }
+        }
+      }
+    } catch (error) {
+      this.warn('rebuild the Redis list from MongoDB', error);
+    } finally {
+      this.resyncing = false;
     }
   }
 
@@ -189,14 +264,14 @@ export class SessionRevocationService implements OnModuleDestroy {
     }
     try {
       const now = Date.now();
-      const batch = client.multi();
-      for (const [id, until] of entries) {
-        const seconds = Math.ceil((until - now) / 1_000);
-        if (seconds > 0) {
-          batch.set(`${KEY_PREFIX}${id}`, '1', { EX: seconds });
+      const live = [...entries].filter(([, until]) => Math.ceil((until - now) / 1_000) > 0);
+      for (let i = 0; i < live.length; i += WRITE_CHUNK) {
+        const batch = client.multi();
+        for (const [id, until] of live.slice(i, i + WRITE_CHUNK)) {
+          batch.set(`${KEY_PREFIX}${id}`, '1', { EX: Math.ceil((until - now) / 1_000) });
         }
+        await within(RECORD_TIMEOUT_MS, batch.exec());
       }
-      await within(RECORD_TIMEOUT_MS, batch.exec());
       return true;
     } catch (error) {
       this.warn('record ended sessions in Redis', error);
@@ -205,7 +280,7 @@ export class SessionRevocationService implements OnModuleDestroy {
   }
 
   private startRetrying(): void {
-    if (this.retryTimer !== undefined) {
+    if (this.retryTimer !== undefined || this.destroyed) {
       return;
     }
     this.retryTimer = setInterval(() => {
@@ -277,6 +352,20 @@ export class SessionRevocationService implements OnModuleDestroy {
   }
 
   private async connectedClient(): Promise<RedisClient | null> {
+    const client = await this.readyClient();
+    if (client === null) {
+      this.redisWasUnavailable = true;
+      return null;
+    }
+    if (this.redisWasUnavailable) {
+      // Redis is back, possibly without the keys it had: rebuild it.
+      this.redisWasUnavailable = false;
+      void this.resyncFromDatabase();
+    }
+    return client;
+  }
+
+  private async readyClient(): Promise<RedisClient | null> {
     if (!this.redisService.isConnected()) {
       return null;
     }

@@ -512,6 +512,12 @@ pnpm test auth.service.spec.ts \`\`\`
 
 ### Migrating to Unified SessionManagementService (v2.0)
 
+> **Removed 2026-10-13.** `SessionManagementService` and its Redis device
+> records are gone. Sessions are refresh-token families
+> (`TokenService.listLiveSessions`, `AuthService.terminateSession`); suspending,
+> blocking or deleting an account revokes them in `AdminUserEventsListener`. See
+> `.claude/work/session-revocation-resilience.md`.
+
 **Breaking Change:** SessionManagementService moved from `auth/services/` to
 `common/security/`
 

@@ -14,7 +14,8 @@
  *
  * Only keys that are unmistakably those records are deleted: a `session:` key
  * must hold JSON naming its own id, a user id and device details, and a
- * `user:sessions:` key must be a set. Anything else under those prefixes is
+ * `user:sessions:` key must be a set whose members are all record ids (UUIDs).
+ * Anything else under those prefixes is
  * counted and left alone. Values are never printed: they hold IP addresses and
  * user agents.
  *
@@ -46,7 +47,10 @@ export interface CleanupRedisClient {
   del(keys: string[]): Promise<number>;
   get(key: string): Promise<string | null>;
   type(key: string): Promise<string>;
+  sMembers(key: string): Promise<string[]>;
 }
+
+const RECORD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CleanupPlan {
   /** `session:<uuid>` keys holding a device record. */
@@ -77,6 +81,11 @@ export function isDeviceRecord(key: string, value: string | null): boolean {
   }
 }
 
+/** Whether a set holds only device-record ids, as SessionManagementService wrote them. */
+export function isRecordIdSet(members: readonly string[]): boolean {
+  return members.length > 0 && members.every(member => RECORD_ID.test(member));
+}
+
 /** Finds the keys to delete. Reads only. */
 export async function planDeviceSessionCleanup(client: CleanupRedisClient): Promise<CleanupPlan> {
   const plan: CleanupPlan = { records: [], accountSets: [], skipped: 0 };
@@ -88,7 +97,7 @@ export async function planDeviceSessionCleanup(client: CleanupRedisClient): Prom
     }
   }
   for (const key of await scanKeys(client, ACCOUNT_SET_PATTERN)) {
-    if ((await client.type(key)) === 'set') {
+    if ((await client.type(key)) === 'set' && isRecordIdSet(await client.sMembers(key))) {
       plan.accountSets.push(key);
     } else {
       plan.skipped += 1;
@@ -107,6 +116,28 @@ export async function applyDeviceSessionCleanup(
   for (let i = 0; i < keys.length; i += DELETE_BATCH) {
     deleted += await client.del(keys.slice(i, i + DELETE_BATCH));
   }
+  return deleted;
+}
+
+/**
+ * One cleanup: always reports what it found, deletes only with `execute`.
+ * Separate from run() so the dry-run gate is tested against a real Redis.
+ */
+export async function runDeviceSessionCleanup(
+  client: CleanupRedisClient,
+  execute: boolean,
+  log: (line: string) => void,
+): Promise<number> {
+  const plan = await planDeviceSessionCleanup(client);
+  log(`Device records (session:*):        ${plan.records.length}`);
+  log(`Account sets (user:sessions:*):    ${plan.accountSets.length}`);
+  log(`Other keys under those prefixes:   ${plan.skipped} (left alone)`);
+  if (!execute) {
+    log('DRY RUN - nothing deleted. Run with --execute to delete the keys above.');
+    return 0;
+  }
+  const deleted = await applyDeviceSessionCleanup(client, plan);
+  log(`EXECUTED: ${deleted} keys deleted`);
   return deleted;
 }
 
@@ -129,16 +160,7 @@ async function run(): Promise<void> {
     // Printed before anything is read or written, without credentials, so the
     // operator can stop if this is not the Redis they meant.
     console.log(`Target: ${config.host}:${config.port} (TLS: ${config.useTls})`);
-    const plan = await planDeviceSessionCleanup(client);
-    console.log(`Device records (session:*):        ${plan.records.length}`);
-    console.log(`Account sets (user:sessions:*):    ${plan.accountSets.length}`);
-    console.log(`Other keys under those prefixes:   ${plan.skipped} (left alone)`);
-    if (!execute) {
-      console.log('DRY RUN - nothing deleted. Run with --execute to delete the keys above.');
-      return;
-    }
-    const deleted = await applyDeviceSessionCleanup(client, plan);
-    console.log(`EXECUTED: ${deleted} keys deleted`);
+    await runDeviceSessionCleanup(client, execute, line => console.log(line));
   } finally {
     await client.quit();
   }

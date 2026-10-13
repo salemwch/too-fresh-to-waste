@@ -277,9 +277,9 @@ export class AuthController {
           accessToken: '<jwt-access-token>',
           refreshToken: '<jwt-refresh-token>',
         },
-        sessionId: 'sess_abc123def456',
+        // The refresh-token family: the id GET /auth/sessions lists.
+        sessionId: '3f2c8a8e-1b8e-4a55-9b0a-6c1d2e3f4a5b',
         deviceInfo: {
-          deviceName: 'Chrome on Windows',
           platform: 'Windows',
           browser: 'Chrome',
         },
@@ -705,10 +705,11 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async getActiveSessions(@Request() req: AuthenticatedRequest) {
     // The signed-in devices are the live refresh-token families: what actually
-    // keeps a device signed in, and what terminate-session ends. The device
-    // records SessionManagementService keeps in Redis expire after 15 minutes
-    // without "remember me" and never revoked anything, so a device stayed
-    // signed in after it had vanished from this list or been "terminated".
+    // keeps a device signed in, and what terminate-session ends. This list used
+    // to read the Redis device records of SessionManagementService (removed
+    // 2026-10-13), which expired after 15 minutes without "remember me" and
+    // never revoked anything, so a device stayed signed in after it had
+    // vanished from this list or been "terminated".
     const sessions = await this.authService.listSessions(req.user.userId);
 
     return {

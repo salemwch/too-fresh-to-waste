@@ -21,10 +21,31 @@ const USER = '507f1f77bcf86cd799439011';
 class FakeDb {
   readonly ended = new Set<string>();
   readonly filters: Array<Record<string, unknown>> = [];
+  /** Families revoked for a reason that ends sessions, as the resync reads them. */
+  readonly revoked: Array<{ familyId: string; revokedAt: Date }> = [];
+  readonly findFilters: Array<Record<string, unknown>> = [];
   fail = false;
 
   model(): Model<RefreshTokenDocument> {
     return {
+      find: (filter: Record<string, unknown>) => {
+        const chain = {
+          select: () => chain,
+          lean: () => chain,
+          exec: async () => {
+            this.findFilters.push(filter);
+            if (this.fail) {
+              throw new Error('MongoServerSelectionError');
+            }
+            const since = (filter['revokedAt'] as { $gt: Date }).$gt.getTime();
+            const rows = await Promise.resolve(
+              this.revoked.filter(row => row.revokedAt.getTime() > since),
+            );
+            return rows;
+          },
+        };
+        return chain;
+      },
       exists: (filter: Record<string, unknown>) => ({
         exec: async () => {
           this.filters.push(filter);
@@ -460,8 +481,10 @@ describe('SessionRevocationService', () => {
 
         const first = process.retryUnsynced();
         await jest.advanceTimersByTimeAsync(0);
+        // Redis coming back also starts a rebuild, with a write of its own.
+        const inFlight = redis.execCalls;
         await process.retryUnsynced();
-        expect(redis.execCalls).toBe(1);
+        expect(redis.execCalls).toBe(inFlight);
 
         await jest.advanceTimersByTimeAsync(1_000);
         await first;
@@ -478,6 +501,124 @@ describe('SessionRevocationService', () => {
 
         expect(jest.getTimerCount()).toBe(0);
       });
+    });
+  });
+
+  describe('Redis is rebuilt from MongoDB', () => {
+    it('writes back every session ended within one entry lifetime, with the time it has left', async () => {
+      // A process that queued a write and restarted, or a Redis that lost its
+      // keys: MongoDB still knows, and the rebuild puts it back.
+      db.revoked.push({ familyId: 'fam-recent', revokedAt: new Date(now - 600_000) });
+      db.revoked.push({ familyId: 'fam-old', revokedAt: new Date(now - 961_000) });
+      const process = aProcess('15m');
+
+      await process.resyncFromDatabase();
+
+      expect(redis.keys.get(KEY('fam-recent'))?.ex).toBe(960 - 600);
+      expect(redis.keys.has(KEY('fam-old'))).toBe(false);
+      expect(db.findFilters[0]).toEqual({
+        isRevoked: true,
+        revokedReason: { $nin: [ROTATION_REVOKE_REASON, ORPHANED_REVOKE_REASON] },
+        revokedAt: { $gt: new Date(now - 960_000) },
+      });
+    });
+
+    it("includes this process's own entries, which MongoDB may not have", async () => {
+      // A session whose database write failed exists only here.
+      redis.connected = false;
+      const process = aProcess('15m');
+      await process.markEnded(['fam-unstored'], 365 * 86_400);
+      redis.connected = true;
+
+      await process.resyncFromDatabase();
+
+      expect(redis.keys.get(KEY('fam-unstored'))?.ex).toBe(365 * 86_400);
+      expect(process.unsyncedCount).toBe(0);
+    });
+
+    it('runs when Redis is found ready again after it was not', async () => {
+      db.revoked.push({ familyId: 'fam-1', revokedAt: new Date(now - 1_000) });
+      const process = aProcess();
+      redis.connected = false;
+      await process.isEnded(USER, 'fam-x');
+      redis.connected = true;
+
+      await process.isEnded(USER, 'fam-x');
+      await Promise.resolve();
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(redis.keys.has(KEY('fam-1'))).toBe(true);
+    });
+
+    it('runs at application startup', async () => {
+      db.revoked.push({ familyId: 'fam-1', revokedAt: new Date(now - 1_000) });
+      const process = aProcess();
+
+      process.onApplicationBootstrap();
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(redis.keys.has(KEY('fam-1'))).toBe(true);
+    });
+
+    it('does not run while Redis stays healthy', async () => {
+      const process = aProcess();
+
+      await process.isEnded(USER, 'fam-1');
+      await process.isEnded(USER, 'fam-2');
+
+      expect(db.findFilters).toHaveLength(0);
+    });
+
+    it('survives MongoDB being down, without throwing', async () => {
+      db.fail = true;
+
+      await expect(aProcess().resyncFromDatabase()).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a session ended twice keeps the longer lifetime', () => {
+    it('a queued shorter write does not overwrite a longer one that landed', async () => {
+      redis.connected = false;
+      const process = aProcess('15m');
+      await process.markEnded(['fam-1']);
+      redis.connected = true;
+      // The database write failed this time: kept for the refresh lifetime.
+      await process.markEnded(['fam-1'], 365 * 86_400);
+
+      await process.retryUnsynced();
+
+      expect(redis.keys.get(KEY('fam-1'))?.ex).toBe(365 * 86_400);
+      expect(process.unsyncedCount).toBe(0);
+    });
+
+    it('a later, shorter end does not shorten the entry', async () => {
+      const process = aProcess('15m');
+      await process.markEnded(['fam-1'], 365 * 86_400);
+
+      await process.markEnded(['fam-1']);
+
+      expect(redis.keys.get(KEY('fam-1'))?.ex).toBe(365 * 86_400);
+    });
+  });
+
+  describe('after shutdown', () => {
+    beforeEach(() => {
+      jest.useFakeTimers({ doNotFake: ['Date'] });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('a late sign-out starts no retry timer', async () => {
+      redis.connected = false;
+      const process = aProcess();
+      process.onModuleDestroy();
+
+      await process.markEnded(['fam-1']);
+
+      expect(jest.getTimerCount()).toBe(0);
     });
   });
 

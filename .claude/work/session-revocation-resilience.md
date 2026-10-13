@@ -52,7 +52,8 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
 - [x] Owner-run cleanup of the keys already in Redis
       (`pnpm maintenance:device-session-keys`, dry run by default).
 - [ ] Owner: run the cleanup dry run, then `:execute`, after this deploys.
-- [ ] Gate, mutation checks, adversarial review.
+- [x] Gate, mutation checks (34 type-clean: 33 killed, 1 equivalent),
+      adversarial review (four lenses; Decisions 7-11).
 
 ## Decisions
 
@@ -94,6 +95,39 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
    script loads `.env` only when run as a command: its first version did it on
    import, and its spec then picked up a developer password.
 
+7. **2026-10-13 - Review: Redis is rebuilt from MongoDB.** Both the edge and
+   claims lenses found that the retry queue lives in one process: if that
+   process restarts before Redis returns, or Redis loses its keys, a Redis miss
+   was trusted and other processes accepted the ended session's token until it
+   expired. Every process now writes back, from MongoDB, the sessions ended
+   within the last entry lifetime (one query on the `revokedAt` index) plus its
+   own entries, at startup and whenever it finds Redis ready after it was not.
+   Rejected: asking MongoDB on every Redis miss (a query per request on the
+   healthy path).
+8. **2026-10-13 - A session ended twice keeps the longer lifetime.** A queued
+   normal-length write could overwrite a longer entry written after a failed
+   database write. Entries now keep the maximum, and a write that lands clears
+   any queued write it covers. Also: no retry timer after shutdown, and Redis
+   writes go in chunks of 500 so a backlog never trips the 1 s bound.
+9. **2026-10-13 - The cleanup script deletes a `user:sessions:` set only if
+   every member is a record id (UUID)**, and its dry-run gate moved into a
+   function tested against Redis. "Only unmistakable records" was broader than
+   the code before this.
+10. **2026-10-13 - `loginHistory.location` is no longer written.** It was a
+    geoip guess from the IP, written only by the removed records and read by
+    nothing but the GDPR export. Retired deliberately as data minimisation
+    rather than keeping geoip-lite for it; the owner may reverse this.
+11. **2026-10-13 - Corrections to the commit messages.** `ab7ee361` says 5
+    lockfile packages fewer: 6 (`@types/geoip-lite` too); 6 HTTP cases: 5 new
+    `it` blocks plus an assertion in the Google case, and the listener cases
+    call the handlers directly, not over HTTP; 11 real-Redis cases: 3 touched
+    Redis, 8 tested a pure function. Decision 2's "the id a client receives at
+    sign-in" holds for password, Google and MFA sign-in; verify-email and the
+    forced password change return no `sessionId` (unchanged). The forced change
+    issues a new session for a signed-in user and records no login history
+    (unchanged; not treated as a sign-in). During a Redis outage a refresh makes
+    two identical MongoDB queries (`isFamilyEnded` and the fallback), not one.
+
 ## Known, not changed here
 
 - `GoogleAuthService` reports `expiresIn: 900` whatever `JWT_EXPIRES_IN` is.
@@ -102,6 +136,16 @@ Two follow-ups to `session-access-revocation.md` (merged as !117, live
   Decision 6 corrected in the new script).
 - With Redis and MongoDB both down, only the process that ended a session knows;
   the account lookup fails on its own in that state.
+- Admin listener (pre-existing): `revokeAllUserTokens` swallows database errors
+  and the handlers catch everything, so a RabbitMQ event is never retried when
+  MongoDB is down; an activate consumed before its suspend ends the sessions
+  after reactivation; status changes to DELETED, ANONYMIZED or PENDING emit no
+  event.
+- Google and password sign-in run login history in parallel with token
+  generation: if the history write fails, the sign-in fails but the stored
+  refresh family stays (listed until it expires).
+- The cleanup script's SCAN stops after 10,000 rounds (about 1M keys) and works
+  on Redis database 0, as the app does.
 
 ## Open questions
 

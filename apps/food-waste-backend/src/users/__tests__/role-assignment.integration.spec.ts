@@ -788,6 +788,7 @@ describe('Role assignment - public registration and self-service cannot grant pr
       });
 
       expect(res.status).toBe(200);
+      const body = (await res.json()) as { sessionId?: string };
       const doc = await stored(email);
       const token = await refreshTokenModel
         .findOne({ userId: String(doc?._id) })
@@ -801,6 +802,8 @@ describe('Role assignment - public registration and self-service cannot grant pr
         }),
       );
       expect(token?.tokenVersion).toBe(doc?.tokenRevocationVersion ?? 0);
+      // The session id in the response is that refresh family.
+      expect(body.sessionId).toBe(token?.familyId);
       // Login history and lastLoginAt, as every other sign-in path records
       // them; Google sign-ins never updated lastLoginAt.
       expect(doc?.loginHistory).toHaveLength(1);

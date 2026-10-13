@@ -41,6 +41,7 @@ import { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import {
+  AdminUserBlockedEvent,
   AdminUserDeletedEvent,
   AdminUserSuspendedEvent,
 } from '../../common/events/admin-user.events';
@@ -129,6 +130,7 @@ describe('Access tokens are revocable - the account is the source of truth on ev
   let refreshTokenModel: Model<RefreshTokenDocument>;
   let redisService: RedisService;
   let revocation: SessionRevocationService;
+  let mfa: { verifyTotp: jest.Mock };
 
   /** Tokens captured from outgoing email, by address and kind. */
   const verificationMail = new Map<string, string>();
@@ -350,6 +352,7 @@ describe('Access tokens are revocable - the account is the source of truth on ev
     );
     redisService = moduleRef.get(RedisService);
     revocation = moduleRef.get(SessionRevocationService);
+    mfa = moduleRef.get(MfaService) as unknown as { verifyTotp: jest.Mock };
     // Fail rather than pass on the in-process fallback.
     expect(redisService.isConnected()).toBe(true);
   });
@@ -1063,6 +1066,39 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       await expect(other.isEnded(consumer.id, stillIn)).resolves.toBe(false);
     });
 
+    it('a process that starts after Redis lost the entry writes it back from MongoDB', async () => {
+      // The process that queued the write may restart before Redis returns,
+      // and Redis may come back without its keys. MongoDB still knows.
+      const { phone } = await onTwoDevices();
+      const sessionId = await sessionOf(phone.refreshToken);
+      await call('POST', '/auth/logout', { bearer: phone.accessToken });
+      const redis = await redisService.getClient();
+      await redis.del(`auth:ended-session:${sessionId}`);
+
+      const otherRedis = new RedisService(
+        new ConfigService({
+          REDIS_HOST: process.env['REDIS_HOST'] ?? 'localhost',
+          REDIS_PORT: process.env['REDIS_PORT'] ?? '6379',
+          REDIS_PASSWORD: process.env['REDIS_PASSWORD'] ?? '',
+        }),
+      );
+      await otherRedis.onModuleInit();
+      try {
+        const restarted = new SessionRevocationService(
+          new ConfigService({ JWT_EXPIRES_IN: '15m' }),
+          otherRedis,
+          refreshTokenModel,
+        );
+        await restarted.resyncFromDatabase();
+      } finally {
+        await otherRedis.onModuleDestroy();
+      }
+
+      const ttl = await redis.ttl(`auth:ended-session:${sessionId}`);
+      expect(ttl).toBeGreaterThan(900);
+      expect(ttl).toBeLessThanOrEqual(960);
+    });
+
     it('a sign-out recorded while Redis was down reaches Redis once it is back', async () => {
       // Otherwise, after the outage, the processes that never saw the sign-out
       // would find nothing in Redis and accept the token until it expired.
@@ -1576,6 +1612,25 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       expect(clears(logout, COOKIE_NAMES.SESSION_ID)).toBe(true);
     });
 
+    it('a sign-in completed by MFA returns its session id and records one history entry', async () => {
+      const consumer = await aConsumer();
+      const before = (await stored(consumer.email))?.loginHistory?.length ?? 0;
+      mfa.verifyTotp.mockResolvedValueOnce({ isValid: true });
+
+      const reply = await call('POST', '/auth/mfa/verify', {
+        body: {
+          mfaToken: jwtService.sign({ sub: consumer.id, purpose: 'mfa' }, { expiresIn: '5m' }),
+          code: '123456',
+        },
+        headers: { 'user-agent': CHROME_ON_WINDOWS },
+      });
+
+      expect(reply.status).toBe(200);
+      expect(reply.body['sessionId']).toBe(await familyOf(reply.body['tokens'] as Session));
+      expect(reply.body['deviceInfo']).toEqual({ platform: 'Windows', browser: 'Chrome' });
+      expect((await stored(consumer.email))?.loginHistory).toHaveLength(before + 1);
+    });
+
     it('records one login-history entry per sign-in', async () => {
       // The device service wrote a second entry, at the other end of the list,
       // so the 20-entry cap trimmed the newest entries away.
@@ -1614,6 +1669,62 @@ describe('Access tokens are revocable - the account is the source of truth on ev
         expect(
           await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
         ).toBe(0);
+      });
+
+      it.each([
+        [
+          'blocked (event emitter)',
+          async (l: AdminUserEventsListener, id: string) => {
+            await l.handleUserBlockedLegacy(
+              new AdminUserBlockedEvent(id, 'admin', 'admin@example.test', 'fraud'),
+            );
+          },
+        ],
+        [
+          'suspended (RabbitMQ)',
+          async (l: AdminUserEventsListener, id: string) => {
+            await l.handleUserSuspendedRabbitMQ({
+              userId: id,
+              adminId: 'admin',
+              adminEmail: 'admin@example.test',
+              suspensionReason: 'abuse',
+            });
+          },
+        ],
+        [
+          'blocked (RabbitMQ)',
+          async (l: AdminUserEventsListener, id: string) => {
+            await l.handleUserBlockedRabbitMQ({
+              userId: id,
+              adminId: 'admin',
+              adminEmail: 'admin@example.test',
+              blockReason: 'fraud',
+            });
+          },
+        ],
+        [
+          'deleted (RabbitMQ)',
+          async (l: AdminUserEventsListener, id: string) => {
+            await l.handleUserDeletedRabbitMQ({
+              userId: id,
+              adminId: 'admin',
+              adminEmail: 'admin@example.test',
+              hardDelete: false,
+              deletionReason: 'request',
+            });
+          },
+        ],
+      ])('%s ends every session and bumps the version', async (_case, handle) => {
+        const consumer = await aConsumer();
+        await anotherSession(consumer.email);
+        const before = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
+
+        await handle(listener(), consumer.id);
+
+        expect(
+          await refreshTokenModel.countDocuments({ userId: consumer.id, isRevoked: false }),
+        ).toBe(0);
+        expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
       });
 
       it('revokes the refresh tokens of an account deleted outright, without failing', async () => {
