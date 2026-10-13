@@ -64,18 +64,89 @@ jobs:
           key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-store-v1-${{ runner.os }}-
       - run: sh scripts/ci/install.sh
-      # Only master writes the cache, as on GitLab: a branch cannot seed what
-      # every other run restores.
+      # Only master writes the pnpm store, as on GitLab: a branch cannot seed
+      # what every other run restores.
       - name: Save the pnpm store
         if: github.ref == 'refs/heads/master' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .pnpm-store
           key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-verify-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: turbo-v1-${{ runner.os }}-verify-
       - run: sh scripts/ci/verify.sh
+      # Saved even when a task failed: turbo only stores tasks that passed, and
+      # those are still valid. Entries unused for a week are dropped first so the
+      # cache cannot grow without bound.
+      - name: Save the turbo cache
+        if: ${{ !cancelled() }}
+        run: find .turbo/cache -type f -mtime +7 -delete 2>/dev/null || true
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-verify-${{ github.sha }}-${{ github.run_attempt }}
 
-  test:
-    name: test
+  # One job per heavy workspace, in parallel; "rest" is every other workspace,
+  # so a test:ci added anywhere later is still run. Turbo replays a suite whose
+  # inputs have not changed (its package, the packages it depends on, the
+  # lockfile, tsconfig.base.json, NODE_ENV and CI), so an untouched workspace
+  # costs seconds, not minutes.
+  unit:
+    name: unit (${{ matrix.scope }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: backend
+            filter: --filter=@foodwaste/backend
+          - scope: mobile
+            filter: --filter=@foodwaste/mobile
+          - scope: web
+            filter: --filter=@foodwaste/web
+          - scope: rest
+            filter: --filter=!@foodwaste/backend --filter=!@foodwaste/mobile --filter=!@foodwaste/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Restore the pnpm store
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pnpm-store
+          key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-v1-${{ runner.os }}-
+      - run: sh scripts/ci/install.sh
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-unit-${{ matrix.scope }}-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: turbo-v1-${{ runner.os }}-unit-${{ matrix.scope }}-
+      - run: sh scripts/ci/test-unit.sh ${{ matrix.filter }}
+      # Saved even when a task failed: turbo only stores tasks that passed, and
+      # those are still valid. Entries unused for a week are dropped first so the
+      # cache cannot grow without bound.
+      - name: Save the turbo cache
+        if: ${{ !cancelled() }}
+        run: find .turbo/cache -type f -mtime +7 -delete 2>/dev/null || true
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-unit-${{ matrix.scope }}-${{ github.sha }}-${{ github.run_attempt }}
+
+  integration:
+    name: integration
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -88,6 +159,11 @@ jobs:
       MONGO_HOST: 127.0.0.1
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
+      # Part of the turbo hash for test:integration: a different database image
+      # can change the result, so it must invalidate a cached pass. REDIS_IMAGE
+      # repeats the services image above (a service image cannot read env).
+      MONGO_IMAGE: mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
+      REDIS_IMAGE: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,8 +173,7 @@ jobs:
       - name: Start MongoDB (single-node replica set)
         run: >-
           docker run --detach --name mongo --publish 127.0.0.1:27017:27017
-          mongo:7.0@sha256:1f995ad6fdb93244a1addab1b58f934a0bc2f5643c38e02f5e9d7f0c7d227a7b
-          --replSet rs0 --bind_ip_all
+          "$MONGO_IMAGE" --replSet rs0 --bind_ip_all
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -109,7 +184,24 @@ jobs:
           key: pnpm-store-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-store-v1-${{ runner.os }}-
       - run: sh scripts/ci/install.sh
-      - run: sh scripts/ci/test.sh
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-integration-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: turbo-v1-${{ runner.os }}-integration-
+      # Through turbo, so it is replayed when nothing it depends on changed:
+      # the backend, its workspace dependencies, the scripts it runs and the
+      # database images (see turbo.json).
+      - run: pnpm turbo run test:integration --filter=@foodwaste/backend
+      - name: Save the turbo cache
+        if: ${{ !cancelled() }}
+        run: find .turbo/cache -type f -mtime +7 -delete 2>/dev/null || true
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-integration-${{ github.sha }}-${{ github.run_attempt }}
       - name: MongoDB log (on failure)
         if: failure()
         run: docker logs --tail 200 mongo
@@ -215,3 +307,37 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: sh scripts/ci/deps-audit.sh
+
+  # The one check the master ruleset requires. It passes only when every job
+  # above passed or was skipped by its own condition, so adding, renaming or
+  # splitting a job never needs a ruleset change and can never be forgotten
+  # there.
+  ci:
+    name: ci
+    if: ${{ always() }}
+    needs:
+      [
+        verify,
+        unit,
+        integration,
+        build-image,
+        secrets-changes,
+        secrets-tree,
+        secrets-history,
+        sast,
+        deps-audit,
+      ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "a required job ended '$result'"; exit 1 ;;
+            esac
+          done
