@@ -7,13 +7,16 @@
     "./base": "./base.js",
     "./nestjs": "./nestjs.js",
     "./next": "./next.js",
-    "./react-native": "./react-native.js"
+    "./react-native": "./react-native.js",
+    "./min-tests-reporter": "./min-tests-reporter.js"
   },
   "files": [
     "*.js"
   ],
   "scripts": {
-    "clean": "echo nothing to clean"
+    "clean": "echo nothing to clean",
+    "test": "node --test",
+    "test:ci": "node --test"
   },
   "peerDependencies": {
     "jest": ">=29",

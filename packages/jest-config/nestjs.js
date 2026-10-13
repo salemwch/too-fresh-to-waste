@@ -47,9 +47,15 @@ module.exports = {
    *
    * Guarded by src/common/utils/sanitization.util.spec.ts, which imports
    * sanitize-html and so cannot run at all if this list is wrong.
+   *
+   * @react-email/render is CommonJS but loads react-dom/server with a dynamic
+   * import(), which Jest's module registry refuses without
+   * --experimental-vm-modules. Compiled to CommonJS here, the import() becomes
+   * a require(), so the backend's email suite renders the real templates
+   * through the real renderer. Guarded by src/email/__tests__/email.service.spec.ts.
    */
   transformIgnorePatterns: [
-    'node_modules/(?!(?:.*/)?(uuid|htmlparser2|domhandler|domutils|domelementtype|dom-serializer|entities)/)',
+    'node_modules/(?!(?:.*/)?(uuid|htmlparser2|domhandler|domutils|domelementtype|dom-serializer|entities|@react-email/render)/)',
   ],
   collectCoverageFrom: [
     'src/**/*.ts',

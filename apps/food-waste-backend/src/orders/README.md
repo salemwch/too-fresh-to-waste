@@ -348,7 +348,7 @@ pnpm test orders
 
 # Integration tests
 
-pnpm test:e2e orders
+pnpm test:db orders
 
 # Specific test scenarios
 

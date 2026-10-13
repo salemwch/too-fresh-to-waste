@@ -1068,7 +1068,7 @@ pnpm test:integration
 **Run:**
 
 ```bash
-pnpm test:e2e
+pnpm test:db
 ```
 
 ---

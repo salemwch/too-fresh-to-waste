@@ -20,7 +20,11 @@ const customConfig = {
    * not a Jest runner. Without this Jest collects them and every suite fails to
    * run - the two frameworks share the .spec.ts suffix.
    */
-  testPathIgnorePatterns: ['<rootDir>/tests/visual/', '<rootDir>/node_modules/', '<rootDir>/.next/'],
+  testPathIgnorePatterns: [
+    '<rootDir>/tests/visual/',
+    '<rootDir>/node_modules/',
+    '<rootDir>/.next/',
+  ],
 
   /*
    * Coverage floor, not a coverage target.
@@ -35,15 +39,26 @@ const customConfig = {
    * Set just below current so it catches a regression rather than reporting a
    * permanent one. Raise it as suites are added; it is meant to ratchet, and
    * the 70% in the shared base stays the destination.
+   * Measured 2026-10-13: 16.00 / 12.39 / 16.01 / 9.60 (stmts / branches /
+   * lines / funcs), 1,448 tests passed in 56 suites.
    */
   coverageThreshold: {
     global: {
-      statements: 2,
-      branches: 1.5,
-      lines: 2,
-      functions: 1.4,
+      statements: 15,
+      branches: 12,
+      lines: 15,
+      functions: 9,
     },
   },
+
+  /*
+   * Fails a full run that passed fewer than this many tests (audit F-15): a
+   * broken testMatch or a skipped suite otherwise stays green. A ratchet, like
+   * the coverage floor: raise it as tests are added; lower it only in the
+   * change that removes tests on purpose. See
+   * packages/jest-config/min-tests-reporter.js.
+   */
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 1448 }]],
 };
 
 /*

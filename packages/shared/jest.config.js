@@ -50,4 +50,14 @@ module.exports = {
     './src/validation/**/*.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
     global: { statements: 5, branches: 5, functions: 16, lines: 5 },
   },
+
+  /*
+   * Fails a full run that passed fewer than this many tests (audit F-15): a
+   * broken testMatch or a skipped suite otherwise stays green. A ratchet, like
+   * the coverage floor: raise it as tests are added; lower it only in the
+   * change that removes tests on purpose. See
+   * packages/jest-config/min-tests-reporter.js.
+   * Measured 2026-10-13: 726.
+   */
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 726 }]],
 };

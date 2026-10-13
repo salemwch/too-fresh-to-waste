@@ -603,7 +603,7 @@ pnpm test favorites.controller
 ### E2E Tests (favorites.e2e-spec.ts)
 
 ```bash
-pnpm test:e2e favorites
+pnpm test:db favorites
 ```
 
 **Test Scenarios:**

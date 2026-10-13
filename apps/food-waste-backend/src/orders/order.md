@@ -822,7 +822,7 @@ if (order.pickupLocked) {
 pnpm test orders
 
 # Integration tests
-pnpm test:e2e orders
+pnpm test:db orders
 
 # Specific test file
 pnpm test -- order.service.spec.ts

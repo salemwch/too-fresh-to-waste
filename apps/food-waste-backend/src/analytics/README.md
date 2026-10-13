@@ -280,7 +280,7 @@ npm run test:integration -- --testPathPattern=analytics
 ### Load Testing
 
 ```bash
-npm run test:load -- --testPathPattern=analytics
+k6 run tests/k6/suites/gate.js --env ENV=docker  # load tests are k6, see tests/k6
 ```
 
 ## 📋 Monitoring & Alerts

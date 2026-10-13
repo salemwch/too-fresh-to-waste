@@ -407,7 +407,7 @@ pnpm test:cov auth
 
 # Integration tests
 
-pnpm test:e2e auth
+pnpm test:db auth
 
 # Specific test file
 

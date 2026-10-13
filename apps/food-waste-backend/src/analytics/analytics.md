@@ -373,7 +373,7 @@ pnpm test:integration -- --testPathPattern=analytics
 ### E2E Tests
 
 ```bash
-pnpm test:e2e -- --testPathPattern=analytics
+pnpm test:db analytics
 ```
 
 **Coverage**: Full request flow, authentication, RBAC

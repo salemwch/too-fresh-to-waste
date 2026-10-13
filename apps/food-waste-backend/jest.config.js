@@ -24,7 +24,7 @@ module.exports = {
   /*
    * Coverage floor, not a coverage target.
    *
-   * The shared base sets 70%. Actual is ~19% across 1423 passing tests, so
+   * The shared base sets 70%. Actual was ~19% across 1423 passing tests, so
    * `test:ci` failed on every run whether or not anything was broken. That is
    * the same dead-gate problem as the always-failing `pnpm audit --recursive`
    * recorded in .claude/rules/dependencies.md: a check that cannot pass stops
@@ -32,13 +32,24 @@ module.exports = {
    *
    * Set just below current so a drop is caught while a green run stays green.
    * Raise as suites are added; 70% in the shared base stays the destination.
+   * Measured 2026-10-13: 25.61 / 18.92 / 25.21 / 17.98 (stmts / branches /
+   * lines / funcs), 2,863 tests passed.
    */
   coverageThreshold: {
     global: {
-      statements: 19,
-      branches: 11,
-      lines: 18,
-      functions: 13,
+      statements: 25,
+      branches: 18,
+      lines: 25,
+      functions: 17,
     },
   },
+
+  /*
+   * Fails a full run that passed fewer than this many tests (audit F-15): a
+   * broken testMatch or a skipped suite otherwise stays green. A ratchet, like
+   * the coverage floor: raise it as tests are added; lower it only in the
+   * change that removes tests on purpose. See
+   * packages/jest-config/min-tests-reporter.js.
+   */
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 2863 }]],
 };

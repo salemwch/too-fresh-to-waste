@@ -205,7 +205,7 @@ pnpm test:cov [module-name]
 
 # Integration tests
 
-pnpm test:e2e [module-name]
+pnpm test:db [module-name]
 
 # Watch mode
 
@@ -213,17 +213,16 @@ pnpm test:watch [module-name] \`\`\`
 
 ### Test Coverage
 
-| Type              | Target     | Current         |
-| ----------------- | ---------- | --------------- |
-| Unit Tests        | 80%+       | [X]%            |
-| Integration Tests | 70%+       | [X]%            |
-| E2E Tests         | Core flows | [X/Y] scenarios |
+| Type              | Target | Current |
+| ----------------- | ------ | ------- |
+| Unit Tests        | 80%+   | [X]%    |
+| Integration Tests | 70%+   | [X]%    |
 
 ### Test Structure
 
 \`\`\` tests/ ├── unit/ │ ├── [service].service.spec.ts │ └──
 [controller].controller.spec.ts ├── integration/ │ └──
-[module-name].integration.spec.ts └── e2e/ └── [module-name].e2e-spec.ts \`\`\`
+[module-name].integration.spec.ts \`\`\`
 
 ---
 

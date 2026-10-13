@@ -894,7 +894,7 @@ End-to-end testing of review workflows.
 **Run tests:**
 
 ```bash
-pnpm test:e2e
+pnpm test:db
 ```
 
 ### Manual Testing via Swagger
