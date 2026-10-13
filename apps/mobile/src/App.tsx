@@ -28,6 +28,7 @@ import { useRealtimeSocket } from '@/hooks/useRealtimeSocket';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 import { analytics } from '@/utils/analytics';
+import { SENTRY_PRIVACY_OPTIONS } from '@/utils/sentryScrub';
 import { toastConfig } from '@/utils/toast';
 
 import type { ErrorInfo, ReactNode } from 'react';
@@ -142,7 +143,8 @@ function initSentryIfNeeded(): void {
   try {
     Sentry.init({
       dsn: Config['SENTRY_DSN'] ?? '',
-      sendDefaultPii: true,
+      // No default PII; events and breadcrumbs scrubbed (audit F-18).
+      ...SENTRY_PRIVACY_OPTIONS,
       enableLogs: false,
       replaysSessionSampleRate: 0,
       replaysOnErrorSampleRate: 1,
@@ -155,7 +157,15 @@ function initSentryIfNeeded(): void {
        * is small; revisit the rate before any large marketing push.
        */
       tracesSampleRate: 0.1,
-      integrations: [Sentry.mobileReplayIntegration()],
+      // Replays on error only, with every text, image and vector masked: stated
+      // here rather than left to the SDK's defaults.
+      integrations: [
+        Sentry.mobileReplayIntegration({
+          maskAllText: true,
+          maskAllImages: true,
+          maskAllVectors: true,
+        }),
+      ],
     });
     Logger.info('[App] Sentry initialized successfully');
   } catch (error) {
