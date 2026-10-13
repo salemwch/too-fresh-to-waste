@@ -1,0 +1,93 @@
+# Dependency update automation (audit F-14).
+#
+# Version updates arrive weekly, grouped so a week costs a handful of pull
+# requests, not dozens: minor and patch updates together per ecosystem, majors
+# on their own (.claude/rules/dependencies.md: "Majors move on their own
+# schedule"). Security updates are separate and immediate: they are enabled in
+# the repository settings and ignore this schedule and the cooldown.
+#
+# cooldown: a release must be a week old before a version update proposes it,
+# so a compromised or broken release published today is usually withdrawn
+# before it reaches a pull request.
+#
+# Every update still goes through CI and the master ruleset, and pnpm
+# overrides in the root package.json still apply: read the rules in
+# .claude/rules/dependencies.md before merging one that touches an override.
+#
+# Docs: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+
+version: 2
+
+updates:
+  # The pnpm workspace: one lockfile at the root covers every app and package.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Tunis
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    labels: [dependencies]
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+      npm-major:
+        update-types: [major]
+
+  # Pinned by commit SHA in the workflows; Dependabot updates the SHA and the
+  # version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Tunis
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    labels: [dependencies]
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # The production API image.
+  - package-ecosystem: docker
+    directory: /apps/food-waste-backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Tunis
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    labels: [dependencies]
+
+  # The Android app's Gradle build.
+  - package-ecosystem: gradle
+    directory: /apps/mobile/android
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Africa/Tunis
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build
+      include: scope
+    labels: [dependencies]
+    groups:
+      gradle-minor-and-patch:
+        update-types: [minor, patch]
