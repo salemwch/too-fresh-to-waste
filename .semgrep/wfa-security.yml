@@ -5,7 +5,7 @@
 #
 # Run locally:  docker run --rm -v "${PWD}:/src" semgrep/semgrep semgrep --config .semgrep/wfa-security.yml
 # Verify rules:  ... semgrep --test --config .semgrep/wfa-security.yml .semgrep/tests/
-# Run in CI:     the `sast:semgrep` job in .gitlab-ci.yml
+# Run in CI:     the `sast` job in .github/workflows/ci.yml (scripts/ci/sast.sh)
 
 rules:
   # ---------------------------------------------------------------- F1 ------

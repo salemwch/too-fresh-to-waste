@@ -71,7 +71,6 @@ docker-compose*.yml
 
 # CI/CD
 .github
-.gitlab-ci.yml
 
 # Temporary
 .tmp

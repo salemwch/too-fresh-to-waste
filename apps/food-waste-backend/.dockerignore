@@ -50,7 +50,6 @@ coverage
 
 # CI/CD
 .github
-.gitlab-ci.yml
 
 # Docker
 Dockerfile

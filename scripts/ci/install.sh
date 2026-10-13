@@ -3,7 +3,8 @@
 #
 # pnpm comes from Corepack, which reads the `packageManager` pin in the root
 # package.json, so CI cannot drift from the version developers use. The
-# store lives inside the checkout because GitLab only caches paths there.
+# store lives inside the checkout (PNPM_STORE_DIR), where the CI cache saves
+# and restores it.
 # The root postinstall runs `pnpm build:deps`, so packages/shared is built
 # before any job step needs it.
 set -eu

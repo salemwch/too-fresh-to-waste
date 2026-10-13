@@ -4,8 +4,8 @@
 # at the repository root), then runs real work through the native modules the
 # API loads in production.
 #
-# Why this job exists: Render builds its own image from source. Since CI moved
-# to GitLab, nothing else built the artifact that ships, so a Dockerfile-only
+# Why this job exists: Render builds its own image from source. Before this
+# job, nothing else built the artifact that ships, so a Dockerfile-only
 # defect passed every other gate. The Dockerfile records one that shipped
 # before: the zstd addon was missing, and the container could not run a single
 # query.
