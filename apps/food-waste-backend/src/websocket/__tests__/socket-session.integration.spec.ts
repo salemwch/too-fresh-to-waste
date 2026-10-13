@@ -141,14 +141,14 @@ describe('WebSocket sessions follow the account (F-25)', () => {
     ) as unknown as Model<RefreshTokenDocument>;
     // The production session store: refresh tokens issued, rotated and revoked
     // by the real TokenService against this database.
-    // No Redis here: the ended-session list runs on its in-process copy, which
-    // this suite does not read (sockets check sessions in MongoDB).
+    // No Redis here: the ended-session list answers from this process and
+    // MongoDB, which this suite does not read (sockets check sessions there).
     const noRedis = { isConnected: () => false } as unknown as RedisService;
     tokens = new TokenService(
       refreshTokenModel,
       jwt,
       config,
-      new SessionRevocationService(config, noRedis),
+      new SessionRevocationService(config, noRedis, refreshTokenModel),
     );
 
     // The production queries, run against this database. UsersService itself

@@ -215,7 +215,7 @@ describe('JwtStrategy.validate()', () => {
       await expect(strategy.validate(accessToken({ sid: 'family-1' }))).rejects.toMatchObject(
         sessionExpired,
       );
-      expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
+      expect(endedSessions.isEnded).toHaveBeenCalledWith(USER_ID, 'family-1');
     });
 
     it('accepts a token whose session is still open, and says which session it is', async () => {
@@ -227,7 +227,7 @@ describe('JwtStrategy.validate()', () => {
         role: UserRole.CONSUMER,
         sessionId: 'family-1',
       });
-      expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
+      expect(endedSessions.isEnded).toHaveBeenCalledWith(USER_ID, 'family-1');
     });
 
     it('checks no session for a token issued before sessions were named', async () => {
@@ -259,7 +259,7 @@ describe('JwtStrategy.validate()', () => {
 
       const pending = strategy.validate(accessToken({ sid: 'family-1' }));
       await Promise.resolve();
-      expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
+      expect(endedSessions.isEnded).toHaveBeenCalledWith(USER_ID, 'family-1');
 
       releaseAccount(account());
       const result = await pending;

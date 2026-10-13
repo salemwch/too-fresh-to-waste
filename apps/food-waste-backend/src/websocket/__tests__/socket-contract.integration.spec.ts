@@ -118,14 +118,14 @@ describe('Socket.IO contract: what real clients see', () => {
       RefreshToken.name,
       RefreshTokenSchema,
     ) as unknown as Model<RefreshTokenDocument>;
-    // No Redis here: the ended-session list runs on its in-process copy, which
-    // this suite does not read (sockets check sessions in MongoDB).
+    // No Redis here: the ended-session list answers from this process and
+    // MongoDB, which this suite does not read (sockets check sessions there).
     const noRedis = { isConnected: () => false } as unknown as RedisService;
     tokens = new TokenService(
       refreshTokenModel,
       jwt,
       config,
-      new SessionRevocationService(config, noRedis),
+      new SessionRevocationService(config, noRedis, refreshTokenModel),
     );
 
     const receiver = { userModel } as unknown as UsersService;

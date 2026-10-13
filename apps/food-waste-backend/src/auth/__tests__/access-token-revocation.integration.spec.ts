@@ -124,6 +124,7 @@ describe('Access tokens are revocable - the account is the source of truth on ev
   let jwtStrategy: JwtStrategy;
   let refreshTokenModel: Model<RefreshTokenDocument>;
   let redisService: RedisService;
+  let revocation: SessionRevocationService;
 
   /** Tokens captured from outgoing email, by address and kind. */
   const verificationMail = new Map<string, string>();
@@ -357,6 +358,7 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       getModelToken(RefreshToken.name),
     );
     redisService = moduleRef.get(RedisService);
+    revocation = moduleRef.get(SessionRevocationService);
     // Fail rather than pass on the in-process fallback.
     expect(redisService.isConnected()).toBe(true);
   });
@@ -1018,8 +1020,8 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       expect(ttl).toBeLessThanOrEqual(960);
     });
 
-    it('another API process sharing Redis refuses the token too', async () => {
-      const { phone } = await onTwoDevices();
+    it('another API process sharing Redis refuses the token too, from Redis alone', async () => {
+      const { consumer, phone } = await onTwoDevices();
       const sessionId = await sessionOf(phone.refreshToken);
       await call('POST', '/auth/logout', { bearer: phone.accessToken });
 
@@ -1033,14 +1035,64 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       );
       await otherRedis.onModuleInit();
       try {
+        // While Redis answers, MongoDB is never asked: one query per request
+        // would be the cost of the fallback, not of the normal path.
+        const notAsked = {
+          exists: () => {
+            throw new Error('MongoDB was asked while Redis was answering');
+          },
+        } as unknown as Model<RefreshTokenDocument>;
         const other = new SessionRevocationService(
           new ConfigService({ JWT_EXPIRES_IN: '15m' }),
           otherRedis,
+          notAsked,
         );
-        await expect(other.isEnded(sessionId)).resolves.toBe(true);
+        await expect(other.isEnded(consumer.id, sessionId)).resolves.toBe(true);
       } finally {
         await otherRedis.onModuleDestroy();
       }
+    });
+
+    it('another process whose Redis is down refuses it too, by asking MongoDB', async () => {
+      // With more than one API process and Redis down, only the process that
+      // handled the sign-out used to refuse the token.
+      const { consumer, phone, laptop } = await onTwoDevices();
+      const signedOut = await sessionOf(phone.refreshToken);
+      const stillIn = await sessionOf(laptop.refreshToken);
+      await call('POST', '/auth/logout', { bearer: phone.accessToken });
+
+      const redisDown = { isConnected: () => false } as unknown as RedisService;
+      const other = new SessionRevocationService(
+        new ConfigService({ JWT_EXPIRES_IN: '15m' }),
+        redisDown,
+        refreshTokenModel,
+      );
+
+      await expect(other.isEnded(consumer.id, signedOut)).resolves.toBe(true);
+      await expect(other.isEnded(consumer.id, stillIn)).resolves.toBe(false);
+    });
+
+    it('a sign-out recorded while Redis was down reaches Redis once it is back', async () => {
+      // Otherwise, after the outage, the processes that never saw the sign-out
+      // would find nothing in Redis and accept the token until it expired.
+      const { phone } = await onTwoDevices();
+      const sessionId = await sessionOf(phone.refreshToken);
+      const redis = await redisService.getClient();
+      const unreachable = jest.spyOn(redisService, 'isConnected').mockReturnValue(false);
+      try {
+        await call('POST', '/auth/logout', { bearer: phone.accessToken });
+        expect(await redis.exists(`auth:ended-session:${sessionId}`)).toBe(0);
+        expect(revocation.unsyncedCount).toBeGreaterThan(0);
+      } finally {
+        unreachable.mockRestore();
+      }
+
+      await revocation.retryUnsynced();
+
+      const ttl = await redis.ttl(`auth:ended-session:${sessionId}`);
+      expect(ttl).toBeGreaterThan(900);
+      expect(ttl).toBeLessThanOrEqual(960);
+      expect(revocation.unsyncedCount).toBe(0);
     });
 
     it('with Redis unreachable, the process that signed the device out still refuses it', async () => {

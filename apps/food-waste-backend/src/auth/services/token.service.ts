@@ -15,6 +15,11 @@ import {
 import { RefreshToken, RefreshTokenDocument } from '../schemas/refresh-token.schema';
 import { browserOf, platformOf } from '../utils/device-info';
 
+import {
+  ORPHANED_REVOKE_REASON,
+  ROTATION_REVOKE_REASON,
+  SESSION_CONTINUING_REASONS,
+} from './session-reasons';
 import { SessionRevocationService } from './session-revocation.service';
 
 /**
@@ -69,19 +74,8 @@ export interface TokenValidationResult {
   rememberMe?: boolean; // Persisted flag — propagated to rotated tokens
 }
 
-/**
- * Revocation reasons that continue a session rather than end it: a refresh
- * rotates the old token out, and rotation recovery revokes a child the client
- * never received before re-issuing from its parent. Every other reason - a
- * logout, reuse detection, logout from every device, a password reset or a
- * forced password change - ends the session (findLiveSessionIds).
- */
-export const ROTATION_REVOKE_REASON = 'Token rotated during refresh';
-export const ORPHANED_REVOKE_REASON = 'Orphaned by rotation recovery';
-const SESSION_CONTINUING_REASONS: readonly string[] = [
-  ROTATION_REVOKE_REASON,
-  ORPHANED_REVOKE_REASON,
-];
+// Which revocation reasons continue a session: see session-reasons.ts.
+export { ORPHANED_REVOKE_REASON, ROTATION_REVOKE_REASON } from './session-reasons';
 
 /** The reason single-device logout records. Terminal, unlike a rotation. */
 export const LOGOUT_REVOKE_REASON = 'User logout';
@@ -683,7 +677,7 @@ export class TokenService {
         isRevoked: true,
         revokedReason: { $nin: SESSION_CONTINUING_REASONS },
       }),
-      this.endedSessions.isEnded(familyId),
+      this.endedSessions.isEnded(userId, familyId),
     ]);
     return stored !== null || listed;
   }

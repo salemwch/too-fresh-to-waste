@@ -78,7 +78,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const [subject, sessionEnded] = await Promise.all([
       this.usersService.findAccessTokenSubject(claims.userId),
-      claims.sid === undefined ? false : this.endedSessions.isEnded(claims.sid),
+      claims.sid === undefined ? false : this.endedSessions.isEnded(claims.userId, claims.sid),
     ]);
     const decision = decideAccessToken(claims, subject);
     if (!decision.ok) {
