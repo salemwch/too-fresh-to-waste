@@ -30,6 +30,11 @@
  * 3. No workspace's `test:ci` may pass `--passWithNoTests`. In CI a run that
  *    finds no tests is a broken gate, not a pass; local `test` scripts may keep
  *    the flag.
+ * 4. The build-script allowlist (`onlyBuiltDependencies` and its siblings)
+ *    lives in pnpm-workspace.yaml only. When both define it, pnpm uses that
+ *    copy and the one in the root `package.json` `pnpm` field is dead, so a
+ *    second copy is a list nobody can trust: until 2026-10-13 the root held 16 entries, six of which had
+ *    never taken effect (audit F-14).
  *
  *   node scripts/check-manifest-overrides.mjs
  */
@@ -116,6 +121,16 @@ for (const [label, manifestPath] of workspaces) {
   }
 }
 
+const BUILD_SETTINGS = [
+  'onlyBuiltDependencies',
+  'onlyBuiltDependenciesFile',
+  'ignoredBuiltDependencies',
+  'neverBuiltDependencies',
+];
+const shadowedBuildSettings = BUILD_SETTINGS.filter(key => root.pnpm?.[key] !== undefined).map(
+  key => `package.json  pnpm.${key}`,
+);
+
 let failed = false;
 
 if (findings.length > 0) {
@@ -151,11 +166,21 @@ if (zeroTestGates.length > 0) {
   );
 }
 
+if (shadowedBuildSettings.length > 0) {
+  failed = true;
+  console.error('Build-script settings in package.json (pnpm-workspace.yaml is their home):\n');
+  for (const f of shadowedBuildSettings) console.error('  ' + f);
+  console.error(
+    '\nMove them to pnpm-workspace.yaml and delete these. When both exist, pnpm uses\n' +
+      'the yaml copy and silently drops this one.\n',
+  );
+}
+
 if (failed) process.exit(1);
 
 console.log(
   `manifest/override agreement: no workspace under-declares any of the ` +
     `${Object.keys(overrides).filter(k => !k.includes('>') && !k.includes('@')).length} ` +
     `plain-name overrides; all ${Object.keys(overrides).length} override ranges are bounded; ` +
-    `no test:ci passes on zero tests`,
+    `no test:ci passes on zero tests; build-script settings only in pnpm-workspace.yaml`,
 );

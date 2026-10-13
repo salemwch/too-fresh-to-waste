@@ -190,24 +190,6 @@
         "react-native"
       ]
     },
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "@firebase/util",
-      "@mongodb-js/zstd",
-      "@nestjs/core",
-      "@parcel/watcher",
-      "@scarf/scarf",
-      "@sentry-internal/node-cpu-profiler",
-      "@sentry/cli",
-      "@swc/core",
-      "argon2",
-      "bcrypt",
-      "dtrace-provider",
-      "msgpackr-extract",
-      "protobufjs",
-      "sharp",
-      "unrs-resolver"
-    ],
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-vfj7-8cjw-p6xm",
