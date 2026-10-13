@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   GitLab pipeline on ci/gitlab-validation - every job green except the two
@@ -7,6 +7,12 @@ gate:
 ---
 
 # GitLab CI, phase 1: validation only
+
+> **Superseded on 2026-10-13.** CI moved to GitHub Actions
+> (`.github/workflows/ci.yml`; record in `.claude/work/github-actions-ci.md`)
+> after GitLab Free's compute minutes ran out, and `.gitlab-ci.yml` was removed.
+> The jobs, scripts and decisions below carried over; the open questions are
+> closed there or by the move. Kept as history.
 
 ## Intent
 
@@ -167,6 +173,12 @@ month. Pushing without an open MR only runs pipelines on `ci/*` branches and
     Not chosen: adding `mongo` to the allowlists (the CLI would still call it
     remote, and widening it weakens a production guard) or an env-var allowlist
     (contradicts the CLI's documented rule).
+
+- **2026-10-13 - Superseded: CI runs on GitHub Actions.** The loopback relay
+  chosen in Decision 13 is removed with `.gitlab-ci.yml`: on GitHub-hosted
+  runners MongoDB listens on the runner's own 127.0.0.1, so the migration
+  suites' loopback-only guard holds as written, with no relay and no exception.
+  See `.claude/work/github-actions-ci.md`.
 
 ## Open questions
 
