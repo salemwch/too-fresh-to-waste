@@ -112,12 +112,22 @@ export class AuthSecurityService {
     BLOCKED_IPS: 'auth:blocked-ips:',
   } as const;
 
+  /**
+   * Whether a CAPTCHA can be asked for at all. Off, a run of failures never
+   * reports "CAPTCHA required" (and emits no CAPTCHA_REQUIRED event) for a
+   * check nothing performs; the attempt limit still blocks at
+   * MAX_LOGIN_ATTEMPTS either way. Strictly true: an unvalidated config can
+   * hold the truthy string "false".
+   */
+  private readonly captchaEnabled: boolean;
+
   constructor(
     private readonly _configService: ConfigService,
     private readonly redisService: RedisService,
     private readonly eventBus: EventBusService,
   ) {
     this.RATE_LIMIT_THRESHOLD = this._configService.get<number>('AUTH_RATE_LIMIT_THRESHOLD') ?? 25;
+    this.captchaEnabled = this._configService.get<boolean>('CAPTCHA_ENABLED', false) === true;
     this.logger.log(
       '✅ AuthSecurityService initialized with shared RedisService and EventBusService',
     );
@@ -204,7 +214,8 @@ export class AuthSecurityService {
 
       // Check if CAPTCHA is required (PRODUCTION-READY IMPROVEMENT)
       const maxAttempts = Math.max(ipAttempts.count, pairAttempts.count);
-      const captchaRequired = maxAttempts >= this.CAPTCHA_REQUIRED_AFTER_ATTEMPTS;
+      const captchaRequired =
+        this.captchaEnabled && maxAttempts >= this.CAPTCHA_REQUIRED_AFTER_ATTEMPTS;
 
       if (captchaRequired && maxAttempts < MAX_LOGIN_ATTEMPTS) {
         this.logger.warn(
