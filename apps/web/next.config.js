@@ -87,17 +87,7 @@ const nextConfig = {
         hostname: '*.supabase.co',
         pathname: '/storage/v1/object/public/**',
       },
-      // Backend self-hosted uploads (dev + prod)
-      {
-        protocol: 'http',
-        hostname: 'localhost',
-        pathname: '/uploads/**',
-      },
-      {
-        protocol: 'https',
-        hostname: process.env.NEXT_PUBLIC_API_HOSTNAME ?? 'localhost',
-        pathname: '/uploads/**',
-      },
+      // The API serves no /uploads route: images live in Supabase Storage.
     ],
   },
 

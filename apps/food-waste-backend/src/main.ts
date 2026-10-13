@@ -9,7 +9,6 @@ import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
-import { static as expressStatic } from 'express';
 import helmet from 'helmet';
 
 import { AppModule } from './app.module';
@@ -21,6 +20,7 @@ import { TransformInterceptor } from './common/interceptors/transFormInterceptor
 import { AppLoggerService } from './common/services/logger.service';
 import { PrometheusMetricsService } from './common/services/prometheus-metrics.service';
 import { resolveHttpsOptions } from './common/utils/https-options';
+import { swaggerEnabledFor } from './common/utils/swagger-exposure';
 import {
   formatReleaseIdentity,
   getReleaseIdentity,
@@ -29,8 +29,6 @@ import {
 import { RedisService } from './redis/redis.service';
 import { RedisIoAdapter } from './websocket/adapters/redis-io.adapter';
 import { SecureIoAdapter } from './websocket/adapters/secure-io.adapter';
-
-import type { Request, Response, NextFunction } from 'express';
 
 function getNonEmptyConfigValue(configService: ConfigService, key: string): string | undefined {
   const value = configService.get<string>(key);
@@ -55,6 +53,7 @@ async function bootstrap() {
   const configuredEnvironment = getNonEmptyConfigValue(configService, 'NODE_ENV');
   const isProduction = configuredEnvironment === 'production';
   const environment = configuredEnvironment ?? 'development';
+  const swaggerEnabled = swaggerEnabledFor(configuredEnvironment);
 
   // ============================================================================
   // SENTRY INITIALIZATION (MUST BE FIRST)
@@ -325,9 +324,8 @@ async function bootstrap() {
           res.status(200).json({
             status: 'ok',
             service: 'Too Fresh To Waste API',
-            // Swagger is mounted outside production only; production must
-            // not advertise a route that answers 404 (audit F-21).
-            ...(isProduction ? {} : { docs: '/api/v1/api-docs' }),
+            // Only where Swagger is mounted: never a link to a 404 (F-21).
+            ...(swaggerEnabled ? { docs: '/api/v1/api-docs' } : {}),
             health: '/health',
           });
           return;
@@ -355,32 +353,10 @@ async function bootstrap() {
   }
   app.use(cookieParser(cookieSecret));
 
-  /**
-   * STATIC FILE SERVING
-   * Serve static assets (images, etc.) for email templates and user uploads
-   * Path: /public/images/leaf.png
-   * Path: /uploads/establishments/image.jpg
-   *
-   * Note: __dirname in compiled code is dist/src/, so we need to go up 2 levels
-   */
-  app.use('/public', expressStatic(join(__dirname, '../..', 'public')));
-
-  // Local files from before Supabase Storage, for development data only. In
-  // production the container disk is rebuilt on every deploy, so nothing there
-  // persists and nothing writes there (uploads go to Supabase Storage); serving
-  // a writable container directory publicly would only ever expose whatever
-  // landed in it by accident (audit F-21).
-  if (!isProduction) {
-    app.use(
-      '/uploads',
-      (_req: Request, res: Response, next: NextFunction) => {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        next();
-      },
-      expressStatic(join(__dirname, '../..', 'uploads')),
-    );
-  }
+  // No static file routes. /public and /uploads resolved to folders beside
+  // the app (`join(__dirname, '../..', ...)` from dist/main.js is apps/), so
+  // they served nothing in any environment, and nothing links to them: uploads
+  // live in Supabase Storage. Removed rather than repaired (audit F-21 review).
 
   /**
    * MIDDLEWARE EXECUTION ORDER (Critical for Security):
@@ -450,7 +426,7 @@ async function bootstrap() {
   // Disabled in production: exposes full API schema, enables unauthenticated
   // "Try it out" calls, and the Swagger UI conflicts with the strict production CSP.
   // ============================================================================
-  if (isProduction) {
+  if (!swaggerEnabled) {
     logger.startup('Swagger UI disabled in production');
   } else {
     const configuredApiBaseUrl = process.env['API_BASE_URL'];
