@@ -113,3 +113,11 @@ trimmed. A successful sign-in clears that pair and that IP; an admin unlock
 commands fail, the in-memory fallback keeps counting. Covered by
 `auth/__tests__/login-attempt-limit.integration.spec.ts` (real Redis) and
 `auth/services/__tests__/auth-security.fallback.spec.ts`.
+
+**CAPTCHA is not enforced at login (2026-10-13).** The check in
+`auth.service.ts` is commented out and neither client sends a reCAPTCHA token,
+so `CAPTCHA_ENABLED` defaults to false (declared in `env.validation.ts`: an
+undeclared "false" was the truthy string) and, while off, the attempt check
+never reports "CAPTCHA required" or emits `CAPTCHA_REQUIRED`. Brute force is
+held by the attempt limit above. Turning CAPTCHA on needs reCAPTCHA in the web
+and mobile login forms, uncommenting that check, and `CAPTCHA_ENABLED=true`.
