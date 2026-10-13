@@ -39,6 +39,16 @@ describe('socketReconnectDelayMs', () => {
     );
   });
 
+  it('draws its jitter from Math.random when no source is given, as both apps call it', () => {
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      expect(socketReconnectDelayMs(1)).toBe(SOCKET_RECONNECT_BASE_MS);
+      expect(random).toHaveBeenCalledTimes(1);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it('clamps a random source outside [0, 1)', () => {
     expect(socketReconnectDelayMs(0, () => -1)).toBe(0);
     expect(socketReconnectDelayMs(0, () => 7)).toBe(SOCKET_RECONNECT_BASE_MS);
