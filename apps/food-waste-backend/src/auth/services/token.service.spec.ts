@@ -6,6 +6,8 @@ import { Test } from '@nestjs/testing';
 
 import { RefreshToken } from '../schemas/refresh-token.schema';
 
+import { SessionRevocationService } from './session-revocation.service';
+
 import { TokenService } from './token.service';
 
 import type { TestingModule } from '@nestjs/testing';
@@ -43,6 +45,7 @@ describe('TokenService', () => {
   const mockFindOne = jest.fn();
   const mockUpdateOne = jest.fn();
   const mockUpdateMany = jest.fn();
+  const mockMarkEnded = jest.fn();
 
   let configMap: Record<string, string>;
 
@@ -58,6 +61,7 @@ describe('TokenService', () => {
     mockFindOne.mockResolvedValue(null);
     mockUpdateOne.mockResolvedValue({ modifiedCount: 1 });
     mockUpdateMany.mockResolvedValue({ modifiedCount: 0 });
+    mockMarkEnded.mockReset().mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -86,6 +90,7 @@ describe('TokenService', () => {
             deleteMany: jest.fn().mockResolvedValue({ deletedCount: 0 }),
           },
         },
+        { provide: SessionRevocationService, useValue: { markEnded: mockMarkEnded } },
       ],
     }).compile();
 
@@ -969,6 +974,70 @@ describe('TokenService', () => {
           },
         },
       );
+    });
+  });
+
+  // =================================================================
+  // Ending a session also ends its access tokens (SessionRevocationService)
+  // =================================================================
+  describe('every path that ends one session records it as ended', () => {
+    const endings: ReadonlyArray<[string, (svc: TokenService) => Promise<unknown>]> = [
+      [
+        'endFamily (sign-out)',
+        async svc => {
+          const ended = await svc.endFamily('user-1', 'fam-1');
+          return ended;
+        },
+      ],
+      [
+        'revokeFamilyTokens (token reuse)',
+        async svc => {
+          const revoked = await svc.revokeFamilyTokens('fam-1', 'reuse');
+          return revoked;
+        },
+      ],
+      [
+        'markFamilyAsCompromised (fixation)',
+        async svc => {
+          await svc.markFamilyAsCompromised('fam-1', 'fixation');
+        },
+      ],
+    ];
+
+    it.each(endings)('%s', async (_path, end) => {
+      mockUpdateMany.mockResolvedValue({ modifiedCount: 1 });
+
+      await end(service);
+
+      expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1']);
+    });
+
+    it.each(endings)('%s, even when the database write fails', async (_path, end) => {
+      mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
+
+      await expect(end(service)).resolves.not.toThrow();
+
+      expect(mockMarkEnded).toHaveBeenCalledWith(['fam-1']);
+    });
+
+    it('endFamily still reports a failed write as false', async () => {
+      mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
+
+      await expect(service.endFamily('user-1', 'fam-1')).resolves.toBe(false);
+    });
+
+    it('revokeFamilyTokens still reports a failed write as 0 revoked', async () => {
+      mockUpdateMany.mockRejectedValue(new Error('primary stepped down'));
+
+      await expect(service.revokeFamilyTokens('fam-1', 'reuse')).resolves.toBe(0);
+    });
+
+    it('rotation records nothing: the session continues', async () => {
+      mockUpdateOne.mockResolvedValue({ modifiedCount: 1 });
+
+      await service.rotateToken('jti-1');
+
+      expect(mockMarkEnded).not.toHaveBeenCalled();
     });
   });
 

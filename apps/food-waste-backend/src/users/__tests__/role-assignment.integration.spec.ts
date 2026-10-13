@@ -19,7 +19,10 @@
  * The whole pipeline is real: the global ValidationPipe, AuthController,
  * UsersController, AuthService, UsersService, TokenService, JwtStrategy,
  * JwtAuthGuard and RolesGuard, writing to MongoDB. Only side channels are
- * stubbed (email capture, SMS, events, captcha, file storage, sessions).
+ * stubbed (email capture, SMS, events, captcha, file storage, sessions). The
+ * ended-session list is real but has no Redis here, so it runs on its
+ * in-process copy; sign-out is covered with Redis in
+ * auth/__tests__/access-token-revocation.integration.spec.ts.
  *
  *   docker compose up -d mongodb mongo-init
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
@@ -55,6 +58,7 @@ import { MfaService } from '../../auth/services/mfa.service';
 import { PasswordHistoryService } from '../../auth/services/password-history.service';
 import { PasswordPolicyService } from '../../auth/services/password-policy.service';
 import { SessionManagementService } from '../../auth/services/session-management.service';
+import { SessionRevocationService } from '../../auth/services/session-revocation.service';
 import { TokenService } from '../../auth/services/token.service';
 import { JwtStrategy } from '../../auth/strategies/jwt.strategie';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -63,6 +67,7 @@ import { PhoneNumberService } from '../../common/services/phone-number.service';
 import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { EmailService } from '../../email/email.service';
+import { RedisService } from '../../redis/redis.service';
 import { SmsNotificationService } from '../../notifications/services/sms-notification.service';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import type { CreateUserDto } from '../DTO/create-user.dto';
@@ -279,6 +284,8 @@ describe('Role assignment - public registration and self-service cannot grant pr
         UsersService,
         TokenService,
         JwtStrategy,
+        SessionRevocationService,
+        { provide: RedisService, useValue: { isConnected: () => false } },
         PasswordPolicyService,
         PhoneNumberService,
         RegexSecurityUtil,

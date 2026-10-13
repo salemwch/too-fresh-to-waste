@@ -30,6 +30,7 @@ import {
 import { UsersService } from 'src/users/user.service';
 
 import { UserRegisteredEvent } from '../common/events';
+import { parseTokenLifetimeSeconds, UNPARSEABLE_LIFETIME_SECONDS } from '../config/token-lifetimes';
 
 import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-response.dto';
 import { AuthSecurityService } from './services/auth-security.service';
@@ -663,15 +664,7 @@ export class AuthService {
    */
   private getAccessTokenExpiresInSeconds(): number {
     const expiration = this.configService.get<string>('JWT_EXPIRES_IN') ?? '15m';
-    const match = expiration.match(/^(\d+)([smhd])$/);
-    if (!match) {
-      return 900;
-    } // 15 minutes default
-
-    const [, value, unit] = match;
-    const num = parseInt(value ?? '15', 10);
-    const multipliers: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
-    return num * (multipliers[unit ?? 'm'] ?? 60);
+    return parseTokenLifetimeSeconds(expiration) ?? UNPARSEABLE_LIFETIME_SECONDS;
   }
 
   /**
@@ -1066,8 +1059,11 @@ export class AuthService {
       });
       return;
     }
-    await this.tokenService.revokeAllUserTokens(target.userId, 'User logout (all devices)');
-    this.logger.log('All tokens revoked - logout from all devices', { userId: target.userId });
+    // A token issued before `sid` cannot name its session, so the only way to
+    // reach this device is to end every session, exactly as "log out of all
+    // devices" does. That includes the version bump: revoking the refresh
+    // tokens alone left every device's access token working until it expired.
+    await this.logoutAllDevices(target.userId);
   }
 
   /**

@@ -14,10 +14,14 @@
  * The whole pipeline is real: the global ValidationPipe, AuthController,
  * UsersController, AuthService, UsersService, TokenService, JwtStrategy,
  * JwtAuthGuard, RolesGuard, AuthThrottlerGuard (throttling skipped), writing
- * to MongoDB. Only side channels are stubbed (email capture, SMS, events,
- * captcha, sessions, MFA, Google, file storage).
+ * to MongoDB, and SessionRevocationService on a real Redis. Only side channels
+ * are stubbed (email capture, SMS, events, captcha, device-session records,
+ * MFA, Google, file storage).
  *
- *   docker compose up -d mongodb mongo-init
+ * Needs REDIS_HOST / REDIS_PORT / REDIS_PASSWORD (the local docker Redis, or
+ * CI's redis service), as login-attempt-limit.integration.spec.ts does.
+ *
+ *   docker compose up -d mongodb mongo-init redis
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
 
@@ -26,7 +30,7 @@ import type { AddressInfo } from 'net';
 
 import { UserRole, UserStatus } from '@foodwaste/shared';
 import { INestApplication, UnauthorizedException } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getConnectionToken, getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
@@ -43,6 +47,7 @@ import { COOKIE_NAMES } from '../../common/utils/cookie-security.util';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { EmailService } from '../../email/email.service';
+import { RedisService } from '../../redis/redis.service';
 import { SmsNotificationService } from '../../notifications/services/sms-notification.service';
 import { User, UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { UsersController } from '../../users/user.controller';
@@ -62,6 +67,7 @@ import { MfaService } from '../services/mfa.service';
 import { PasswordHistoryService } from '../services/password-history.service';
 import { PasswordPolicyService } from '../services/password-policy.service';
 import { SessionManagementService } from '../services/session-management.service';
+import { SessionRevocationService } from '../services/session-revocation.service';
 import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
 
@@ -117,6 +123,7 @@ describe('Access tokens are revocable - the account is the source of truth on ev
   let jwtService: JwtService;
   let jwtStrategy: JwtStrategy;
   let refreshTokenModel: Model<RefreshTokenDocument>;
+  let redisService: RedisService;
 
   /** Tokens captured from outgoing email, by address and kind. */
   const verificationMail = new Map<string, string>();
@@ -247,6 +254,9 @@ describe('Access tokens are revocable - the account is the source of truth on ev
       JWT_EXPIRES_IN: '15m',
       JWT_REFRESH_EXPIRES_IN: '30d',
       JWT_REFRESH_REMEMBER_ME_EXPIRES_IN: '365d',
+      REDIS_HOST: process.env['REDIS_HOST'] ?? 'localhost',
+      REDIS_PORT: process.env['REDIS_PORT'] ?? '6379',
+      REDIS_PASSWORD: process.env['REDIS_PASSWORD'] ?? '',
     };
 
     const moduleRef = await Test.createTestingModule({
@@ -269,6 +279,9 @@ describe('Access tokens are revocable - the account is the source of truth on ev
         UsersService,
         TokenService,
         JwtStrategy,
+        // Real, on a real Redis: the list of ended sessions JwtStrategy reads.
+        RedisService,
+        SessionRevocationService,
         PasswordPolicyService,
         // Real: the password reset and change paths under test use its results.
         PasswordHistoryService,
@@ -337,9 +350,19 @@ describe('Access tokens are revocable - the account is the source of truth on ev
     refreshTokenModel = moduleRef.get<Model<RefreshTokenDocument>>(
       getModelToken(RefreshToken.name),
     );
+    redisService = moduleRef.get(RedisService);
+    // Fail rather than pass on the in-process fallback.
+    expect(redisService.isConnected()).toBe(true);
   });
 
   afterAll(async () => {
+    if (redisService?.isConnected() && refreshTokenModel) {
+      const families = await refreshTokenModel.distinct('familyId');
+      if (families.length > 0) {
+        const redis = await redisService.getClient();
+        await redis.del(families.map(family => `auth:ended-session:${String(family)}`));
+      }
+    }
     await connection?.dropDatabase();
     await app?.close();
   });
@@ -797,6 +820,176 @@ describe('Access tokens are revocable - the account is the source of truth on ev
 
       expect(await refreshWith(current)).toBe(401);
       expect(await refreshWith(laptop)).toBe(401);
+    });
+  });
+
+  // ─── An ended session's access token stops at once ─────────────────────────
+
+  describe('the access token of an ended session', () => {
+    /** A consumer signed in on two devices: `phone` and `laptop`. */
+    const onTwoDevices = async () => {
+      const consumer = await aConsumer();
+      const laptop = await anotherSession(consumer.email);
+      return { consumer, phone: consumer.session, laptop };
+    };
+
+    const refresh = async (refreshToken: string): Promise<Reply> => {
+      const reply = await call('POST', '/auth/refresh', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${refreshToken}`,
+      });
+      return reply;
+    };
+
+    /** The tokens a refresh answered with. */
+    const issued = (reply: Reply): Session =>
+      (reply.body['tokens'] ?? reply.body['data'] ?? reply.body) as Session;
+
+    const expectSessionExpired = (reply: Reply): void => {
+      expect(reply.status).toBe(401);
+      expect(reply.body['code']).toBe('SESSION_EXPIRED');
+    };
+
+    const sessionOf = async (refreshToken: string): Promise<string> => {
+      const session = await authService.readRefreshSession(refreshToken);
+      if (session === null) {
+        throw new Error('fixture refresh token did not name its session');
+      }
+      return session.sessionId;
+    };
+
+    it('signing out the app refuses its access token on the next request, and only its own', async () => {
+      // Before, the sign-out ended the refresh token but this access token
+      // kept working over HTTP until it expired, up to JWT_EXPIRES_IN later.
+      const { phone, laptop } = await onTwoDevices();
+      expect((await profile(phone.accessToken)).status).toBe(200);
+
+      const logout = await call('POST', '/auth/logout', { bearer: phone.accessToken });
+      expect(logout.status).toBe(200);
+
+      expectSessionExpired(await profile(phone.accessToken));
+      expect((await profile(laptop.accessToken)).status).toBe(200);
+    });
+
+    it('a browser signing out by its refresh cookie loses its access cookie too', async () => {
+      const { phone, laptop } = await onTwoDevices();
+
+      await call('POST', '/auth/logout', {
+        cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${laptop.refreshToken}`,
+      });
+
+      const viaCookie = await call('GET', '/users/profile', {
+        cookie: `${COOKIE_NAMES.ACCESS_TOKEN}=${laptop.accessToken}`,
+      });
+      expectSessionExpired(viaCookie);
+      expect((await profile(phone.accessToken)).status).toBe(200);
+    });
+
+    it('every access token the session was issued is refused, not only the latest', async () => {
+      const { laptop } = await onTwoDevices();
+      const refreshed = await refresh(laptop.refreshToken);
+      expect(refreshed.status).toBe(200);
+      const current = issued(refreshed);
+
+      await call('POST', '/auth/logout', { bearer: current.accessToken });
+
+      expectSessionExpired(await profile(current.accessToken));
+      expectSessionExpired(await profile(laptop.accessToken));
+    });
+
+    it('a refresh token reused after rotation (theft) ends the access tokens of that session', async () => {
+      // A -> B -> C: B has been used, so presenting A again is reuse, and the
+      // whole family is revoked. The access token issued with C must stop too.
+      const { phone, laptop } = await onTwoDevices();
+      const second = issued(await refresh(laptop.refreshToken));
+      const third = await refresh(second.refreshToken);
+      expect(third.status).toBe(200);
+      const latest = issued(third);
+      expect((await profile(latest.accessToken)).status).toBe(200);
+
+      expect((await refresh(laptop.refreshToken)).status).toBe(401);
+
+      expectSessionExpired(await profile(latest.accessToken));
+      expect((await profile(phone.accessToken)).status).toBe(200);
+    });
+
+    it('an access token from before sessions were named signs every device out at once', async () => {
+      // It cannot name its session, so the sign-out ends all of them; that
+      // has to include the access tokens, as "log out of all devices" does.
+      const { consumer, phone, laptop } = await onTwoDevices();
+      const doc = await stored(consumer.email);
+      const before = doc?.tokenRevocationVersion ?? 0;
+      const withoutSession = jwtService.sign(
+        { sub: consumer.id, ver: before },
+        { expiresIn: '15m' },
+      );
+
+      await call('POST', '/auth/logout', { bearer: withoutSession });
+
+      expect((await profile(phone.accessToken)).status).toBe(401);
+      expect((await profile(laptop.accessToken)).status).toBe(401);
+      expect((await stored(consumer.email))?.tokenRevocationVersion).toBe(before + 1);
+    });
+
+    it('the ended session is in Redis, for the lifetime of its access tokens', async () => {
+      const { phone } = await onTwoDevices();
+      const sessionId = await sessionOf(phone.refreshToken);
+
+      await call('POST', '/auth/logout', { bearer: phone.accessToken });
+
+      const redis = await redisService.getClient();
+      const ttl = await redis.ttl(`auth:ended-session:${sessionId}`);
+      // JWT_EXPIRES_IN is 15m here: 900 s plus 60 s of clock skew.
+      expect(ttl).toBeGreaterThan(900);
+      expect(ttl).toBeLessThanOrEqual(960);
+    });
+
+    it('another API process sharing Redis refuses the token too', async () => {
+      const { phone } = await onTwoDevices();
+      const sessionId = await sessionOf(phone.refreshToken);
+      await call('POST', '/auth/logout', { bearer: phone.accessToken });
+
+      // A second process: its own Redis connection and its own (empty) memory.
+      const otherRedis = new RedisService(
+        new ConfigService({
+          REDIS_HOST: process.env['REDIS_HOST'] ?? 'localhost',
+          REDIS_PORT: process.env['REDIS_PORT'] ?? '6379',
+          REDIS_PASSWORD: process.env['REDIS_PASSWORD'] ?? '',
+        }),
+      );
+      await otherRedis.onModuleInit();
+      try {
+        const other = new SessionRevocationService(
+          new ConfigService({ JWT_EXPIRES_IN: '15m' }),
+          otherRedis,
+        );
+        await expect(other.isEnded(sessionId)).resolves.toBe(true);
+      } finally {
+        await otherRedis.onModuleDestroy();
+      }
+    });
+
+    it('with Redis unreachable, the process that signed the device out still refuses it', async () => {
+      const { phone, laptop } = await onTwoDevices();
+      const unreachable = jest.spyOn(redisService, 'isConnected').mockReturnValue(false);
+      try {
+        const logout = await call('POST', '/auth/logout', { bearer: phone.accessToken });
+        expect(logout.status).toBe(200);
+
+        expectSessionExpired(await profile(phone.accessToken));
+        expect((await profile(laptop.accessToken)).status).toBe(200);
+      } finally {
+        unreachable.mockRestore();
+      }
+    });
+
+    it('refreshing keeps the session, so its access tokens keep working', async () => {
+      const { laptop } = await onTwoDevices();
+
+      const refreshed = await refresh(laptop.refreshToken);
+      expect(refreshed.status).toBe(200);
+
+      expect((await profile(laptop.accessToken)).status).toBe(200);
+      expect((await profile(issued(refreshed).accessToken)).status).toBe(200);
     });
   });
 

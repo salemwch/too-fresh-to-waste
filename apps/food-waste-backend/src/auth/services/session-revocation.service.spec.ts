@@ -1,0 +1,244 @@
+import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+import type { RedisService } from '../../redis/redis.service';
+
+import { SessionRevocationService } from './session-revocation.service';
+
+/*
+ * The ended-session list in isolation, with an in-memory stand-in for Redis
+ * whose failures can be switched on. The real Redis and the HTTP path are in
+ * auth/__tests__/access-token-revocation.integration.spec.ts.
+ */
+
+const KEY = (sid: string): string => `auth:ended-session:${sid}`;
+
+/** A Redis shared by every "process" (service instance) built on it. */
+class FakeRedis {
+  readonly keys = new Map<string, { value: string; ex: number }>();
+  connected = true;
+  failWrites = false;
+  failReads = false;
+  failClient = false;
+  batches = 0;
+
+  service(): RedisService {
+    return {
+      isConnected: () => this.connected,
+      getClient: async () => {
+        if (this.failClient) {
+          throw new Error('pool exhausted');
+        }
+        const client = await Promise.resolve(this.client());
+        return client;
+      },
+    } as unknown as RedisService;
+  }
+
+  private client(): unknown {
+    return {
+      multi: () => {
+        const pending: Array<[string, string, number]> = [];
+        const batch = {
+          set: (key: string, value: string, options: { EX: number }) => {
+            pending.push([key, value, options.EX]);
+            return batch;
+          },
+          exec: async () => {
+            if (this.failWrites) {
+              throw new Error('READONLY replica');
+            }
+            this.batches += 1;
+            for (const [key, value, ex] of pending) {
+              this.keys.set(key, { value, ex });
+            }
+            const replies = await Promise.resolve(pending.map(() => 'OK'));
+            return replies;
+          },
+        };
+        return batch;
+      },
+      exists: async (key: string) => {
+        if (this.failReads) {
+          throw new Error('connection reset');
+        }
+        const found = await Promise.resolve(this.keys.has(key) ? 1 : 0);
+        return found;
+      },
+    };
+  }
+}
+
+const config = (jwtExpiresIn?: string): ConfigService =>
+  new ConfigService(jwtExpiresIn === undefined ? {} : { JWT_EXPIRES_IN: jwtExpiresIn });
+
+describe('SessionRevocationService', () => {
+  let redis: FakeRedis;
+  let now: number;
+  let warn: jest.SpyInstance;
+
+  beforeEach(() => {
+    redis = new FakeRedis();
+    now = Date.UTC(2026, 9, 13, 12, 0, 0);
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const aProcess = (jwtExpiresIn = '15m'): SessionRevocationService =>
+    new SessionRevocationService(config(jwtExpiresIn), redis.service());
+
+  describe('how long an entry lives', () => {
+    it.each([
+      ['15m', 15 * 60 + 60],
+      ['1h', 3_600 + 60],
+      ['30s', 30 + 60],
+      ['2d', 2 * 86_400 + 60],
+      // TokenService signs an unparseable lifetime as 900 s; the entry must outlive that.
+      ['2 hours', 900 + 60],
+      ['', 900 + 60],
+    ])('JWT_EXPIRES_IN=%p keeps entries %i s', (setting, seconds) => {
+      expect(aProcess(setting).entryTtlSeconds).toBe(seconds);
+    });
+
+    it('uses the 15 minute default when JWT_EXPIRES_IN is unset', () => {
+      const service = new SessionRevocationService(config(), redis.service());
+      expect(service.entryTtlSeconds).toBe(15 * 60 + 60);
+    });
+
+    it('writes that lifetime to Redis as the key expiry', async () => {
+      await aProcess('1h').markEnded(['fam-1']);
+
+      expect(redis.keys.get(KEY('fam-1'))).toEqual({ value: '1', ex: 3_660 });
+    });
+  });
+
+  describe('with Redis answering', () => {
+    it('an ended session is ended for every process sharing Redis', async () => {
+      await aProcess().markEnded(['fam-1']);
+
+      await expect(aProcess().isEnded('fam-1')).resolves.toBe(true);
+    });
+
+    it('a session nobody ended is not ended', async () => {
+      await aProcess().markEnded(['fam-1']);
+
+      await expect(aProcess().isEnded('fam-2')).resolves.toBe(false);
+    });
+
+    it('writes each distinct session once, in one round trip, and skips empty ids', async () => {
+      await aProcess().markEnded(['fam-1', 'fam-1', '', 'fam-2']);
+
+      expect([...redis.keys.keys()].sort()).toEqual([KEY('fam-1'), KEY('fam-2')]);
+      expect(redis.batches).toBe(1);
+    });
+
+    it('sends nothing for no sessions', async () => {
+      await aProcess().markEnded([]);
+      await aProcess().markEnded(['']);
+
+      expect(redis.batches).toBe(0);
+    });
+  });
+
+  describe('when Redis is not available', () => {
+    it('remembers the session in the process that ended it', async () => {
+      redis.connected = false;
+      const process = aProcess();
+
+      await process.markEnded(['fam-1']);
+
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+      expect(redis.keys.size).toBe(0);
+    });
+
+    it('cannot tell another process (the documented limit of the fallback)', async () => {
+      redis.connected = false;
+      await aProcess().markEnded(['fam-1']);
+
+      await expect(aProcess().isEnded('fam-1')).resolves.toBe(false);
+    });
+
+    it('keeps the session when the Redis write fails, and does not throw', async () => {
+      redis.failWrites = true;
+      const process = aProcess();
+
+      await expect(process.markEnded(['fam-1'])).resolves.toBeUndefined();
+
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers from its own copy when the Redis read fails', async () => {
+      const process = aProcess();
+      await process.markEnded(['fam-1']);
+      redis.failReads = true;
+
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+      await expect(process.isEnded('fam-2')).resolves.toBe(false);
+    });
+
+    it('treats a client that cannot be obtained as unavailable', async () => {
+      redis.failClient = true;
+      const process = aProcess();
+
+      await process.markEnded(['fam-1']);
+
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+      await expect(process.isEnded('fam-2')).resolves.toBe(false);
+    });
+
+    it('warns at most once a minute, not once per request', async () => {
+      redis.failReads = true;
+      const process = aProcess();
+
+      await process.isEnded('a');
+      await process.isEnded('b');
+      now += 59_999;
+      await process.isEnded('c');
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      now += 1;
+      await process.isEnded('d');
+      expect(warn).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('the in-process copy expires with the tokens it guards', () => {
+    it('still refuses one millisecond before the entry lifetime ends', async () => {
+      redis.connected = false;
+      const process = aProcess('15m');
+      await process.markEnded(['fam-1']);
+
+      now += process.entryTtlSeconds * 1_000 - 1;
+
+      await expect(process.isEnded('fam-1')).resolves.toBe(true);
+    });
+
+    it('forgets the session once its lifetime has passed', async () => {
+      redis.connected = false;
+      const process = aProcess('15m');
+      await process.markEnded(['fam-1']);
+
+      now += process.entryTtlSeconds * 1_000;
+
+      await expect(process.isEnded('fam-1')).resolves.toBe(false);
+    });
+
+    it('drops expired sessions when new ones are recorded, so memory stays bounded', async () => {
+      redis.connected = false;
+      const process = aProcess('15m');
+      await process.markEnded(['old-1', 'old-2']);
+      now += process.entryTtlSeconds * 1_000;
+
+      await process.markEnded(['new-1']);
+
+      // The map's size is the behaviour here: it is the process's memory use.
+      const local = (process as unknown as { local: Map<string, number> }).local;
+      expect([...local.keys()]).toEqual(['new-1']);
+    });
+  });
+});

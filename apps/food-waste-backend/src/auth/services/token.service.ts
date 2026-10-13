@@ -8,7 +8,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 
+import {
+  parseTokenLifetimeSeconds,
+  UNPARSEABLE_LIFETIME_SECONDS,
+} from '../../config/token-lifetimes';
 import { RefreshToken, RefreshTokenDocument } from '../schemas/refresh-token.schema';
+
+import { SessionRevocationService } from './session-revocation.service';
 
 /**
  * Token Payload Interface
@@ -120,6 +126,7 @@ export class TokenService {
     private readonly refreshTokenModel: Model<RefreshTokenDocument>,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly endedSessions: SessionRevocationService,
   ) {}
 
   /**
@@ -581,6 +588,7 @@ export class TokenService {
     familyId: string,
     reason: string = LOGOUT_REVOKE_REASON,
   ): Promise<boolean> {
+    let stored = false;
     try {
       const result = await this.refreshTokenModel.updateMany(
         {
@@ -591,14 +599,17 @@ export class TokenService {
         { $set: { isRevoked: true, revokedAt: new Date(), revokedReason: reason } },
       );
       this.logger.log('Session ended', { familyId, count: result.modifiedCount, reason });
-      return true;
+      stored = true;
     } catch (error) {
       this.logger.error('Error ending session', {
         familyId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-      return false;
     }
+    // Recorded even when the write failed: the session was ended, so its
+    // access tokens must stop now rather than when they expire.
+    await this.endedSessions.markEnded([familyId]);
+    return stored;
   }
 
   /** Whether a token of the family was revoked for a reason that ends a session. */
@@ -659,6 +670,7 @@ export class TokenService {
    * @param reason - Revocation reason
    */
   async revokeFamilyTokens(familyId: string, reason: string): Promise<number> {
+    let revoked = 0;
     try {
       const result = await this.refreshTokenModel.updateMany(
         { familyId, isRevoked: false },
@@ -677,14 +689,16 @@ export class TokenService {
         reason,
       });
 
-      return result.modifiedCount;
+      revoked = result.modifiedCount;
     } catch (error) {
       this.logger.error(`Error revoking family tokens`, {
         familyId,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-      return 0;
     }
+    // The family's access tokens may be in the thief's hands: refuse them now.
+    await this.endedSessions.markEnded([familyId]);
+    return revoked;
   }
 
   /**
@@ -719,6 +733,8 @@ export class TokenService {
         error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
+    // Same as revokeFamilyTokens: the family's access tokens stop now.
+    await this.endedSessions.markEnded([familyId]);
   }
 
   /**
@@ -822,25 +838,11 @@ export class TokenService {
    * @returns Seconds
    */
   private parseExpiration(expiration: string): number {
-    const match = expiration.match(/^(\d+)([smhd])$/);
-    if (!match) {
+    const seconds = parseTokenLifetimeSeconds(expiration);
+    if (seconds === null) {
       this.logger.warn(`Invalid expiration format: ${expiration}, defaulting to 15m`);
-      return 900; // 15 minutes default
+      return UNPARSEABLE_LIFETIME_SECONDS;
     }
-
-    const value = match[1] ?? '15';
-    const unit = match[2] ?? 'm';
-    const num = parseInt(value, 10);
-
-    const multipliers: Record<string, number> = {
-      s: 1,
-      m: 60,
-      h: 3600,
-      d: 86400,
-    };
-
-    const multiplier = multipliers[unit] ?? 60;
-
-    return num * multiplier;
+    return seconds;
   }
 }

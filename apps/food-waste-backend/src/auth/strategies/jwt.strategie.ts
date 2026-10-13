@@ -8,6 +8,7 @@ import { UsersService } from 'src/users/user.service';
 import { COOKIE_NAMES } from 'src/common/utils/cookie-security.util';
 
 import { appError } from '../../common/errors';
+import { SessionRevocationService } from '../services/session-revocation.service';
 
 import {
   type AuthenticatedAccount,
@@ -34,6 +35,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     readonly configService: ConfigService,
     readonly usersService: UsersService,
+    private readonly endedSessions: SessionRevocationService,
   ) {
     super({
       // ✅ Priority: Authorization header FIRST (mobile), then cookies (web)
@@ -61,6 +63,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * rest on every request (see access-token-subject.ts): the token must be an
    * access token, for an ACTIVE account, at the account's current revocation
    * version. Role, email and organisation come from the account.
+   *
+   * A token that names its session (`sid`) must also belong to a session
+   * that has not ended, so a signed-out device's token stops working at once.
+   * Both lookups run together; the session check adds no round trip. A token
+   * from before `sid` existed has no session to check and keeps the account
+   * check alone.
    */
   async validate(payload: Record<string, unknown>): Promise<AuthenticatedAccount> {
     const claims = readAccessTokenClaims(payload);
@@ -68,12 +76,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException(appError('SESSION_EXPIRED'));
     }
 
-    const subject = await this.usersService.findAccessTokenSubject(claims.userId);
+    const [subject, sessionEnded] = await Promise.all([
+      this.usersService.findAccessTokenSubject(claims.userId),
+      claims.sid === undefined ? false : this.endedSessions.isEnded(claims.sid),
+    ]);
     const decision = decideAccessToken(claims, subject);
     if (!decision.ok) {
       throw new UnauthorizedException(
         appError(decision.reason === 'revoked' ? 'SESSION_EXPIRED' : 'ACCOUNT_INACTIVE'),
       );
+    }
+    if (sessionEnded) {
+      throw new UnauthorizedException(appError('SESSION_EXPIRED'));
     }
     return decision.account;
   }

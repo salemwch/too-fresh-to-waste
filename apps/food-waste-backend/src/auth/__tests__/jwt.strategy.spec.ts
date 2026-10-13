@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
 
 import { UsersService } from '../../users/user.service';
+import { SessionRevocationService } from '../services/session-revocation.service';
 import {
   type AccessTokenSubject,
   decideAccessToken,
@@ -157,13 +158,16 @@ describe('decideAccessToken', () => {
 describe('JwtStrategy.validate()', () => {
   let strategy: JwtStrategy;
   let usersService: { findAccessTokenSubject: jest.Mock };
+  let endedSessions: { isEnded: jest.Mock };
 
   beforeEach(async () => {
     usersService = { findAccessTokenSubject: jest.fn().mockResolvedValue(account()) };
+    endedSessions = { isEnded: jest.fn().mockResolvedValue(false) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JwtStrategy,
         { provide: UsersService, useValue: usersService },
+        { provide: SessionRevocationService, useValue: endedSessions },
         {
           provide: ConfigService,
           useValue: { getOrThrow: jest.fn().mockReturnValue('test-jwt-secret-key') },
@@ -200,5 +204,60 @@ describe('JwtStrategy.validate()', () => {
   ])('rejects %s with 401', async (_case, subject) => {
     usersService.findAccessTokenSubject.mockResolvedValue(subject);
     await expect(strategy.validate(accessToken())).rejects.toThrow(UnauthorizedException);
+  });
+
+  describe('the session the token names', () => {
+    const sessionExpired = { response: expect.objectContaining({ code: 'SESSION_EXPIRED' }) };
+
+    it('refuses a token whose session has ended, though the account is fine', async () => {
+      endedSessions.isEnded.mockResolvedValue(true);
+
+      await expect(strategy.validate(accessToken({ sid: 'family-1' }))).rejects.toMatchObject(
+        sessionExpired,
+      );
+      expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
+    });
+
+    it('accepts a token whose session is still open', async () => {
+      const result = await strategy.validate(accessToken({ sid: 'family-1' }));
+
+      expect(result.userId).toBe(USER_ID);
+      expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
+    });
+
+    it('checks no session for a token issued before sessions were named', async () => {
+      const result = await strategy.validate(accessToken());
+
+      expect(result.userId).toBe(USER_ID);
+      expect(endedSessions.isEnded).not.toHaveBeenCalled();
+    });
+
+    it('reports an inactive account as such even when its session has also ended', async () => {
+      usersService.findAccessTokenSubject.mockResolvedValue(
+        account({ status: UserStatus.SUSPENDED }),
+      );
+      endedSessions.isEnded.mockResolvedValue(true);
+
+      await expect(strategy.validate(accessToken({ sid: 'family-1' }))).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'ACCOUNT_INACTIVE' }),
+      });
+    });
+
+    it('starts both lookups before waiting for either', async () => {
+      let releaseAccount: (value: AccessTokenSubject) => void = () => undefined;
+      usersService.findAccessTokenSubject.mockReturnValue(
+        new Promise<AccessTokenSubject>(resolve => {
+          releaseAccount = resolve;
+        }),
+      );
+
+      const pending = strategy.validate(accessToken({ sid: 'family-1' }));
+      await Promise.resolve();
+      expect(endedSessions.isEnded).toHaveBeenCalledWith('family-1');
+
+      releaseAccount(account());
+      const result = await pending;
+      expect(result.userId).toBe(USER_ID);
+    });
   });
 });
