@@ -28,7 +28,7 @@ import { useRealtimeSocket } from '@/hooks/useRealtimeSocket';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 import { analytics } from '@/utils/analytics';
-import { SENTRY_PRIVACY_OPTIONS } from '@/utils/sentryScrub';
+import { initSentryIfNeeded } from '@/utils/sentryInit';
 import { toastConfig } from '@/utils/toast';
 
 import type { ErrorInfo, ReactNode } from 'react';
@@ -126,52 +126,9 @@ class GlobalErrorBoundary extends Component<{ children: ReactNode }, GlobalError
 const _previousHandler = ErrorUtils.getGlobalHandler();
 ErrorUtils.setGlobalHandler((error: Error, isFatal?: boolean) => {
   Logger.error('[App] Uncaught global error', { isFatal: isFatal ?? false }, error);
-  // Forward to the previous handler (will be Sentry's after Sentry.init below)
+  // Forward to the previous handler (Sentry's, once initSentryIfNeeded has run)
   _previousHandler?.(error, isFatal);
 });
-
-// Sentry is initialized lazily after the first frame paints (see App component)
-// so that it does not block the JS thread during cold start. The global error
-// handler above still captures crashes before Sentry is ready — they are
-// forwarded once Sentry.init() completes.
-let _sentryInitialized = false;
-
-function initSentryIfNeeded(): void {
-  if (_sentryInitialized) return;
-  _sentryInitialized = true;
-
-  try {
-    Sentry.init({
-      dsn: Config['SENTRY_DSN'] ?? '',
-      // No default PII; events and breadcrumbs scrubbed (audit F-18).
-      ...SENTRY_PRIVACY_OPTIONS,
-      enableLogs: false,
-      replaysSessionSampleRate: 0,
-      replaysOnErrorSampleRate: 1,
-      /**
-       * Low-volume production tracing, enabled for one reason: app-start and
-       * slow/frozen-frame telemetry from real devices. Every startup number we
-       * have today comes from one x86 emulator translating arm64 - decisions
-       * about startup work need field data, not lab guesses. 10% keeps the
-       * quota cost and per-device overhead negligible while the install base
-       * is small; revisit the rate before any large marketing push.
-       */
-      tracesSampleRate: 0.1,
-      // Replays on error only, with every text, image and vector masked: stated
-      // here rather than left to the SDK's defaults.
-      integrations: [
-        Sentry.mobileReplayIntegration({
-          maskAllText: true,
-          maskAllImages: true,
-          maskAllVectors: true,
-        }),
-      ],
-    });
-    Logger.info('[App] Sentry initialized successfully');
-  } catch (error) {
-    Logger.error('[App] Sentry initialization failed', {}, error as Error);
-  }
-}
 
 // ─── Startup environment validation ─────────────────────────────────────────
 // Runs once at module load. Logs warnings for misconfiguration and, in

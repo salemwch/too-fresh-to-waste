@@ -1,6 +1,12 @@
-import { redactText, scrubBreadcrumb, scrubEvent, SENTRY_PRIVACY_OPTIONS } from '../sentryScrub';
+import {
+  isSensitiveKey,
+  redactText,
+  scrubBreadcrumb,
+  scrubEvent,
+  SENTRY_PRIVACY_OPTIONS,
+} from '../sentryScrub';
 
-import type { ErrorEvent } from '@sentry/react-native';
+import type { ErrorEvent, TransactionEvent } from '@sentry/react-native';
 
 const JWT =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1MDdmMWY3N2JjZjg2Y2Q3OTk0MzkwMTEifQ.c2lnbmF0dXJlLXZhbHVl';
@@ -29,9 +35,46 @@ describe('redactText', () => {
     expect(redactText(input)).toBe(expected);
   });
 
+  it.each([
+    [
+      'an encoded email under an innocent key',
+      '/oauth?login_hint=a%40b.tn&x=1',
+      '/oauth?login_hint=[email]&x=1',
+    ],
+    ['a percent-encoded email', 'GET /users?q=amira%40example.tn', 'GET /users?q=[email]'],
+    ['an international phone', 'call +216 22 123 456 now', 'call [phone] now'],
+    ['a parameter named in camel case', '?newPassword=x&ok=1', '?newPassword=[redacted]&ok=1'],
+  ])('removes %s', (_case, input, expected) => {
+    expect(redactText(input)).toBe(expected);
+  });
+
   it('leaves text with nothing sensitive unchanged', () => {
     const text = 'GET /offers?page=2&limit=20 failed with 503';
     expect(redactText(text)).toBe(text);
+  });
+});
+
+describe('isSensitiveKey', () => {
+  it.each([
+    'password',
+    'newPassword',
+    'confirm_password',
+    'x-refresh-token',
+    'idToken',
+    'phoneNumber',
+    'apiKey',
+    'x-api-key',
+    'email',
+    'pickupCode',
+    'code',
+    'Cookie',
+    'Authorization',
+  ])('treats %s as sensitive', key => {
+    expect(isSensitiveKey(key)).toBe(true);
+  });
+
+  it.each(['statusCode', 'countryCode', 'screen', 'orderId', 'url', 'method'])('keeps %s', key => {
+    expect(isSensitiveKey(key)).toBe(false);
   });
 });
 
@@ -48,6 +91,38 @@ describe('scrubBreadcrumb', () => {
       message: 'opened foodwaste://reset-password?token=[redacted]',
       data: { to: '/verify-email?token=[redacted]', password: '[redacted]', status_code: 200 },
     });
+  });
+
+  it('redacts at every depth, inside objects and arrays', () => {
+    // A console breadcrumb keeps the logged arguments in data.arguments.
+    const crumb = scrubBreadcrumb({
+      category: 'console',
+      data: {
+        arguments: [
+          'Login failed',
+          { user: { newPassword: 'x', email: 'a@b.tn', screen: 'Login' } },
+        ],
+        logger: 'console',
+      },
+    });
+
+    expect(crumb.data).toEqual({
+      arguments: [
+        'Login failed',
+        { user: { newPassword: '[redacted]', email: '[redacted]', screen: 'Login' } },
+      ],
+      logger: 'console',
+    });
+  });
+
+  it('refuses to send structure deeper than it reads', () => {
+    let deep: Record<string, unknown> = { leaf: 'a@b.tn' };
+    for (let i = 0; i < 12; i++) deep = { next: deep };
+
+    const text = JSON.stringify(scrubBreadcrumb({ data: deep }).data);
+
+    expect(text).not.toContain('a@b.tn');
+    expect(text).toContain('[redacted]');
   });
 
   it('keeps a breadcrumb with no message or data as it is', () => {
@@ -108,6 +183,44 @@ describe('scrubEvent', () => {
     expect(clean.extra).toEqual({ email: '[redacted]', screen: 'Login' });
   });
 
+  it('visits contexts, tags, logentry, the request body, header values and mechanism data', () => {
+    const clean = scrubEvent(
+      event({
+        contexts: { user_attributes: { phone: '+21622123456', plan: 'free' } },
+        tags: { email: 'a@b.tn', screen: 'Checkout' },
+        logentry: { message: 'reset for a@b.tn', params: ['a@b.tn'] },
+        transaction: '/verify-email?token=abc',
+        request: {
+          data: { password: 'x', nested: { phoneNumber: '1' }, note: 'mail a@b.tn' },
+          headers: { 'x-refresh-token': 'r', Referer: 'app://reset?token=abc' },
+          query_string: [
+            ['token', 'abc'],
+            ['page', '2'],
+          ],
+        },
+        exception: {
+          values: [{ type: 'Error', mechanism: { type: 'generic', data: { email: 'a@b.tn' } } }],
+        },
+      }),
+    );
+
+    expect(clean.contexts).toEqual({ user_attributes: { phone: '[redacted]', plan: 'free' } });
+    expect(clean.tags).toEqual({ email: '[redacted]', screen: 'Checkout' });
+    expect(clean.logentry).toEqual({ message: 'reset for [email]', params: ['[email]'] });
+    expect(clean.transaction).toBe('/verify-email?token=[redacted]');
+    expect(clean.request?.data).toEqual({
+      password: '[redacted]',
+      nested: { phoneNumber: '[redacted]' },
+      note: 'mail [email]',
+    });
+    expect(clean.request?.headers).toEqual({ Referer: 'app://reset?token=[redacted]' });
+    expect(clean.request?.query_string).toEqual([
+      ['token', '[redacted]'],
+      ['page', '2'],
+    ]);
+    expect(clean.exception?.values?.[0]?.mechanism?.data).toEqual({ email: '[redacted]' });
+  });
+
   it('keeps the stack trace and everything without personal data', () => {
     const frames = [{ filename: 'app.bundle', function: 'onPress', lineno: 10 }];
     const clean = scrubEvent(
@@ -129,6 +242,34 @@ describe('scrubEvent', () => {
     scrubEvent(original);
 
     expect(original.user).toEqual({ id: 'u-1', email: 'a@b.tn' });
+  });
+});
+
+describe('transactions', () => {
+  it('scrubs span descriptions and data, so traced requests carry no token', () => {
+    const transaction = {
+      type: 'transaction',
+      transaction: 'Login',
+      spans: [
+        {
+          span_id: 's',
+          trace_id: 't',
+          start_timestamp: 0,
+          description: 'GET https://api.toofreshtowaste.com/auth/verify?token=abc',
+          data: { 'http.query': '?token=abc', 'http.method': 'GET' },
+        },
+      ],
+    } as TransactionEvent;
+
+    const clean = SENTRY_PRIVACY_OPTIONS.beforeSendTransaction(transaction);
+
+    expect(clean.spans?.[0]?.description).toBe(
+      'GET https://api.toofreshtowaste.com/auth/verify?token=[redacted]',
+    );
+    expect(clean.spans?.[0]?.data).toEqual({
+      'http.query': '?token=[redacted]',
+      'http.method': 'GET',
+    });
   });
 });
 
