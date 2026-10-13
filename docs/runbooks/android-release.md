@@ -17,10 +17,12 @@ raised by hand in the Play Console.
 | The `versionName`                      | `"version"` in `apps/mobile/package.json`. Raise it in the release commit  |
 | A Play service-account JSON (Fastlane) | Password manager. Passed as `GOOGLE_PLAY_JSON_KEY`                         |
 
-**`versionCode` is required.** A production release without `VERSION_CODE` stops
-at `preProductionReleaseBuild` and points here. It used to default to 1, which
-Google Play rejects only after the upload. Play refuses any code that is not
-higher than every earlier upload, on every track, including deleted drafts.
+**`versionCode` is required.** A production release without a valid
+`VERSION_CODE` (1 to 2100000000, Play's limit) stops at
+`preProductionReleaseBuild` and points here. `-PVERSION_CODE` wins over the
+environment variable. It used to default to 1, which Google Play rejects only
+after the upload. Play refuses any code that is not higher than every earlier
+upload, on every track, including deleted drafts.
 
 The Sentry release of a build is
 `com.toofreshtowaste.app@<versionName>+<versionCode>` (the SDK's default), so a
@@ -74,8 +76,8 @@ The bundle is at
 `app/build/outputs/bundle/productionRelease/app-production-release.aab`. Upload
 it to **Internal testing** in the Play Console.
 
-Do not use `bundleRelease` or `pnpm build:android:bundle` for a store build:
-they build the dev and staging flavors as well.
+`pnpm --filter @foodwaste/mobile build:android:bundle` runs the same task. Do
+not use `./gradlew bundleRelease`: it builds the dev and staging flavors too.
 
 ## 3. Promote
 

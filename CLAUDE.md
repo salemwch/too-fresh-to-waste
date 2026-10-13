@@ -57,7 +57,7 @@ pnpm clean                     # Full clean (Metro + Gradle)
 cd android
 ./gradlew assembleDevDebug                # Dev APK (emulator, .env.development)
 ./gradlew assembleStagingRelease          # Staging APK (.env.staging)
-./gradlew bundleProductionRelease         # Production AAB (.env.production)
+VERSION_CODE=<n> ./gradlew bundleProductionRelease  # Production AAB (docs/runbooks/android-release.md)
 ```
 
 ### Web (`apps/web`)

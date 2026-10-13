@@ -41,14 +41,22 @@ def PLACEHOLDER_PREFIX = "REPLACE_WITH"
  * versionCode is not higher than every earlier one, and this used to default to
  * 1 whenever VERSION_CODE was not set - so a release built without it went all
  * the way to the Play Console before failing. A production release must now
- * name its versionCode (VERSION_CODE env var or -PVERSION_CODE). The
+ * name its versionCode (-PVERSION_CODE, or the VERSION_CODE env var; the
+ * command-line property wins, as it is the more specific of the two). Play
+ * accepts 1 to 2100000000; anything else stops the production release with
+ * the message below rather than a NumberFormatException at configuration. The
  * versionName comes from apps/mobile/package.json unless VERSION_NAME is set,
  * so it has one source in the repository. Local and dev builds keep 1.
  */
-def explicitVersionCode = System.getenv("VERSION_CODE") ?: findProperty("VERSION_CODE")
+def PLAY_MAX_VERSION_CODE = 2100000000L
+def explicitVersionCode = findProperty("VERSION_CODE") ?: System.getenv("VERSION_CODE")
+def isValidVersionCode = { value ->
+    value != null && value.toString() ==~ /[1-9][0-9]{0,9}/ &&
+        value.toString().toLong() <= PLAY_MAX_VERSION_CODE
+}
 def packageVersion = new groovy.json.JsonSlurper()
     .parse(file("${rootProject.projectDir}/../package.json")).version
-def appVersionName = System.getenv("VERSION_NAME") ?: findProperty("VERSION_NAME") ?: packageVersion
+def appVersionName = findProperty("VERSION_NAME") ?: System.getenv("VERSION_NAME") ?: packageVersion
 
 // Keys that must hold a real value in a release build. STORAGE_ENCRYPTION_KEY is
 // the one that hard-crashes; the rest are checked because a placeholder shipped to
@@ -120,11 +128,13 @@ android.applicationVariants.all { variant ->
     if (variant.flavorName == "production") {
         variant.preBuildProvider.configure {
             doFirst {
-                if (explicitVersionCode == null || !(explicitVersionCode.toString() ==~ /[1-9][0-9]*/)) {
+                if (!isValidVersionCode(explicitVersionCode)) {
                     throw new GradleException(
                         "A production release needs its versionCode: set VERSION_CODE (or pass " +
-                        "-PVERSION_CODE) to one more than the last build in the Play Console. " +
-                        "It used to default to 1, which Play rejects only after the upload. " +
+                        "-PVERSION_CODE) to one more than the last build in the Play Console, " +
+                        "between 1 and ${PLAY_MAX_VERSION_CODE}" +
+                        (explicitVersionCode != null ? " (got '${explicitVersionCode}')" : "") +
+                        ". It used to default to 1, which Play rejects only after the upload. " +
                         "See docs/runbooks/android-release.md.")
                 }
             }
@@ -159,7 +169,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // See "Release identity" above: a production release fails without an
         // explicit VERSION_CODE; other builds use 1.
-        versionCode = (explicitVersionCode ?: "1").toString().toInteger()
+        versionCode = isValidVersionCode(explicitVersionCode) ? explicitVersionCode.toString().toInteger() : 1
         versionName = appVersionName
 
         // Enable MultiDex for large app
@@ -187,7 +197,8 @@ android {
     // Build commands:
     //   Development:  ./gradlew assembleDevDebug
     //   Staging:      ./gradlew assembleStagingRelease
-    //   Production:   ./gradlew bundleProductionRelease (AAB for Play Store)
+    //   Production:   VERSION_CODE=<n> ./gradlew bundleProductionRelease (AAB for Play;
+    //                 see docs/runbooks/android-release.md)
     //
     // Each flavor loads its own .env file via react-native-config (see envConfigFiles above).
     // Firebase: place per-flavor google-services.json in app/src/<flavor>/.
