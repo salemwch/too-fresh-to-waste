@@ -34,15 +34,23 @@ be noticed by users first. Close that with what costs nothing.
 - [ ] Owner, Sentry: **uptime monitor** on
       `https://api.toofreshtowaste.com/health/readiness`, every 5 minutes,
       alerting the owner by email. Acceptance: it shows green, and pointing it
-      at a path that returns 404 for one check raises an alert.
-- [ ] Owner, Sentry: after the first deploy of this change, open Crons ->
-      `payment-reconciliation` and confirm check-ins arrive every 5 minutes and
-      that the owner is a notification recipient.
+      at a path that returns 404 for one check raises an alert. **Checked
+      2026-10-13 through the Sentry API: the one uptime monitor watches
+      `https://www.toofreshtowaste.com` (project `javascript-nextjs`, every 60
+      s), the web site on Vercel, not the API.** Move it to the API URL: the API
+      is the fragile service, and the check is what keeps the free instance
+      awake (see the missed check-ins below).
+- [x] Owner, Sentry: Crons -> `payment-reconciliation`. **Verified 2026-10-13
+      through the Sentry API**: active, production, schedule `*/5 * * * *`
+      Africa/Tunis, OK every 5 minutes since 02:00 UTC. It also recorded the
+      first real event it exists for: 12 missed check-ins 00:00-01:00 UTC and 9
+      more 01:00-02:00 UTC, while the free instance slept with no traffic.
 - [ ] Owner, Sentry: **error-spike issue alert**: "the issue is seen more than
       50 times in 1 hour", environment `production`, action email the owner.
-- [ ] Owner, Render: Account settings -> Notifications -> email on **deploy
-      failed** (the service has `notifyOnFail` set to `default`, the workspace
-      setting).
+      **Not found 2026-10-13**: the only issue rules are the two defaults ("high
+      priority issues", "pull requests ready"); there are no metric rules.
+- [x] Owner, Render: Account settings -> Notifications -> email on **deploy
+      failed**. Owner-reported 2026-10-13 (not readable through the Render API).
 - [ ] 7 days with the cron monitor green except during deploys.
 
 ## Decisions

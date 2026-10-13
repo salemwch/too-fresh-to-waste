@@ -39,6 +39,13 @@ export interface AuthenticatedAccount {
 export interface AccessTokenClaims {
   userId: string;
   ver: number;
+  /**
+   * The session (refresh-token family) the token was issued in. Absent on
+   * tokens issued before the claim existed. HTTP requests only check its
+   * shape; long-lived connections check the session itself, because they
+   * outlive the token (TokenService findLiveSessionIds), and logout ends it.
+   */
+  sid?: string;
 }
 
 /**
@@ -48,8 +55,11 @@ export interface AccessTokenClaims {
  * so it must never authenticate a request.
  */
 export function readAccessTokenClaims(payload: Record<string, unknown>): AccessTokenClaims | null {
-  const { sub, ver, purpose } = payload;
+  const { sub, ver, purpose, sid } = payload;
   if (purpose !== undefined) {
+    return null;
+  }
+  if (sid !== undefined && (typeof sid !== 'string' || sid === '' || sid.length > 100)) {
     return null;
   }
   if (
@@ -62,7 +72,7 @@ export function readAccessTokenClaims(payload: Record<string, unknown>): AccessT
   if (typeof ver !== 'number' || !Number.isInteger(ver) || ver < 0) {
     return null;
   }
-  return { userId: sub, ver };
+  return { userId: sub, ver, ...(typeof sid === 'string' ? { sid } : {}) };
 }
 
 export type AccessTokenDecision =

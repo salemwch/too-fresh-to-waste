@@ -1,9 +1,10 @@
-import { UserRole, WEBSOCKET_ROOMS } from '@foodwaste/shared';
+import { SOCKET_CLOSE_CODES, UserRole, WEBSOCKET_ROOMS } from '@foodwaste/shared';
 import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { parse as parseCookies } from 'cookie';
 
+import { type SessionRef, TokenService } from '../auth/services/token.service';
 import {
   type AuthenticatedAccount,
   decideAccessToken,
@@ -28,6 +29,13 @@ import { WebSocketService } from './websocket.service';
  * After authentication the socket's role changes only in recheck(), which
  * moves its rooms with it. Anything else that rewrote the role would leave
  * the old rooms joined and hide the change from the next re-check.
+ *
+ * A socket also follows its session: the refresh-token family its token was
+ * issued in (`sid`). HTTP can let an access token run out its 15 minutes after
+ * a logout, because the token is short-lived; a socket is not, so signing out
+ * one device ends that device's sockets too (TokenService.findLiveSessionIds).
+ * A token issued before `sid` existed names no session; its socket is decided
+ * by account and version only, as every socket was before.
  */
 
 /** How often each process re-checks the accounts behind its own open sockets. */
@@ -37,15 +45,19 @@ export interface SocketSession {
   account: AuthenticatedAccount;
   /** The account's revocation version when the token was issued. */
   tokenVersion: number;
+  /** The token's session (`sid`). Absent on tokens issued before the claim. */
+  sessionId?: string;
 }
 
 export interface SocketRecheckResult {
   checked: number;
+  /** Ended because the account or the session no longer authenticates. */
   revoked: number;
   roleChanged: number;
 }
 
 type AccountLookup = Pick<UsersService, 'findAccessTokenSubject' | 'findAccessTokenSubjects'>;
+type SessionLookup = Pick<TokenService, 'findLiveSessionIds'>;
 
 @Injectable()
 export class SocketSessionService implements OnModuleDestroy {
@@ -58,6 +70,7 @@ export class SocketSessionService implements OnModuleDestroy {
     private readonly configService: ConfigService,
     @Inject(UsersService) private readonly accounts: AccountLookup,
     private readonly webSocketService: WebSocketService,
+    @Inject(TokenService) private readonly sessions: SessionLookup,
   ) {}
 
   /**
@@ -87,8 +100,9 @@ export class SocketSessionService implements OnModuleDestroy {
    * The session a token opens, or null. Null for a bad signature, an algorithm
    * other than the HS256 HTTP accepts, an expired token, anything that is not
    * an access token (the MFA step token), and an account that is missing, not
-   * ACTIVE, or past the token's revocation version. A failed account lookup
-   * also refuses: authentication fails closed, as it does over HTTP.
+   * ACTIVE, or past the token's revocation version, and a token whose session
+   * has ended (a logout on that device). A failed lookup also refuses:
+   * authentication fails closed, as it does over HTTP.
    */
   async authenticate(token: string): Promise<SocketSession | null> {
     const secret = this.configService.get<string>('JWT_SECRET');
@@ -118,10 +132,22 @@ export class SocketSessionService implements OnModuleDestroy {
       if (!decision.ok) {
         return null;
       }
-      return { account: decision.account, tokenVersion: claims.ver };
+      if (claims.sid !== undefined) {
+        const live = await this.sessions.findLiveSessionIds([
+          { userId: claims.userId, sessionId: claims.sid },
+        ]);
+        if (!live.has(claims.sid)) {
+          return null;
+        }
+      }
+      return {
+        account: decision.account,
+        tokenVersion: claims.ver,
+        ...(claims.sid !== undefined ? { sessionId: claims.sid } : {}),
+      };
     } catch (error) {
       this.logger.error(
-        `Socket authentication refused: account lookup failed (${(error as Error).message})`,
+        `Socket authentication refused: account or session lookup failed (${(error as Error).message})`,
       );
       return null;
     }
@@ -137,6 +163,9 @@ export class SocketSessionService implements OnModuleDestroy {
     socket.email = session.account.email;
     socket.role = session.account.role;
     socket.tokenVersion = session.tokenVersion;
+    if (session.sessionId !== undefined) {
+      socket.sessionId = session.sessionId;
+    }
     socket.isAuthenticated = true;
   }
 
@@ -147,16 +176,24 @@ export class SocketSessionService implements OnModuleDestroy {
    * has its rooms moved, because clients do not reconnect after a
    * server-initiated disconnect.
    *
-   * An expired access token is deliberately not a reason, for the same
-   * reason. So a socket lives as long as the account stays ACTIVE at the
-   * token's revocation version. Revoking refresh tokens alone does not end it,
-   * because that leaves the version unchanged: signing out one device,
-   * refresh-token reuse, and `logout` without a refresh cookie (which revokes
-   * every refresh token). `POST /auth/logout-all`, a password reset and a
-   * status change do end it.
+   * A socket whose session has ended (signing out that device, refresh-token
+   * reuse, logout from every device, a password reset or forced change, or its
+   * last refresh token expiring) is ended the same way. A self-service
+   * password change ends it through the version check instead: it bumps the
+   * version and revokes no refresh token.
    *
-   * A failed account lookup leaves every socket as it is (fails open) until
-   * the next run, rather than dropping every client during a database blip.
+   * An expired access token is not a reason: the session outlives it
+   * through refresh, and is what the socket follows. A token issued before the
+   * `sid` claim existed names no session, so its socket is decided by account
+   * and version only, as before. Such a token is at most 15 minutes old at the
+   * handshake, so only sockets opened in the first 15 minutes after the deploy
+   * that introduced `sid` lack the session check, until they reconnect.
+   * Ending them at expiry instead would cut the order feed of every merchant
+   * online during the deploy on web builds that predate reconnect support.
+   *
+   * A failed lookup leaves the sockets it would have decided as they are
+   * (fails open) until the next run, rather than dropping every client during
+   * a database blip.
    */
   async recheck(sockets: readonly AuthenticatedSocket[]): Promise<SocketRecheckResult> {
     const open = sockets.filter(s => s.isAuthenticated && s.userId && s.connected !== false);
@@ -177,10 +214,11 @@ export class SocketSessionService implements OnModuleDestroy {
     }
     const byId = new Map(subjects.map(subject => [String(subject._id), subject]));
 
+    const current: Array<{ socket: AuthenticatedSocket; role: UserRole }> = [];
     for (const socket of open) {
-      // The lookup and every room move yield, and a client can leave meanwhile.
-      // A closed socket has already left its rooms; joining one now would
-      // leave a membership behind that no disconnect will clean up.
+      // The lookups and every room move yield, and a client can leave
+      // meanwhile. A closed socket has already left its rooms; joining one now
+      // would leave a membership behind that no disconnect will clean up.
       if (socket.connected === false) {
         continue;
       }
@@ -196,12 +234,51 @@ export class SocketSessionService implements OnModuleDestroy {
         this.end(socket);
         continue;
       }
-      if (decision.account.role !== socket.role) {
+      current.push({ socket, role: decision.account.role });
+    }
+
+    const live = await this.liveSessions(current.map(({ socket }) => socket));
+    for (const { socket, role } of current) {
+      if (socket.connected === false) {
+        continue;
+      }
+      if (socket.sessionId !== undefined && live !== null && !live.has(socket.sessionId)) {
+        result.revoked += 1;
+        this.end(socket);
+        continue;
+      }
+      if (role !== socket.role) {
         result.roleChanged += 1;
-        await this.moveRole(socket, decision.account.role);
+        await this.moveRole(socket, role);
       }
     }
     return result;
+  }
+
+  /**
+   * The live sessions among these sockets', or null when the lookup fails, in
+   * which case no socket is ended for its session this run.
+   */
+  private async liveSessions(sockets: readonly AuthenticatedSocket[]): Promise<Set<string> | null> {
+    const refs: SessionRef[] = [];
+    for (const socket of sockets) {
+      if (socket.sessionId !== undefined) {
+        refs.push({ userId: socket.userId, sessionId: socket.sessionId });
+      }
+    }
+    if (refs.length === 0) {
+      return new Set();
+    }
+    try {
+      const live = await this.sessions.findLiveSessionIds(refs);
+      return live;
+    } catch (error) {
+      this.logger.warn(
+        `Socket session check skipped: lookup failed (${(error as Error).message}). ` +
+          'Open sockets are kept until the next run.',
+      );
+      return null;
+    }
   }
 
   /** Runs recheck() on this process's sockets every SOCKET_SESSION_RECHECK_MS. */
@@ -239,10 +316,14 @@ export class SocketSessionService implements OnModuleDestroy {
     this.stopRechecking();
   }
 
+  /**
+   * Tells the client why, then closes the socket. SESSION_REVOKED: the client
+   * must not reconnect on this session.
+   */
   private end(socket: AuthenticatedSocket): void {
     socket.emit(WebSocketEvents.UNAUTHORIZED, {
       message: 'Your session has ended. Please sign in again.',
-      code: 'SESSION_REVOKED',
+      code: SOCKET_CLOSE_CODES.SESSION_REVOKED,
     });
     socket.isAuthenticated = false;
     socket.disconnect(true);

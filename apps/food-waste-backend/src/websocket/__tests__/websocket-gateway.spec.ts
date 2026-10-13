@@ -106,12 +106,25 @@ function accountTable() {
 const tokenFor = (userId: string): string =>
   jwt.sign({ sub: userId, ver: 0 }, { expiresIn: '15m' });
 
+/**
+ * Every session live. These tests issue tokens without a `sid`, so the session
+ * store is consulted only by the tests that say so; the store itself is proven
+ * against MongoDB in socket-session.integration.spec.ts.
+ */
+const allSessionsLive = {
+  findLiveSessionIds: async (refs: ReadonlyArray<{ sessionId: string }>) => {
+    const live = await Promise.resolve(new Set(refs.map(ref => ref.sessionId)));
+    return live;
+  },
+};
+
 function sessionsWith(lookup: UsersService, webSocketService: WebSocketService) {
   return new SocketSessionService(
     jwt,
     new ConfigService({ JWT_SECRET: SECRET }),
     lookup,
     webSocketService,
+    allSessionsLive,
   );
 }
 
@@ -346,6 +359,7 @@ describe('SocketSessionService.extractToken in production', () => {
           new ConfigService({ JWT_SECRET: SECRET }),
           accountTable().lookup,
           new WebSocketService(),
+          allSessionsLive,
         );
         const withCookie = (cookie: string) =>
           sessions.extractToken(fakeSocket('prod', { headers: { cookie } }));

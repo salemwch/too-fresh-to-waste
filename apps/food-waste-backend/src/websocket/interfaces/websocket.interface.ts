@@ -36,4 +36,6 @@ export interface AuthenticatedSocket extends Socket {
   isAuthenticated: boolean;
   /** Revocation version of the token that authenticated it (SocketSessionService). */
   tokenVersion?: number;
+  /** The session (refresh-token family) of that token, when it named one. */
+  sessionId?: string;
 }

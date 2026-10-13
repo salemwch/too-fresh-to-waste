@@ -5,7 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { WebSocketEvents } from '@foodwaste/shared';
+import { SOCKET_CLOSE_CODES, WebSocketEvents, socketReconnectDelayMs } from '@foodwaste/shared';
+import { performRefreshOnce } from '@/lib/api-client';
 import { useAuthStore } from '@/lib/auth';
 import { dashboardKeys } from './use-merchant-dashboard';
 import { paymentKeys } from './use-payments';
@@ -84,6 +85,9 @@ const BACKEND_WS_URL = isProxyMode
   ? undefined // same origin — browser connects to Vercel, which proxies /socket.io/* to backend
   : (process.env['NEXT_PUBLIC_WS_URL'] ?? 'http://localhost:3000');
 
+/** The `unauthorized` / `error` event the server sends before it closes a socket. */
+const closeNoticeSchema = z.object({ code: z.string() });
+
 /**
  * Connects to the NestJS WebSocket gateway and listens for order events.
  *
@@ -93,9 +97,11 @@ const BACKEND_WS_URL = isProxyMode
  *                            Sonner toast.
  *
  * Auth flow:
- * 1. Connect with `auth: { token }` in the handshake so the guard can verify.
- * 2. On connect, emit `join_room` → WebSocketAuthGuard sets socket.isAuthenticated.
- * 3. Emit `authenticate` → populates the `userSockets` map so `sendToUser()` works.
+ * 1. The handshake carries the access-token cookie (`withCredentials`); the
+ *    server authenticates the socket against the account and its session and
+ *    registers it for `sendToUser()` on connection.
+ * 2. On connect, emit `join_room` for the merchant dashboard.
+ * 3. If the server closes the socket, recover (see recoverAfterServerClose).
  *
  * Mount this hook in the merchant layout so the socket persists across page
  * navigations and the header notification bell stays in sync.
@@ -131,9 +137,74 @@ export function useMerchantOrdersSocket() {
 
     socketRef.current = socket;
 
+    // Socket.IO retries a dropped transport by itself, but a disconnect the
+    // server initiated is final unless the client reconnects. The server
+    // closes a socket when its account or session no longer authenticates, or
+    // when it never authenticated (for example a handshake caught by a
+    // database outage), and says which just before. Without this the order
+    // feed stayed dead until the page was reloaded.
+    let disposed = false;
+    let attempt = 0;
+    let closeCode: string | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const recoverAfterServerClose = async () => {
+      try {
+        // A current access cookie for the next handshake. A rejected or
+        // suspended session signs the user out here, which unmounts this hook.
+        await performRefreshOnce();
+      } catch {
+        if (!disposed && useAuthStore.getState().isAuthenticated) {
+          scheduleRecovery(false); // network or server error: try again later
+        }
+        return;
+      }
+      if (!disposed) {
+        socket.connect();
+      }
+    };
+
+    function scheduleRecovery(immediately: boolean) {
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+      }
+      const delay = immediately ? 0 : socketReconnectDelayMs(attempt);
+      attempt += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        void recoverAfterServerClose();
+      }, delay);
+    }
+
+    const rememberCloseCode = (raw: unknown) => {
+      const parsed = closeNoticeSchema.safeParse(raw);
+      if (parsed.success) {
+        closeCode = parsed.data.code;
+      }
+    };
+    socket.on(WebSocketEvents.UNAUTHORIZED, rememberCloseCode);
+    socket.on(WebSocketEvents.ERROR, rememberCloseCode);
+
+    socket.on('disconnect', (reason: string) => {
+      if (disposed || reason !== 'io server disconnect') {
+        return;
+      }
+      // After SESSION_REVOKED the refresh settles it at once: it signs the
+      // user out, or, if the session is in fact fine, reconnects.
+      scheduleRecovery(closeCode === SOCKET_CLOSE_CODES.SESSION_REVOKED);
+      closeCode = undefined;
+    });
+
     const joinRoom = () => {
       socket.emit(WebSocketEvents.JOIN_ROOM, { room: 'merchant_dashboard' });
     };
+
+    // The backoff restarts only once the server has accepted the session. A
+    // connection it refuses also fires 'connect', and resetting there would
+    // retry a refused handshake at the shortest delay forever.
+    socket.on('authenticated', () => {
+      attempt = 0;
+    });
 
     socket.on('connect', joinRoom);
 
@@ -239,6 +310,10 @@ export function useMerchantOrdersSocket() {
     });
 
     return () => {
+      disposed = true;
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+      }
       socket.disconnect();
       socketRef.current = null;
     };

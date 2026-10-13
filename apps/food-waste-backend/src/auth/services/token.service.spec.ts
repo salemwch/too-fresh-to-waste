@@ -770,7 +770,7 @@ describe('TokenService', () => {
       expect(result.userId).toBe('user-123');
       // The orphaned child should be revoked
       expect(mockUpdateOne).toHaveBeenCalledWith(
-        { _id: 'child-record' },
+        { _id: 'child-record', isRevoked: false },
         {
           $set: {
             isRevoked: true,
@@ -886,7 +886,7 @@ describe('TokenService', () => {
 
       expect(result).toBe(true);
       expect(mockUpdateOne).toHaveBeenCalledWith(
-        { _id: 'old-record' },
+        { _id: 'old-record', isRevoked: false },
         {
           $set: {
             isRevoked: true,
@@ -1037,7 +1037,7 @@ describe('TokenService', () => {
 
       // Verify old token was revoked with rotation reason
       expect(mockUpdateOne).toHaveBeenCalledWith(
-        { _id: 'old-record' },
+        { _id: 'old-record', isRevoked: false },
         expect.objectContaining({
           $set: expect.objectContaining({
             isRevoked: true,

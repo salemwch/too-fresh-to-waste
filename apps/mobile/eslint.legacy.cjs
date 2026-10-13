@@ -62,9 +62,11 @@ module.exports = {
        * deferral. Startup cost is a product requirement here, not a
        * preference — see .claude/rules/performance.md ("keep the module graph
        * shallow"). Each call site is typed via `as typeof import(...)`, so the
-       * types are still checked.
+       * types are still checked. socketService is required from
+       * useRealtimeSocket, the hook App.tsx calls to own that connection, so
+       * the same exemption covers it.
        */
-      files: ['src/App.tsx'],
+      files: ['src/App.tsx', 'src/hooks/useRealtimeSocket.ts'],
       rules: {
         '@typescript-eslint/no-require-imports': 'off',
       },

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtSignOptions } from '@nestjs/jwt';
 
+import { AuthModule } from '../auth/auth.module';
 import { UsersModule } from '../users/user.module';
 
 import { NotificationGateway } from './gateways/notification.gateway';
@@ -14,8 +15,10 @@ import { WebSocketService } from './websocket.service';
 
 @Module({
   imports: [
-    // Sessions are decided against the account (SocketSessionService).
+    // Sessions are decided against the account and its session
+    // (SocketSessionService): UsersService and TokenService.
     UsersModule,
+    AuthModule,
     JwtModule.registerAsync({
       useFactory: (configService: ConfigService) => {
         const secret = configService.get<string>('JWT_SECRET');

@@ -24,6 +24,7 @@ import { RootNavigator } from '@/navigation';
 import { store, persistor } from '@/store';
 import { RehydrationGate } from '@/store/rehydrationOrchestrator';
 import { useAppVersionCheck } from '@/hooks/useAppVersionCheck';
+import { useRealtimeSocket } from '@/hooks/useRealtimeSocket';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 import { analytics } from '@/utils/analytics';
@@ -212,18 +213,8 @@ function AppContent(): React.JSX.Element {
   // Track session expiry for retry logic
   const sessionExpiresAt = useSelector((state: RootState) => state.auth.sessionExpiresAt);
 
-  // Connect socket only when authenticated — no point connecting for anonymous users
-  useEffect(() => {
-    if (flowState !== AuthFlowState.AUTHENTICATED) return;
-
-    const { socketService } =
-      require('@/services/socketService') as typeof import('@/services/socketService');
-    socketService.connect();
-
-    return () => {
-      socketService.disconnect();
-    };
-  }, [flowState]);
+  // Real-time socket only while signed in (useRealtimeSocket).
+  useRealtimeSocket(flowState);
 
   /*
    * Ask for notification permission once the user is signed in.

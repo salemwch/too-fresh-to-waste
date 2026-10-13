@@ -95,7 +95,18 @@ export interface LoginResponse {
 interface RefreshTokenPayload {
   sub?: string;
   jti?: string;
+  familyId?: string;
 }
+
+/**
+ * What a sign-out ends, as the controller established it from a verified
+ * token. `session`: one refresh-token family, the signed-out device's.
+ * `all-devices`: every refresh token of the account, for an access token
+ * issued before access tokens named their session, where the device cannot be
+ * told apart.
+ */
+export type LogoutTarget =
+  { kind: 'session'; userId: string; sessionId: string } | { kind: 'all-devices'; userId: string };
 
 /**
  * Account states allowed to receive authentication mail (password reset,
@@ -1010,6 +1021,19 @@ export class AuthService {
       user.assignedEstablishmentId?.toString(),
     );
 
+    // A sign-out (or a reuse revocation) that landed while this refresh was
+    // running ended the family after the token above was validated. The new
+    // token is in that family, so end it too and refuse: otherwise the
+    // refresh would undo the sign-out.
+    if (await this.tokenService.isFamilyEnded(userId, tokenPair.familyId)) {
+      await this.tokenService.endFamily(userId, tokenPair.familyId, 'Session ended during refresh');
+      this.logger.warn('Refresh refused: the session ended while it was being refreshed', {
+        userId,
+        familyId: tokenPair.familyId,
+      });
+      throw new UnauthorizedException(appError('SESSION_EXPIRED'));
+    }
+
     this.logger.log('Tokens refreshed successfully', {
       userId,
       oldJti: validationResult.jti,
@@ -1026,37 +1050,52 @@ export class AuthService {
     };
   }
 
-  async logout(userId: string, refreshToken?: string): Promise<void> {
-    if (refreshToken) {
-      // Decode token to get JTI
-      try {
-        const jwtRefreshSecret1 = this.configService.get<string>('JWT_REFRESH_SECRET');
-        const payload = await this.jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, {
-          ...(jwtRefreshSecret1 !== undefined ? { secret: jwtRefreshSecret1 } : {}),
-        });
+  /**
+   * Ends what a signing-out device holds. Single-device sign-out used to end
+   * nothing for a browser (the controller identified the user only from an
+   * Authorization header, which the web client never sends) and every session
+   * for the mobile app (which sends no refresh token, so it took the
+   * all-devices branch). See AuthController.resolveLogoutTarget.
+   */
+  async logout(target: LogoutTarget): Promise<void> {
+    if (target.kind === 'session') {
+      await this.tokenService.endFamily(target.userId, target.sessionId);
+      this.logger.log('Session ended during logout', {
+        userId: target.userId,
+        sessionId: target.sessionId,
+      });
+      return;
+    }
+    await this.tokenService.revokeAllUserTokens(target.userId, 'User logout (all devices)');
+    this.logger.log('All tokens revoked - logout from all devices', { userId: target.userId });
+  }
 
-        if (payload.jti !== null && payload.jti !== undefined) {
-          // Revoke the specific token
-          await this.tokenService.rotateToken(payload.jti);
-          this.logger.log('Single token revoked during logout', {
-            userId,
-            jti: payload.jti,
-          });
-        }
-      } catch (error) {
-        this.logger.warn('Failed to decode refresh token during logout', {
-          userId,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
+  /**
+   * The session a refresh token belongs to, or null. Verified with the
+   * refresh secret and HS256; an expired token still names its session,
+   * because sign-out must work after expiry.
+   */
+  async readRefreshSession(
+    refreshToken: string,
+  ): Promise<{ userId: string; sessionId: string } | null> {
+    try {
+      const secret = this.configService.get<string>('JWT_REFRESH_SECRET');
+      const payload = await this.jwtService.verifyAsync<RefreshTokenPayload>(refreshToken, {
+        ...(secret !== undefined ? { secret } : {}),
+        algorithms: ['HS256'],
+        ignoreExpiration: true,
+      });
+      if (
+        typeof payload.sub !== 'string' ||
+        payload.sub === '' ||
+        typeof payload.familyId !== 'string' ||
+        payload.familyId === ''
+      ) {
+        return null;
       }
-
-      // The token is revoked above via rotateToken(jti) against the hashed
-      // RefreshToken collection — that is the whole of single-session logout.
-    } else {
-      // Logout from all devices
-      await this.tokenService.revokeAllUserTokens(userId, 'User logout (all devices)');
-
-      this.logger.log('All tokens revoked - logout from all devices', { userId });
+      return { userId: payload.sub, sessionId: payload.familyId };
+    } catch {
+      return null;
     }
   }
 

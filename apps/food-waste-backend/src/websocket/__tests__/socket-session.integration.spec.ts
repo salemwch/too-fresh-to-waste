@@ -14,6 +14,13 @@ import { JwtService } from '@nestjs/jwt';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { AuthService } from '../../auth/auth.service';
+import {
+  RefreshToken,
+  type RefreshTokenDocument,
+  RefreshTokenSchema,
+} from '../../auth/schemas/refresh-token.schema';
+import { TokenService } from '../../auth/services/token.service';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
 import { WebSocketAuthGuard } from '../guards/websocket-auth.guard';
@@ -25,6 +32,13 @@ import { WebSocketService } from '../websocket.service';
 const MONGO_URI = requireMongoTestUri();
 const SECRET = 'socket-session-test-secret-0123456789abcdef';
 const jwt = new JwtService({ secret: SECRET });
+const REFRESH_SECRET = 'socket-session-refresh-secret-0123456789abcdef';
+const config = new ConfigService({
+  JWT_SECRET: SECRET,
+  JWT_REFRESH_SECRET: REFRESH_SECRET,
+  JWT_EXPIRES_IN: '15m',
+  JWT_REFRESH_EXPIRES_IN: '30d',
+});
 const ADMIN_ALERTS = WEBSOCKET_ROOMS.ADMIN_ALERTS.name;
 const GLOBAL = WEBSOCKET_ROOMS.GLOBAL.name;
 
@@ -60,6 +74,11 @@ function fakeSocket(token?: string): FakeSocket {
       rooms.delete(room);
     },
     emit: (event: string, data: unknown) => {
+      // A closed socket delivers nothing, so a reason sent after the
+      // disconnect never reaches the client.
+      if (!socket.connected) {
+        return false;
+      }
       emitted.push([event, data]);
       return true;
     },
@@ -91,6 +110,8 @@ describe('WebSocket sessions follow the account (F-25)', () => {
   let userModel: Model<UserDocument>;
   let sessions: SocketSessionService;
   let webSocketService: WebSocketService;
+  let tokens: TokenService;
+  let refreshTokenModel: Model<RefreshTokenDocument>;
 
   const insertUser = async (fields: Record<string, unknown>): Promise<Types.ObjectId> => {
     const _id = new Types.ObjectId();
@@ -112,6 +133,13 @@ describe('WebSocket sessions follow the account (F-25)', () => {
     });
     await connection.asPromise();
     userModel = connection.model('User', UserSchema) as unknown as Model<UserDocument>;
+    refreshTokenModel = connection.model(
+      RefreshToken.name,
+      RefreshTokenSchema,
+    ) as unknown as Model<RefreshTokenDocument>;
+    // The production session store: refresh tokens issued, rotated and revoked
+    // by the real TokenService against this database.
+    tokens = new TokenService(refreshTokenModel, jwt, config);
 
     // The production queries, run against this database. UsersService itself
     // needs twenty unrelated collaborators, so its two methods are bound to a
@@ -134,6 +162,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       new ConfigService({ JWT_SECRET: SECRET }),
       accounts,
       webSocketService,
+      tokens,
     );
   });
 
@@ -199,6 +228,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
           findAccessTokenSubject: jest.fn().mockRejectedValue(new Error('db down')),
         } as unknown as UsersService,
         webSocketService,
+        tokens,
       );
       const id = await insertUser({});
       await expect(failing.authenticate(accessToken(id, 0))).resolves.toBeNull();
@@ -282,6 +312,42 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       expect([...socket.rooms].sort()).toEqual([GLOBAL, 'socket-id', `user-${String(id)}`].sort());
     });
 
+    it('does not move the rooms of a socket that closed during the session lookup', async () => {
+      const { id, socket } = await openSocket({ role: UserRole.ADMIN });
+      await userModel.collection.updateOne({ _id: id }, { $set: { role: UserRole.CONSUMER } });
+      // The token from openSocket names no session, so attach one: only a
+      // socket with a session reaches the session lookup's await.
+      socket.sessionId = 'session-closing-during-lookup';
+      const closingDuringSessionLookup = new SocketSessionService(
+        jwt,
+        config,
+        {
+          findAccessTokenSubjects: async (ids: readonly string[]) => {
+            const subjects = await UsersService.prototype.findAccessTokenSubjects.call(
+              { userModel } as unknown as UsersService,
+              ids,
+            );
+            return subjects;
+          },
+        } as unknown as UsersService,
+        webSocketService,
+        {
+          findLiveSessionIds: async (refs: ReadonlyArray<{ sessionId: string }>) => {
+            const live = await Promise.resolve(new Set(refs.map(ref => ref.sessionId)));
+            socket.connected = false; // the client leaves during this lookup
+            return live;
+          },
+        },
+      );
+
+      const result = await closingDuringSessionLookup.recheck([socket]);
+
+      // Not only no join (moveRole guards that too): no role move at all.
+      expect(result.roleChanged).toBe(0);
+      expect(socket.role).toBe(UserRole.ADMIN);
+      expect(socket.rooms.has('role-consumer')).toBe(false);
+    });
+
     it('does not move the rooms of a socket that closed during the account lookup', async () => {
       const { id, socket } = await openSocket({ role: UserRole.ADMIN });
       await userModel.collection.updateOne({ _id: id }, { $set: { role: UserRole.CONSUMER } });
@@ -299,6 +365,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
           },
         } as unknown as UsersService,
         webSocketService,
+        tokens,
       );
 
       const result = await closingDuringLookup.recheck([socket]);
@@ -378,6 +445,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
           findAccessTokenSubjects: jest.fn().mockRejectedValue(new Error('db down')),
         } as unknown as UsersService,
         webSocketService,
+        tokens,
       );
       const result = await failing.recheck([socket]);
       expect(result.checked).toBe(0);
@@ -467,6 +535,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
           },
         } as unknown as UsersService,
         webSocketService,
+        tokens,
       );
 
       await expect(
@@ -507,6 +576,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
           findAccessTokenSubject: jest.fn().mockRejectedValue(new Error('db down')),
         } as unknown as UsersService,
         webSocketService,
+        tokens,
       );
 
       await expect(
@@ -532,6 +602,233 @@ describe('WebSocket sessions follow the account (F-25)', () => {
       expect(socket.rooms.has(ADMIN_ALERTS)).toBe(false);
       expect(socket.rooms.has('role-admin')).toBe(false);
       expect(socket.rooms.has('role-consumer')).toBe(true);
+    });
+  });
+  describe('sockets follow their session (refresh-token family)', () => {
+    const signIn = async (id: Types.ObjectId) => {
+      const pair = await tokens.generateTokenPair(
+        String(id),
+        `${String(id)}@example.com`,
+        UserRole.CONSUMER,
+      );
+      return pair;
+    };
+
+    const connectWith = async (accessTokenValue: string): Promise<FakeSocket> => {
+      const socket = fakeSocket();
+      const session = await sessions.authenticate(accessTokenValue);
+      if (session === null) {
+        throw new Error('fixture session did not authenticate');
+      }
+      sessions.attach(socket, session);
+      return socket;
+    };
+
+    /**
+     * The real logout path for a browser, bound to the services it uses: the
+     * session is read from the refresh token, then ended, as
+     * AuthController.resolveLogoutTarget does. The HTTP route itself is
+     * covered in access-token-revocation.integration.spec.ts.
+     */
+    const logOutDevice = async (id: Types.ObjectId, refreshToken: string): Promise<void> => {
+      const receiver = {
+        configService: config,
+        jwtService: jwt,
+        tokenService: tokens,
+        logger: { log: () => undefined, warn: () => undefined },
+      } as unknown as AuthService;
+      const session = await AuthService.prototype.readRefreshSession.call(receiver, refreshToken);
+      if (session?.userId !== String(id)) {
+        throw new Error('fixture refresh token did not name its session');
+      }
+      await AuthService.prototype.logout.call(receiver, { kind: 'session', ...session });
+    };
+
+    const revokedWith = (socket: FakeSocket, code: string): boolean =>
+      socket.connected === false &&
+      socket.emitted.some(
+        ([event, data]) =>
+          event === WebSocketEvents.UNAUTHORIZED && (data as { code?: string }).code === code,
+      );
+
+    it('records the session a token names', async () => {
+      const id = await insertUser({});
+      const pair = await signIn(id);
+      const session = await sessions.authenticate(pair.accessToken);
+      expect(session?.sessionId).toBe(pair.familyId);
+    });
+
+    it("signing out one device ends that session's sockets, and only that session's", async () => {
+      const id = await insertUser({});
+      const phone = await signIn(id);
+      const laptop = await signIn(id);
+      const onPhone = await connectWith(phone.accessToken);
+      const onLaptop = await connectWith(laptop.accessToken);
+
+      await logOutDevice(id, phone.refreshToken);
+      const result = await sessions.recheck([onPhone, onLaptop]);
+
+      expect(result).toEqual({ checked: 2, revoked: 1, roleChanged: 0 });
+      expect(revokedWith(onPhone, 'SESSION_REVOKED')).toBe(true);
+      expect(onLaptop.connected).toBe(true);
+      // The phone's access token is still within its 15 minutes, but a new
+      // socket on the ended session is refused at the handshake.
+      await expect(sessions.authenticate(phone.accessToken)).resolves.toBeNull();
+    });
+
+    it("a refresh keeps the session's sockets, including mid-rotation", async () => {
+      const id = await insertUser({});
+      const pair = await signIn(id);
+      const socket = await connectWith(pair.accessToken);
+
+      // The refresh path revokes the old token before it stores the new one.
+      await tokens.rotateToken(pair.jti);
+      expect((await sessions.recheck([socket])).revoked).toBe(0);
+      await tokens.generateTokenPair(
+        String(id),
+        `${String(id)}@example.com`,
+        UserRole.CONSUMER,
+        undefined,
+        pair.jti,
+        pair.familyId,
+      );
+
+      const result = await sessions.recheck([socket]);
+      expect(result.revoked).toBe(0);
+      expect(socket.connected).toBe(true);
+    });
+
+    it('a rotation recovery keeps the session, including mid-recovery', async () => {
+      const id = await insertUser({});
+      const parent = await signIn(id);
+      const socket = await connectWith(parent.accessToken);
+      // A refresh whose response never reached the client: the parent is
+      // rotated, the child stored and never used.
+      await tokens.rotateToken(parent.jti);
+      const reissue = async (): Promise<void> => {
+        await tokens.generateTokenPair(
+          String(id),
+          `${String(id)}@example.com`,
+          UserRole.CONSUMER,
+          undefined,
+          parent.jti,
+          parent.familyId,
+        );
+      };
+      await reissue();
+
+      // The client retries with the parent: the real validation orphans the
+      // child. Between that and the re-issue, no token of the family is
+      // unrevoked; both revocations are inside the grace window.
+      const retry = await tokens.validateRefreshToken(parent.refreshToken);
+      expect(retry.isValid).toBe(true);
+      await sessions.recheck([socket]);
+      expect(socket.connected).toBe(true);
+
+      await reissue();
+      await sessions.recheck([socket]);
+      expect(socket.connected).toBe(true);
+    });
+
+    it('a rotation whose successor was never stored ends the session after the grace window', async () => {
+      const id = await insertUser({});
+      const pair = await signIn(id);
+      const socket = await connectWith(pair.accessToken);
+      // The refresh revoked the old token, then failed before storing the new
+      // one: no client can refresh this family any more.
+      await tokens.rotateToken(pair.jti);
+      await refreshTokenModel.updateMany(
+        { familyId: pair.familyId },
+        { $set: { revokedAt: new Date(Date.now() - 61_000) } },
+      );
+
+      await sessions.recheck([socket]);
+
+      expect(revokedWith(socket, 'SESSION_REVOKED')).toBe(true);
+    });
+
+    it.each([
+      ['refresh-token reuse', 'Token reuse detected - possible theft'],
+      ['logout from every device', 'User logout (all devices)'],
+      ['a password reset', 'Password reset'],
+    ])('%s ends the session', async (_label, reason) => {
+      const id = await insertUser({});
+      const pair = await signIn(id);
+      const socket = await connectWith(pair.accessToken);
+      await tokens.revokeFamilyTokens(pair.familyId, reason);
+
+      await sessions.recheck([socket]);
+
+      expect(revokedWith(socket, 'SESSION_REVOKED')).toBe(true);
+    });
+
+    it('a session whose refresh tokens have all expired has ended', async () => {
+      const id = await insertUser({});
+      const pair = await signIn(id);
+      const socket = await connectWith(pair.accessToken);
+      await refreshTokenModel.updateMany(
+        { familyId: pair.familyId },
+        { $set: { expiresAt: new Date(Date.now() - 1000) } },
+      );
+
+      await sessions.recheck([socket]);
+
+      expect(revokedWith(socket, 'SESSION_REVOKED')).toBe(true);
+    });
+
+    it('a token issued before sessions existed is decided by account and version only', async () => {
+      // Such a token names no session, and this account has no refresh token
+      // at all: a session check would end the socket. Ending it at expiry
+      // instead would cut the feed of web builds that do not reconnect.
+      const id = await insertUser({});
+      const socket = await connectWith(accessToken(id, 0));
+      expect(socket.sessionId).toBeUndefined();
+
+      expect(await sessions.recheck([socket])).toEqual({
+        checked: 1,
+        revoked: 0,
+        roleChanged: 0,
+      });
+      expect(socket.connected).toBe(true);
+
+      await userModel.collection.updateOne({ _id: id }, { $set: { status: UserStatus.SUSPENDED } });
+      await sessions.recheck([socket]);
+      expect(revokedWith(socket, 'SESSION_REVOKED')).toBe(true);
+    });
+
+    it('a failed session lookup keeps open sockets and refuses new ones', async () => {
+      const id = await insertUser({});
+      const pair = await signIn(id);
+      const socket = await connectWith(pair.accessToken);
+      await logOutDevice(id, pair.refreshToken);
+      const lookupDown = new SocketSessionService(
+        jwt,
+        config,
+        {
+          findAccessTokenSubject: async (userId: string) => {
+            const subject = await UsersService.prototype.findAccessTokenSubject.call(
+              { userModel } as unknown as UsersService,
+              userId,
+            );
+            return subject;
+          },
+          findAccessTokenSubjects: async (ids: readonly string[]) => {
+            const subjects = await UsersService.prototype.findAccessTokenSubjects.call(
+              { userModel } as unknown as UsersService,
+              ids,
+            );
+            return subjects;
+          },
+        } as unknown as UsersService,
+        webSocketService,
+        { findLiveSessionIds: jest.fn().mockRejectedValue(new Error('db down')) },
+      );
+
+      const result = await lookupDown.recheck([socket]);
+      expect(result.revoked).toBe(0);
+      expect(socket.connected).toBe(true);
+      const fresh = await signIn(id);
+      await expect(lookupDown.authenticate(fresh.accessToken)).resolves.toBeNull();
     });
   });
 });

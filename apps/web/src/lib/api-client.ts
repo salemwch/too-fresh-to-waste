@@ -100,8 +100,17 @@ export async function performRefreshOnce(): Promise<string> {
     const errorCode = readApiError(errorBody).code;
     const isAccountSuspended =
       status === 403 && (errorCode === 'ACCOUNT_INACTIVE' || errorCode === 'ACCOUNT_SUSPENDED');
+    // A refresh the server can never honour: rejected (401), or answered 400
+    // because there is no refresh cookie or it is invalid or expired. All end
+    // the session. The 400s used to fall through to "network error, keep the
+    // session", so the user stayed signed in with every call failing, and the
+    // merchant order socket retried the refresh forever.
+    const isSessionOver =
+      status === 401 ||
+      (status === 400 &&
+        (errorCode === 'SESSION_EXPIRED' || errorCode === 'REFRESH_TOKEN_MISSING'));
 
-    if (status === 401) {
+    if (isSessionOver) {
       if (process.env.NODE_ENV === 'development') {
         console.error('[API] performRefreshOnce — refresh token rejected, logging out', { status });
       }
