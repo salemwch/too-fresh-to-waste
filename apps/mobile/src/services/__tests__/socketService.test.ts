@@ -120,6 +120,7 @@ describe('socketService', () => {
   afterEach(() => {
     service.disconnect();
     jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   describe('authentication', () => {
@@ -167,6 +168,34 @@ describe('socketService', () => {
       mockCreated[1]?.fire('community:bag_updated', { bags: 4 });
 
       expect(handler).toHaveBeenCalledWith({ bags: 4 });
+    });
+
+    it('delivers to a subscriber that registered while the socket was already connected', () => {
+      service.connect();
+      const handler = jest.fn();
+      service.on('community:bag_updated', handler);
+
+      mockCreated[0]?.fire('community:bag_updated', { bags: 5 });
+
+      expect(handler).toHaveBeenCalledWith({ bags: 5 });
+    });
+
+    it('off(event, handler) removes that handler now and from later sockets, and only it', () => {
+      // The form screens use: useMonthlyBagGoal unsubscribes its own handler.
+      const leaving = jest.fn();
+      const staying = jest.fn();
+      service.on('community:bag_updated', leaving);
+      service.on('community:bag_updated', staying);
+      service.connect();
+
+      service.off('community:bag_updated', leaving as (...args: unknown[]) => void);
+      mockCreated[0]?.fire('community:bag_updated', { bags: 6 });
+      service.disconnect();
+      service.connect();
+      mockCreated[1]?.fire('community:bag_updated', { bags: 7 });
+
+      expect(leaving).not.toHaveBeenCalled();
+      expect(staying.mock.calls).toEqual([[{ bags: 6 }], [{ bags: 7 }]]);
     });
 
     it("stops delivering after off(), without removing the service's own handlers", () => {
@@ -229,6 +258,37 @@ describe('socketService', () => {
       jest.runAllTimers();
 
       expect(socket.connect).not.toHaveBeenCalled();
+    });
+
+    it('backs off further while the server keeps refusing, and resets once it accepts', () => {
+      // The upper end of the jitter: delays near 1 s, 2 s, then 1 s again.
+      jest.spyOn(Math, 'random').mockReturnValue(0.999999);
+      service.connect();
+      const socket = mockCreated[0] as FakeSocket;
+      const reconnectsAfter = (ms: number): number => {
+        socket.connect.mockClear();
+        serverCloses(socket, WebSocketEvents.ERROR, SOCKET_CLOSE_CODES.AUTH_TIMEOUT);
+        jest.advanceTimersByTime(ms - 1);
+        const early = socket.connect.mock.calls.length;
+        jest.advanceTimersByTime(1);
+        return early === 0 ? socket.connect.mock.calls.length : -1;
+      };
+
+      expect(reconnectsAfter(1_000)).toBe(1);
+      // A refused handshake connects, but the server never says 'authenticated'.
+      socket.fire('connect');
+      expect(reconnectsAfter(2_000)).toBe(1);
+      socket.fire('connect');
+      socket.fire('authenticated', { userId: 'u1' });
+      expect(reconnectsAfter(1_000)).toBe(1);
+    });
+
+    it('lets Socket.IO retry a dropped transport without a limit', () => {
+      service.connect();
+      const options = ioMock.mock.calls[0]?.[1] as { reconnectionAttempts?: number };
+      // Ten attempts (about a minute offline) used to end real-time until the
+      // next sign-in.
+      expect(options.reconnectionAttempts).toBe(Infinity);
     });
 
     it('rejoins the global room on every connect', () => {

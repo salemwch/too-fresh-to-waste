@@ -14,7 +14,12 @@
  * token from the Keychain on every connection attempt.
  */
 
-import { SOCKET_CLOSE_CODES, WebSocketEvents, socketReconnectDelayMs } from '@foodwaste/shared';
+import {
+  SOCKET_CLOSE_CODES,
+  SOCKET_RECONNECT_MAX_MS,
+  WebSocketEvents,
+  socketReconnectDelayMs,
+} from '@foodwaste/shared';
 import { io } from 'socket.io-client';
 
 import { environment } from '@/config/environment';
@@ -23,7 +28,6 @@ import { Logger } from '@/utils/logger';
 
 import type { Socket } from 'socket.io-client';
 
-const MAX_RECONNECT_ATTEMPTS = 10;
 const RECONNECT_DELAY_MS = 2000;
 
 type Handler = (...args: unknown[]) => void;
@@ -46,10 +50,12 @@ export class SocketService {
   /** Connect to the WebSocket server and join the global room. */
   connect(): void {
     if (this.socket !== null) {
-      if (this.socket.connected !== true) {
+      if (this.socket.connected === true) {
+        Logger.debug('[SocketService] Already connected');
+      } else {
+        Logger.info('[SocketService] Reconnecting the existing socket');
         this.socket.connect();
       }
-      Logger.debug('[SocketService] Already connected');
       return;
     }
 
@@ -58,9 +64,13 @@ export class SocketService {
 
     const socket = io(url, {
       transports: ['websocket'],
+      // Socket.IO's own retries of a dropped transport. They used to stop after
+      // 10 attempts (about a minute offline), after which nothing reconnected
+      // until the next sign-in. Unbounded, with its delay capped like ours.
       reconnection: true,
-      reconnectionAttempts: MAX_RECONNECT_ATTEMPTS,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: RECONNECT_DELAY_MS,
+      reconnectionDelayMax: SOCKET_RECONNECT_MAX_MS,
       autoConnect: true,
       // Called on every connection attempt, so a reconnect presents the token
       // the app holds now (the session timer refreshes it), not the one it
@@ -86,10 +96,16 @@ export class SocketService {
 
     socket.on('connect', () => {
       Logger.info('[SocketService] Connected', { id: socket.id });
-      this.attempt = 0;
       this.closeCode = undefined;
       // Join global room for public broadcasts (community goal, etc.)
       socket.emit(WebSocketEvents.JOIN_ROOM, { room: 'global' });
+    });
+
+    // The backoff restarts only once the server has accepted the session. A
+    // connection it refuses (a stale token) also fires 'connect', and resetting
+    // there would retry a refused handshake at the shortest delay forever.
+    socket.on('authenticated', () => {
+      this.attempt = 0;
     });
 
     const rememberCloseCode = (notice: unknown) => {
@@ -109,9 +125,10 @@ export class SocketService {
         return;
       }
       if (this.closeCode === SOCKET_CLOSE_CODES.SESSION_REVOKED) {
-        // The account or this session no longer authenticates. The next API
-        // call fails its refresh and signs the user out, which disconnects
-        // this service; reconnecting would only be refused again.
+        // The account or this session no longer authenticates; reconnecting
+        // would only be refused again. The app signs the user out at its next
+        // token refresh, which disconnects this service. (The access token
+        // itself can keep working over HTTP until it expires.)
         Logger.warn('[SocketService] Session ended by the server; not reconnecting');
         return;
       }
