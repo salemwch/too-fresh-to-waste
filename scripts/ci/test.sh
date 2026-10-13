@@ -25,9 +25,13 @@ export JWT_SECRET JWT_REFRESH_SECRET
 # Every Mongo client in this job connects to 127.0.0.1, relayed to the service.
 # The migration suites refuse any non-loopback host, by design; see the relay.
 # The replica set step below is the first client, so it also proves the relay.
-node scripts/ci/loopback-relay.cjs 27017 "$MONGO_HOST" 27017 &
-relay_pid=$!
-trap 'kill "$relay_pid" 2>/dev/null || true' EXIT
+# GitHub Actions publishes the container onto the runner's own loopback, so
+# there MONGO_HOST is 127.0.0.1 already and no relay is needed.
+if [ "$MONGO_HOST" != 127.0.0.1 ] && [ "$MONGO_HOST" != localhost ]; then
+  node scripts/ci/loopback-relay.cjs 27017 "$MONGO_HOST" 27017 &
+  relay_pid=$!
+  trap 'kill "$relay_pid" 2>/dev/null || true' EXIT
+fi
 
 mongo_uri() {
   printf 'mongodb://127.0.0.1:27017/%s?replicaSet=rs0&directConnection=true' "$1"
