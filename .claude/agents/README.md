@@ -78,7 +78,7 @@ claude --agents '{"security": {"description": "Security auditor", "prompt": "fil
 - **Specialty**: CI/CD, Kubernetes, Terraform, monitoring, incident response
 - **Use cases**:
   - Infrastructure as Code (Terraform, Helm)
-  - CI/CD pipeline design (GitHub Actions, GitLab CI)
+  - CI/CD pipeline design (GitHub Actions)
   - Observability setup (Prometheus, Grafana, ELK)
   - Incident response and post-mortems
   - Cost optimization (FinOps)

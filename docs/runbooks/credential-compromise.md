@@ -44,10 +44,10 @@ on 2026-10-12.
 | `GOOGLE_PLAY_JSON_KEY`                         | Workstation (Fastlane)              | Google Cloud -> service account keys    | Fastlane uploads fail until updated                                                                                                                                          |
 | `ADMIN_PASSWORD`, `NEW_ADMIN_PASSWORD`         | Workstation (seed scripts only)     | Change the admin account's password     | Not used by the running API                                                                                                                                                  |
 
-Platform accounts (GitLab, Render, Vercel, Atlas, Sentry, Firebase, Supabase,
-Google Play, the legacy GitHub repository): change the password, sign out other
-sessions, revoke personal and project access tokens, read the audit log, and
-confirm two-factor authentication is on.
+Platform accounts (GitHub, Render, Vercel, Atlas, Sentry, Firebase, Supabase,
+Google Play, the frozen GitLab project until it is deleted): change the
+password, sign out other sessions, revoke personal and project access tokens,
+read the audit log, and confirm two-factor authentication is on.
 
 ## One user account is compromised
 
