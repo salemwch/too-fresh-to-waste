@@ -45,8 +45,9 @@ pre-push lint failure that kept recurring on
 - [x] Adversarial review, round 1: edge cases and deletions reported (the claims
       and verification lenses were cut off by a rate limit). Every finding fixed
       or recorded below; 18 mutants for the fixes, all killed (Decisions 7-12).
-- [ ] Adversarial review, round 2: claims and verification gap on the final
-      code.
+- [x] Adversarial review, round 2: claims, verification gap, and edge cases on
+      the fixes. Every finding fixed, recorded below, or shown unreachable; 9
+      mutants for the fixes, all killed (Decisions 13-18).
 - [ ] CI green on the MR; merge only on the owner's go-ahead (a merge is a
       production deploy).
 - [ ] After deploy: sign out on one device and confirm its next API call is 401
@@ -139,6 +140,40 @@ pre-push lint failure that kept recurring on
     not configuration in the repository: `render.yaml` leaves it unset, and a
     larger instance would run more workers.
 
+13. **2026-10-13 - Review round 2: refresh records the device.** The claims lens
+    falsified "each refresh records the device again" (in the `listLiveSessions`
+    comment and Decision 11): `POST /auth/refresh` computed the IP and user
+    agent and passed neither, so a device's row went blank at its first refresh.
+    The controller now passes them. Decision 11's "would have regressed phone
+    labels" stands; it rested on this claim too, and the fix makes it true.
+14. **2026-10-13 - A version bump stamps the invalidation time.** Refresh tokens
+    stored before `tokenVersion` existed can only be judged by
+    `lastTokenInvalidation`, and the Google squatter link and `logoutAllDevices`
+    bumped the version without it, so such tokens stayed listed for up to 365
+    days. `incrementTokenRevocationVersion` and the squatter link now set both.
+    Correction to Decision 9's "a version bump no longer leaves dead devices
+    listed": it held only for tokens that record their version, until this
+    change.
+15. **2026-10-13 - The pre-`sid` sign-out is one compare-and-bump.** Decision
+    10's read-then-bump let two concurrent sign-outs with the same token both
+    pass; the second could end a session signed in between them.
+    `incrementTokenRevocationVersionFrom` checks and bumps in one write.
+16. **2026-10-13 - A failed database write is listed for the longest refresh
+    lifetime.** One access-token lifetime was too short: a device refreshing
+    later passed every check and got its session back. The refresh-lifetime TTL
+    keeps the refusal (and the retry of Decision 8) for as long as the token
+    could be presented. Entries this long exist only for failed writes.
+17. **2026-10-13 - Labels from the user agent first.** Tokens stored by the old
+    parser carry wrong platform labels; the stored user agent is re-read.
+18. **2026-10-13 - Corrections to counts and claims.** `13144b09` says 10 HTTP
+    cases; it added 9. `check-eslint-project-service.mjs` said files without
+    `projectService` never start the service; `project` also starts it under
+    `TYPESCRIPT_ESLINT_PROJECT_SERVICE=true`, which the check now models. Shown
+    unreachable, not changed: a pre-`sid` access token at the sessions list
+    (every one expired by 10:02 UTC on 2026-10-13, before this can deploy). Not
+    a defect: the version gate does not look at account status; signing a
+    suspended account out is fine.
+
 ## Known, not changed here
 
 - `SessionManagementService` still creates its Redis device records at sign-in
@@ -159,6 +194,14 @@ pre-push lint failure that kept recurring on
   tokens signed before it live on the old one.
 - A family live only through the 60 s rotation grace (its newest token rotated,
   the successor not yet stored) is terminable but not listed for that moment.
+- MFA completion records the device through `deviceInfoFrom` like every other
+  path, but no HTTP test drives it: `MfaService` is stubbed in the suite.
+- `GET /auth/sessions` answers 404 `USER_NOT_FOUND` if the account is hard
+  deleted between the guard and the lookup (a race of microseconds).
+- The pre-push hook runs no integration tests, no backend `check:ts` (the
+  backend has no `type-check` script) and not this lint guard; CI runs all
+  three. Strengthening the hook is a separate decision (it would add minutes to
+  every push).
 
 ## Open questions
 
