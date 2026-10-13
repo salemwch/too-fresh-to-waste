@@ -119,6 +119,59 @@ describe('401 interceptor', () => {
   });
 });
 
+describe('refresh refused because the session is over', () => {
+  const refreshAnswering = (status: number, code: string) =>
+    jest.spyOn(axios, 'post').mockRejectedValue(
+      new AxiosError('Refused', 'ERR_BAD_REQUEST', undefined, null, {
+        data: { status, code, message: 'Refused.' },
+        status,
+        statusText: '',
+        headers: {},
+        config: {} as InternalAxiosRequestConfig,
+      }),
+    );
+
+  // 401: the refresh token was rejected. 400 SESSION_EXPIRED: it is invalid
+  // or expired. 400 REFRESH_TOKEN_MISSING: there is none. The 400s used to be
+  // treated as a network error, which kept a dead session signed in.
+  it.each([
+    [401, 'SESSION_EXPIRED'],
+    [400, 'SESSION_EXPIRED'],
+    [400, 'REFRESH_TOKEN_MISSING'],
+  ])('%i %s signs the user out', async (status, code) => {
+    const { useAuthStore } = await import('../auth');
+    const logout = jest
+      .spyOn(useAuthStore.getState(), 'logout')
+      .mockImplementation(() => undefined);
+    const refresh = refreshAnswering(status, code);
+    const { performRefreshOnce } = await import('../api-client');
+
+    await expect(performRefreshOnce()).rejects.toBeInstanceOf(AxiosError);
+    expect(logout).toHaveBeenCalledTimes(1);
+
+    refresh.mockRestore();
+    logout.mockRestore();
+  });
+
+  it.each([
+    [400, 'VALIDATION_FAILED'],
+    [503, 'SERVICE_UNAVAILABLE'],
+  ])('%i %s keeps the session: it says nothing about the session', async (status, code) => {
+    const { useAuthStore } = await import('../auth');
+    const logout = jest
+      .spyOn(useAuthStore.getState(), 'logout')
+      .mockImplementation(() => undefined);
+    const refresh = refreshAnswering(status, code);
+    const { performRefreshOnce } = await import('../api-client');
+
+    await expect(performRefreshOnce()).rejects.toBeInstanceOf(AxiosError);
+    expect(logout).not.toHaveBeenCalled();
+
+    refresh.mockRestore();
+    logout.mockRestore();
+  });
+});
+
 describe('refresh rejected for a disabled account', () => {
   // The backend answers a refresh for a non-ACTIVE user with 403
   // ACCOUNT_INACTIVE. The session must be cleared - the old check read a

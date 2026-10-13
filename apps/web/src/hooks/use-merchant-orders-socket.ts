@@ -139,8 +139,8 @@ export function useMerchantOrdersSocket() {
 
     // Socket.IO retries a dropped transport by itself, but a disconnect the
     // server initiated is final unless the client reconnects. The server
-    // closes a socket when its session ended, when its token needs replacing,
-    // or when it never authenticated (for example a handshake caught by a
+    // closes a socket when its account or session no longer authenticates, or
+    // when it never authenticated (for example a handshake caught by a
     // database outage), and says which just before. Without this the order
     // feed stayed dead until the page was reloaded.
     let disposed = false;
@@ -196,9 +196,15 @@ export function useMerchantOrdersSocket() {
     });
 
     const joinRoom = () => {
-      attempt = 0;
       socket.emit(WebSocketEvents.JOIN_ROOM, { room: 'merchant_dashboard' });
     };
+
+    // The backoff restarts only once the server has accepted the session. A
+    // connection it refuses also fires 'connect', and resetting there would
+    // retry a refused handshake at the shortest delay forever.
+    socket.on('authenticated', () => {
+      attempt = 0;
+    });
 
     socket.on('connect', joinRoom);
 

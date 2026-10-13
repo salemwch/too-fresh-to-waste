@@ -60,6 +60,7 @@ describe('useMerchantOrdersSocket - recovery after the server closes the socket'
 
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   function wrapper({ children }: { children: ReactNode }) {
@@ -133,6 +134,48 @@ describe('useMerchantOrdersSocket - recovery after the server closes the socket'
     await jest.runAllTimersAsync();
 
     expect(refresh).not.toHaveBeenCalled();
+    expect(fakeSocket.connect).not.toHaveBeenCalled();
+  });
+
+  it('backs off further while the server keeps refusing, and resets once it accepts', async () => {
+    // The upper end of the jitter: delays near 1 s, 2 s, then 1 s again.
+    jest.spyOn(Math, 'random').mockReturnValue(0.999999);
+    refresh.mockResolvedValue('refreshed');
+    renderHook(() => useMerchantOrdersSocket(), { wrapper });
+    const reconnectsAfter = async (ms: number): Promise<number> => {
+      fakeSocket.connect.mockClear();
+      serverCloses(WebSocketEvents.ERROR, SOCKET_CLOSE_CODES.AUTH_TIMEOUT);
+      await jest.advanceTimersByTimeAsync(ms - 1);
+      const early = fakeSocket.connect.mock.calls.length;
+      await jest.advanceTimersByTimeAsync(1);
+      return early === 0 ? fakeSocket.connect.mock.calls.length : -1;
+    };
+
+    expect(await reconnectsAfter(1_000)).toBe(1);
+    // A refused handshake connects, but the server never says 'authenticated'.
+    handlers.get('connect')?.();
+    expect(await reconnectsAfter(2_000)).toBe(1);
+    handlers.get('connect')?.();
+    handlers.get('authenticated')?.({ userId: 'merchant-1' });
+    expect(await reconnectsAfter(1_000)).toBe(1);
+  });
+
+  it('does not reconnect when the hook unmounts while the refresh is in flight', async () => {
+    let finishRefresh: (value: string) => void = () => undefined;
+    refresh.mockReturnValue(
+      new Promise<string>(resolve => {
+        finishRefresh = resolve;
+      }),
+    );
+    const { unmount } = renderHook(() => useMerchantOrdersSocket(), { wrapper });
+
+    serverCloses(WebSocketEvents.ERROR, SOCKET_CLOSE_CODES.AUTH_TIMEOUT);
+    await jest.runOnlyPendingTimersAsync();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    unmount();
+    finishRefresh('refreshed');
+    await jest.runAllTimersAsync();
+
     expect(fakeSocket.connect).not.toHaveBeenCalled();
   });
 
