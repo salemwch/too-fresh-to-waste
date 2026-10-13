@@ -31,10 +31,11 @@
  *    finds no tests is a broken gate, not a pass; local `test` scripts may keep
  *    the flag.
  * 4. The build-script allowlist (`onlyBuiltDependencies` and its siblings)
- *    lives in pnpm-workspace.yaml only. When both define it, pnpm uses that
- *    copy and the one in the root `package.json` `pnpm` field is dead, so a
- *    second copy is a list nobody can trust: until 2026-10-13 the root held 16 entries, six of which had
- *    never taken effect (audit F-14).
+ *    lives in pnpm-workspace.yaml only. When the root `package.json` `pnpm`
+ *    field also has one, pnpm 10 runs that copy and silently ignores the yaml
+ *    one (shown with a two-package experiment on 2026-10-13), while
+ *    `pnpm config get` still prints the yaml list. Until 2026-10-13 both
+ *    existed and disagreed, and the visible copy was the dead one (audit F-14).
  *
  *   node scripts/check-manifest-overrides.mjs
  */
@@ -171,8 +172,8 @@ if (shadowedBuildSettings.length > 0) {
   console.error('Build-script settings in package.json (pnpm-workspace.yaml is their home):\n');
   for (const f of shadowedBuildSettings) console.error('  ' + f);
   console.error(
-    '\nMove them to pnpm-workspace.yaml and delete these. When both exist, pnpm uses\n' +
-      'the yaml copy and silently drops this one.\n',
+    '\nMove them to pnpm-workspace.yaml and delete these. When both exist, pnpm runs\n' +
+      'this copy and silently ignores the yaml one.\n',
   );
 }
 

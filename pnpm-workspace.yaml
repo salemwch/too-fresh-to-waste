@@ -2,38 +2,34 @@ packages:
   - apps/*
   - packages/*
 
-# Packages whose install scripts pnpm may run. Kept here only: when the root
-# package.json also had a list, pnpm used this one and dropped that one, and
-# scripts/check-manifest-overrides.mjs fails if one comes back (audit F-14).
+# Packages whose install scripts pnpm may run. Kept here only, and
+# scripts/check-manifest-overrides.mjs fails if a list comes back in the root
+# package.json (audit F-14): when both files have one, pnpm runs the
+# package.json list and silently ignores this one. Until 2026-10-13 both
+# existed, so this is the list pnpm actually applied then, moved here unchanged
+# except for @sentry-internal/node-cpu-profiler, which is not in the tree. The
+# ignored copy here also named detox and mongodb-memory-server; neither is in
+# the tree either.
 onlyBuiltDependencies:
   - "@firebase/util"
+  - "@mongodb-js/zstd"
   - "@nestjs/core"
+  - "@parcel/watcher"
   - "@scarf/scarf"
+  - "@sentry/cli"
+  - "@swc/core"
   - argon2
   - bcrypt
-  - detox
   - dtrace-provider
-  - mongodb-memory-server
+  - esbuild
   - msgpackr-extract
   - protobufjs
   - sharp
   - unrs-resolver
 
-# Install scripts deliberately not run. Each works without its script:
-#   esbuild, @swc/core, @parcel/watcher and @sentry/cli take their binary from
-#   a per-platform optional dependency; the scripts only verify or download it.
-#   @mongodb-js/zstd ships no prebuilt binary and would compile with node-gyp
-#   on every install; the production image builds it on purpose, in the
-#   Dockerfile (`pnpm -r rebuild`), and asserts the .node file exists.
-#   @sentry/node-cpu-profiler ships prebuilt .node binaries per platform and
-#   Node ABI; its script only compiles when the matching one is missing. (The
-#   old root list named @sentry-internal/node-cpu-profiler, which is not in
-#   the tree.)
-# Listed so the decision is written down and pnpm does not prompt for it.
+# An install script that has never run here, and still does not:
+# @sentry/node-cpu-profiler ships prebuilt .node binaries per platform and Node
+# ABI, and its script only compiles when the matching one is missing. Listed so
+# the decision is written down and pnpm does not prompt for it.
 ignoredBuiltDependencies:
-  - "@mongodb-js/zstd"
-  - "@parcel/watcher"
-  - "@sentry/cli"
   - "@sentry/node-cpu-profiler"
-  - "@swc/core"
-  - esbuild
