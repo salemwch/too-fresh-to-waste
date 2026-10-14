@@ -1360,8 +1360,9 @@ eye to one link in a section, the way a person would mark up a printout.
 
 - **Anatomy:** `[annotation text]` above, `[arrow SVG]` from under the text to
   the target word, and a `[brush underline SVG]` under the word itself (a marker
-  stroke, not a CSS underline). Both are one link to the same destination as the
-  word. The word keeps the heading face; only the note is handwritten.
+  stroke, not a CSS underline). Only the word is a link; the note and arrow
+  point at it and are not clickable (owner decision 2026-10-14). The word keeps
+  the heading face; only the note is handwritten.
 - **Variants:** one. Marketing surfaces only; never in the dashboards.
 - **Sizes:** text per the **Annotation** role (§3.4); arrow 64-80px wide, stroke
   2.5px, round caps and joins.
@@ -1370,13 +1371,11 @@ eye to one link in a section, the way a person would mark up a printout.
 - **Typography:** `font-annotation` only here (§3.1).
 - **Colour:** `text-brand-green` for text and stroke (`currentColor`): the
   light-surface accent, 4.65 on cream. Light grounds only.
-- **States:** hover underlines the annotation text; focus is not on the
-  annotation (see accessibility).
-- **Interaction:** at most one per section; the target word is the real link.
+- **States:** none: the annotation is static text, with no hover or focus state.
+  The word carries the link states.
+- **Interaction:** at most one per section; the target word is the only link.
 - **Accessibility:** the target word is the focusable link with the visible
-  text. The annotation repeats it for pointer users, so it is `aria-hidden` with
-  `tabIndex={-1}`: one link per destination in the tab order. The arrow is
-  decorative.
+  text. The annotation and the arrow are decorative and `aria-hidden`.
 - **Responsive:** below `sm` the annotation sits above the heading in normal
   flow with the arrow pointing down, so it cannot overflow a 320px viewport.
 - **RTL:** the arrow mirrors with `rtl:-scale-x-100`; the text does not. Arabic
