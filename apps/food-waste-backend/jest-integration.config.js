@@ -21,6 +21,6 @@ module.exports = {
   testTimeout: 60_000,
   coverageThreshold: undefined,
   // Its own floor: the unit config's would fail every run here. Measured
-  // 2026-10-14: 608 tests in 34 suites. See min-tests-reporter.js.
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 608 }]],
+  // 2026-10-14: 647 tests in 35 suites. See min-tests-reporter.js.
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 647 }]],
 };
