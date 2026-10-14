@@ -282,7 +282,7 @@ export class VotingPrizeService {
           `,
           textBody: `${prizeName} claimed — Rank #${rank}, User ${userId}, Cycle ${cycleNumber}. Status: PENDING VERIFICATION.`,
         },
-        { userId: email },
+        { email },
       );
     }
   }

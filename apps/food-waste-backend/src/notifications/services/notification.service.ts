@@ -16,6 +16,8 @@ import {
   NOTIFICATION_JOB,
   NOTIFICATION_JOB_OPTIONS,
   NOTIFICATION_QUEUE,
+  NotificationFailure,
+  OBJECT_ID_PATTERN,
 } from '../notifications.constants';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTemplate } from '../schemas/notification-template.schema';
@@ -60,6 +62,28 @@ interface NotificationStatsAggregateResult {
   byChannel: GroupedNotificationEntry[];
   byTrigger: GroupedNotificationEntry[];
 }
+
+/**
+ * Notices about the account itself: its security, a suspension, an approval or
+ * rejection, the end of a trial. The user's channel preferences do not apply to
+ * these, as for any transactional message; someone who turned email off must
+ * still learn that their account was suspended. Marketing and order updates
+ * keep following the preferences.
+ */
+const ACCOUNT_NOTICE_TRIGGERS: ReadonlySet<NotificationTrigger> = new Set([
+  NotificationTrigger.SECURITY_ALERT,
+  NotificationTrigger.ESTABLISHMENT_APPROVED,
+  NotificationTrigger.ESTABLISHMENT_REJECTED,
+  NotificationTrigger.ESTABLISHMENT_STATUS_CHANGED,
+  NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRING_SOON,
+  NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED,
+  NotificationTrigger.USER_STATUS_ACTIVE,
+  NotificationTrigger.USER_STATUS_PENDING,
+  NotificationTrigger.USER_STATUS_SUSPENDED,
+  NotificationTrigger.USER_STATUS_BLOCKED,
+  NotificationTrigger.USER_STATUS_SUSPENDED_CRITICAL,
+  NotificationTrigger.USER_STATUS_BLOCKED_CRITICAL,
+]);
 
 @Injectable()
 export class NotificationService {
@@ -122,6 +146,11 @@ export class NotificationService {
    * {@link queueNotification} instead: an inline send that fails is gone.
    */
   async sendNotification(request: ISendNotificationRequest): Promise<NotificationResult> {
+    // Checked before any read: a malformed id used to throw inside the
+    // preference lookup, which a queued job then retried five times.
+    if (request.target.userId !== undefined && !OBJECT_ID_PATTERN.test(request.target.userId)) {
+      return { success: false, error: NotificationFailure.INVALID_TARGET };
+    }
     try {
       // Sanitize input to prevent XSS attacks
       const sanitizedRequest = this.sanitizeNotificationRequest(request);
@@ -129,7 +158,7 @@ export class NotificationService {
       const canSend = await this.checkUserPreferences(sanitizedRequest);
       if (!canSend) {
         this.logger.log(`Notification blocked by user preferences: ${sanitizedRequest.trigger}`);
-        return { success: false, error: 'Blocked by user preferences' };
+        return { success: false, error: NotificationFailure.BLOCKED_BY_PREFERENCES };
       }
 
       // Create notification record
@@ -321,7 +350,9 @@ export class NotificationService {
         result = await this.pushService.send(sanitizedPayload, request.target);
         break;
       case 'email':
-        result = await this.emailService.send(sanitizedPayload, request.target);
+        result = await this.emailService.send(sanitizedPayload, request.target, {
+          idempotencyKey: request.metadata?.idempotencyKey,
+        });
         break;
       case 'sms':
         result = await this.smsService.send(sanitizedPayload, request.target);
@@ -358,7 +389,7 @@ export class NotificationService {
   }
 
   private async checkUserPreferences(request: ISendNotificationRequest): Promise<boolean> {
-    if (!request.target.userId) {
+    if (!request.target.userId || ACCOUNT_NOTICE_TRIGGERS.has(request.trigger)) {
       return true;
     }
 

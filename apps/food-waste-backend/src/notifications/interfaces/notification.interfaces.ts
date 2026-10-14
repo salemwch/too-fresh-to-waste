@@ -2,10 +2,16 @@ import type {
   NotificationTarget,
   NotificationPayload,
   NotificationSchedule,
+  NotificationTrigger,
 } from '../types/notification.types';
 
 // Interface for notification metadata
 export interface INotificationMetadata {
+  /**
+   * Stable across retries of one queued job (set by NotificationProcessor), so
+   * the provider can drop a resend after an attempt it already accepted.
+   */
+  idempotencyKey?: string;
   deviceToken?: string;
   email?: string;
   phone?: string;
@@ -106,7 +112,12 @@ export interface NotificationResult {
 
 export interface ISendNotificationRequest {
   type: 'push' | 'email' | 'sms' | 'in_app';
-  trigger: string;
+  /**
+   * Typed, not a string: `Notification.trigger` is enum-validated, so a value
+   * outside NotificationTrigger failed the record save. The error was logged,
+   * but nothing was sent and nothing retried.
+   */
+  trigger: NotificationTrigger;
   target: NotificationTarget;
   payload: NotificationPayload;
   priority?: 'low' | 'medium' | 'high' | 'critical';

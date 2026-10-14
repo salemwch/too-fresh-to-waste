@@ -5,10 +5,8 @@ import { ApiOperation, ApiResponse, ApiTags, ApiBearerAuth } from '@nestjs/swagg
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
-import {
-  NotificationManagementService,
-  AdminBroadcastPayload,
-} from '../services/notification-management.service';
+import { AdminBroadcastDto } from '../dto/notification-broadcast.dto';
+import { NotificationManagementService } from '../services/notification-management.service';
 
 @ApiTags('Admin — Notification Management')
 @Controller('admin/notifications')
@@ -32,7 +30,7 @@ export class NotificationManagementController {
   @Post('broadcast')
   @ApiOperation({ summary: 'Send broadcast notification to user segment' })
   @ApiResponse({ status: 201, description: 'Broadcast sent' })
-  async sendBroadcast(@Body() payload: AdminBroadcastPayload) {
+  async sendBroadcast(@Body() payload: AdminBroadcastDto) {
     const result = await this.notificationManagementService.sendBroadcast(payload);
     return {
       message: `Broadcast sent to ${result.totalProcessed} recipients`,

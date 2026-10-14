@@ -54,6 +54,7 @@ import {
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
 import { NotificationService } from '../notifications/services/notification.service';
+import { NotificationTrigger } from '../notifications/types/notification.types';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
 import { Payment, PaymentDocument, PaymentStatus } from '../payments/schemas/payment.schema';
 import { KonnectOrderService } from '../payments/services/konnect-order.service';
@@ -746,7 +747,7 @@ export class OrdersService {
     // call failed. Bull retries with backoff and survives a restart.
     await this.notificationService.queueNotification({
       type: 'push',
-      trigger: 'order_confirmed',
+      trigger: NotificationTrigger.ORDER_CONFIRMED,
       target: { userId: merchantId },
       payload: {
         title: `New Order #${order.orderNumber}`,

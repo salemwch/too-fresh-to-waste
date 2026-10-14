@@ -6,6 +6,7 @@ import { Model } from 'mongoose';
 
 import { FirebaseAdminService } from '../../common/services/firebase-admin.service';
 import { INotificationProvider, NotificationResult } from '../interfaces/notification.interfaces';
+import { NotificationFailure } from '../notifications.constants';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTarget, NotificationPayload } from '../types/notification.types';
 
@@ -54,7 +55,7 @@ export class PushNotificationService implements INotificationProvider {
       if (deviceTokens.length === 0) {
         return {
           success: false,
-          error: 'No device tokens found for target',
+          error: NotificationFailure.NO_DEVICE_TOKENS,
         };
       }
 
@@ -62,7 +63,7 @@ export class PushNotificationService implements INotificationProvider {
       if (!firstToken) {
         return {
           success: false,
-          error: 'No device tokens found for target',
+          error: NotificationFailure.NO_DEVICE_TOKENS,
         };
       }
 

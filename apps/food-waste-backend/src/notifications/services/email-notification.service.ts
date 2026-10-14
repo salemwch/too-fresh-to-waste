@@ -1,16 +1,60 @@
-import { randomUUID } from 'node:crypto';
-
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios, { AxiosInstance } from 'axios';
+import { isEmail } from 'class-validator';
 
 import { INotificationProvider, NotificationResult } from '../interfaces/notification.interfaces';
+import { NotificationFailure, OBJECT_ID_PATTERN } from '../notifications.constants';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTarget, NotificationPayload } from '../types/notification.types';
+import { User, UserDocument, UserStatus } from '../../users/schemas/user.schema';
 
 import type Mail from 'nodemailer/lib/mailer';
+
+/**
+ * Accounts that no longer belong to a reachable person. Every other status is
+ * mailed: a "your account was suspended" notice has to reach a suspended user,
+ * so the auth rule (ACTIVE and PENDING only, in auth.service.ts) is not the
+ * rule here.
+ */
+const UNREACHABLE_STATUSES: ReadonlySet<string> = new Set([
+  UserStatus.DELETED,
+  UserStatus.ANONYMIZED,
+]);
+
+/** Per-send options the provider needs. */
+export interface EmailSendOptions {
+  /** Sent as Resend's Idempotency-Key header: a repeat within 24 h is not resent. */
+  idempotencyKey?: string | undefined;
+}
+
+const HTML_ESCAPES: Readonly<Record<string, string>> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/** Text placed into the HTML body. Titles and bodies carry names and reasons people typed. */
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => HTML_ESCAPES[char] ?? char);
+}
+
+/** Only http(s) links and images reach the HTML; anything else is dropped. */
+function safeUrl(value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 @Injectable()
 export class EmailNotificationService implements INotificationProvider {
@@ -22,6 +66,7 @@ export class EmailNotificationService implements INotificationProvider {
     @InjectModel(NotificationPreference.name)
     private readonly preferencesModel: Model<NotificationPreference>,
     private readonly configService: ConfigService,
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
   ) {
     void this.preferencesModel;
 
@@ -59,14 +104,15 @@ export class EmailNotificationService implements INotificationProvider {
   async send(
     payload: NotificationPayload,
     target: NotificationTarget,
+    options: EmailSendOptions = {},
   ): Promise<NotificationResult> {
     try {
-      const emailAddress = this.getEmailAddress(target);
+      const emailAddress = await this.getEmailAddress(target);
 
       if (!emailAddress) {
         return {
           success: false,
-          error: 'No email address found for target',
+          error: NotificationFailure.NO_EMAIL_RECIPIENT,
         };
       }
 
@@ -75,6 +121,7 @@ export class EmailNotificationService implements INotificationProvider {
         subject: payload.title,
         html: this.buildHtmlBody(payload),
         text: payload.body,
+        ...(options.idempotencyKey !== undefined ? { idempotencyKey: options.idempotencyKey } : {}),
       });
     } catch (error) {
       this.logger.error(
@@ -121,12 +168,12 @@ export class EmailNotificationService implements INotificationProvider {
     },
   ): Promise<NotificationResult> {
     try {
-      const emailAddress = this.getEmailAddress(target);
+      const emailAddress = await this.getEmailAddress(target);
 
       if (!emailAddress) {
         return {
           success: false,
-          error: 'No email address found for target',
+          error: NotificationFailure.NO_EMAIL_RECIPIENT,
         };
       }
 
@@ -197,23 +244,32 @@ export class EmailNotificationService implements INotificationProvider {
     html: string;
     text?: string;
     attachments?: Array<{ filename: string; content: string }>;
+    idempotencyKey?: string;
   }): Promise<NotificationResult> {
     try {
       const from = payload.from ?? this.getDefaultFromAddress();
 
-      const response = await this.resendClient.post<{ id?: string }>(this.resendApiUrl, {
-        from,
-        to: payload.to,
-        subject: payload.subject,
-        html: payload.html,
-        ...(payload.text ? { text: payload.text } : {}),
-        ...(payload.reply_to ? { reply_to: payload.reply_to } : {}),
-        ...(payload.attachments ? { attachments: payload.attachments } : {}),
-        headers: {
-          'X-Mailer': 'TooFreshToWaste-Platform',
-          'Idempotency-Key': randomUUID(),
+      const response = await this.resendClient.post<{ id?: string }>(
+        this.resendApiUrl,
+        {
+          from,
+          to: payload.to,
+          subject: payload.subject,
+          html: payload.html,
+          ...(payload.text ? { text: payload.text } : {}),
+          ...(payload.reply_to ? { reply_to: payload.reply_to } : {}),
+          ...(payload.attachments ? { attachments: payload.attachments } : {}),
+          headers: {
+            'X-Mailer': 'TooFreshToWaste-Platform',
+          },
         },
-      });
+        // An HTTP request header, per https://resend.com/docs/dashboard/emails/idempotency-keys.
+        // It used to be a fresh UUID inside the email's own headers, which
+        // Resend does not read, so a retried job mailed the user again.
+        payload.idempotencyKey !== undefined
+          ? { headers: { 'Idempotency-Key': payload.idempotencyKey } }
+          : undefined,
+      );
 
       const messageId = response.data.id ?? 'unknown';
 
@@ -250,22 +306,64 @@ export class EmailNotificationService implements INotificationProvider {
     }
   }
 
-  private getEmailAddress(target: NotificationTarget): string | null {
-    if (target.userId) {
-      return `user_${target.userId}@example.com`;
+  /**
+   * The address to mail, or null when there is none to use.
+   *
+   * This used to return `user_<id>@example.com`, a placeholder, so every
+   * notification email went to a fake address. A user is now looked up and
+   * mailed at the address on the account, unless the account is deleted or
+   * anonymised. The address is never logged.
+   */
+  private async getEmailAddress(target: NotificationTarget): Promise<string | null> {
+    // A user is always mailed through the account, so a literal address can
+    // never bypass the status rule below.
+    if (target.userId === undefined) {
+      if (target.email !== undefined && isEmail(target.email.trim())) {
+        return target.email.trim();
+      }
+      if (target.email !== undefined) {
+        this.logger.warn('Email skipped: the literal target address is not a valid email');
+      }
+      return null;
+    }
+    if (!OBJECT_ID_PATTERN.test(target.userId)) {
+      return null;
     }
 
-    return null;
+    const user = await this.userModel
+      .findById(target.userId)
+      .select('email status')
+      .lean<{ email?: string; status?: string }>()
+      .exec();
+    if (!user) {
+      this.logger.warn(`Email skipped: user ${target.userId} not found`);
+      return null;
+    }
+    if (user.status !== undefined && UNREACHABLE_STATUSES.has(user.status)) {
+      this.logger.log(`Email skipped: user ${target.userId} is ${user.status}`);
+      return null;
+    }
+    const address = typeof user.email === 'string' ? user.email.trim() : '';
+    if (!isEmail(address)) {
+      this.logger.warn(`Email skipped: user ${target.userId} has no valid email address`);
+      return null;
+    }
+    return address;
   }
 
   private buildHtmlBody(payload: NotificationPayload): string {
+    const title = escapeHtml(payload.title);
+    const body = escapeHtml(payload.body);
+    const image = safeUrl(payload.image);
+    const clickAction = safeUrl(payload.clickAction);
+
     return `
       <!DOCTYPE html>
       <html>
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${payload.title}</title>
+        <title>${title}</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 20px; background-color: #f5f5f5; }
           .container { max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
@@ -273,18 +371,18 @@ export class EmailNotificationService implements INotificationProvider {
           .content { padding: 30px; }
           .footer { background: #f8f9fa; padding: 20px; text-align: center; font-size: 12px; color: #666; }
           .button { display: inline-block; padding: 12px 24px; background: #4CAF50; color: white; text-decoration: none; border-radius: 4px; margin: 10px 0; }
-          ${payload.image ? '.image { width: 100%; max-width: 400px; height: auto; border-radius: 4px; margin: 20px 0; }' : ''}
+          ${image ? '.image { width: 100%; max-width: 400px; height: auto; border-radius: 4px; margin: 20px 0; }' : ''}
         </style>
       </head>
       <body>
         <div class="container">
           <div class="header">
-            <h1>${payload.title}</h1>
+            <h1>${title}</h1>
           </div>
           <div class="content">
-            ${payload.image ? `<img src="${payload.image}" alt="Notification Image" class="image">` : ''}
-            <p>${payload.body}</p>
-            ${payload.clickAction ? `<a href="${payload.clickAction}" class="button">View Details</a>` : ''}
+            ${image ? `<img src="${escapeHtml(image)}" alt="Notification Image" class="image">` : ''}
+            <p>${body}</p>
+            ${clickAction ? `<a href="${escapeHtml(clickAction)}" class="button">View Details</a>` : ''}
           </div>
           <div class="footer">
             <p>&copy; 2024 Too Fresh To Waste. All rights reserved.</p>

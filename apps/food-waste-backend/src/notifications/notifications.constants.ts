@@ -37,3 +37,26 @@ export const NOTIFICATION_JOB_OPTIONS = {
   removeOnComplete: 1000,
   removeOnFail: 5000,
 };
+
+/**
+ * Failures a retry cannot change. The processor completes these jobs instead
+ * of throwing: retrying would reach the same answer four more times and save a
+ * new notification record on each attempt.
+ */
+export const NotificationFailure = {
+  /** The user turned this channel off. A correct outcome, not a fault. */
+  BLOCKED_BY_PREFERENCES: 'Blocked by user preferences',
+  /** No reachable address: unknown, deleted or anonymised user, or no email on file. */
+  NO_EMAIL_RECIPIENT: 'No email address found for target',
+  /** The user has no registered device. */
+  NO_DEVICE_TOKENS: 'No device tokens found for target',
+  /** target.userId is not an ObjectId; no retry can make it one. */
+  INVALID_TARGET: 'Invalid notification target',
+} as const;
+
+/** A 24-character hex ObjectId, as user ids travel in notification targets. */
+export const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
+
+export const PERMANENT_NOTIFICATION_FAILURES: ReadonlySet<string> = new Set(
+  Object.values(NotificationFailure),
+);

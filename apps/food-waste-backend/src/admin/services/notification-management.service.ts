@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
-import { UserRole } from '@foodwaste/shared';
+import { UserRole, UserStatus } from '@foodwaste/shared';
 import { Notification } from '../../notifications/schemas/notification.schema';
 import { User } from '../../users/schemas/user.schema';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
+import { NotificationTrigger } from '../../notifications/types/notification.types';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -81,7 +82,10 @@ export class NotificationManagementService {
           : {};
 
     const users = await this.userModel
-      .find({ isActive: true, ...roleFilter })
+      // Account state is `status`; the User schema has no top-level isActive,
+      // and Mongoose keeps unknown paths in a filter, so { isActive: true }
+      // matched no one.
+      .find({ status: UserStatus.ACTIVE, ...roleFilter })
       .select('_id')
       .lean();
 
@@ -91,7 +95,7 @@ export class NotificationManagementService {
     const requests: ISendNotificationRequest[] = users.flatMap(user =>
       types.map(type => ({
         type,
-        trigger: 'admin_broadcast',
+        trigger: NotificationTrigger.ADMIN_BROADCAST,
         target: { userId: user._id.toString() },
         payload: { title: payload.title, body: payload.body },
         priority: 'medium' as const,

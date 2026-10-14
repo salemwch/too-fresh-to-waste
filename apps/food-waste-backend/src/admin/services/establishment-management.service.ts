@@ -207,19 +207,34 @@ interface PopulatedOwner {
   phoneNumber?: string;
 }
 
-// Type guards for runtime validation
-function isPopulatedOwner(owner: unknown): owner is PopulatedOwner {
+/**
+ * The owner as the notification senders need it, or null when the value is not
+ * a populated user with an email.
+ *
+ * A populated owner's `_id` is an ObjectId. The previous guard required a
+ * string, so it rejected every real owner and the approval, rejection and
+ * status-change emails were never sent.
+ */
+function toPopulatedOwner(owner: unknown): PopulatedOwner | null {
   if (typeof owner !== 'object' || owner === null) {
-    return false;
+    return null;
   }
   const o = owner as Record<string, unknown>;
-  return (
-    typeof o['_id'] === 'string' &&
-    typeof o['email'] === 'string' &&
-    (o['firstName'] === undefined || typeof o['firstName'] === 'string') &&
-    (o['lastName'] === undefined || typeof o['lastName'] === 'string') &&
-    (o['phoneNumber'] === undefined || typeof o['phoneNumber'] === 'string')
-  );
+  const id = o['_id'];
+  const idString =
+    typeof id === 'string' ? id : id instanceof Types.ObjectId ? id.toString() : undefined;
+  // The optional fields are copied only when they are strings, so a missing
+  // or null name never stops the email.
+  if (idString === undefined || typeof o['email'] !== 'string' || o['email'] === '') {
+    return null;
+  }
+  return {
+    _id: idString,
+    email: o['email'],
+    ...(typeof o['firstName'] === 'string' ? { firstName: o['firstName'] } : {}),
+    ...(typeof o['lastName'] === 'string' ? { lastName: o['lastName'] } : {}),
+    ...(typeof o['phoneNumber'] === 'string' ? { phoneNumber: o['phoneNumber'] } : {}),
+  };
 }
 
 function isEstablishmentAggregationResult(
@@ -1257,6 +1272,25 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
   }
 
+  /**
+   * The establishment's owner, read on its own. Every caller holds an
+   * establishment loaded without population, and populating it in place would
+   * change `ownerId` for the code that runs after the notification.
+   */
+  private async loadOwner(establishment: EstablishmentDocument): Promise<PopulatedOwner | null> {
+    const populated = toPopulatedOwner(establishment.ownerId);
+    if (populated) {
+      return populated;
+    }
+    const row = await this.establishmentModel
+      .findById(establishment._id)
+      .select('ownerId')
+      .populate({ path: 'ownerId', select: 'email firstName lastName phoneNumber' })
+      .lean<{ ownerId?: unknown }>()
+      .exec();
+    return toPopulatedOwner(row?.ownerId);
+  }
+
   private async sendApprovalNotification(
     establishment: EstablishmentDocument,
     approveDto: ApproveEstablishmentDto,
@@ -1267,17 +1301,11 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         return;
       }
 
-      const owner = establishment.ownerId;
-      if (!isPopulatedOwner(owner)) {
+      const owner = await this.loadOwner(establishment);
+      if (!owner) {
         this.logger.error(
-          `No valid owner information found for establishment ${establishment._id.toString()}`,
+          `No owner with an email found for establishment ${establishment._id.toString()}`,
         );
-        return;
-      }
-
-      const ownerEmail = owner.email;
-      if (!ownerEmail) {
-        this.logger.error(`No owner email found for establishment ${establishment._id.toString()}`);
         return;
       }
 
@@ -1311,7 +1339,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             status: establishment.status,
             approved: isApproved,
             reason: approveDto.reason,
-            adminNotes: approveDto.adminNotes,
           },
         },
         priority: NotificationPriority.HIGH,
@@ -1320,7 +1347,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           ownerName: `${owner.firstName ?? ''} ${owner.lastName ?? ''}`.trim() || 'Owner',
           status: establishment.status,
           reason: approveDto.reason ?? 'Not specified',
-          adminNotes: approveDto.adminNotes ?? '',
           supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
           dashboardUrl: `${this.configService.get<string>('FRONTEND_URL', 'https://app.foodwaste.com')}/establishment/dashboard`,
         },
@@ -1331,7 +1357,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
       if (result.success) {
         this.logger.log(
-          `${isApproved ? 'Approval' : 'Rejection'} notification sent successfully to ${ownerEmail} for establishment ${establishment._id.toString()}`,
+          `${isApproved ? 'Approval' : 'Rejection'} notification sent to owner ${owner._id} for establishment ${establishment._id.toString()}`,
         );
       } else {
         this.logger.error(
@@ -1357,17 +1383,11 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       // Get establishment owner information with type guard
-      const owner = establishment.ownerId;
-      if (!isPopulatedOwner(owner)) {
+      const owner = await this.loadOwner(establishment);
+      if (!owner) {
         this.logger.error(
-          `No valid owner information found for establishment ${establishment._id.toString()}`,
+          `No owner with an email found for establishment ${establishment._id.toString()}`,
         );
-        return;
-      }
-
-      const ownerEmail = owner.email;
-      if (!ownerEmail) {
-        this.logger.error(`No owner email found for establishment ${establishment._id.toString()}`);
         return;
       }
 
@@ -1401,7 +1421,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
       const notificationData: ISendNotificationRequest = {
         type: 'email',
-        trigger: 'establishment_status_changed',
+        trigger: NotificationTrigger.ESTABLISHMENT_STATUS_CHANGED,
         target: {
           userId: owner._id,
           establishmentId: establishment._id.toString(),
@@ -1417,7 +1437,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
             previousStatus: establishment.status,
             newStatus: updateDto.status,
             reason: updateDto.reason,
-            adminNotes: updateDto.adminNotes,
             reactivationDate: updateDto.reactivationDate,
           },
         },
@@ -1427,7 +1446,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           ownerName: `${owner.firstName ?? ''} ${owner.lastName ?? ''}`.trim() || 'Owner',
           newStatus: updateDto.status,
           reason: updateDto.reason ?? 'Not specified',
-          adminNotes: updateDto.adminNotes ?? '',
           reactivationDate: updateDto.reactivationDate?.toLocaleDateString() ?? 'Not specified',
           supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
           dashboardUrl: `${this.configService.get<string>('FRONTEND_URL', 'https://app.foodwaste.com')}/establishment/dashboard`,
@@ -1439,7 +1457,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
 
       if (result.success) {
         this.logger.log(
-          `Status change notification sent successfully to ${ownerEmail} for establishment ${establishment._id.toString()}`,
+          `Status change notification sent to owner ${owner._id} for establishment ${establishment._id.toString()}`,
         );
       } else {
         this.logger.error(`Failed to send status change notification: ${result.error}`);
