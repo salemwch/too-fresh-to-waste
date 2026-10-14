@@ -1,3 +1,4 @@
+import { resolveRequestLocale } from '../i18n/request-locale';
 import { AR } from './catalog/ar';
 import { EN, type ErrorCode } from './catalog/en';
 import { FR } from './catalog/fr';
@@ -81,20 +82,7 @@ export function appError(
  * else - no header, `de-DE`, `*` - is English.
  */
 export function resolveErrorLocale(header: string | string[] | undefined): ErrorLocale {
-  const raw = Array.isArray(header) ? header.join(',') : (header ?? '');
-  for (const part of raw.split(',')) {
-    const tag = part.split(';')[0]?.trim().toLowerCase() ?? '';
-    if (tag.startsWith('ar')) {
-      return 'ar';
-    }
-    if (tag.startsWith('fr')) {
-      return 'fr';
-    }
-    if (tag.startsWith('en')) {
-      return 'en';
-    }
-  }
-  return 'en';
+  return resolveRequestLocale(header);
 }
 
 /**
