@@ -11,6 +11,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { createClient, RedisClientOptions } from 'redis';
 
+import { checkEvictionPolicy, REQUIRED_EVICTION_POLICY } from './eviction-policy';
 import { buildRedisTlsOptions, getRedisConnectionConfig } from './redis.config';
 
 @Injectable()
@@ -19,8 +20,37 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private client: ReturnType<typeof createClient> | null = null;
   private isConnecting = false;
   private connectionPromise: Promise<void> | null = null;
+  /** Whether this client has been ready once; a later 'ready' is a reconnection. */
+  private hasBeenReady = false;
+  private readonly reconnectListeners = new Set<() => void>();
 
   constructor(private readonly configService: ConfigService) {}
+
+  /**
+   * Runs `listener` each time the connection is ready again after a drop, not
+   * on the first connect. A Redis without persistence (Render's free Key Value,
+   * which "may restart at any time") comes back empty, and the reconnect can
+   * happen between requests, so a store that keeps state there must rebuild it
+   * from here rather than wait for a request to notice. Returns an unsubscribe.
+   */
+  onReconnect(listener: () => void): () => void {
+    this.reconnectListeners.add(listener);
+    return () => {
+      this.reconnectListeners.delete(listener);
+    };
+  }
+
+  private notifyReconnected(): void {
+    for (const listener of this.reconnectListeners) {
+      try {
+        listener();
+      } catch (error) {
+        this.logger.error(
+          `Redis reconnect listener failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
 
   private getConnectedClientOrThrow(): ReturnType<typeof createClient> {
     if (!this.client?.isOpen) {
@@ -141,6 +171,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
       client.on('ready', () => {
         this.logger.log(`Redis ready (TLS: ${redisConfig.useTls}, Port: ${redisConfig.port})`);
+        if (this.hasBeenReady) {
+          this.notifyReconnected();
+        }
+        this.hasBeenReady = true;
       });
 
       client.on('reconnecting', () => {
@@ -156,12 +190,33 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       this.client = client;
 
       this.logger.log('Redis connection pool established successfully');
+      await this.reportEvictionPolicy(client);
     } catch (error) {
       this.logger.error(
         `Failed to connect to Redis: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       this.client = null;
       throw error;
+    }
+  }
+
+  /**
+   * Says, once per connection, whether the server may evict Bull's job keys.
+   * Never throws: a Redis that refuses INFO still serves the app.
+   */
+  private async reportEvictionPolicy(client: ReturnType<typeof createClient>): Promise<void> {
+    const check = await checkEvictionPolicy(async () => {
+      const info = await client.info('memory');
+      return info;
+    });
+    if (check.status === 'ok') {
+      this.logger.log(`Redis maxmemory-policy is ${check.policy}`);
+    } else if (check.status === 'unsafe') {
+      this.logger.error(
+        `Redis maxmemory-policy is ${check.policy}; queued jobs can be evicted silently. Set it to ${REQUIRED_EVICTION_POLICY}.`,
+      );
+    } else {
+      this.logger.warn(`Could not read the Redis maxmemory-policy: ${check.reason}`);
     }
   }
 

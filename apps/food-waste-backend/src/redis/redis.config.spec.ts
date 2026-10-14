@@ -27,7 +27,8 @@ describe('redis.config', () => {
     });
 
     expect(redisConfig.port).toBe(6379);
-    expect(buildRedisUrl(redisConfig)).toBe('redis://default:@redis.internal:6379');
+    // No password configured: no credentials, so no AUTH is sent.
+    expect(buildRedisUrl(redisConfig)).toBe('redis://redis.internal:6379');
     expect(buildRedisTlsOptions(redisConfig)).toBeUndefined();
   });
 
@@ -64,8 +65,19 @@ describe('redis.config', () => {
     });
 
     expect(redisConfig.host).toBe('red-abc123');
+    // Neither the stale password nor the stale username is sent: no AUTH at all.
+    expect(redisConfig.password).toBeUndefined();
+    expect(redisConfig.username).toBeUndefined();
+    expect(buildRedisUrl(redisConfig)).toBe('redis://red-abc123:6379');
+  });
+
+  it('keeps an ACL username that needs no password', () => {
+    const redisConfig = getRedisConnectionConfigFromEnv({
+      REDIS_URL: 'redis://app-user@cache:6379',
+    });
+
+    expect(redisConfig.username).toBe('app-user');
     expect(redisConfig.password).toBe('');
-    expect(redisConfig.username).toBe('default');
   });
 
   it('REDIS_PASSWORD still applies when REDIS_HOST, not REDIS_URL, holds the address', () => {

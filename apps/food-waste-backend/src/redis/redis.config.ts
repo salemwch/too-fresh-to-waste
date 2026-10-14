@@ -122,11 +122,16 @@ function buildRedisConnectionConfig(read: RedisValueReader): RedisConnectionConf
     ? (urlFromEnv.password ?? '')
     : (urlParts?.password ?? read('REDIS_PASSWORD', '') ?? '');
 
+  // Credentials only when there are some. A server with no password (Render
+  // Key Value on its private network, a local or CI container) needs no AUTH;
+  // sending AUTH default "" relies on the server tolerating it. A non-default
+  // username is kept on its own (an ACL user that needs no password).
+  const sendCredentials = password !== '' || username !== 'default';
+
   return {
     host,
     port,
-    username,
-    password,
+    ...(sendCredentials ? { username, password } : {}),
     useTls,
     rejectUnauthorized: parseBoolean(read('REDIS_TLS_REJECT_UNAUTHORIZED', 'true'), true),
     checkServerIdentity: parseBoolean(read('REDIS_TLS_CHECK_SERVER_IDENTITY', 'true'), true),
