@@ -46,6 +46,13 @@ export const GAMIFICATION_CONSTANTS = {
   REVIEW_POINTS: 10,
 } as const;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A pickup time from an event, which may have crossed a queue as a string. */
+function readableTime(at: Date): Date {
+  return Number.isNaN(at.getTime()) ? new Date() : at;
+}
+
 /**
  * GamificationService
  * Handles all gamification features for loyalty program
@@ -327,23 +334,34 @@ export class GamificationService {
   /**
    * Update friend's bag count when they complete an order pickup
    * Called from OrderService when pickup is confirmed
+   *
+   * Only bags picked up before the referral's `expiresAt` count. The nightly
+   * sweep marks overdue referrals EXPIRED, but until it runs (and a sleeping
+   * instance can miss its tick) an overdue referral is still PENDING, so the
+   * window is checked here, in every filter, rather than trusted to the sweep.
+   *
+   * @param pickedUpAt - When the order completed; an unreadable one counts as now.
    */
-  async updateFriendBagCount(friendUserId: string, bagsCount: number): Promise<void> {
+  async updateFriendBagCount(
+    friendUserId: string,
+    bagsCount: number,
+    pickedUpAt: Date = new Date(),
+  ): Promise<void> {
     const friendObjectId = new Types.ObjectId(friendUserId);
+    const at = readableTime(pickedUpAt);
 
-    // Find all referrers who have this friend in a *pending* referral. $elemMatch
-    // is required: the two dotted paths above matched a document where any entry
-    // had the friend and any entry was pending, which are not necessarily the
-    // same entry.
-    const referrers = await this.loyaltyModel.find({
-      friendReferrals: {
-        $elemMatch: { friendUserId: friendObjectId, status: FriendReferralStatus.PENDING },
-      },
-    });
-
+    // A *pending* referral of this friend that was still open at pickup.
+    // $elemMatch is required: separate dotted paths match a document where any
+    // entry has the friend and any other entry is pending.
     const pendingMatch = {
-      $elemMatch: { friendUserId: friendObjectId, status: FriendReferralStatus.PENDING },
+      $elemMatch: {
+        friendUserId: friendObjectId,
+        status: FriendReferralStatus.PENDING,
+        expiresAt: { $gt: at },
+      },
     };
+
+    const referrers = await this.loyaltyModel.find({ friendReferrals: pendingMatch });
 
     for (const referrer of referrers) {
       // Add the bags atomically and read back the post-image. The previous form
@@ -474,81 +492,92 @@ export class GamificationService {
    * Called from OrderService when pickup is confirmed (for merchant).
    *
    * First-sale timing: The 30-day expiry window starts from the business's
-   * first bag sold (firstSaleAt), not from the registration date.
+   * first bag sold (firstSaleAt), not from the registration date. Before that
+   * first sale, `expiresAt` is the registration deadline for making it.
+   *
+   * Every step is one conditional update on a referral that is PENDING and
+   * still open at the sale, the same shape as `updateFriendBagCount`: the
+   * count is `$inc`ed, and PENDING -> COMPLETED is claimed before the points
+   * are paid, so two sales confirmed together pay the bonus once.
+   *
+   * @param soldAt - When the order completed; an unreadable one counts as now.
    */
-  async updateBusinessOrderCount(businessUserId: string, bagsCount = 1): Promise<void> {
-    const referrers = await this.loyaltyModel.find({
-      'businessReferrals.businessUserId': new Types.ObjectId(businessUserId),
-      'businessReferrals.status': BusinessReferralStatus.PENDING,
-    });
+  async updateBusinessOrderCount(
+    businessUserId: string,
+    bagsCount = 1,
+    soldAt: Date = new Date(),
+  ): Promise<void> {
+    const businessObjectId = new Types.ObjectId(businessUserId);
+    const at = readableTime(soldAt);
+    const open = {
+      businessUserId: businessObjectId,
+      status: BusinessReferralStatus.PENDING,
+      expiresAt: { $gt: at },
+    };
+
+    const referrers = await this.loyaltyModel
+      .find({ businessReferrals: { $elemMatch: open } })
+      .select('_id userId')
+      .lean();
 
     for (const referrer of referrers) {
-      const referralIndex = referrer.businessReferrals.findIndex(
+      // First sale: the 30-day window restarts from it, exactly once.
+      await this.loyaltyModel.updateOne(
+        { _id: referrer._id, businessReferrals: { $elemMatch: { ...open, firstSaleAt: null } } },
+        {
+          $set: {
+            'businessReferrals.$.firstSaleAt': at,
+            'businessReferrals.$.expiresAt': new Date(
+              at.getTime() + GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_EXPIRY_DAYS * DAY_MS,
+            ),
+          },
+        },
+      );
+
+      const incremented = await this.loyaltyModel.findOneAndUpdate(
+        { _id: referrer._id, businessReferrals: { $elemMatch: open } },
+        { $inc: { 'businessReferrals.$.businessOrderCount': bagsCount } },
+        { new: true },
+      );
+      const referral = incremented?.businessReferrals.find(
         r =>
           r.businessUserId.toString() === businessUserId &&
           r.status === BusinessReferralStatus.PENDING,
       );
-
-      if (referralIndex === -1) {
+      if (
+        !referral ||
+        referral.businessOrderCount < GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED
+      ) {
         continue;
       }
 
-      const referral = referrer.businessReferrals[referralIndex];
-      if (!referral) {
-        continue;
-      }
-
-      const now = new Date();
-      const newOrderCount = referral.businessOrderCount + bagsCount;
-
-      const isFirstSale = !referral.firstSaleAt;
-      const firstSaleAt = referral.firstSaleAt ?? now;
-      const expiresAt = isFirstSale
-        ? new Date(
-            now.getTime() +
-              GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
-          )
-        : referral.expiresAt;
-
-      if (newOrderCount >= GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED) {
-        await this.loyaltyService.addPoints(referrer.userId.toString(), {
-          amount: GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
-          reason: `Business referral completed: Business sold ${newOrderCount} bags`,
-          bypassMultiplier: true,
-        });
-
-        referral.businessOrderCount = newOrderCount;
-        referral.status = BusinessReferralStatus.COMPLETED;
-        referral.completedAt = now;
-        referral.pointsAwarded = GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS;
-        if (isFirstSale) {
-          referral.firstSaleAt = firstSaleAt;
-          referral.expiresAt = expiresAt;
-        }
-        referrer.businessReferralsCompleted = (referrer.businessReferralsCompleted || 0) + 1;
-
-        await referrer.save();
-
-        this.logger.log(
-          `Business referral completed! Awarded ${GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS} points to ${referrer.userId}`,
-        );
-      } else {
-        const updateFields: Record<string, unknown> = {
-          'businessReferrals.$.businessOrderCount': newOrderCount,
-        };
-        if (isFirstSale) {
-          updateFields['businessReferrals.$.firstSaleAt'] = firstSaleAt;
-          updateFields['businessReferrals.$.expiresAt'] = expiresAt;
-        }
-
-        await this.loyaltyModel.updateOne(
-          {
-            _id: referrer._id,
-            'businessReferrals.businessUserId': new Types.ObjectId(businessUserId),
+      // Claim before paying: only one caller flips PENDING -> COMPLETED, and a
+      // failed addPoints under-awards visibly rather than double-awards.
+      const claimed = await this.loyaltyModel.findOneAndUpdate(
+        { _id: referrer._id, businessReferrals: { $elemMatch: open } },
+        {
+          $set: {
+            'businessReferrals.$.status': BusinessReferralStatus.COMPLETED,
+            'businessReferrals.$.completedAt': at,
+            'businessReferrals.$.pointsAwarded': GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
           },
-          { $set: updateFields },
-        );
+          $inc: { businessReferralsCompleted: 1 },
+        },
+        { new: true },
+      );
+      if (!claimed) {
+        continue;
       }
+
+      await this.loyaltyService.addPoints(referrer.userId.toString(), {
+        amount: GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
+        reason: `Business referral completed: Business sold ${referral.businessOrderCount} bags`,
+        bypassMultiplier: true,
+      });
+
+      this.logger.log(
+        `Business referral completed! Awarded ${GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS} points to ${referrer.userId}`,
+      );
     }
   }
 
