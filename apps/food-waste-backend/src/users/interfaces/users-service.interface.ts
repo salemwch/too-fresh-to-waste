@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../common/i18n/request-locale';
 import type { CreateUserDto } from '../DTO/create-user.dto';
 import type { UpdateUserDto } from '../DTO/update-user.dto';
 import type { UserDocument, UserRole, UserStatus, User } from '../schemas/user.schema';
@@ -13,6 +14,8 @@ export type CreateUserData = Omit<CreateUserDto, 'role'> & {
   emailVerificationToken?: string | undefined;
   emailVerificationExpires?: Date | undefined;
   profileImage?: string | undefined;
+  /** The app language at sign-up; stored as preferences.language (email language). */
+  language?: AppLocale | undefined;
 };
 
 /**

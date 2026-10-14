@@ -149,7 +149,14 @@ export async function performRefreshOnce(): Promise<string> {
 async function doRefreshRequest(retryCount = 1): Promise<void> {
   try {
     // Empty body — the backend reads the refresh token from the HttpOnly cookie.
-    await axios.post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true });
+    // Bare axios (not apiClient, to avoid its 401 interceptor), so the page
+    // locale is set here: the backend stores it as the account email language,
+    // and the browser default would overwrite the language the user chose.
+    await axios.post(
+      `${API_BASE_URL}/auth/refresh`,
+      {},
+      { withCredentials: true, headers: { 'Accept-Language': currentPageLocale() } },
+    );
 
     // Backend already set new HttpOnly cookies via Set-Cookie header.
     // Broadcast to other tabs so they know tokens were refreshed.

@@ -112,9 +112,8 @@ describe('401 interceptor', () => {
     expect(refresh).toHaveBeenCalledWith(
       expect.stringMatching(/\/auth\/refresh$/),
       {},
-      {
-        withCredentials: true,
-      },
+      // The refresh also carries the page locale (refresh-locale.test.ts).
+      expect.objectContaining({ withCredentials: true }),
     );
   });
 });

@@ -11,22 +11,35 @@ import {
 } from '@react-email/components';
 import * as React from 'react';
 
+import { DEFAULT_EMAIL_LOCALE, emailDirection, type EmailLocale } from '../i18n/locale';
+import { emailMessages } from '../i18n/messages';
+
 const BRAND_COLOR = '#1E4448';
 const FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 interface EmailBaseProps {
   preview: string;
+  /** Sets lang and dir: Arabic renders right to left. Defaults to English. */
+  locale?: EmailLocale;
   children: React.ReactNode;
 }
 
-export function EmailBase({ preview, children }: EmailBaseProps) {
+export function EmailBase({ preview, locale = DEFAULT_EMAIL_LOCALE, children }: EmailBaseProps) {
+  const dir = emailDirection(locale);
+  const { common } = emailMessages(locale);
   return (
-    <Html lang='en'>
+    <Html lang={locale} dir={dir}>
       <Head />
       <Preview>{preview}</Preview>
-      <Body style={styles.body}>
-        <Container style={styles.container}>
+      <Body style={{ ...styles.body, direction: dir }}>
+        <Container
+          style={{
+            ...styles.container,
+            direction: dir,
+            textAlign: dir === 'rtl' ? 'right' : 'left',
+          }}
+        >
           {/* Header */}
           <Section style={styles.header}>
             <Text style={styles.logo}>🍽️ Too Fresh To Waste</Text>
@@ -39,13 +52,11 @@ export function EmailBase({ preview, children }: EmailBaseProps) {
           <Hr style={styles.divider} />
           <Section style={styles.footer}>
             <Text style={styles.footerText}>
-              Best regards,
+              {common.signOff}
               <br />
-              <strong>The Too Fresh To Waste Team</strong>
+              <strong>{common.team}</strong>
             </Text>
-            <Text style={styles.footerTagline}>
-              Together, we&apos;re making a difference in reducing food waste!
-            </Text>
+            <Text style={styles.footerTagline}>{common.tagline}</Text>
           </Section>
         </Container>
       </Body>
@@ -134,6 +145,9 @@ export const styles = {
     fontSize: '12px',
     padding: '10px 14px',
     wordBreak: 'break-all' as const,
+    // A URL reads left to right in every language, Arabic emails included.
+    direction: 'ltr' as const,
+    textAlign: 'left' as const,
   },
   divider: {
     borderColor: '#e5e7eb',

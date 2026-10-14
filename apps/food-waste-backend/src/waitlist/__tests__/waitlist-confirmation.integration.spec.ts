@@ -25,6 +25,8 @@ import {
   WaitlistEntrySchema,
   type WaitlistEntryDocument,
 } from '../schemas/waitlist-entry.schema';
+import type { SubscribeWaitlistDto } from '../dto/subscribe-waitlist.dto';
+import { WaitlistController } from '../waitlist.controller';
 import { WaitlistService } from '../waitlist.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -106,6 +108,41 @@ describe('WaitlistService confirmation email (real MongoDB)', () => {
     expect(mail.html.replace(/<!-- -->/g, '')).toContain('Registered email: amira@example.tn');
     expect(mail.text).toContain('Launch date: June 6, 2026');
   });
+
+  it.each([
+    [
+      'an Arabic page',
+      'ar-TN,ar;q=0.9,en;q=0.5',
+      'أنت على قائمة الإطلاق! 🚀 Too Fresh To Waste',
+      ['lang="ar"', 'dir="rtl"'],
+    ],
+    [
+      'a French page',
+      'fr',
+      'Vous êtes sur la liste de lancement ! 🚀 Too Fresh To Waste',
+      ['lang="fr"', 'dir="ltr"'],
+    ],
+    [
+      'a language we do not write in',
+      'de-DE',
+      "You're on the launch list! 🚀 Too Fresh To Waste",
+      ['lang="en"', 'dir="ltr"'],
+    ],
+  ])(
+    'writes the confirmation for %s in its language, from the request header',
+    async (_label, header, subject, attrs) => {
+      const controller = new WaitlistController(service);
+
+      await controller.subscribe({ email: 'salma@example.tn' } as SubscribeWaitlistDto, header);
+      await untilCalled(post);
+
+      expect(lastMail().subject).toBe(subject);
+      for (const attr of attrs) {
+        expect(lastMail().html).toContain(attr);
+      }
+      expect(lastMail().html).toContain('salma@example.tn');
+    },
+  );
 
   it('sends nothing for an address already on the list, in any case', async () => {
     await service.subscribe('amira@example.tn');

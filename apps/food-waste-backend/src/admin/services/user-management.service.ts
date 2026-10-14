@@ -25,6 +25,13 @@ import { LeanDocument } from '../../common/types/mongoose.types';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationTrigger } from '../../notifications/types/notification.types';
+import {
+  noticeLocale,
+  userStatusCopy,
+  userStatusCriticalCopy,
+  type NoticeCopy,
+} from '../../notifications/i18n/notification-copy';
+import type { AppLocale } from '../../common/i18n/request-locale';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
@@ -123,12 +130,6 @@ export interface ProcessedAuditEvent {
   description: string;
   severity: 'low' | 'medium' | 'high' | 'critical';
   changes?: AuditChange[];
-}
-
-interface StatusNotificationContent {
-  title: string;
-  body: string;
-  urgency: 'low' | 'medium' | 'high' | 'critical';
 }
 
 interface AuditLogEntry {
@@ -717,7 +718,12 @@ export class UserManagementService {
       );
 
       // Determine notification content based on status change
-      const notificationContent = this.getStatusChangeNotificationContent(status, reason);
+      // In the user's language (User.preferences.language).
+      const notificationContent = this.getStatusChangeNotificationContent(
+        status,
+        reason,
+        noticeLocale(user.preferences?.language),
+      );
 
       const trigger = USER_STATUS_TRIGGERS[status];
       if (!notificationContent || trigger === null) {
@@ -979,12 +985,6 @@ export class UserManagementService {
     }
   }
 
-  private formatStatusChangeMessage(status: UserStatus, reason?: string): string {
-    const baseMessage = `Your account has been ${status.toLowerCase()}.`;
-    const additionalInfo = reason?.trim() ? `Reason: ${reason}` : 'Check your email for details.';
-    return `${baseMessage} ${additionalInfo}`;
-  }
-
   private determineEventSeverity(action: string): 'low' | 'medium' | 'high' | 'critical' {
     const criticalActions = ['user_deleted', 'user_suspended', 'security_breach'];
     const highActions = ['user_updated', 'status_changed', 'role_changed'];
@@ -1112,44 +1112,18 @@ export class UserManagementService {
   // Helper methods for sendStatusChangeNotification
   private getStatusChangeNotificationContent(
     status: UserStatus,
-    reason?: string,
-  ): StatusNotificationContent | null {
-    // Helper function to format additional notes
-    const formatAdditionalInfo = (): string => {
-      const parts: string[] = [];
-      if (reason?.trim()) {
-        parts.push(`Reason: ${reason}`);
-      }
-      return parts.length > 0 ? ` ${parts.join('. ')}.` : '';
-    };
-
-    const additionalInfo = formatAdditionalInfo();
-
+    reason: string | undefined,
+    locale: AppLocale,
+  ): NoticeCopy | null {
     switch (status) {
       case UserStatus.ACTIVE:
-        return {
-          title: 'Account Activated',
-          body: `Your account has been activated and you can now access all platform features.${additionalInfo}`,
-          urgency: 'medium',
-        };
+        return userStatusCopy(locale, { status: 'active', reason });
       case UserStatus.SUSPENDED:
-        return {
-          title: 'Account Suspended',
-          body: `Your account has been temporarily suspended.${additionalInfo || ' Please contact support for more information.'}`,
-          urgency: 'critical',
-        };
+        return userStatusCopy(locale, { status: 'suspended', reason });
       case UserStatus.BLOCKED:
-        return {
-          title: 'Account Blocked',
-          body: `Your account has been blocked.${additionalInfo || ' Please contact support for assistance.'}`,
-          urgency: 'critical',
-        };
+        return userStatusCopy(locale, { status: 'blocked', reason });
       case UserStatus.PENDING:
-        return {
-          title: 'Account Under Review',
-          body: `Your account status has been changed to pending review.${additionalInfo || ' We will notify you once the review is complete.'}`,
-          urgency: 'medium',
-        };
+        return userStatusCopy(locale, { status: 'pending', reason });
       case UserStatus.DELETED:
       case UserStatus.ANONYMIZED:
         return null;
@@ -1210,6 +1184,10 @@ export class UserManagementService {
       if (trigger === null) {
         return;
       }
+      const criticalCopy = userStatusCriticalCopy(noticeLocale(user.preferences?.language), {
+        status: status === UserStatus.BLOCKED ? 'blocked' : 'suspended',
+        reason,
+      });
 
       const pushRequest: ISendNotificationRequest = {
         type: 'push',
@@ -1218,8 +1196,8 @@ export class UserManagementService {
           userId: user._id.toString(),
         },
         payload: {
-          title: 'Important Account Update',
-          body: this.formatStatusChangeMessage(status, reason),
+          title: criticalCopy.title,
+          body: criticalCopy.body,
           sound: 'default',
           badge: 1,
         },
