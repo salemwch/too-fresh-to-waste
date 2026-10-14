@@ -409,6 +409,15 @@ export class Order {
   @Prop({ type: Date })
   driverAssignedAt?: Date;
 
+  /**
+   * When the 2-hour pickup reminder was claimed for sending. Its presence is
+   * the at-most-once guard shared by the queue job and the sweep
+   * (orders/services/pickup-reminder.service.ts). Absent until then; no
+   * default on purpose: the sweep selects `{ $exists: false }`.
+   */
+  @Prop({ type: Date })
+  pickupReminderSentAt?: Date;
+
   @Prop({ type: Date })
   driverPickedUpAt?: Date;
 

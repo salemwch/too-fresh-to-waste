@@ -54,6 +54,29 @@ describe('redis.config', () => {
     expect(redisConfig.useTls).toBe(true);
   });
 
+  it('a REDIS_URL without credentials means no password, even with a stale REDIS_PASSWORD', () => {
+    // A Render Key Value internal URL, after moving from a provider whose
+    // password is still set in the environment.
+    const redisConfig = getRedisConnectionConfigFromEnv({
+      REDIS_URL: 'redis://red-abc123:6379',
+      REDIS_PASSWORD: 'stale-password-from-the-old-provider',
+      REDIS_USERNAME: 'old-user',
+    });
+
+    expect(redisConfig.host).toBe('red-abc123');
+    expect(redisConfig.password).toBe('');
+    expect(redisConfig.username).toBe('default');
+  });
+
+  it('REDIS_PASSWORD still applies when REDIS_HOST, not REDIS_URL, holds the address', () => {
+    const redisConfig = getRedisConnectionConfigFromEnv({
+      REDIS_HOST: 'redis://cache.example.com:6379',
+      REDIS_PASSWORD: 'set-on-purpose',
+    });
+
+    expect(redisConfig.password).toBe('set-on-purpose');
+  });
+
   it('URL protocol is authoritative over REDIS_TLS env var', () => {
     const redisConfig = getRedisConnectionConfigFromEnv({
       REDIS_URL: 'rediss://default:secret@cache.example.com:6379',

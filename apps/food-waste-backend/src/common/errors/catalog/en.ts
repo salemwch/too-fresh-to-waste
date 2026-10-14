@@ -66,6 +66,7 @@ export const EN = {
   DRIVER_NOT_FOUND: 'We could not find this driver.',
   TRIAL_EXTENSION_REQUIRED: 'Set a new trial end date or a number of days to extend it by.',
   TRIAL_END_IN_PAST: 'The trial end date must be in the future.',
+  REACTIVATION_DATE_IN_PAST: 'The reactivation date must be in the future.',
   ESTABLISHMENT_NOT_FOUND: 'We could not find this establishment.',
   AUDIT_LOGS_FAILED: 'Could not load the audit logs. Please try again later.',
   ANALYTICS_FAILED: 'Could not load these figures. Please try again later.',

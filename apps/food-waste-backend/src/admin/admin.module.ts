@@ -66,6 +66,7 @@ import {
   GeozoneService,
   CommissionManagementService,
 } from './services';
+import { EstablishmentReactivationTask } from './tasks/establishment-reactivation.task';
 import { TrialExpiryTask } from './tasks/trial-expiry.task';
 
 // Controllers
@@ -144,6 +145,7 @@ import { TrialExpiryTask } from './tasks/trial-expiry.task';
 
     // Scheduled tasks
     TrialExpiryTask,
+    EstablishmentReactivationTask,
 
     // Guards
     AdminOnlyGuard,

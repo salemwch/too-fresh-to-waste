@@ -3,13 +3,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Job } from 'bull';
 
 import { QueueConcurrency } from '../../common/constants/queue-concurrency.constant';
-import { NotificationService } from '../../notifications/services/notification.service';
-import {
-  NotificationPriority,
-  NotificationTrigger,
-  NotificationType,
-} from '../../notifications/types/notification.types';
+import { PickupReminderService } from '../services/pickup-reminder.service';
 
+/**
+ * Job payload. Only `orderId` is read: the service reloads the order so a
+ * cancelled or collected order is never reminded. The other fields stay so
+ * jobs queued before this change still parse.
+ */
 export interface PickupReminderJobData {
   orderId: string;
   customerId: string;
@@ -18,37 +18,25 @@ export interface PickupReminderJobData {
   availableUntil: string;
 }
 
+/**
+ * The punctual path of the 2-hour reminder: a delayed job scheduled when the
+ * order is created. The durable path is PickupReminderSweepTask; both send
+ * through PickupReminderService.sendIfDue, which sends at most once.
+ */
 @Injectable()
 @Processor('pickup-reminders')
 export class PickupReminderProcessor {
   private readonly logger = new Logger(PickupReminderProcessor.name);
 
-  constructor(private readonly notificationService: NotificationService) {}
+  constructor(private readonly pickupReminders: PickupReminderService) {}
 
   @Process({ name: 'send-2h-reminder', concurrency: QueueConcurrency.PICKUP_REMINDERS })
   async handlePickupReminder(job: Job<PickupReminderJobData>): Promise<void> {
-    const { orderId, customerId, establishmentName, offerTitle, availableUntil } = job.data;
-
-    if (new Date() > new Date(availableUntil)) {
-      this.logger.warn(`Skipping reminder for order ${orderId} — offer already expired`);
-      return;
+    const sent = await this.pickupReminders.sendIfDue(job.data.orderId);
+    if (!sent) {
+      this.logger.debug(
+        `Pickup reminder for order ${job.data.orderId} skipped: not due, already sent, or the order moved on`,
+      );
     }
-
-    this.logger.log(`Sending 2h pickup reminder for order ${orderId} to customer ${customerId}`);
-
-    await this.notificationService.sendNotification({
-      type: NotificationType.PUSH,
-      trigger: NotificationTrigger.PICKUP_REMINDER_2H,
-      target: { userId: customerId },
-      payload: {
-        title: 'Pickup in 2 hours!',
-        body: `Your order "${offerTitle}" from ${establishmentName} expires in 2 hours. Don't miss it!`,
-        data: {
-          trigger: 'pickup_reminder_2h',
-          orderId,
-        },
-      },
-      priority: NotificationPriority.HIGH,
-    });
   }
 }

@@ -108,8 +108,19 @@ function buildRedisConnectionConfig(read: RedisValueReader): RedisConnectionConf
   const portFromEnv = useTls && redisTlsPort > 0 ? redisTlsPort : redisPort;
   const port = portFromUrl ?? portFromEnv;
 
-  const username = urlParts?.username ?? read('REDIS_USERNAME', 'default') ?? 'default';
-  const password = urlParts?.password ?? read('REDIS_PASSWORD', '') ?? '';
+  // REDIS_URL is a complete connection spec, so its credentials are
+  // authoritative like its protocol: a URL without a password means none. A
+  // Render Key Value internal URL carries no credentials (the private network
+  // needs none); falling back to REDIS_PASSWORD there would send a stale
+  // password left over from a previous provider, and Redis refuses AUTH when
+  // no password is configured. The REDIS_HOST paste-recovery path keeps the
+  // env fallback, since REDIS_PASSWORD was set alongside it on purpose.
+  const username = urlFromEnv
+    ? (urlFromEnv.username ?? 'default')
+    : (urlParts?.username ?? read('REDIS_USERNAME', 'default') ?? 'default');
+  const password = urlFromEnv
+    ? (urlFromEnv.password ?? '')
+    : (urlParts?.password ?? read('REDIS_PASSWORD', '') ?? '');
 
   return {
     host,

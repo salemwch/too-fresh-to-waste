@@ -1,4 +1,3 @@
-import { InjectQueue } from '@nestjs/bull';
 import {
   Injectable,
   Logger,
@@ -8,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Queue } from 'bull';
 import { Model, Types, PipelineStage } from 'mongoose';
 
 import {
@@ -65,13 +63,6 @@ import { AdminAuditLogDocument } from '../schemas/admin-audit-log.schema';
 import { AdminAuditService } from './admin-audit.service';
 
 import { appError } from '../../common/errors';
-interface EstablishmentReactivationJob {
-  establishmentId: string;
-  reactivationDate: Date;
-  adminId?: string;
-  reason?: string;
-}
-
 // MongoDB aggregation result interfaces
 interface EstablishmentAggregationGroup {
   _id: string;
@@ -347,9 +338,6 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     private readonly configService: ConfigService,
     private readonly regexSecurityUtil: RegexSecurityUtil,
     @Optional() private readonly notificationService?: NotificationService,
-    @Optional()
-    @InjectQueue('establishment-management')
-    private readonly establishmentQueue?: Queue,
   ) {}
 
   async getEstablishmentOverview(): Promise<IEstablishmentOverview> {
@@ -633,6 +621,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
       }
 
+      // Validated before anything is written, so a bad date cannot leave a
+      // suspension saved with no schedule.
+      const reactivationDate = this.parseReactivationDate(updateDto);
+
       const previousStatus = establishment.status;
       const previousValue = {
         status: establishment.status,
@@ -693,18 +685,14 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         await this.sendStatusChangeNotification(establishment, updateDto);
       }
 
-      // Schedule reactivation if specified
-      if (updateDto.reactivationDate && updateDto.status === EstablishmentStatus.SUSPENDED) {
-        await this.scheduleReactivation(
-          establishmentId,
-          updateDto.reactivationDate,
-          adminId,
-          adminEmail,
-        );
-      }
-
-      // Cancel any existing scheduled reactivation if status is not suspended
-      if (updateDto.status !== EstablishmentStatus.SUSPENDED) {
+      // A suspension with a date replaces any earlier schedule; every other
+      // change, including a suspension without a date, cancels it, so an old
+      // date can never end a later, indefinite suspension. (The schema's save
+      // hook also cancels on any status change; this covers re-suspending an
+      // establishment that is already suspended.)
+      if (reactivationDate) {
+        await this.scheduleReactivation(establishmentId, reactivationDate, adminId, adminEmail);
+      } else {
         await this.cancelScheduledReactivation(establishmentId);
       }
 
@@ -1464,133 +1452,103 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
   }
 
+  /**
+   * Records a scheduled reactivation on the establishment. MongoDB is the
+   * record; reactivateDueEstablishments (EstablishmentReactivationTask, every
+   * five minutes) carries it out.
+   *
+   * This used to add a delayed job to an `establishment-management` Bull
+   * queue that was never registered and had no processor: the queue was
+   * always undefined, so the method logged "MANUAL REACTIVATION REQUIRED" and
+   * returned without storing anything, and no suspension ever ended on its own.
+   * The admin who scheduled it is stored so the automatic reactivation is
+   * audited under their name.
+   */
+  /**
+   * The reactivation date of a suspension, or undefined when there is none.
+   * Rejects an unparseable or non-future date with a 400 before anything is
+   * written.
+   */
+  private parseReactivationDate(updateDto: UpdateEstablishmentStatusDto): Date | undefined {
+    const raw = updateDto.reactivationDate as Date | string | undefined;
+    if (updateDto.status !== EstablishmentStatus.SUSPENDED || raw === undefined || raw === null) {
+      return undefined;
+    }
+    const date = raw instanceof Date ? raw : new Date(raw);
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException(appError('INVALID_DATE'));
+    }
+    if (date.getTime() <= Date.now()) {
+      throw new BadRequestException(appError('REACTIVATION_DATE_IN_PAST'));
+    }
+    return date;
+  }
+
   private async scheduleReactivation(
     establishmentId: string,
     reactivationDate: Date,
     adminId: string,
     adminEmail: string,
   ): Promise<void> {
-    try {
-      if (!this.establishmentQueue) {
-        this.logger.warn('Establishment queue not available, scheduling via fallback method');
-        // Fallback: Log the scheduling for manual processing
-        this.logger.log(
-          `MANUAL REACTIVATION REQUIRED: Establishment ${establishmentId} should be reactivated on ${reactivationDate.toISOString()}`,
-        );
-        return;
-      }
-
-      // Calculate delay in milliseconds
-      const now = new Date();
-      const delay = reactivationDate.getTime() - now.getTime();
-
-      if (delay <= 0) {
-        this.logger.warn(
-          `Reactivation date ${reactivationDate.toISOString()} is in the past for establishment ${establishmentId}`,
-        );
-        return;
-      }
-
-      // Prepare job data
-      const jobData: EstablishmentReactivationJob = {
-        establishmentId,
-        reactivationDate,
-        reason: 'Scheduled reactivation after suspension',
-      };
-
-      // Add job to queue with delay
-      const job = await this.establishmentQueue.add('reactivate-establishment', jobData, {
-        delay,
-        attempts: 3,
-        backoff: {
-          type: 'exponential',
-          delay: 5000,
-        },
-        removeOnComplete: 10,
-        removeOnFail: 5,
-        jobId: `reactivation-${establishmentId}-${reactivationDate.getTime()}`,
-      });
-
-      this.logger.log(
-        `Reactivation job scheduled for establishment ${establishmentId} on ${reactivationDate.toISOString()} (Job ID: ${job.id})`,
+    if (reactivationDate.getTime() <= Date.now()) {
+      this.logger.warn(
+        `Reactivation date ${reactivationDate.toISOString()} is in the past for establishment ${establishmentId}; not scheduled`,
       );
-
-      // Store job reference for potential cancellation
-      await this.storeReactivationJobReference(establishmentId, job.id as string, reactivationDate);
-
-      // Emit reactivation scheduled event
-      await this.eventBus.emit(
-        'admin.establishment.reactivation_scheduled',
-        new AdminEstablishmentReactivationScheduledEvent(
-          establishmentId,
-          adminId,
-          adminEmail,
-          reactivationDate,
-        ),
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to schedule reactivation for establishment ${establishmentId}:`,
-        error,
-      );
-      throw error;
+      return;
     }
-  }
 
-  private async storeReactivationJobReference(
-    establishmentId: string,
-    jobId: string,
-    reactivationDate: Date,
-  ): Promise<void> {
-    try {
-      // Update establishment document with job reference
-      await this.establishmentModel.findByIdAndUpdate(establishmentId, {
+    await this.establishmentModel.updateOne(
+      { _id: new Types.ObjectId(establishmentId) },
+      {
         $set: {
           'metadata.scheduledReactivation': {
-            jobId,
             scheduledFor: reactivationDate,
             scheduledAt: new Date(),
             status: 'pending',
+            scheduledByAdminId: adminId,
+            scheduledByAdminEmail: adminEmail,
           },
         },
-      });
+      },
+    );
 
-      this.logger.debug(`Stored reactivation job reference for establishment ${establishmentId}`);
-    } catch (error) {
-      this.logger.error(
-        `Failed to store reactivation job reference for establishment ${establishmentId}:`,
-        error,
-      );
-    }
+    this.logger.log(
+      `Reactivation scheduled for establishment ${establishmentId} on ${reactivationDate.toISOString()}`,
+    );
+
+    await this.eventBus.emit(
+      'admin.establishment.reactivation_scheduled',
+      new AdminEstablishmentReactivationScheduledEvent(
+        establishmentId,
+        adminId,
+        adminEmail,
+        reactivationDate,
+      ),
+    );
   }
 
+  /**
+   * Cancels a pending scheduled reactivation. Called on every status change
+   * other than a (re-)suspension, so an establishment an admin reactivated or
+   * rejected by hand is never reactivated later by the sweep.
+   */
   async cancelScheduledReactivation(establishmentId: string): Promise<void> {
     try {
-      if (!this.establishmentQueue) {
-        this.logger.warn('Establishment queue not available');
-        return;
-      }
-
-      const establishment = await this.establishmentModel.findById(establishmentId);
-      const jobRef = establishment?.metadata?.scheduledReactivation;
-
-      if (jobRef?.jobId && jobRef.status === 'pending') {
-        const job = await this.establishmentQueue.getJob(jobRef.jobId);
-        if (job) {
-          await job.remove();
-          this.logger.log(
-            `Cancelled reactivation job ${jobRef.jobId} for establishment ${establishmentId}`,
-          );
-        }
-
-        // Update job status
-        await this.establishmentModel.findByIdAndUpdate(establishmentId, {
+      await this.establishmentModel.updateOne(
+        {
+          _id: new Types.ObjectId(establishmentId),
+          'metadata.scheduledReactivation.status': 'pending',
+          // The schema defaults `status` to 'pending' on every establishment,
+          // so only a record with a date is a real schedule.
+          'metadata.scheduledReactivation.scheduledFor': { $exists: true },
+        },
+        {
           $set: {
             'metadata.scheduledReactivation.status': 'cancelled',
             'metadata.scheduledReactivation.cancelledAt': new Date(),
           },
-        });
-      }
+        },
+      );
     } catch (error) {
       this.logger.error(
         `Failed to cancel scheduled reactivation for establishment ${establishmentId}:`,
@@ -1598,6 +1556,147 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       );
     }
   }
+
+  /**
+   * Reactivates every suspended establishment whose scheduled reactivation is
+   * due. Each one is claimed with an atomic conditional update (still
+   * SUSPENDED, still pending, due), so two runs can never both act on it, and
+   * a cancelled or manually changed establishment is never touched. It then
+   * leaves the same trail as a manual reactivation: an audit entry under the
+   * admin who scheduled it, and the status-change events other modules react
+   * to.
+   *
+   * @returns how many establishments were reactivated
+   */
+  async reactivateDueEstablishments(now: Date = new Date()): Promise<number> {
+    // `scheduledFor <= now` also excludes the schema's default record, which
+    // has status 'pending' and no date on every establishment.
+    const dueFilter = {
+      status: EstablishmentStatus.SUSPENDED,
+      'metadata.scheduledReactivation.status': 'pending',
+      'metadata.scheduledReactivation.scheduledFor': { $lte: now },
+    };
+
+    const due = await this.establishmentModel
+      .find(dueFilter)
+      .select('_id subscriptionStatus')
+      .limit(EstablishmentManagementService.REACTIVATION_BATCH)
+      .lean<{ _id: Types.ObjectId; subscriptionStatus?: string }[]>()
+      .exec();
+
+    let reactivated = 0;
+    for (const candidate of due) {
+      try {
+        if (await this.reactivateOne(candidate, dueFilter, now)) {
+          reactivated += 1;
+        }
+      } catch (error) {
+        // One failure must not stop the rest of the batch.
+        this.logger.error(
+          `Scheduled reactivation failed for establishment ${candidate._id.toString()}:`,
+          error,
+        );
+      }
+    }
+    return reactivated;
+  }
+
+  /**
+   * Claims and reactivates one due establishment; false when another run got
+   * it first or it changed since it was read.
+   *
+   * The claim also pins `subscriptionStatus`, so `isActive` follows the
+   * subscription as it was read: an establishment whose trial or subscription
+   * lapsed during the suspension comes back ACTIVE but stays inactive, as the
+   * trial-expiry job left it, instead of being switched on by the sweep.
+   * Audit, events and the owner notification run after the claim, each on its
+   * own, so one failing does not skip the others.
+   */
+  private async reactivateOne(
+    candidate: { _id: Types.ObjectId; subscriptionStatus?: string },
+    dueFilter: Record<string, unknown>,
+    now: Date,
+  ): Promise<boolean> {
+    const subscriptionLapsed = candidate.subscriptionStatus === 'suspended';
+    const establishment = await this.establishmentModel.findOneAndUpdate(
+      {
+        _id: candidate._id,
+        ...dueFilter,
+        subscriptionStatus: candidate.subscriptionStatus ?? { $exists: false },
+      },
+      {
+        $set: {
+          status: EstablishmentStatus.ACTIVE,
+          isActive: !subscriptionLapsed,
+          lastActiveAt: now,
+          'metadata.scheduledReactivation.status': 'completed',
+          'metadata.scheduledReactivation.completedAt': now,
+        },
+        $unset: { rejectionReason: '' },
+      },
+      { new: true },
+    );
+    if (!establishment) {
+      return false;
+    }
+
+    const schedule = establishment.metadata?.scheduledReactivation;
+    const adminId = schedule?.scheduledByAdminId;
+    const adminEmail = schedule?.scheduledByAdminEmail ?? 'scheduled-reactivation';
+    const reason = 'Scheduled reactivation: suspension period ended';
+    const establishmentId = establishment._id.toString();
+    const update = {
+      status: EstablishmentStatus.ACTIVE,
+      reason,
+      sendNotification: true,
+    } as UpdateEstablishmentStatusDto;
+
+    await this.runIsolated(`audit for ${establishmentId}`, async () => {
+      if (adminId === undefined || !Types.ObjectId.isValid(adminId)) {
+        this.logger.warn(
+          `Establishment ${establishmentId} reactivated on schedule with no recorded scheduling admin; no audit entry written`,
+        );
+        return;
+      }
+      await this.auditService.logEstablishmentAction({
+        adminId,
+        adminEmail,
+        action: this.getActionForStatusChange(EstablishmentStatus.ACTIVE),
+        establishmentId,
+        previousValue: { status: EstablishmentStatus.SUSPENDED, isActive: false },
+        newValue: { status: EstablishmentStatus.ACTIVE, isActive: !subscriptionLapsed, reason },
+        reason,
+        userAgent: 'establishment-reactivation-task',
+      });
+    });
+    await this.runIsolated(`events for ${establishmentId}`, async () => {
+      await this.emitStatusChangeEvent(
+        establishment,
+        EstablishmentStatus.SUSPENDED,
+        update,
+        adminId ?? '',
+        adminEmail,
+      );
+    });
+    await this.runIsolated(`owner notification for ${establishmentId}`, async () => {
+      await this.sendStatusChangeNotification(establishment, update);
+    });
+
+    this.logger.log(`Establishment ${establishmentId} reactivated on schedule`);
+    return true;
+  }
+
+  /** Runs one side effect of a committed change; logs a failure instead of throwing. */
+  private async runIsolated(label: string, task: () => Promise<void>): Promise<void> {
+    try {
+      await task();
+    } catch (error) {
+      this.logger.error(`Scheduled reactivation: ${label} failed:`, error);
+    }
+  }
+
+  /** Bounded per run; the next run takes the rest. */
+  private static readonly REACTIVATION_BATCH = 100;
 
   /**
    * Emit approval/rejection event for establishment

@@ -431,6 +431,71 @@ export class DriversService {
   }
 
   /**
+   * Releases every assignment that is past its timeout, whether or not its
+   * delayed job still exists.
+   *
+   * The delayed job (scheduleDeliveryTimeout) is the punctual path, but it
+   * lives only in Redis: if Redis loses its data, the job is gone and the
+   * order would sit with a silent driver forever. This sweep finds such orders
+   * in MongoDB and releases them through autoUnassignOnTimeout, the same
+   * atomic conditional update the job uses, so the two can never both act on
+   * one order. OUT_FOR_DELIVERY is never selected (see releaseOrder).
+   *
+   * @returns how many orders were released
+   */
+  async releaseOverdueAssignments(now: Date = new Date()): Promise<number> {
+    const timeoutMinutes = this.deliveryTimeoutMinutes();
+    const cutoff = new Date(now.getTime() - timeoutMinutes * 60_000);
+
+    const overdue = await this.orderModel
+      .find({
+        status: OrderStatus.DRIVER_ASSIGNED,
+        driverId: { $ne: null },
+        driverAssignedAt: { $lte: cutoff },
+      })
+      .select('_id driverId')
+      .limit(DriversService.OVERDUE_SWEEP_BATCH)
+      .lean<{ _id: Types.ObjectId; driverId: Types.ObjectId }[]>()
+      .exec();
+
+    let released = 0;
+    for (const order of overdue) {
+      const orderId = order._id.toString();
+      try {
+        if (await this.autoUnassignOnTimeout(orderId, order.driverId.toString())) {
+          released += 1;
+          // The superseded delayed job keeps this order's id as its job id. Left
+          // behind, it would make the next accept's add() a no-op (Bull keeps the
+          // existing job), leaving the new assignment without its own punctual
+          // timeout, and could release it early.
+          await this.cancelDeliveryTimeout(orderId);
+        }
+      } catch (error) {
+        // One failure must not stop the rest of the batch.
+        this.logger.error(`Delivery timeout sweep failed for order ${orderId}:`, error);
+      }
+    }
+    return released;
+  }
+
+  /**
+   * DRIVER_DELIVERY_TIMEOUT_MINUTES as a positive number, else 60. Read by the
+   * delayed job and the sweep alike. The env schema validates it at boot; this
+   * keeps an empty or malformed value from meaning "release now" (an empty
+   * string survived `?? 60` and made the cutoff the current time) or from
+   * disabling the sweep with an Invalid Date.
+   */
+  private deliveryTimeoutMinutes(): number {
+    const raw = Number(this.configService.get<number | string>('DRIVER_DELIVERY_TIMEOUT_MINUTES'));
+    return Number.isFinite(raw) && raw > 0 ? raw : DriversService.DEFAULT_DELIVERY_TIMEOUT_MINUTES;
+  }
+
+  private static readonly DEFAULT_DELIVERY_TIMEOUT_MINUTES = 60;
+
+  /** Bounded per run; the next run takes the rest. */
+  private static readonly OVERDUE_SWEEP_BATCH = 200;
+
+  /**
    * Single write path back to the pool, shared by the manual and automatic
    * unassign flows so the audit trail and the counter can never diverge.
    *
@@ -590,7 +655,7 @@ export class DriversService {
    * cancelDeliveryTimeout() find the job without storing a handle on the order.
    */
   private async scheduleDeliveryTimeout(orderId: string, driverId: string): Promise<void> {
-    const timeoutMinutes = this.configService.get<number>('DRIVER_DELIVERY_TIMEOUT_MINUTES') ?? 60;
+    const timeoutMinutes = this.deliveryTimeoutMinutes();
 
     try {
       await this.deliveryTimeoutQueue.add(

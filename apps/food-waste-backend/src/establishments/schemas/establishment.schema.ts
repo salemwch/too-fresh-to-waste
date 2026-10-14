@@ -378,6 +378,7 @@ export class Establishment {
   @Prop({
     type: {
       scheduledReactivation: {
+        // Written by the retired Bull path; kept so old documents still read.
         jobId: String,
         scheduledFor: Date,
         scheduledAt: Date,
@@ -390,13 +391,16 @@ export class Establishment {
         completedAt: Date,
         failedAt: Date,
         error: String,
+        // Who scheduled it: the automatic reactivation is audited under them.
+        scheduledByAdminId: String,
+        scheduledByAdminEmail: String,
       },
     },
     default: {},
   })
   metadata?: {
     scheduledReactivation?: {
-      jobId: string;
+      jobId?: string;
       scheduledFor: Date;
       scheduledAt: Date;
       status: 'pending' | 'completed' | 'cancelled' | 'failed';
@@ -404,6 +408,8 @@ export class Establishment {
       completedAt?: Date;
       failedAt?: Date;
       error?: string;
+      scheduledByAdminId?: string;
+      scheduledByAdminEmail?: string;
     };
   };
 
@@ -611,6 +617,32 @@ EstablishmentSchema.index({ organizationId: 1 }, { sparse: true });
 // =============================================================================
 // PRE-QUERY MIDDLEWARE - Auto-filter soft-deleted records
 // =============================================================================
+
+/**
+ * Any saved status change cancels a pending scheduled reactivation.
+ *
+ * A schedule belongs to one suspension. Trial extension, mark-as-paid, the
+ * establishment status endpoints and the admin status change all save the
+ * document; without this, a status change on any of them would leave the old
+ * date pending, and the sweep would act on it during a later suspension. The
+ * admin path writes a new schedule after its save, so re-suspending with a date
+ * still works. The sweep itself uses findOneAndUpdate, which does not run this
+ * hook, and marks its own record completed.
+ */
+EstablishmentSchema.pre('save', function (next) {
+  const schedule = this.metadata?.scheduledReactivation;
+  if (
+    !this.isNew &&
+    this.isModified('status') &&
+    schedule?.status === 'pending' &&
+    schedule.scheduledFor !== undefined
+  ) {
+    schedule.status = 'cancelled';
+    schedule.cancelledAt = new Date();
+    this.markModified('metadata.scheduledReactivation');
+  }
+  next();
+});
 
 /**
  * Pre-find middleware to automatically exclude soft-deleted establishments

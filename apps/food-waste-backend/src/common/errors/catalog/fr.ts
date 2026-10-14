@@ -58,6 +58,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   TRIAL_EXTENSION_REQUIRED:
     'Indiquez une nouvelle fin d’essai ou un nombre de jours de prolongation.',
   TRIAL_END_IN_PAST: 'La fin de l’essai doit être dans le futur.',
+  REACTIVATION_DATE_IN_PAST: 'La date de réactivation doit être dans le futur.',
   ESTABLISHMENT_NOT_FOUND: 'Nous n’avons pas trouvé cet établissement.',
   AUDIT_LOGS_FAILED: 'Impossible de charger le journal d’audit. Réessayez plus tard.',
   ANALYTICS_FAILED: 'Impossible de charger ces chiffres. Réessayez plus tard.',

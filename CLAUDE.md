@@ -280,6 +280,14 @@ order is never released; it shows as `STALE_UNDELIVERED` on the admin
 driver-cash reconciliation. Every unassignment appends to an audit array with an
 `auto` flag.
 
+**Deadlines live in MongoDB; queues only make them punctual.** A delayed Bull
+job is lost if Redis loses its data, so each one has a 5-minute catch-up sweep
+reading MongoDB: delivery timeouts (`DriversService.releaseOverdueAssignments`),
+the 2-hour pickup reminder (`PickupReminderService`, at most once via
+`order.pickupReminderSentAt`), and scheduled establishment reactivation
+(`metadata.scheduledReactivation`, sweep only). New delayed work follows the
+same rule. See `.claude/work/durable-deadlines.md`.
+
 ### Establishment Population
 
 `order.establishmentId` can be `string` OR populated object. Always use

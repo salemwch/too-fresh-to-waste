@@ -55,6 +55,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   DRIVER_NOT_FOUND: 'لم نعثر على هذا السائق.',
   TRIAL_EXTENSION_REQUIRED: 'حدد تاريخ نهاية جديدًا للتجربة أو عدد أيام التمديد.',
   TRIAL_END_IN_PAST: 'يجب أن يكون تاريخ نهاية التجربة في المستقبل.',
+  REACTIVATION_DATE_IN_PAST: 'يجب أن يكون تاريخ إعادة التفعيل في المستقبل.',
   ESTABLISHMENT_NOT_FOUND: 'لم نعثر على هذا المحل.',
   AUDIT_LOGS_FAILED: 'تعذّر تحميل سجل التدقيق. حاول لاحقًا.',
   ANALYTICS_FAILED: 'تعذّر تحميل هذه الأرقام. حاول لاحقًا.',
