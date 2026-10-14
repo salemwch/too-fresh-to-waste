@@ -16,9 +16,10 @@ export const PICKUP_REMINDER_LEAD_MS = 2 * 60 * 60 * 1000;
 
 /**
  * How late a reminder may still go out after its time. Past this, "Pickup in
- * 2 hours!" is no longer true, and a reminder the old code already sent (no
- * `pickupReminderSentAt` on orders from before this change) cannot be sent a
- * second time after a deploy.
+ * 2 hours!" is no longer true. It also bounds the deploy of this change:
+ * orders from before it have no `pickupReminderSentAt`, so a reminder the old
+ * code sent less than this long before the deploy can go out once more. Older
+ * ones cannot.
  */
 export const PICKUP_REMINDER_LATE_LIMIT_MS = 30 * 60 * 1000;
 

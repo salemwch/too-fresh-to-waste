@@ -127,6 +127,11 @@ move off Redis Cloud free (no TLS on that plan).
 
 ## Known limits (accepted, not fixed here)
 
+- **On the deploy of this change**, a reminder the old code sent in the 30
+  minutes before it can be sent once more: those orders carry no
+  `pickupReminderSentAt`. At most one duplicate push per order, only in that
+  window. Rejected: a pre-deploy backfill, which would need the old send times
+  that were never stored.
 - Suspensions created **before** this change with a date were never stored (the
   old code only logged them), so they are not backfilled. They stay suspended
   until an admin acts, as they did before.
