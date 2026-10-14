@@ -402,12 +402,13 @@ Loaded via `next/font/google` in `app/[locale]/layout.tsx`, self-hosted at build
 time. Two rounded geometric sans faces, so headings and body sit in one family
 of shapes rather than pairing a serif against a sans.
 
-| Class                            | Stack                                                       | Use                      |
-| -------------------------------- | ----------------------------------------------------------- | ------------------------ |
-| `font-sans`                      | `var(--font-quicksand), var(--font-noto-arabic), system-ui` | Body, UI, default        |
-| `font-heading`                   | `var(--font-comfortaa), var(--font-noto-arabic), system-ui` | H1-H3, brand moments     |
-| `font-mono`                      | `monospace`                                                 | Pickup codes, order IDs  |
-| `font-display` / `font-playfair` | **aliases of `font-heading`**                               | Legacy. Not for new code |
+| Class                            | Stack                                                                          | Use                                 |
+| -------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------- |
+| `font-sans`                      | `var(--font-quicksand), var(--font-noto-arabic), system-ui`                    | Body, UI, default                   |
+| `font-heading`                   | `var(--font-comfortaa), var(--font-noto-arabic), system-ui`                    | H1-H3, brand moments                |
+| `font-mono`                      | `monospace`                                                                    | Pickup codes, order IDs             |
+| `font-annotation`                | `var(--font-caveat), var(--font-aref-ruqaa), var(--font-noto-arabic), cursive` | Hand-drawn annotation only (§13.13) |
+| `font-display` / `font-playfair` | **aliases of `font-heading`**                                                  | Legacy. Not for new code            |
 
 Three load-bearing rules:
 
@@ -420,6 +421,12 @@ Three load-bearing rules:
   This happened on en/fr while the Arabic variable was applied only on `ar`.
 - **`[dir='rtl'] body` puts Noto first** so shared glyphs (digits, punctuation,
   quotes) come from the Arabic face.
+
+**The annotation face is not a third display face.** Caveat (Latin, with French
+accents) and Aref Ruqaa (Arabic, the everyday handwritten Ruqaa style) exist
+only to make a marketing annotation look written by hand (§13.13). Never for
+headings, body, labels, buttons or any text a task depends on. Both load with
+`preload: false`; `unicode-range` keeps Aref Ruqaa off en/fr pages.
 
 Mobile uses platform faces (`SF Pro Display`/`Text`, `Roboto`). Correct for
 native; not a divergence to fix.
@@ -488,6 +495,7 @@ Use these combinations. Do not assemble new ones.
 | **Overline**   | `text-sm font-semibold uppercase tracking-wider`                 | -                 |
 | **Button**     | `text-base font-medium tracking-wide`                            | `label.large`     |
 | **Badge**      | `text-xs font-semibold uppercase tracking-wider`                 | `badge`           |
+| **Annotation** | `font-annotation text-2xl md:text-3xl text-brand-green`          | -                 |
 
 ### 3.5 Numeric and data typography
 
@@ -1344,6 +1352,35 @@ For a figure or label a merchant may not understand ("pending settlement",
   and when it changes - never restate the label.
 - **No motion requirement.** If animated, height only, and removed under
   `prefers-reduced-motion`.
+
+### 13.13 Hand-drawn annotation (marketing)
+
+A note written beside a word, with a hand-drawn arrow pointing at it. Draws the
+eye to one link in a section, the way a person would mark up a printout.
+
+- **Anatomy:** `[annotation text]` above, `[arrow SVG]` from under the text to
+  the target word, and a `[brush underline SVG]` under the word itself (a marker
+  stroke, not a CSS underline). Both are one link to the same destination as the
+  word. The word keeps the heading face; only the note is handwritten.
+- **Variants:** one. Marketing surfaces only; never in the dashboards.
+- **Sizes:** text per the **Annotation** role (§3.4); arrow 64-80px wide, stroke
+  2.5px, round caps and joins.
+- **Spacing:** sits outside the heading's flow (absolutely positioned on the
+  target word), so it never changes the heading's layout or line breaks.
+- **Typography:** `font-annotation` only here (§3.1).
+- **Colour:** `text-brand-green` for text and stroke (`currentColor`): the
+  light-surface accent, 4.65 on cream. Light grounds only.
+- **States:** hover underlines the annotation text; focus is not on the
+  annotation (see accessibility).
+- **Interaction:** at most one per section; the target word is the real link.
+- **Accessibility:** the target word is the focusable link with the visible
+  text. The annotation repeats it for pointer users, so it is `aria-hidden` with
+  `tabIndex={-1}`: one link per destination in the tab order. The arrow is
+  decorative.
+- **Responsive:** below `sm` the annotation sits above the heading in normal
+  flow with the arrow pointing down, so it cannot overflow a 320px viewport.
+- **RTL:** the arrow mirrors with `rtl:-scale-x-100`; the text does not. Arabic
+  renders in Aref Ruqaa.
 
 ---
 
@@ -2536,3 +2573,4 @@ deliberate decision from a drift.
 | 2026-09-01 | §19-E31 resolved. The destructive hover was an alpha (`/90`, `/80`) that composited the fill toward the page; re-measured at HEAD it was 4.25 / 3.64 in light, and a dark-mode Badge instance at ~4.4 had never been recorded. Both now use a solid `--destructive-hover` from the existing error ramp - `error-600` in light (5.38), `error-100` in dark (13.85), `error-600` in both `merchant-signup` scopes. Normal, hover, focus and disabled are gated in `contrast.spec.ts`. Corrects the E2/D1 claim that `error-600 #C62828` did not exist.                  |
 | 2026-09-01 | §19-E4 resolved (D2). `--input` split from `--border` and darkened to pass WCAG 1.4.11's 3:1 for control boundaries: `174 8% 50%` in globals light (3.65 on white), `180 10% 38%` in globals dark (3.25 on card), matching values in merchant-signup. `--border` stays unchanged for cards, dividers and separators. Follows the same pattern as mobile M17 (outline vs outlineVariant). Gated by `tests/visual/contrast.spec.ts` "input boundary meets 1.4.11".                                                                                                      |
 | 2026-10-07 | §19-E35 opened. Mobile `GoogleSignInButton` stopped rendering Google's prebuilt artwork, whose "Continue with Google" was an outlined English path in every locale. It now renders the unmodified "G" logo next to the translated `auth.continueWithGoogle` label, using Google's light-theme branding values (stored as `googleSignInButtonColors`), with four recorded deviations: platform font, 56px height, full width, light-only.                                                                                                                              |
+| 2026-10-14 | §3.1, §3.4 and §13.13 added: the hand-drawn annotation. An annotation face (Caveat for Latin, Aref Ruqaa for Arabic) and one marketing component, so a note can point at a link the way a person would. Governed as a system decision under §20 rather than a page style: the face is restricted to this role, never headings or UI copy. First use: the "Join local heroes" section that replaces the newsletter signup in the marketing layout.                                                                                                                     |

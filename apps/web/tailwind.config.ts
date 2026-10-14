@@ -116,6 +116,16 @@ const config: Config = {
          */
         sans: ['var(--font-quicksand)', 'var(--font-noto-arabic)', 'system-ui', 'sans-serif'],
         heading: ['var(--font-comfortaa)', 'var(--font-noto-arabic)', 'system-ui', 'sans-serif'],
+        /*
+         * Hand-drawn annotation only (DESIGN.md §13.13). Not a display face:
+         * never headings, body or anything a task depends on.
+         */
+        annotation: [
+          'var(--font-caveat)',
+          'var(--font-aref-ruqaa)',
+          'var(--font-noto-arabic)',
+          'cursive',
+        ],
 
         /*
          * Kept as aliases so the 58 dashboard usages resolve, and deliberately

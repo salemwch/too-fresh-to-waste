@@ -4953,6 +4953,32 @@
       "h:16": 2
     }
   },
+  "apps/web/src/components/sections/HeroesCta.tsx": {
+    "A": {
+      "px:24": 1,
+      "px:64": 1,
+      "px:48": 1,
+      "py:48": 1,
+      "py:64": 1,
+      "py:80": 1,
+      "mb:4": 1,
+      "mt:64": 1,
+      "mb:2": 1,
+      "mt:16": 1
+    },
+    "C": {
+      "h:56": 1,
+      "w:80": 1,
+      "h:12": 1,
+      "h:48": 1,
+      "w:40": 1
+    },
+    "D": {
+      "bottom:2": 1,
+      "start:0": 1,
+      "start:4": 1
+    }
+  },
   "apps/web/src/components/sections/InfiniteMarquee.tsx": {
     "A": {
       "py:8": 1,
@@ -4982,29 +5008,6 @@
       "top:0": 2,
       "bottom:0": 2,
       "right:0": 1
-    }
-  },
-  "apps/web/src/components/sections/Newsletter.tsx": {
-    "A": {
-      "px:24": 4,
-      "px:64": 3,
-      "px:48": 1,
-      "py:48": 1,
-      "py:64": 1,
-      "py:80": 1,
-      "mt:8": 1,
-      "mt:64": 1,
-      "mt:96": 1,
-      "gap:16": 1,
-      "gap:0": 1,
-      "me:4": 1,
-      "px:40": 1,
-      "mt:24": 2
-    },
-    "C": {
-      "h:48": 2,
-      "h:56": 1,
-      "h:44": 1
     }
   },
   "apps/web/src/components/sections/RevenueCalculator.tsx": {

@@ -2,7 +2,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { pickMessages } from '@/lib/pick-messages';
 import { Footer } from '@/components/layout';
-import { Newsletter } from '@/components/sections';
+import { HeroesCta } from '@/components/sections';
 import { AppLaunchModal } from '@/components/sections/AppLaunchModal';
 
 // Marketing pages are static content — revalidate every 24h (ISR).
@@ -27,7 +27,7 @@ const MARKETING_NAMESPACES = [
   'section4',
   'section5',
   'marquee',
-  'newsletter',
+  'heroesCta',
   'merchantSignup',
   'features',
   'howItWorks',
@@ -65,8 +65,8 @@ export default async function MarketingLayout({ children, params }: MarketingLay
       {/* Main content */}
       <div id='main-content'>{children}</div>
 
-      {/* Newsletter */}
-      <Newsletter />
+      {/* Join local heroes (replaced the Brevo newsletter signup) */}
+      <HeroesCta />
 
       {/* Footer */}
       <Footer />

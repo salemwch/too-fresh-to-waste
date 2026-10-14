@@ -35,7 +35,9 @@ these are coding-level decisions only.
 9. **Fonts**: Quicksand (`font-sans`) + Comfortaa (`font-heading`), both with
    Noto Sans Arabic in the stack so Arabic resolves per character with no locale
    conditional. Loaded via `next/font/google` in `app/[locale]/layout.tsx`. See
-   `DESIGN.md` §3.1.
+   `DESIGN.md` §3.1. A third face, `font-annotation` (Caveat + Aref Ruqaa), is
+   for the hand-drawn marketing annotation only (§13.13), never headings or UI
+   text.
 10. **Guards show loading state**: AuthGuard and RoleGuard render skeletons
     while `isLoading=true`. Never render protected content before auth state
     resolves.

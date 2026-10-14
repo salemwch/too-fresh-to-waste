@@ -532,19 +532,10 @@
       }
     }
   },
-  "newsletter": {
-    "label": "Restez informé",
-    "heading": "Une surprise spéciale attend nos 1 000 premiers utilisateurs. Rejoignez la liste d'attente pour en faire partie.",
-    "placeholder": "Entrez votre adresse e-mail",
-    "button": "S'abonner maintenant",
-    "submitting": "Abonnement en cours...",
-    "privacy": "Nous respectons votre vie privée. Désabonnez-vous à tout moment.",
-    "success": "Merci de vous être abonné ! Vérifiez votre boîte de réception pour confirmation.",
-    "errors": {
-      "invalidEmail": "Veuillez entrer une adresse e-mail valide.",
-      "general": "Une erreur s'est produite. Veuillez réessayer plus tard.",
-      "alreadySubscribed": "Vous êtes déjà abonné ! Nous vous tiendrons au courant."
-    }
+  "heroesCta": {
+    "heading": "Rejoignez les <heroes>héros</heroes> locaux qui sauvent des produits frais chaque jour, à petits prix",
+    "subtitle": "Découvrez des repas invendus à prix réduit chez les commerces près de chez vous, ou inscrivez votre commerce pour éliminer le gaspillage et générer des revenus supplémentaires.",
+    "annotation": "Découvrez notre mur des héros"
   },
   "marquee": {
     "surplusFood": "Surplus Alimentaire",
