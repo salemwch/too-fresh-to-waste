@@ -122,8 +122,38 @@ setting change; nothing that costs money.
     production broke local production builds; the finding was the wildcard, not
     the configured origin. A `wss://` backend URL now maps to its `https://`
     origin for images.
+13. **2026-10-14 - Five recorded findings fixed on `fix/recorded-findings`, each
+    reproduced on the old code against a real MongoDB first.** Payout retry,
+    listing streak, season goal, referral expiry, waitlist date. Every guard was
+    mutation-checked (removed, suite went red, restored).
+14. **2026-10-14 - Streak settled from dates, not by the nightly job.** Pure
+    functions in `sustainability/utils/listing-streak.ts`; the listing, the job
+    and the dashboard read all use them. Parity with the old job is asserted
+    against an independent copy of it, gaps 1-10 x freezes 0-3. Rejected: making
+    the job replay missed nights - it would still lose to a listing that lands
+    first.
+15. **2026-10-14 - Season progress counts only in-season bags.** Swapping the
+    cron's checks alone was rejected: bags saved after the end still counted
+    while the cycle stayed ACTIVE, so the goal could be met late. `expireCycle`
+    refuses a met goal in the same write, and reads a missing target as the
+    schema default.
+16. **2026-10-14 - Referral sweep waits the queue TTL (24 h).** Completion is
+    judged by `completedAt`; expiring at the deadline dropped in-time sales
+    still in the queue. The completion filters enforce the real deadline; the
+    stats view hides overdue referrals meanwhile. The season cron was left as
+    is: a 24 h grace there would show an ended season as running, a product call
+    (see Known limits).
+17. **2026-10-14 - Business referral completion made claim-first**, as the
+    friend path: it read, paid, then saved, so two sales confirmed together paid
+    twice and lost a count (reproduced). A failed bonus payment is now logged
+    with the referrer and referred ids and does not stop the other referrers.
+18. **2026-10-14 - Waitlist date removed, not replaced.** "Launching soon" was
+    rejected: the app is already installable, so it would be as untrue.
 
 ## New findings (not fixed here)
+
+Fixed on `fix/recorded-findings` (Decisions 13-18): payout retries, streak
+freeze, voting order, referral expiry, waitlist date. Kept below as found.
 
 - **Payout retries never pay** (`payout.service.ts:331-334` groups FAILED
   entries, then `processMerchantPayout` selects only `PENDING_SETTLEMENT`,
@@ -153,6 +183,29 @@ setting change; nothing that costs money.
 - **Notice wrapper footer** says "© 2024" and "because you're subscribed to our
   notifications" on account notices; kept as is, owner to reword.
 
+## Known limits found by the review of fix/recorded-findings (not fixed)
+
+- **Payout, before real transfers:** a transfer that succeeds and whose ledger
+  write then fails is transferred again next run; the PAYOUT lock TTL (30 min)
+  is not renewed, so a longer batch can overlap a manual run. Both need a
+  claim-first PROCESSING state with recovery. Dormant while transfers are
+  simulated. Entries that exhaust 3 attempts are now logged, not surfaced in any
+  admin view.
+- **Season:** an in-season bag whose event arrives after the cron expired the
+  cycle is not counted. The activation seed uses points-history time, the live
+  path completion time. A bag in flight while an admin activates a backdated
+  cycle can be counted by both.
+- **Loyalty listener:** a throw mid-handler skips the later steps for that order
+  and the message is ACKed (pre-existing).
+
 ## Open questions
 
-None blocking.
+- **Blocking for deploy (owner, read-only check):** is any voting cycle ACTIVE
+  with `cycleEndDate` in the past? Its progress may include post-end bags
+  counted by the old code, and the new cron would open its ballot instead of
+  expiring it.
+- **Web is not live:** `toofreshtowaste.com` is still aliased to
+  `dpl_8VvC7VjQna9ZE7HiUt533KAgRYuk` (8423472e, 2026-10-09). Production builds
+  since then are READY but were never assigned the domain. Until a current build
+  is promoted, do NOT run `docs/runbooks/access-token-keys.md`: the served
+  middleware has no ES256 support and every session would be rejected.

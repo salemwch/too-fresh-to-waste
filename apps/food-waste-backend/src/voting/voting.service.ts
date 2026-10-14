@@ -28,7 +28,11 @@ import {
 import { Counter, type CounterDocument } from './schemas/counter.schema';
 import { Vote, type VoteDocument } from './schemas/vote.schema';
 import { VotingAuditLog, type VotingAuditLogDocument } from './schemas/voting-audit-log.schema';
-import { VotingCycle, type VotingCycleDocument } from './schemas/voting-cycle.schema';
+import {
+  DEFAULT_SEASON_BAG_TARGET,
+  VotingCycle,
+  type VotingCycleDocument,
+} from './schemas/voting-cycle.schema';
 import {
   VotingEligibility,
   type VotingEligibilityDocument,
@@ -242,7 +246,9 @@ export class VotingService {
     );
 
     // Seed season bag progress if cycleStartDate is in the past, counting only
-    // bags saved inside the season.
+    // bags inside the season. Points history records when the points were
+    // written, not when the order completed, so the seed's clock is the
+    // processing time; the live path uses the completion time.
     const now = new Date();
     if (updated.cycleStartDate < now) {
       const seedUntil = updated.cycleEndDate < now ? updated.cycleEndDate : now;
@@ -319,7 +325,14 @@ export class VotingService {
       {
         _id: new Types.ObjectId(cycleId),
         status: CycleStatus.ACTIVE,
-        $expr: { $lt: ['$seasonBagProgress', '$seasonBagTarget'] },
+        // A cycle stored before the target existed reads the default, as
+        // Mongoose hydrates it; a missing field would never compare as short.
+        $expr: {
+          $lt: [
+            { $ifNull: ['$seasonBagProgress', 0] },
+            { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+          ],
+        },
       },
       { $set: { status: CycleStatus.EXPIRED, isLive: null } },
       { new: true },

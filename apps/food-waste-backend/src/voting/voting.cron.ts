@@ -42,10 +42,13 @@ export class VotingCron {
         return;
       }
 
-      // Goal first. Progress only counts bags saved before the end date
-      // (incrementSeasonBagProgress), so a goal met here was met in time, even
-      // when this check runs after the end date - a sleeping instance, or the
-      // five-minute interval straddling it. Checking the date first expired it.
+      // Goal first. Progress counts only bags saved before the end date: live
+      // ones by the order's completion time (incrementSeasonBagProgress), and
+      // the activation seed by when their points were recorded. So a goal met
+      // here was met in time, even when this check runs after the end date - a
+      // sleeping instance, or the five-minute interval straddling it. Checking
+      // the date first expired it. A bag whose event arrives after this has
+      // expired the cycle is not counted: the cycle is no longer ACTIVE.
       if (activeCycle.seasonBagProgress >= activeCycle.seasonBagTarget) {
         const cycleId = (activeCycle._id as import('mongoose').Types.ObjectId).toString();
         const opened = await this.votingService.openBallot(cycleId);

@@ -287,4 +287,90 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
       lastError: 'bank unavailable',
     });
   });
+
+  it('makes the last allowed attempt, at two failures', async () => {
+    const merchant = new Types.ObjectId();
+    const last = await failedDue(merchant, { retryCount: 2 });
+
+    const results = await service.retryFailedPayouts('RETRY-last');
+
+    expect(results).toEqual([expect.objectContaining({ success: true })]);
+    expect(await read(last)).toMatchObject({ status: LedgerStatus.PAID_OUT });
+  });
+
+  it('counts a transfer that throws as a failed attempt', async () => {
+    transfer.mockImplementation(async () => {
+      await Promise.resolve();
+      throw new Error('connection reset');
+    });
+    const merchant = new Types.ObjectId();
+    const id = await failedDue(merchant);
+
+    const results = await service.retryFailedPayouts('RETRY-throw');
+
+    expect(results).toEqual([
+      expect.objectContaining({ success: false, error: 'connection reset' }),
+    ]);
+    expect(await read(id)).toMatchObject({
+      status: LedgerStatus.FAILED,
+      retryCount: 2,
+      lastError: 'connection reset',
+    });
+  });
+
+  it('keeps retrying the other merchants when one fails unexpectedly', async () => {
+    const broken = new Types.ObjectId();
+    const healthy = new Types.ObjectId();
+    await failedDue(broken);
+    const healthyEntry = await failedDue(healthy);
+    const realFind = ledgerModel.find.bind(ledgerModel);
+    const find = jest.spyOn(ledgerModel, 'find').mockImplementation(((filter: {
+      merchantId?: Types.ObjectId;
+    }) => {
+      if (filter.merchantId?.equals(broken)) {
+        throw new Error('read failed');
+      }
+      return realFind(filter);
+    }) as never);
+
+    try {
+      const results = await service.retryFailedPayouts('RETRY-isolated');
+
+      expect(results).toHaveLength(2);
+      expect(results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ merchantId: broken.toString(), success: false }),
+          expect.objectContaining({ merchantId: healthy.toString(), success: true }),
+        ]),
+      );
+      expect(await read(healthyEntry)).toMatchObject({ status: LedgerStatus.PAID_OUT });
+    } finally {
+      find.mockRestore();
+    }
+  });
+
+  it('leaves an entry another run paid during the transfer as that run left it', async () => {
+    const merchant = new Types.ObjectId();
+    const id = await failedDue(merchant);
+    // Between this run's read and its write, another run pays the entry.
+    transfer.mockImplementation(async params => {
+      await ledgerModel.updateOne(
+        { _id: id },
+        {
+          $set: { status: LedgerStatus.PAID_OUT, batchId: 'BATCH-other', transferRef: 'TXF-other' },
+        },
+      );
+      const failed = await fails(params);
+      return failed;
+    });
+
+    await service.retryFailedPayouts('RETRY-raced');
+
+    expect(await read(id)).toMatchObject({
+      status: LedgerStatus.PAID_OUT,
+      batchId: 'BATCH-other',
+      transferRef: 'TXF-other',
+      retryCount: 1,
+    });
+  });
 });

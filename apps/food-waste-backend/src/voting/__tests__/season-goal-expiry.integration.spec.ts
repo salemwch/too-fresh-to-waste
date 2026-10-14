@@ -230,6 +230,15 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
       expect(await read(id)).toMatchObject({ status: CycleStatus.ACTIVE });
     });
 
+    it('expires a season stored before the target existed, against the default target', async () => {
+      const id = await cycle({ progress: 10, endsInMs: -HOUR_MS });
+      await cycles.collection.updateOne({ _id: id }, { $unset: { seasonBagTarget: '' } });
+
+      await cron.checkCommunityGoal();
+
+      expect(await read(id)).toMatchObject({ status: CycleStatus.EXPIRED });
+    });
+
     it('expires a cycle short of its goal', async () => {
       const id = await cycle({ progress: 10, endsInMs: -HOUR_MS });
 

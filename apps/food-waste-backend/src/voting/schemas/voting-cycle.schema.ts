@@ -83,6 +83,9 @@ export class VotingWinner {
 
 export const VotingWinnerSchema = SchemaFactory.createForClass(VotingWinner);
 
+/** Bags a season needs when its cycle was stored before the target existed. */
+export const DEFAULT_SEASON_BAG_TARGET = 30000;
+
 @Schema({ timestamps: true })
 export class VotingCycle {
   @Prop({ required: true })
@@ -105,7 +108,7 @@ export class VotingCycle {
    * already written are handled by
    * `scripts/migrations/backfill-season-bag-target.ts`.
    */
-  @Prop({ required: true, default: 30000 })
+  @Prop({ required: true, default: DEFAULT_SEASON_BAG_TARGET })
   seasonBagTarget!: number;
 
   @Prop({ type: Date })

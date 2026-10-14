@@ -111,7 +111,7 @@ describe('WaitlistService confirmation email (real MongoDB)', () => {
 
   // The email once promised "June 6, 2026" and kept promising it after the
   // day had passed. A launch date belongs in the email only when one is set.
-  const NO_DATE = /20d{2}|June|juin|جوان/;
+  const NO_DATE = /\b20\d{2}\b|June|juin|جوان/;
 
   it.each([
     [

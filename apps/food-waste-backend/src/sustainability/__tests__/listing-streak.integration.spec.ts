@@ -16,7 +16,7 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import type { CronLockService } from '../../common/services/cron-lock.service';
-import type { UserDocument } from '../../users/schemas/user.schema';
+import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { StreakService } from '../services/streak.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -60,11 +60,9 @@ describe('StreakService - against a real MongoDB replica set', () => {
       serverSelectionTimeoutMS: 8000,
     });
     await connection.asPromise();
-    // A bare model: the service only reads and writes the streak fields.
-    users = connection.model(
-      'User',
-      new mongoose.Schema({}, { strict: false, collection: 'users' }),
-    ) as unknown as Model<UserDocument>;
+    // The real schema: strict mode drops any write to a path it does not
+    // declare, so a renamed streak field fails here rather than in production.
+    users = connection.model('User', UserSchema) as unknown as Model<UserDocument>;
   }, 60_000);
 
   beforeEach(async () => {
@@ -167,6 +165,67 @@ describe('StreakService - against a real MongoDB replica set', () => {
       expect(await streakOf(id)).toMatchObject({ listingStreak: 5, streakFreezeCount: 1 });
     });
 
+    it('does not overwrite a change made between its read and its write', async () => {
+      const id = await merchant({
+        listingStreak: 4,
+        longestStreak: 4,
+        lastListedDate: '2026-10-13',
+        streakFreezeCount: 0,
+      });
+      // Something else resets the streak just after this listing read it.
+      const updateOne = users.updateOne.bind(users);
+      const spy = jest.spyOn(users, 'updateOne').mockImplementationOnce(((
+        filter: never,
+        update: never,
+      ) => {
+        const competing = async () => {
+          await users.collection.updateOne(
+            { _id: id },
+            { $set: { listingStreak: 0, lastListedDate: null } },
+          );
+          const result = await updateOne(filter, update).exec();
+          return result;
+        };
+        return { exec: competing };
+      }) as never);
+
+      try {
+        await service.recordListing(id.toHexString());
+      } finally {
+        spy.mockRestore();
+      }
+
+      // A write from the stale read would have made it day 5; re-read, it is day 1.
+      expect(await streakOf(id)).toMatchObject({
+        listingStreak: 1,
+        lastListedDate: '2026-10-14',
+      });
+    });
+
+    it('gives up, without writing, when the streak keeps changing under it', async () => {
+      const id = await merchant({
+        listingStreak: 4,
+        longestStreak: 4,
+        lastListedDate: '2026-10-13',
+        streakFreezeCount: 0,
+      });
+      const spy = jest.spyOn(users, 'updateOne').mockImplementation((() => ({
+        exec: async () => {
+          const lost = await Promise.resolve({ matchedCount: 0 });
+          return lost;
+        },
+      })) as never);
+
+      try {
+        await service.recordListing(id.toHexString());
+        expect(spy).toHaveBeenCalledTimes(3);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(await streakOf(id)).toMatchObject({ listingStreak: 4, lastListedDate: '2026-10-13' });
+    });
+
     it('does nothing for a merchant that does not exist', async () => {
       await expect(service.recordListing(new Types.ObjectId().toHexString())).resolves.toBe(
         undefined,
@@ -244,6 +303,39 @@ describe('StreakService - against a real MongoDB replica set', () => {
 
       await Promise.all([service.processNightlyBreaks(), service.recordListing(id.toHexString())]);
 
+      expect(await streakOf(id)).toMatchObject({
+        listingStreak: 5,
+        lastListedDate: '2026-10-14',
+        streakFreezeCount: 1,
+      });
+    });
+
+    it('skips a merchant whose listing landed between its read and its write', async () => {
+      const id = await merchant({
+        listingStreak: 4,
+        longestStreak: 4,
+        lastListedDate: '2026-10-11',
+        streakFreezeCount: 3,
+      });
+      // The merchant lists just after the job read the at-risk merchants.
+      const bulkWrite = users.bulkWrite.bind(users);
+      const spy = jest.spyOn(users, 'bulkWrite').mockImplementationOnce((async (
+        writes: never,
+        options: never,
+      ) => {
+        await service.recordListing(id.toHexString());
+        const result = await bulkWrite(writes, options);
+        return result;
+      }) as never);
+
+      try {
+        await service.processNightlyBreaks();
+      } finally {
+        spy.mockRestore();
+      }
+
+      // The listing settled the 12th and 13th and recorded today; the job's
+      // stale write would have moved the day back to the 13th.
       expect(await streakOf(id)).toMatchObject({
         listingStreak: 5,
         lastListedDate: '2026-10-14',

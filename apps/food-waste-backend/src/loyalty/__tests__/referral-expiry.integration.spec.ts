@@ -37,6 +37,7 @@ describe('Referral windows - against a real MongoDB replica set', () => {
   let accounts: Model<LoyaltyAccountDocument>;
   let service: GamificationService;
   let addPoints: jest.Mock;
+  let logError: jest.Mock;
 
   const referrerWith = async (fields: Record<string, unknown>): Promise<Types.ObjectId> => {
     const userId = new Types.ObjectId();
@@ -95,11 +96,12 @@ describe('Referral windows - against a real MongoDB replica set', () => {
   beforeEach(async () => {
     await accounts.deleteMany({});
     addPoints = jest.fn().mockResolvedValue({});
+    logError = jest.fn();
     service = Object.create(GamificationService.prototype) as GamificationService;
     Object.assign(service, {
       loyaltyModel: accounts,
       loyaltyService: { addPoints },
-      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+      logger: { log: jest.fn(), warn: jest.fn(), error: logError },
     });
   });
 
@@ -291,6 +293,121 @@ describe('Referral windows - against a real MongoDB replica set', () => {
       expect((await accountOf(referrer))?.businessReferrals[0]).toMatchObject({
         businessOrderCount: 5,
       });
+    });
+  });
+
+  describe('around the edges', () => {
+    it('judges an unreadable completion time as now', async () => {
+      const friend = new Types.ObjectId();
+      await referrerWith({ friendReferrals: [friendReferral(friend, DAY_MS)] });
+
+      await service.updateFriendBagCount(friend.toHexString(), FRIEND_BAGS, new Date('not a date'));
+
+      expect(addPoints).toHaveBeenCalledTimes(1);
+    });
+
+    it('records the friend referral as completed when the qualifying order was', async () => {
+      const friend = new Types.ObjectId();
+      const referrer = await referrerWith({ friendReferrals: [friendReferral(friend, DAY_MS)] });
+      const pickedUpAt = new Date(Date.now() - 60 * 60 * 1000);
+
+      await service.updateFriendBagCount(friend.toHexString(), FRIEND_BAGS, pickedUpAt);
+
+      expect((await accountOf(referrer))?.friendReferrals[0]?.completedAt).toEqual(pickedUpAt);
+    });
+
+    it('moves the window back to an earlier sale processed after a later one', async () => {
+      const business = new Types.ObjectId();
+      const referrer = await referrerWith({
+        businessReferrals: [businessReferral(business, DAY_MS)],
+      });
+      const earlier = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const later = new Date(Date.now() - 60 * 60 * 1000);
+
+      await service.updateBusinessOrderCount(business.toHexString(), 1, later);
+      await service.updateBusinessOrderCount(business.toHexString(), 1, earlier);
+
+      const referral = (await accountOf(referrer))?.businessReferrals[0];
+      expect(referral).toMatchObject({ businessOrderCount: 2, firstSaleAt: earlier });
+      expect(referral?.expiresAt.getTime()).toBe(
+        earlier.getTime() + GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_EXPIRY_DAYS * DAY_MS,
+      );
+    });
+
+    it('logs an unpaid bonus with its ids and keeps the referral completed', async () => {
+      addPoints.mockRejectedValue(new Error('ledger down'));
+      const friend = new Types.ObjectId();
+      const referrer = await referrerWith({ friendReferrals: [friendReferral(friend, DAY_MS)] });
+
+      await expect(
+        service.updateFriendBagCount(friend.toHexString(), FRIEND_BAGS, new Date()),
+      ).resolves.toBeUndefined();
+
+      expect((await accountOf(referrer))?.friendReferrals[0]).toMatchObject({
+        status: FriendReferralStatus.COMPLETED,
+      });
+      expect(logError).toHaveBeenCalledWith(
+        expect.stringMatching(
+          new RegExp(
+            `NOT paid: referrer ${referrer.toHexString()}, friend ${friend.toHexString()}`,
+          ),
+        ),
+        expect.anything(),
+      );
+    });
+  });
+
+  describe('the expiry sweep', () => {
+    const sweep = async () => {
+      await (
+        service as unknown as { runStaleReferralExpiry(): Promise<void> }
+      ).runStaleReferralExpiry();
+    };
+
+    it('waits out the event delay before expiring, so an in-time sale still in flight counts', async () => {
+      const friend = new Types.ObjectId();
+      await referrerWith({ friendReferrals: [friendReferral(friend, -60 * 60 * 1000)] });
+
+      await sweep();
+      // The bags were bought two hours ago, before the deadline an hour ago.
+      await service.updateFriendBagCount(
+        friend.toHexString(),
+        FRIEND_BAGS,
+        new Date(Date.now() - 2 * 60 * 60 * 1000),
+      );
+
+      expect(addPoints).toHaveBeenCalledTimes(1);
+    });
+
+    it('expires a referral once its deadline is a full event delay behind', async () => {
+      const friend = new Types.ObjectId();
+      const business = new Types.ObjectId();
+      const referrer = await referrerWith({
+        friendReferrals: [friendReferral(friend, -2 * DAY_MS)],
+        businessReferrals: [businessReferral(business, -2 * DAY_MS)],
+      });
+
+      await sweep();
+
+      const account = await accountOf(referrer);
+      expect(account?.friendReferrals[0]?.status).toBe(FriendReferralStatus.EXPIRED);
+      expect(account?.businessReferrals[0]?.status).toBe(BusinessReferralStatus.EXPIRED);
+    });
+
+    it('does not show an overdue referral as pending while the sweep waits', async () => {
+      const open = new Types.ObjectId();
+      const overdue = new Types.ObjectId();
+      const referrer = await referrerWith({
+        referralCode: 'TEST',
+        friendReferrals: [friendReferral(open, DAY_MS), friendReferral(overdue, -60 * 60 * 1000)],
+        businessReferrals: [businessReferral(new Types.ObjectId(), -60 * 60 * 1000)],
+      });
+
+      const stats = await service.getGamificationStats(referrer.toHexString());
+
+      expect(stats.friendReferrals.pending).toBe(1);
+      expect(stats.friendReferrals.pendingDetails).toHaveLength(1);
+      expect(stats.businessReferrals.pending).toBe(0);
     });
   });
 });

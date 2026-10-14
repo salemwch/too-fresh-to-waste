@@ -132,7 +132,9 @@ export class OrderEventsListener {
       }
 
       // A queued event carries completedAt as an ISO string. Referral windows
-      // and the season are judged by when the order completed, not when this ran.
+      // and the season are judged by when the order completed, not when this
+      // ran, as long as the referral or cycle is still open to it: the referral
+      // sweep waits out the queue TTL, the season cron does not.
       const completedAt = new Date(event.completedAt);
 
       // Update gamification tracking

@@ -237,7 +237,8 @@ export class PayoutService {
     const totalAmount = this.round(entries.reduce((sum, e) => sum + e.merchantAmount, 0));
     const claimed = { ...selection, _id: { $in: entries.map(e => e._id) } };
 
-    // Execute bank transfer (stubbed)
+    // Execute bank transfer (stubbed). A transfer that throws is a failed
+    // attempt like one that reports failure: counted, and retried or given up.
     const transferResult = await this.executeBankTransfer({
       merchantId,
       merchantName,
@@ -245,7 +246,11 @@ export class PayoutService {
       amount: totalAmount,
       currency: 'TND',
       batchId,
-    });
+    }).catch((error: unknown): TransferResult => ({
+      success: false,
+      error: error instanceof Error ? error.message : 'Bank transfer failed',
+      timestamp: new Date(),
+    }));
 
     if (transferResult.success) {
       await this.ledgerModel.updateMany(claimed, {
@@ -287,6 +292,16 @@ export class PayoutService {
       `Payout failed for ${merchantName}: ${transferResult.error}`,
       'PayoutService',
     );
+
+    // Nothing retries these again: say so, or the money sits FAILED unseen.
+    const exhausted = entries.filter(e => (e.retryCount ?? 0) + 1 >= MAX_PAYOUT_ATTEMPTS);
+    if (exhausted.length > 0) {
+      this.appLogger.error(
+        `Payout to merchant ${merchantId} gave up after ${MAX_PAYOUT_ATTEMPTS} attempts: ` +
+          `${exhausted.length} ledger entries left FAILED for an admin (batch ${batchId})`,
+        'PayoutService',
+      );
+    }
 
     return {
       merchantId,
@@ -361,9 +376,28 @@ export class PayoutService {
     const results: PayoutResult[] = [];
 
     for (const entry of failedEntries) {
-      // The failed entries themselves: the weekly path only reads unsettled ones.
-      const result = await this.payEntries(entry._id.toString(), batchId, due);
-      results.push(result);
+      const merchantId = entry._id.toString();
+      // One merchant's error must not cost every merchant after it a day, as
+      // the weekly batch already guards.
+      try {
+        // The failed entries themselves: the weekly path only reads unsettled ones.
+        const result = await this.payEntries(merchantId, batchId, due);
+        results.push(result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        this.appLogger.error(
+          `Payout retry failed for merchant ${merchantId}: ${message}`,
+          'PayoutService',
+        );
+        results.push({
+          merchantId,
+          merchantName: 'Unknown',
+          totalAmount: 0,
+          entryCount: entry.count,
+          success: false,
+          error: message,
+        });
+      }
     }
 
     return results;

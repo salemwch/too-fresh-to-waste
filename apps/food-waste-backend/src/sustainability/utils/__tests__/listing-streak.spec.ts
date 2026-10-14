@@ -120,9 +120,26 @@ describe('settleMissedDays', () => {
     expect(settleMissedDays(once, today)).toEqual(once);
   });
 
-  describe('equals settling one night at a time', () => {
+  /**
+   * The nightly job as it ran before this module existed, written out
+   * independently: a merchant who did not list yesterday spends one freeze and
+   * is covered through yesterday, or loses the streak.
+   */
+  const oldNightlyRun = (s: ListingStreakState, runDay: string): ListingStreakState => {
+    const yesterday = plus(runDay, -1);
+    const atRisk =
+      s.listingStreak > 0 && (s.lastListedDate === null || s.lastListedDate < yesterday);
+    if (!atRisk) {
+      return s;
+    }
+    return s.streakFreezeCount > 0
+      ? { ...s, streakFreezeCount: s.streakFreezeCount - 1, lastListedDate: yesterday }
+      : { ...s, listingStreak: 0 };
+  };
+
+  describe('equals the old nightly job run every night', () => {
     const cases: Array<[number, number]> = [];
-    for (let missed = 1; missed <= 6; missed++) {
+    for (let missed = 1; missed <= 10; missed++) {
       for (let freezes = 0; freezes <= MAX_FREEZES; freezes++) {
         cases.push([missed, freezes]);
       }
@@ -135,9 +152,11 @@ describe('settleMissedDays', () => {
 
       let nightly = start;
       for (let night = 2; night <= missed + 1; night++) {
-        nightly = settleMissedDays(nightly, plus(last, night));
+        nightly = oldNightlyRun(nightly, plus(last, night));
       }
 
+      // Freezes spent and the streak's fate match exactly. When the streak
+      // broke, the old job left the last day where the freezes ran out.
       expect(settleMissedDays(start, today)).toEqual(nightly);
     });
   });
