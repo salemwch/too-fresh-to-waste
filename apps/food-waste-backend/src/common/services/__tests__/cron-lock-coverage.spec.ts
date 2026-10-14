@@ -34,6 +34,8 @@ interface CronMethod {
   line: number;
   /** Method name the decorator is attached to. */
   name: string;
+  /** The class the method belongs to: the last `class X` before the decorator. */
+  className: string;
   /** Method body, from its opening brace to the matching close. */
   body: string;
 }
@@ -114,11 +116,26 @@ function findCronMethods(filePath: string, contents: string): CronMethod[] {
       file: filePath.split(/[\\/]/).slice(-3).join('/'),
       line: contents.slice(0, match.index).split('\n').length,
       name: signature[1] ?? 'unknown',
+      className:
+        [...contents.slice(0, match.index).matchAll(/\bclass\s+(\w+)/g)].pop()?.[1] ?? 'unknown',
       body: afterDecorator.slice(bodyStart, bodyEnd + 1),
     });
   }
 
   return methods;
+}
+
+/** The text of every `*.module.ts` file, import lines removed, joined. */
+function moduleRegistrations(root: string): string {
+  return collectSourceFiles(root)
+    .filter(file => file.endsWith('.module.ts'))
+    .map(file =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(line => !/^\s*import\b/.test(line))
+        .join('\n'),
+    )
+    .join('\n');
 }
 
 describe('@Cron lock coverage', () => {
@@ -148,6 +165,37 @@ describe('@Cron lock coverage', () => {
       .map(method => `${method.file}:${method.line} → ${method.name}()`);
 
     expect(withLiteralKeys).toEqual([]);
+  });
+
+  it('every class with a @Cron method is named in a module', () => {
+    // @nestjs/schedule only discovers @Cron on providers Nest instantiated. A
+    // task class left out of its module's providers compiles, passes its own
+    // unit tests, and never runs. Import lines are stripped, so an import
+    // alone does not count; a multi-line import is not stripped, a known
+    // looseness of this text scan.
+    const registrations = moduleRegistrations(SRC_ROOT);
+    const classes = [...new Set(cronMethods.map(method => method.className))];
+    const unregistered = classes.filter(
+      className => !new RegExp(`\\b${className}\\b`).test(registrations),
+    );
+
+    expect(unregistered).toEqual([]);
+  });
+
+  it('no two @Cron methods run under the same lock name', () => {
+    // Two jobs on one name exclude each other, so on every tick one of them
+    // does not run. Unique constant values (below) do not catch two call
+    // sites passing the same constant.
+    const byLock = new Map<string, string[]>();
+    for (const method of cronMethods) {
+      const lock = /runExclusive\(\s*CronLockName\.(\w+)/.exec(method.body)?.[1];
+      if (lock !== undefined) {
+        byLock.set(lock, [...(byLock.get(lock) ?? []), `${method.className}.${method.name}`]);
+      }
+    }
+    const shared = [...byLock].filter(([, users]) => users.length > 1);
+
+    expect(shared).toEqual([]);
   });
 
   it('lock names are unique — no two jobs share a key', () => {
