@@ -46,6 +46,16 @@ export const GAMIFICATION_CONSTANTS = {
   REVIEW_POINTS: 10,
 } as const;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The loyalty order-completed queue's message TTL (order-events.listener.ts). */
+const REFERRAL_EVENT_GRACE_MS = DAY_MS;
+
+/** A pickup time from an event, which may have crossed a queue as a string. */
+function readableTime(at: Date): Date {
+  return Number.isNaN(at.getTime()) ? new Date() : at;
+}
+
 /**
  * GamificationService
  * Handles all gamification features for loyalty program
@@ -327,23 +337,34 @@ export class GamificationService {
   /**
    * Update friend's bag count when they complete an order pickup
    * Called from OrderService when pickup is confirmed
+   *
+   * Only bags picked up before the referral's `expiresAt` count. The nightly
+   * sweep marks overdue referrals EXPIRED, but until it runs (and a sleeping
+   * instance can miss its tick) an overdue referral is still PENDING, so the
+   * window is checked here, in every filter, rather than trusted to the sweep.
+   *
+   * @param pickedUpAt - When the order completed; an unreadable one counts as now.
    */
-  async updateFriendBagCount(friendUserId: string, bagsCount: number): Promise<void> {
+  async updateFriendBagCount(
+    friendUserId: string,
+    bagsCount: number,
+    pickedUpAt: Date = new Date(),
+  ): Promise<void> {
     const friendObjectId = new Types.ObjectId(friendUserId);
+    const at = readableTime(pickedUpAt);
 
-    // Find all referrers who have this friend in a *pending* referral. $elemMatch
-    // is required: the two dotted paths above matched a document where any entry
-    // had the friend and any entry was pending, which are not necessarily the
-    // same entry.
-    const referrers = await this.loyaltyModel.find({
-      friendReferrals: {
-        $elemMatch: { friendUserId: friendObjectId, status: FriendReferralStatus.PENDING },
-      },
-    });
-
+    // A *pending* referral of this friend that was still open at pickup.
+    // $elemMatch is required: separate dotted paths match a document where any
+    // entry has the friend and any other entry is pending.
     const pendingMatch = {
-      $elemMatch: { friendUserId: friendObjectId, status: FriendReferralStatus.PENDING },
+      $elemMatch: {
+        friendUserId: friendObjectId,
+        status: FriendReferralStatus.PENDING,
+        expiresAt: { $gt: at },
+      },
     };
+
+    const referrers = await this.loyaltyModel.find({ friendReferrals: pendingMatch });
 
     for (const referrer of referrers) {
       // Add the bags atomically and read back the post-image. The previous form
@@ -382,15 +403,15 @@ export class GamificationService {
       // not apply here.
       //
       // Claiming first means a failed addPoints under-awards rather than
-      // double-awards. That is the correct way round — an unpaid bonus is
-      // visible (status COMPLETED with no matching points transaction) and an
-      // admin can grant it, whereas a double payout is silent.
+      // double-awards: awardReferralBonus logs the unpaid bonus with the ids
+      // an admin needs, whereas a double payout would be silent.
       const claimed = await this.loyaltyModel.findOneAndUpdate(
         { _id: referrer._id, friendReferrals: pendingMatch },
         {
           $set: {
             'friendReferrals.$.status': FriendReferralStatus.COMPLETED,
-            'friendReferrals.$.completedAt': new Date(),
+            // Completed when the qualifying order was, as the business path records.
+            'friendReferrals.$.completedAt': at,
             'friendReferrals.$.pointsAwarded': GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
           },
           $inc: { friendReferralsCompleted: 1 },
@@ -402,14 +423,11 @@ export class GamificationService {
         continue;
       }
 
-      await this.loyaltyService.addPoints(referrer.userId.toString(), {
-        amount: GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
-        reason: `Friend referral completed: Friend bought ${referral.friendBagCount} bags`,
-        bypassMultiplier: true,
-      });
-
-      this.logger.log(
-        `Friend referral completed! Awarded ${GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS} points to ${referrer.userId}`,
+      await this.awardReferralBonus(
+        referrer.userId.toString(),
+        GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
+        `Friend referral completed: Friend bought ${referral.friendBagCount} bags`,
+        `friend ${friendUserId}`,
       );
     }
   }
@@ -474,81 +492,124 @@ export class GamificationService {
    * Called from OrderService when pickup is confirmed (for merchant).
    *
    * First-sale timing: The 30-day expiry window starts from the business's
-   * first bag sold (firstSaleAt), not from the registration date.
+   * first bag sold (firstSaleAt), not from the registration date. Before that
+   * first sale, `expiresAt` is the registration deadline for making it.
+   *
+   * Every step is one conditional update on a referral that is PENDING and
+   * still open at the sale, the same shape as `updateFriendBagCount`: the
+   * count is `$inc`ed, and PENDING -> COMPLETED is claimed before the points
+   * are paid, so two sales confirmed together pay the bonus once.
+   *
+   * @param soldAt - When the order completed; an unreadable one counts as now.
    */
-  async updateBusinessOrderCount(businessUserId: string, bagsCount = 1): Promise<void> {
-    const referrers = await this.loyaltyModel.find({
-      'businessReferrals.businessUserId': new Types.ObjectId(businessUserId),
-      'businessReferrals.status': BusinessReferralStatus.PENDING,
-    });
+  async updateBusinessOrderCount(
+    businessUserId: string,
+    bagsCount = 1,
+    soldAt: Date = new Date(),
+  ): Promise<void> {
+    const businessObjectId = new Types.ObjectId(businessUserId);
+    const at = readableTime(soldAt);
+    const open = {
+      businessUserId: businessObjectId,
+      status: BusinessReferralStatus.PENDING,
+      expiresAt: { $gt: at },
+    };
+
+    const referrers = await this.loyaltyModel
+      .find({ businessReferrals: { $elemMatch: open } })
+      .select('_id userId')
+      .lean();
 
     for (const referrer of referrers) {
-      const referralIndex = referrer.businessReferrals.findIndex(
+      // First sale: the 30-day window runs from it. Sales can be processed out
+      // of order (concurrent consumers, a requeue), so a sale earlier than the
+      // recorded first one moves the window back to it.
+      await this.loyaltyModel.updateOne(
+        {
+          _id: referrer._id,
+          businessReferrals: {
+            $elemMatch: { ...open, $or: [{ firstSaleAt: null }, { firstSaleAt: { $gt: at } }] },
+          },
+        },
+        {
+          $set: {
+            'businessReferrals.$.firstSaleAt': at,
+            'businessReferrals.$.expiresAt': new Date(
+              at.getTime() + GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_EXPIRY_DAYS * DAY_MS,
+            ),
+          },
+        },
+      );
+
+      const incremented = await this.loyaltyModel.findOneAndUpdate(
+        { _id: referrer._id, businessReferrals: { $elemMatch: open } },
+        { $inc: { 'businessReferrals.$.businessOrderCount': bagsCount } },
+        { new: true },
+      );
+      const referral = incremented?.businessReferrals.find(
         r =>
           r.businessUserId.toString() === businessUserId &&
           r.status === BusinessReferralStatus.PENDING,
       );
-
-      if (referralIndex === -1) {
+      if (
+        !referral ||
+        referral.businessOrderCount < GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED
+      ) {
         continue;
       }
 
-      const referral = referrer.businessReferrals[referralIndex];
-      if (!referral) {
-        continue;
-      }
-
-      const now = new Date();
-      const newOrderCount = referral.businessOrderCount + bagsCount;
-
-      const isFirstSale = !referral.firstSaleAt;
-      const firstSaleAt = referral.firstSaleAt ?? now;
-      const expiresAt = isFirstSale
-        ? new Date(
-            now.getTime() +
-              GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
-          )
-        : referral.expiresAt;
-
-      if (newOrderCount >= GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED) {
-        await this.loyaltyService.addPoints(referrer.userId.toString(), {
-          amount: GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
-          reason: `Business referral completed: Business sold ${newOrderCount} bags`,
-          bypassMultiplier: true,
-        });
-
-        referral.businessOrderCount = newOrderCount;
-        referral.status = BusinessReferralStatus.COMPLETED;
-        referral.completedAt = now;
-        referral.pointsAwarded = GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS;
-        if (isFirstSale) {
-          referral.firstSaleAt = firstSaleAt;
-          referral.expiresAt = expiresAt;
-        }
-        referrer.businessReferralsCompleted = (referrer.businessReferralsCompleted || 0) + 1;
-
-        await referrer.save();
-
-        this.logger.log(
-          `Business referral completed! Awarded ${GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS} points to ${referrer.userId}`,
-        );
-      } else {
-        const updateFields: Record<string, unknown> = {
-          'businessReferrals.$.businessOrderCount': newOrderCount,
-        };
-        if (isFirstSale) {
-          updateFields['businessReferrals.$.firstSaleAt'] = firstSaleAt;
-          updateFields['businessReferrals.$.expiresAt'] = expiresAt;
-        }
-
-        await this.loyaltyModel.updateOne(
-          {
-            _id: referrer._id,
-            'businessReferrals.businessUserId': new Types.ObjectId(businessUserId),
+      // Claim before paying: only one caller flips PENDING -> COMPLETED, so the
+      // bonus is never paid twice. A failed payment is logged by awardReferralBonus.
+      const claimed = await this.loyaltyModel.findOneAndUpdate(
+        { _id: referrer._id, businessReferrals: { $elemMatch: open } },
+        {
+          $set: {
+            'businessReferrals.$.status': BusinessReferralStatus.COMPLETED,
+            'businessReferrals.$.completedAt': at,
+            'businessReferrals.$.pointsAwarded': GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
           },
-          { $set: updateFields },
-        );
+          $inc: { businessReferralsCompleted: 1 },
+        },
+        { new: true },
+      );
+      if (!claimed) {
+        continue;
       }
+
+      await this.awardReferralBonus(
+        referrer.userId.toString(),
+        GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
+        `Business referral completed: Business sold ${referral.businessOrderCount} bags`,
+        `business ${businessUserId}`,
+      );
+    }
+  }
+
+  /**
+   * Pays a referral bonus whose referral is already claimed COMPLETED. The
+   * claim is what stops a second payment, so a failure here cannot be retried
+   * by running the referral again: it is logged with everything an admin needs
+   * to grant the points, and the caller carries on with its other referrers.
+   */
+  private async awardReferralBonus(
+    referrerUserId: string,
+    amount: number,
+    reason: string,
+    referred: string,
+  ): Promise<void> {
+    try {
+      await this.loyaltyService.addPoints(referrerUserId, {
+        amount,
+        reason,
+        bypassMultiplier: true,
+      });
+      this.logger.log(`Referral completed! Awarded ${amount} points to ${referrerUserId}`);
+    } catch (error) {
+      this.logger.error(
+        `Referral bonus NOT paid: referrer ${referrerUserId}, ${referred}, ${amount} points. ` +
+          `The referral is COMPLETED; grant the points by hand. ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
   }
 
@@ -919,35 +980,37 @@ export class GamificationService {
       throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
     }
 
+    // Pending means still winnable: the sweep expires overdue referrals a day
+    // late on purpose (runStaleReferralExpiry), and they must not show meanwhile.
+    const now = new Date();
+    const openFriends = (account.friendReferrals ?? []).filter(
+      r => r.status === FriendReferralStatus.PENDING && r.expiresAt > now,
+    );
+    const openBusinesses = (account.businessReferrals ?? []).filter(
+      r => r.status === BusinessReferralStatus.PENDING && r.expiresAt > now,
+    );
+
     return {
       referralCode: account.referralCode,
       friendReferrals: {
-        pending:
-          account.friendReferrals?.filter(r => r.status === FriendReferralStatus.PENDING).length ||
-          0,
+        pending: openFriends.length,
         completed: account.friendReferralsCompleted || 0,
         pointsReward: GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
-        pendingDetails: account.friendReferrals
-          ?.filter(r => r.status === FriendReferralStatus.PENDING)
-          .map(r => ({
-            friendBagCount: r.friendBagCount,
-            bagsRequired: GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_BAGS_REQUIRED,
-            expiresAt: r.expiresAt,
-          })),
+        pendingDetails: openFriends.map(r => ({
+          friendBagCount: r.friendBagCount,
+          bagsRequired: GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_BAGS_REQUIRED,
+          expiresAt: r.expiresAt,
+        })),
       },
       businessReferrals: {
-        pending:
-          account.businessReferrals?.filter(r => r.status === BusinessReferralStatus.PENDING)
-            .length || 0,
+        pending: openBusinesses.length,
         completed: account.businessReferralsCompleted || 0,
         pointsReward: GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
-        pendingDetails: account.businessReferrals
-          ?.filter(r => r.status === BusinessReferralStatus.PENDING)
-          .map(r => ({
-            businessOrderCount: r.businessOrderCount,
-            ordersRequired: GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED,
-            expiresAt: r.expiresAt,
-          })),
+        pendingDetails: openBusinesses.map(r => ({
+          businessOrderCount: r.businessOrderCount,
+          ordersRequired: GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED,
+          expiresAt: r.expiresAt,
+        })),
       },
       loginStreak: {
         currentStreak: account.loginStreak?.currentStreak || 0,
@@ -1002,20 +1065,24 @@ export class GamificationService {
   }
 
   private async runStaleReferralExpiry(): Promise<void> {
-    const now = new Date();
+    // A sale or pickup is judged by when its order completed, and its event
+    // can reach the listener up to a queue TTL later. Expiring a referral
+    // before then would drop an in-time sale that is still in flight; the
+    // completion filters already refuse anything after the deadline.
+    const cutoff = new Date(Date.now() - REFERRAL_EVENT_GRACE_MS);
 
     // Expire friend referrals
     const friendResult = await this.loyaltyModel.updateMany(
       {
         'friendReferrals.status': FriendReferralStatus.PENDING,
-        'friendReferrals.expiresAt': { $lt: now },
+        'friendReferrals.expiresAt': { $lt: cutoff },
       },
       {
         $set: { 'friendReferrals.$[elem].status': FriendReferralStatus.EXPIRED },
       },
       {
         arrayFilters: [
-          { 'elem.status': FriendReferralStatus.PENDING, 'elem.expiresAt': { $lt: now } },
+          { 'elem.status': FriendReferralStatus.PENDING, 'elem.expiresAt': { $lt: cutoff } },
         ],
       },
     );
@@ -1024,14 +1091,14 @@ export class GamificationService {
     const businessResult = await this.loyaltyModel.updateMany(
       {
         'businessReferrals.status': BusinessReferralStatus.PENDING,
-        'businessReferrals.expiresAt': { $lt: now },
+        'businessReferrals.expiresAt': { $lt: cutoff },
       },
       {
         $set: { 'businessReferrals.$[elem].status': BusinessReferralStatus.EXPIRED },
       },
       {
         arrayFilters: [
-          { 'elem.status': BusinessReferralStatus.PENDING, 'elem.expiresAt': { $lt: now } },
+          { 'elem.status': BusinessReferralStatus.PENDING, 'elem.expiresAt': { $lt: cutoff } },
         ],
       },
     );

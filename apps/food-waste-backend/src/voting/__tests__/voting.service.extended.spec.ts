@@ -18,7 +18,7 @@ import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
 import { Counter } from '../schemas/counter.schema';
 import { Vote } from '../schemas/vote.schema';
 import { VotingAuditLog } from '../schemas/voting-audit-log.schema';
-import { VotingCycle } from '../schemas/voting-cycle.schema';
+import { DEFAULT_SEASON_BAG_TARGET, VotingCycle } from '../schemas/voting-cycle.schema';
 import { VotingEligibility } from '../schemas/voting-eligibility.schema';
 import { BALLOT_DURATION_MS, VOTING_AUDIT_ACTIONS, VOTING_ERROR_CODES } from '../voting.constants';
 import { VotingPrizeService } from '../services/voting-prize.service';
@@ -513,7 +513,16 @@ describe('VotingService (extended)', () => {
       await service.expireCycle(mockCycleId.toString());
 
       expect(cycleModel.findOneAndUpdate).toHaveBeenCalledWith(
-        { _id: new Types.ObjectId(mockCycleId.toString()), status: CycleStatus.ACTIVE },
+        {
+          _id: new Types.ObjectId(mockCycleId.toString()),
+          status: CycleStatus.ACTIVE,
+          $expr: {
+            $lt: [
+              { $ifNull: ['$seasonBagProgress', 0] },
+              { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+            ],
+          },
+        },
         { $set: { status: CycleStatus.EXPIRED, isLive: null } },
         { new: true },
       );

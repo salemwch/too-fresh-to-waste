@@ -42,20 +42,13 @@ export class VotingCron {
         return;
       }
 
-      const now = new Date();
-
-      // Check expiry first: cycleEndDate passed and goal not met
-      if (now >= activeCycle.cycleEndDate) {
-        const expired = await this.votingService.expireCycle(
-          (activeCycle._id as import('mongoose').Types.ObjectId).toString(),
-        );
-        if (expired) {
-          this.logger.log(`Cycle ${activeCycle.name} expired — goal not met by end date`);
-        }
-        return;
-      }
-
-      // Check if season bag goal is met
+      // Goal first. Progress counts only bags saved before the end date: live
+      // ones by the order's completion time (incrementSeasonBagProgress), and
+      // the activation seed by when their points were recorded. So a goal met
+      // here was met in time, even when this check runs after the end date - a
+      // sleeping instance, or the five-minute interval straddling it. Checking
+      // the date first expired it. A bag whose event arrives after this has
+      // expired the cycle is not counted: the cycle is no longer ACTIVE.
       if (activeCycle.seasonBagProgress >= activeCycle.seasonBagTarget) {
         const cycleId = (activeCycle._id as import('mongoose').Types.ObjectId).toString();
         const opened = await this.votingService.openBallot(cycleId);
@@ -71,6 +64,16 @@ export class VotingCron {
               snapshotError instanceof Error ? snapshotError.stack : undefined,
             );
           }
+        }
+        return;
+      }
+
+      if (new Date() >= activeCycle.cycleEndDate) {
+        const expired = await this.votingService.expireCycle(
+          (activeCycle._id as import('mongoose').Types.ObjectId).toString(),
+        );
+        if (expired) {
+          this.logger.log(`Cycle ${activeCycle.name} expired - goal not met by end date`);
         }
       }
     } catch (error) {

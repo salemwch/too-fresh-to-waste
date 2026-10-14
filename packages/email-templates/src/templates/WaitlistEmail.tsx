@@ -4,7 +4,6 @@ import * as React from 'react';
 import { EmailBase, styles } from '../components/EmailBase';
 import { DEFAULT_EMAIL_LOCALE, formatEmailText, type EmailLocale } from '../i18n/locale';
 import { emailMessages } from '../i18n/messages';
-import { richText } from '../i18n/rich-text';
 
 export interface WaitlistEmailProps {
   email: string;
@@ -23,8 +22,6 @@ export function WaitlistEmail({ email, locale = DEFAULT_EMAIL_LOCALE }: Waitlist
 
         <Section style={{ ...styles.notice, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }}>
           <Text style={{ ...styles.noticeText, color: '#166534' }}>
-            {richText(m.waitlist.launch)}
-            <br />
             {m.waitlist.launchFollowUp}
           </Text>
         </Section>

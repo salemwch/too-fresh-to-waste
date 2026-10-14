@@ -190,7 +190,11 @@ export class User {
   @Prop({ type: Number, default: 0 })
   longestStreak!: number;
 
-  /** YYYY-MM-DD in Africa/Tunis timezone — last calendar day an offer was created */
+  /**
+   * YYYY-MM-DD in Africa/Tunis timezone: the last calendar day an offer was
+   * created, or the last day a streak freeze covered. See
+   * sustainability/utils/listing-streak.ts.
+   */
   @Prop({ type: String, default: null })
   lastListedDate!: string | null;
 

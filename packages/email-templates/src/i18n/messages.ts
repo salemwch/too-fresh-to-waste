@@ -72,7 +72,6 @@ export interface EmailMessages {
     preview: string;
     greeting: string;
     thanks: string;
-    launch: string;
     launchFollowUp: string;
     listIntro: string;
     items: readonly string[];
@@ -214,7 +213,6 @@ const en: EmailMessages = {
     greeting: "You're on the list! 🚀",
     thanks:
       "Thank you for signing up — we've saved your spot on the Too Fresh To Waste launch list.",
-    launch: '📅 **Launch date: June 6, 2026**',
     launchFollowUp: "You'll receive an email the moment the app is live and ready to download.",
     listIntro: "Here's what's waiting for you:",
     items: [
@@ -228,7 +226,6 @@ const en: EmailMessages = {
       '',
       'Thank you for signing up for the Too Fresh To Waste launch list.',
       '',
-      'Launch date: June 6, 2026',
       "You'll receive an email the moment the app is live.",
       '',
       'The Too Fresh To Waste Team',
@@ -373,7 +370,6 @@ const fr: EmailMessages = {
     greeting: 'Vous êtes sur la liste ! 🚀',
     thanks:
       'Merci pour votre inscription : votre place est réservée sur la liste de lancement de Too Fresh To Waste.',
-    launch: '📅 **Date de lancement : 6 juin 2026**',
     launchFollowUp:
       "Vous recevrez un e-mail dès que l'application sera disponible au téléchargement.",
     listIntro: 'Voici ce qui vous attend :',
@@ -388,7 +384,6 @@ const fr: EmailMessages = {
       '',
       'Merci pour votre inscription sur la liste de lancement de Too Fresh To Waste.',
       '',
-      'Date de lancement : 6 juin 2026',
       "Vous recevrez un e-mail dès que l'application sera disponible.",
       '',
       "L'équipe Too Fresh To Waste",
@@ -526,7 +521,6 @@ const ar: EmailMessages = {
     preview: 'أنت على قائمة إطلاق Too Fresh To Waste! 🚀',
     greeting: 'أنت على القائمة! 🚀',
     thanks: 'شكرًا لتسجيلك، لقد حجزنا مكانك على قائمة إطلاق Too Fresh To Waste.',
-    launch: '📅 **تاريخ الإطلاق: 6 جوان 2026**',
     launchFollowUp: 'ستصلك رسالة فور توفّر التطبيق وجاهزيته للتحميل.',
     listIntro: 'إليك ما ينتظرك:',
     items: [
@@ -540,7 +534,6 @@ const ar: EmailMessages = {
       '',
       'شكرًا لتسجيلك في قائمة إطلاق Too Fresh To Waste.',
       '',
-      'تاريخ الإطلاق: 6 جوان 2026',
       'ستصلك رسالة فور توفّر التطبيق.',
       '',
       'فريق Too Fresh To Waste',

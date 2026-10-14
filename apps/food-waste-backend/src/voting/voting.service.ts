@@ -28,7 +28,11 @@ import {
 import { Counter, type CounterDocument } from './schemas/counter.schema';
 import { Vote, type VoteDocument } from './schemas/vote.schema';
 import { VotingAuditLog, type VotingAuditLogDocument } from './schemas/voting-audit-log.schema';
-import { VotingCycle, type VotingCycleDocument } from './schemas/voting-cycle.schema';
+import {
+  DEFAULT_SEASON_BAG_TARGET,
+  VotingCycle,
+  type VotingCycleDocument,
+} from './schemas/voting-cycle.schema';
 import {
   VotingEligibility,
   type VotingEligibilityDocument,
@@ -241,9 +245,14 @@ export class VotingService {
       adminId,
     );
 
-    // Seed season bag progress if cycleStartDate is in the past
-    if (updated.cycleStartDate < new Date()) {
-      const seedCount = await this.aggregateBagCountForCycle(updated.cycleStartDate, new Date());
+    // Seed season bag progress if cycleStartDate is in the past, counting only
+    // bags inside the season. Points history records when the points were
+    // written, not when the order completed, so the seed's clock is the
+    // processing time; the live path uses the completion time.
+    const now = new Date();
+    if (updated.cycleStartDate < now) {
+      const seedUntil = updated.cycleEndDate < now ? updated.cycleEndDate : now;
+      const seedCount = await this.aggregateBagCountForCycle(updated.cycleStartDate, seedUntil);
       if (seedCount > 0) {
         await this.cycleModel.updateOne(
           { _id: updated._id },
@@ -306,9 +315,25 @@ export class VotingService {
     return this.runTally(cycleId);
   }
 
+  /**
+   * Ends a season whose goal was not met. The goal is checked in the same
+   * write, so a last in-season bag that lands between the caller's read and
+   * this update leaves the cycle ACTIVE for the ballot to open, not EXPIRED.
+   */
   async expireCycle(cycleId: string): Promise<VotingCycleDocument | null> {
     const updated = await this.cycleModel.findOneAndUpdate(
-      { _id: new Types.ObjectId(cycleId), status: CycleStatus.ACTIVE },
+      {
+        _id: new Types.ObjectId(cycleId),
+        status: CycleStatus.ACTIVE,
+        // A cycle stored before the target existed reads the default, as
+        // Mongoose hydrates it; a missing field would never compare as short.
+        $expr: {
+          $lt: [
+            { $ifNull: ['$seasonBagProgress', 0] },
+            { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+          ],
+        },
+      },
       { $set: { status: CycleStatus.EXPIRED, isLive: null } },
       { new: true },
     );
@@ -926,9 +951,16 @@ export class VotingService {
 
   // ── Season bag progress increment ─────────────────────────────────────────
 
-  async incrementSeasonBagProgress(bagCount: number): Promise<void> {
+  /**
+   * Counts bags toward the active season's goal, only when they were saved
+   * inside the season. A cycle stays ACTIVE past its end date until the cron
+   * expires it; bags saved in that window must not meet a goal after the fact.
+   * `savedAt` is when the order completed; an unreadable one counts as now.
+   */
+  async incrementSeasonBagProgress(bagCount: number, savedAt: Date = new Date()): Promise<void> {
+    const at = Number.isNaN(savedAt.getTime()) ? new Date() : savedAt;
     await this.cycleModel.updateOne(
-      { status: CycleStatus.ACTIVE },
+      { status: CycleStatus.ACTIVE, cycleStartDate: { $lte: at }, cycleEndDate: { $gt: at } },
       { $inc: { seasonBagProgress: bagCount } },
     );
   }

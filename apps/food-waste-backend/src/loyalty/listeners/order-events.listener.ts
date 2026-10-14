@@ -131,8 +131,14 @@ export class OrderEventsListener {
         }
       }
 
+      // A queued event carries completedAt as an ISO string. Referral windows
+      // and the season are judged by when the order completed, not when this
+      // ran, as long as the referral or cycle is still open to it: the referral
+      // sweep waits out the queue TTL, the season cron does not.
+      const completedAt = new Date(event.completedAt);
+
       // Update gamification tracking
-      await this.gamificationService.updateFriendBagCount(event.userId, totalBags);
+      await this.gamificationService.updateFriendBagCount(event.userId, totalBags, completedAt);
       const streakResult = await this.gamificationService.updatePurchaseStreak(
         event.userId,
         totalBags,
@@ -148,6 +154,7 @@ export class OrderEventsListener {
       await this.gamificationService.updateBusinessOrderCount(
         event.merchantId,
         event.metadata?.itemCount ?? 1,
+        completedAt,
       );
 
       // Increment community bag goal (non-blocking — must NOT fail loyalty flow)
@@ -161,7 +168,7 @@ export class OrderEventsListener {
 
       // Increment voting cycle season bag progress (non-blocking)
       try {
-        await this.votingService.incrementSeasonBagProgress(totalBags);
+        await this.votingService.incrementSeasonBagProgress(totalBags, completedAt);
       } catch (votingError) {
         this.logger.warn(
           `Voting goal increment failed for order ${event.orderId}: ${(votingError as Error).message}`,
