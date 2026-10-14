@@ -15,9 +15,14 @@
 import { getQueueToken } from '@nestjs/bull';
 import { Test } from '@nestjs/testing';
 
-import { NOTIFICATION_JOB, NOTIFICATION_QUEUE } from '../notifications.constants';
+import {
+  NOTIFICATION_JOB,
+  NOTIFICATION_QUEUE,
+  NotificationFailure,
+} from '../notifications.constants';
 import { NotificationProcessor } from '../processors/notification.processor';
 import { NotificationService } from '../services/notification.service';
+import { NotificationTrigger } from '../types/notification.types';
 
 import type { ISendNotificationRequest } from '../interfaces/notification.interfaces';
 import type { Job } from 'bull';
@@ -25,7 +30,7 @@ import type { TestingModule } from '@nestjs/testing';
 
 const request: ISendNotificationRequest = {
   type: 'push',
-  trigger: 'order_confirmed',
+  trigger: NotificationTrigger.ORDER_CONFIRMED,
   target: { userId: 'user-1' },
   payload: { title: 'New Order', body: 'Pickup code: 123456' },
 };
@@ -115,6 +120,7 @@ describe('NotificationProcessor', () => {
 
   const makeJob = (over: Partial<Job<ISendNotificationRequest>> = {}) =>
     ({
+      id: 'job-1',
       data: request,
       attemptsMade: 1,
       opts: { attempts: 5 },
@@ -143,7 +149,12 @@ describe('NotificationProcessor', () => {
 
     await processor.handleSend(makeJob());
 
-    expect(notificationService.sendNotification).toHaveBeenCalledWith(request);
+    // The same request, plus the job's id as the provider idempotency key so a
+    // retry of an attempt the provider already accepted is not delivered twice.
+    expect(notificationService.sendNotification).toHaveBeenCalledWith({
+      ...request,
+      metadata: { ...request.metadata, idempotencyKey: 'notification-job/job-1' },
+    });
   });
 
   it('completes quietly on success', async () => {
@@ -174,7 +185,7 @@ describe('NotificationProcessor', () => {
     // more times to reach the same decision.
     notificationService.sendNotification.mockResolvedValue({
       success: false,
-      error: 'Blocked by user preferences',
+      error: NotificationFailure.BLOCKED_BY_PREFERENCES,
     });
 
     await expect(processor.handleSend(makeJob())).resolves.toBeUndefined();

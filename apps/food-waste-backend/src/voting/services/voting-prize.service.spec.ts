@@ -347,7 +347,7 @@ describe('VotingPrizeService', () => {
 
       expect(mocks.email.sendTemplateEmail).toHaveBeenCalledWith(
         expect.objectContaining({ subject: expect.stringContaining('Electric Scooter') }),
-        expect.objectContaining({ userId: 'admin@test.com' }),
+        expect.objectContaining({ email: 'admin@test.com' }),
       );
     });
 

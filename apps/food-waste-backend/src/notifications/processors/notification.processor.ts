@@ -2,7 +2,11 @@ import { Process, Processor, OnQueueFailed } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 
 import { QueueConcurrency } from '../../common/constants/queue-concurrency.constant';
-import { NOTIFICATION_JOB, NOTIFICATION_QUEUE } from '../notifications.constants';
+import {
+  NOTIFICATION_JOB,
+  NOTIFICATION_QUEUE,
+  PERMANENT_NOTIFICATION_FAILURES,
+} from '../notifications.constants';
 import { NotificationService } from '../services/notification.service';
 
 import type { ISendNotificationRequest } from '../interfaces/notification.interfaces';
@@ -27,20 +31,26 @@ export class NotificationProcessor {
   async handleSend(job: Job<ISendNotificationRequest>): Promise<void> {
     const request = job.data;
 
-    const result = await this.notificationService.sendNotification(request);
+    // The job id is the same on every retry, so a provider that already
+    // accepted an earlier attempt drops the repeat instead of sending twice.
+    const result = await this.notificationService.sendNotification({
+      ...request,
+      metadata: { ...request.metadata, idempotencyKey: `notification-job/${String(job.id)}` },
+    });
 
     if (!result.success) {
       /*
        * Throwing is what tells Bull to retry. Returning normally would mark the
        * job complete and silently drop a notification that never arrived.
        *
-       * One exception: a send blocked by the user's own preferences is a
-       * correct outcome, not a failure. Retrying it would hammer the provider
-       * four more times to reach the same decision, so it completes quietly.
+       * Except for failures a retry cannot change (PERMANENT_NOTIFICATION_FAILURES):
+       * the user's own preferences, no reachable email address, no device.
+       * Retrying those would reach the same answer four more times and save a
+       * new notification record on each attempt, so the job completes.
        */
-      if (result.error === 'Blocked by user preferences') {
+      if (result.error !== undefined && PERMANENT_NOTIFICATION_FAILURES.has(result.error)) {
         this.logger.debug(
-          `Notification "${request.trigger}" suppressed by user preferences — not retrying`,
+          `Notification "${request.trigger}" not delivered: ${result.error} - not retrying`,
         );
         return;
       }

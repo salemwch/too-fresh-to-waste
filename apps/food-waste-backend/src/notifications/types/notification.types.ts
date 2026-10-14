@@ -44,6 +44,14 @@ export enum NotificationTrigger {
   ESTABLISHMENT_REJECTED = 'establishment_rejected',
   ESTABLISHMENT_TRIAL_EXPIRING_SOON = 'establishment_trial_expiring_soon',
   ESTABLISHMENT_TRIAL_EXPIRED = 'establishment_trial_expired',
+  ESTABLISHMENT_STATUS_CHANGED = 'establishment_status_changed',
+  USER_STATUS_ACTIVE = 'user_status_active',
+  USER_STATUS_PENDING = 'user_status_pending',
+  USER_STATUS_SUSPENDED = 'user_status_suspended',
+  USER_STATUS_BLOCKED = 'user_status_blocked',
+  USER_STATUS_SUSPENDED_CRITICAL = 'user_status_suspended_critical',
+  USER_STATUS_BLOCKED_CRITICAL = 'user_status_blocked_critical',
+  ADMIN_BROADCAST = 'admin_broadcast',
   NEW_REVIEW = 'new_review',
   PRIZE_CLAIMED = 'prize_claimed',
   LEADERBOARD_UNDER_ATTACK = 'leaderboard_under_attack',
@@ -70,6 +78,12 @@ export interface NotificationPayload {
 
 export interface NotificationTarget {
   userId?: string | undefined;
+  /**
+   * A literal address, for mail that goes to configured staff addresses
+   * (ADMIN_NOTIFICATION_EMAILS) rather than to a user. User mail is addressed
+   * by `userId`, so the address always comes from the account.
+   */
+  email?: string | undefined;
   userIds?: string[] | undefined;
   establishmentId?: string | undefined;
   segment?: string | undefined;

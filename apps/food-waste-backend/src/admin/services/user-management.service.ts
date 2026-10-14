@@ -24,6 +24,7 @@ import { EventBusService } from '../../common/services/event-bus/event-bus.servi
 import { LeanDocument } from '../../common/types/mongoose.types';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
+import { NotificationTrigger } from '../../notifications/types/notification.types';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
@@ -155,6 +156,30 @@ const EMPTY_USER_OVERVIEW_AGGREGATION: UserOverviewAggregationResult = {
   usersByRole: [],
   usersByStatus: [],
   activeUsers: [],
+};
+
+/**
+ * The notification trigger for each status an admin can set. Exhaustive, so a
+ * status added later does not compile until it is given one. Deleted and
+ * anonymised accounts get no notification.
+ */
+const USER_STATUS_TRIGGERS: Readonly<Record<UserStatus, NotificationTrigger | null>> = {
+  [UserStatus.ACTIVE]: NotificationTrigger.USER_STATUS_ACTIVE,
+  [UserStatus.PENDING]: NotificationTrigger.USER_STATUS_PENDING,
+  [UserStatus.SUSPENDED]: NotificationTrigger.USER_STATUS_SUSPENDED,
+  [UserStatus.BLOCKED]: NotificationTrigger.USER_STATUS_BLOCKED,
+  [UserStatus.DELETED]: null,
+  [UserStatus.ANONYMIZED]: null,
+};
+
+/** The extra push sent for the statuses isCriticalStatusChange covers. */
+const CRITICAL_STATUS_TRIGGERS: Readonly<Record<UserStatus, NotificationTrigger | null>> = {
+  [UserStatus.ACTIVE]: null,
+  [UserStatus.PENDING]: null,
+  [UserStatus.SUSPENDED]: NotificationTrigger.USER_STATUS_SUSPENDED_CRITICAL,
+  [UserStatus.BLOCKED]: NotificationTrigger.USER_STATUS_BLOCKED_CRITICAL,
+  [UserStatus.DELETED]: null,
+  [UserStatus.ANONYMIZED]: null,
 };
 
 @Injectable()
@@ -682,22 +707,20 @@ export class UserManagementService {
     previousStatus: UserStatus,
   ): Promise<void> {
     try {
-      const { status, reason, adminNotes } = updateDto;
+      // adminNotes are internal (see UpdateUserStatusDto): they stay in the
+      // audit log and never reach the user's inbox or notification data.
+      const { status, reason } = updateDto;
       const notificationReason = reason ?? 'No reason provided';
-      const notificationAdminNotes = adminNotes ?? '';
 
       this.logger.log(
         `Sending status change notification to user ${user._id}: ${previousStatus} -> ${status}`,
       );
 
       // Determine notification content based on status change
-      const notificationContent = this.getStatusChangeNotificationContent(
-        status,
-        reason,
-        adminNotes,
-      );
+      const notificationContent = this.getStatusChangeNotificationContent(status, reason);
 
-      if (!notificationContent) {
+      const trigger = USER_STATUS_TRIGGERS[status];
+      if (!notificationContent || trigger === null) {
         this.logger.warn(`No notification content configured for status change to ${status}`);
         return;
       }
@@ -713,7 +736,7 @@ export class UserManagementService {
       // Prepare notification request
       const notificationRequest: ISendNotificationRequest = {
         type: 'email',
-        trigger: `user_status_${status.toLowerCase()}`,
+        trigger,
         target: {
           userId: userIdString,
         },
@@ -725,7 +748,6 @@ export class UserManagementService {
             previousStatus,
             newStatus: status,
             reason: notificationReason,
-            adminNotes: notificationAdminNotes,
             timestamp: new Date().toISOString(),
           },
         },
@@ -738,7 +760,6 @@ export class UserManagementService {
           previousStatus: this.getStatusDisplayName(previousStatus),
           newStatus: this.getStatusDisplayName(status),
           reason: notificationReason,
-          adminNotes: notificationAdminNotes,
           supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
           appName: this.configService.get<string>('APP_NAME', 'Food Waste Management'),
           timestamp: new Date().toLocaleString(),
@@ -1092,16 +1113,12 @@ export class UserManagementService {
   private getStatusChangeNotificationContent(
     status: UserStatus,
     reason?: string,
-    adminNotes?: string,
   ): StatusNotificationContent | null {
     // Helper function to format additional notes
     const formatAdditionalInfo = (): string => {
       const parts: string[] = [];
       if (reason?.trim()) {
         parts.push(`Reason: ${reason}`);
-      }
-      if (adminNotes?.trim()) {
-        parts.push(`Admin Notes: ${adminNotes}`);
       }
       return parts.length > 0 ? ` ${parts.join('. ')}.` : '';
     };
@@ -1189,9 +1206,14 @@ export class UserManagementService {
         return;
       }
 
+      const trigger = CRITICAL_STATUS_TRIGGERS[status];
+      if (trigger === null) {
+        return;
+      }
+
       const pushRequest: ISendNotificationRequest = {
         type: 'push',
-        trigger: `user_status_${status.toLowerCase()}_critical`,
+        trigger,
         target: {
           userId: user._id.toString(),
         },
