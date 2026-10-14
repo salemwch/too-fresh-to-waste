@@ -7,6 +7,7 @@ import {
   IsString,
   MaxLength,
   IsBoolean,
+  IsDate,
   IsDateString,
   IsInt,
   IsIn,
@@ -100,6 +101,11 @@ export class UpdateEstablishmentStatusDto {
     example: '2024-12-31T23:59:59.999Z',
   })
   @IsOptional()
+  // JSON carries a string; without the transform the service received a
+  // string and failed on reactivationDate.getTime(), after the suspension had
+  // already been saved.
+  @Type(() => Date)
+  @IsDate()
   reactivationDate?: Date;
 }
 
