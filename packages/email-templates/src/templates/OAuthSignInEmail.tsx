@@ -2,6 +2,9 @@ import { Button, Section, Text } from '@react-email/components';
 import * as React from 'react';
 
 import { EmailBase, styles } from '../components/EmailBase';
+import { DEFAULT_EMAIL_LOCALE, formatEmailText, type EmailLocale } from '../i18n/locale';
+import { emailMessages } from '../i18n/messages';
+import { richText } from '../i18n/rich-text';
 
 const PROVIDER_LABELS: Record<string, string> = {
   google: 'Google',
@@ -9,41 +12,44 @@ const PROVIDER_LABELS: Record<string, string> = {
   apple: 'Apple',
 };
 
+/** The brand name of a sign-in provider; brand names are not translated. */
+export function oauthProviderLabel(provider: string): string {
+  return PROVIDER_LABELS[provider] ?? provider;
+}
+
 export interface OAuthSignInEmailProps {
   firstName: string;
   provider: string;
   loginUrl: string;
+  locale?: EmailLocale;
 }
 
-export function OAuthSignInEmail({ firstName, provider, loginUrl }: OAuthSignInEmailProps) {
-  const providerLabel = PROVIDER_LABELS[provider] ?? provider;
+export function OAuthSignInEmail({
+  firstName,
+  provider,
+  loginUrl,
+  locale = DEFAULT_EMAIL_LOCALE,
+}: OAuthSignInEmailProps) {
+  const m = emailMessages(locale);
+  const params = { name: firstName, provider: oauthProviderLabel(provider) };
 
   return (
-    <EmailBase preview={`Sign in to Too Fresh To Waste with ${providerLabel}`}>
+    <EmailBase preview={formatEmailText(m.oauthSignIn.preview, params)} locale={locale}>
       <Section style={styles.content}>
-        <Text style={styles.greeting}>Hi {firstName},</Text>
+        <Text style={styles.greeting}>{formatEmailText(m.oauthSignIn.greeting, params)}</Text>
 
-        <Text style={styles.paragraph}>
-          We received a password reset request for your Too Fresh To Waste account. However, your
-          account was created using <strong>{providerLabel} Sign-In</strong> — no password is
-          associated with it.
-        </Text>
+        <Text style={styles.paragraph}>{richText(m.oauthSignIn.explanation, params)}</Text>
 
-        <Text style={styles.paragraph}>
-          To access your account, simply sign in with {providerLabel} using the button below.
-        </Text>
+        <Text style={styles.paragraph}>{formatEmailText(m.oauthSignIn.instruction, params)}</Text>
 
         <Section style={styles.buttonContainer}>
           <Button href={loginUrl} style={styles.button}>
-            Sign in with {providerLabel}
+            {formatEmailText(m.oauthSignIn.button, params)}
           </Button>
         </Section>
 
         <Section style={styles.notice}>
-          <Text style={styles.noticeText}>
-            If you did not request this, no action is needed — your account is safe and no changes
-            were made.
-          </Text>
+          <Text style={styles.noticeText}>{m.oauthSignIn.notice}</Text>
         </Section>
       </Section>
     </EmailBase>

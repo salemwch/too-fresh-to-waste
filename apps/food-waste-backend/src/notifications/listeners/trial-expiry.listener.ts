@@ -1,6 +1,12 @@
 import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+
+import type { AppLocale } from '../../common/i18n/request-locale';
+import { User, type UserDocument } from '../../users/schemas/user.schema';
+import { noticeLocale, trialExpiredCopy, trialExpiringSoonCopy } from '../i18n/notification-copy';
 import { plainToClass } from 'class-transformer';
 
 import {
@@ -26,7 +32,35 @@ import { NotificationPriority, NotificationTrigger } from '../types/notification
 export class TrialExpiryListener {
   private readonly logger = new Logger(TrialExpiryListener.name);
 
-  constructor(private readonly notificationService: NotificationService) {}
+  constructor(
+    private readonly notificationService: NotificationService,
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+  ) {}
+
+  /**
+   * The owner's email language (User.preferences.language); English when
+   * unknown. A failed lookup also gives English: the notice is sent either way,
+   * as it was before it had a language to look up.
+   */
+  private async ownerLocale(ownerId: string): Promise<AppLocale> {
+    if (!Types.ObjectId.isValid(ownerId)) {
+      return noticeLocale(undefined);
+    }
+    try {
+      const owner = await this.userModel
+        .findById(ownerId)
+        .select('preferences.language')
+        .lean<{ preferences?: { language?: string } }>()
+        .exec();
+      return noticeLocale(owner?.preferences?.language);
+    } catch (error) {
+      this.logger.warn(
+        `Could not read the language of owner ${ownerId}; sending the notice in English`,
+        error instanceof Error ? error.message : String(error),
+      );
+      return noticeLocale(undefined);
+    }
+  }
 
   // ============================================
   // EXPIRING SOON (2 days warning)
@@ -69,10 +103,10 @@ export class TrialExpiryListener {
       return;
     }
 
-    const trialEndsAtFormatted = new Date(event.trialEndsAt).toLocaleDateString('en-GB', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
+    const copy = trialExpiringSoonCopy(await this.ownerLocale(event.ownerId), {
+      name: event.establishmentName,
+      daysRemaining: event.daysRemaining,
+      trialEndsAt: new Date(event.trialEndsAt),
     });
 
     const notificationData: ISendNotificationRequest = {
@@ -83,8 +117,8 @@ export class TrialExpiryListener {
         establishmentId: event.establishmentId,
       },
       payload: {
-        title: `⏰ Your free trial ends in ${event.daysRemaining} day${event.daysRemaining === 1 ? '' : 's'}`,
-        body: `Your free trial for "${event.establishmentName}" ends on ${trialEndsAtFormatted}. Subscribe to a plan to continue using the platform without interruption.`,
+        title: copy.title,
+        body: copy.body,
         data: {
           establishmentId: event.establishmentId,
           establishmentName: event.establishmentName,
@@ -147,6 +181,10 @@ export class TrialExpiryListener {
       return;
     }
 
+    const expiredCopy = trialExpiredCopy(await this.ownerLocale(event.ownerId), {
+      name: event.establishmentName,
+    });
+
     const notificationData: ISendNotificationRequest = {
       type: 'email',
       trigger: NotificationTrigger.ESTABLISHMENT_TRIAL_EXPIRED,
@@ -155,8 +193,8 @@ export class TrialExpiryListener {
         establishmentId: event.establishmentId,
       },
       payload: {
-        title: `🛑 Your free trial for "${event.establishmentName}" has ended`,
-        body: `Your 2-month free trial has ended. You can still log in and view your dashboard, but creating new offers is paused. Subscribe to a plan from your dashboard to reactivate your account.`,
+        title: expiredCopy.title,
+        body: expiredCopy.body,
         data: {
           establishmentId: event.establishmentId,
           establishmentName: event.establishmentName,

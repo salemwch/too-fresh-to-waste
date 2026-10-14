@@ -5,6 +5,7 @@ import {
   UseGuards,
   Request,
   Response,
+  Headers,
   HttpCode,
   HttpStatus,
   Get,
@@ -38,6 +39,8 @@ import { Public } from '../common/decorators/public.decorator';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
 import { CookieSecurityUtil } from '../common/utils/cookie-security.util';
 
+import { supportedLocaleFromHeader } from '../common/i18n/request-locale';
+import { verifyAccessTokenSync } from './utils/access-token-keys';
 import { AuthService, RegisterResponse, LoginResponse, type LogoutTarget } from './auth.service';
 import { ForgotPasswordDto } from './DTO/forget-password.dto';
 import { ForcePasswordChangeDto } from './DTO/force-password-change.dto';
@@ -78,6 +81,24 @@ import { maskEmail } from '../common/utils/mask-email';
 @Controller('auth')
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
+
+  /**
+   * Keeps User.preferences.language, the email language, in step with the app's
+   * Accept-Language. A request naming no supported language changes nothing.
+   * Never delays or fails the request it rides on.
+   */
+  private rememberLanguage(userId: string | undefined, req: ExpressRequest): void {
+    const language = supportedLocaleFromHeader(req.headers['accept-language']);
+    if (userId === undefined || language === undefined) {
+      return;
+    }
+    this.usersService.rememberLanguage(userId, language).catch((error: unknown) => {
+      this.logger.warn('Could not store the account language', {
+        userId,
+        error: this.getErrorMessage(error),
+      });
+    });
+  }
 
   constructor(
     private readonly authService: AuthService,
@@ -158,11 +179,18 @@ export class AuthController {
       },
     },
   })
-  async register(@Body() registerDto: RegisterDto): Promise<RegisterResponse> {
+  async register(
+    @Body() registerDto: RegisterDto,
+    @Headers('accept-language') acceptLanguage?: string,
+  ): Promise<RegisterResponse> {
     this.logger.log(`Registration attempt for email: ${maskEmail(registerDto.email)}`);
 
     try {
-      return await this.authService.register(registerDto);
+      // The app's language becomes the account's email language from the start.
+      return await this.authService.register(
+        registerDto,
+        supportedLocaleFromHeader(acceptLanguage),
+      );
     } catch (error) {
       this.logger.error(
         `Registration failed for email: ${maskEmail(registerDto.email)}`,
@@ -196,6 +224,8 @@ export class AuthController {
       // Set HttpOnly cookies for web auto-login after email verification
       if (result.tokens) {
         this.setAuthCookies(res, result.tokens);
+        // Keeps the email language current if the app changed language since sign-up.
+        this.rememberLanguage(result.user?.userId, req);
       }
 
       return result;
@@ -315,6 +345,7 @@ export class AuthController {
     }
 
     this.setAuthCookies(res, loginResponse.tokens, loginDto.rememberMe);
+    this.rememberLanguage(loginResponse.user.userId, req);
     const session = await this.describeNewSession(loginResponse.tokens.refreshToken, requestInfo);
 
     return { ...loginResponse, ...session };
@@ -339,6 +370,7 @@ export class AuthController {
     const result = await this.googleAuthService.signIn(dto.idToken, requestInfo, dto.referralCode);
 
     this.setAuthCookies(res, result.tokens);
+    this.rememberLanguage(result.user.userId, req);
     const session = await this.describeNewSession(result.tokens.refreshToken, requestInfo);
 
     return {
@@ -496,6 +528,8 @@ export class AuthController {
         ipAddress: ip,
         userAgent,
       });
+      // Every refresh (~15 min) picks up a language the user switched in the app.
+      this.rememberLanguage(decoded.userId, req);
     } catch (error) {
       // A refused refresh ends the browser session too. Without this the
       // still-unexpired access cookie survived a revocation (password reset,
@@ -623,9 +657,8 @@ export class AuthController {
       return null;
     }
     try {
-      const payload = this.jwtService.verify<Record<string, unknown>>(token, {
+      const payload = verifyAccessTokenSync(this.jwtService, this.configService, token, {
         ignoreExpiration: true,
-        algorithms: ['HS256'],
       });
       // Only an access token identifies who is logging out. The MFA step token
       // is signed with the same secret and, without this, could end every
@@ -1006,6 +1039,7 @@ export class AuthController {
     }
 
     this.setAuthCookies(res, loginResponse.tokens);
+    this.rememberLanguage(userId, req);
     const session = await this.describeNewSession(loginResponse.tokens.refreshToken, requestInfo);
 
     return { ...loginResponse, ...session };

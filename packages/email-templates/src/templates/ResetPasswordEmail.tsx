@@ -2,40 +2,42 @@ import { Button, Section, Text } from '@react-email/components';
 import * as React from 'react';
 
 import { EmailBase, styles } from '../components/EmailBase';
+import { DEFAULT_EMAIL_LOCALE, formatEmailText, type EmailLocale } from '../i18n/locale';
+import { emailMessages } from '../i18n/messages';
+import { richText } from '../i18n/rich-text';
 
 export interface ResetPasswordEmailProps {
   firstName: string;
   resetUrl: string;
+  locale?: EmailLocale;
 }
 
-export function ResetPasswordEmail({ firstName, resetUrl }: ResetPasswordEmailProps) {
-  return (
-    <EmailBase preview={`Reset your Too Fresh To Waste password, ${firstName}`}>
-      <Section style={styles.content}>
-        <Text style={styles.greeting}>Hello {firstName},</Text>
+export function ResetPasswordEmail({
+  firstName,
+  resetUrl,
+  locale = DEFAULT_EMAIL_LOCALE,
+}: ResetPasswordEmailProps) {
+  const m = emailMessages(locale);
+  const params = { name: firstName };
 
-        <Text style={styles.paragraph}>
-          We received a request to reset the password for your Too Fresh To Waste account. Click the
-          button below to create a new password.
-        </Text>
+  return (
+    <EmailBase preview={formatEmailText(m.resetPassword.preview, params)} locale={locale}>
+      <Section style={styles.content}>
+        <Text style={styles.greeting}>{formatEmailText(m.resetPassword.greeting, params)}</Text>
+
+        <Text style={styles.paragraph}>{m.resetPassword.intro}</Text>
 
         <Section style={styles.buttonContainer}>
           <Button href={resetUrl} style={styles.button}>
-            🔑 Reset Password
+            {m.resetPassword.button}
           </Button>
         </Section>
 
         <Section style={styles.notice}>
-          <Text style={styles.noticeText}>
-            ⏰ <strong>Security Notice:</strong> This link will expire in <strong>1 hour</strong>.
-            If you didn&apos;t request a password reset, you can safely ignore this email — your
-            password will remain unchanged.
-          </Text>
+          <Text style={styles.noticeText}>{richText(m.resetPassword.notice)}</Text>
         </Section>
 
-        <Text style={styles.fallbackLabel}>
-          <strong>Trouble clicking the button?</strong> Copy and paste this link into your browser:
-        </Text>
+        <Text style={styles.fallbackLabel}>{richText(m.common.fallbackLabel)}</Text>
         <Text style={styles.fallbackUrl}>{resetUrl}</Text>
       </Section>
     </EmailBase>

@@ -2,32 +2,37 @@ import { Section, Text } from '@react-email/components';
 import * as React from 'react';
 
 import { EmailBase, styles } from '../components/EmailBase';
+import { DEFAULT_EMAIL_LOCALE, formatEmailText, type EmailLocale } from '../i18n/locale';
+import { emailMessages } from '../i18n/messages';
 
 export interface GoogleLinkedEmailProps {
   firstName: string;
+  locale?: EmailLocale;
 }
 
-export function GoogleLinkedEmail({ firstName }: GoogleLinkedEmailProps) {
-  return (
-    <EmailBase preview={`Google Sign-In linked to your Too Fresh To Waste account`}>
-      <Section style={styles.content}>
-        <Text style={styles.greeting}>Hi {firstName},</Text>
+export function GoogleLinkedEmail({
+  firstName,
+  locale = DEFAULT_EMAIL_LOCALE,
+}: GoogleLinkedEmailProps) {
+  const m = emailMessages(locale);
 
-        <Text style={styles.paragraph}>
-          Your Too Fresh To Waste account has been linked to Google Sign-In. You can now sign in
-          quickly using your Google account.
+  return (
+    <EmailBase preview={m.googleLinked.preview} locale={locale}>
+      <Section style={styles.content}>
+        <Text style={styles.greeting}>
+          {formatEmailText(m.googleLinked.greeting, { name: firstName })}
         </Text>
 
+        <Text style={styles.paragraph}>{m.googleLinked.body}</Text>
+
         <Section style={{ ...styles.notice, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }}>
-          <Text style={{ ...styles.noticeText, color: '#166534' }}>
-            If you did not initiate this, please contact our support team immediately.
-          </Text>
+          <Text style={{ ...styles.noticeText, color: '#166534' }}>{m.googleLinked.notice}</Text>
         </Section>
 
         <Text style={styles.paragraph}>
-          Best regards,
+          {m.common.signOff}
           <br />
-          The Too Fresh To Waste Team
+          {m.common.team}
         </Text>
       </Section>
     </EmailBase>

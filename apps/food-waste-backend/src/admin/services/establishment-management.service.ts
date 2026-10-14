@@ -42,6 +42,13 @@ import {
   NotificationTrigger,
   NotificationPriority,
 } from '../../notifications/types/notification.types';
+import {
+  establishmentApprovedCopy,
+  establishmentRejectedCopy,
+  establishmentStatusCopy,
+  noticeLocale,
+} from '../../notifications/i18n/notification-copy';
+import type { AppLocale } from '../../common/i18n/request-locale';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import {
@@ -202,6 +209,8 @@ interface DateFilter {
 interface PopulatedOwner {
   _id: string;
   email: string;
+  /** The owner's email language (User.preferences.language), English when unset. */
+  language: AppLocale;
   firstName?: string;
   lastName?: string;
   phoneNumber?: string;
@@ -228,9 +237,11 @@ function toPopulatedOwner(owner: unknown): PopulatedOwner | null {
   if (idString === undefined || typeof o['email'] !== 'string' || o['email'] === '') {
     return null;
   }
+  const preferences = o['preferences'] as { language?: unknown } | undefined;
   return {
     _id: idString,
     email: o['email'],
+    language: noticeLocale(preferences?.language),
     ...(typeof o['firstName'] === 'string' ? { firstName: o['firstName'] } : {}),
     ...(typeof o['lastName'] === 'string' ? { lastName: o['lastName'] } : {}),
     ...(typeof o['phoneNumber'] === 'string' ? { phoneNumber: o['phoneNumber'] } : {}),
@@ -1285,7 +1296,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     const row = await this.establishmentModel
       .findById(establishment._id)
       .select('ownerId')
-      .populate({ path: 'ownerId', select: 'email firstName lastName phoneNumber' })
+      .populate({
+        path: 'ownerId',
+        select: 'email firstName lastName phoneNumber preferences.language',
+      })
       .lean<{ ownerId?: unknown }>()
       .exec();
     return toPopulatedOwner(row?.ownerId);
@@ -1310,13 +1324,17 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       const isApproved = approveDto.approved;
-      const trialEndsAtFormatted = establishment.trialEndsAt
-        ? establishment.trialEndsAt.toLocaleDateString('en-GB', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
+      // In the owner's language (User.preferences.language).
+      const copy = isApproved
+        ? establishmentApprovedCopy(owner.language, {
+            name: establishment.name,
+            trialDays: TRIAL_DURATION_DAYS,
+            trialEndsAt: establishment.trialEndsAt,
           })
-        : '';
+        : establishmentRejectedCopy(owner.language, {
+            name: establishment.name,
+            reason: approveDto.reason,
+          });
       const notificationData: ISendNotificationRequest = {
         type: 'email',
         trigger: isApproved
@@ -1327,12 +1345,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           establishmentId: establishment._id.toString(),
         },
         payload: {
-          title: isApproved
-            ? `🎉 Your establishment "${establishment.name}" has been approved!`
-            : `❌ Your establishment "${establishment.name}" application was not approved`,
-          body: isApproved
-            ? `Congratulations! Your establishment is approved and you can now create offers. Your ${TRIAL_DURATION_DAYS}-day free trial runs until ${trialEndsAtFormatted}. After that, subscribe to a plan to continue.`
-            : `We regret to inform you that your establishment application was not approved. Reason: ${approveDto.reason ?? 'Not specified'}`,
+          title: copy.title,
+          body: copy.body,
           data: {
             establishmentId: establishment._id.toString(),
             establishmentName: establishment.name,
@@ -1391,33 +1405,18 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         return;
       }
 
-      // Determine notification content based on status
-      let title: string;
-      let body: string;
-      let priority = NotificationPriority.MEDIUM;
-
-      switch (updateDto.status) {
-        case EstablishmentStatus.ACTIVE:
-          title = `✅ Your establishment "${establishment.name}" is now active`;
-          body = `Great news! Your establishment has been reactivated and is now live on our platform.`;
-          priority = NotificationPriority.HIGH;
-          break;
-        case EstablishmentStatus.SUSPENDED:
-          title = `⚠️ Your establishment "${establishment.name}" has been suspended`;
-          body = `Your establishment has been temporarily suspended. ${updateDto.reason ? `Reason: ${updateDto.reason}` : ''}`;
-          priority = NotificationPriority.HIGH;
-          break;
-        case EstablishmentStatus.REJECTED:
-          title = `❌ Your establishment "${establishment.name}" has been rejected`;
-          body = `Your establishment status has been changed to rejected. ${updateDto.reason ? `Reason: ${updateDto.reason}` : ''}`;
-          priority = NotificationPriority.HIGH;
-          break;
-        case EstablishmentStatus.PENDING:
-        case EstablishmentStatus.INACTIVE:
-        default:
-          title = `📢 Status update for "${establishment.name}"`;
-          body = `Your establishment status has been updated to ${updateDto.status}.`;
-      }
+      // Content in the owner's language (User.preferences.language).
+      const copy = establishmentStatusCopy(owner.language, {
+        name: establishment.name,
+        status: updateDto.status,
+        reason: updateDto.reason,
+      });
+      const priority =
+        updateDto.status === EstablishmentStatus.ACTIVE ||
+        updateDto.status === EstablishmentStatus.SUSPENDED ||
+        updateDto.status === EstablishmentStatus.REJECTED
+          ? NotificationPriority.HIGH
+          : NotificationPriority.MEDIUM;
 
       const notificationData: ISendNotificationRequest = {
         type: 'email',
@@ -1427,10 +1426,8 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           establishmentId: establishment._id.toString(),
         },
         payload: {
-          title,
-          body: updateDto.reason
-            ? `${body} Please contact support if you have any questions.`
-            : body,
+          title: copy.title,
+          body: copy.body,
           data: {
             establishmentId: establishment._id.toString(),
             establishmentName: establishment.name,

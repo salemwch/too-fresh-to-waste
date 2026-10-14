@@ -7,6 +7,8 @@ import { isEmail } from 'class-validator';
 
 import { INotificationProvider, NotificationResult } from '../interfaces/notification.interfaces';
 import { NotificationFailure, OBJECT_ID_PATTERN } from '../notifications.constants';
+import { noticeLocale, noticeWrapperCopy } from '../i18n/notification-copy';
+import type { AppLocale } from '../../common/i18n/request-locale';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTarget, NotificationPayload } from '../types/notification.types';
 import { User, UserDocument, UserStatus } from '../../users/schemas/user.schema';
@@ -23,6 +25,12 @@ const UNREACHABLE_STATUSES: ReadonlySet<string> = new Set([
   UserStatus.DELETED,
   UserStatus.ANONYMIZED,
 ]);
+
+/** Who to mail, and in which language. */
+interface Recipient {
+  address: string;
+  locale: AppLocale;
+}
 
 /** Per-send options the provider needs. */
 export interface EmailSendOptions {
@@ -107,9 +115,9 @@ export class EmailNotificationService implements INotificationProvider {
     options: EmailSendOptions = {},
   ): Promise<NotificationResult> {
     try {
-      const emailAddress = await this.getEmailAddress(target);
+      const recipient = await this.resolveRecipient(target);
 
-      if (!emailAddress) {
+      if (!recipient) {
         return {
           success: false,
           error: NotificationFailure.NO_EMAIL_RECIPIENT,
@@ -117,9 +125,9 @@ export class EmailNotificationService implements INotificationProvider {
       }
 
       return await this.sendViaResend({
-        to: [emailAddress],
+        to: [recipient.address],
         subject: payload.title,
-        html: this.buildHtmlBody(payload),
+        html: this.buildHtmlBody(payload, recipient.locale),
         text: payload.body,
         ...(options.idempotencyKey !== undefined ? { idempotencyKey: options.idempotencyKey } : {}),
       });
@@ -168,9 +176,9 @@ export class EmailNotificationService implements INotificationProvider {
     },
   ): Promise<NotificationResult> {
     try {
-      const emailAddress = await this.getEmailAddress(target);
+      const recipient = await this.resolveRecipient(target);
 
-      if (!emailAddress) {
+      if (!recipient) {
         return {
           success: false,
           error: NotificationFailure.NO_EMAIL_RECIPIENT,
@@ -182,7 +190,7 @@ export class EmailNotificationService implements INotificationProvider {
 
       const result = await this.sendViaResend({
         from,
-        to: [emailAddress],
+        to: [recipient.address],
         subject: templateData.subject,
         html: templateData.htmlBody,
         text: templateData.textBody ?? this.stripHtml(templateData.htmlBody),
@@ -312,14 +320,16 @@ export class EmailNotificationService implements INotificationProvider {
    * This used to return `user_<id>@example.com`, a placeholder, so every
    * notification email went to a fake address. A user is now looked up and
    * mailed at the address on the account, unless the account is deleted or
-   * anonymised. The address is never logged.
+   * anonymised. The address is never logged. The account's stored language
+   * (User.preferences.language) sets the wrapper's lang and dir; a literal
+   * staff address gets English.
    */
-  private async getEmailAddress(target: NotificationTarget): Promise<string | null> {
+  private async resolveRecipient(target: NotificationTarget): Promise<Recipient | null> {
     // A user is always mailed through the account, so a literal address can
     // never bypass the status rule below.
     if (target.userId === undefined) {
       if (target.email !== undefined && isEmail(target.email.trim())) {
-        return target.email.trim();
+        return { address: target.email.trim(), locale: noticeLocale(undefined) };
       }
       if (target.email !== undefined) {
         this.logger.warn('Email skipped: the literal target address is not a valid email');
@@ -332,8 +342,8 @@ export class EmailNotificationService implements INotificationProvider {
 
     const user = await this.userModel
       .findById(target.userId)
-      .select('email status')
-      .lean<{ email?: string; status?: string }>()
+      .select('email status preferences.language')
+      .lean<{ email?: string; status?: string; preferences?: { language?: string } }>()
       .exec();
     if (!user) {
       this.logger.warn(`Email skipped: user ${target.userId} not found`);
@@ -348,10 +358,12 @@ export class EmailNotificationService implements INotificationProvider {
       this.logger.warn(`Email skipped: user ${target.userId} has no valid email address`);
       return null;
     }
-    return address;
+    return { address, locale: noticeLocale(user.preferences?.language) };
   }
 
-  private buildHtmlBody(payload: NotificationPayload): string {
+  private buildHtmlBody(payload: NotificationPayload, locale: AppLocale): string {
+    const copy = noticeWrapperCopy(locale);
+    const dir = locale === 'ar' ? 'rtl' : 'ltr';
     const title = escapeHtml(payload.title);
     const body = escapeHtml(payload.body);
     const image = safeUrl(payload.image);
@@ -359,7 +371,7 @@ export class EmailNotificationService implements INotificationProvider {
 
     return `
       <!DOCTYPE html>
-      <html>
+      <html lang="${locale}" dir="${dir}">
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -382,11 +394,11 @@ export class EmailNotificationService implements INotificationProvider {
           <div class="content">
             ${image ? `<img src="${escapeHtml(image)}" alt="Notification Image" class="image">` : ''}
             <p>${body}</p>
-            ${clickAction ? `<a href="${escapeHtml(clickAction)}" class="button">View Details</a>` : ''}
+            ${clickAction ? `<a href="${escapeHtml(clickAction)}" class="button">${escapeHtml(copy.viewDetails)}</a>` : ''}
           </div>
           <div class="footer">
-            <p>&copy; 2024 Too Fresh To Waste. All rights reserved.</p>
-            <p>You're receiving this email because you're subscribed to our notifications.</p>
+            <p>${escapeHtml(copy.rights)}</p>
+            <p>${escapeHtml(copy.why)}</p>
           </div>
         </div>
       </body>

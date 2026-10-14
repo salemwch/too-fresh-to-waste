@@ -277,7 +277,11 @@ describe('Role assignment - public registration and self-service cannot grant pr
         TokenService,
         JwtStrategy,
         SessionRevocationService,
-        { provide: RedisService, useValue: { isConnected: () => false } },
+        {
+          provide: RedisService,
+          // A Redis that is never up: no reconnection will ever be reported.
+          useValue: { isConnected: () => false, onReconnect: () => () => undefined },
+        },
         PasswordPolicyService,
         PhoneNumberService,
         RegexSecurityUtil,
@@ -772,6 +776,51 @@ describe('Role assignment - public registration and self-service cannot grant pr
       const doc = await stored(email);
       expect(doc?.role).toBe(UserRole.CONSUMER);
       expect(doc?.status).toBe(UserStatus.ACTIVE);
+    });
+
+    it('Google sign-in stores the language the app was in as the account email language', async () => {
+      const email = freshEmail();
+      googleVouchesFor(email);
+
+      const res = await fetch(`${baseUrl}/auth/google`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'accept-language': 'ar' },
+        body: JSON.stringify({ idToken: 'google-id-token' }),
+      });
+      expect(res.status).toBe(200);
+
+      // Stored after the reply, without delaying it.
+      let language: string | undefined;
+      for (let attempt = 0; attempt < 40 && language !== 'ar'; attempt += 1) {
+        const doc = (await stored(email)) as { preferences?: { language?: string } } | null;
+        language = doc?.preferences?.language;
+        if (language !== 'ar') {
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+      }
+      expect(language).toBe('ar');
+    });
+
+    it('Google sign-in tells a linked account about it in the account language', async () => {
+      const email = freshEmail();
+      await usersService.create({
+        email,
+        password: PASSWORD,
+        firstName: 'Stored',
+        lastName: 'Signup',
+        role: UserRole.CONSUMER,
+        language: 'fr',
+      });
+      await userModel
+        .updateOne({ email }, { $set: { isEmailVerified: true, status: UserStatus.ACTIVE } })
+        .exec();
+      googleVouchesFor(email);
+      emailService.sendGoogleLinkedEmail.mockClear();
+
+      const reply = await call('POST', '/auth/google', { idToken: 'google-id-token' });
+
+      expect(reply.status).toBe(200);
+      expect(emailService.sendGoogleLinkedEmail).toHaveBeenCalledWith(email, 'Stored', 'fr');
     });
 
     it('Google sign-in records the device it signed in from, as a password sign-in does', async () => {
