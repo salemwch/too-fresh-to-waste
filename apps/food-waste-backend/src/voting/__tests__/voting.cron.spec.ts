@@ -103,6 +103,42 @@ describe('VotingCron', () => {
       expect(votingService.openBallot).not.toHaveBeenCalled();
     });
 
+    it('should open the ballot, not expire, when the goal was met but is checked after the end date', async () => {
+      cycleModel.findOne.mockResolvedValueOnce({
+        _id: mockCycleId,
+        name: 'Summer 2026',
+        status: CycleStatus.ACTIVE,
+        seasonBagProgress: 30000,
+        seasonBagTarget: 30000,
+        cycleEndDate: new Date('2020-01-01'),
+      });
+      votingService.openBallot.mockResolvedValueOnce({ _id: mockCycleId } as any);
+      votingService.createEligibilitySnapshots.mockResolvedValueOnce(100);
+
+      await cron.checkCommunityGoal();
+
+      expect(votingService.openBallot).toHaveBeenCalledWith(mockCycleId.toString());
+      expect(votingService.expireCycle).not.toHaveBeenCalled();
+    });
+
+    it('should leave a cycle whose goal is not met and whose end date is ahead', async () => {
+      const futureDate = new Date();
+      futureDate.setDate(futureDate.getDate() + 30);
+      cycleModel.findOne.mockResolvedValueOnce({
+        _id: mockCycleId,
+        name: 'Summer 2026',
+        status: CycleStatus.ACTIVE,
+        seasonBagProgress: 100,
+        seasonBagTarget: 30000,
+        cycleEndDate: futureDate,
+      });
+
+      await cron.checkCommunityGoal();
+
+      expect(votingService.openBallot).not.toHaveBeenCalled();
+      expect(votingService.expireCycle).not.toHaveBeenCalled();
+    });
+
     it('should handle snapshot failure gracefully', async () => {
       const futureDate = new Date();
       futureDate.setDate(futureDate.getDate() + 30);

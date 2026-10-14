@@ -513,7 +513,11 @@ describe('VotingService (extended)', () => {
       await service.expireCycle(mockCycleId.toString());
 
       expect(cycleModel.findOneAndUpdate).toHaveBeenCalledWith(
-        { _id: new Types.ObjectId(mockCycleId.toString()), status: CycleStatus.ACTIVE },
+        {
+          _id: new Types.ObjectId(mockCycleId.toString()),
+          status: CycleStatus.ACTIVE,
+          $expr: { $lt: ['$seasonBagProgress', '$seasonBagTarget'] },
+        },
         { $set: { status: CycleStatus.EXPIRED, isLive: null } },
         { new: true },
       );

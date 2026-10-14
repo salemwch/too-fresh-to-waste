@@ -161,7 +161,8 @@ export class OrderEventsListener {
 
       // Increment voting cycle season bag progress (non-blocking)
       try {
-        await this.votingService.incrementSeasonBagProgress(totalBags);
+        // A queued event carries completedAt as an ISO string.
+        await this.votingService.incrementSeasonBagProgress(totalBags, new Date(event.completedAt));
       } catch (votingError) {
         this.logger.warn(
           `Voting goal increment failed for order ${event.orderId}: ${(votingError as Error).message}`,

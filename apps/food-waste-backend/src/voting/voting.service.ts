@@ -241,9 +241,12 @@ export class VotingService {
       adminId,
     );
 
-    // Seed season bag progress if cycleStartDate is in the past
-    if (updated.cycleStartDate < new Date()) {
-      const seedCount = await this.aggregateBagCountForCycle(updated.cycleStartDate, new Date());
+    // Seed season bag progress if cycleStartDate is in the past, counting only
+    // bags saved inside the season.
+    const now = new Date();
+    if (updated.cycleStartDate < now) {
+      const seedUntil = updated.cycleEndDate < now ? updated.cycleEndDate : now;
+      const seedCount = await this.aggregateBagCountForCycle(updated.cycleStartDate, seedUntil);
       if (seedCount > 0) {
         await this.cycleModel.updateOne(
           { _id: updated._id },
@@ -306,9 +309,18 @@ export class VotingService {
     return this.runTally(cycleId);
   }
 
+  /**
+   * Ends a season whose goal was not met. The goal is checked in the same
+   * write, so a last in-season bag that lands between the caller's read and
+   * this update leaves the cycle ACTIVE for the ballot to open, not EXPIRED.
+   */
   async expireCycle(cycleId: string): Promise<VotingCycleDocument | null> {
     const updated = await this.cycleModel.findOneAndUpdate(
-      { _id: new Types.ObjectId(cycleId), status: CycleStatus.ACTIVE },
+      {
+        _id: new Types.ObjectId(cycleId),
+        status: CycleStatus.ACTIVE,
+        $expr: { $lt: ['$seasonBagProgress', '$seasonBagTarget'] },
+      },
       { $set: { status: CycleStatus.EXPIRED, isLive: null } },
       { new: true },
     );
@@ -926,9 +938,16 @@ export class VotingService {
 
   // ── Season bag progress increment ─────────────────────────────────────────
 
-  async incrementSeasonBagProgress(bagCount: number): Promise<void> {
+  /**
+   * Counts bags toward the active season's goal, only when they were saved
+   * inside the season. A cycle stays ACTIVE past its end date until the cron
+   * expires it; bags saved in that window must not meet a goal after the fact.
+   * `savedAt` is when the order completed; an unreadable one counts as now.
+   */
+  async incrementSeasonBagProgress(bagCount: number, savedAt: Date = new Date()): Promise<void> {
+    const at = Number.isNaN(savedAt.getTime()) ? new Date() : savedAt;
     await this.cycleModel.updateOne(
-      { status: CycleStatus.ACTIVE },
+      { status: CycleStatus.ACTIVE, cycleStartDate: { $lte: at }, cycleEndDate: { $gt: at } },
       { $inc: { seasonBagProgress: bagCount } },
     );
   }

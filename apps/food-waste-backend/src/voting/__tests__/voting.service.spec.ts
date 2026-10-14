@@ -522,26 +522,41 @@ describe('VotingService', () => {
   // ── incrementSeasonBagProgress ────────────────────────────────────────
 
   describe('incrementSeasonBagProgress', () => {
-    it('should $inc seasonBagProgress on the ACTIVE cycle', async () => {
+    const savedAt = new Date('2026-10-14T10:00:00Z');
+    const inSeason = (at: Date) => ({
+      status: CycleStatus.ACTIVE,
+      cycleStartDate: { $lte: at },
+      cycleEndDate: { $gt: at },
+    });
+
+    it('should $inc seasonBagProgress on the ACTIVE cycle whose season holds the save', async () => {
       cycleModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
 
-      await service.incrementSeasonBagProgress(3);
+      await service.incrementSeasonBagProgress(3, savedAt);
 
-      expect(cycleModel.updateOne).toHaveBeenCalledWith(
-        { status: CycleStatus.ACTIVE },
-        { $inc: { seasonBagProgress: 3 } },
-      );
+      expect(cycleModel.updateOne).toHaveBeenCalledWith(inSeason(savedAt), {
+        $inc: { seasonBagProgress: 3 },
+      });
     });
 
     it('should increment by exactly the provided bagCount', async () => {
       cycleModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
 
-      await service.incrementSeasonBagProgress(10);
+      await service.incrementSeasonBagProgress(10, savedAt);
 
-      expect(cycleModel.updateOne).toHaveBeenCalledWith(
-        { status: CycleStatus.ACTIVE },
-        { $inc: { seasonBagProgress: 10 } },
-      );
+      expect(cycleModel.updateOne).toHaveBeenCalledWith(inSeason(savedAt), {
+        $inc: { seasonBagProgress: 10 },
+      });
+    });
+
+    it('should judge an unreadable save time by the current time', async () => {
+      cycleModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
+      const before = Date.now();
+
+      await service.incrementSeasonBagProgress(1, new Date('not a date'));
+
+      const [filter] = cycleModel.updateOne.mock.calls[0] as [{ cycleEndDate: { $gt: Date } }];
+      expect(filter.cycleEndDate.$gt.getTime()).toBeGreaterThanOrEqual(before);
     });
   });
 });
