@@ -106,8 +106,12 @@ describe('WaitlistService confirmation email (real MongoDB)', () => {
     expect(mail.subject).toBe("You're on the launch list! 🚀 Too Fresh To Waste");
     expect(mail.html).toMatch(/^<!DOCTYPE html/);
     expect(mail.html.replace(/<!-- -->/g, '')).toContain('Registered email: amira@example.tn');
-    expect(mail.text).toContain('Launch date: June 6, 2026');
+    expect(mail.text).toContain("You'll receive an email the moment the app is live.");
   });
+
+  // The email once promised "June 6, 2026" and kept promising it after the
+  // day had passed. A launch date belongs in the email only when one is set.
+  const NO_DATE = /20d{2}|June|juin|جوان/;
 
   it.each([
     [
@@ -141,6 +145,8 @@ describe('WaitlistService confirmation email (real MongoDB)', () => {
         expect(lastMail().html).toContain(attr);
       }
       expect(lastMail().html).toContain('salma@example.tn');
+      expect(lastMail().html.replace(/<!-- -->/g, '')).not.toMatch(NO_DATE);
+      expect(lastMail().text).not.toMatch(NO_DATE);
     },
   );
 
