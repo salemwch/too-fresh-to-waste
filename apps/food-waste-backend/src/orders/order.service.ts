@@ -20,6 +20,7 @@ import { Queue } from 'bull';
 import { Model, Types, ClientSession, FlattenMaps, PipelineStage } from 'mongoose';
 
 import { buildOrderCompletedEvent } from './utils/order-completed-event.util';
+import { pickupReminderAt } from './services/pickup-reminder.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { AppLoggerService } from '../common/services/logger.service';
 import { CacheService } from '../common/services/cache.service';
@@ -760,13 +761,11 @@ export class OrdersService {
   }
 
   private async schedulePickupReminder(order: OrderDocument): Promise<void> {
-    if (!order.expiresAt) {
+    // Null for a delivery order (nothing to pick up) or one with no window end.
+    const reminderAt = pickupReminderAt(order);
+    if (!reminderAt || !order.expiresAt) {
       return;
     }
-
-    const twoHoursMs = 2 * 60 * 60 * 1000;
-    // Fire 2h before offer expiry (expiresAt already includes the 30min grace, so subtract it back)
-    const reminderAt = new Date(order.expiresAt.getTime() - ORDER_GRACE_PERIOD_MS - twoHoursMs);
     const delay = reminderAt.getTime() - Date.now();
 
     if (delay <= 0) {

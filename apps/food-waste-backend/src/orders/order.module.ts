@@ -20,6 +20,8 @@ import { AdminUserEventsListener } from './listeners/admin-user-events.listener'
 import { OrdersController } from './order.controller';
 import { OrdersService } from './order.service';
 import { PickupReminderProcessor } from './processors/pickup-reminder.processor';
+import { PickupReminderService } from './services/pickup-reminder.service';
+import { PickupReminderSweepTask } from './tasks/pickup-reminder-sweep.task';
 import { Order, OrderSchema } from './schemas/order.schema';
 import { OrderExpiryTask } from './tasks/order-expiry.task';
 
@@ -66,6 +68,8 @@ import { OrderExpiryTask } from './tasks/order-expiry.task';
     PickupThrottlerGuard,
     AdminUserEventsListener,
     PickupReminderProcessor,
+    PickupReminderService,
+    PickupReminderSweepTask,
     OrderExpiryTask,
   ],
   exports: [OrdersService, MongooseModule],
