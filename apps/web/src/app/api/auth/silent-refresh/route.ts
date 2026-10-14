@@ -2,6 +2,9 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 import { defaultLocale, isValidLocale } from '@/i18n/config';
 
+/** Must match SILENT_REFRESH_MARK_COOKIE in src/middleware.ts. */
+const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
+
 // Resolve the direct backend URL for server-to-server calls.
 // BACKEND_INTERNAL_URL takes priority (useful when NEXT_PUBLIC_API_URL is a
 // Vercel proxy relative path like /api/v1 that is meaningless server-side).
@@ -56,6 +59,9 @@ export async function GET(request: NextRequest) {
       headers: {
         'Content-Type': 'application/json',
         Cookie: cookieHeader,
+        // The page's language, so the account's email language follows the
+        // site, not the browser's default.
+        'Accept-Language': locale,
       },
     });
 
@@ -71,6 +77,16 @@ export async function GET(request: NextRequest) {
     // The redirect triggers a fresh middleware check, which will now see the
     // valid access_token cookie and allow access.
     const response = NextResponse.redirect(new URL(redirectPath, request.url));
+
+    // Tells the middleware a refresh was just tried, so a token it still
+    // rejects goes to login instead of refreshing again in a loop.
+    response.cookies.set(SILENT_REFRESH_MARK_COOKIE, '1', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 30,
+    });
 
     // Forward the new Set-Cookie headers (fresh access_token + refresh_token)
     // from the backend response to the browser.

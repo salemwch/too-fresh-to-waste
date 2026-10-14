@@ -17,6 +17,7 @@ import {
 } from './token-lifetimes';
 import { parseCommissionCutoff } from './commission-cutoff.util';
 import { describeWeakSecret } from './weak-secrets';
+import { parseAccessTokenKeyPair } from '../auth/utils/access-token-keys';
 
 /**
  * A secret that is long enough AND is not a known development literal.
@@ -101,6 +102,23 @@ export const envValidationSchema = Joi.object({
       'any.invalid': 'JWT_REFRESH_SECRET must differ from JWT_SECRET',
     }),
   JWT_EXPIRES_IN: Joi.string().default(JWT_EXPIRES_IN_DEFAULT),
+  /**
+   * ES256 access-token key pair (audit F-07). Optional: unset keeps HS256 with
+   * JWT_SECRET. Set, the pair is checked below (both present, EC P-256, and the
+   * public key belongs to the private key), so a bad paste fails at boot rather
+   * than at the first login. PEM, with real newlines or `
+` escapes.
+   * See docs/runbooks/access-token-keys.md.
+   */
+  JWT_ACCESS_PRIVATE_KEY: Joi.string().empty('').optional(),
+  JWT_ACCESS_PUBLIC_KEY: Joi.string().empty('').optional(),
+  /**
+   * With the key pair set, also accept HS256 access tokens issued before it.
+   * Off by default: set true only for the switch, and remove it one
+   * JWT_EXPIRES_IN later. Ignored without the key pair (HS256 is then the only
+   * algorithm). docs/runbooks/access-token-keys.md.
+   */
+  JWT_ACCEPT_LEGACY_HS256: Joi.boolean().default(false),
   /**
    * Standard (non "remember me") refresh token lifetime.
    *
@@ -441,9 +459,18 @@ export const envValidationSchema = Joi.object({
     'number.max':
       'DRIVER_MAX_RADIUS_METERS is a dispatch radius, not a coverage map. Beyond ~100 km the unpaid ride to the pickup costs the driver more than the delivery pays; use a Geozone polygon to describe coverage instead.',
   }),
-}).options({
-  // Allow additional env vars not listed above (system vars, optional config)
-  allowUnknown: true,
-  // Strip unknown keys from the validated object (keeps config clean)
-  stripUnknown: false,
-});
+})
+  .custom((env: Record<string, unknown>) => {
+    // Throws a plain message for any defect in the pair; Joi reports it.
+    parseAccessTokenKeyPair(
+      env['JWT_ACCESS_PRIVATE_KEY'] as string | undefined,
+      env['JWT_ACCESS_PUBLIC_KEY'] as string | undefined,
+    );
+    return env;
+  })
+  .options({
+    // Allow additional env vars not listed above (system vars, optional config)
+    allowUnknown: true,
+    // Strip unknown keys from the validated object (keeps config clean)
+    stripUnknown: false,
+  });

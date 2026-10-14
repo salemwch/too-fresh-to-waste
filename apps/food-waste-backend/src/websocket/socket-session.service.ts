@@ -10,6 +10,7 @@ import {
   decideAccessToken,
   readAccessTokenClaims,
 } from '../auth/strategies/access-token-subject';
+import { verifyAccessToken } from '../auth/utils/access-token-keys';
 import { COOKIE_NAMES } from '../common/utils/cookie-security.util';
 import { UsersService } from '../users/user.service';
 
@@ -98,25 +99,17 @@ export class SocketSessionService implements OnModuleDestroy {
 
   /**
    * The session a token opens, or null. Null for a bad signature, an algorithm
-   * other than the HS256 HTTP accepts, an expired token, anything that is not
+   * HTTP does not accept, an expired token, anything that is not
    * an access token (the MFA step token), and an account that is missing, not
    * ACTIVE, or past the token's revocation version, and a token whose session
    * has ended (a logout on that device). A failed lookup also refuses:
    * authentication fails closed, as it does over HTTP.
    */
   async authenticate(token: string): Promise<SocketSession | null> {
-    const secret = this.configService.get<string>('JWT_SECRET');
-    if (!secret) {
-      this.logger.error('JWT_SECRET is not configured; refusing socket authentication');
-      return null;
-    }
-
     let payload: Record<string, unknown>;
     try {
-      payload = await this.jwtService.verifyAsync<Record<string, unknown>>(token, {
-        secret,
-        algorithms: ['HS256'],
-      });
+      // Same keys and algorithms as HTTP (audit F-07); any failure refuses.
+      payload = await verifyAccessToken(this.jwtService, this.configService, token);
     } catch {
       return null;
     }

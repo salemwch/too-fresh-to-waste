@@ -11,6 +11,8 @@
 import { UserRole, UserStatus, WEBSOCKET_ROOMS, WebSocketEvents } from '@foodwaste/shared';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { generateKeyPairSync } from 'node:crypto';
+
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -22,6 +24,7 @@ import {
 } from '../../auth/schemas/refresh-token.schema';
 import { SessionRevocationService } from '../../auth/services/session-revocation.service';
 import { TokenService } from '../../auth/services/token.service';
+import { accessTokenSignOptions } from '../../auth/utils/access-token-keys';
 import type { RedisService } from '../../redis/redis.service';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { UsersService } from '../../users/user.service';
@@ -114,6 +117,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
   let webSocketService: WebSocketService;
   let tokens: TokenService;
   let refreshTokenModel: Model<RefreshTokenDocument>;
+  let accounts: UsersService;
 
   const insertUser = async (fields: Record<string, unknown>): Promise<Types.ObjectId> => {
     const _id = new Types.ObjectId();
@@ -155,7 +159,7 @@ describe('WebSocket sessions follow the account (F-25)', () => {
     // needs twenty unrelated collaborators, so its two methods are bound to a
     // receiver that holds only the model they read.
     const receiver = { userModel } as unknown as UsersService;
-    const accounts = {
+    accounts = {
       findAccessTokenSubject: async (id: string) => {
         const subject = await UsersService.prototype.findAccessTokenSubject.call(receiver, id);
         return subject;
@@ -223,11 +227,48 @@ describe('WebSocket sessions follow the account (F-25)', () => {
         ver: 0,
         exp: Math.floor(Date.now() / 1000) - 60,
       });
-      // Same secret, another HMAC: HTTP accepts HS256 only (jwt.strategie.ts).
+      // Same secret, another HMAC: without the ES256 key pair, HTTP and
+      // sockets accept HS256 only (access-token-keys.ts).
       const hs512 = jwt.sign({ sub: String(id), ver: 0 }, { algorithm: 'HS512' });
       for (const token of [mfa, foreign, expired, hs512]) {
         await expect(sessions.authenticate(token)).resolves.toBeNull();
       }
+    });
+
+    describe('with the ES256 access-token key pair (F-07)', () => {
+      const pair = generateKeyPairSync('ec', {
+        namedCurve: 'P-256',
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+      });
+      const es256Config = new ConfigService({
+        JWT_SECRET: SECRET,
+        JWT_ACCESS_PRIVATE_KEY: pair.privateKey,
+        JWT_ACCESS_PUBLIC_KEY: pair.publicKey,
+      });
+      const es256Sessions = () =>
+        new SocketSessionService(jwt, es256Config, accounts, webSocketService, tokens);
+      const es256Token = (id: Types.ObjectId): string =>
+        jwt.sign(
+          { sub: String(id), ver: 0, email: 'claimed@example.com', role: UserRole.CONSUMER },
+          accessTokenSignOptions(es256Config, 900),
+        );
+
+      it('opens a session for an ES256 access token', async () => {
+        const id = await insertUser({ role: UserRole.MERCHANT });
+
+        const session = await es256Sessions().authenticate(es256Token(id));
+
+        expect(session?.account).toEqual(
+          expect.objectContaining({ userId: String(id), role: UserRole.MERCHANT }),
+        );
+      });
+
+      it('refuses an HS256 token once the key pair is set (no legacy window by default)', async () => {
+        const id = await insertUser({});
+
+        await expect(es256Sessions().authenticate(accessToken(id, 0))).resolves.toBeNull();
+      });
     });
 
     it('refuses when the account lookup fails (fails closed)', async () => {

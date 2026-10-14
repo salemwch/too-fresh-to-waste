@@ -8,6 +8,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 
+import { accessTokenSignOptions } from '../utils/access-token-keys';
 import {
   parseTokenLifetimeSeconds,
   UNPARSEABLE_LIFETIME_SECONDS,
@@ -248,10 +249,11 @@ export class TokenService {
     // Sign tokens with expiresIn as number (seconds)
     // JWT library will automatically add iat and exp claims
     const [accessToken, refreshToken] = await Promise.all([
-      this.jwtService.signAsync(accessPayload, {
-        secret: this.configService.get<string>('JWT_SECRET') ?? '',
-        expiresIn: accessExpiresInSec, // seconds
-      }),
+      // ES256 when the access-token key pair is configured (audit F-07).
+      this.jwtService.signAsync(
+        accessPayload,
+        accessTokenSignOptions(this.configService, accessExpiresInSec),
+      ),
       this.jwtService.signAsync(refreshPayload, {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET') ?? '',
         expiresIn: refreshExpiresInSec, // seconds
