@@ -5,7 +5,7 @@ import { Link } from '@/i18n/routing';
 import type { ReactNode } from 'react';
 
 /**
- * Where "Heroes" and the annotation lead. The partners page until the public
+ * Where "Heroes" leads. The partners page until the public
  * Heroes Wall exists; then this becomes its route.
  */
 const HEROES_WALL_HREF = '/partners';
@@ -77,23 +77,18 @@ function DownArrow() {
 }
 
 /**
- * The annotation repeats the link for pointer users only: the word itself is
- * the focusable link, so this one stays out of the tab order and the
- * accessibility tree (DESIGN.md §13.13).
+ * The note is not a link: it points at the word, and the word is the only
+ * link (DESIGN.md §13.13). It is decorative, so it stays out of the
+ * accessibility tree.
  */
 function Annotation({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Link
-      href={HEROES_WALL_HREF}
-      aria-hidden='true'
-      tabIndex={-1}
-      className='group flex flex-col text-brand-green'
-    >
-      <span className='font-annotation text-2xl md:text-3xl font-semibold leading-none whitespace-nowrap -rotate-3 rtl:rotate-3 group-hover:underline'>
+    <span aria-hidden='true' className='flex flex-col text-brand-green'>
+      <span className='font-annotation text-2xl md:text-3xl font-semibold leading-none whitespace-nowrap -rotate-3 rtl:rotate-3'>
         {label}
       </span>
       {children}
-    </Link>
+    </span>
   );
 }
 

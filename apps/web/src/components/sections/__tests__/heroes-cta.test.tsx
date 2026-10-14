@@ -55,21 +55,24 @@ describe.each(LOCALES)('HeroesCta (%s)', (locale, messages) => {
 
     expect(link).toHaveTextContent(heroesWord ?? '');
     expect(link).toHaveAttribute('href', '/partners');
-    // The annotation repeats the link for pointer users only.
+    // The handwritten note is not a link: the word is the only one.
     expect(screen.getAllByRole('link')).toEqual([link]);
     expect(screen.getByText(copy['subtitle'] ?? '')).toBeInTheDocument();
   });
 
-  it('keeps the handwritten note out of the tab order and the accessibility tree', () => {
+  it('shows the handwritten note as plain text, outside the accessibility tree', () => {
     const { container } = renderIn(locale, messages);
 
-    const notes = container.querySelectorAll('a[aria-hidden="true"]');
+    // Every rendered copy of the note (phone and wider layouts) is decorative
+    // text, and none of them sits inside a link.
+    const notes = Array.from(container.querySelectorAll('[aria-hidden="true"]')).filter(
+      el => el.textContent === copy['annotation'],
+    );
     expect(notes.length).toBeGreaterThan(0);
     notes.forEach(note => {
-      expect(note).toHaveAttribute('tabindex', '-1');
-      expect(note).toHaveAttribute('href', '/partners');
-      expect(note).toHaveTextContent(copy['annotation'] ?? '');
+      expect(note.closest('a')).toBeNull();
     });
+    expect(container.querySelectorAll('a')).toHaveLength(1);
   });
 });
 
