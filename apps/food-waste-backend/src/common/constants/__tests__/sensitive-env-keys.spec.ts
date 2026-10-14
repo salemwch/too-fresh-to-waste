@@ -59,8 +59,8 @@ describe('redaction of the environment Sentry attaches', () => {
 
   it('redacts every secret and keeps everything else', () => {
     const event = eventWith({
-      REDIS_URL: 'rediss://default:secret@cache:6379',
-      JWT_ACCESS_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----',
+      REDIS_URL: 'rediss://default:secret@redis:6379',
+      JWT_ACCESS_PRIVATE_KEY: 'pem-encoded-private-key',
       NODE_ENV: 'production',
       JWT_ACCESS_PUBLIC_KEY: '-----BEGIN PUBLIC KEY-----',
     });
