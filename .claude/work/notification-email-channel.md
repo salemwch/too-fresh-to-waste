@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate: >-
   pnpm --filter @foodwaste/backend check:ts; backend unit suite; backend test:db
@@ -67,7 +67,8 @@ state, and make the trigger chain fail at compile time instead of at runtime.
 - [x] Integration spec
       `notifications/__tests__/email-recipient.integration.spec.ts` (39 cases),
       DTO spec, processor spec. Every fix mutation-checked.
-- [ ] Gates, PR, CI green, merge, production verified.
+- [x] Gates, PR #123, CI green, merged as fe7ca43c; live 2026-10-14 11:52 UTC,
+      liveness reports that commit, no errors after start.
 
 ## Decisions
 

@@ -532,19 +532,10 @@
       }
     }
   },
-  "newsletter": {
-    "label": "Get Updated",
-    "heading": "A special surprise awaits our first 1,000 users. Join the waiting list to be one of them.",
-    "placeholder": "Enter your email address",
-    "button": "Subscribe now",
-    "submitting": "Subscribing...",
-    "privacy": "We respect your privacy. Unsubscribe anytime.",
-    "success": "Thank you for subscribing! Check your inbox for confirmation.",
-    "errors": {
-      "invalidEmail": "Please enter a valid email address.",
-      "general": "Something went wrong. Please try again later.",
-      "alreadySubscribed": "You're already subscribed! We'll keep you updated."
-    }
+  "heroesCta": {
+    "heading": "Join Local <heroes>Heroes</heroes> Saving Fresh Food Every Day at lower prices",
+    "subtitle": "Discover discounted surplus meals from local spots near you, or sign up your business to eliminate waste and earn extra revenue.",
+    "annotation": "Check our Heroes Wall"
   },
   "marquee": {
     "surplusFood": "Surplus Food",

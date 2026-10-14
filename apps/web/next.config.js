@@ -222,7 +222,7 @@ const nextConfig = {
               "img-src 'self' data: blob: http://localhost:* https://storage.googleapis.com https://firebasestorage.googleapis.com https://*.supabase.co https://www.google-analytics.com https://www.googletagmanager.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleusercontent.com",
               "font-src 'self' https://fonts.gstatic.com",
               // The Maps JS API fetches tile metadata and place data over XHR.
-              "connect-src 'self' https://api.brevo.com https://www.google-analytics.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://maps.googleapis.com " +
+              "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://maps.googleapis.com " +
                 getApiOrigin() +
                 ' ' +
                 getApiWsOrigin(),

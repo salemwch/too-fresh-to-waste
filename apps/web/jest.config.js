@@ -58,7 +58,7 @@ const customConfig = {
    * change that removes tests on purpose. See
    * packages/jest-config/min-tests-reporter.js.
    */
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 1448 }]],
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 1458 }]],
 };
 
 /*

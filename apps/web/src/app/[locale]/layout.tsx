@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Comfortaa, Noto_Sans_Arabic, Quicksand } from 'next/font/google';
+import { Aref_Ruqaa, Caveat, Comfortaa, Noto_Sans_Arabic, Quicksand } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { NextIntlClientProvider } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
@@ -61,6 +61,27 @@ const notoSansArabic = Noto_Sans_Arabic({
   // every page (en/fr) causes "preloaded resource not used" console warnings.
   preload: false,
   fallback: ['Tahoma', 'Arial', 'sans-serif'],
+});
+
+// Hand-drawn annotation only (DESIGN.md §3.1, §13.13): Caveat for Latin,
+// Aref Ruqaa (the everyday handwritten Arabic style) for Arabic. Never headings
+// or UI copy. Not preloaded: the annotation sits below the fold, and
+// unicode-range keeps Aref Ruqaa off en/fr pages entirely.
+const caveat = Caveat({
+  subsets: ['latin', 'latin-ext'],
+  display: 'swap',
+  variable: '--font-caveat',
+  preload: false,
+  fallback: ['cursive'],
+});
+
+const arefRuqaa = Aref_Ruqaa({
+  weight: '700',
+  subsets: ['arabic'],
+  display: 'swap',
+  variable: '--font-aref-ruqaa',
+  preload: false,
+  fallback: ['cursive'],
 });
 
 // Generate static params for all locales
@@ -230,7 +251,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
    * font. Noto is only downloaded when a glyph actually needs it, which on
    * en/fr never happens.
    */
-  const fontClass = `${quicksand.variable} ${comfortaa.variable} ${notoSansArabic.variable}`;
+  const fontClass = `${quicksand.variable} ${comfortaa.variable} ${notoSansArabic.variable} ${caveat.variable} ${arefRuqaa.variable}`;
 
   return (
     <html
