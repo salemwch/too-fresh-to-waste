@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate: >-
   pnpm --filter @foodwaste/backend check:ts; backend unit suite; backend test:db
@@ -53,8 +53,8 @@ move off Redis Cloud free (no TLS on that plan).
       password-less internal URL fell back to REDIS_PASSWORD, which would send
       the old provider's password to Render Key Value and fail every connection.
       Tested, mutation-checked.
-- [ ] **Not fixed here, new audit item: merchant emails through
-      NotificationService** (found by the reactivation spec). See Decision 9.
+- [x] **Merchant emails through NotificationService**: carried out in
+      `.claude/work/notification-email-channel.md` (Decision 10).
 - [x] Adversarial review (four lenses, separate agents); findings fixed and
       covered: string dates from JSON, past/invalid dates rejected before any
       write, re-suspension and every other saved status change cancel a pending
@@ -66,7 +66,8 @@ move off Redis Cloud free (no TLS on that plan).
       check:jest-floors, test:ci (178 suites, 2,912 passed; functions 18.2%),
       test:db (34 suites, 608 passed), build, boot smoke (live in 8 s). Floors
       raised: unit 2,871 -> 2,912, integration 563 -> 608.
-- [ ] PR, CI green, merge, production verified.
+- [x] PR #122, CI green, merged as 3b2303d9; live 2026-10-14 10:27 UTC, liveness
+      reports that commit, no errors logged after start.
 - [ ] Then the Redis move (separate step, infra): Render Key Value free, private
       network, `noeviction` (Bull requires it), production `REDIS_URL` switched,
       render.yaml updated, verified; Redis Cloud deleted after a few days
@@ -125,6 +126,11 @@ move off Redis Cloud free (no TLS on that plan).
    (more fake-address sends), and fixing the channel here (scope and blast
    radius).
 
+10. **2026-10-14 - Decision 9's item is done in its own change.** See
+    `.claude/work/notification-email-channel.md`; it re-applies the owner lookup
+    together with the real recipient, the typed trigger and the queue fixes, so
+    the reactivation sweep's owner email is sent from there on.
+
 ## Known limits (accepted, not fixed here)
 
 - **On the deploy of this change**, a reminder the old code sent in the 30
@@ -135,8 +141,8 @@ move off Redis Cloud free (no TLS on that plan).
 - Suspensions created **before** this change with a date were never stored (the
   old code only logged them), so they are not backfilled. They stay suspended
   until an admin acts, as they did before.
-- The scheduled reactivation calls the same owner-email sender as the admin
-  path, so like it, it sends nothing today (Decision 9).
+- Until the notification-email-channel change is live, the scheduled
+  reactivation's owner email sends nothing, like the admin path (Decision 9).
 - The reminder and status-change copy is English only. Pre-existing; the
   notification templates are not localised.
 - While Redis is unreachable every sweep skips its ticks: the cron lock fails
