@@ -282,6 +282,11 @@ export const envValidationSchema = Joi.object({
   // the web and mobile login forms first.
   CAPTCHA_ENABLED: Joi.boolean().default(false),
 
+  // Minutes a driver has to deliver before the order goes back to the pool
+  // (delivery-timeout job and its sweep). Declared so Joi coerces it to a
+  // number; an empty value means the default rather than "release now".
+  DRIVER_DELIVERY_TIMEOUT_MINUTES: Joi.number().integer().min(1).empty('').default(60),
+
   // ── Twilio SMS ───────────────────────────────────────────────────────
   // Required in production only when SMS_ENABLED is true. Demanding them
   // unconditionally is what forced a misconfigured TWILIO_PHONE_NUMBER to stay

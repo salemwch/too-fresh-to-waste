@@ -15,6 +15,7 @@ import { DriversService } from './drivers.service';
 import { DeliveryOrderListener } from './listeners/delivery-order.listener';
 import { DELIVERY_TIMEOUT_QUEUE } from './processors/delivery-timeout.constants';
 import { DeliveryTimeoutProcessor } from './processors/delivery-timeout.processor';
+import { DeliveryTimeoutSweepTask } from './tasks/delivery-timeout-sweep.task';
 import {
   DriverCashHandover,
   DriverCashHandoverSchema,
@@ -75,6 +76,7 @@ import { DriverNotificationsService } from './services/driver-notifications.serv
     DriverNotificationsService,
     DeliveryOrderListener,
     DeliveryTimeoutProcessor,
+    DeliveryTimeoutSweepTask,
   ],
   // DriversService is exported so the admin fleet dashboard can reuse the
   // earnings roll-up rather than re-deriving it and risking a different number
