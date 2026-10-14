@@ -1,6 +1,8 @@
 const { withSentryConfig } = require('@sentry/nextjs');
 const createNextIntlPlugin = require('next-intl/plugin');
 
+const { buildContentSecurityPolicy } = require('./content-security-policy');
+
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 // Extract origin from API URL for CSP connect-src.
@@ -14,7 +16,12 @@ function getBackendUrl() {
     // Relative API URL (proxy mode) — use WS URL as the backend origin
     const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:3000';
     try {
-      return new URL(wsUrl).origin;
+      // NEXT_PUBLIC_WS_URL may be ws:// or wss://; the HTTP origin of the same
+      // host is what the API and its images are served from.
+      const url = new URL(wsUrl);
+      const protocol =
+        url.protocol === 'wss:' ? 'https:' : url.protocol === 'ws:' ? 'http:' : url.protocol;
+      return `${protocol}//${url.host}`;
     } catch {
       return 'http://localhost:3000';
     }
@@ -205,34 +212,12 @@ const nextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            // unsafe-inline: required by Next.js for build-time injected <script> tags
-            // unsafe-eval: required by Next.js dev overlay + Google Analytics dependencies
-            // TODO: migrate to nonce-based CSP when Next.js supports it natively
-            value: [
-              "default-src 'self'",
-              // maps.googleapis.com: the Maps JavaScript API loader used by the
-              // admin dispatch map. It then pulls its own modules from
-              // maps.gstatic.com, so both hosts are required - allowing only
-              // the first leaves the map a blank grey box with a console error
-              // rather than a visible failure.
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://maps.googleapis.com https://maps.gstatic.com",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              // Map tiles are served as images from several Google hosts;
-              // marker and control sprites come from gstatic.
-              "img-src 'self' data: blob: http://localhost:* https://storage.googleapis.com https://firebasestorage.googleapis.com https://*.supabase.co https://www.google-analytics.com https://www.googletagmanager.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleusercontent.com",
-              "font-src 'self' https://fonts.gstatic.com",
-              // The Maps JS API fetches tile metadata and place data over XHR.
-              "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://maps.googleapis.com " +
-                getApiOrigin() +
-                ' ' +
-                getApiWsOrigin(),
-              // Allow blob: workers (e.g. Sentry's worker-based envelope transport)
-              "worker-src 'self' blob:",
-              "frame-ancestors 'none'",
-              "base-uri 'self'",
-              "form-action 'self'",
-              "object-src 'none'",
-            ].join('; '),
+            // Built per environment; see content-security-policy.js.
+            value: buildContentSecurityPolicy({
+              isDev: !isProd,
+              apiOrigin: getApiOrigin(),
+              wsOrigin: getApiWsOrigin(),
+            }),
           },
         ],
       },
