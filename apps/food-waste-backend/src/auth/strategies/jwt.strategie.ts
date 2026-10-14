@@ -9,6 +9,7 @@ import { COOKIE_NAMES } from 'src/common/utils/cookie-security.util';
 
 import { appError } from '../../common/errors';
 import { SessionRevocationService } from '../services/session-revocation.service';
+import { acceptedAccessTokenAlgorithms, accessTokenKeyProvider } from '../utils/access-token-keys';
 
 import {
   type AuthenticatedAccount,
@@ -53,8 +54,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         }, // Web: Cookie fallback
       ]),
       ignoreExpiration: false,
-      secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
-      algorithms: ['HS256'] as const,
+      // The key comes from the token's own algorithm: the ES256 public key,
+      // or JWT_SECRET for HS256 while legacy tokens are accepted (audit F-07).
+      secretOrKeyProvider: accessTokenKeyProvider(configService),
+      algorithms: acceptedAccessTokenAlgorithms(configService),
     });
   }
 

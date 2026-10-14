@@ -28,7 +28,7 @@
  */
 import createMiddleware from 'next-intl/middleware';
 import { type NextRequest, NextResponse } from 'next/server';
-import { jwtVerify } from 'jose';
+import { decodeProtectedHeader, importSPKI, jwtVerify, type KeyLike } from 'jose';
 import { routing } from './i18n/routing';
 import { defaultLocale, type Locale, isValidLocale } from './i18n/config';
 
@@ -47,11 +47,69 @@ const ACCESS_TOKEN_COOKIE =
 const REFRESH_TOKEN_COOKIE =
   process.env.NODE_ENV === 'production' ? '__Host-refresh_token' : 'refresh_token';
 
+/**
+ * Set by /api/auth/silent-refresh for a few seconds after it refreshed the
+ * session. Must match SILENT_REFRESH_MARK_COOKIE in that route.
+ */
+const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
+
 // Routes that require authentication (checked at middleware level via JWT verification)
 const PROTECTED_PATH_PATTERNS = ['/merchant/', '/admin/'];
 
 // Create the next-intl middleware with custom locale detection
 const intlMiddleware = createMiddleware(routing);
+
+/**
+ * The keys access tokens are checked with (audit F-07).
+ *
+ * - `JWT_ACCESS_PUBLIC_KEY` (the backend's ES256 public key) verifies ES256
+ *   tokens. It can verify but never sign.
+ * - `JWT_SECRET` verifies HS256 tokens. It is the backend's signing secret, so
+ *   it belongs here only during the switch to ES256 and is then deleted from
+ *   Vercel (docs/runbooks/access-token-keys.md).
+ *
+ * With both set, either algorithm passes, so the backend can switch without a
+ * window where the edge rejects the tokens it issues. Each token is checked
+ * against the one key for the algorithm its header names, with only that
+ * algorithm allowed: an HS256 token is never checked against the public key.
+ */
+let publicKeyCache: { pem: string; key: Promise<KeyLike | null> } | null = null;
+
+function publicKeyFromEnv(): Promise<KeyLike | null> | null {
+  // A one-line env value carries the PEM's newlines as literal "\n".
+  const pem = process.env['JWT_ACCESS_PUBLIC_KEY']?.replace(/\\n/g, '\n').trim();
+  if (!pem) {
+    return null;
+  }
+  if (publicKeyCache?.pem !== pem) {
+    publicKeyCache = {
+      pem,
+      key: importSPKI(pem, 'ES256').catch((error: unknown) => {
+        // Every ES256 token then fails closed; say why, once per value.
+        console.error(
+          '[middleware] JWT_ACCESS_PUBLIC_KEY is not a valid ES256 public key:',
+          error instanceof Error ? error.message : String(error),
+        );
+        return null;
+      }),
+    };
+  }
+  return publicKeyCache.key;
+}
+
+async function verificationKey(
+  algorithm: string | undefined,
+): Promise<{ algorithm: 'ES256' | 'HS256'; key: KeyLike | Uint8Array } | null> {
+  if (algorithm === 'ES256') {
+    const key = await publicKeyFromEnv();
+    return key ? { algorithm, key } : null;
+  }
+  if (algorithm === 'HS256') {
+    const secret = process.env['JWT_SECRET'];
+    return secret ? { algorithm, key: new TextEncoder().encode(secret) } : null;
+  }
+  return null;
+}
 
 /**
  * Verify the access_token HttpOnly cookie using jose (Edge Runtime compatible).
@@ -67,27 +125,33 @@ async function verifySession(
   const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
   if (!token) return null;
 
-  const secret = process.env['JWT_SECRET'];
-  if (!secret) {
+  if (!process.env['JWT_ACCESS_PUBLIC_KEY'] && !process.env['JWT_SECRET']) {
     if (process.env.NODE_ENV === 'development') {
       console.warn(
-        '[middleware] JWT_SECRET is not set — falling back to unauthenticated. ' +
-          'Add JWT_SECRET to apps/web/.env.local (same value as the backend).',
+        '[middleware] Neither JWT_ACCESS_PUBLIC_KEY nor JWT_SECRET is set — falling back to ' +
+          'unauthenticated. Add JWT_ACCESS_PUBLIC_KEY (or, for legacy HS256, JWT_SECRET) to ' +
+          'apps/web/.env.local, matching the backend.',
       );
     }
     return null;
   }
 
   try {
-    const encodedSecret = new TextEncoder().encode(secret);
-    const { payload } = await jwtVerify(token, encodedSecret, { algorithms: ['HS256'] });
+    const verification = await verificationKey(decodeProtectedHeader(token).alg);
+    if (!verification) {
+      return null;
+    }
+    const { payload } = await jwtVerify(token, verification.key, {
+      algorithms: [verification.algorithm],
+    });
     // NestJS JWT uses `sub` for userId, `role` for role
     const userId = (payload.sub ?? payload['userId']) as string | undefined;
     const role = payload['role'] as string | undefined;
     if (!userId || !role) return null;
     return { role, userId };
   } catch {
-    // Token expired, signature mismatch, malformed — treat as unauthenticated
+    // Token expired, signature mismatch, malformed header or token - treat as
+    // unauthenticated (fail closed).
     return null;
   }
 }
@@ -171,17 +235,31 @@ export default async function middleware(request: NextRequest) {
     // /api/auth/silent-refresh forwards the cookie to the backend, gets new tokens,
     // and redirects back to the original destination — the user never sees /login.
     // Falls back to the login redirect if the refresh token is absent or rejected.
+    //
+    // Once only: if a silent refresh just ran and the new token still fails
+    // here (the edge and the API disagree on keys, or the public key is
+    // broken), refreshing again would loop until the browser gives up and
+    // rotate the refresh token on every hop. Send the user to log in instead.
     const hasRefreshToken = !!request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
-    if (hasRefreshToken) {
+    const refreshJustTried = !!request.cookies.get(SILENT_REFRESH_MARK_COOKIE)?.value;
+    if (hasRefreshToken && !refreshJustTried) {
       return NextResponse.redirect(
         new URL(`/api/auth/silent-refresh?redirect=${encodeURIComponent(pathname)}`, request.url),
       );
     }
+    if (refreshJustTried) {
+      console.error(
+        '[middleware] A freshly refreshed access token was rejected; check that the edge ' +
+          'and the API share keys (docs/runbooks/access-token-keys.md).',
+      );
+    }
 
     const callbackUrl = encodeURIComponent(pathname);
-    return NextResponse.redirect(
+    const loginRedirect = NextResponse.redirect(
       new URL(`/${currentLocale}/login?callbackUrl=${callbackUrl}`, request.url),
     );
+    loginRedirect.cookies.delete(SILENT_REFRESH_MARK_COOKIE);
+    return loginRedirect;
   }
 
   // Run the next-intl middleware
