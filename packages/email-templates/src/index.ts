@@ -15,3 +15,17 @@ export type { GoogleLinkedEmailProps } from './templates/GoogleLinkedEmail';
 
 export { OAuthSignInEmail } from './templates/OAuthSignInEmail';
 export type { OAuthSignInEmailProps } from './templates/OAuthSignInEmail';
+
+export {
+  DEFAULT_EMAIL_LOCALE,
+  EMAIL_LOCALES,
+  emailDirection,
+  formatEmailText,
+  isEmailLocale,
+  toEmailLocale,
+} from './i18n/locale';
+export type { EmailLocale } from './i18n/locale';
+export { EMAIL_MESSAGES, emailMessages } from './i18n/messages';
+export type { EmailMessages } from './i18n/messages';
+export { plainTextEmail } from './i18n/rich-text';
+export { oauthProviderLabel } from './templates/OAuthSignInEmail';

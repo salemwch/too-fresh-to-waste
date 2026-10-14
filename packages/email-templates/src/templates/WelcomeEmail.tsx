@@ -2,38 +2,46 @@ import { Button, Section, Text } from '@react-email/components';
 import * as React from 'react';
 
 import { EmailBase, styles } from '../components/EmailBase';
+import { DEFAULT_EMAIL_LOCALE, formatEmailText, type EmailLocale } from '../i18n/locale';
+import { emailMessages } from '../i18n/messages';
 
 export interface WelcomeEmailProps {
   firstName: string;
   appUrl: string;
+  locale?: EmailLocale;
 }
 
-export function WelcomeEmail({ firstName, appUrl }: WelcomeEmailProps) {
+export function WelcomeEmail({
+  firstName,
+  appUrl,
+  locale = DEFAULT_EMAIL_LOCALE,
+}: WelcomeEmailProps) {
+  const m = emailMessages(locale);
+  const params = { name: firstName };
+
   return (
-    <EmailBase preview={`Welcome to Too Fresh To Waste, ${firstName}!`}>
+    <EmailBase preview={formatEmailText(m.welcome.preview, params)} locale={locale}>
       <Section style={styles.content}>
-        <Text style={styles.greeting}>Welcome, {firstName}! 🎉</Text>
+        <Text style={styles.greeting}>{formatEmailText(m.welcome.greeting, params)}</Text>
 
-        <Text style={styles.paragraph}>
-          Your Too Fresh To Waste account has been successfully verified and is ready to use.
-        </Text>
+        <Text style={styles.paragraph}>{m.welcome.intro}</Text>
 
-        <Text style={styles.paragraph}>Here&apos;s what you can do now:</Text>
+        <Text style={styles.paragraph}>{m.welcome.listIntro}</Text>
 
         <Section style={{ ...styles.notice, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }}>
           <Text style={{ ...styles.noticeText, color: '#166534' }}>
-            🥘 Browse surplus food offers from local restaurants and bakeries
-            <br />
-            💰 Purchase quality meals at up to 70% off regular prices
-            <br />
-            🌍 Help reduce food waste in your community
-            <br />⭐ Rate and review your favourite merchants
+            {m.welcome.items.map((item, index) => (
+              <React.Fragment key={item}>
+                {index > 0 ? <br /> : null}
+                {item}
+              </React.Fragment>
+            ))}
           </Text>
         </Section>
 
         <Section style={styles.buttonContainer}>
           <Button href={appUrl} style={styles.button}>
-            🚀 Start Exploring
+            {m.welcome.button}
           </Button>
         </Section>
       </Section>

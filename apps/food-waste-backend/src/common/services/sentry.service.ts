@@ -21,6 +21,7 @@ import { ConfigService } from '@nestjs/config';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 
+import { redactSensitiveEnv } from '../constants/sensitive-env-keys';
 import { sentryReleaseName } from '../utils/release-identity';
 
 export interface SentryUser {
@@ -206,29 +207,7 @@ export class SentryService implements OnModuleInit {
    * CRITICAL: Ensures PII and secrets are not leaked
    */
   private beforeSend(event: Sentry.Event): Sentry.Event | null {
-    // Remove sensitive environment variables
-    const runtimeEnv = event.contexts?.['runtime']?.['env'];
-    if (runtimeEnv !== null && runtimeEnv !== undefined && typeof runtimeEnv === 'object') {
-      const sensitiveKeys = [
-        'DATABASE_URL',
-        'REDIS_PASSWORD',
-        'JWT_SECRET',
-        'JWT_REFRESH_SECRET',
-        'TWILIO_AUTH_TOKEN',
-        'STRIPE_SECRET_KEY',
-        'AWS_SECRET_ACCESS_KEY',
-        'SENDGRID_API_KEY',
-        'FIREBASE_PRIVATE_KEY',
-        'SESSION_SECRET',
-      ];
-
-      const env = runtimeEnv as Record<string, unknown>;
-      Object.keys(env).forEach(key => {
-        if (sensitiveKeys.some(sensitiveKey => key.includes(sensitiveKey))) {
-          env[key] = '[REDACTED]';
-        }
-      });
-    }
+    redactSensitiveEnv(event);
 
     // Sanitize request data
     if (event.request) {

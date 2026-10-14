@@ -170,7 +170,12 @@ describe('JwtStrategy.validate()', () => {
         { provide: SessionRevocationService, useValue: endedSessions },
         {
           provide: ConfigService,
-          useValue: { getOrThrow: jest.fn().mockReturnValue('test-jwt-secret-key') },
+          useValue: {
+            get: jest.fn((key: string) =>
+              key === 'JWT_SECRET' ? 'test-jwt-secret-key' : undefined,
+            ),
+            getOrThrow: jest.fn().mockReturnValue('test-jwt-secret-key'),
+          },
         },
       ],
     }).compile();

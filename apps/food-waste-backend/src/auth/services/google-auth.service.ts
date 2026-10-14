@@ -94,7 +94,7 @@ export class GoogleAuthService {
           // Case 2: existing verified account — link + notify
           user = await this.usersService.linkGoogleId(existing._id.toString(), googleId);
           void this.emailService
-            .sendGoogleLinkedEmail(email, existing.firstName)
+            .sendGoogleLinkedEmail(email, existing.firstName, existing.preferences?.language)
             .catch((err: Error) =>
               this.logger.warn('Failed to send Google-linked email', { error: err.message }),
             );

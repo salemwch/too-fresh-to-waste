@@ -32,6 +32,8 @@ import { UsersService } from 'src/users/user.service';
 import { UserRegisteredEvent } from '../common/events';
 import { parseTokenLifetimeSeconds, UNPARSEABLE_LIFETIME_SECONDS } from '../config/token-lifetimes';
 
+import type { AppLocale } from '../common/i18n/request-locale';
+import { accessTokenSignOptions } from './utils/access-token-keys';
 import { mapToSafeUserResponse, SafeUserResponse } from './DTO/safe-user-response.dto';
 import { AuthSecurityService } from './services/auth-security.service';
 import { CaptchaService } from './services/captcha.service';
@@ -157,7 +159,7 @@ export class AuthService {
     );
   }
 
-  async register(registerDto: RegisterDto): Promise<RegisterResponse> {
+  async register(registerDto: RegisterDto, language?: AppLocale): Promise<RegisterResponse> {
     // Check if email already exists
     const existingUser = await this.usersService.findByEmail(registerDto.email);
     if (existingUser) {
@@ -206,6 +208,7 @@ export class AuthService {
       role,
       emailVerificationToken,
       emailVerificationExpires,
+      ...(language !== undefined ? { language } : {}),
     });
 
     try {
@@ -1169,10 +1172,10 @@ export class AuthService {
       '30d') as NonNullable<JwtSignOptions['expiresIn']>;
 
     const [accessToken, refreshToken] = await Promise.all([
-      this.jwtService.signAsync(payload, {
-        secret: this.configService.get<string>('JWT_SECRET') ?? '',
-        expiresIn: accessExpiresIn,
-      }),
+      this.jwtService.signAsync(
+        payload,
+        accessTokenSignOptions(this.configService, accessExpiresIn),
+      ),
       this.jwtService.signAsync(payload, {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET') ?? '',
         expiresIn: refreshExpiresIn,

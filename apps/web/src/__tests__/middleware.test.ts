@@ -16,7 +16,7 @@
  * cause. Only `next-intl/middleware` is stubbed, because its own behaviour is
  * not what is under test here.
  */
-import { SignJWT } from 'jose';
+import { exportPKCS8, exportSPKI, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import { NextRequest, NextResponse } from 'next/server';
 
 const JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256-signing'; // gitleaks:allow - test-only HS256 secret
@@ -211,6 +211,132 @@ describe('middleware', () => {
       const response = await runMiddleware(
         requestFor('/en/merchant/dashboard', { access_token: token }),
       );
+
+      expect(locationOf(response)).toContain('/en/login');
+    });
+  });
+
+  // ── ES256 with the backend's public key (audit F-07) ─────────────────────
+  // With JWT_ACCESS_PUBLIC_KEY set, Vercel needs no secret that can sign a
+  // token, and only ES256 tokens from the backend's private key pass.
+  describe('ES256 with the public key configured', () => {
+    let privateKey: KeyLike;
+    let publicPem: string;
+    let otherPrivateKey: KeyLike;
+
+    const signEs256 = async (
+      claims: Record<string, unknown>,
+      key: KeyLike = privateKey,
+      expiresIn = '1h',
+    ): Promise<string> => {
+      const token = await new SignJWT(claims)
+        .setProtectedHeader({ alg: 'ES256' })
+        .setIssuedAt()
+        .setExpirationTime(expiresIn)
+        .sign(key);
+      return token;
+    };
+
+    beforeAll(async () => {
+      const pair = await generateKeyPair('ES256', { extractable: true });
+      privateKey = pair.privateKey;
+      publicPem = await exportSPKI(pair.publicKey);
+      otherPrivateKey = (await generateKeyPair('ES256', { extractable: true })).privateKey;
+      // Keeps the PKCS8 export path compiled; the backend holds this half.
+      await exportPKCS8(privateKey);
+    });
+
+    beforeEach(() => {
+      process.env = {
+        ...process.env,
+        JWT_ACCESS_PUBLIC_KEY: publicPem,
+      } as NodeJS.ProcessEnv;
+      delete process.env.JWT_SECRET;
+    });
+
+    const merchantRoute = async (token: string) => {
+      const response = await runMiddleware(
+        requestFor('/en/merchant/dashboard', { access_token: token }),
+      );
+      return response;
+    };
+
+    it('lets an ES256 token from the backend through, with no JWT_SECRET set', async () => {
+      const response = await merchantRoute(await signEs256({ sub: 'user-1', role: 'merchant' }));
+
+      expect(response.headers.get('location')).toBeNull();
+    });
+
+    it('accepts the public key pasted on one line with \\n escapes', async () => {
+      process.env.JWT_ACCESS_PUBLIC_KEY = publicPem.trim().replace(/\n/g, '\\n');
+
+      const response = await merchantRoute(await signEs256({ sub: 'user-1', role: 'merchant' }));
+
+      expect(response.headers.get('location')).toBeNull();
+    });
+
+    it('refuses an HS256 token once JWT_SECRET is gone from the edge', async () => {
+      const response = await merchantRoute(await signToken({ sub: 'user-1', role: 'merchant' }));
+
+      expect(locationOf(response)).toContain('/en/login');
+    });
+
+    it('accepts both algorithms during the switch, while JWT_SECRET is still set', async () => {
+      process.env.JWT_SECRET = JWT_SECRET;
+
+      const hs = await merchantRoute(await signToken({ sub: 'user-1', role: 'merchant' }));
+      const es = await merchantRoute(await signEs256({ sub: 'user-1', role: 'merchant' }));
+
+      expect(hs.headers.get('location')).toBeNull();
+      expect(es.headers.get('location')).toBeNull();
+    });
+
+    it.each([
+      ['with JWT_SECRET set', true],
+      ['without JWT_SECRET', false],
+    ])(
+      'refuses an HS256 token signed with the public key as its secret (%s)',
+      async (_label, withSecret) => {
+        if (withSecret) {
+          process.env.JWT_SECRET = JWT_SECRET;
+        }
+        const forged = await signToken({ sub: 'user-1', role: 'admin' }, { secret: publicPem });
+
+        expect(locationOf(await merchantRoute(forged))).toContain('/en/login');
+      },
+    );
+
+    it('sends to login, not into another refresh, when a just-refreshed token is still refused', async () => {
+      // e.g. the API signs with a key the edge does not have.
+      const foreign = await signEs256({ sub: 'user-1', role: 'merchant' }, otherPrivateKey);
+      const response = await runMiddleware(
+        requestFor('/en/merchant/dashboard', {
+          access_token: foreign,
+          refresh_token: 'a-refresh-token',
+          silent_refresh_tried: '1',
+        }),
+      );
+
+      expect(locationOf(response)).toContain('/en/login');
+      expect(locationOf(response)).not.toContain('silent-refresh');
+    });
+
+    it('refuses an ES256 token from another key pair', async () => {
+      const foreign = await signEs256({ sub: 'user-1', role: 'merchant' }, otherPrivateKey);
+
+      expect(locationOf(await merchantRoute(foreign))).toContain('/en/login');
+    });
+
+    it('refuses an expired ES256 token', async () => {
+      const expired = await signEs256({ sub: 'user-1', role: 'merchant' }, privateKey, '-1h');
+
+      expect(locationOf(await merchantRoute(expired))).toContain('/en/login');
+    });
+
+    it('fails closed when the configured public key does not parse', async () => {
+      process.env.JWT_ACCESS_PUBLIC_KEY = 'not-a-public-key';
+
+      const response = await merchantRoute(await signEs256({ sub: 'user-1', role: 'merchant' }));
 
       expect(locationOf(response)).toContain('/en/login');
     });

@@ -41,7 +41,7 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema, type OfferDocument } from '../../offers/schemas/offer.schema';
 import { OrderSchema, type OrderDocument } from '../../orders/schemas/order.schema';
-import type { UsersService } from '../../users/user.service';
+import { UsersService } from '../../users/user.service';
 import { UserSchema, type User, type UserDocument } from '../../users/schemas/user.schema';
 import { NotificationSchema, type Notification } from '../schemas/notification.schema';
 import {
@@ -52,7 +52,10 @@ import {
   NotificationTemplateSchema,
   type NotificationTemplate,
 } from '../schemas/notification-template.schema';
-import { EstablishmentTrialExpiringSoonEvent } from '../../common/events/admin-establishment.events';
+import {
+  EstablishmentTrialExpiredEvent,
+  EstablishmentTrialExpiringSoonEvent,
+} from '../../common/events/admin-establishment.events';
 import { TrialExpiryListener } from '../listeners/trial-expiry.listener';
 import { NotificationFailure } from '../notifications.constants';
 import { NotificationProcessor } from '../processors/notification.processor';
@@ -148,7 +151,7 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       { add: queueAdd } as unknown as Queue,
     );
     processor = new NotificationProcessor(notifications);
-    trialExpiry = new TrialExpiryListener(notifications);
+    trialExpiry = new TrialExpiryListener(notifications, userModel);
 
     const audit = { logEstablishmentAction: jest.fn(), logUserAction: jest.fn() };
     const eventBus = { emit: jest.fn() } as unknown as EventBusService;
@@ -692,6 +695,228 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
 
       expect(result.error).toBe(NotificationFailure.BLOCKED_BY_PREFERENCES);
       expect(resendPost).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('in the recipient language', () => {
+    const lastMail = () => resendPost.mock.calls.at(-1)?.[1] as { subject: string; html: string };
+
+    it('writes an account notice in Arabic, right to left', async () => {
+      const id = await user({ email: 'amel@lac.tn', preferences: { language: 'ar' } });
+
+      await users.updateUserStatus(
+        id.toString(),
+        {
+          status: UserStatus.SUSPENDED,
+          reason: 'Review',
+          sendNotification: true,
+        } as UpdateUserStatusDto,
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      const mail = lastMail();
+      expect(mail.subject).toBe('تمّ إيقاف الحساب');
+      expect(mail.html).toContain('lang="ar" dir="rtl"');
+      expect(mail.html).toContain('Review');
+    });
+
+    it('writes an establishment notice in French to a French owner', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'fr' },
+      });
+      const id = await establishment(EstablishmentStatus.ACTIVE, ownerId);
+
+      await establishments.updateEstablishmentStatus(
+        id,
+        {
+          status: EstablishmentStatus.SUSPENDED,
+          reason: 'Contrôle sanitaire',
+          sendNotification: true,
+        } as UpdateEstablishmentStatusDto,
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      const mail = lastMail();
+      expect(mail.subject).toBe('⚠️ Votre établissement « Boulangerie Lac » a été suspendu');
+      expect(mail.html).toContain('lang="fr" dir="ltr"');
+      expect(mail.html).toContain('Contrôle sanitaire');
+    });
+
+    it('writes the queued trial warning in the owner language', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'ar' },
+      });
+      await trialExpiry.handleTrialExpiringSoonLegacy(
+        new EstablishmentTrialExpiringSoonEvent(
+          new Types.ObjectId().toString(),
+          'Boulangerie Lac',
+          ownerId.toString(),
+          new Date(Date.now() + 2 * DAY),
+          2,
+        ),
+      );
+      const job = { id: 9, data: queueAdd.mock.calls[0]?.[1], attemptsMade: 0, opts: {} };
+
+      await processor.handleSend(job as never);
+
+      expect(lastMail().subject).toContain('يومين');
+      expect(lastMail().html).toContain('dir="rtl"');
+    });
+
+    it('writes the approval in French to a French owner', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'fr' },
+      });
+      const id = await establishment(EstablishmentStatus.PENDING, ownerId);
+
+      await establishments.approveEstablishment(
+        id,
+        { approved: true, sendNotification: true } as ApproveEstablishmentDto,
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      expect(lastMail().subject).toBe(
+        '🎉 Votre établissement « Boulangerie Lac » a été approuvé !',
+      );
+      expect(lastMail().html).toContain('lang="fr"');
+    });
+
+    it('writes the rejection in Arabic, with the reason the admin gave', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'ar' },
+      });
+      const id = await establishment(EstablishmentStatus.PENDING, ownerId);
+
+      await establishments.approveEstablishment(
+        id,
+        {
+          approved: false,
+          reason: 'رخصة ناقصة',
+          sendNotification: true,
+        } as ApproveEstablishmentDto,
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      expect(lastMail().subject).toBe('❌ لم تتمّ الموافقة على طلب مؤسستك «Boulangerie Lac»');
+      expect(lastMail().html).toContain('رخصة ناقصة');
+      expect(lastMail().html).toContain('dir="rtl"');
+    });
+
+    it('writes the queued trial-ended notice in the owner language', async () => {
+      const ownerId = await user({
+        email: 'owner@lac.tn',
+        role: UserRole.MERCHANT,
+        preferences: { language: 'fr' },
+      });
+      await trialExpiry.handleTrialExpiredLegacy(
+        new EstablishmentTrialExpiredEvent(
+          new Types.ObjectId().toString(),
+          'Boulangerie Lac',
+          ownerId.toString(),
+          new Date(),
+        ),
+      );
+      const job = { id: 11, data: queueAdd.mock.calls.at(-1)?.[1], attemptsMade: 0, opts: {} };
+
+      await processor.handleSend(job as never);
+
+      expect(lastMail().subject).toBe("🛑 L'essai gratuit de « Boulangerie Lac » est terminé");
+    });
+
+    it('pushes the critical suspension notice in Arabic too', async () => {
+      const id = await user({ email: 'amel@lac.tn', preferences: { language: 'ar' } });
+
+      await users.updateUserStatus(
+        id.toString(),
+        {
+          status: UserStatus.SUSPENDED,
+          reason: 'Review',
+          sendNotification: true,
+        } as UpdateUserStatusDto,
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      const [pushPayload] = pushSend.mock.calls.at(-1) as [{ title: string; body: string }];
+      expect(pushPayload.title).toBe('تحديث مهمّ لحسابك');
+      expect(pushPayload.body).toContain('Review');
+    });
+
+    it('falls back to English for an account with no stored language', async () => {
+      const id = await user({ email: 'amel@lac.tn' });
+
+      await users.updateUserStatus(
+        id.toString(),
+        {
+          status: UserStatus.BLOCKED,
+          sendNotification: true,
+        } as UpdateUserStatusDto,
+        ADMIN_ID,
+        ADMIN_EMAIL,
+        '127.0.0.1',
+        'jest',
+      );
+
+      expect(lastMail().subject).toBe('Account Blocked');
+      expect(lastMail().html).toContain('lang="en" dir="ltr"');
+    });
+  });
+
+  describe('remembering the app language', () => {
+    // rememberLanguage only touches the model; the other collaborators are unused.
+    const rememberingService = () =>
+      new UsersService(
+        userModel,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+    const storedLanguage = async (id: Types.ObjectId) => {
+      const doc = await userModel.findById(id).select('preferences.language').lean();
+      return doc?.preferences?.language;
+    };
+
+    it('stores a new language and leaves the same one untouched', async () => {
+      const usersService = rememberingService();
+      const id = await user({ preferences: { language: 'en' } });
+
+      await usersService.rememberLanguage(id.toString(), 'ar');
+      expect(await storedLanguage(id)).toBe('ar');
+
+      await usersService.rememberLanguage(id.toString(), 'ar');
+      expect(await storedLanguage(id)).toBe('ar');
+    });
+
+    it('ignores a malformed user id', async () => {
+      const usersService = rememberingService();
+
+      await expect(usersService.rememberLanguage('not-an-id', 'fr')).resolves.toBeUndefined();
     });
   });
 });

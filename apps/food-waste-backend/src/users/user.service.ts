@@ -12,6 +12,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import * as argon2 from 'argon2';
 import { Model, Types } from 'mongoose';
 
+import type { AppLocale } from '../common/i18n/request-locale';
+
 import { PasswordHistoryService } from '../auth/services/password-history.service';
 import { PasswordPolicyService } from '../auth/services/password-policy.service';
 import {
@@ -175,6 +177,24 @@ export class UsersService implements IUsersService {
   // Public API
   // ========================================================================
 
+  /**
+   * Stores the language the user's app is in (User.preferences.language), which
+   * decides the language of their emails. Called at sign-in and token refresh
+   * with the request's Accept-Language; writes only when it changed, so the
+   * common case is one indexed read. A malformed id is ignored.
+   */
+  async rememberLanguage(userId: string, language: AppLocale): Promise<void> {
+    if (!Types.ObjectId.isValid(userId)) {
+      return;
+    }
+    await this.userModel
+      .updateOne(
+        { _id: new Types.ObjectId(userId), 'preferences.language': { $ne: language } },
+        { $set: { 'preferences.language': language } },
+      )
+      .exec();
+  }
+
   async create(
     createUserDto: CreateUserData,
     auditData?: { ipAddress: string; userAgent: string },
@@ -316,6 +336,11 @@ export class UsersService implements IUsersService {
         isEmailVerified: false, // Explicit email verification status
         isPhoneVerified: false, // Phone not verified until verification flow completed
         privacySettings: defaultPrivacySettings,
+        // The language the app was in at sign-up, so the very first email
+        // (verification) is already in it. Other preferences keep their defaults.
+        ...(createUserDto.language !== undefined
+          ? { preferences: { language: createUserDto.language } }
+          : {}),
         securitySettings: defaultSecuritySettings,
         failedLoginAttempts: 0,
         loginHistory: [],

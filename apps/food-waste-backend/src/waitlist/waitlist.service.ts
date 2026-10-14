@@ -1,4 +1,10 @@
-import { WaitlistEmail } from '@foodwaste/email-templates';
+import {
+  DEFAULT_EMAIL_LOCALE,
+  emailMessages,
+  plainTextEmail,
+  WaitlistEmail,
+  type EmailLocale,
+} from '@foodwaste/email-templates';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { render } from '@react-email/render';
@@ -24,7 +30,7 @@ export class WaitlistService {
   ) {}
 
   /** The global launch list — no city attached. */
-  async subscribe(email: string): Promise<void> {
+  async subscribe(email: string, locale: EmailLocale = DEFAULT_EMAIL_LOCALE): Promise<void> {
     const normalised = email.toLowerCase().trim();
 
     // Scoped to rows with no zone: a city sign-up must not be mistaken for a
@@ -42,7 +48,7 @@ export class WaitlistService {
     this.logger.log(`Waitlist: new subscriber ${normalised}`);
 
     // Fire-and-forget — failure does not affect the 200 response
-    this.sendConfirmation(normalised).catch(err =>
+    this.sendConfirmation(normalised, locale).catch(err =>
       this.logger.error(`Waitlist confirmation email failed for ${normalised}:`, err),
     );
   }
@@ -88,24 +94,15 @@ export class WaitlistService {
     return total;
   }
 
-  private async sendConfirmation(email: string): Promise<void> {
-    const html = await render(React.createElement(WaitlistEmail, { email }));
-    const text = [
-      "You're on the list! 🚀",
-      '',
-      'Thank you for signing up for the Too Fresh To Waste launch list.',
-      '',
-      'Launch date: June 6, 2026',
-      "You'll receive an email the moment the app is live.",
-      '',
-      'The Too Fresh To Waste Team',
-    ].join('\n');
+  private async sendConfirmation(email: string, locale: EmailLocale): Promise<void> {
+    const m = emailMessages(locale).waitlist;
+    const html = await render(React.createElement(WaitlistEmail, { email, locale }));
 
     await this.emailService.sendEmail({
       to: email,
-      subject: "You're on the launch list! 🚀 Too Fresh To Waste",
+      subject: m.subject,
       html,
-      text,
+      text: plainTextEmail(m.text, { email }),
     });
   }
 }

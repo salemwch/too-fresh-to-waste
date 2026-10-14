@@ -25,6 +25,8 @@ class FakeDb {
   readonly revoked: Array<{ familyId: string; revokedAt: Date }> = [];
   readonly findFilters: Array<Record<string, unknown>> = [];
   fail = false;
+  /** While set, the resync query waits on it: a rebuild caught mid-flight. */
+  gate: Promise<void> | null = null;
 
   model(): Model<RefreshTokenDocument> {
     return {
@@ -34,6 +36,9 @@ class FakeDb {
           lean: () => chain,
           exec: async () => {
             this.findFilters.push(filter);
+            if (this.gate) {
+              await this.gate;
+            }
             if (this.fail) {
               throw new Error('MongoServerSelectionError');
             }
@@ -74,9 +79,22 @@ class FakeRedis {
   failClient = false;
   batches = 0;
   execCalls = 0;
+  private readonly reconnectListeners = new Set<() => void>();
+
+  /** A Redis without persistence restarting between requests: empty, then ready again. */
+  restart(): void {
+    this.keys.clear();
+    for (const listener of this.reconnectListeners) {
+      listener();
+    }
+  }
 
   service(): RedisService {
     return {
+      onReconnect: (listener: () => void) => {
+        this.reconnectListeners.add(listener);
+        return () => this.reconnectListeners.delete(listener);
+      },
       isConnected: () => this.connected,
       getClient: async () => {
         if (this.failClient) {
@@ -558,6 +576,66 @@ describe('SessionRevocationService', () => {
       await new Promise(resolve => setImmediate(resolve));
 
       expect(redis.keys.has(KEY('fam-1'))).toBe(true);
+    });
+
+    it('runs again when Redis restarts empty between requests, so an ended session stays ended', async () => {
+      db.revoked.push({ familyId: 'fam-1', revokedAt: new Date(now - 1_000) });
+      const process = aProcess();
+      process.onApplicationBootstrap();
+      await new Promise(resolve => setImmediate(resolve));
+
+      // No request saw Redis go down: it simply came back without its keys.
+      redis.restart();
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(redis.keys.has(KEY('fam-1'))).toBe(true);
+      await expect(process.isEnded(USER, 'fam-1')).resolves.toBe(true);
+    });
+
+    it('answers from MongoDB while Redis is being rebuilt, so an ended session is refused', async () => {
+      db.ended.add('fam-9');
+      let release = (): void => undefined;
+      db.gate = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      const process = aProcess();
+      process.onApplicationBootstrap();
+
+      // Redis is empty and the rebuild has not finished.
+      await expect(process.isEnded(USER, 'fam-9')).resolves.toBe(true);
+
+      release();
+      db.gate = null;
+    });
+
+    it('rebuilds once more when Redis reconnects during a rebuild', async () => {
+      let release = (): void => undefined;
+      db.gate = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      const process = aProcess();
+      process.onApplicationBootstrap();
+      await new Promise(resolve => setImmediate(resolve));
+
+      redis.restart();
+      db.gate = null;
+      release();
+      await new Promise(resolve => setTimeout(resolve, 10));
+
+      expect(db.findFilters).toHaveLength(2);
+    });
+
+    it('stops listening for reconnections once the module is destroyed', async () => {
+      const process = aProcess();
+      process.onApplicationBootstrap();
+      await new Promise(resolve => setImmediate(resolve));
+      process.onModuleDestroy();
+      db.findFilters.length = 0;
+
+      redis.restart();
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(db.findFilters).toHaveLength(0);
     });
 
     it('does not run while Redis stays healthy', async () => {

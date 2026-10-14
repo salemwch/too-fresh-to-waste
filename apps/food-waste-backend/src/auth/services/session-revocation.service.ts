@@ -99,6 +99,9 @@ export class SessionRevocationService implements OnApplicationBootstrap, OnModul
   private destroyed = false;
   /** Set when Redis could not be used; the next ready client triggers a resync. */
   private redisWasUnavailable = false;
+  /** Set when a rebuild was asked for while one was running. */
+  private resyncAgain = false;
+  private stopListening: (() => void) | undefined;
   private readonly ttlSeconds: number;
   private lastWarnAt = Number.NEGATIVE_INFINITY;
 
@@ -116,10 +119,17 @@ export class SessionRevocationService implements OnApplicationBootstrap, OnModul
   onApplicationBootstrap(): void {
     // Not awaited: startup must not wait on Redis or MongoDB. Never throws.
     void this.resyncFromDatabase();
+    // A Redis that restarted between requests comes back empty, and no request
+    // saw it unavailable; without this, sessions ended before the restart
+    // would be accepted again until their tokens expire.
+    this.stopListening = this.redisService.onReconnect(() => {
+      void this.resyncFromDatabase();
+    });
   }
 
   onModuleDestroy(): void {
     this.destroyed = true;
+    this.stopListening?.();
     this.stopRetrying();
   }
 
@@ -175,7 +185,13 @@ export class SessionRevocationService implements OnApplicationBootstrap, OnModul
    * whose database write failed). Never throws; runs one round at a time.
    */
   async resyncFromDatabase(): Promise<void> {
-    if (this.resyncing || this.destroyed) {
+    if (this.destroyed) {
+      return;
+    }
+    if (this.resyncing) {
+      // A reconnect while a rebuild runs may have emptied Redis again after the
+      // rebuild read MongoDB: run once more when this one ends.
+      this.resyncAgain = true;
       return;
     }
     this.resyncing = true;
@@ -212,6 +228,10 @@ export class SessionRevocationService implements OnApplicationBootstrap, OnModul
       this.warn('rebuild the Redis list from MongoDB', error);
     } finally {
       this.resyncing = false;
+      if (this.resyncAgain && !this.destroyed) {
+        this.resyncAgain = false;
+        void this.resyncFromDatabase();
+      }
     }
   }
 
@@ -222,6 +242,12 @@ export class SessionRevocationService implements OnApplicationBootstrap, OnModul
   async isEnded(userId: string, sessionId: string): Promise<boolean> {
     if (this.isEndedLocally(sessionId)) {
       return true;
+    }
+    // While Redis is being rebuilt (just after a restart it is empty) it cannot
+    // be trusted to say a session is still open: ask MongoDB instead.
+    if (this.resyncing) {
+      const ended = await this.isEndedInDatabase(userId, sessionId);
+      return ended;
     }
     const client = await this.connectedClient();
     if (client !== null) {

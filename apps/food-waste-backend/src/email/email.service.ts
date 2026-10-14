@@ -6,6 +6,12 @@ import {
   WelcomeEmail,
   GoogleLinkedEmail,
   OAuthSignInEmail,
+  emailMessages,
+  formatEmailText,
+  oauthProviderLabel,
+  plainTextEmail,
+  toEmailLocale,
+  type EmailLocale,
 } from '@foodwaste/email-templates';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -154,163 +160,103 @@ export class EmailService implements IEmailService {
   }
 
   // ── Typed send helpers ──────────────────────────────────────────────────────
+  //
+  // Every user-facing word comes from the @foodwaste/email-templates catalog in
+  // the recipient's language (User.preferences.language, kept current from the
+  // app's Accept-Language at sign-up, sign-in and refresh). Links, expiry rules
+  // and who is mailed stay here.
+
+  /** The language to write to this user in; English when none is stored. */
+  private localeOf(user: Pick<User, 'preferences'>): EmailLocale {
+    return toEmailLocale(user.preferences?.language);
+  }
+
+  private nameOf(firstName: string | undefined, locale: EmailLocale): string {
+    return firstName || emailMessages(locale).common.fallbackName;
+  }
 
   async sendVerificationEmail(user: User, verificationToken: string): Promise<boolean> {
+    const locale = this.localeOf(user);
+    const m = emailMessages(locale).verification;
     const verificationUrl = `${this.getFrontendUrl()}/verify-email?token=${encodeURIComponent(verificationToken)}`;
-
+    const name = this.nameOf(user.firstName, locale);
     const html = await render(
-      React.createElement(VerificationEmail, {
-        firstName: user.firstName || 'there',
-        verificationUrl,
-      }),
+      React.createElement(VerificationEmail, { firstName: name, verificationUrl, locale }),
     );
-
-    const text = [
-      `Hello ${user.firstName || 'there'},`,
-      '',
-      'Welcome to Too Fresh To Waste! Please verify your email address by visiting:',
-      verificationUrl,
-      '',
-      'This link expires in 24 hours.',
-      '',
-      "If you didn't create an account, please ignore this email.",
-      '',
-      'Best regards,',
-      'The Too Fresh To Waste Team',
-    ].join('\n');
-
     return this.sendEmail({
       to: user.email,
-      subject: 'Verify your Too Fresh To Waste account',
+      subject: m.subject,
       html,
-      text,
+      text: plainTextEmail(m.text, { name, url: verificationUrl }),
     });
   }
 
   async sendWelcomeEmail(user: User): Promise<boolean> {
+    const locale = this.localeOf(user);
+    const m = emailMessages(locale).welcome;
     const appUrl = this.getFrontendUrl();
-
+    const name = this.nameOf(user.firstName, locale);
     const html = await render(
-      React.createElement(WelcomeEmail, {
-        firstName: user.firstName || 'there',
-        appUrl,
-      }),
+      React.createElement(WelcomeEmail, { firstName: name, appUrl, locale }),
     );
-
-    const text = [
-      `Hello ${user.firstName || 'there'},`,
-      '',
-      'Welcome to Too Fresh To Waste! Your account has been successfully verified.',
-      '',
-      'You can now:',
-      '- Browse surplus food offers from local businesses',
-      '- Purchase quality meals at reduced prices',
-      '- Help reduce food waste in your community',
-      '',
-      `Start exploring: ${appUrl}`,
-      '',
-      'Best regards,',
-      'The Too Fresh To Waste Team',
-    ].join('\n');
-
     return this.sendEmail({
       to: user.email,
-      subject: 'Welcome to Too Fresh To Waste — Account Verified!',
+      subject: m.subject,
       html,
-      text,
+      text: plainTextEmail(m.text, { name, url: appUrl }),
     });
   }
 
   async sendPasswordResetEmail(user: User, resetToken: string): Promise<boolean> {
+    const locale = this.localeOf(user);
+    const m = emailMessages(locale).resetPassword;
     const resetUrl = `${this.getFrontendUrl()}/reset-password?token=${encodeURIComponent(resetToken)}`;
-
+    const name = this.nameOf(user.firstName, locale);
     const html = await render(
-      React.createElement(ResetPasswordEmail, {
-        firstName: user.firstName || 'there',
-        resetUrl,
-      }),
+      React.createElement(ResetPasswordEmail, { firstName: name, resetUrl, locale }),
     );
-
-    const text = [
-      `Hello ${user.firstName || 'there'},`,
-      '',
-      'You requested a password reset for your Too Fresh To Waste account.',
-      'Click the link below (or paste it into your browser) to create a new password:',
-      resetUrl,
-      '',
-      'This link expires in 1 hour.',
-      '',
-      "If you didn't request this, please ignore this email.",
-      '',
-      'Best regards,',
-      'The Too Fresh To Waste Team',
-    ].join('\n');
-
     return this.sendEmail({
       to: user.email,
-      subject: 'Reset your Too Fresh To Waste password',
+      subject: m.subject,
       html,
-      text,
+      text: plainTextEmail(m.text, { name, url: resetUrl }),
     });
   }
 
-  async sendGoogleLinkedEmail(email: string, firstName: string): Promise<boolean> {
-    const html = await render(React.createElement(GoogleLinkedEmail, { firstName }));
-
-    const text = [
-      `Hi ${firstName},`,
-      '',
-      'Your Too Fresh To Waste account has been linked to Google Sign-In.',
-      'You can now sign in quickly using your Google account.',
-      '',
-      'If you did not initiate this, please contact support immediately.',
-      '',
-      'Best regards,',
-      'The Too Fresh To Waste Team',
-    ].join('\n');
-
+  async sendGoogleLinkedEmail(
+    email: string,
+    firstName: string,
+    language?: string,
+  ): Promise<boolean> {
+    const locale = toEmailLocale(language);
+    const m = emailMessages(locale).googleLinked;
+    const name = this.nameOf(firstName, locale);
+    const html = await render(React.createElement(GoogleLinkedEmail, { firstName: name, locale }));
     return this.sendEmail({
       to: email,
-      subject: 'Google Sign-In linked to your Too Fresh To Waste account',
+      subject: m.subject,
       html,
-      text,
+      text: plainTextEmail(m.text, { name }),
     });
   }
 
   async sendOAuthSignInEmail(user: User): Promise<boolean> {
-    const firstName = user.firstName || 'there';
+    const locale = this.localeOf(user);
+    const m = emailMessages(locale).oauthSignIn;
+    const name = this.nameOf(user.firstName, locale);
     const provider = user.authProvider ?? 'google';
-    const providerLabels: Record<string, string> = {
-      google: 'Google',
-      facebook: 'Facebook',
-      apple: 'Apple',
-    };
-    const providerLabel = providerLabels[provider] ?? provider;
+    const params = { name, provider: oauthProviderLabel(provider) };
     const loginUrl = `${this.getFrontendUrl()}/login`;
 
     const html = await render(
-      React.createElement(OAuthSignInEmail, { firstName, provider, loginUrl }),
+      React.createElement(OAuthSignInEmail, { firstName: name, provider, loginUrl, locale }),
     );
-
-    const text = [
-      `Hi ${firstName},`,
-      '',
-      `We received a password reset request for your Too Fresh To Waste account.`,
-      `However, your account was created using ${providerLabel} Sign-In — no password is associated with it.`,
-      '',
-      `To access your account, sign in with ${providerLabel} at: ${loginUrl}`,
-      '',
-      'If you did not request this, no action is needed — your account is safe.',
-      '',
-      'Best regards,',
-      'The Too Fresh To Waste Team',
-    ].join('\n');
 
     return this.sendEmail({
       to: user.email,
-      subject: `Sign in to Too Fresh To Waste with ${providerLabel}`,
+      subject: formatEmailText(m.subject, params),
       html,
-      text,
+      text: plainTextEmail(m.text, { ...params, url: loginUrl }),
     });
   }
 }
