@@ -3,14 +3,55 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
-import { Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types } from 'mongoose';
 
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import type { StreakResponse } from '../dto/sustainability.dto';
+import {
+  FREEZE_EVERY_N_DAYS,
+  MAX_FREEZES,
+  previousCalendarDay,
+  recordListingOn,
+  settleMissedDays,
+  type ListingStreakState,
+} from '../utils/listing-streak';
 
 const TUNIS_TZ = 'Africa/Tunis';
-const MAX_FREEZES = 3;
-const FREEZE_EVERY_N_DAYS = 7;
+
+/** Re-reads allowed when another write moves the streak between read and write. */
+const MAX_WRITE_ATTEMPTS = 3;
+
+const STREAK_FIELDS = 'listingStreak longestStreak lastListedDate streakFreezeCount';
+
+type StoredStreak = Partial<ListingStreakState> & { _id: Types.ObjectId };
+
+function streakState(user: StoredStreak): ListingStreakState {
+  return {
+    listingStreak: user.listingStreak ?? 0,
+    longestStreak: user.longestStreak ?? 0,
+    lastListedDate: user.lastListedDate ?? null,
+    streakFreezeCount: user.streakFreezeCount ?? 0,
+  };
+}
+
+/**
+ * Matches the user only while the streak is still what was read, so a write
+ * computed from it never overwrites a newer one.
+ */
+function unchangedSince(id: Types.ObjectId, read: ListingStreakState): FilterQuery<UserDocument> {
+  return {
+    _id: id,
+    listingStreak: countOrMissing(read.listingStreak),
+    // null also matches a user stored before the field existed.
+    lastListedDate: read.lastListedDate,
+    streakFreezeCount: countOrMissing(read.streakFreezeCount),
+  };
+}
+
+/** A count read as 0 may be a 0 or a field never written: match both. */
+function countOrMissing(count: number): number | { $in: Array<number | null> } {
+  return count === 0 ? { $in: [0, null] } : count;
+}
 
 @Injectable()
 export class StreakService {
@@ -25,12 +66,6 @@ export class StreakService {
     return new Date().toLocaleDateString('en-CA', { timeZone: TUNIS_TZ });
   }
 
-  private getYesterdayTunis(): string {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return d.toLocaleDateString('en-CA', { timeZone: TUNIS_TZ });
-  }
-
   private getCurrentHourTunis(): number {
     return parseInt(
       new Date()
@@ -40,67 +75,58 @@ export class StreakService {
     );
   }
 
-  /**
-   * Called every time a merchant creates a new offer.
-   * Increments or starts the streak for the calendar day in Africa/Tunis TZ.
-   * Awards 1 freeze (up to MAX_FREEZES) for every FREEZE_EVERY_N_DAYS consecutive days.
-   */
-  async recordListing(merchantId: string): Promise<void> {
-    const today = this.getTodayTunis();
-    const yesterday = this.getYesterdayTunis();
-
+  private async readStreak(merchantId: Types.ObjectId): Promise<ListingStreakState | null> {
     const user = await this.userModel
-      .findById(new Types.ObjectId(merchantId))
-      .select('listingStreak longestStreak lastListedDate streakFreezeCount')
+      .findById(merchantId)
+      .select(STREAK_FIELDS)
+      .lean<StoredStreak>()
       .exec();
-
-    if (!user) {
-      return;
-    }
-
-    const last = user.lastListedDate ?? null;
-
-    // Already recorded today — idempotent
-    if (last === today) {
-      return;
-    }
-
-    let streak = user.listingStreak ?? 0;
-
-    if (last === yesterday) {
-      streak += 1;
-    } else {
-      // Gap (cron handles freeze consumption before this point)
-      streak = 1;
-    }
-
-    const longest = Math.max(user.longestStreak ?? 0, streak);
-
-    // Award freeze at every FREEZE_EVERY_N_DAYS milestone
-    let freezes = user.streakFreezeCount ?? 0;
-    if (streak % FREEZE_EVERY_N_DAYS === 0 && freezes < MAX_FREEZES) {
-      freezes = Math.min(freezes + 1, MAX_FREEZES);
-      this.logger.log(`Streak freeze awarded to merchant ${merchantId} at day ${streak}`);
-    }
-
-    await this.userModel
-      .updateOne(
-        { _id: new Types.ObjectId(merchantId) },
-        {
-          $set: {
-            listingStreak: streak,
-            longestStreak: longest,
-            lastListedDate: today,
-            streakFreezeCount: freezes,
-          },
-        },
-      )
-      .exec();
+    return user ? streakState(user) : null;
   }
 
   /**
-   * Runs at 00:01 Africa/Tunis every night.
-   * Merchants who didn't list yesterday: consume a freeze (streak survives) or reset to 0.
+   * Called every time a merchant publishes an offer. Extends or starts the
+   * streak for the calendar day in Africa/Tunis, first spending freezes on any
+   * days missed since the last listing, so the result does not depend on the
+   * nightly job having run.
+   */
+  async recordListing(merchantId: string): Promise<void> {
+    const id = new Types.ObjectId(merchantId);
+    const today = this.getTodayTunis();
+
+    for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+      const current = await this.readStreak(id);
+      if (!current) {
+        return;
+      }
+
+      const next = recordListingOn(current, today);
+      // Already recorded today - idempotent
+      if (!next) {
+        return;
+      }
+
+      const written = await this.userModel
+        .updateOne(unchangedSince(id, current), { $set: next })
+        .exec();
+      if (written.matchedCount === 1) {
+        if (next.streakFreezeCount > current.streakFreezeCount) {
+          this.logger.log(
+            `Streak freeze awarded to merchant ${merchantId} at day ${next.listingStreak}`,
+          );
+        }
+        return;
+      }
+      // Another listing or the nightly job moved the streak first: read it again.
+    }
+
+    this.logger.warn(`Streak for merchant ${merchantId} kept changing; listing not recorded`);
+  }
+
+  /**
+   * Runs at 00:01 Africa/Tunis every night. Merchants who did not list
+   * yesterday spend a freeze per missed day, or lose the streak. A night the
+   * job did not run is settled by the next run, or by the next listing.
    */
   @Cron('1 0 * * *', { timeZone: TUNIS_TZ })
   async processNightlyBreaks(): Promise<void> {
@@ -110,7 +136,8 @@ export class StreakService {
   }
 
   private async runNightlyBreaks(): Promise<void> {
-    const yesterday = this.getYesterdayTunis();
+    const today = this.getTodayTunis();
+    const yesterday = previousCalendarDay(today);
 
     this.logger.log(`Processing nightly streak breaks. Yesterday: ${yesterday}`);
 
@@ -120,49 +147,55 @@ export class StreakService {
         listingStreak: { $gt: 0 },
         $or: [{ lastListedDate: { $lt: yesterday } }, { lastListedDate: null }],
       })
-      .select('_id listingStreak streakFreezeCount')
+      .select(STREAK_FIELDS)
+      .lean<StoredStreak[]>()
       .exec();
 
-    if (atRisk.length === 0) {
+    const writes = atRisk.flatMap(user => {
+      const current = streakState(user);
+      const settled = settleMissedDays(current, today);
+      if (settled === current) {
+        return [];
+      }
+      return [
+        {
+          updateOne: {
+            filter: unchangedSince(user._id, current),
+            update: {
+              $set: {
+                listingStreak: settled.listingStreak,
+                lastListedDate: settled.lastListedDate,
+                streakFreezeCount: settled.streakFreezeCount,
+              },
+            },
+          },
+        },
+      ];
+    });
+
+    if (writes.length === 0) {
       return;
     }
 
-    const withFreeze = atRisk.filter(u => (u.streakFreezeCount ?? 0) > 0).map(u => u._id);
-    const withoutFreeze = atRisk.filter(u => (u.streakFreezeCount ?? 0) === 0).map(u => u._id);
-
-    if (withFreeze.length > 0) {
-      await this.userModel
-        .updateMany(
-          { _id: { $in: withFreeze } },
-          {
-            $inc: { streakFreezeCount: -1 },
-            $set: { lastListedDate: yesterday }, // treat yesterday as "covered" so next listing extends chain
-          },
-        )
-        .exec();
-      this.logger.log(`Streak freeze consumed for ${withFreeze.length} merchant(s)`);
-    }
-
-    if (withoutFreeze.length > 0) {
-      await this.userModel
-        .updateMany({ _id: { $in: withoutFreeze } }, { $set: { listingStreak: 0 } })
-        .exec();
-      this.logger.log(`Streak reset for ${withoutFreeze.length} merchant(s)`);
-    }
+    // A merchant whose streak changed since the read (a listing just now) is
+    // skipped: that listing already settled the same days.
+    const result = await this.userModel.bulkWrite(writes, { ordered: false });
+    this.logger.log(`Settled missed days for ${result.modifiedCount} merchant(s)`);
   }
 
   async getStreakData(merchantId: string): Promise<StreakResponse> {
-    const user = await this.userModel
-      .findById(new Types.ObjectId(merchantId))
-      .select('listingStreak longestStreak lastListedDate streakFreezeCount')
-      .exec();
-
-    const currentStreak = user?.listingStreak ?? 0;
-    const longestStreak = user?.longestStreak ?? 0;
-    const freezesAvailable = user?.streakFreezeCount ?? 0;
-    const lastListedDate = user?.lastListedDate ?? null;
-
     const today = this.getTodayTunis();
+    const stored = await this.readStreak(new Types.ObjectId(merchantId));
+    // As it stands today, whether or not the nightly job has caught up yet.
+    const streak = stored
+      ? settleMissedDays(stored, today)
+      : { listingStreak: 0, longestStreak: 0, lastListedDate: null, streakFreezeCount: 0 };
+
+    const currentStreak = streak.listingStreak;
+    const longestStreak = streak.longestStreak;
+    const freezesAvailable = streak.streakFreezeCount;
+    const lastListedDate = streak.lastListedDate;
+
     const listedToday = lastListedDate === today;
     const hourTunis = this.getCurrentHourTunis();
     const streakAtRisk = !listedToday && hourTunis >= 18;
