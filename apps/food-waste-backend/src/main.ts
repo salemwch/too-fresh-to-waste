@@ -11,6 +11,7 @@ import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 
+import { redactSensitiveEnv } from './common/constants/sensitive-env-keys';
 import { AppModule } from './app.module';
 import { createAppValidationPipe } from './common/errors/validation-pipe';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -108,17 +109,7 @@ async function bootstrap() {
 
       // Filter sensitive data
       beforeSend: event => {
-        // Remove sensitive environment variables
-        const runtimeEnv = event.contexts?.['runtime']?.['env'];
-        if (runtimeEnv !== null && runtimeEnv !== undefined && typeof runtimeEnv === 'object') {
-          const env = runtimeEnv as Record<string, unknown>;
-          const sensitiveKeys = ['DATABASE_URL', 'JWT_SECRET', 'REDIS_PASSWORD'];
-          sensitiveKeys.forEach(key => {
-            if (env[key] !== null && env[key] !== undefined) {
-              env[key] = '[REDACTED]';
-            }
-          });
-        }
+        redactSensitiveEnv(event);
         return event;
       },
     });

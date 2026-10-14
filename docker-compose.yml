@@ -167,11 +167,13 @@ services:
       # the Redis credential because it removes the exposure without
       # changing a credential value.
       - "127.0.0.1:6379:6379"
+    # noeviction, as Bull requires: under an allkeys-* policy a full Redis
+    # deletes queued job keys silently. The API logs the policy at startup.
     command: >
       redis-server
       --requirepass redis_dev_password
       --maxmemory 256mb
-      --maxmemory-policy allkeys-lru
+      --maxmemory-policy noeviction
       --appendonly yes
     volumes:
       - redis_data:/data
