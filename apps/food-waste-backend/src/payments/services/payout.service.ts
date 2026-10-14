@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 
 import { AppLoggerService } from 'src/common/services/logger.service';
 import { User, UserDocument } from 'src/users/schemas/user.schema';
@@ -16,6 +16,15 @@ import {
   MerchantPayoutLedgerDocument,
   LedgerStatus,
 } from '../schemas/merchant-payout-ledger.schema';
+
+/** A failed transfer is retried the next day. */
+const PAYOUT_RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Transfers attempted per entry before it is left FAILED for an admin: the
+ * first one and two retries. `retryCount` counts the failures.
+ */
+const MAX_PAYOUT_ATTEMPTS = 3;
 
 interface MerchantPayoutStatusStat {
   _id: LedgerStatus;
@@ -178,21 +187,41 @@ export class PayoutService {
   }
 
   /**
-   * Processes payout for a single merchant
-   * Updates all pending ledger entries to PAID_OUT
+   * Processes the weekly payout for a single merchant: every entry still
+   * PENDING_SETTLEMENT. Entries whose transfer failed are FAILED and belong to
+   * `retryFailedPayouts`, which runs on its own schedule.
    *
    * @param merchantId - Merchant user ID
    * @param batchId - Payout batch identifier
    * @returns Payout result
    */
   async processMerchantPayout(merchantId: string, batchId: string): Promise<PayoutResult> {
-    // Get all pending entries for this merchant
-    const pendingEntries = await this.ledgerModel.find({
-      merchantId: new Types.ObjectId(merchantId),
+    const result = await this.payEntries(merchantId, batchId, {
       status: LedgerStatus.PENDING_SETTLEMENT,
     });
+    return result;
+  }
 
-    if (pendingEntries.length === 0) {
+  /**
+   * Pays one merchant the entries matching `selection`, in one transfer.
+   *
+   * Both writes repeat the selection, so an entry that left it between the
+   * read and the write keeps the state it moved to. That guards the ledger,
+   * not the transfer: two runs at once would both transfer, which is why each
+   * job runs under its own cron lock.
+   */
+  private async payEntries(
+    merchantId: string,
+    batchId: string,
+    selection: FilterQuery<MerchantPayoutLedgerDocument>,
+  ): Promise<PayoutResult> {
+    const entries = await this.ledgerModel.find({
+      ...selection,
+      merchantId: new Types.ObjectId(merchantId),
+    });
+
+    const firstEntry = entries[0];
+    if (!firstEntry) {
       return {
         merchantId,
         merchantName: 'Unknown',
@@ -203,22 +232,10 @@ export class PayoutService {
       };
     }
 
-    const firstPendingEntry = pendingEntries[0];
-    if (!firstPendingEntry) {
-      return {
-        merchantId,
-        merchantName: 'Unknown',
-        totalAmount: 0,
-        entryCount: 0,
-        success: true,
-        error: 'No pending entries',
-      };
-    }
-
-    const merchantName = firstPendingEntry.merchantName;
-    const merchantEmail = firstPendingEntry.merchantEmail;
-    const totalAmount = this.round(pendingEntries.reduce((sum, e) => sum + e.merchantAmount, 0));
-    const entryIds = pendingEntries.map(e => e._id);
+    const merchantName = firstEntry.merchantName;
+    const merchantEmail = firstEntry.merchantEmail;
+    const totalAmount = this.round(entries.reduce((sum, e) => sum + e.merchantAmount, 0));
+    const claimed = { ...selection, _id: { $in: entries.map(e => e._id) } };
 
     // Execute bank transfer (stubbed)
     const transferResult = await this.executeBankTransfer({
@@ -231,19 +248,19 @@ export class PayoutService {
     });
 
     if (transferResult.success) {
-      // Update all entries to PAID_OUT
-      await this.ledgerModel.updateMany(
-        { _id: { $in: entryIds } },
-        {
+      await this.ledgerModel.updateMany(claimed, {
+        $set: {
           status: LedgerStatus.PAID_OUT,
           paidOutAt: new Date(),
           transferRef: transferResult.transferRef,
           batchId,
         },
-      );
+        // Paid: nothing is scheduled for these entries any more.
+        $unset: { nextRetryAt: 1 },
+      });
 
       this.appLogger.log(
-        `Payout successful for ${merchantName}: ${totalAmount} TND (${pendingEntries.length} orders)`,
+        `Payout successful for ${merchantName}: ${totalAmount} TND (${entries.length} orders)`,
         'PayoutService',
       );
 
@@ -251,21 +268,20 @@ export class PayoutService {
         merchantId,
         merchantName,
         totalAmount,
-        entryCount: pendingEntries.length,
+        entryCount: entries.length,
         success: true,
         transferRef: transferResult.transferRef,
       };
     }
     // Mark as failed for retry
-    await this.ledgerModel.updateMany(
-      { _id: { $in: entryIds } },
-      {
+    await this.ledgerModel.updateMany(claimed, {
+      $set: {
         status: LedgerStatus.FAILED,
         lastError: transferResult.error,
-        $inc: { retryCount: 1 },
-        nextRetryAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // Retry next day
+        nextRetryAt: new Date(Date.now() + PAYOUT_RETRY_DELAY_MS),
       },
-    );
+      $inc: { retryCount: 1 },
+    });
 
     this.appLogger.error(
       `Payout failed for ${merchantName}: ${transferResult.error}`,
@@ -276,7 +292,7 @@ export class PayoutService {
       merchantId,
       merchantName,
       totalAmount,
-      entryCount: pendingEntries.length,
+      entryCount: entries.length,
       success: false,
       error: transferResult.error,
     };
@@ -323,17 +339,17 @@ export class PayoutService {
    * @returns Array of retry results
    */
   async retryFailedPayouts(batchId: string): Promise<PayoutResult[]> {
+    // One clock for the whole run: the merchants found are the ones paid.
+    const due: FilterQuery<MerchantPayoutLedgerDocument> = {
+      status: LedgerStatus.FAILED,
+      nextRetryAt: { $lte: new Date() },
+      retryCount: { $lt: MAX_PAYOUT_ATTEMPTS },
+    };
     const failedEntries = await this.ledgerModel.aggregate<{
       _id: Types.ObjectId;
       count: number;
     }>([
-      {
-        $match: {
-          status: LedgerStatus.FAILED,
-          nextRetryAt: { $lte: new Date() },
-          retryCount: { $lt: 3 }, // Max 3 retries
-        },
-      },
+      { $match: due },
       {
         $group: {
           _id: '$merchantId',
@@ -345,7 +361,8 @@ export class PayoutService {
     const results: PayoutResult[] = [];
 
     for (const entry of failedEntries) {
-      const result = await this.processMerchantPayout(entry._id.toString(), batchId);
+      // The failed entries themselves: the weekly path only reads unsettled ones.
+      const result = await this.payEntries(entry._id.toString(), batchId, due);
       results.push(result);
     }
 
