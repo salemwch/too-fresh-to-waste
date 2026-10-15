@@ -1431,13 +1431,16 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
 | `InkGlobe`        | Pen globe with seven gold rays (§19-E36)       | stroke | static                |
 
 - **Colour:** `tone="gold"` (`text-secondary`) on the dark teal ground,
-  `tone="green"` (`text-brand-green`) on cream or white. `HighlighterMark` is
-  `accent-300` behind `primary-500` text (6.41), on a light ground, **once per
-  page** (§2.2); its only other tone is gold, for the Heroes Wall slogan
-  (§19-E36). The type system enforces this: no stroke primitive accepts pink,
-  and the highlighter's tones are not stroke tones. The highlighter also sets
-  its word in `primary-500`, overriding the heading: a green italic emphasis is
-  3.08 on the pink.
+  `tone="green"` (`text-brand-green`) on cream or white. **A mark never takes
+  the colour of the word it marks**: where the word on the teal ground is itself
+  gold, the mark is `tone="cream"` (`text-brand-cream`, far above 3:1 on
+  `primary-500`), owner decision 2026-10-15 (homepage "TROIS", `/dream`).
+  `HighlighterMark` is `accent-300` behind `primary-500` text (6.41), on a light
+  ground, **once per page** (§2.2); its only other tone is gold, for the Heroes
+  Wall slogan (§19-E36). The type system enforces this: no stroke primitive
+  accepts pink, and the highlighter's tones are not stroke tones. The
+  highlighter also sets its word in `primary-500`, overriding the heading: a
+  green italic emphasis is 3.08 on the pink.
 - **Measured contrast** (WCAG 2.1, computed from the token values): gold on
   `primary-500` 4.38, `brand-green` on cream 4.65. Both clear the 3:1 that
   1.4.11 sets for non-text marks. The highlighter itself is 1.51 against cream.
@@ -2818,3 +2821,4 @@ deliberate decision from a drift.
 | 2026-10-15 | Four fixes: (1) Section 4: styles moved from unrendered styled-jsx to `Section4.module.css` (server HTML); fixed `primary-500` ground (dark mode had the gold heading at 1.09); 500ms reveal, hidden only under `scripting: enabled`; loop runs only near the viewport; in Arabic the pinned track now travels right (it pushed every card off-screen) and card text starts at the right. (2) §19-E22 regression: one `@radix-ui/react-direction` copy, so Arabic Tabs and menus are RTL again. (3) City pages localized (`CITY_PAGE_COPY`). (4) Careers form is a real application flow (`careers-applications.md`).                                  |
 | 2026-10-15 | §13.15 added and §13.14 amended for the Heroes Wall (`/heroes`): a new marketing component for showing a person, and `InkHeart`, a primitive that only signs off a thank-you. Governed here before shipping, per §20. Its first version is superseded by the next row.                                                                                                                                                                                                                                                                                                                                                                                 |
 | 2026-10-15 | §13.15 rewritten, §19-E36 opened: the Heroes Wall rebuilt to the owner's mockup ("each detail matters"), then trimmed at the owner's request. Full-photo cards with gold/teal rank badges and leaf/cloud figures, stat tiles, four pill tabs, a curved hero edge, and the slogan with its gold stroke, ticks and rayed globe under the download button. No hero photo. New: `InkGlobe`, `SparkBurst rays={3}`, a gold `HighlighterMark`.                                                                                                                                                                                                               |
+| 2026-10-15 | §13.14 Colour: a mark never takes the colour of the word it marks; a new `cream` tone circles a gold word on the teal ground (homepage "TROIS", `/dream`). §8.1 applied to the scroll reveal: 2.1s to 700ms, stagger delays scaled to a third, reduced-motion fade 1.5s to 350ms; guarded by `reveal-timing.test.ts`.                                                                                                                                                                                                                                                                                                                                  |

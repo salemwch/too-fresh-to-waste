@@ -2,14 +2,18 @@ import type { CSSProperties } from 'react';
 
 /**
  * The ink a mark is drawn in (DESIGN.md §13.14). Gold owns the dark teal
- * ground, brand-green the light one (§2.2). Pink is deliberately absent: it is
- * only ever a highlighter tone, so no stroke can be pink.
+ * ground, brand-green the light one (§2.2). Cream is for the dark teal ground
+ * when the marked word is itself gold: a mark must stand apart from the word it
+ * marks, and gold on gold disappears (cream on `primary-500` is far above 3:1).
+ * Pink is deliberately absent: it is only ever a highlighter tone, so no stroke
+ * can be pink.
  */
-export type MarkTone = 'gold' | 'green';
+export type MarkTone = 'gold' | 'green' | 'cream';
 
 export const TONE_CLASS: Record<MarkTone, string> = {
   gold: 'text-secondary',
   green: 'text-brand-green',
+  cream: 'text-brand-cream',
 };
 
 /**

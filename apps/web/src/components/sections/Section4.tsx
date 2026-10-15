@@ -173,7 +173,7 @@ export default function Section4() {
             <h2 id='how-to-use-heading' className={styles['s4-heading']}>
               {t.rich('title', {
                 circled: chunks => (
-                  <CircleMark tone='gold' play='reveal' delay={600}>
+                  <CircleMark tone='cream' play='reveal' delay={600}>
                     {chunks}
                   </CircleMark>
                 ),

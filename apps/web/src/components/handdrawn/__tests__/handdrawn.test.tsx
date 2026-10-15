@@ -154,6 +154,7 @@ describe('ink', () => {
   it.each([
     ['gold', 'text-secondary'],
     ['green', 'text-brand-green'],
+    ['cream', 'text-brand-cream'],
   ] as const)('tone %s paints in %s', (tone, colourClass) => {
     expect(svgOf(<CircleMark tone={tone}>x</CircleMark>).svg).toHaveClass(colourClass);
     expect(svgOf(<MarkerUnderline tone={tone}>x</MarkerUnderline>).svg).toHaveClass(colourClass);

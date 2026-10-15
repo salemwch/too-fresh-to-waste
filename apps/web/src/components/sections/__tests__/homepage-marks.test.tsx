@@ -82,6 +82,9 @@ describe.each(LOCALES)('homepage marks (%s)', (locale, messages) => {
     const circle = headingFor(messages, 'section4.title').querySelector('[data-mark="circle"]');
 
     expect(circle).toHaveClass('hd-play-reveal');
+    // Cream, not the gold of the word it circles, or the loop disappears into it.
+    expect(circle).toHaveClass('text-brand-cream');
+    expect(circle).not.toHaveClass('text-secondary');
     // introVisible is set from the section's animation-frame loop.
     await waitFor(() => expect(circle?.closest('[data-revealed="true"]')).not.toBeNull());
   });
