@@ -26,6 +26,15 @@ secret() {
   node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
 }
 
+# The release step first, as the image's CMD runs it: the compiled
+# dist/database/migrate.js against a fresh database must finish cleanly, or no
+# deploy could start. A failure here is a failed release, not a flaky boot.
+echo 'Release step (dist/database/migrate.js):'
+if ! (cd "$backend" && DATABASE_URL="$BOOT_DATABASE_URL" node dist/database/migrate.js); then
+  echo 'The release step failed: production would not start this version.' >&2
+  exit 1
+fi
+
 (
   cd "$backend"
   exec env \

@@ -2,8 +2,9 @@
  * Create every index declared on a Mongoose schema.
  *
  * Production runs with `autoIndex: false` (`app.module.ts`), so Mongoose never
- * creates indexes there. This script is what does, and it must be run before or
- * immediately after any deploy that adds an index.
+ * creates indexes there. The release step (`src/database/migrate.ts`) creates
+ * missing ones on every deploy, except on collections too large to build during
+ * one; this script builds everything, for a deliberate by-hand run.
  *
  * Indexes come from the schemas themselves via `scripts/lib/schema-registry.ts`.
  * There is deliberately no hand-written list here: the previous `ALL_INDEXES`

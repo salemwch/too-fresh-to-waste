@@ -93,10 +93,6 @@ export const CronLockName = {
   DELIVERY_TIMEOUT_SWEEP: 'drivers.delivery-timeout-sweep',
   PICKUP_REMINDER_SWEEP: 'orders.pickup-reminder-sweep',
   ESTABLISHMENT_REACTIVATION: 'admin.establishment-reactivation',
-
-  // ── Database ─────────────────────────────────────────────────────────────
-  // Not a @Cron: once per boot, so one replica creates missing indexes.
-  INDEX_SYNC: 'db.index-sync',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

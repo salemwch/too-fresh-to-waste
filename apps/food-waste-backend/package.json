@@ -55,6 +55,8 @@
     "audit:missing-required": "ts-node -r tsconfig-paths/register scripts/audit-missing-required-fields.ts",
     "db:audit-indexes": "ts-node -r tsconfig-paths/register scripts/audit-indexes.ts",
     "db:create-indexes": "ts-node -r tsconfig-paths/register scripts/create-indexes.ts",
+    "db:migrate": "ts-node -r tsconfig-paths/register -r dotenv/config src/database/migrate.ts",
+    "db:migrate:status": "ts-node -r tsconfig-paths/register -r dotenv/config src/database/migrate.ts --status",
     "diagnose:featured": "node scripts/diagnose-featured-offers.js",
     "test:security": "jest --testPathPatterns=security",
     "test:unit": "jest --testPathPatterns=spec.ts",

@@ -1,0 +1,15 @@
+import type { Migration } from './migration';
+
+/**
+ * Every data migration, in the order they run. Add a new one as its own file
+ * in this folder (`YYYYMMDD-NN-name.ts`, exporting a `Migration`) and append
+ * it here; database/__tests__/migrations-registry.spec.ts fails if a file is
+ * not listed, or if ids repeat or go out of order.
+ *
+ * Index changes that only add an index need no migration: the release step
+ * creates every missing schema index. Changing or dropping one does.
+ *
+ * The scripts in scripts/migrations/ predate this registry and were run by
+ * hand; they are not repeated here.
+ */
+export const MIGRATIONS: readonly Migration[] = [];

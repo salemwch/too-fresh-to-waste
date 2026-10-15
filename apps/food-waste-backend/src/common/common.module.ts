@@ -13,7 +13,6 @@ import { GlobalSanitizationMiddleware } from './middleware/global-sanitization.m
 import { CacheService } from './services/cache.service';
 import { ConfigParserService } from './services/config-parser.service';
 import { CronLockService } from './services/cron-lock.service';
-import { IndexSyncService } from './services/index-sync.service';
 import { EventEmitter2Adapter } from './services/event-bus/adapters/eventemitter2.adapter';
 import { RabbitMQAdapter } from './services/event-bus/adapters/rabbitmq.adapter';
 import { EventBusService } from './services/event-bus/event-bus.service';
@@ -40,7 +39,6 @@ import { IsNotProfaneConstraint } from './validators/business-constraints.valida
     ConfigParserService,
     CacheService,
     CronLockService, // Single-owner execution for @Cron jobs across replicas
-    IndexSyncService, // Creates missing schema indexes once per production boot
     AppLoggerService,
     SentryService, // Enterprise error tracking and monitoring
     PrometheusMetricsService, // Prometheus metrics collection

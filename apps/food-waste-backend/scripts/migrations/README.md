@@ -1,5 +1,12 @@
 # 📱 Database Migration Scripts
 
+> **New migrations do not go here.** Since 2026-10-15 every data migration is a
+> file in `src/database/migrations/`, listed in its `index.ts`, and runs
+> automatically, once per database, in the release step before a new version
+> starts (`src/database/migrate.ts`; see CLAUDE.md "Migrations"). Preview with
+> `pnpm db:migrate:status`. The scripts below predate that, were run by hand,
+> and are kept for reference only.
+
 This directory contains database migration scripts for the Food Waste Backend
 application.
 
