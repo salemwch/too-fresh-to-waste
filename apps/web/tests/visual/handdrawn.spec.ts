@@ -27,7 +27,15 @@ const SM = 640;
 /** Every mark the homepage renders, by kind, whether or not it is shown. */
 // §19-E37 added the free-app note in the hero, and the Rewards jar with its
 // underline and two notes. The ticket words in Section 4 are plain text, not marks.
-const EXPECTED = { circle: 2, underline: 4, highlight: 1, spark: 2, note: 7, jar: 1 } as const;
+const EXPECTED = {
+  circle: 2,
+  underline: 4,
+  highlight: 1,
+  spark: 2,
+  note: 7,
+  jar: 1,
+  loop: 1,
+} as const;
 
 test.beforeEach(({}, testInfo) => {
   const { viewport, theme } = testInfo.project.metadata as { viewport: string; theme: string };
@@ -411,8 +419,9 @@ type Counts = Partial<Record<'circle' | 'underline' | 'highlight' | 'note' | 'ar
 const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts }[] = [
   // The second circle is the saving on the first quick win (§19-E37).
   { path: '/consumer', marks: { circle: 2, underline: 1, highlight: 1 } },
-  { path: '/companies', marks: { circle: 1, underline: 1, highlight: 1 } },
-  { path: '/esg', marks: { circle: 1, underline: 1, highlight: 1 } },
+  // Round two (§19-E37): an underline on each page's key figure.
+  { path: '/companies', marks: { circle: 1, underline: 2, highlight: 1 } },
+  { path: '/esg', marks: { circle: 1, underline: 2, highlight: 1 } },
   { path: '/partners', marks: { underline: 1, highlight: 1 } },
   // No circle on the calculator heading: it introduces task UI (§13.14).
   // The note and its arrow: zero commission, above the closing sign-up (§19-E37).
@@ -424,9 +433,11 @@ const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts 
   // The rollout map's note needs live zone data, which this suite does not
   // serve; rollout-map.test.tsx covers it.
   { path: '/dream', marks: { circle: 1, underline: 1 } },
-  { path: '/careers', marks: { circle: 1, underline: 1 } },
+  // The second circle rings the "we're hiring" sticker (§19-E37).
+  { path: '/careers', marks: { circle: 2, underline: 1 } },
   { path: '/parcless-bag', marks: { circle: 1 } },
-  { path: '/locations/tunis', marks: { circle: 1 } },
+  // The second circle rings the first neighbourhood (§19-E37).
+  { path: '/locations/tunis', marks: { circle: 2 } },
   { path: '/blog', marks: { underline: 1 } },
   {
     path: {
@@ -577,6 +588,13 @@ test('every mark clears contrast against the ground it is actually on', async ({
         if (!m || (m.length === 4 && Number(m[3]) === 0)) return null;
         return m.slice(0, 3).map(Number);
       };
+      /** A colour with its alpha, or null when fully transparent. */
+      const rgba = (css: string): number[] | null => {
+        const m = css.match(/[\d.]+/g);
+        if (!m) return null;
+        const alpha = m.length === 4 ? Number(m[3]) : 1;
+        return alpha === 0 ? null : [...m.slice(0, 3).map(Number), alpha];
+      };
       const lum = ([r = 0, g = 0, b = 0]: number[]) => {
         const ch = (c: number) => {
           const v = c / 255;
@@ -588,16 +606,36 @@ test('every mark clears contrast against the ground it is actually on', async ({
         const [x, y] = [lum(a), lum(b)];
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
       };
-      // The first solid ground behind an element. A gradient or image in the
-      // way makes the ground unknowable from styles, so it is reported, not guessed.
+      // The ground actually painted behind an element: translucent layers
+      // (a card's bg-white/10) blended over the first opaque one below them.
+      // Reading the first colour and dropping its alpha measured a card on the
+      // teal as solid white. A gradient or image in the way makes the ground
+      // unknowable from styles, so it is reported, not guessed.
       const groundOf = (el: Element): number[] | 'image' => {
+        const layers: number[][] = [];
+        let base: number[] = [255, 255, 255];
         for (let a: Element | null = el; a; a = a.parentElement) {
           const cs = getComputedStyle(a);
           if (cs.backgroundImage !== 'none') return 'image';
-          const c = rgb(cs.backgroundColor);
-          if (c) return c;
+          const c = rgba(cs.backgroundColor);
+          if (!c) continue;
+          if ((c[3] ?? 1) >= 1) {
+            base = c.slice(0, 3);
+            break;
+          }
+          layers.push(c);
         }
-        return [255, 255, 255];
+        // Paint from the bottom up: the nearest layer was found first.
+        return layers
+          .reverse()
+          .reduce(
+            (below, [r = 0, g = 0, b = 0, alpha = 1]) => [
+              r * alpha + (below[0] ?? 0) * (1 - alpha),
+              g * alpha + (below[1] ?? 0) * (1 - alpha),
+              b * alpha + (below[2] ?? 0) * (1 - alpha),
+            ],
+            base,
+          );
       };
 
       return Array.from(document.querySelectorAll('svg[data-mark]')).flatMap(svg => {

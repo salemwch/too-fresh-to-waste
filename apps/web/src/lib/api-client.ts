@@ -1,7 +1,8 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { readApiError, type ApiError } from '@foodwaste/shared';
+import { classifySessionFailure, readApiError, type ApiError } from '@foodwaste/shared';
 import { API_BASE_URL } from './api-base-url';
 import { useAuthStore } from './auth';
+import { announceSession } from './session-channel';
 import { currentPageLocale } from './page-locale';
 
 // API_BASE_URL documents the direct and proxy modes. NEXT_PUBLIC_WS_URL is
@@ -52,7 +53,8 @@ function processQueue(error: unknown, result: string | null) {
  * - The refresh token is sent automatically via the HttpOnly cookie
  *   (browser attaches it because withCredentials=true and path matches).
  * - On success: backend sets new HttpOnly cookies via Set-Cookie header.
- * - On hard failure (401/403): calls logout() to clear the session.
+ * - When the session can never be refreshed (401, 400 session/refresh-missing,
+ *   403 account inactive): calls endSession() to clear it. Never navigates.
  * - On 429 (rate limited): retries once after Retry-After delay.
  * - On network/server errors: throws without touching the session.
  */
@@ -78,50 +80,35 @@ export async function performRefreshOnce(): Promise<string> {
   } catch (err) {
     processQueue(err, null);
 
-    // Only log out on hard auth rejections (401).
-    // 403 from refresh = account suspended — clear session but let the UI
-    // show a specific "account suspended" message (not the generic login page).
-    // Network errors, timeouts, and 5xx keep the session alive.
+    // What the failure means for the session, decided where every client
+    // decides it (classifySessionFailure, @foodwaste/shared) and pinned against
+    // the real server's answers by a MongoDB integration spec. Read by code: an
+    // older check read a top-level `error` field the global filter never sent.
+    // 400 SESSION_EXPIRED / REFRESH_TOKEN_MISSING used to count as a network
+    // error, which kept a dead session signed in and let the merchant socket
+    // retry the refresh forever. Network errors, 5xx and 429 keep the session.
     const status = (err as { response?: { status?: number } })?.response?.status;
     const errorBody = (err as { response?: { data?: Record<string, unknown> } })?.response?.data;
-    // By code. The old check read a top-level `error` field the global filter
-    // never sent, so a suspended user's session was neither cleared nor sent
-    // to login - it stayed 'authenticated' and every call kept failing.
-    const errorCode = readApiError(errorBody).code;
-    const isAccountSuspended =
-      status === 403 && (errorCode === 'ACCOUNT_INACTIVE' || errorCode === 'ACCOUNT_SUSPENDED');
-    // A refresh the server can never honour: rejected (401), or answered 400
-    // because there is no refresh cookie or it is invalid or expired. All end
-    // the session. The 400s used to fall through to "network error, keep the
-    // session", so the user stayed signed in with every call failing, and the
-    // merchant order socket retried the refresh forever.
-    const isSessionOver =
-      status === 401 ||
-      (status === 400 &&
-        (errorCode === 'SESSION_EXPIRED' || errorCode === 'REFRESH_TOKEN_MISSING'));
+    const failure = classifySessionFailure(status, readApiError(errorBody).code);
 
-    if (isSessionOver) {
+    // Ending the session clears state and nothing else. This layer never
+    // navigates: route protection owns that (middleware on the server,
+    // AuthGuard on protected layouts). It used to replace the page with /login
+    // here, and since a visitor with no session at all gets 400
+    // REFRESH_TOKEN_MISSING, every anonymous visit to the homepage (whose
+    // session check calls /auth/me) was bounced to sign-in (2026-10-15).
+    if (failure === 'session-over') {
       if (process.env.NODE_ENV === 'development') {
-        console.error('[API] performRefreshOnce — refresh token rejected, logging out', { status });
+        console.error('[API] performRefreshOnce — refresh cannot succeed, ending session', {
+          status,
+        });
       }
-      useAuthStore.getState().logout();
-      if (typeof window !== 'undefined') {
-        const onLoginAlready = window.location.pathname.includes('/login');
-        if (!onLoginAlready) {
-          window.location.replace('/login');
-        }
-      }
-    } else if (isAccountSuspended) {
+      useAuthStore.getState().endSession('expired');
+    } else if (failure === 'suspended') {
       if (process.env.NODE_ENV === 'development') {
         console.error('[API] performRefreshOnce — account suspended', { status, errorBody });
       }
-      useAuthStore.getState().logout();
-      if (typeof window !== 'undefined') {
-        const onLoginAlready = window.location.pathname.includes('/login');
-        if (!onLoginAlready) {
-          window.location.replace('/login?reason=suspended');
-        }
-      }
+      useAuthStore.getState().endSession('suspended');
     } else {
       if (process.env.NODE_ENV === 'development') {
         console.warn('[API] performRefreshOnce — network/server error, keeping session', {
@@ -149,14 +136,8 @@ async function doRefreshRequest(retryCount = 1): Promise<void> {
     );
 
     // Backend already set new HttpOnly cookies via Set-Cookie header.
-    // Broadcast to other tabs so they know tokens were refreshed.
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem('wfa_tokens_ts', String(Date.now()));
-      }
-    } catch {
-      /* ignore — private browsing may restrict localStorage writes */
-    }
+    // Tell the other tabs, so they re-read the user (session-channel).
+    announceSession({ type: 'refreshed' });
 
     if (process.env.NODE_ENV === 'development') {
       console.info('[API] performRefreshOnce — token refresh succeeded');

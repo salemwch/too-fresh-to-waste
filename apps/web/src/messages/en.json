@@ -74,6 +74,11 @@
         "admin": "Admin",
         "moderator": "Moderator"
       }
+    },
+    "sessionUnreachable": {
+      "title": "Can’t reach the server",
+      "body": "We couldn’t check your session because the server didn’t answer. We’re trying again automatically.",
+      "retry": "Try again"
     }
   },
   "nav": {
@@ -459,7 +464,8 @@
       }
     },
     "copyright": "© {year} Too Fresh To Waste Tunisia. All rights reserved.",
-    "locations": "Tunis • Sousse • Sfax • Monastir • Hammamet"
+    "locations": "Tunis • Sousse • Sfax • Monastir • Hammamet",
+    "madeIn": "made in Tunis"
   },
   "cta": {
     "joinMovement": "Join the Movement",
@@ -483,7 +489,8 @@
     "title": "App coming soon",
     "heading": "The app will be available soon",
     "description": "We're putting the finishing touches on the mobile app. It will be available on the App Store and Google Play very soon.",
-    "platforms": "Available on iOS & Android · Free to download"
+    "platforms": "Available on iOS & Android · Free to download",
+    "note": "soon!"
   },
   "section4": {
     "title": "<circled>THREE</circled> STEPS TO YOUR FIRST BAG",
@@ -491,22 +498,22 @@
     "slides": {
       "step1": {
         "title": "Browse",
-        "description": "See what is left today at restaurants, bakeries and grocers near you, with the price and the pickup window on every offer.",
+        "description": "See what is left today at restaurants, bakeries, grocers, hotels and supermarkets near you, with the price and the pickup window on every offer.",
         "note": "Let’s go!",
-        "meta": "Restaurants, bakeries, grocers"
+        "meta": "Restaurants, bakeries, grocers, hotels, supermarkets"
       },
       "step2": {
         "title": "Reserve",
-        "description": "Take the bag you want in one tap. Pay online or on pickup, whichever suits you.",
+        "description": "Take the bag you want in one tap, to pick up yourself or have delivered. You pay when you receive it.",
         "note": "Reserved!",
-        "meta": "Pay online or at pickup"
+        "meta": "Pickup or delivery"
       },
       "step3": {
         "title": "Collect",
-        "description": "Show your code at the counter during the pickup window and take your food home.",
+        "description": "At the counter, during your slot, the shop gives you a code. Enter it in the app to confirm and take your food home.",
         "note": "Enjoy!",
         "meta": "During your pickup slot",
-        "codeNote": "show it at the counter"
+        "codeNote": "the shop’s code, typed in"
       }
     },
     "navigation": {
@@ -722,6 +729,12 @@
       "good": "Good",
       "strong": "Strong",
       "veryStrong": "Very strong"
+    },
+    "loginNotice": {
+      "expired": "Your session has ended. Please sign in again.",
+      "suspended": "Your account has been disabled, so you were signed out. Contact us if you think this is a mistake.",
+      "verified": "Your email is verified. Sign in to continue.",
+      "signedOut": "You signed out in another tab."
     }
   },
   "dashboard": {
@@ -4009,7 +4022,7 @@
         {
           "n": "03",
           "title": "Pick up & enjoy",
-          "body": "Head to the spot, show your code, grab your bag. Zero waste. Full stomach. Points automatically added to your account.",
+          "body": "Head to the spot: the shop gives you a code, enter it in the app and grab your bag. Zero waste. Full stomach. Points automatically added to your account.",
           "iconAlt": "Pick up your bag"
         }
       ]
@@ -4221,7 +4234,7 @@
       },
       {
         "question": "How do I pick up my surprise bag?",
-        "answer": "After purchasing, you receive a pickup code valid until the offer expiry time. Present the code at the establishment during the pickup window to collect your bag."
+        "answer": "Go to the shop during the pickup window, before the offer expires. The team gives you a pickup code: enter it in the app to confirm, then take your bag."
       },
       {
         "question": "What if the food does not meet my expectations?",
@@ -4658,7 +4671,8 @@
           "description": "You will build the app that people open every day to rescue food, earn points, and make an impact. The UI is your canvas - beautiful, fast, accessible, and alive. You own the experience from pixel to production.",
           "dream": "You obsess over details others miss. You believe that great software makes people feel something - not just click somewhere."
         }
-      ]
+      ],
+      "sticker": "we’re hiring!"
     },
     "culture": {
       "titleStart": "If you believe we can make a change -",
@@ -4732,7 +4746,7 @@
       "ctaLaws": "See EU laws",
       "stats": [
         {
-          "value": "70%",
+          "value": "<underlined>70%</underlined>",
           "label": "of Tunisia’s exports go to the EU - European Commission, DG Trade"
         },
         {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { UserRole } from '@foodwaste/shared';
@@ -84,7 +84,8 @@ function EmailVerifiedInner() {
   const setUser = useAuthStore(s => s.setUser);
   const setAuthenticated = useAuthStore(s => s.setAuthenticated);
 
-  const [errored, setErrored] = useState(status === 'error');
+  // Only the backend's own verdict shows the failure card; see the catch below.
+  const errored = status === 'error';
   const ranRef = useRef(false);
 
   useEffect(() => {
@@ -100,7 +101,11 @@ function EmailVerifiedInner() {
         setAuthenticated(true);
         router.replace(roleDashboardPath(user?.role, locale));
       } catch {
-        setErrored(true);
+        // The backend verified the email before sending the user here; only
+        // the session it opened could not be read (a cookie that never landed,
+        // a refresh refused). Saying "verification failed" would be false, so
+        // send them to sign in, told that the email is verified.
+        router.replace(`/${locale}/login?reason=verified`);
       }
     })();
   }, [status, router, locale, setUser, setAuthenticated]);

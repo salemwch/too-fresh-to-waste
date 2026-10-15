@@ -1,0 +1,33 @@
+/*
+ * Section 5 (FAQ) styles. A CSS module, so server and client render the same
+ * class names. They were a styled-jsx block: the server build gave each element
+ * its `jsx-…` class and the client build did not (the React Compiler memoises
+ * the className before styled-jsx rewrites it), so React reported a hydration
+ * mismatch on the whole section (the dev overlay's "1 Issue"). Section 4 had
+ * the same defect and the same fix.
+ *
+ * A local class, not `#faq`: a CSS module would hash the id, and `#faq` is a
+ * link target (Header, Footer).
+ */
+
+/*
+ * Not the handwritten note. Two classes of specificity, so it still outranks a
+ * single utility such as `font-heading` inside the section, as the id did.
+ */
+.faq *:not(:global(.font-annotation)) {
+  /* The `font-sans` stack, Arabic included, or Arabic fell to system-ui. */
+  font-family: var(--font-quicksand), var(--font-noto-arabic), system-ui, sans-serif;
+}
+
+/* Answer sizing; `.faq .answer` outranks the `text-sm md:text-base` beside it. */
+.faq .answer {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+@media (max-width: 768px) {
+  .faq .answer {
+    font-size: 1rem;
+    line-height: 1.625rem;
+  }
+}

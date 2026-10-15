@@ -24,5 +24,6 @@ export * from './utils/format.utils';
 export * from './utils/date.utils';
 export * from './utils/api.utils';
 export * from './utils/api-error';
+export * from './utils/session-failure';
 export * from './utils/localised-text';
 export * from './utils/socket-reconnect';

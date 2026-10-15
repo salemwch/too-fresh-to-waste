@@ -59,5 +59,5 @@ module.exports = {
    * packages/jest-config/min-tests-reporter.js.
    * Measured 2026-10-13: 726.
    */
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 726 }]],
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 742 }]],
 };

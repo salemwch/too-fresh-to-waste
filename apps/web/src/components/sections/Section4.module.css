@@ -26,6 +26,12 @@
   width: 100%;
   transform: translateY(-99%);
   pointer-events: none;
+  /*
+   * Over Section 3's bag, which hangs down into this edge: the bag sinks
+   * behind the wave rather than standing on it. The ticket rewrite dropped
+   * this and the bag was drawn over the wave (owner report, 2026-10-15).
+   */
+  z-index: 11;
 }
 
 .s4-stage {
@@ -62,6 +68,11 @@
 }
 
 /* ── Tickets ── */
+/*
+ * Every ticket the same size, whatever its copy: equal columns, and rows of
+ * equal height (`grid-auto-rows: 1fr` holds that in the one-column phone
+ * layout too, where each ticket is its own row). Owner request, 2026-10-15.
+ */
 .s4-tickets {
   list-style: none;
   margin: 48px 0 0;
@@ -69,18 +80,18 @@
   display: grid;
   gap: 32px;
   grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+}
+
+/* Each list item hands its full row height to its ticket. */
+.s4-tickets > li {
+  display: flex;
 }
 
 @media (min-width: 900px) {
   .s4-tickets {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 24px;
-    align-items: start;
-  }
-
-  /* The middle ticket sits a little lower, as three stuck on by hand would. */
-  .s4-tickets > li:nth-child(2) {
-    margin-top: 16px;
   }
 }
 
@@ -92,11 +103,15 @@
   --notch: 13px;
   /*
    * The perforation, measured from the bottom: everything under it has a
-   * fixed height (16px padding, one 20px meta line, 12px margin, half the
+   * fixed height (16px padding, a two-line 40px meta, 12px margin, half the
    * 2px dash), so the notches meet the dashes whatever the copy above does.
    */
-  --perf-at: calc(100% - 49px);
+  --perf-at: calc(100% - 69px);
   position: relative;
+  /* Fills its row; the perforation and meta sit at the foot of every ticket. */
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   color: theme('colors.primary.500');
   padding: 24px 24px 16px;
   /* Paper with a round notch bitten from each side, at the perforation. */
@@ -179,7 +194,7 @@
 }
 
 .s4-desc {
-  margin: 0;
+  margin: 0 0 16px;
   color: theme('colors.primary.500 / 75%');
   font-size: 14px;
   line-height: 1.55;
@@ -188,18 +203,30 @@
 .s4-code {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 16px 0 0;
+  margin: 0 0 16px;
 }
 
-.s4-code-digits {
+/* A code is read left to right in every locale, as the app's field is. */
+.s4-code-boxes {
+  display: flex;
+  gap: 6px;
+  direction: ltr;
+}
+
+.s4-code-box {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  border: 2px solid theme('colors.primary.500 / 35%');
+  border-radius: 8px;
+  background: theme('colors.white');
   font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
   font-weight: 700;
-  font-size: 32px;
-  letter-spacing: 0.16em;
-  direction: ltr;
+  font-size: 20px;
 }
 
 .s4-code-note {
@@ -210,17 +237,24 @@
 }
 
 .s4-perf {
-  margin: 16px -24px 12px;
+  /*
+   * Pushed to the foot, so it lines up across tickets of unequal copy. The
+   * 16px it always keeps from the copy is that copy's own bottom margin.
+   */
+  margin: auto -24px 12px;
   border-top: 2px dashed theme('colors.primary.500 / 25%');
 }
 
-/* One line, always: the notch position above depends on it. */
+/* Two lines, always the same box: the notch position above depends on it. */
 .s4-meta {
   margin: 0;
   font-size: 13px;
   line-height: 20px;
-  white-space: nowrap;
+  height: 40px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   color: theme('colors.primary.500 / 75%');
 }

@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { useLocale } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/lib/auth';
+import { announceSession } from '@/lib/session-channel';
 import { authService } from '@/services/auth.service';
 import type { LoginRequest, RegisterRequest } from '@foodwaste/shared';
 
@@ -22,6 +23,8 @@ export function useAuth() {
         // Set-Cookie header. No tokens are stored in JavaScript memory.
         store.setAuthenticated(true);
         store.setUser(user);
+        // Other tabs share the new cookies: they check the session again.
+        if (user) announceSession({ type: 'started' });
         return response.data.data;
       } finally {
         store.setLoading(false);
@@ -53,6 +56,8 @@ export function useAuth() {
     } finally {
       queryClient.clear();
       store.logout();
+      // The other tabs lost these cookies too: they drop protected data now.
+      announceSession({ type: 'ended', reason: 'signed-out' });
       // Hard navigation — guarantees cookies are fully settled before the
       // next page request hits middleware. router.replace() is an RSC fetch
       // that can race with Set-Cookie processing and get redirected back.

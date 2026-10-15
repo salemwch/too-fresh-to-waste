@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/web test:ci && pnpm --filter @foodwaste/backend
@@ -55,7 +55,25 @@ own section underneath. Every claim the touches make must be true.
 - 2026-10-15: ticket step numbers are teal, not the concept's gold (2.2 on the
   ticket cream fails even for large text).
 
+- 2026-10-15 (follow-up, owner report): every anonymous visitor was sent from
+  the homepage to /login. The session check (GET /auth/me) got 401, the refresh
+  400 REFRESH_TOKEN_MISSING, and `performRefreshOnce` replaced the page with
+  /login (since 9d4d4883). The network layer no longer navigates:
+  `endSession(reason)` clears the store and AuthGuard owns the redirect on
+  protected pages.
+- 2026-10-15 (follow-up): both open questions below are resolved. Section 5 and
+  the marquee moved from styled-jsx to CSS modules, and a lint rule now refuses
+  `<style jsx>`. The locale layout no longer defaults a canonical, hreflang or
+  index/follow, so a 404 carries only noindex; all 86 sitemap URLs were checked
+  to carry their own self-canonical.
+- 2026-10-15 (follow-up): the tickets are one size whatever their copy, the
+  pickup ticket shows the shop's code being typed in (the consumer never holds
+  it), and the Section 4 wave is back over Section 3's bag (z-index dropped in
+  the rewrite).
+
 ## Open questions
+
+(Both resolved 2026-10-15, see Decisions.)
 
 - Non-blocking: Section 5 still renders styled-jsx classes that mismatch on
   hydration (pre-existing; the same defect Section 4 had before its CSS module).

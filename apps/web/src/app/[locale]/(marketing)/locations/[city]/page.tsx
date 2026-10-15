@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { MARK_DURATION, markWordIn, marks } from '@/components/handdrawn';
+import { CircleMark, MARK_DURATION, markWordIn, marks } from '@/components/handdrawn';
 import { FAQSchema, BreadcrumbSchema, ServiceAreaSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import { locales, getLocaleConfig } from '@/i18n/config';
@@ -142,12 +142,17 @@ export default async function CityPage({ params }: CityPageProps) {
               {copy.areasHeading(cityName)}
             </h2>
             <ul className='mt-2xl flex flex-wrap gap-sm'>
-              {city.neighborhoods.map(area => (
+              {/*
+                The first neighbourhood is ringed in pen: each list opens with
+                the city's centre, where shops are densest (§19-E37). Static:
+                city pages have no scroll reveal.
+              */}
+              {city.neighborhoods.map((area, i) => (
                 <li
                   key={area.en}
                   className='rounded-full border border-border bg-card px-lg py-sm text-sm'
                 >
-                  {t(area, loc)}
+                  {i === 0 ? <CircleMark tone='green'>{t(area, loc)}</CircleMark> : t(area, loc)}
                 </li>
               ))}
             </ul>

@@ -28,7 +28,7 @@
 import { generateKeyPairSync, randomBytes } from 'crypto';
 import type { AddressInfo } from 'net';
 
-import { UserRole, UserStatus } from '@foodwaste/shared';
+import { classifySessionFailure, readApiError, UserRole, UserStatus } from '@foodwaste/shared';
 import { Nack } from '@golevelup/nestjs-rabbitmq';
 import { INestApplication, UnauthorizedException } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -938,6 +938,83 @@ describe.each(ACCESS_TOKEN_MODES)(
 
           expect(await refreshWith(current)).toBe(401);
           expect(await refreshWith(laptop)).toBe(401);
+        });
+      });
+
+      // ─── What the session's failures mean to a client ───────────────────────────
+      //
+      // The web client decides with classifySessionFailure (@foodwaste/shared)
+      // whether a failed check ends the session, marks the account disabled, or
+      // says nothing about it. Ending a session on a "transient" answer bounced
+      // merchants to /login whenever the backend was down; keeping one on a
+      // "session-over" answer leaves a dead session signed in. So the server's
+      // real answers go through the real classifier here, read the way the
+      // client reads them (readApiError).
+
+      describe("what the session's failures mean to a client", () => {
+        const meaning = (reply: Reply) =>
+          classifySessionFailure(reply.status, readApiError(reply.body).code);
+        const refreshWithCookie = async (refreshToken: string) => {
+          const reply = await call('POST', '/auth/refresh', {
+            cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${refreshToken}`,
+          });
+          return reply;
+        };
+
+        it('a browser that never signed in: the check is refused, the refresh can never succeed', async () => {
+          const me = await call('GET', '/auth/me');
+          expect(me.status).toBe(401);
+          expect(meaning(me)).toBe('session-over');
+
+          const refresh = await call('POST', '/auth/refresh');
+          expect(refresh.status).toBe(400);
+          expect(readApiError(refresh.body).code).toBe('REFRESH_TOKEN_MISSING');
+          expect(meaning(refresh)).toBe('session-over');
+        });
+
+        it('a refresh cookie that is not a token: the session is over', async () => {
+          const refresh = await refreshWithCookie('not-a-token');
+
+          expect(refresh.status).toBe(400);
+          expect(readApiError(refresh.body).code).toBe('SESSION_EXPIRED');
+          expect(meaning(refresh)).toBe('session-over');
+        });
+
+        it('a session signed out on this device: its refresh cookie is over', async () => {
+          const consumer = await aConsumer();
+          const browser = await anotherSession(consumer.email);
+          const logout = await call('POST', '/auth/logout', {
+            cookie: `${COOKIE_NAMES.REFRESH_TOKEN}=${browser.refreshToken}`,
+          });
+          expect(logout.status).toBe(200);
+
+          const refresh = await refreshWithCookie(browser.refreshToken);
+          expect(refresh.status).toBe(401);
+          expect(meaning(refresh)).toBe('session-over');
+        });
+
+        it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED])(
+          'an account set to %s: the refresh says it is disabled, not that the token expired',
+          async status => {
+            const consumer = await aConsumer();
+            const browser = await anotherSession(consumer.email);
+            await userModel.updateOne({ email: consumer.email }, { $set: { status } }).exec();
+
+            const refresh = await refreshWithCookie(browser.refreshToken);
+            expect(refresh.status).toBe(403);
+            expect(readApiError(refresh.body).code).toBe('ACCOUNT_INACTIVE');
+            expect(meaning(refresh)).toBe('suspended');
+          },
+        );
+
+        it('a live session: the check and the refresh both succeed (the control)', async () => {
+          const consumer = await aConsumer();
+          const browser = await anotherSession(consumer.email);
+
+          const me = await call('GET', '/auth/me', { bearer: browser.accessToken });
+          expect(me.status).toBe(200);
+          const refresh = await refreshWithCookie(browser.refreshToken);
+          expect(refresh.status).toBe(200);
         });
       });
 

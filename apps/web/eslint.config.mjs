@@ -125,6 +125,17 @@ export default [
           message:
             'An empty locales list falls back to the browser locale. Use useFormat() from @/lib/use-format.',
         },
+        /*
+         * styled-jsx and the React Compiler disagree here: the server build gives
+         * each element its `jsx-…` class, the client build (where the compiler
+         * memoises the className first) does not, and React reports a hydration
+         * mismatch. Sections 4 and 5 and the marquee all shipped it (2026-10-15).
+         */
+        {
+          selector: "JSXOpeningElement[name.name='style'] > JSXAttribute[name.name='jsx']",
+          message:
+            'styled-jsx classes differ between the server and client builds here (React Compiler), which breaks hydration. Use a CSS module (Section5.module.css is an example).',
+        },
       ],
     },
   },

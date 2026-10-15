@@ -1431,6 +1431,7 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
 | `InkGlobe`        | Pen globe with seven gold rays (§19-E36)               | stroke | static                |
 | `InkBag`          | An empty surprise bag, for the 404 (§19-E37)           | stroke | draws on              |
 | `InkJar`          | The season jar, filled to a level (§19-E37)            | stroke | fill rises once       |
+| `InkLoop`         | A clockwise pen loop: Section 3's cycle (§19-E37)      | stroke | draws on              |
 
 - **Colour:** `tone="gold"` (`text-secondary`) on the dark teal ground,
   `tone="green"` (`text-brand-green`) on cream or white. **A mark never takes
@@ -2706,6 +2707,15 @@ keeps it safe:
 - **Blog key figures**: each post that hangs on one figure marks it with
   `<KeyFigure>` in its MDX, rendered as the page's one `HighlighterMark` (the
   CTA loop is the only other mark). The how-to post has no such figure and none.
+- **Round two** (owner request, 2026-10-15): "bientôt !" by the phone in the
+  app-launch popup, drawn when it opens; the "Cycle of good" as one `InkLoop`
+  round Section 3's bag, behind the cards and from `xl` only, where the cards
+  ring it; an "on recrute !" sticker on `/careers` (a `CircleMark` round the
+  words, `aria-hidden`, from `md`); a ring round each city page's first
+  neighbourhood (the lists open with the centre); an underline on `/esg`'s 70%
+  (gold, 3.27 on the stat card) and `/companies`' CO2e per bag, a fourth mark on
+  each; and "fait à Tunis" in the footer, in the annotation face as real text
+  (gold on teal, bold, 20px).
 - **The 404's bag**: `InkBag`, a picture rather than a mark on a word, drawn on
   load like a hero mark (750ms). Its note finishes the heading's sentence.
 
@@ -2876,3 +2886,5 @@ deliberate decision from a drift.
 | 2026-10-15 | §13.15 rewritten, §19-E36 opened: the Heroes Wall rebuilt to the owner's mockup ("each detail matters"), then trimmed at the owner's request. Full-photo cards with gold/teal rank badges and leaf/cloud figures, stat tiles, four pill tabs, a curved hero edge, and the slogan with its gold stroke, ticks and rayed globe under the download button. No hero photo. New: `InkGlobe`, `SparkBurst rays={3}`, a gold `HighlighterMark`.                                                                                                                                                                                                                                                                   |
 | 2026-10-15 | §13.14 Colour: a mark never takes the colour of the word it marks; a new `cream` tone circles a gold word on the teal ground (homepage "TROIS", `/dream`). §8.1 applied to the scroll reveal: 2.1s to 700ms, stagger delays scaled to a third, reduced-motion fade 1.5s to 350ms; guarded by `reveal-timing.test.ts`.                                                                                                                                                                                                                                                                                                                                                                                      |
 | 2026-10-15 | §19-E37 opened, §13.14 amended: owner-requested hand-made touches. Homepage: "Trois étapes" rebuilt as three taped tickets (no pinned horizontal track), "Points et prix" moved into its own section as a jar filled from the new `GET /public/season`, a free-app note under the hero's download button, store buttons under the "Join local heroes" subtitle (shared `StoreButtons`). Elsewhere: the "-70%" circled on `/consumer`, "40%" underlined on `/food-waste-facts`, a zero-commission note on `/marketplace-surprise-bag`, a next-city note on `/dream`, the key figure highlighted in each blog post, and a localized 404 with `InkBag`. New: `PenArrow` `up` and `ahead`, `InkBag`, `InkJar`. |
+| 2026-10-15 | §19-E37 follow-up: the three tickets are one size whatever their copy (`grid-auto-rows: 1fr`, perforation at the foot); the pickup ticket shows the shop's code being typed into the app, the real flow (the consumer never holds the code); the Section 4 wave is back over Section 3's bag. Section 5 and the marquee left styled-jsx for CSS modules (hydration mismatch), and `<style jsx>` is now a lint error.                                                                                                                                                                                                                                                                                       |
+| 2026-10-15 | §19-E37 round two, §13.14 table: `InkLoop` (Section 3's cycle), a "bientôt !" note in the app-launch popup, an "on recrute !" sticker on `/careers`, a ring on each city page's first neighbourhood, underlines on the key figure of `/esg` and `/companies`, and "fait à Tunis" in the footer.                                                                                                                                                                                                                                                                                                                                                                                                            |

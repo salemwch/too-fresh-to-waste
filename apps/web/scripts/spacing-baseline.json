@@ -1611,6 +1611,8 @@
       "top:48": 1,
       "left:4": 1,
       "translate-x:4": 1,
+      "top:24": 1,
+      "end:0": 1,
       "bottom:64": 1,
       "right:64": 1,
       "top:0": 1,
@@ -3161,6 +3163,20 @@
       "left:14": 1,
       "top:4": 1,
       "translate-y:4": 1
+    }
+  },
+  "apps/web/src/components/auth/login-notice.tsx": {
+    "A": {
+      "gap:8": 1,
+      "px:16": 1,
+      "py:10": 1
+    },
+    "B": {
+      "square:16": 1
+    },
+    "C": {
+      "h:16": 1,
+      "w:16": 1
     }
   },
   "apps/web/src/components/auth/password-strength-indicator.tsx": {
@@ -4910,6 +4926,15 @@
       "h:144": 1
     }
   },
+  "apps/web/src/components/guards/session-unreachable.tsx": {
+    "A": {
+      "px:24": 1,
+      "gap:16": 1
+    },
+    "B": {
+      "size:48": 1
+    }
+  },
   "apps/web/src/components/handdrawn/HandNote.tsx": {
     "A": {
       "gap:4": 1,
@@ -4945,7 +4970,7 @@
       "mb:8": 3,
       "space-y:4": 1,
       "py:2": 1,
-      "gap:8": 3,
+      "gap:8": 4,
       "py:8": 2,
       "mt:40": 1,
       "mb:24": 3,
@@ -5096,6 +5121,7 @@
       "pt:64": 1,
       "pb:40": 1,
       "mb:24": 1,
+      "ms:4": 1,
       "mb:8": 1,
       "py:32": 1
     },
@@ -5111,7 +5137,9 @@
     },
     "D": {
       "top:24": 1,
-      "right:24": 1
+      "right:24": 1,
+      "top:4": 1,
+      "translate-y:4": 1
     }
   },
   "apps/web/src/components/sections/AudienceSplit.tsx": {
@@ -5338,6 +5366,10 @@
       "size:64": 2
     },
     "D": {
+      "left:4": 1,
+      "top:4": 1,
+      "translate-x:4": 1,
+      "translate-y:4": 1,
       "top:24": 2,
       "left:8": 1,
       "right:8": 1

@@ -137,19 +137,19 @@ describe('refresh refused because the session is over', () => {
     [401, 'SESSION_EXPIRED'],
     [400, 'SESSION_EXPIRED'],
     [400, 'REFRESH_TOKEN_MISSING'],
-  ])('%i %s signs the user out', async (status, code) => {
+  ])('%i %s ends the session', async (status, code) => {
     const { useAuthStore } = await import('../auth');
-    const logout = jest
-      .spyOn(useAuthStore.getState(), 'logout')
+    const endSession = jest
+      .spyOn(useAuthStore.getState(), 'endSession')
       .mockImplementation(() => undefined);
     const refresh = refreshAnswering(status, code);
     const { performRefreshOnce } = await import('../api-client');
 
     await expect(performRefreshOnce()).rejects.toBeInstanceOf(AxiosError);
-    expect(logout).toHaveBeenCalledTimes(1);
+    expect(endSession).toHaveBeenCalledTimes(1);
 
     refresh.mockRestore();
-    logout.mockRestore();
+    endSession.mockRestore();
   });
 
   it.each([
@@ -157,17 +157,17 @@ describe('refresh refused because the session is over', () => {
     [503, 'SERVICE_UNAVAILABLE'],
   ])('%i %s keeps the session: it says nothing about the session', async (status, code) => {
     const { useAuthStore } = await import('../auth');
-    const logout = jest
-      .spyOn(useAuthStore.getState(), 'logout')
+    const endSession = jest
+      .spyOn(useAuthStore.getState(), 'endSession')
       .mockImplementation(() => undefined);
     const refresh = refreshAnswering(status, code);
     const { performRefreshOnce } = await import('../api-client');
 
     await expect(performRefreshOnce()).rejects.toBeInstanceOf(AxiosError);
-    expect(logout).not.toHaveBeenCalled();
+    expect(endSession).not.toHaveBeenCalled();
 
     refresh.mockRestore();
-    logout.mockRestore();
+    endSession.mockRestore();
   });
 });
 
@@ -177,8 +177,8 @@ describe('refresh rejected for a disabled account', () => {
   // top-level `error` field that never arrived, so it stayed "authenticated".
   it.each(['ACCOUNT_INACTIVE', 'ACCOUNT_SUSPENDED'])('403 %s clears the session', async code => {
     const { useAuthStore } = await import('../auth');
-    const logout = jest
-      .spyOn(useAuthStore.getState(), 'logout')
+    const endSession = jest
+      .spyOn(useAuthStore.getState(), 'endSession')
       .mockImplementation(() => undefined);
     const refresh = jest.spyOn(axios, 'post').mockRejectedValue(
       new AxiosError('Forbidden', 'ERR_BAD_REQUEST', undefined, null, {
@@ -192,9 +192,67 @@ describe('refresh rejected for a disabled account', () => {
     const { performRefreshOnce } = await import('../api-client');
 
     await expect(performRefreshOnce()).rejects.toBeInstanceOf(AxiosError);
-    expect(logout).toHaveBeenCalledTimes(1);
+    expect(endSession).toHaveBeenCalledTimes(1);
 
     refresh.mockRestore();
-    logout.mockRestore();
+    endSession.mockRestore();
+  });
+});
+
+describe('a visitor who never signed in, on a public page', () => {
+  // Production, 2026-10-15: GET /auth/me -> 401, POST /auth/refresh -> 400
+  // REFRESH_TOKEN_MISSING, then the client replaced the page with /login, so
+  // nobody could stay on the homepage without an account.
+  it('stays on the page: the session is marked ended and nothing navigates', async () => {
+    const { useAuthStore } = await import('../auth');
+    useAuthStore.setState({ isAuthenticated: false, isLoggingOut: false, sessionEndReason: null });
+    // jsdom reports any attempt to navigate as "Not implemented: navigation".
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const refresh = jest.spyOn(axios, 'post').mockRejectedValue(
+      new AxiosError('Refused', 'ERR_BAD_REQUEST', undefined, null, {
+        data: { status: 400, code: 'REFRESH_TOKEN_MISSING', message: 'No refresh token.' },
+        status: 400,
+        statusText: '',
+        headers: {},
+        config: {} as InternalAxiosRequestConfig,
+      }),
+    );
+    const before = window.location.href;
+    const { performRefreshOnce } = await import('../api-client');
+
+    await expect(performRefreshOnce()).rejects.toBeInstanceOf(AxiosError);
+
+    const state = useAuthStore.getState();
+    expect(state.isAuthenticated).toBe(false);
+    expect(state.sessionEndReason).toBe('expired');
+    // Not a user sign-out: AuthGuard must still redirect on a protected page.
+    expect(state.isLoggingOut).toBe(false);
+    expect(window.location.href).toBe(before);
+    const tried = errors.mock.calls.some(args =>
+      args.some(a => String((a as Error)?.message ?? a).includes('navigation')),
+    );
+    expect(tried).toBe(false);
+
+    refresh.mockRestore();
+    errors.mockRestore();
+  });
+
+  it('a disabled account is marked suspended, so the guard can say so', async () => {
+    const { useAuthStore } = await import('../auth');
+    const refresh = jest.spyOn(axios, 'post').mockRejectedValue(
+      new AxiosError('Forbidden', 'ERR_BAD_REQUEST', undefined, null, {
+        data: { status: 403, code: 'ACCOUNT_SUSPENDED', message: 'Suspended.' },
+        status: 403,
+        statusText: '',
+        headers: {},
+        config: {} as InternalAxiosRequestConfig,
+      }),
+    );
+    const { performRefreshOnce } = await import('../api-client');
+
+    await expect(performRefreshOnce()).rejects.toBeInstanceOf(AxiosError);
+    expect(useAuthStore.getState().sessionEndReason).toBe('suspended');
+
+    refresh.mockRestore();
   });
 });

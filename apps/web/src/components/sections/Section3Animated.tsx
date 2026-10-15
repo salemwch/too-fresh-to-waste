@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 
-import { SparkBurst } from '@/components/handdrawn';
+import { InkLoop, SparkBurst } from '@/components/handdrawn';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
 
 /**
@@ -143,7 +143,20 @@ export default function Section3Animated() {
           than stretching to fill the row. This avoids the visible bottom
           whitespace that stretch creates on the shorter card of each pair.
         */}
-        <div className='mt-2xl grid grid-cols-1 gap-lg md:grid-cols-2 xl:mt-4xl xl:items-start xl:grid-cols-[268px_1fr_268px] xl:gap-x-3xl xl:gap-y-4xl'>
+        <div className='relative mt-2xl grid grid-cols-1 gap-lg md:grid-cols-2 xl:mt-4xl xl:items-start xl:grid-cols-[268px_1fr_268px] xl:gap-x-3xl xl:gap-y-4xl'>
+          {/*
+            The cycle itself: one pen loop round the bag, joining the four
+            benefits, drawn when the section reveals (§19-E37). First in the
+            grid and positioned without a z-index, so it paints under the cards
+            and the bag. Only from xl, where the cards ring the bag; below
+            that they stack and there is no ring to draw.
+          */}
+          <InkLoop
+            tone='green'
+            play='reveal'
+            delay={900}
+            className='absolute left-1/2 top-1/2 hidden h-[34rem] w-[48rem] -translate-x-1/2 -translate-y-1/2 opacity-60 xl:block'
+          />
           {BENEFITS.map(benefit => (
             <article
               key={benefit.key}
