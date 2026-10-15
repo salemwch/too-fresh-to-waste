@@ -345,10 +345,12 @@ pnpm --filter @foodwaste/backend verify:loadtest-invariants
 
 ### Database Indexes — schemas are the only source of truth
 
-`autoIndex` is off in production. Declare indexes on schemas; run
-`db:create-indexes` to apply. `verify:indexes:strict` is the CI gate. Never mix
-`sparse` with `partialFilterExpression`. Scope TTLs with
-`partialFilterExpression` when collections hold multiple record kinds.
+`autoIndex` is off in production. Declare indexes on schemas; production creates
+the missing ones itself at boot (`IndexSyncService`: one replica under a Redis
+lock, additive, never drops, off the boot path). `db:create-indexes` does the
+same by hand. `verify:indexes:strict` is the CI gate. Never mix `sparse` with
+`partialFilterExpression`. Scope TTLs with `partialFilterExpression` when
+collections hold multiple record kinds.
 
 ### `required: true` does nothing for existing documents
 
@@ -397,6 +399,24 @@ pnpm fix:lockfile     # regenerate after manifest edit
 Commit manifest + lockfile together. Never use `--no-frozen-lockfile`. After
 rebase/merge, regenerate and verify.
 
+### CI minutes — 3,000 a month, and a full run costs ~45
+
+GitHub Actions minutes are the budget (1,902 went in three days before
+2026-10-15). `scripts/ci/plan.sh` decides what each run needs: only the areas a
+change touches, nothing for a master merge of an already-tested tree (~2 min
+instead of ~48), nothing for drafts. Changing `.github/`, `scripts/`,
+`packages/`, `package.json` or the lockfile runs everything, by design. The
+working habits that keep it there:
+
+- **Push branches freely; CI runs only for a PR, master and `ci/**`.**
+- **Open the PR once, when the work is done.** Every push to an open PR is
+  another run. One PR per session, all of the session's work in it.
+- **Let pre-push run; never `--no-verify`.** It runs lint, types, unit tests for
+  changed packages and knip, which is what a failed CI run would have told you,
+  for free.
+- **Merge one PR at a time.** If master moved since the PR's last run, use
+  "Update branch" and let it pass first, so the merge run reuses it.
+
 ---
 
 ## Known Issues
@@ -422,7 +442,7 @@ rebase/merge, regenerate and verify.
 | `packages/shared` change | `pnpm build:deps` → then `pnpm metro:reset` for mobile       |
 | Before any PR (backend)  | `pnpm --filter @foodwaste/backend check:all`                 |
 | Cross-app change         | `pnpm type-check` (full monorepo)                            |
-| Any `*.schema.ts` index  | `verify:indexes:strict`, then `db:create-indexes`            |
+| Any `*.schema.ts` index  | `verify:indexes:strict` (production then creates it at boot) |
 | Any `package.json` edit  | `pnpm check:lockfile`                                        |
 | Web UI change            | `pnpm --filter @foodwaste/web check:design`                  |
 | Mobile UI change         | `pnpm --filter @foodwaste/mobile test` (422 style snapshots) |
