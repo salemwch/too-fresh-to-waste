@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
 import { markWordIn, marks } from '@/components/handdrawn';
+import { mdxComponents } from './_components/mdx-components';
 import {
   getPostBySlug,
   getAllPostParams,
@@ -152,92 +153,6 @@ const UI = {
   },
 } as const;
 
-const mdxComponents = {
-  // children is destructured rather than left in the spread so the element
-  // visibly has content: MDX always supplies it, but a lone {...props} hides
-  // that from static analysis and reads as an empty heading.
-  h2: ({ children, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
-    <h2
-      className='font-heading text-3xl font-light mt-3xl mb-xl text-brand-deep leading-snug'
-      {...props}
-    >
-      {children}
-    </h2>
-  ),
-  h3: ({ children, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
-    <h3 className='text-lg font-semibold mt-4xl mb-md text-brand-deep' {...props}>
-      {children}
-    </h3>
-  ),
-  p: (props: React.HTMLAttributes<HTMLParagraphElement>) => (
-    <p className='text-[15px] leading-[1.85] text-brand-deep/80 mb-xl' {...props} />
-  ),
-  a: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a
-      className='text-brand-green underline underline-offset-2 hover:text-brand-deep transition-colors'
-      target={props.href?.startsWith('http') ? '_blank' : undefined}
-      rel={props.href?.startsWith('http') ? 'noopener noreferrer' : undefined}
-      {...props}
-    >
-      {children}
-    </a>
-  ),
-  ul: (props: React.HTMLAttributes<HTMLUListElement>) => (
-    <ul
-      className='space-y-sm my-xl ps-xl list-disc marker:text-brand-green text-[15px] text-brand-deep/80'
-      {...props}
-    />
-  ),
-  ol: (props: React.HTMLAttributes<HTMLOListElement>) => (
-    <ol
-      className='space-y-sm my-xl ps-xl list-decimal marker:text-brand-green text-[15px] text-brand-deep/80'
-      {...props}
-    />
-  ),
-  li: (props: React.HTMLAttributes<HTMLLIElement>) => <li className='leading-relaxed' {...props} />,
-  strong: (props: React.HTMLAttributes<HTMLElement>) => (
-    <strong className='font-semibold text-brand-deep' {...props} />
-  ),
-  em: (props: React.HTMLAttributes<HTMLElement>) => (
-    <em className='italic text-brand-deep/70' {...props} />
-  ),
-  blockquote: (props: React.HTMLAttributes<HTMLQuoteElement>) => (
-    <blockquote
-      className='border-s-2 border-brand-coral ps-xl my-2xl text-brand-deep/65 italic text-[15px] leading-relaxed'
-      {...props}
-    />
-  ),
-  hr: () => <hr className='border-brand-deep/10 my-6xl' />,
-  img: (props: React.ImgHTMLAttributes<HTMLImageElement>) => (
-    <span className='block my-4xl text-center'>
-      <img
-        {...props}
-        alt={props.alt ?? ''}
-        className='inline-block max-h-[520px] w-auto rounded-2xl shadow-xl'
-      />
-      {props.alt && (
-        <span className='block mt-sm text-[11px] uppercase tracking-wider text-brand-deep/35'>
-          {props.alt}
-        </span>
-      )}
-    </span>
-  ),
-  table: (props: React.HTMLAttributes<HTMLTableElement>) => (
-    <div className='overflow-x-auto my-2xl'>
-      <table className='w-full text-sm border-collapse' {...props} />
-    </div>
-  ),
-  th: (props: React.HTMLAttributes<HTMLTableCellElement>) => (
-    <th
-      className='text-start px-lg py-sm bg-brand-deep text-brand-cream text-xs uppercase tracking-wider font-medium'
-      {...props}
-    />
-  ),
-  td: (props: React.HTMLAttributes<HTMLTableCellElement>) => (
-    <td className='px-lg py-sm border-b border-brand-deep/10 text-brand-deep/75' {...props} />
-  ),
-};
-
 export default async function BlogPostPage({ params }: PostPageProps) {
   const { locale, slug } = await params;
   const loc = locale as Locale;
@@ -299,7 +214,13 @@ export default async function BlogPostPage({ params }: PostPageProps) {
           </div>
 
           {/* Title */}
-          <h1 className='font-heading text-4xl font-light leading-[1.05] text-brand-deep md:text-5xl lg:text-6xl'>
+          {/*
+            break-words + hyphens-auto: at 320px the column is 192px wide, and a
+            long French word ("Boulangerie", "Stratégies") at this size pushed the
+            page 10px sideways. <html lang> is set per locale, so the browser
+            hyphenates in the right language.
+          */}
+          <h1 className='font-heading text-4xl font-light leading-[1.05] text-brand-deep break-words hyphens-auto md:text-5xl lg:text-6xl'>
             {post.title}
           </h1>
 

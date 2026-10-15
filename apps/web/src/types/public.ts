@@ -28,6 +28,20 @@ export interface PublicImpact {
 }
 
 /**
+ * The community's progress toward the season's Big Prize (`GET /public/season`),
+ * mirrored from `PublicSeason` in the backend's public.service.ts. `null` from
+ * the endpoint means no season is running.
+ */
+export interface PublicSeason {
+  /** Bags the community must save this season for the prize to unlock. */
+  target: number;
+  /** Bags saved inside the season so far. May pass `target`. */
+  rescued: number;
+  endsAt: string | null;
+  goalMet: boolean;
+}
+
+/**
  * One person on the Heroes Wall (`GET /heroes`). Only people who switched the
  * wall on in the app appear, and the payload deliberately carries no id or
  * contact data. A shared photo is the same image the person uses elsewhere on

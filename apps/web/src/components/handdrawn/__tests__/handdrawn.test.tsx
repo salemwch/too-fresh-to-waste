@@ -14,8 +14,10 @@ import {
   CircleMark,
   HandNote,
   HighlighterMark,
+  InkBag,
   InkGlobe,
   InkHeart,
+  InkJar,
   MarkerUnderline,
   SparkBurst,
 } from '..';
@@ -232,7 +234,7 @@ describe('SparkBurst', () => {
 });
 
 describe('PenArrow', () => {
-  const VARIANTS: PenArrowVariant[] = ['curve', 'down', 'back'];
+  const VARIANTS: PenArrowVariant[] = ['curve', 'down', 'back', 'up', 'ahead'];
 
   it.each(VARIANTS)('%s draws its shaft first and its two-armed head after', variant => {
     const { svg } = svgOf(<PenArrow variant={variant} />);
@@ -391,5 +393,126 @@ describe('Heroes Wall additions (DESIGN.md §19-E36)', () => {
     expect(rays).toHaveClass('text-secondary');
     expect(rays?.querySelectorAll('path')).toHaveLength(7);
     expect(globe).toHaveClass('text-primary-500');
+  });
+});
+
+describe('Homepage polish additions (DESIGN.md §19-E37)', () => {
+  /** The note's two children, in order: which comes first, the words or the arrow. */
+  const order = (arrow: PenArrowVariant) => {
+    const { container } = render(<HandNote label='free' tone='gold' arrow={arrow} />);
+    const note = container.querySelector('[data-mark="note"]');
+    return Array.from(note?.children ?? []).map(el =>
+      el.getAttribute('data-mark') === 'arrow' ? 'arrow' : 'words',
+    );
+  };
+
+  it('sets the arrow before the words where it points back or up, and after them where it points ahead', () => {
+    expect(order('back')).toEqual(['arrow', 'words']);
+    expect(order('up')).toEqual(['arrow', 'words']);
+    expect(order('ahead')).toEqual(['words', 'arrow']);
+    // Stacked notes keep the words above their arrow.
+    expect(order('down')).toEqual(['words', 'arrow']);
+  });
+
+  it('rests an up arrow’s tail on the note’s baseline, and centres the side arrows', () => {
+    const note = (arrow: PenArrowVariant) =>
+      render(<HandNote label='x' tone='green' arrow={arrow} />).container.querySelector(
+        '[data-mark="note"]',
+      );
+    expect(note('up')).toHaveClass('flex-row', 'items-end');
+    expect(note('ahead')).toHaveClass('flex-row', 'items-center');
+    expect(note('back')).toHaveClass('flex-row', 'items-center');
+  });
+
+  it('the empty bag is decoration that draws itself in, in its tone, on its trigger', () => {
+    const { svg } = svgOf(<InkBag tone='green' play='load' delay={150} className='size-32' />);
+
+    expect(svg).toHaveAttribute('data-mark', 'bag');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg).toHaveAttribute('focusable', 'false');
+    expect(svg).toHaveClass('text-brand-green', 'hd-play-load', 'size-32');
+    expect(svg).not.toHaveClass('rtl:-scale-x-100');
+    expect(svg.style.getPropertyValue('--hd-delay')).toBe('150ms');
+    // The hero's slowest draw by default: it is the 404's whole picture.
+    expect(svg.style.getPropertyValue('--hd-duration')).toBe('750ms');
+    svg.querySelectorAll('path').forEach(path => {
+      expect(path).toHaveClass('hd-stroke');
+      expect(path).toHaveAttribute('pathLength', '1');
+    });
+  });
+
+  it('keeps the bag in its tone even when a className asks for another colour', () => {
+    const { svg } = svgOf(<InkBag tone='gold' className='text-brand-green' />);
+    expect(svg).toHaveClass('text-secondary');
+    expect(svg).not.toHaveClass('text-brand-green');
+  });
+
+  /** How far the jar's bags sit below its gold line, in viewBox units. */
+  const drop = (level: number): number => {
+    const { container } = render(<InkJar level={level} />);
+    const fill = container.querySelector<SVGGElement>('[data-jar-fill]');
+    return Number(/translateY\(([-\d.]+)px\)/.exec(fill?.style.transform ?? '')?.[1]);
+  };
+
+  it.each([
+    [0, 250],
+    [0.5, 125],
+    [1, 0],
+  ])('fills the jar to level %s', (level, expected) => {
+    expect(drop(level)).toBe(expected);
+  });
+
+  it.each([
+    ['above the target', 1.4, 0],
+    ['below zero', -0.2, 250],
+    ['not a number', Number.NaN, 250],
+    ['infinite', Number.POSITIVE_INFINITY, 250],
+  ])('never draws a level %s: it clamps', (_case, level, expected) => {
+    expect(drop(level)).toBe(expected);
+  });
+
+  it('the jar is decoration, rules the target in gold, and does not animate under reduced motion', () => {
+    const { container, svg } = svgOf(<InkJar level={0.3} />);
+
+    expect(svg).toHaveAttribute('data-mark', 'jar');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg.querySelector('path.text-secondary')).not.toBeNull();
+    expect(container.querySelector('[data-jar-fill]')).toHaveClass('motion-reduce:transition-none');
+  });
+});
+
+describe('PenArrow direction', () => {
+  /** Where the shaft starts and where the head is, read from the drawn paths. */
+  const ends = (variant: PenArrowVariant) => {
+    const { svg } = svgOf(<PenArrow variant={variant} />);
+    const [shaft, arm] = Array.from(svg.querySelectorAll('path')).map(
+      p => p.getAttribute('d') ?? '',
+    );
+    const point = (d: string) => {
+      const [x, y] = (/^M\s*([-\d.]+)[\s,]+([-\d.]+)/.exec(d) ?? []).slice(1).map(Number);
+      return { x: x ?? Number.NaN, y: y ?? Number.NaN };
+    };
+    return { tail: point(shaft ?? ''), head: point(arm ?? '') };
+  };
+
+  // In LTR; RTL mirrors the whole svg (checked above). A variant drawn with the
+  // wrong path would point the wrong way and nothing else in Jest would see it.
+  it('back points toward the reading start, ahead toward the reading end', () => {
+    const back = ends('back');
+    const ahead = ends('ahead');
+
+    expect(back.head.x).toBeLessThan(back.tail.x);
+    expect(ahead.head.x).toBeGreaterThan(ahead.tail.x);
+  });
+
+  it('up points up, down points down, curve comes down to the start side', () => {
+    const up = ends('up');
+    const down = ends('down');
+    const curve = ends('curve');
+
+    expect(up.head.y).toBeLessThan(up.tail.y);
+    expect(down.head.y).toBeGreaterThan(down.tail.y);
+    expect(curve.head.y).toBeGreaterThan(curve.tail.y);
+    expect(curve.head.x).toBeLessThan(curve.tail.x);
   });
 });

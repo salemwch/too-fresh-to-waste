@@ -210,6 +210,33 @@ describe('RolloutMap', () => {
     const { container } = renderMap({}, locale);
     expect(container.textContent).not.toMatch(/rollout\./);
   });
+
+  it.each(['en', 'fr', 'ar'] as const)(
+    'writes one hand-drawn note, on the city opening next, in %s (§19-E37)',
+    locale => {
+      const { container } = renderMap({}, locale);
+      const notes = container.querySelectorAll('[data-mark="note"]');
+
+      expect(notes).toHaveLength(1);
+      const note = notes[0] as HTMLElement;
+      expect(note).toHaveTextContent({ en, fr, ar }[locale].rollout.nextNote);
+      // On the Monastir row, beside its name; never in the sign-up panel.
+      expect(note.closest('li')).toHaveTextContent('Monastir');
+      expect(note.closest('aside, form')).toBeNull();
+      expect(note).toHaveAttribute('aria-hidden', 'true');
+    },
+  );
+
+  it('writes no note when no city is opening next', () => {
+    const { container } = renderMap({
+      zones: [
+        zone({ name: 'Sousse', status: 'active', partners: 41, bagsRescued: 3120 }),
+        zone({ name: 'Tunis', status: 'inactive', peopleWaiting: 2847 }),
+      ],
+    });
+
+    expect(container.querySelector('[data-mark="note"]')).toBeNull();
+  });
 });
 
 describe('rollout copy', () => {

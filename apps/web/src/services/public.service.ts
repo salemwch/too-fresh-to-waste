@@ -1,6 +1,12 @@
 import { apiClient } from '@/lib/api-client';
 import type { BackendEnvelope } from '@/types/dashboard';
-import type { JoinWaitlistPayload, PublicHeroWall, PublicImpact, PublicZone } from '@/types/public';
+import type {
+  JoinWaitlistPayload,
+  PublicHeroWall,
+  PublicImpact,
+  PublicSeason,
+  PublicZone,
+} from '@/types/public';
 
 /**
  * The unauthenticated marketing endpoints.
@@ -16,6 +22,11 @@ export const publicService = {
 
   getZones() {
     return apiClient.get<BackendEnvelope<PublicZone[]>>('/public/geozones');
+  },
+
+  /** `data` is null between seasons. */
+  getSeason() {
+    return apiClient.get<BackendEnvelope<PublicSeason | null>>('/public/season');
   },
 
   /** Not under `/public`: that controller returns counts only, never people. */

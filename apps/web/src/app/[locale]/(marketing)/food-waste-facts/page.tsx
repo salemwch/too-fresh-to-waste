@@ -183,10 +183,15 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
           </div>
 
           <div className='grid gap-px bg-brand-deep/15 md:grid-cols-2 lg:grid-cols-4 overflow-hidden rounded-sm'>
-            {stats.map(s => (
+            {stats.map((s, i) => (
               <div key={s.label} className='bg-brand-cream p-4xl transition-colors group'>
                 <p className='font-heading text-6xl font-light leading-none md:text-7xl'>
-                  {s.value}
+                  {/*
+                    The 40% is the figure the report hangs on, so it carries
+                    an underline in every locale (§19-E37). Not the
+                    highlighter: the pull quote already has the page's one.
+                  */}
+                  {t.rich(`scale.stats.${i}.value`, { underlined: marks.underlined('green') })}
                 </p>
                 <div className='mt-2xl h-px w-12 bg-brand-deep/40' />
                 <p className='mt-2xl text-sm leading-relaxed'>{s.label}</p>

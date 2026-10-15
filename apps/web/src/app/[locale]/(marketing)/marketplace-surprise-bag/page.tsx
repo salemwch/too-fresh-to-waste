@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { HandNote, MARK_DURATION, marks } from '@/components/handdrawn';
 import RevenueCalculator from '@/components/sections/RevenueCalculator';
 import { SoftwareAppSchema, FAQSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
@@ -659,9 +659,19 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
             <h2 className='font-heading text-4xl lg:text-6xl font-bold text-white leading-tight mb-2xl'>
               {t('closing.title')}
             </h2>
-            <p className='text-white/80 text-base lg:text-lg leading-relaxed mb-4xl max-w-xl mx-auto'>
+            <p className='text-white/80 text-base lg:text-lg leading-relaxed mb-2xl max-w-xl mx-auto'>
               {t('closing.body')}
             </p>
+            {/*
+              Stacked above the sign-up button in normal flow, as Section 5's
+              note is, so it fits every width (§13.14 Layout). It says what the
+              merchant never pays in money: commission, which is settled in
+              food (the commission-settlement model), never charged. The
+              subscription is a separate, stated price, and the note makes no
+              claim about it. Cream, the one ink that holds on brand-green:
+              gold measures 2.11 against it (§19-E37).
+            */}
+            <HandNote label={t('closing.note')} tone='cream' arrow='down' className='mb-xs' />
             <Link
               href='/merchant-signup'
               className='inline-flex items-center gap-md bg-white text-brand-green font-black text-base px-6xl py-xl rounded-full hover:bg-cream transition-colors shadow-xl'

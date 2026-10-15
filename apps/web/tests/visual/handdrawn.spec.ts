@@ -25,7 +25,9 @@ const WIDTHS = [320, 375, 640, 768, 1280] as const;
 const SM = 640;
 
 /** Every mark the homepage renders, by kind, whether or not it is shown. */
-const EXPECTED = { circle: 2, underline: 3, highlight: 1, spark: 2, note: 4 } as const;
+// §19-E37 added the free-app note in the hero, and the Rewards jar with its
+// underline and two notes. The ticket words in Section 4 are plain text, not marks.
+const EXPECTED = { circle: 2, underline: 4, highlight: 1, spark: 2, note: 7, jar: 1 } as const;
 
 test.beforeEach(({}, testInfo) => {
   const { viewport, theme } = testInfo.project.metadata as { viewport: string; theme: string };
@@ -91,7 +93,7 @@ test('every mark stays on the page, at every width', async ({ visualPage, locale
   }
 });
 
-test('the hero note sits clear of the hero copy, and only where there is room', async ({
+test('the hero notes sit clear of the hero copy, and only where there is room', async ({
   visualPage,
   locale,
 }) => {
@@ -99,40 +101,59 @@ test('the hero note sits clear of the hero copy, and only where there is room', 
     await visualPage.setViewportSize({ width, height: 900 });
     await open(visualPage, locale);
 
-    const note = visualPage.locator('#hero [data-mark="note"]');
+    // Two since §19-E37: "yes, all of it" beside the 100%, and the free-app
+    // note under the download button.
+    const notes = visualPage.locator('#hero [data-mark="note"]');
+    await expect(notes).toHaveCount(2);
     if (width < SM) {
-      await expect(note, `${locale} @${width}`).toBeHidden();
+      for (const note of await notes.all()) {
+        await expect(note, `${locale} @${width}`).toBeHidden();
+      }
       continue;
     }
-    await expect(note, `${locale} @${width}`).toBeVisible();
+    for (const note of await notes.all()) {
+      await expect(note, `${locale} @${width}`).toBeVisible();
+    }
 
-    const { noteRect, others } = await visualPage.evaluate(() => {
+    const report = await visualPage.evaluate(() => {
       const rect = (el: Element): Rect => {
         const r = el.getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       };
       const hero = document.getElementById('hero');
-      const noteEl = hero?.querySelector('[data-mark="note"]');
-      const label = noteEl?.parentElement;
-      // Everything the note could land on: the headline, the paragraph, the
-      // stat, the bullets and the two buttons. Its own anchor label is the one
-      // thing it is meant to sit beside, so it is not in the list.
-      const targets = Array.from(hero?.querySelectorAll('h1, p, ul, a') ?? []).filter(
-        el => el !== label && !el.contains(noteEl ?? null),
-      );
-      const stat = label?.previousElementSibling;
-      return {
-        noteRect: noteEl ? rect(noteEl) : null,
-        others: [...targets, ...(stat ? [stat] : [])].map(rect),
-      };
+      const heroRect = hero ? rect(hero) : null;
+      return Array.from(hero?.querySelectorAll('[data-mark="note"]') ?? []).map(noteEl => {
+        // The note's own anchor (the label it hangs off, or the button it
+        // points at) is the one thing it may sit beside; everything else in
+        // the hero copy is off limits: headline, paragraph, stat, bullets,
+        // and both buttons.
+        const anchor = noteEl.parentElement;
+        const targets = Array.from(hero?.querySelectorAll('h1, p, ul, a, button') ?? []).filter(
+          el => el !== anchor && !el.contains(noteEl) && !anchor?.contains(el),
+        );
+        const stat = anchor?.previousElementSibling;
+        return {
+          text: noteEl.textContent ?? '',
+          note: rect(noteEl),
+          hero: heroRect,
+          others: [...targets, ...(stat && stat.tagName === 'SPAN' ? [stat] : [])].map(rect),
+        };
+      });
     });
 
-    expect(noteRect).not.toBeNull();
-    for (const other of others) {
-      expect(
-        overlaps(noteRect as Rect, other),
-        `${locale} @${width}: note overlaps hero text`,
-      ).toBe(false);
+    for (const { text, note, hero, others } of report) {
+      for (const other of others) {
+        expect(overlaps(note, other), `${locale} @${width}: "${text}" overlaps hero text`).toBe(
+          false,
+        );
+      }
+      // The hero clips its overflow, so a note past its edge would be cut off.
+      expect(note.left, `${locale} @${width}: "${text}" left edge`).toBeGreaterThanOrEqual(
+        (hero?.left ?? 0) - 1,
+      );
+      expect(note.right, `${locale} @${width}: "${text}" right edge`).toBeLessThanOrEqual(
+        (hero?.right ?? 0) + 1,
+      );
     }
   }
 });
@@ -325,12 +346,15 @@ test.describe('renders every mark drawn, with nothing to wait for', () => {
       expect(hidden).toBe(0);
 
       if (options.javaScriptEnabled === false) {
-        // Section 4 hides its header only under (scripting: enabled), since
-        // only its frame loop can reveal it. With JS off it must just be there.
-        const opacity = await page
-          .locator('#how-to-use-heading')
-          .evaluate(el => getComputedStyle(el).opacity);
-        expect(opacity).toBe('1');
+        // Section 4's header and tickets wait for a scroll reveal, hidden
+        // only under (scripting: enabled). With JS off they must just be
+        // there. Opacity is not inherited, so it is read on each element the
+        // reveal hides (the .sr-up wrappers), not on the heading inside one.
+        const opacities = await page
+          .locator('#how-to-use .sr-up')
+          .evaluateAll(els => els.map(el => getComputedStyle(el).opacity));
+        expect(opacities).toHaveLength(4);
+        expect(opacities.every(o => o === '1')).toBe(true);
       }
 
       await page.context().close();
@@ -382,19 +406,23 @@ test('marks never take a click or a text selection', async ({ visualPage, locale
  * every marked page, the marks it must render, counted outside the layout's
  * own "Join local heroes" block so the numbers are the page's alone.
  */
-type Counts = Partial<Record<'circle' | 'underline' | 'highlight', number>>;
+type Counts = Partial<Record<'circle' | 'underline' | 'highlight' | 'note' | 'arrow', number>>;
 
 const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts }[] = [
-  { path: '/consumer', marks: { circle: 1, underline: 1, highlight: 1 } },
+  // The second circle is the saving on the first quick win (§19-E37).
+  { path: '/consumer', marks: { circle: 2, underline: 1, highlight: 1 } },
   { path: '/companies', marks: { circle: 1, underline: 1, highlight: 1 } },
   { path: '/esg', marks: { circle: 1, underline: 1, highlight: 1 } },
   { path: '/partners', marks: { underline: 1, highlight: 1 } },
   // No circle on the calculator heading: it introduces task UI (§13.14).
-  { path: '/marketplace-surprise-bag', marks: { underline: 2 } },
+  // The note and its arrow: zero commission, above the closing sign-up (§19-E37).
+  { path: '/marketplace-surprise-bag', marks: { underline: 2, note: 1, arrow: 1 } },
   { path: '/how-to-collect', marks: { circle: 1, underline: 1 } },
-  { path: '/food-waste-facts', marks: { circle: 1, highlight: 1 } },
+  { path: '/food-waste-facts', marks: { circle: 1, underline: 1, highlight: 1 } },
   { path: '/humanity-mission', marks: { circle: 1, underline: 1 } },
   { path: '/mission-driven', marks: { circle: 1, underline: 1, highlight: 1 } },
+  // The rollout map's note needs live zone data, which this suite does not
+  // serve; rollout-map.test.tsx covers it.
   { path: '/dream', marks: { circle: 1, underline: 1 } },
   { path: '/careers', marks: { circle: 1, underline: 1 } },
   { path: '/parcless-bag', marks: { circle: 1 } },
@@ -403,10 +431,11 @@ const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts 
   {
     path: {
       en: '/blog/bakeries-reduce-food-waste',
-      fr: '/blog/comment-recuperer-panier-surprise',
+      fr: '/blog/reduire-gaspillage-boulangerie',
       ar: '/blog/تقليل-الهدر-في-المخابز',
     },
-    marks: { circle: 1 },
+    // The CTA's loop, and the post's key figure in the highlighter (§19-E37).
+    marks: { circle: 1, highlight: 1 },
   },
 ];
 

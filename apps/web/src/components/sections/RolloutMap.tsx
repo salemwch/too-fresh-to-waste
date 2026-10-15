@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ArrowRight, Radio, TrendingUp, Users } from 'lucide-react';
 
+import { HandNote } from '@/components/handdrawn';
 import { usePublicImpact, usePublicZones, useJoinWaitlist } from '@/hooks/use-public';
 import { cn } from '@/lib/utils';
 import type { PublicZone } from '@/types/public';
@@ -162,6 +163,17 @@ function Stop({
           </h3>
           <StatusPill role={role} />
         </div>
+
+        {/*
+          The one hand-drawn note on the map, on the city that opens next,
+          asking the reader whether theirs could be the one after. On its own
+          line under the name, curling up onto it, so no city name is long
+          enough to push it away from what it points at. Left out below `sm`,
+          where the card is too narrow to give it a line (§13.14 Responsive).
+        */}
+        {isNext ? (
+          <HandNote label={t('nextNote')} tone='gold' arrow='up' className='mt-xs hidden sm:flex' />
+        ) : null}
 
         {isNext ? (
           <UnlockMeter zone={zone} />

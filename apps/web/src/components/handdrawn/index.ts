@@ -6,7 +6,9 @@
 export { CircleMark } from './CircleMark';
 export { HandNote } from './HandNote';
 export { HighlighterMark } from './HighlighterMark';
+export { InkBag } from './InkBag';
 export { InkGlobe } from './InkGlobe';
+export { InkJar } from './InkJar';
 export { InkHeart } from './InkHeart';
 export { MarkerUnderline } from './MarkerUnderline';
 export { markWordIn, marks } from './rich';

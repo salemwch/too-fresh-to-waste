@@ -3,13 +3,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { publicService } from '@/services/public.service';
-import type { JoinWaitlistPayload, PublicHeroWall, PublicImpact, PublicZone } from '@/types/public';
+import type {
+  JoinWaitlistPayload,
+  PublicHeroWall,
+  PublicImpact,
+  PublicSeason,
+  PublicZone,
+} from '@/types/public';
 
 const publicKeys = {
   all: ['public'] as const,
   impact: () => [...publicKeys.all, 'impact'] as const,
   zones: () => [...publicKeys.all, 'zones'] as const,
   heroes: () => [...publicKeys.all, 'heroes'] as const,
+  season: () => [...publicKeys.all, 'season'] as const,
 };
 
 /**
@@ -35,6 +42,21 @@ export function usePublicZones() {
     queryKey: publicKeys.zones(),
     queryFn: async (): Promise<PublicZone[]> => {
       const response = await publicService.getZones();
+      return response.data.data;
+    },
+    staleTime: MARKETING_STALE_TIME,
+  });
+}
+
+/**
+ * The season jar on the homepage: bags saved toward the Big Prize. `null`
+ * between seasons. Same five minutes as the server cache.
+ */
+export function usePublicSeason() {
+  return useQuery({
+    queryKey: publicKeys.season(),
+    queryFn: async (): Promise<PublicSeason | null> => {
+      const response = await publicService.getSeason();
       return response.data.data;
     },
     staleTime: MARKETING_STALE_TIME,

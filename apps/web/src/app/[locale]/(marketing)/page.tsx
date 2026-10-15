@@ -10,6 +10,7 @@ import {
   Section5,
   InfiniteMarquee,
   AudienceSplit,
+  Rewards,
 } from '@/components/sections';
 import { HashScrollHandler } from '@/components/HashScrollHandler';
 import { CircleMark, HandNote, MARK_DURATION } from '@/components/handdrawn';
@@ -88,8 +89,11 @@ export default async function HomePage({ params }: HomePageProps) {
         {/* Section 3: Why Use Too Fresh To Waste - Animated "Cycle of Good" */}
         <Section3Animated />
 
-        {/* Section 4: How it works (horizontal scroll) + Points and prizes */}
+        {/* Section 4: How it works, three tickets */}
         <Section4 />
+
+        {/* Points and prizes, on their own under the steps */}
+        <Rewards />
 
         {/* Section 5: FAQ - Frequently Asked Questions */}
         <Section5 />
@@ -259,12 +263,30 @@ function HeroSection({ locale }: { locale: Locale }) {
             >
               {t('cta.merchant')}
             </Link>
-            <AppDownloadButton
-              className='hover:text-primary-500 rounded-full border-[0.5px] border-white px-3xl py-3.5 text-center text-sm font-bold tracking-wide whitespace-nowrap text-white outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-500 transition-all duration-300 hover:scale-105 hover:bg-white sm:text-base'
-              aria-label={t('cta.download')}
-            >
-              {t('cta.download')}
-            </AppDownloadButton>
+            {/*
+              The note hangs under the download button, outside the flow and
+              outside the link, curling up onto it (§13.14 Layout). Aligned to
+              the button's end so it never runs past it, at any width. It names
+              the app, not the merchant offer beside it, which is a paid
+              subscription. Below `sm` the buttons stack full width over the
+              phones, with no room under them, so it is left out there.
+            */}
+            <span className='relative flex flex-col'>
+              <AppDownloadButton
+                className='hover:text-primary-500 rounded-full border-[0.5px] border-white px-3xl py-3.5 text-center text-sm font-bold tracking-wide whitespace-nowrap text-white outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-500 transition-all duration-300 hover:scale-105 hover:bg-white sm:text-base'
+                aria-label={t('cta.download')}
+              >
+                {t('cta.download')}
+              </AppDownloadButton>
+              <HandNote
+                label={t('downloadNote')}
+                tone='gold'
+                arrow='up'
+                play='load'
+                delay={1700}
+                className='absolute end-0 top-full mt-xs hidden sm:flex'
+              />
+            </span>
           </div>
         </div>
 

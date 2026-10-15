@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { HandNote, MarkerUnderline } from '@/components/handdrawn';
 import { Link, usePathname } from '@/i18n/routing';
 
+import { StoreButtons } from './StoreButtons';
+
 /** Where "Heroes" leads: the public Heroes Wall. */
 const HEROES_WALL_HREF = '/heroes';
 
@@ -63,6 +65,12 @@ export default function HeroesCta() {
       <p className='max-w-2xl mt-md text-md sm:text-lg leading-relaxed text-slate-600'>
         {t('subtitle')}
       </p>
+
+      {/*
+        The subtitle invites the reader to discover meals; the stores are where
+        that happens, so the block ends on them (owner request 2026-10-15).
+      */}
+      <StoreButtons className='mt-2xl w-full sm:w-auto' />
     </section>
   );
 }

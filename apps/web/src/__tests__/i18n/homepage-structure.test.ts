@@ -15,7 +15,7 @@ import ar from '../../messages/ar.json';
 import en from '../../messages/en.json';
 import fr from '../../messages/fr.json';
 
-/** Kept in step with STEP_CARDS in Section4.tsx. */
+/** Kept in step with STEPS in Section4.tsx. */
 const STEP_COUNT = 3;
 
 const LOCALES = [

@@ -348,7 +348,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                 const Icon = art.Icon;
                 return (
                   <div
-                    key={w.stat}
+                    key={w.label}
                     className='bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300 group'
                   >
                     <div
@@ -357,7 +357,15 @@ export default async function ConsumerPage({ params }: PageProps) {
                       <Icon className='w-7 h-7' />
                     </div>
                     <p className='text-xl font-black text-primary-500 mb-xs leading-tight'>
-                      {w.stat}
+                      {/*
+                        Rich, not the raw string: the saving is the one figure
+                        the page sells on, so it carries its own loop, in every
+                        locale (§19-E37). The other stats have no tag and
+                        render as plain text.
+                      */}
+                      {t.rich(`quickWins.items.${i}.stat`, {
+                        circled: marks.circled('green'),
+                      })}
                     </p>
                     <p className='text-xs font-bold uppercase tracking-widest text-brand-green mb-md'>
                       {w.label}

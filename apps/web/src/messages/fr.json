@@ -299,7 +299,8 @@
         }
       },
       "closing": "On jette de la nourriture dans toutes les villes du monde. Nous avons commencé par la nôtre."
-    }
+    },
+    "nextNote": "Bientôt chez vous ?"
   },
   "hero": {
     "tagline": "Sauvez la nourriture. Sauvez des vies. Sauvez la planète.",
@@ -324,7 +325,8 @@
       "note": "oui, tout",
       "marketing": "Marketing gratuit",
       "supplies": "Achats moins chers"
-    }
+    },
+    "downloadNote": "L’appli est gratuite !"
   },
   "features": {
     "title": "Pourquoi choisir Too Fresh To Waste ?",
@@ -489,15 +491,22 @@
     "slides": {
       "step1": {
         "title": "Parcourir",
-        "description": "Voyez ce qu’il reste aujourd’hui dans les restaurants, boulangeries et épiceries près de chez vous, avec le prix et le créneau de retrait sur chaque offre."
+        "description": "Voyez ce qu’il reste aujourd’hui dans les restaurants, boulangeries et épiceries près de chez vous, avec le prix et le créneau de retrait sur chaque offre.",
+        "note": "C’est parti !",
+        "meta": "Restos, boulangeries, épiceries"
       },
       "step2": {
         "title": "Réserver",
-        "description": "Prenez le panier qui vous plaît en un geste. Payez en ligne ou au retrait, comme vous préférez."
+        "description": "Prenez le panier qui vous plaît en un geste. Payez en ligne ou au retrait, comme vous préférez.",
+        "note": "Réservé !",
+        "meta": "En ligne ou au retrait"
       },
       "step3": {
         "title": "Récupérer",
-        "description": "Présentez votre code au comptoir pendant le créneau de retrait et repartez avec votre repas."
+        "description": "Présentez votre code au comptoir pendant le créneau de retrait et repartez avec votre repas.",
+        "note": "Bon appétit !",
+        "meta": "Pendant votre créneau",
+        "codeNote": "à montrer au comptoir"
       }
     },
     "navigation": {
@@ -3647,19 +3656,36 @@
   },
   "rewards": {
     "eyebrow": "Points et prix",
-    "title": "Chaque panier sauvé rapporte des points",
-    "description": "Les points s’accumulent à chaque commande et comptent pour le Grand Prix, attribué tous les six mois une fois que la communauté a sauvé 30 000 paniers ensemble.",
+    "title": "Chaque panier sauvé rapporte <underlined>des points</underlined>",
+    "description": "Les points s’accumulent à chaque commande et comptent pour le Grand Prix, attribué tous les six mois une fois que la communauté a sauvé {target, number} paniers ensemble.",
     "points": {
       "label": "Gagner",
-      "body": "Des points à chaque commande, et davantage en parrainant un ami ou en laissant un avis honnête."
+      "body": "Des points à chaque commande, et davantage en parrainant un ami ou en laissant un avis honnête.",
+      "note": "10 points ou plus par panier"
     },
     "families": {
       "label": "Un enfant a ce qu’il lui faut",
-      "body": "Nous reversons 5% de ce que nous gagnons sur chaque panier aux familles près de chez vous : vêtements, fournitures scolaires et médicaments pour les aînés."
+      "body": "Nous reversons 5% de ce que nous gagnons sur chaque panier aux familles près de chez vous : vêtements, fournitures scolaires et médicaments pour les aînés.",
+      "note": "5% pour les familles"
     },
     "prize": {
       "label": "Remporter",
-      "body": "Trois jours à l’hôtel, une trottinette électrique, une année en salle de sport, un téléphone ou un bon pour des vêtements."
+      "body": "Trois jours à l’hôtel, une trottinette électrique, une année en salle de sport, un téléphone ou un bon pour des vêtements.",
+      "note": "tous les 6 mois…"
+    },
+    "jar": {
+      "goal": "{target, number} = Grand Prix !",
+      "progress": "{count, plural, =0 {La saison vient de commencer} one {déjà # panier cette saison} other {déjà # paniers cette saison}}",
+      "goalMet": "Grand Prix débloqué !",
+      "label": "Cette saison : {count, number} paniers sauvés sur {target, number}"
+    },
+    "prizes": {
+      "label": "Les prix",
+      "hotel": "hôtel",
+      "scooter": "trottinette",
+      "gym": "sport",
+      "phone": "téléphone",
+      "clothes": "vêtements"
     }
   },
   "foodWasteFacts": {
@@ -3697,7 +3723,7 @@
       "ledeAfter": "du WWF sont sans appel : ce n’est pas un problème de cuisine, c’est un problème planétaire - et il touche chaque maillon de la chaîne alimentaire.",
       "stats": [
         {
-          "value": "40%",
+          "value": "<underlined>40%</underlined>",
           "label": "de la nourriture produite dans le monde est gaspillée chaque année",
           "source": "WWF Driven to Waste, 2021"
         },
@@ -3952,7 +3978,7 @@
       "title": "Trois raisons d’ouvrir l’application maintenant.",
       "items": [
         {
-          "stat": "Jusqu’à -70%",
+          "stat": "Jusqu’à <circled>-70%</circled>",
           "label": "De la vraie nourriture, de vraies économies",
           "body": "De la nourriture de restaurant et de boulangerie qui vaut 2 à 3 fois ce que vous payez. Chaque jour, partout en Tunisie."
         },
@@ -4195,7 +4221,8 @@
       "eyebrow": "Accès anticipé limité",
       "title": "Prêt à transformer vos invendus en revenus ?",
       "body": "Rejoignez les commerces qui utilisent déjà Too Fresh To Waste pour récupérer des revenus perdus, élargir leur clientèle et faire leur part pour la planète.",
-      "cta": "Commencer à générer des revenus"
+      "cta": "Commencer à générer des revenus",
+      "note": "0 dinar de commission à payer"
     },
     "faqs": [
       {
@@ -6218,5 +6245,13 @@
       "snapshotRetried": "Reconstruction de l’instantané lancée",
       "error": "Une erreur est survenue. Veuillez réessayer."
     }
+  },
+  "notFoundPage": {
+    "eyebrow": "Erreur 404",
+    "title": "Rien ici…",
+    "body": "Cette page n’existe pas, ou quelqu’un l’a déjà récupérée.",
+    "note": "…mais plein de paniers ailleurs",
+    "ctaApp": "Trouver un panier dans l’appli",
+    "ctaHome": "Retour à l’accueil"
   }
 }

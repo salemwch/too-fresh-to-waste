@@ -76,8 +76,8 @@ describe.each(LOCALES)('homepage marks (%s)', (locale, messages) => {
 
   it('Section4 opens its header to the reveal the marks wait for', async () => {
     // The circle is `play="reveal"`: with motion allowed it stays unpainted
-    // until an ancestor carries data-revealed. Section 4 has no
-    // useScrollReveal, so its header is the only thing that can set it.
+    // until an ancestor carries data-revealed. The section's useScrollReveal
+    // sets it, on the section itself, the first time it is seen.
     renderIn(locale, messages, <Section4 />);
     const circle = headingFor(messages, 'section4.title').querySelector('[data-mark="circle"]');
 
@@ -85,7 +85,6 @@ describe.each(LOCALES)('homepage marks (%s)', (locale, messages) => {
     // Cream, not the gold of the word it circles, or the loop disappears into it.
     expect(circle).toHaveClass('text-brand-cream');
     expect(circle).not.toHaveClass('text-secondary');
-    // introVisible is set from the section's animation-frame loop.
     await waitFor(() => expect(circle?.closest('[data-revealed="true"]')).not.toBeNull());
   });
 

@@ -15,7 +15,10 @@ interface HandNoteProps extends MarkTiming {
   tone: MarkTone;
   /**
    * `curve` and `down` stack the note above its arrow; `back` sets the arrow
-   * beside the note, pointing back toward the reading start.
+   * beside the note, pointing back toward the reading start; `up` sets it
+   * beside the note too, its tail on the note's baseline, curling up onto a
+   * target above; `ahead` sets it after the note, pointing on toward the
+   * reading end.
    */
   arrow: PenArrowVariant;
   className?: string;
@@ -39,7 +42,8 @@ export function HandNote({
   duration = MARK_DURATION.slower,
   className,
 }: HandNoteProps) {
-  const beside = arrow === 'back';
+  const beside = arrow === 'back' || arrow === 'up' || arrow === 'ahead';
+  const penFirst = arrow === 'back' || arrow === 'up';
   const pen = (
     <PenArrow variant={arrow} play={play} delay={delay + ARROW_LAG_MS} duration={duration} />
   );
@@ -50,14 +54,16 @@ export function HandNote({
       aria-hidden='true'
       className={cn(
         'pointer-events-none flex select-none',
-        beside ? 'flex-row items-center gap-xs' : 'flex-col',
+        beside ? 'flex-row gap-xs' : 'flex-col',
+        arrow === 'back' || arrow === 'ahead' ? 'items-center' : '',
+        arrow === 'up' ? 'items-end' : '',
         arrow === 'down' ? 'items-center' : '',
         className,
         // Tone last: twMerge keeps the last colour, so a className cannot repaint it.
         TONE_CLASS[tone],
       )}
     >
-      {beside ? pen : null}
+      {penFirst ? pen : null}
       <span
         className={cn(
           'hd-fade font-annotation text-2xl md:text-3xl font-semibold leading-none whitespace-nowrap -rotate-3 rtl:rotate-3',
@@ -70,7 +76,7 @@ export function HandNote({
       >
         {label}
       </span>
-      {beside ? null : pen}
+      {penFirst ? null : pen}
     </span>
   );
 }
