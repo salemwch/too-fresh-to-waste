@@ -25,9 +25,11 @@ import {
   DonatePointsResponseDto,
   UpdateLeaderboardConsentDto,
 } from './dto/loyalty-account.dto';
+import { HeroWallConsentResponseDto, UpdateHeroWallDto } from './dto/hero-wall.dto';
 import { ClaimDiscountDto } from './dto/prize-claim.dto';
 import { LoyaltyService } from './loyalty.service';
 import { GamificationService } from './services/gamification.service';
+import { HeroWallService } from './services/hero-wall.service';
 import { PrizeClaimService } from './services/prize-claim.service';
 
 /**
@@ -43,6 +45,7 @@ export class LoyaltyController {
     private readonly loyaltyService: LoyaltyService,
     private readonly gamificationService: GamificationService,
     private readonly prizeClaimService: PrizeClaimService,
+    private readonly heroWallService: HeroWallService,
   ) {}
 
   // =============================================================================
@@ -274,6 +277,37 @@ export class LoyaltyController {
       message: 'Leaderboard consent saved successfully',
       data: { showRealName: dto.showRealName },
     };
+  }
+
+  // =============================================================================
+  // HEROES WALL CONSENT
+  // =============================================================================
+
+  @Patch('hero-wall')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.CONSUMER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Set Heroes Wall consent',
+    description:
+      'Whether the user appears on the public Heroes Wall (first name, last initial, city, bags ' +
+      'saved) and whether their photo is shown. Both off by default; showPhoto is stored as ' +
+      'false whenever optedIn is false. Takes effect on the next request to GET /heroes.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Heroes Wall consent saved',
+    type: HeroWallConsentResponseDto,
+  })
+  @ApiResponse({ status: 400, description: 'optedIn or showPhoto missing or not a boolean' })
+  @ApiResponse({ status: 403, description: 'Only consumers can appear on the Heroes Wall' })
+  @ApiResponse({ status: 404, description: 'Loyalty account not found' })
+  async updateHeroWall(
+    @GetUser('id') userId: string,
+    @Body() dto: UpdateHeroWallDto,
+  ): Promise<HeroWallConsentResponseDto> {
+    const data = await this.heroWallService.updateConsent(userId, dto);
+    return { message: 'Heroes Wall consent saved successfully', data };
   }
 
   // =============================================================================

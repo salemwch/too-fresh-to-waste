@@ -10,6 +10,7 @@ import {
   AdminUserRestoredEvent,
 } from '../../common/events/admin-user.events';
 import { LoyaltyAccount, LoyaltyAccountDocument } from '../schemas/loyalty-account.schema';
+import { HeroWallService } from '../services/hero-wall.service';
 
 @Injectable()
 export class AdminUserEventsListener {
@@ -18,6 +19,7 @@ export class AdminUserEventsListener {
   constructor(
     @InjectModel(LoyaltyAccount.name)
     private readonly loyaltyModel: Model<LoyaltyAccountDocument>,
+    private readonly heroWallService: HeroWallService,
   ) {}
 
   // ============================================
@@ -99,6 +101,14 @@ export class AdminUserEventsListener {
     } catch (error) {
       this.logger.error(`Failed to deactivate loyalty for user ${userId}`, error);
     }
+
+    // The user record is already deleted when this event fires, and the
+    // Heroes Wall checks the user's own status, so the next recompute leaves
+    // them out. Dropping the cached copy makes that the next request rather
+    // than up to five minutes later. Deliberately not tied to the update
+    // above: the wall must drop the entry whether or not this listener changed
+    // a loyalty account. Consent is left as the person set it.
+    await this.heroWallService.invalidate();
   }
 
   private async reactivateUserLoyalty(userId: string): Promise<void> {
@@ -114,5 +124,8 @@ export class AdminUserEventsListener {
     } catch (error) {
       this.logger.error(`Failed to reactivate loyalty for user ${userId}`, error);
     }
+
+    // A restored account that had opted in is back on the wall at once.
+    await this.heroWallService.invalidate();
   }
 }

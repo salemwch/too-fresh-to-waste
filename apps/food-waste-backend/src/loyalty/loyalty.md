@@ -481,6 +481,39 @@ authentication required.
 - Awards 2 pts/day for 10-day streaks (max 20 pts/month)
 - Idempotent: Returns 0 points if already logged in today
 
+### Heroes Wall
+
+Spec: `.claude/work/heroes-wall.md`. Consent lives on the account as
+`heroWall: { optedIn, showPhoto, optedInAt, updatedAt }`, both switches off by
+default (an account stored before the field existed hydrates as off).
+
+**PATCH /loyalty/hero-wall** (consumers only)
+
+- Guards: `JwtAuthGuard` + `RolesGuard` + `@Roles(CONSUMER)`
+- Body: `UpdateHeroWallDto` `{ optedIn: boolean, showPhoto: boolean }`, both
+  required
+- Response: 200 - `{ optedIn, showPhoto, optedInAt }` as stored
+- Rules (one atomic pipeline update): off clears `showPhoto` and `optedInAt`;
+  off then on restarts `optedInAt`; staying on keeps it. Deletes the shared wall
+  cache entry, so the change shows on the next request.
+- Error: 400 - missing or non-boolean field | 403 - not a consumer | 404 -
+  account not found
+
+**GET /heroes** (public, `HeroWallController`)
+
+- Response: 200 - `{ heroes: PublicHero[], total }`, top 100 by bags saved, then
+  `optedInAt`, then `_id`; `total` counts every eligible hero
+- `PublicHero`: exactly
+  `rank, displayName, photoUrl, city, bagsSaved, carbonAvoidedKg, heroSince`. No
+  id or contact data.
+- Eligible: opted in, loyalty `isActive`, `totalBagsSaved >= 1`, user ACTIVE,
+  not soft-deleted, role consumer, non-blank first name
+- `city`: the shop city of most of their fulfilled orders (ties by name); orders
+  at deleted shops are ignored
+- Cached 5 minutes as `public:hero-wall:v1`; also cleared when an admin deletes
+  or restores a user (`AdminUserEventsListener`). Suspension or a role change
+  takes effect within the 5 minutes.
+
 ## Integration Points
 
 Other modules must integrate with LoyaltyService/GamificationService at specific

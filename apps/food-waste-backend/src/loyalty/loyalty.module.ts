@@ -21,12 +21,14 @@ import { VotingModule } from '../voting/voting.module';
 import { AdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { OrderEventsListener } from './listeners/order-events.listener';
 import { UserEventsListener } from './listeners/user-events.listener';
+import { HeroWallController } from './hero-wall.controller';
 import { LoyaltyController } from './loyalty.controller';
 import { LoyaltyService } from './loyalty.service';
 import { LoyaltyAccount, LoyaltyAccountSchema } from './schemas/loyalty-account.schema';
 import { PrizeClaim, PrizeClaimSchema } from './schemas/prize-claim.schema';
 import { ReferredIdentity, ReferredIdentitySchema } from './schemas/referred-identity.schema';
 import { GamificationService } from './services/gamification.service';
+import { HeroWallService } from './services/hero-wall.service';
 import { LeaderboardNotificationService } from './services/leaderboard-notification.service';
 import { PrizeClaimService } from './services/prize-claim.service';
 
@@ -55,11 +57,12 @@ import { PrizeClaimService } from './services/prize-claim.service';
     NotificationsModule,
     ConfigModule,
   ],
-  controllers: [LoyaltyController],
+  controllers: [LoyaltyController, HeroWallController],
   providers: [
     LoyaltyService,
     GamificationService,
     PrizeClaimService,
+    HeroWallService,
     LeaderboardNotificationService,
     UserEventsListener,
     OrderEventsListener,
