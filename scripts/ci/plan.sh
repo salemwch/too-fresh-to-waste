@@ -1,0 +1,151 @@
+#!/bin/sh
+# Decides which jobs a CI run needs, so Actions minutes (3,000 a month on this
+# account) go to what a change can actually break. Every heavy job in ci.yml
+# reads the outputs below; the `ci` gate passes on skipped jobs, so a skip is
+# never a red check.
+#
+# 1. A push to master that only merges a pull request whose CI already passed
+#    on the same tree re-runs nothing: identical code, identical result. The
+#    pull request run records the tree it tested (artifact `tested-tree`,
+#    written by the `ci` job); a different tree here means master moved after
+#    that run, and then everything runs as before. This was the most expensive
+#    run of all: master cannot read the pull request's caches, so it re-ran
+#    every suite cold (about 48 billed minutes per merge).
+# 2. Otherwise only the areas a change touches. A file under one app counts
+#    for that app; root documentation (*.md outside apps, .claude/, docs/)
+#    counts for nothing; any other file (packages/, root config, CI, scripts,
+#    anything unknown) counts for everything, so a mistake here can only cost
+#    minutes, never skip a check that was needed.
+# 3. Scheduled and manual runs check everything. Draft pull requests run
+#    nothing: they cannot be merged, and marking one ready starts a full run.
+#
+# Outputs (to $GITHUB_OUTPUT): tree, reuse, code, backend, security,
+# unit_matrix. Runs locally too: GITHUB_OUTPUT=/dev/stdout plus the variables
+# ci.yml passes.
+set -eu
+
+output() {
+  echo "$1=$2"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "$1=$2" >>"$GITHUB_OUTPUT"; fi
+}
+
+zero=0000000000000000000000000000000000000000
+tree=$(git rev-parse 'HEAD^{tree}')
+reuse=false
+security=true
+backend=false
+mobile=false
+web=false
+shared=false
+
+everything() {
+  backend=true
+  mobile=true
+  web=true
+  shared=true
+}
+
+# Classifies the paths changed between two commits. Not fed by a pipe: the
+# right side of a pipe runs in a subshell, where these assignments would be
+# lost and every run would look like "nothing changed". A diff that fails
+# (a commit missing from the checkout) counts as everything.
+classify_diff() {
+  if ! changed=$(git diff --name-only "$1" "$2"); then
+    echo "Could not diff $1..$2: checking everything."
+    everything
+    return
+  fi
+  while IFS= read -r path; do
+    case "$path" in
+      '') ;;
+      apps/food-waste-backend/*) backend=true ;;
+      apps/mobile/*) mobile=true ;;
+      apps/web/*) web=true ;;
+      *.md | .claude/* | docs/*) ;;
+      *) everything ;;
+    esac
+  done <<CHANGED
+$changed
+CHANGED
+}
+
+# True when the pull request this push merged passed CI on this exact tree.
+already_tested() {
+  head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+    --jq '[.[] | select(.merged_at != null)][0].head.sha // empty' 2>/dev/null) || return 1
+  if [ -z "$head_sha" ]; then
+    echo 'Not a pull request merge.'
+    return 1
+  fi
+  run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event pull_request \
+    --commit "$head_sha" --status success --limit 1 --json databaseId \
+    --jq '.[0].databaseId // empty' 2>/dev/null) || return 1
+  if [ -z "$run_id" ]; then
+    echo "No passing pull request run for $head_sha."
+    return 1
+  fi
+  dir=$(mktemp -d)
+  if ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name tested-tree \
+    --dir "$dir" >/dev/null 2>&1; then
+    echo "Run $run_id recorded no tested tree."
+    return 1
+  fi
+  tested=$(cat "$dir/tree")
+  echo "Pull request run $run_id tested tree $tested; this commit has tree $tree."
+  [ "$tested" = "$tree" ]
+}
+
+case "${GITHUB_EVENT_NAME:-}" in
+  pull_request)
+    if [ "${CI_PR_DRAFT:-false}" = true ]; then
+      echo 'Draft pull request: nothing runs until it is marked ready.'
+      security=false
+    else
+      # The pull request's merge commit: its first parent is the base it was
+      # merged onto, so this is exactly what the pull request changes.
+      classify_diff 'HEAD^1' HEAD
+    fi
+    ;;
+  push)
+    if [ "${GITHUB_REF:-}" = refs/heads/master ] && already_tested; then
+      echo 'Already tested on this tree: re-running nothing.'
+      reuse=true
+      security=false
+    elif [ "${CI_COMMIT_BEFORE_SHA:-$zero}" != "$zero" ] &&
+      git cat-file -e "${CI_COMMIT_BEFORE_SHA}^{commit}" 2>/dev/null; then
+      classify_diff "$CI_COMMIT_BEFORE_SHA" HEAD
+    else
+      everything
+    fi
+    ;;
+  *)
+    everything
+    ;;
+esac
+
+code=false
+if [ "$backend" = true ] || [ "$mobile" = true ] || [ "$web" = true ] || [ "$shared" = true ]; then
+  code=true
+fi
+
+# The unit matrix: only the workspaces that changed. The backend runs in three
+# shards (unit-backend joins them), "rest" is every other workspace.
+matrix=''
+add() { matrix="${matrix:+$matrix,}$1"; }
+if [ "$backend" = true ]; then
+  for shard in 1 2 3; do
+    add "{\"scope\":\"backend-$shard\",\"shard\":$shard,\"filter\":\"--filter=@foodwaste/backend -- --shard=$shard/3 --coverageThreshold={} --coverageReporters=json --json --outputFile=coverage/test-results.json\"}"
+  done
+fi
+if [ "$mobile" = true ]; then add '{"scope":"mobile","filter":"--filter=@foodwaste/mobile"}'; fi
+if [ "$web" = true ]; then add '{"scope":"web","filter":"--filter=@foodwaste/web"}'; fi
+if [ "$shared" = true ]; then
+  add '{"scope":"rest","filter":"--filter=!@foodwaste/backend --filter=!@foodwaste/mobile --filter=!@foodwaste/web"}'
+fi
+
+output tree "$tree"
+output reuse "$reuse"
+output code "$code"
+output backend "$backend"
+output security "$security"
+output unit_matrix "[$matrix]"

@@ -16,3 +16,8 @@ fi
 # an error introduced in one commit stays invisible in every later one.
 echo "Running lint + type-check + unit tests for changed packages..."
 pnpm turbo run lint type-check test:unit --filter=...[origin/master]
+
+# Dead exports and files, as CI's verify runs it. A miss here used to cost a
+# whole CI run (about 30 Actions minutes) to learn what this says in seconds.
+echo "Running knip (unused exports and files)..."
+pnpm knip:strict

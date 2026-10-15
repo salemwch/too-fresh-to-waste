@@ -18,6 +18,9 @@ on:
   push:
     branches: [master, "ci/**"]
   pull_request:
+    # ready_for_review: a draft runs nothing (scripts/ci/plan.sh), so marking
+    # it ready must start the run.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   schedule:
     # Mondays 05:17 UTC: dependency advisories and the full-history secret scan
@@ -46,8 +49,44 @@ env:
   CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
 
 jobs:
+  # Which jobs this run needs (scripts/ci/plan.sh): only the areas a change
+  # touches, nothing for a master push that merges an already-tested tree,
+  # everything on schedule or by hand. About 10 seconds; the minutes it saves
+  # are the point (3,000 a month on this account).
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Find the pull request a master push merged and the tree its CI tested.
+      actions: read
+      pull-requests: read
+    outputs:
+      tree: ${{ steps.plan.outputs.tree }}
+      reuse: ${{ steps.plan.outputs.reuse }}
+      code: ${{ steps.plan.outputs.code }}
+      backend: ${{ steps.plan.outputs.backend }}
+      security: ${{ steps.plan.outputs.security }}
+      unit_matrix: ${{ steps.plan.outputs.unit_matrix }}
+    steps:
+      # Full depth: the previous tip of a push and the base of a pull request
+      # must be present to diff against.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_PR_DRAFT: ${{ github.event.pull_request.draft }}
+          CI_COMMIT_BEFORE_SHA: ${{ github.event.before }}
+        run: sh scripts/ci/plan.sh
+
   verify:
     name: verify
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -98,31 +137,18 @@ jobs:
   # costs seconds, not minutes.
   unit:
     name: unit (${{ matrix.scope }})
+    needs: plan
+    if: needs.plan.outputs.unit_matrix != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Built by scripts/ci/plan.sh from what the change touches: the backend
+      # in three shards (backend-1..3; each skips the coverage floor, which
+      # unit (backend) applies to the joined result), mobile, web, and "rest"
+      # (every other workspace, so a test:ci added anywhere is still run).
       matrix:
-        include:
-          # The backend suite (2,871 tests) is the longest by far, so it runs in
-          # three shards. Each shard skips the coverage floor (its coverage is
-          # partial) and the test-count floor leaves shards alone; the
-          # `unit (backend)` job applies both to the joined result.
-          - scope: backend-1
-            shard: 1
-            filter: --filter=@foodwaste/backend -- --shard=1/3 --coverageThreshold={} --coverageReporters=json --json --outputFile=coverage/test-results.json
-          - scope: backend-2
-            shard: 2
-            filter: --filter=@foodwaste/backend -- --shard=2/3 --coverageThreshold={} --coverageReporters=json --json --outputFile=coverage/test-results.json
-          - scope: backend-3
-            shard: 3
-            filter: --filter=@foodwaste/backend -- --shard=3/3 --coverageThreshold={} --coverageReporters=json --json --outputFile=coverage/test-results.json
-          - scope: mobile
-            filter: --filter=@foodwaste/mobile
-          - scope: web
-            filter: --filter=@foodwaste/web
-          - scope: rest
-            filter: --filter=!@foodwaste/backend --filter=!@foodwaste/mobile --filter=!@foodwaste/web
+        include: ${{ fromJSON(needs.plan.outputs.unit_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,7 +208,8 @@ jobs:
   # test-count floor. Needs no install.
   unit-backend:
     name: unit (backend)
-    needs: unit
+    needs: [plan, unit]
+    if: needs.plan.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -201,6 +228,8 @@ jobs:
 
   integration:
     name: integration
+    needs: plan
+    if: needs.plan.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -261,6 +290,8 @@ jobs:
 
   build-image:
     name: build image
+    needs: plan
+    if: needs.plan.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -271,11 +302,18 @@ jobs:
           persist-credentials: false
       - run: sh scripts/ci/build-image.sh
 
-  secrets-changes:
-    name: secrets (new commits)
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+  # Secrets in the new commits and in the tree, static analysis, and the
+  # dependency audit, as steps of one job. As four jobs each paid its own
+  # checkout and was billed a full minute for 10 to 60 seconds of work; the
+  # steps are independent, so each runs even when an earlier one failed.
+  # Skipped only for a draft and for a master push that merges an
+  # already-tested tree (plan.sh); the weekly run re-audits everything.
+  security:
+    name: security
+    needs: plan
+    if: needs.plan.outputs.security == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       # Pull request: everything the branch adds to its base. Push: since the
       # previous tip (the script falls back to the merge base when that commit
@@ -284,33 +322,40 @@ jobs:
       CI_COMMIT_BEFORE_SHA: ${{ github.event.before }}
     steps:
       # Full depth: the base commit and the default branch must be present,
-      # because the container has no credentials to fetch them.
+      # because the gitleaks container has no credentials to fetch them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: gitleaks
+      - name: secrets (new commits)
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         run: >-
           docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
           --env CI_PROJECT_DIR=/repo --env CI_COMMIT_SHA --env CI_DEFAULT_BRANCH
           --env CI_DIFF_BASE_SHA --env CI_COMMIT_BEFORE_SHA
           zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           scripts/ci/secrets-changes.sh
-
-  secrets-tree:
-    name: secrets (tree)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: gitleaks
+      - name: secrets (tree)
+        if: ${{ !cancelled() }}
         run: >-
           docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
           --env CI_PROJECT_DIR=/repo --env CI_COMMIT_SHA
           zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           scripts/ci/secrets-tree.sh
+      - name: sast (semgrep)
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
+          semgrep/semgrep:1.180.0@sha256:529ee8a277ec8adc5b534d7c74eea0a47e9de21d62852b6ba7ac6ba9566845c3
+          scripts/ci/sast.sh
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Needs the network, not an install.
+      - name: deps audit
+        if: ${{ !cancelled() }}
+        run: sh scripts/ci/deps-audit.sh
 
   # Whole history of every branch and tag against .gitleaks-known-history.txt.
   # Scheduled or manual: it reads every ref.
@@ -333,34 +378,6 @@ jobs:
           zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           scripts/ci/secrets-history.sh
 
-  sast:
-    name: sast (semgrep)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: semgrep
-        run: >-
-          docker run --rm --volume "$PWD:/repo" --workdir /repo --entrypoint sh
-          semgrep/semgrep:1.180.0@sha256:529ee8a277ec8adc5b534d7c74eea0a47e9de21d62852b6ba7ac6ba9566845c3
-          scripts/ci/sast.sh
-
-  # Needs the network, not an install.
-  deps-audit:
-    name: deps audit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - run: sh scripts/ci/deps-audit.sh
-
   # The one check the master ruleset requires. It passes only when every job
   # above passed or was skipped by its own condition, so adding, renaming or
   # splitting a job never needs a ruleset change and can never be forgotten
@@ -368,19 +385,7 @@ jobs:
   ci:
     name: ci
     if: ${{ always() }}
-    needs:
-      [
-        verify,
-        unit,
-        unit-backend,
-        integration,
-        build-image,
-        secrets-changes,
-        secrets-tree,
-        secrets-history,
-        sast,
-        deps-audit,
-      ]
+    needs: [plan, verify, unit, unit-backend, integration, build-image, security, secrets-history]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -395,3 +400,19 @@ jobs:
               *) echo "a required job ended '$result'"; exit 1 ;;
             esac
           done
+      # What a merge to master reads to skip re-testing this exact tree
+      # (scripts/ci/plan.sh). Written only when everything above passed.
+      - name: Record the tested tree
+        if: github.event_name == 'pull_request'
+        env:
+          TREE: ${{ needs.plan.outputs.tree }}
+        run: |
+          test -n "$TREE"
+          mkdir -p tested-tree
+          echo "$TREE" > tested-tree/tree
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree
+          path: tested-tree/tree
+          retention-days: 30

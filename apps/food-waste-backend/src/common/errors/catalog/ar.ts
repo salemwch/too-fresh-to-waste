@@ -363,6 +363,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   ESTABLISHMENT_INACTIVE: 'محلك غير نشط. أعد تفعيله قبل نشر العروض.',
   PHONE_VERIFICATION_REQUIRED: 'أضف رقم هاتفك لإتمام الطلب.',
   INSUFFICIENT_STOCK: 'بعض عناصر طلبك لم تعد متاحة.',
+  IDEMPOTENCY_KEY_INVALID: 'تعذّر إرسال طلبك. يرجى المحاولة مرة أخرى.',
+  IDEMPOTENCY_KEY_REUSED: 'تم إرسال هذا الطلب سابقاً بتفاصيل مختلفة. يرجى إعادة الطلب من البداية.',
   PICKUP_LOCKED: 'تم قفل الاستلام بعد رموز خاطئة كثيرة. تواصل مع الدعم.',
   ORDER_NOT_READY: 'هذا الطلب غير جاهز للاستلام بعد. انتظر تأكيد التاجر.',
   CODE_EXPIRED: 'انتهت صلاحية رمز الاستلام: انتهت فترة الاستلام.',
