@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 /**
  * The ink a mark is drawn in (DESIGN.md §13.14). Gold owns the dark teal
  * ground, brand-green the light one (§2.2). Pink is deliberately absent: it is
- * only ever the highlighter, which takes no tone, so no stroke can be pink.
+ * only ever a highlighter tone, so no stroke can be pink.
  */
 export type MarkTone = 'gold' | 'green';
 

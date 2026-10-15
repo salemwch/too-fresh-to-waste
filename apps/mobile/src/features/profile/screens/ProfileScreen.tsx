@@ -32,6 +32,7 @@ import { DonationImpactCard } from '@/features/donations';
 import { useLeaderboardConsent } from '@/features/leaderboard/hooks/useLeaderboardConsent';
 import { getTierConfig } from '@/features/loyalty/constants/tiers';
 import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
+import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
 import { useAppDispatch } from '@/hooks/redux';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { BiometricAuth, BiometricType } from '@/services/BiometricAuth';
@@ -582,6 +583,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
           <Text variant='body' size='xs' color='secondary' style={styles.biometricHint}>
             {showRealName ? t('profile.realNameVisible') : t('profile.realNameHidden')}
           </Text>
+          {/* Heroes Wall consent; the Privacy screen renders the same component. */}
+          <View style={styles.menuList}>
+            <HeroWallSettings />
+          </View>
         </Card>
 
         <Card style={styles.menuCard}>

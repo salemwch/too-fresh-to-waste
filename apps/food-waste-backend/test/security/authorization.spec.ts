@@ -82,6 +82,8 @@ const UNAUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
     'The public rollout map. Per-city counts and launch status; no establishment or person is named.',
   'POST /public/waitlist':
     'City waiting-list capture on the rollout map. Anonymous by necessity — the visitor has no account in a city we have not opened. Throttled to 5/min, writes one row keyed by (email, city), and returns the same message whether or not the address was already present.',
+  'GET /heroes':
+    'The public Heroes Wall. Read-only, and lists only consumers who opted in (PATCH /loyalty/hero-wall, off by default): first name and last initial, shop city, bags, CO2, the date they joined, and a photo only with its own consent. No ids or contact details. Cached as one shared entry; a consent change clears it.',
 
   // — Geolocation utilities ————————————————————————————————
   // Stateless computation, no persistence, no user data. See the abuse note

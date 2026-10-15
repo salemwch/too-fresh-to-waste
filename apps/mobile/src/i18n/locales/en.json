@@ -776,7 +776,21 @@
     "a11yFollowUsHint": "Opens {{network}} in your browser or app",
     "consentNotSet": "Not set",
     "consentRealName": "Showing real name & photo",
-    "consentAnonymous": "Showing as anonymous"
+    "consentAnonymous": "Showing as anonymous",
+    "heroWallTitle": "Heroes Wall",
+    "heroWallShowMe": "Show me on the Heroes Wall",
+    "heroWallShowMeHelper": "Your first name (first word only), last initial, the city where you rescue food, bags saved and CO₂ avoided. Your photo only if you switch it on. You appear once you have rescued at least one bag. Anyone visiting toofreshtowaste.com can see it.",
+    "heroWallShowPhoto": "Show my photo",
+    "heroWallShowPhotoHelper": "Your profile photo instead of your initial.",
+    "heroWallNoPhotoHelper": "Add a profile photo to show it here. Until then the wall shows your initial.",
+    "heroWallSeeWall": "See the wall",
+    "heroWallConfirmTitle": "Join the Heroes Wall?",
+    "heroWallConfirmBody": "Your first name (first word only), last initial, the city where you rescue food, bags saved and CO₂ avoided will be public on toofreshtowaste.com. Your photo only if you switch it on. You appear once you have rescued at least one bag, and you can leave the wall at any time from here.",
+    "heroWallConfirmCancel": "Not now",
+    "heroWallConfirmJoin": "Join the wall",
+    "heroWallSaveError": "We couldn't save your choice. Check your connection and try again.",
+    "heroWallLoadError": "We couldn't load this setting. Check your connection and try again.",
+    "heroWallA11yRetryHint": "Tries to load this setting again"
   },
   "settings": {
     "notifications": "Notifications",

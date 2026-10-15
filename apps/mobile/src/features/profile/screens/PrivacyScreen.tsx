@@ -15,6 +15,7 @@ const BORDER = colorTokens.base.neutral[200];
 import { deleteAccountAsync } from '@/features/auth/store/authSlice';
 import { PrivacyConsentModal } from '@/features/leaderboard/components/PrivacyConsentModal';
 import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
+import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
 import { privacyService } from '@/features/profile/services/privacyService';
 import { useAppDispatch, useAppSelector } from '@/hooks';
 import { showAlert } from '@/utils/alert';
@@ -178,6 +179,14 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
               </View>
               <Text style={[styles.editLabel, { color: PRIMARY }]}>{t('common.edit')}</Text>
             </Pressable>
+          </View>
+
+          {/* ── Heroes Wall ── (the same switches as the Profile tab's Privacy card) */}
+          <View style={styles.section}>
+            <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
+              {t('profile.heroWallTitle')}
+            </Text>
+            <HeroWallSettings />
           </View>
 
           {/* ── Danger Zone ── */}

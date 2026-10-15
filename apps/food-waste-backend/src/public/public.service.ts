@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { EstablishmentStatus, OrderStatus, UserRole } from '@foodwaste/shared';
+import { EstablishmentStatus, UserRole } from '@foodwaste/shared';
 import { Model, PipelineStage, Types } from 'mongoose';
 
 import { Geozone, GeozoneDocument, GeozoneStatus } from '../admin/schemas/geozone.schema';
@@ -10,14 +10,12 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
+import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 
 import { WaitlistAudience } from '../waitlist/schemas/waitlist-entry.schema';
 import { WaitlistService } from '../waitlist/waitlist.service';
-
-/** Orders where the food actually reached a person. Nothing else is "rescued". */
-const FULFILLED_STATUSES = [OrderStatus.PICKED_UP, OrderStatus.DELIVERED, OrderStatus.COMPLETED];
 
 export interface PublicImpact {
   bagsRescued: number;

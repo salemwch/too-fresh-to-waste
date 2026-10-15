@@ -539,6 +539,80 @@
     "subtitle": "Découvrez des repas invendus à prix réduit chez les commerces près de chez vous, ou inscrivez votre commerce pour éliminer le gaspillage et générer des revenus supplémentaires.",
     "annotation": "Découvrez notre mur des héros"
   },
+  "heroesWall": {
+    "hero": {
+      "eyebrow": "Notre communauté",
+      "title": "Des personnes qui font <accent>la différence</accent>",
+      "lede": "Des citoyens engagés qui sauvent des aliments et réduisent leur empreinte carbone. Merci à eux !",
+      "emptyPrint": "Votre photo ici",
+      "statsLabel": "Toute la communauté, à ce jour",
+      "stats": {
+        "bags": "paniers sauvés",
+        "carbon": "de CO₂ économisés",
+        "carbonValue": "{value} kg",
+        "people": "utilisateurs inscrits"
+      }
+    },
+    "wall": {
+      "title": "Nos héros",
+      "tabsLabel": "Afficher",
+      "views": {
+        "all": "Tous",
+        "top": "Top contributeurs",
+        "newest": "Nouveaux",
+        "city": "Par ville"
+      },
+      "cityLabel": "Ville",
+      "thanks": "Merci à tous !",
+      "count": "{count, plural, one {# héros sur le mur} other {# héros sur le mur}}",
+      "consent": "Chaque personne ici a choisi d'y être.",
+      "capped": "Les {shown} premiers sur {total}.",
+      "loading": "Chargement du mur",
+      "empty": {
+        "title": "Le mur attend ses premiers héros",
+        "body": "Sauvez un panier dans l'application, activez le mur dans votre profil, et cette place est à vous.",
+        "cta": "Comment rejoindre le mur"
+      },
+      "error": {
+        "title": "Le mur n'a pas pu se charger",
+        "body": "Vérifiez votre connexion et réessayez.",
+        "retry": "Réessayer"
+      }
+    },
+    "card": {
+      "rank": "Rang {rank}",
+      "bagsLabel": "{count, plural, one {panier sauvé} other {paniers sauvés}}",
+      "carbonLabel": "de CO₂ économisés",
+      "carbonValue": "{kg} kg"
+    },
+    "join": {
+      "title": "Rejoindre le <underlined>mur</underlined>",
+      "subtitle": "Trois étapes. Et vous pouvez en partir quand vous voulez.",
+      "cta": "Télécharger l'application",
+      "steps": {
+        "rescue": {
+          "title": "Sauvez un panier",
+          "body": "Réservez un panier surprise dans l'application et récupérez-le chez le commerçant."
+        },
+        "switchOn": {
+          "title": "Activez le mur",
+          "body": "Dans l'application, ouvrez Profil, puis Confidentialité, et activez « M'afficher sur le Mur des héros »."
+        },
+        "photo": {
+          "title": "Ajoutez votre photo, ou pas",
+          "body": "La photo a son propre interrupteur. Sans elle, le mur affiche votre initiale."
+        }
+      },
+      "leave": "Vous changez d'avis ? Désactivez-le au même endroit et vous quittez le mur en quelques minutes.",
+      "privacyTitle": "Ce que le mur affiche",
+      "privacy": "Votre prénom, l'initiale de votre nom, la ville où vous sauvez des repas, vos paniers sauvés et le CO₂ évité. Votre photo seulement si vous l'activez. Jamais votre nom complet, vos coordonnées ni votre adresse."
+    },
+    "band": {
+      "line1": "Ensemble, on sauve plus",
+      "line2": "que de la nourriture…",
+      "line3": "on sauve la planète !"
+    }
+  },
   "marquee": {
     "surplusFood": "Surplus Alimentaire",
     "bigPrize": "Grand Prix",

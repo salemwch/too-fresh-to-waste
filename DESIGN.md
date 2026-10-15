@@ -1424,17 +1424,20 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
 | `CircleMark`      | Loose loop that overshoots its start           | stroke | draws on              |
 | `MarkerUnderline` | Chisel-marker swipe under the word             | fill   | sweeps from the start |
 | `HighlighterMark` | Flat marker block behind the word              | fill   | sweeps from the start |
-| `SparkBurst`      | Five uneven rays fanning out around a gap      | stroke | static                |
+| `SparkBurst`      | Five uneven rays round a gap; `rays={3}` ticks | stroke | static                |
 | `PenArrow`        | Thin pen arrow, `curve` / `down` / `back`      | stroke | draws on              |
 | `HandNote`        | §13.13 note: annotation text plus a `PenArrow` | text   | fades in              |
+| `InkHeart`        | One-stroke heart signing off a thank-you       | stroke | draws on              |
+| `InkGlobe`        | Pen globe with seven gold rays (§19-E36)       | stroke | static                |
 
 - **Colour:** `tone="gold"` (`text-secondary`) on the dark teal ground,
-  `tone="green"` (`text-brand-green`) on cream or white. `HighlighterMark` has
-  no tone: it is always `accent-300` behind `primary-500` text (6.41), on a
-  light ground, **once per page** (§2.2). The type system enforces this: no
-  primitive accepts pink as a tone. The highlighter also sets its word in
-  `primary-500`, overriding the heading: a green italic emphasis is 3.08 on the
-  pink.
+  `tone="green"` (`text-brand-green`) on cream or white. `HighlighterMark` is
+  `accent-300` behind `primary-500` text (6.41), on a light ground, **once per
+  page** (§2.2); its only other tone is gold, for the Heroes Wall slogan
+  (§19-E36). The type system enforces this: no stroke primitive accepts pink,
+  and the highlighter's tones are not stroke tones. The highlighter also sets
+  its word in `primary-500`, overriding the heading: a green italic emphasis is
+  3.08 on the pink.
 - **Measured contrast** (WCAG 2.1, computed from the token values): gold on
   `primary-500` 4.38, `brand-green` on cream 4.65. Both clear the 3:1 that
   1.4.11 sets for non-text marks. The highlighter itself is 1.51 against cream.
@@ -1471,6 +1474,15 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
   flow (the FAQ note, HeroesCta on phones) takes its own space like any text;
   one pinned beside or above its target (the hero note, HeroesCta from `sm`)
   takes none.
+- **The heart (`InkHeart`)** is never a gesture of its own. It only signs off
+  words that say thank you, right after them, as one composite gesture: a
+  `HandNote`, a handwritten note, or a sentence ending in "Merci à eux !".
+  Marker weight 3.5, upright, not mirrored in RTL (a heart has no direction).
+  First use: the Heroes Wall, 2026-10-15.
+- **The Heroes Wall goes further than this section allows**, by owner decision:
+  a gold highlighter, a handwritten eyebrow, note and slogan, the globe, a mark
+  on a heading over a step list, and more than three marks. Every one of those
+  is §19-E36, and none of it is a precedent for another page.
 - **Interaction:** every mark is `aria-hidden`, `focusable="false"`,
   `pointer-events: none` and `user-select: none`, and so is every `HandNote` and
   its arrow. Copying the heading copies the plain words. A mark is never a link
@@ -1526,6 +1538,36 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
   `tests/visual/handdrawn.spec.ts`. The same spec covers no sideways scroll,
   every mark inside the viewport, the hero note clear of the hero copy, and the
   motion, reduced-motion and no-JS states.
+
+### 13.15 Hero card (marketing)
+
+How the Heroes Wall shows a person, built to the owner's mockup (2026-10-15).
+Marketing only, and only for people: never for offers, shops or figures. What
+departs from the rest of this document is listed in §19-E36.
+
+- **Anatomy:** `rounded-md` white card, `border-border`, `shadow-xs`. The photo
+  runs edge to edge across the top (`aspect-[8/5]`). Under it, inside
+  `px-md pb-md pt-sm`: the name (`text-lg font-bold text-primary-500`, in a
+  `<bdi>`), the city after a filled 16px pin, then the two figures, each a 20px
+  outline icon (leaf for bags, cloud for CO2) beside a
+  `text-md font-bold tabular-nums` number over a one-line `text-sm` label. The
+  two figures sit side by side and the second wraps under on a narrow card.
+- **Picture:** the photo when the person chose to share it, otherwise their
+  initial in `font-heading text-7xl font-bold text-primary-500` on
+  `bg-primary-100`. Never an empty box (§5.3). `alt` is empty: the name is
+  printed under it.
+- **Rank badge:** `h-8` rounded rectangle at the photo's top start,
+  `text-lg font-bold`. It alternates down the wall as the mockup does: odd ranks
+  `bg-secondary` with `text-primary-900` (8.21), even ranks `bg-primary-500`
+  with white (10.63). White on the gold would be 2.42, so the gold badge takes a
+  dark ink. The rank is also spoken (`sr-only` "Rank n").
+- **States:** not interactive, so no hover lift (§7.1). Loading draws skeleton
+  cards of the same anatomy. A photo that fails to load falls back to the
+  initial. The wall is 2 across below `md`, 3 at `md`, 4 at `lg`.
+
+The mockup's hero photo (a taped, tilted print of one hero) was built and then
+removed at the owner's request on 2026-10-15; the hero shows the headline and
+the community totals only.
 
 ---
 
@@ -2583,6 +2625,42 @@ kept unmodified in `google_g_logo.svg`, as the guidelines require.
 **Scope.** These colours are for this button only - never a surface, a border or
 text anywhere else.
 
+**E36. The Heroes Wall follows the owner's mockup, not this system's limits.**
+`ACCEPTED 2026-10-15` `/heroes` reproduces the owner's design ("Impact Community
+Dashboard", 2026-10-15) on the owner's explicit instruction that every detail
+matters, with the owner's later removals (the hero photo, its tape, sparks and
+leaf, and the separate closing band with its sprig). Each departure that
+remains, and what keeps it safe:
+
+- **Leaf imagery** (§1.1): a leaf icon for bags saved, on the cards and in the
+  hero totals.
+- **Handwriting beyond the annotation role** (§3.1, §13.13): the eyebrow "Notre
+  communauté", the "Merci à tous !" note and the slogan under the download
+  button are set in `font-annotation`. The eyebrow and the slogan are real,
+  readable text; the note is decoration and `aria-hidden`.
+- **Gold marks on light grounds** (§2.2, §13.14): the "Merci à tous !" underline
+  and heart, the globe's rays, and a gold `HighlighterMark` behind the slogan's
+  last line (a second highlighter tone, added for this page only). The marks are
+  decorative, so WCAG 1.4.11 does not apply to them; the text on the gold
+  highlighter is `primary-500` at 4.38, set at 28px.
+- **A mark on a heading that introduces a step list** (§13.14 Placement): the
+  green underline under "mur" in "Rejoindre le mur", an extra the owner invited.
+- **More than three marks** (§13.14 Placement): the hero carries the eyebrow
+  underline and the heart; the wall the thanks note (underline and heart); the
+  join section the heading underline and, under the button, the slogan's
+  highlight, three ticks and the globe. All are `aria-hidden`.
+  `heroes-wall-page.test.tsx` pins the count of each kind and the total, so a
+  mark cannot be added or lost unnoticed, and checks that every scroll-drawn
+  mark sits inside a revealed section.
+- **Alternating badge colours** that encode nothing beyond rank parity (§17
+  "structure is information"): kept because the mockup draws them; each fill
+  takes an ink that passes (8.21 and 10.63).
+- **A curved section edge** (`WaveEdge`) at the foot of the hero, where the rest
+  of the site meets grounds on a straight line.
+
+Not a precedent: another page that wants any of these needs its own owner
+decision recorded here.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -2738,3 +2816,5 @@ deliberate decision from a drift.
 | 2026-10-14 | §13.14 added, with §2.2, §3.4, §8.3 and §13.13 amended: hand-drawn marks on the homepage (circle, marker underline, pink highlighter, spark burst, pen arrow, and the §13.13 note built from them). Owner decisions: brand-mapped colours (gold on teal, `brand-green` on cream) plus one `accent-300` highlighter per page; handwriting limited to notes, headlines unchanged. §8.3 rule 6 allows `stroke-dashoffset` for the draw-on only. Spec: `.claude/work/handdrawn-landing.md`.                                                                                                                                                                |
 | 2026-10-15 | §13.14 rollout beyond the homepage, after owner sign-off: at most three marks per page (hero plus up to two argument-carrying sections), none on photos or task UI, hero `load` and everything else `static` where a page has no scroll reveal. `HighlighterMark` now forces `primary-500` on its word (green emphasis is 3.08 on the pink). Marked: consumer, companies, esg, partners, marketplace-surprise-bag, how-to-collect, food-waste-facts, humanity-mission, mission-driven, dream, careers, parcless-bag, the city pages and the blog. Skipped: contact, coming-soon, locations index. Spec: `.claude/work/handdrawn-marketing-rollout.md`. |
 | 2026-10-15 | Four fixes: (1) Section 4: styles moved from unrendered styled-jsx to `Section4.module.css` (server HTML); fixed `primary-500` ground (dark mode had the gold heading at 1.09); 500ms reveal, hidden only under `scripting: enabled`; loop runs only near the viewport; in Arabic the pinned track now travels right (it pushed every card off-screen) and card text starts at the right. (2) §19-E22 regression: one `@radix-ui/react-direction` copy, so Arabic Tabs and menus are RTL again. (3) City pages localized (`CITY_PAGE_COPY`). (4) Careers form is a real application flow (`careers-applications.md`).                                  |
+| 2026-10-15 | §13.15 added and §13.14 amended for the Heroes Wall (`/heroes`): a new marketing component for showing a person, and `InkHeart`, a primitive that only signs off a thank-you. Governed here before shipping, per §20. Its first version is superseded by the next row.                                                                                                                                                                                                                                                                                                                                                                                 |
+| 2026-10-15 | §13.15 rewritten, §19-E36 opened: the Heroes Wall rebuilt to the owner's mockup ("each detail matters"), then trimmed at the owner's request. Full-photo cards with gold/teal rank badges and leaf/cloud figures, stat tiles, four pill tabs, a curved hero edge, and the slogan with its gold stroke, ticks and rayed globe under the download button. No hero photo. New: `InkGlobe`, `SparkBurst rays={3}`, a gold `HighlighterMark`.                                                                                                                                                                                                               |

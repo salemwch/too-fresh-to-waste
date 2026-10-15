@@ -15,7 +15,10 @@ import HeroesCta from '../HeroesCta';
 
 import type { ComponentProps } from 'react';
 
+const mockPathname = jest.fn(() => '/');
+
 jest.mock('@/i18n/routing', () => ({
+  usePathname: () => mockPathname(),
   Link: ({ href, children, ...props }: ComponentProps<'a'> & { href: string }) => (
     <a href={href} {...props}>
       {children}
@@ -54,7 +57,7 @@ describe.each(LOCALES)('HeroesCta (%s)', (locale, messages) => {
     const link = within(heading).getByRole('link');
 
     expect(link).toHaveTextContent(heroesWord ?? '');
-    expect(link).toHaveAttribute('href', '/partners');
+    expect(link).toHaveAttribute('href', '/heroes');
     // The handwritten note is not a link: the word is the only one.
     expect(screen.getAllByRole('link')).toEqual([link]);
     expect(screen.getByText(copy['subtitle'] ?? '')).toBeInTheDocument();
@@ -93,6 +96,21 @@ describe.each(LOCALES)('HeroesCta (%s)', (locale, messages) => {
     // A short arrow straight down for phones, a curve onto the word from sm.
     expect(arrows.map(svg => svg.getAttribute('viewBox'))).toEqual(['0 0 40 48', '0 0 84 60']);
   });
+});
+
+it('is not drawn on the Heroes Wall itself, where it would link to the page it is on', () => {
+  mockPathname.mockReturnValueOnce('/heroes');
+  const { container } = renderIn('en', en);
+  expect(container).toBeEmptyDOMElement();
+});
+
+it('is drawn on every other marketing page, the nested ones included', () => {
+  for (const path of ['/', '/partners', '/heroes-and-more', '/locations/tunis']) {
+    mockPathname.mockReturnValueOnce(path);
+    const { container, unmount } = renderIn('en', en);
+    expect(container.querySelector('#heroes-cta-heading')).not.toBeNull();
+    unmount();
+  }
 });
 
 it('no locale still carries the removed newsletter namespace', () => {

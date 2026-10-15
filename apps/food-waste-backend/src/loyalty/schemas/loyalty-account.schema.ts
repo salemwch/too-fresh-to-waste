@@ -229,6 +229,35 @@ export class LeaderboardConsent {
 }
 
 // =============================================================================
+// HEROES WALL CONSENT
+// =============================================================================
+
+/**
+ * Consent to appear on the public Heroes Wall (`GET /heroes`). Two switches,
+ * both off by default, so an account stored before this existed hydrates as
+ * "not on the wall" and needs no migration: absent means off.
+ *
+ * `showPhoto` can only be true while `optedIn` is; the one writer
+ * (`HeroWallService.updateConsent`) normalises it away in the same atomic
+ * update. `optedInAt` is when the person last chose to be shown, so opting
+ * out and in again restarts it.
+ */
+@Schema({ _id: false })
+export class HeroWallConsent {
+  @Prop({ type: Boolean, required: true, default: false })
+  optedIn!: boolean;
+
+  @Prop({ type: Boolean, required: true, default: false })
+  showPhoto!: boolean;
+
+  @Prop({ type: Date, default: null })
+  optedInAt!: Date | null;
+
+  @Prop({ type: Date, default: null })
+  updatedAt!: Date | null;
+}
+
+// =============================================================================
 // MAIN LOYALTY ACCOUNT SCHEMA
 // =============================================================================
 
@@ -334,6 +363,13 @@ export class LoyaltyAccount {
 
   @Prop({ type: LeaderboardConsent, default: () => ({}) })
   leaderboardConsent!: LeaderboardConsent;
+
+  // =============================================================================
+  // HEROES WALL CONSENT
+  // =============================================================================
+
+  @Prop({ type: HeroWallConsent, default: () => ({}) })
+  heroWall!: HeroWallConsent;
 }
 
 export type LoyaltyAccountDocument = LoyaltyAccount & Document;
@@ -363,3 +399,16 @@ LoyaltyAccountSchema.index({ 'friendReferrals.friendUserId': 1 });
 LoyaltyAccountSchema.index({ 'friendReferrals.status': 1, 'friendReferrals.expiresAt': 1 });
 LoyaltyAccountSchema.index({ 'businessReferrals.businessUserId': 1 });
 LoyaltyAccountSchema.index({ 'businessReferrals.status': 1, 'businessReferrals.expiresAt': 1 });
+
+/**
+ * Serves the first stage of the Heroes Wall query (`HeroWallService.computeWall`):
+ * equality on `heroWall.optedIn`, then the bags range. The ranking sort comes
+ * after a `$lookup`, so it runs in memory over the opted-in set. Partial on
+ * `heroWall.optedIn: true`, so it holds only the accounts that chose to be
+ * shown - a small fraction of all accounts - instead of one entry per account.
+ * Partial, not sparse: absent consent means off and must stay out of it.
+ */
+LoyaltyAccountSchema.index(
+  { 'heroWall.optedIn': 1, totalBagsSaved: -1 },
+  { partialFilterExpression: { 'heroWall.optedIn': true } },
+);
