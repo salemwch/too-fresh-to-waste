@@ -12,6 +12,7 @@ import {
   AudienceSplit,
 } from '@/components/sections';
 import { HashScrollHandler } from '@/components/HashScrollHandler';
+import { CircleMark, HandNote, MARK_DURATION } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { Link } from '@/i18n/routing';
 import type { Locale } from '@/i18n/config';
@@ -172,7 +173,18 @@ function HeroSection({ locale }: { locale: Locale }) {
               letterSpacing: '-0.02em',
             }}
           >
-            {t('headline')}
+            {/*
+              The loop lands on the one word the headline hangs on, and draws
+              itself once on load - the hero has no scroll reveal to wait for.
+              `slowest`, per §8.1, because this is the hero.
+            */}
+            {t.rich('headline', {
+              circled: chunks => (
+                <CircleMark tone='gold' play='load' delay={400} duration={MARK_DURATION.slowest}>
+                  {chunks}
+                </CircleMark>
+              ),
+            })}
           </h1>
 
           <p className='mt-lg max-w-xl text-white/80 text-sm leading-relaxed md:text-base lg:mx-0 mx-auto'>
@@ -207,7 +219,23 @@ function HeroSection({ locale }: { locale: Locale }) {
               >
                 {t('trust.shareValue')}
               </span>
-              <span className='text-sm text-white md:text-base'>{t('trust.shareLabel')}</span>
+              {/*
+                The note hangs off the label's end, outside the flow, so it
+                never moves the stat or the line under it (§13.14 Layout).
+                Below `sm` the stat line is centred with no room beside it,
+                so the note is left out there rather than squeezed.
+              */}
+              <span className='relative text-sm text-white md:text-base'>
+                {t('trust.shareLabel')}
+                <HandNote
+                  label={t('trust.note')}
+                  tone='gold'
+                  arrow='back'
+                  play='load'
+                  delay={1200}
+                  className='absolute start-full top-1/2 ms-xs hidden -translate-y-1/2 sm:flex'
+                />
+              </span>
             </p>
 
             <ul className='flex flex-wrap justify-center gap-x-xl gap-y-sm lg:justify-start'>

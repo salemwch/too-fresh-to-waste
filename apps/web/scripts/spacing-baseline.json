@@ -2256,6 +2256,7 @@
       "gap:16": 2,
       "gap-x:8": 1,
       "gap-y:2": 1,
+      "ms:4": 1,
       "gap-x:32": 1,
       "gap-y:8": 1,
       "gap:8": 1,
@@ -2273,6 +2274,8 @@
       "w:208": 1
     },
     "D": {
+      "top:4": 1,
+      "translate-y:4": 1,
       "left:4": 1,
       "translate-x:4": 1
     }
@@ -4715,6 +4718,22 @@
       "h:144": 1
     }
   },
+  "apps/web/src/components/handdrawn/HandNote.tsx": {
+    "A": {
+      "gap:4": 1,
+      "pb:8": 1
+    }
+  },
+  "apps/web/src/components/handdrawn/PenArrow.tsx": {
+    "C": {
+      "h:56": 1,
+      "w:80": 1,
+      "h:48": 1,
+      "w:40": 1,
+      "h:36": 1,
+      "w:64": 1
+    }
+  },
   "apps/web/src/components/layout/Footer.tsx": {
     "A": {
       "px:16": 3,
@@ -4966,16 +4985,7 @@
       "mb:2": 1,
       "mt:16": 1
     },
-    "C": {
-      "h:56": 1,
-      "w:80": 1,
-      "h:12": 1,
-      "h:48": 1,
-      "w:40": 1
-    },
     "D": {
-      "bottom:2": 1,
-      "start:0": 1,
       "start:4": 1
     }
   },
@@ -5117,6 +5127,15 @@
       "mb:4": 1,
       "mt:32": 1,
       "mt:0": 1
+    },
+    "B": {
+      "size:48": 2,
+      "size:64": 2
+    },
+    "D": {
+      "top:24": 2,
+      "left:8": 1,
+      "right:8": 1
     }
   },
   "apps/web/src/components/sections/Section4.tsx": {
@@ -5139,7 +5158,9 @@
       "mb:24": 1,
       "gap:16": 1,
       "mt:2": 1,
-      "mt:64": 1,
+      "mt:40": 1,
+      "gap:4": 1,
+      "ms:24": 1,
       "px:40": 1,
       "py:16": 1
     },

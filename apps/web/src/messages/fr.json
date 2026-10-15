@@ -144,7 +144,7 @@
     }
   },
   "section2": {
-    "title": "Une application qui transforme les invendus en économies",
+    "title": "Une application qui transforme les <highlighted>invendus</highlighted> en <underlined>économies</underlined>",
     "description": "Un marché pour les aliments qui n’ont pas encore trouvé preneur. Les commerces publient ce qu’il leur reste avant de fermer, et les personnes à proximité viennent le chercher le jour même à une fraction du prix.",
     "downloadButtons": {
       "appStore": {
@@ -316,11 +316,12 @@
       "partners": "Partenaires",
       "co2": "kg CO2 économisés"
     },
-    "headline": "Probablement la dernière fois que vous jetez le bénéfice du jour.",
+    "headline": "Probablement la dernière fois que vous jetez le <circled>bénéfice</circled> du jour.",
     "subheadline": "Mettez en ligne ce qui n'a pas été vendu avant de fermer. Des clients tout près réservent et récupèrent le jour même : ce qui partait à la poubelle devient du chiffre d'affaires.",
     "trust": {
       "shareValue": "100%",
       "shareLabel": "du prix vous revient",
+      "note": "oui, tout",
       "marketing": "Marketing gratuit",
       "supplies": "Achats moins chers"
     }
@@ -483,7 +484,7 @@
     "platforms": "Disponible sur iOS et Android · Téléchargement gratuit"
   },
   "section4": {
-    "title": "TROIS ÉTAPES JUSQU’À VOTRE PREMIER PANIER",
+    "title": "<circled>TROIS</circled> ÉTAPES JUSQU’À VOTRE PREMIER PANIER",
     "mobileHint": "Glissez ou appuyez sur les diapositives pour naviguer",
     "slides": {
       "step1": {
@@ -512,6 +513,7 @@
     "description": "Comment l’application fonctionne, ce que les commerces y gagnent, et comment se gagne le Grand Prix.",
     "imageAlt": "Illustration questions fréquemment posées",
     "ctaButton": "Vous avez encore des questions ? Contactez-nous",
+    "ctaNote": "écrivez-nous",
     "faqs": {
       "faq1": {
         "question": "Comment fonctionne Too Fresh To Waste ?",
@@ -3556,7 +3558,7 @@
     }
   },
   "audienceSplit": {
-    "title": "De quel côté êtes-vous ?",
+    "title": "De quel <underlined>côté</underlined> êtes-vous ?",
     "description": "Les deux prennent environ deux minutes.",
     "merchant": {
       "label": "J’ai des invendus",

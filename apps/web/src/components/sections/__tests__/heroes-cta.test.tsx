@@ -74,6 +74,25 @@ describe.each(LOCALES)('HeroesCta (%s)', (locale, messages) => {
     });
     expect(container.querySelectorAll('a')).toHaveLength(1);
   });
+
+  it('draws the brush under the linked word, inside the link, dimming with its hover', () => {
+    renderIn(locale, messages);
+    const link = within(screen.getByRole('heading', { level: 2 })).getByRole('link');
+    const underline = link.querySelector('[data-mark="underline"]');
+
+    expect(underline).not.toBeNull();
+    expect(underline).toHaveClass('group-hover/heroes:opacity-70');
+    expect(underline).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('renders the note twice: stacked for phones, pinned above the word from sm', () => {
+    const { container } = renderIn(locale, messages);
+    const arrows = Array.from(container.querySelectorAll('[data-mark="note"] [data-mark="arrow"]'));
+
+    expect(container.querySelectorAll('[data-mark="note"]')).toHaveLength(2);
+    // A short arrow straight down for phones, a curve onto the word from sm.
+    expect(arrows.map(svg => svg.getAttribute('viewBox'))).toEqual(['0 0 40 48', '0 0 84 60']);
+  });
 });
 
 it('no locale still carries the removed newsletter namespace', () => {

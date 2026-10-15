@@ -144,7 +144,7 @@
     }
   },
   "section2": {
-    "title": "The app that turns surplus food into savings",
+    "title": "The app that turns <highlighted>surplus food</highlighted> into <underlined>savings</underlined>",
     "description": "A marketplace for food that has not sold yet. Shops list what is left before they close, and people nearby collect it the same day at a fraction of the price.",
     "downloadButtons": {
       "appStore": {
@@ -316,11 +316,12 @@
       "partners": "Partners",
       "co2": "kg CO2 saved"
     },
-    "headline": "Probably the last time you throw away today's profit.",
+    "headline": "Probably the last time you throw away today's <circled>profit.</circled>",
     "subheadline": "List what did not sell before you close. Customers nearby reserve it and collect it the same day, so food that was heading for the bin becomes revenue instead.",
     "trust": {
       "shareValue": "100%",
       "shareLabel": "of the price goes to you",
+      "note": "yes, all of it",
       "marketing": "Free marketing",
       "supplies": "Lower supply costs"
     }
@@ -483,7 +484,7 @@
     "platforms": "Available on iOS & Android · Free to download"
   },
   "section4": {
-    "title": "THREE STEPS TO YOUR FIRST BAG",
+    "title": "<circled>THREE</circled> STEPS TO YOUR FIRST BAG",
     "mobileHint": "Swipe or tap slides to navigate",
     "slides": {
       "step1": {
@@ -512,6 +513,7 @@
     "description": "How the app works, what businesses get out of it, and how the Big Prize is won.",
     "imageAlt": "Frequently asked questions illustration",
     "ctaButton": "Still Have Questions? Contact Us",
+    "ctaNote": "ask us anything",
     "faqs": {
       "faq1": {
         "question": "How does Too Fresh To Waste work?",
@@ -3551,7 +3553,7 @@
     }
   },
   "audienceSplit": {
-    "title": "Which side are you on?",
+    "title": "Which <underlined>side</underlined> are you on?",
     "description": "Both take about two minutes.",
     "merchant": {
       "label": "I have surplus food",

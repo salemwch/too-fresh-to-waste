@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { HeartHandshake, Sparkles, Trophy } from 'lucide-react';
 
+import { CircleMark } from '@/components/handdrawn';
+
 interface StepCard {
   id: number;
   icon: string;
@@ -114,9 +116,23 @@ export default function Section4() {
             key, so the eyebrow was printing t('title') and the same sentence
             appeared twice, once small and once large.
           */}
-          <div className={`s4-stage-header ${introVisible ? 's4-stage-header--visible' : ''}`}>
+          {/*
+            data-revealed is the hook the hand-drawn marks wait for (§13.14).
+            This section has no useScrollReveal: introVisible already fires
+            when the header arrives, so it drives both, with no second observer.
+          */}
+          <div
+            className={`s4-stage-header ${introVisible ? 's4-stage-header--visible' : ''}`}
+            {...(introVisible ? { 'data-revealed': 'true' } : {})}
+          >
             <h2 id='how-to-use-heading' className='s4-heading'>
-              {t('title')}
+              {t.rich('title', {
+                circled: chunks => (
+                  <CircleMark tone='gold' play='reveal' delay={600}>
+                    {chunks}
+                  </CircleMark>
+                ),
+              })}
             </h2>
             <p className='s4-sub'>{t('description')}</p>
           </div>
