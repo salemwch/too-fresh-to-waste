@@ -332,6 +332,19 @@ export class Order {
   @Prop({ type: Number, default: 0 })
   paymentAttemptSequence?: number;
 
+  /**
+   * The client's Idempotency-Key for the POST that created this order, so a
+   * retry of that POST returns this order instead of creating another
+   * (orders/utils/order-idempotency.util.ts). Absent on orders from clients
+   * that send none. Not returned by default reads.
+   */
+  @Prop({ type: String, select: false })
+  idempotencyKey?: string;
+
+  /** Hash of the request that used `idempotencyKey`; a reuse with another body is refused. */
+  @Prop({ type: String, select: false })
+  requestFingerprint?: string;
+
   @Prop({ type: Date })
   completedAt?: Date;
 
@@ -629,6 +642,22 @@ OrderSchema.index({ status: 1, expiresAt: 1 });
  * - Query pattern: findOne({ orderNumber: 'ORD-123456' })
  */
 OrderSchema.index({ orderNumber: 1 }, { unique: true });
+
+/**
+ * Idempotent order creation
+ * - One order per (customer, Idempotency-Key): a retried POST /orders finds
+ *   the first order, and two concurrent retries cannot both insert
+ * - Partial, so the many orders created without a key are not indexed
+ * - Query pattern: findOne({ customerId, idempotencyKey })
+ */
+OrderSchema.index(
+  { customerId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+    name: 'uniq_customer_idempotency_key',
+  },
+);
 
 /**
  * QR Code Verification Index

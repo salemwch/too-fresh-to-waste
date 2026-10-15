@@ -395,7 +395,15 @@ async function bootstrap() {
     origin: parsedOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'Accept',
+      'Origin',
+      // POST /orders retries (orders/utils/order-idempotency.util.ts)
+      'Idempotency-Key',
+    ],
   });
   app.useGlobalPipes(createAppValidationPipe(detail => logger.warn(detail, 'ValidationPipe')));
 

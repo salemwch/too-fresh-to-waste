@@ -18,6 +18,7 @@ import {
   UseFilters,
   Inject,
   forwardRef,
+  Headers,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -27,6 +28,7 @@ import {
   ApiParam,
   ApiQuery,
   ApiBody,
+  ApiHeader,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { plainToInstance } from 'class-transformer';
@@ -65,7 +67,9 @@ import { ConsumerOrderResponseDto, MerchantOrderResponseDto } from './DTO/order-
 import { OrderExceptionFilter } from './filters/order-exception.filter';
 import { PickupThrottlerGuard } from './guards/pickup-throttler.guard';
 import { OrdersService, OrderStatsResponse, CustomerLocationResponse } from './order.service';
+import { OrderStatus } from './schemas/order.schema';
 import { toMerchantOrderView } from './utils/merchant-order-view';
+import { IDEMPOTENCY_KEY_HEADER, parseIdempotencyKey } from './utils/order-idempotency.util';
 
 import { strictValidation } from '../common/pipes/validation-pipes';
 
@@ -127,21 +131,45 @@ export class OrdersController {
     type: CreateOrderDto,
     description: 'Order details including offer ID, quantity, and pickup preferences',
   })
-  @ApiResponse({ status: 201, description: 'Order created successfully' })
+  @ApiResponse({
+    status: 201,
+    description: 'Order created, or the earlier order for this Idempotency-Key',
+  })
   @ApiResponse({ status: 400, description: 'Invalid order data or offer unavailable' })
   @ApiResponse({ status: 401, description: 'Unauthorized - Consumer access required' })
+  @ApiResponse({ status: 409, description: 'Idempotency-Key already used for a different order' })
+  @ApiResponse({ status: 429, description: 'Too many order attempts' })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'One value per checkout attempt, reused on every retry of it (16-128 of A-Z a-z 0-9 _ -). A retry returns the order the first attempt created.',
+  })
   @Post()
   @UseFilters(OrderExceptionFilter)
   @UseGuards(AppVersionGuard, JwtAuthGuard, RolesGuard, UserThrottlerGuard)
   @Roles(UserRole.CONSUMER)
-  @Throttle({ default: { limit: 1, ttl: 5000 } })
+  // An abuse limit, not the duplicate guard: Idempotency-Key is that. It counts
+  // attempts (a sold-out or invalid one included, as the guard runs first), so
+  // it must leave room for a customer who is refused and picks another bag.
+  // It was 1 per 5s, which rejected a second tap the app had already let
+  // through after its own 2s guard.
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() createOrderDto: CreateOrderDto, @Request() req: AuthenticatedRequest) {
+  async create(
+    @Body() createOrderDto: CreateOrderDto,
+    @Request() req: AuthenticatedRequest,
+    @Headers(IDEMPOTENCY_KEY_HEADER) rawIdempotencyKey?: string,
+  ) {
     const t0 = perfStart();
 
-    const order = await this.ordersService.create(createOrderDto, req.user.userId);
+    const { order, replayed } = await this.ordersService.createIdempotent(
+      createOrderDto,
+      req.user.userId,
+      parseIdempotencyKey(rawIdempotencyKey),
+    );
     const tOrder = perfStart();
-    perfLog(m => this.logger.log(m), 'ordersService.create', t0);
+    perfLog(m => this.logger.log(m), 'ordersService.create', t0, replayed ? 'replayed' : 'new');
 
     let payUrl: string | undefined;
     if (createOrderDto.paymentMethod === 'online') {
@@ -150,12 +178,20 @@ export class OrdersController {
         lastName?: string;
         email?: string;
       };
-      const payment = await this.konnectOrderService.initOrderPayment(order, {
+      const payer = {
         firstName: customer.firstName ?? '',
         lastName: customer.lastName ?? '',
         email: customer.email ?? req.user.email,
-      });
-      payUrl = payment.payUrl;
+      };
+      if (!replayed) {
+        const payment = await this.konnectOrderService.initOrderPayment(order, payer);
+        payUrl = payment.payUrl;
+      } else if (order.status === OrderStatus.PENDING_PAYMENT) {
+        // The same order again: reuse its live payment session (or open a
+        // fresh attempt on it) rather than a second payment for one order.
+        const payment = await this.konnectOrderService.createRetrySession(order, payer);
+        payUrl = payment.payUrl;
+      }
       perfLog(m => this.logger.log(m), 'initOrderPayment', tOrder);
     }
 

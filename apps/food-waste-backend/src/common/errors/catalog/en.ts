@@ -390,6 +390,9 @@ export const EN = {
   ESTABLISHMENT_INACTIVE: 'Your establishment is inactive. Reactivate it before publishing offers.',
   PHONE_VERIFICATION_REQUIRED: 'Add your phone number to place an order.',
   INSUFFICIENT_STOCK: 'Some items in your order are no longer available.',
+  IDEMPOTENCY_KEY_INVALID: 'We could not place your order. Please try again.',
+  IDEMPOTENCY_KEY_REUSED:
+    'This order request was already sent with different details. Please start your order again.',
   PICKUP_LOCKED: 'Pickup is locked after too many wrong codes. Contact support.',
   ORDER_NOT_READY: 'This order is not ready for pickup yet. Wait for the merchant to confirm it.',
   CODE_EXPIRED: 'This pickup code has expired: the pickup window has ended.',

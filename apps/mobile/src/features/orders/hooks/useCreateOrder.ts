@@ -14,6 +14,7 @@ import { Logger } from '@/utils/logger';
 
 import { ordersService } from '../services/ordersService';
 import { isPhoneVerificationRequired } from '../types/order.types';
+import { createIdempotencyKey, orderAttemptSignature } from '../utils/orderIdempotency';
 
 import type { CreateOrderDto, Order } from '../types/order.types';
 
@@ -162,6 +163,25 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
   }, []);
 
   /**
+   * The Idempotency-Key of the checkout attempt in progress. Kept across
+   * retries of the same order (a timeout, a lost response, a failed online
+   * payment), so the API returns the order the first try created instead of a
+   * second one. Replaced when the order itself changes (orderAttemptSignature).
+   */
+  const attemptRef = useRef<{ key: string; signature: string } | null>(null);
+
+  /** The request in flight, so a second trigger joins it instead of sending another. */
+  const inFlightRef = useRef<Promise<(Order & { payUrl?: string }) | null> | null>(null);
+
+  const idempotencyKeyFor = useCallback((orderData: CreateOrderDto): string => {
+    const signature = orderAttemptSignature(orderData);
+    if (attemptRef.current?.signature !== signature) {
+      attemptRef.current = { key: createIdempotencyKey(), signature };
+    }
+    return attemptRef.current.key;
+  }, []);
+
+  /**
    * Core order creation logic (shared by initial call and retry)
    */
   const executeOrderCreation = useCallback(
@@ -169,10 +189,22 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
       setState(prev => ({ ...prev, isLoading: true, error: null }));
 
       try {
-        const order = await ordersService.createOrder(orderData);
+        const order = await ordersService.createOrder(
+          orderData,
+          undefined,
+          idempotencyKeyFor(orderData),
+        );
 
         // Clear pending order data on success
         pendingOrderDataRef.current = null;
+
+        // An order that is complete starts the next checkout on a new key. An
+        // online order is not complete until it is paid: keeping its key means
+        // a tap after a failed or dismissed payment reopens payment for this
+        // order rather than placing a second one.
+        if (!order.payUrl) {
+          attemptRef.current = null;
+        }
 
         // onSuccess runs while isLoading is still true so the skeleton
         // stays visible until the success modal is mounted.  Both state
@@ -213,6 +245,13 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
           return null; // Return null to indicate verification needed
         }
 
+        // The API saw this key used for a different order. Should not happen
+        // (the key changes with the order), but if it does, the next tap must
+        // start a fresh attempt rather than hit the same refusal again.
+        if ((error as { code?: unknown } | null)?.code === 'IDEMPOTENCY_KEY_REUSED') {
+          attemptRef.current = null;
+        }
+
         // ✅ Handle other errors — show user-friendly message, not raw backend text
         const errorMessage = sanitizeOrderError(
           error instanceof Error ? error.message : 'Failed to create order',
@@ -232,7 +271,7 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
         throw error;
       }
     },
-    [options],
+    [options, idempotencyKeyFor],
   );
 
   /**
@@ -240,8 +279,19 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
    * ✅ BEST PRACTICE: Optimistic call that handles phone verification gracefully
    */
   const createOrder = useCallback(
-    async (orderData: CreateOrderDto): Promise<(Order & { payUrl?: string }) | null> =>
-      executeOrderCreation(orderData),
+    async (orderData: CreateOrderDto): Promise<(Order & { payUrl?: string }) | null> => {
+      // The confirm button has a press guard, but saving a phone number also
+      // places the order, without it. Joining the request in flight keeps that
+      // to one request whatever triggers it.
+      if (inFlightRef.current) {
+        return inFlightRef.current;
+      }
+      const pending = executeOrderCreation(orderData).finally(() => {
+        inFlightRef.current = null;
+      });
+      inFlightRef.current = pending;
+      return pending;
+    },
     [executeOrderCreation],
   );
 

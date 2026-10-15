@@ -35,6 +35,7 @@ import {
 } from './utils/order-pricing.util';
 import { releaseReservation, type SoldOutTransition } from './utils/offer-inventory.util';
 import { assertCancellableBeforePickup, claimCancellation } from './utils/order-cancellation.util';
+import { isDuplicateIdempotencyKey, orderRequestFingerprint } from './utils/order-idempotency.util';
 import {
   assertPaymentMatchesFulfilment,
   resolvePaymentControl,
@@ -182,6 +183,13 @@ interface OrderQuantityUpdate {
   slotEnd: string;
 }
 
+/** Orders that ended without being fulfilled; their Idempotency-Key is free again. */
+const DEAD_ORDER_STATUSES: ReadonlySet<string> = new Set([
+  OrderStatus.CANCELLED,
+  OrderStatus.EXPIRED,
+  OrderStatus.REFUNDED,
+]);
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -232,7 +240,98 @@ export class OrdersService {
       this.cacheService.delByPrefix(`orders:stats:${customerId}`),
     ]);
   }
-  async create(createOrderDto: CreateOrderDto, customerId: string): Promise<OrderDocument> {
+  /**
+   * Creates an order once per Idempotency-Key.
+   *
+   * A client that retries POST /orders after a timeout or a lost response, or
+   * taps again after a failed online payment, sends the same key and gets the
+   * order the first attempt created, with no second reservation. Without a key
+   * (older app versions) this is exactly `create()`.
+   *
+   * Outcomes for a key: no order yet, so create one and store the key on it;
+   * a live order for the same request, so return it (`replayed`); an order for
+   * a different request, so refuse (IDEMPOTENCY_KEY_REUSED). An order that
+   * died before completing (expired unpaid, cancelled, refunded) releases its
+   * key: handing it back would show the customer a dead order for the order
+   * they are placing now, so the retry places a new one. Two
+   * concurrent requests with one key cannot both insert: the partial unique
+   * index (customerId, idempotencyKey) rejects the second, its transaction
+   * rolls back its reservation, and it returns the first order.
+   */
+  async createIdempotent(
+    createOrderDto: CreateOrderDto,
+    customerId: string,
+    idempotencyKey: string | undefined,
+  ): Promise<{ order: OrderDocument; replayed: boolean }> {
+    if (idempotencyKey === undefined) {
+      const order = await this.create(createOrderDto, customerId);
+      return { order, replayed: false };
+    }
+
+    const requestFingerprint = orderRequestFingerprint(createOrderDto);
+    const earlier = await this.findIdempotentOrder(customerId, idempotencyKey, requestFingerprint);
+    if (earlier && !DEAD_ORDER_STATUSES.has(earlier.status)) {
+      return { order: earlier, replayed: true };
+    }
+    if (earlier) {
+      // Release the key from the dead order so the new one can take it. The
+      // filter keeps this a no-op if a concurrent retry already did.
+      await this.orderModel.updateOne(
+        { _id: earlier._id, idempotencyKey },
+        { $unset: { idempotencyKey: '', requestFingerprint: '' } },
+      );
+    }
+
+    try {
+      const order = await this.create(createOrderDto, customerId, {
+        idempotencyKey,
+        requestFingerprint,
+      });
+      return { order, replayed: false };
+    } catch (error) {
+      if (!isDuplicateIdempotencyKey(error)) {
+        throw error;
+      }
+      // A concurrent request with this key committed first.
+      const winner = await this.findIdempotentOrder(customerId, idempotencyKey, requestFingerprint);
+      if (!winner) {
+        throw new InternalServerErrorException(appError('ORDER_CREATE_FAILED'));
+      }
+      return { order: winner, replayed: true };
+    }
+  }
+
+  /**
+   * The order an earlier request with this key created, shaped like
+   * `create()`'s result (customer and establishment populated), or null.
+   * Throws IDEMPOTENCY_KEY_REUSED when that request asked for something else.
+   */
+  private async findIdempotentOrder(
+    customerId: string,
+    idempotencyKey: string,
+    requestFingerprint: string,
+  ): Promise<OrderDocument | null> {
+    const found = await this.orderModel
+      .findOne({ customerId: new Types.ObjectId(customerId), idempotencyKey })
+      .select('+requestFingerprint')
+      .populate('customerId', 'firstName lastName email phoneNumber')
+      .populate('establishmentId', 'name address phoneNumber type')
+      .lean();
+    if (!found) {
+      return null;
+    }
+    if (found.requestFingerprint !== requestFingerprint) {
+      throw new ConflictException(appError('IDEMPOTENCY_KEY_REUSED'));
+    }
+    const { requestFingerprint: _fingerprint, ...order } = found;
+    return order as unknown as OrderDocument;
+  }
+
+  async create(
+    createOrderDto: CreateOrderDto,
+    customerId: string,
+    idempotency?: { idempotencyKey: string; requestFingerprint: string },
+  ): Promise<OrderDocument> {
     /*
      * Who will hold the customer's money, decided once, before anything is
      * written - an unsupported method or one that contradicts the fulfilment
@@ -502,6 +601,7 @@ export class OrdersService {
           }),
           driverCancellationCount: 0,
           ...deliveryFields,
+          ...(idempotency ?? {}),
         });
 
         const tSave = perfStart();
@@ -577,6 +677,12 @@ export class OrdersService {
 
       return createdOrder;
     } catch (error) {
+      // createIdempotent resolves this one to the order that won the race;
+      // logging it as a failure would report a correct outcome as an error.
+      if (isDuplicateIdempotencyKey(error)) {
+        throw error;
+      }
+
       this.appLogger.error(`Order creation failed: ${(error as Error).message}`, 'OrderService');
 
       if (

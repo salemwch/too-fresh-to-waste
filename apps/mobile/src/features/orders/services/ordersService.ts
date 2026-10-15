@@ -9,6 +9,7 @@ import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/ser
 import { Logger } from '@/utils/logger';
 
 import { isPickupError } from '../types/order.types';
+import { IDEMPOTENCY_KEY_HEADER } from '../utils/orderIdempotency';
 
 import type {
   CreateOrderDto,
@@ -151,7 +152,12 @@ const handleApiError = (error: unknown): Error => {
       message = axiosError.message || 'An unexpected error occurred';
     }
 
-    return new Error(message);
+    // Keep the backend's code (e.g. IDEMPOTENCY_KEY_REUSED, TOO_MANY_REQUESTS)
+    // so callers can branch on it; the message alone is translated text.
+    return Object.assign(
+      new Error(message),
+      typeof errorCode === 'string' ? { code: errorCode } : {},
+    );
   }
 
   // ✅ CRITICAL FIX: Always create a proper Error object
@@ -183,6 +189,7 @@ export const ordersService = {
   async createOrder(
     orderData: CreateOrderDto,
     signal?: AbortSignal,
+    idempotencyKey?: string,
   ): Promise<Order & { payUrl?: string }> {
     try {
       const response = await apiClient.post<BackendApiResponse<Order> & { payUrl?: string }>(
@@ -190,6 +197,11 @@ export const ordersService = {
         orderData,
         {
           ...(signal !== undefined && { signal }),
+          // Same key on every retry of one checkout attempt: the API returns the
+          // order the first one created instead of creating another.
+          ...(idempotencyKey !== undefined && {
+            headers: { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey },
+          }),
         },
       );
 

@@ -401,6 +401,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Votre établissement est inactif. Réactivez-le avant de publier des offres.',
   PHONE_VERIFICATION_REQUIRED: 'Ajoutez votre numéro de téléphone pour passer commande.',
   INSUFFICIENT_STOCK: 'Certains articles de votre commande ne sont plus disponibles.',
+  IDEMPOTENCY_KEY_INVALID: 'Nous n’avons pas pu passer votre commande. Veuillez réessayer.',
+  IDEMPOTENCY_KEY_REUSED:
+    'Cette commande a déjà été envoyée avec d’autres informations. Veuillez recommencer votre commande.',
   PICKUP_LOCKED: 'Le retrait est bloqué après trop de codes erronés. Contactez le support.',
   ORDER_NOT_READY: 'Cette commande n’est pas encore prête. Attendez la confirmation du commerçant.',
   CODE_EXPIRED: 'Ce code de retrait a expiré : la période de retrait est terminée.',
