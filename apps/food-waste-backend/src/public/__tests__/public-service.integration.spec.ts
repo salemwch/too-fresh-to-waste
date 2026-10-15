@@ -16,6 +16,10 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 import { GeozoneSchema, GeozoneStatus } from '../../admin/schemas/geozone.schema';
 import { BAG_IMPACT } from '../../analytics/constants/sustainability.constants';
 import { PublicService } from '../public.service';
+import {
+  DEFAULT_SEASON_BAG_TARGET,
+  VotingCycleSchema,
+} from '../../voting/schemas/voting-cycle.schema';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import {
   WaitlistAudience,
@@ -230,6 +234,11 @@ describe('PublicService — against a real MongoDB', () => {
       },
     ]);
 
+    // Built before any test inserts, so the unique index on isLive is in place
+    // when "cannot have two live seasons" relies on it.
+    const votingCycleModel = connection.model('VotingCycle', VotingCycleSchema);
+    await votingCycleModel.init();
+
     cache = makeCache();
     service = Object.create(PublicService.prototype) as PublicService;
     Object.assign(service, {
@@ -246,6 +255,7 @@ describe('PublicService — against a real MongoDB', () => {
         new mongoose.Schema({}, { strict: false, collection: 'users' }),
       ),
       geozoneModel,
+      votingCycleModel,
       cacheService: cache,
       waitlistService: makeWaitlistService(
         waitlistModel as unknown as Model<WaitlistEntryDocument>,
@@ -409,6 +419,109 @@ describe('PublicService — against a real MongoDB', () => {
 
       await service.joinWaitlist('fresh@example.tn', 'Monastir', WaitlistAudience.CONSUMER);
       expect(cache.store.has('public:zones:v1')).toBe(false);
+    });
+  });
+
+  /**
+   * The homepage jar. Read straight from the `votingcycles` collection, with
+   * documents written raw so a missing or malformed field is really missing,
+   * the way an old cycle stored before a field existed would be.
+   */
+  describe('the season jar', () => {
+    const cycles = () => connection.collection('votingcycles');
+    const SEASON_KEY = 'public:season:v1';
+    const ends = new Date('2027-04-01T00:00:00.000Z');
+
+    const cycle = (fields: Record<string, unknown>) => ({
+      _id: oid(),
+      name: 'Saison',
+      cycleStartDate: new Date('2026-10-01T00:00:00.000Z'),
+      cycleEndDate: ends,
+      status: 'active',
+      cycleNumber: 1,
+      ...fields,
+    });
+
+    afterEach(async () => {
+      await cycles().deleteMany({});
+    });
+
+    it('is null between seasons, and that answer is cached like any other', async () => {
+      await cycles().insertOne(cycle({ isLive: false, seasonBagProgress: 900 }));
+
+      await expect(service.getSeason()).resolves.toBeNull();
+      // Wrapped, because the real cache reads a stored null as a miss.
+      expect(cache.store.get(SEASON_KEY)).toEqual({ season: null });
+    });
+
+    it('reports the live season: target, bags saved, end date', async () => {
+      await cycles().insertMany([
+        cycle({ isLive: false, cycleNumber: 1, seasonBagTarget: 30000, seasonBagProgress: 30000 }),
+        cycle({ isLive: true, cycleNumber: 2, seasonBagTarget: 30000, seasonBagProgress: 18300 }),
+      ]);
+
+      await expect(service.getSeason()).resolves.toEqual({
+        target: 30000,
+        rescued: 18300,
+        endsAt: ends.toISOString(),
+        goalMet: false,
+      });
+    });
+
+    it('cannot have two live seasons: the database refuses the second', async () => {
+      // Why the read needs no tie-break: a partial unique index on isLive.
+      await cycles().insertOne(cycle({ isLive: true, cycleNumber: 3 }));
+      await expect(cycles().insertOne(cycle({ isLive: true, cycleNumber: 4 }))).rejects.toThrow(
+        /E11000/,
+      );
+    });
+
+    it('falls back to the default target for a cycle stored before the field existed', async () => {
+      await cycles().insertOne(cycle({ isLive: true, seasonBagProgress: 5 }));
+
+      const season = await service.getSeason();
+      expect(season?.target).toBe(DEFAULT_SEASON_BAG_TARGET);
+      expect(season?.rescued).toBe(5);
+    });
+
+    it('reads an unset progress as zero, never as a negative or missing count', async () => {
+      await cycles().insertMany([cycle({ isLive: true, seasonBagTarget: 30000 })]);
+      await expect(service.getSeason()).resolves.toMatchObject({ rescued: 0, goalMet: false });
+
+      cache.store.clear();
+      await cycles().deleteMany({});
+      await cycles().insertOne(
+        cycle({ isLive: true, seasonBagTarget: 30000, seasonBagProgress: -4 }),
+      );
+      await expect(service.getSeason()).resolves.toMatchObject({ rescued: 0 });
+
+      // A raw write left a string: still nothing saved, never NaN (null in JSON).
+      cache.store.clear();
+      await cycles().updateMany({}, { $set: { seasonBagProgress: 'abc' } });
+      await expect(service.getSeason()).resolves.toMatchObject({ rescued: 0, goalMet: false });
+    });
+
+    it('is met at the target exactly, past it, or once the goal was recorded as met', async () => {
+      await cycles().insertOne(
+        cycle({ isLive: true, seasonBagTarget: 30000, seasonBagProgress: 30000 }),
+      );
+      await expect(service.getSeason()).resolves.toMatchObject({ goalMet: true });
+
+      cache.store.clear();
+      await cycles().updateMany({}, { $set: { seasonBagProgress: 29999 } });
+      await expect(service.getSeason()).resolves.toMatchObject({ goalMet: false });
+
+      cache.store.clear();
+      await cycles().updateMany({}, { $set: { seasonGoalMetAt: new Date() } });
+      await expect(service.getSeason()).resolves.toMatchObject({ goalMet: true });
+    });
+
+    it('gives a null end date rather than throwing on an unreadable one', async () => {
+      await cycles().insertOne(
+        cycle({ isLive: true, seasonBagTarget: 30000, seasonBagProgress: 1, cycleEndDate: 'soon' }),
+      );
+
+      await expect(service.getSeason()).resolves.toMatchObject({ endsAt: null, rescued: 1 });
     });
   });
 });

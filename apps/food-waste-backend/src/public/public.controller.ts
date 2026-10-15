@@ -51,6 +51,21 @@ export class PublicController {
   }
 
   @Public()
+  @Get('season')
+  @ApiOperation({
+    summary: 'Community progress toward the season prize',
+    description:
+      'Bags saved this season and the target that unlocks the Big Prize, or null between seasons. Cached for five minutes and identical for every caller.',
+  })
+  @ApiResponse({ status: 200, description: 'Season progress retrieved' })
+  async getSeason() {
+    return {
+      message: 'Season progress retrieved successfully',
+      data: await this.publicService.getSeason(),
+    };
+  }
+
+  @Public()
   @Post('waitlist')
   @HttpCode(HttpStatus.CREATED)
   // Anonymous write endpoint: tighter than the global limit so one client

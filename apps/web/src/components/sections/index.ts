@@ -6,3 +6,4 @@ export { default as HeroesCta } from './HeroesCta';
 export { default as InfiniteMarquee } from './InfiniteMarquee';
 export { default as RolloutMap } from './RolloutMap';
 export { default as AudienceSplit } from './AudienceSplit';
+export { default as Rewards } from './Rewards';

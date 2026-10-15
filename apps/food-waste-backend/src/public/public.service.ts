@@ -13,6 +13,11 @@ import {
 import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
+import {
+  DEFAULT_SEASON_BAG_TARGET,
+  VotingCycle,
+  VotingCycleDocument,
+} from '../voting/schemas/voting-cycle.schema';
 
 import { WaitlistAudience } from '../waitlist/schemas/waitlist-entry.schema';
 import { WaitlistService } from '../waitlist/waitlist.service';
@@ -26,6 +31,17 @@ export interface PublicImpact {
   citiesLive: number;
   peopleWaiting: number;
   generatedAt: string;
+}
+
+/** The community's progress toward the season's Big Prize. Counts only. */
+export interface PublicSeason {
+  /** Bags the community must save this season for the prize to unlock. */
+  target: number;
+  /** Bags saved inside the season so far. May pass `target`. */
+  rescued: number;
+  /** When the season closes, or `null` if the cycle carries no valid date. */
+  endsAt: string | null;
+  goalMet: boolean;
 }
 
 export interface PublicZone {
@@ -49,6 +65,7 @@ export class PublicService {
    */
   private static readonly IMPACT_CACHE_KEY = 'public:impact:v1';
   private static readonly ZONES_CACHE_KEY = 'public:zones:v1';
+  private static readonly SEASON_CACHE_KEY = 'public:season:v1';
   private static readonly CACHE_TTL_SECONDS = 300;
 
   constructor(
@@ -57,6 +74,8 @@ export class PublicService {
     private readonly establishmentModel: Model<EstablishmentDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     @InjectModel(Geozone.name) private readonly geozoneModel: Model<GeozoneDocument>,
+    @InjectModel(VotingCycle.name)
+    private readonly votingCycleModel: Model<VotingCycleDocument>,
     private readonly cacheService: CacheService,
     private readonly waitlistService: WaitlistService,
   ) {}
@@ -198,6 +217,68 @@ export class PublicService {
         b.peopleWaiting - a.peopleWaiting ||
         a.displayName.localeCompare(b.displayName),
     );
+  }
+
+  /**
+   * The season the community is filling now, or `null` between seasons.
+   *
+   * Cached wrapped in an object: the cache treats a stored `null` as a miss,
+   * and "no season is running" is an answer that must be cached like any
+   * other, or every homepage view between seasons would query the database.
+   */
+  async getSeason(): Promise<PublicSeason | null> {
+    const entry = await this.cacheService.getOrSet(
+      PublicService.SEASON_CACHE_KEY,
+      async () => {
+        const season = await this.computeSeason();
+        return { season };
+      },
+      PublicService.CACHE_TTL_SECONDS,
+    );
+    return entry.season;
+  }
+
+  /**
+   * Read from the live voting cycle, which already counts the bags saved
+   * inside the season (`VotingService.incrementSeasonBagProgress`). The marketing
+   * jar shows that same number, at most five minutes behind the app (the cache
+   * below). A partial unique index on `isLive` keeps one cycle live; the sort
+   * keeps the answer deterministic should a database ever lack that index.
+   */
+  private async computeSeason(): Promise<PublicSeason | null> {
+    const cycle = await this.votingCycleModel
+      .findOne({ isLive: true })
+      .sort({ cycleNumber: -1 })
+      .select('seasonBagTarget seasonBagProgress cycleEndDate seasonGoalMetAt')
+      .lean<{
+        seasonBagTarget?: number;
+        seasonBagProgress?: number;
+        cycleEndDate?: Date;
+        seasonGoalMetAt?: Date | null;
+      }>()
+      .exec();
+    if (!cycle) {
+      return null;
+    }
+
+    // `lean()` skips schema defaults, so a cycle stored before the target
+    // existed reads it as missing; the schema's own default stands in.
+    const target =
+      typeof cycle.seasonBagTarget === 'number' && cycle.seasonBagTarget > 0
+        ? cycle.seasonBagTarget
+        : DEFAULT_SEASON_BAG_TARGET;
+    // A raw write could leave a non-number here; it reads as nothing saved yet.
+    const progress = cycle.seasonBagProgress;
+    const rescued =
+      typeof progress === 'number' && Number.isFinite(progress) ? Math.max(0, progress) : 0;
+    const ends = cycle.cycleEndDate ? new Date(cycle.cycleEndDate) : null;
+
+    return {
+      target,
+      rescued,
+      endsAt: ends && !Number.isNaN(ends.getTime()) ? ends.toISOString() : null,
+      goalMet: rescued >= target || Boolean(cycle.seasonGoalMetAt),
+    };
   }
 
   /**

@@ -6,6 +6,7 @@ import { CommonModule } from '../common/common.module';
 import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
+import { VotingCycle, VotingCycleSchema } from '../voting/schemas/voting-cycle.schema';
 import { WaitlistModule } from '../waitlist/waitlist.module';
 
 import { PublicController } from './public.controller';
@@ -25,6 +26,7 @@ import { PublicService } from './public.service';
       { name: Establishment.name, schema: EstablishmentSchema },
       { name: User.name, schema: UserSchema },
       { name: Geozone.name, schema: GeozoneSchema },
+      { name: VotingCycle.name, schema: VotingCycleSchema },
     ]),
   ],
   controllers: [PublicController],

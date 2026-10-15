@@ -1408,21 +1408,25 @@
       "inset:0": 3
     }
   },
-  "apps/web/src/app/[locale]/(marketing)/blog/[slug]/page.tsx": {
+  "apps/web/src/app/[locale]/(marketing)/blog/[slug]/_components/mdx-components.tsx": {
     "A": {
       "mt:48": 1,
-      "mb:32": 3,
+      "mb:32": 2,
       "mt:64": 1,
-      "mb:16": 3,
+      "mb:16": 1,
       "space-y:8": 2,
       "my:32": 2,
       "ps:32": 3,
       "my:40": 2,
       "my:96": 1,
       "my:64": 1,
-      "mt:8": 2,
+      "mt:8": 1,
       "px:24": 2,
-      "py:8": 2,
+      "py:8": 2
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/blog/[slug]/page.tsx": {
+    "A": {
       "px:64": 5,
       "pt:56": 1,
       "pb:64": 1,
@@ -1437,12 +1441,15 @@
       "pb:48": 1,
       "pb:80": 1,
       "py:56": 2,
+      "mb:16": 2,
       "mb:64": 2,
       "gap:40": 1,
       "pt:32": 1,
       "gap:6": 1,
+      "mt:8": 1,
       "mt:24": 1,
       "mb:24": 1,
+      "mb:32": 1,
       "px:40": 2,
       "py:16": 2
     },
@@ -2254,13 +2261,13 @@
       "gap:48": 2,
       "gap:64": 4,
       "mb:32": 4,
-      "mb:64": 3,
+      "mb:64": 2,
       "gap:24": 2,
       "gap:8": 4,
       "py:24": 2,
       "p:40": 2,
       "p:32": 1,
-      "mb:4": 6,
+      "mb:4": 7,
       "gap:16": 4,
       "p:24": 3,
       "mb:16": 7,
@@ -2270,7 +2277,7 @@
       "py:16": 1,
       "py:64": 4,
       "py:80": 5,
-      "mb:40": 3,
+      "mb:40": 4,
       "space-y:24": 1,
       "px:48": 2,
       "py:14": 2,
@@ -2406,6 +2413,24 @@
       "top:96": 1
     }
   },
+  "apps/web/src/app/[locale]/(marketing)/not-found.tsx": {
+    "A": {
+      "px:24": 1,
+      "py:80": 1,
+      "py:96": 1,
+      "mt:32": 1,
+      "mt:8": 2,
+      "mt:16": 1,
+      "mt:40": 1,
+      "gap:16": 1,
+      "px:48": 2,
+      "py:14": 2
+    },
+    "B": {
+      "size:128": 1,
+      "size:160": 1
+    }
+  },
   "apps/web/src/app/[locale]/(marketing)/page.tsx": {
     "A": {
       "px:24": 1,
@@ -2426,7 +2451,8 @@
       "gap:8": 1,
       "mt:64": 1,
       "px:48": 2,
-      "py:14": 2
+      "py:14": 2,
+      "mt:4": 1
     },
     "B": {
       "size:6": 1
@@ -2440,6 +2466,7 @@
     "D": {
       "top:4": 1,
       "translate-y:4": 1,
+      "end:0": 1,
       "left:4": 1,
       "translate-x:4": 1
     }
@@ -4893,10 +4920,11 @@
     "C": {
       "h:56": 1,
       "w:80": 1,
-      "h:48": 1,
+      "h:48": 2,
       "w:40": 1,
-      "h:36": 1,
-      "w:64": 1
+      "h:36": 2,
+      "w:64": 2,
+      "w:44": 1
     }
   },
   "apps/web/src/components/layout/Footer.tsx": {
@@ -5148,7 +5176,8 @@
       "mb:4": 1,
       "mt:64": 1,
       "mb:2": 1,
-      "mt:16": 1
+      "mt:16": 1,
+      "mt:40": 1
     },
     "D": {
       "start:4": 1
@@ -5206,13 +5235,34 @@
       "mt:4": 3
     }
   },
+  "apps/web/src/components/sections/Rewards.tsx": {
+    "A": {
+      "m:16": 2,
+      "px:24": 1,
+      "py:64": 1,
+      "py:96": 1,
+      "gap:16": 2,
+      "mt:64": 1,
+      "gap:40": 3,
+      "mt:8": 1,
+      "gap:8": 1,
+      "gap:4": 2
+    },
+    "B": {
+      "size:12": 1
+    },
+    "D": {
+      "start:4": 1,
+      "translate-x:4": 2
+    }
+  },
   "apps/web/src/components/sections/RolloutMap.tsx": {
     "A": {
       "gap:4": 4,
       "gap:6": 1,
       "px:6": 2,
       "py:2": 2,
-      "mt:4": 1,
+      "mt:4": 2,
       "mt:8": 3,
       "gap:24": 3,
       "pb:40": 1,
@@ -5257,20 +5307,10 @@
       "pb:24": 1,
       "pb:40": 1,
       "pb:64": 1,
-      "px:24": 3,
+      "px:24": 1,
       "mb:40": 1,
       "ms:8": 1,
-      "mb:48": 1,
-      "gap:16": 1,
-      "gap:8": 2,
-      "py:10": 2
-    },
-    "B": {
-      "square:24": 2
-    },
-    "C": {
-      "w:24": 2,
-      "h:24": 2
+      "mb:48": 1
     }
   },
   "apps/web/src/components/sections/Section3Animated.tsx": {
@@ -5303,11 +5343,6 @@
       "right:8": 1
     }
   },
-  "apps/web/src/components/sections/Section4.tsx": {
-    "B": {
-      "size:28": 1
-    }
-  },
   "apps/web/src/components/sections/Section5.tsx": {
     "A": {
       "py:48": 1,
@@ -5336,6 +5371,21 @@
       "w:20": 2,
       "w:28": 2,
       "h:20": 1
+    }
+  },
+  "apps/web/src/components/sections/StoreButtons.tsx": {
+    "A": {
+      "gap:8": 1,
+      "px:24": 1,
+      "py:10": 1,
+      "gap:16": 1
+    },
+    "B": {
+      "square:24": 1
+    },
+    "C": {
+      "w:24": 1,
+      "h:24": 1
     }
   },
   "apps/web/src/components/ui/alert.tsx": {

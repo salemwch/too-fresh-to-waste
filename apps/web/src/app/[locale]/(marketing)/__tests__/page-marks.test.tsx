@@ -1,0 +1,189 @@
+/**
+ * The hand-drawn touches that live inside server pages (DESIGN.md §19-E37),
+ * rendered for real from the locale files in en / fr / ar.
+ *
+ * handdrawn-tags.test.ts proves each message carries its tag. This proves the
+ * other half: the page hands that tag to a mark. Rename the handler on one side
+ * and `t.rich` prints the words with no mark, which nothing else in Jest sees
+ * (tests/visual/handdrawn.spec.ts does, but only when it is run by hand).
+ */
+import { render, within } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+
+import ar from '../../../../messages/ar.json';
+import en from '../../../../messages/en.json';
+import fr from '../../../../messages/fr.json';
+
+import UnknownMarketingPath from '../[...rest]/page';
+import ConsumerPage from '../consumer/page';
+import FoodWasteFactsPage from '../food-waste-facts/page';
+import MarketplaceBagPage from '../marketplace-surprise-bag/page';
+import MarketingNotFound from '../not-found';
+import HomePage from '../page';
+
+import type { ComponentProps, ReactElement } from 'react';
+
+const MESSAGES = { en, fr, ar } as const;
+type Locale = keyof typeof MESSAGES;
+
+/** The request locale, for calls that do not pass one (the 404 has no params). */
+let mockLocale: Locale = 'en';
+
+jest.mock('next-intl/server', () => {
+  const intl = jest.requireActual<typeof import('next-intl')>('next-intl');
+  const all = { en, fr, ar };
+  return {
+    setRequestLocale: () => undefined,
+    getTranslations: async (opts?: string | { locale?: Locale; namespace?: string }) => {
+      const o = typeof opts === 'string' ? { namespace: opts } : (opts ?? {});
+      const locale = o.locale ?? mockLocale;
+      const t = intl.createTranslator({
+        locale,
+        messages: all[locale],
+        ...(o.namespace ? { namespace: o.namespace as never } : {}),
+      });
+      return Promise.resolve(t);
+    },
+  };
+});
+
+jest.mock('@/components/layout', () => ({ Header: () => null }));
+
+// The homepage's data sections: their own suites cover them. Only the hero is under test.
+jest.mock('@/components/sections', () => {
+  const none = () => null;
+  return {
+    Section2: none,
+    Section3Animated: none,
+    Section4: none,
+    Section5: none,
+    InfiniteMarquee: none,
+    AudienceSplit: none,
+    Rewards: none,
+  };
+});
+jest.mock('@/components/HashScrollHandler', () => ({ HashScrollHandler: () => null }));
+
+jest.mock('next/navigation', () => ({
+  ...jest.requireActual<object>('next/navigation'),
+  notFound: () => {
+    throw new Error('NEXT_NOT_FOUND');
+  },
+}));
+
+jest.mock('@/i18n/routing', () => ({
+  Link: ({ href, children, ...props }: ComponentProps<'a'> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+const params = (locale: Locale) => ({ params: Promise.resolve({ locale }) });
+
+const renderPage = (locale: Locale, page: ReactElement) =>
+  render(
+    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
+      {page}
+    </NextIntlClientProvider>,
+  );
+
+/** The message's words with any tags removed, as a reader sees them. */
+const plain = (text: string): string => text.replace(/<\/?\w+>/g, '');
+
+describe.each(['en', 'fr', 'ar'] as const)('page marks (%s)', locale => {
+  const m = MESSAGES[locale];
+
+  beforeEach(() => {
+    mockLocale = locale;
+  });
+
+  it('/ hangs the free-app note under the download button, outside it, and hides it on phones', async () => {
+    const { container } = renderPage(locale, await HomePage(params(locale)));
+    const note = within(container).getByText(m.hero.downloadNote).closest('[data-mark="note"]');
+
+    expect(note).not.toBeNull();
+    expect(note?.querySelector('[data-mark="arrow"]')).not.toBeNull();
+    // Below sm the stacked buttons sit over the phones, with no room under them.
+    expect(note).toHaveClass('hidden', 'sm:flex', 'absolute', 'top-full');
+    // Its box is the download button's own wrapper, so it follows that button.
+    const download = note?.previousElementSibling;
+    expect(download).toHaveTextContent(m.hero.cta.download);
+    expect(note?.closest('a, button')).toBeNull();
+  });
+
+  it('the 404 finishes its heading’s sentence with a note pointing at the app', async () => {
+    const { container } = renderPage(locale, await MarketingNotFound());
+    const copy = m.notFoundPage;
+
+    expect(within(container).getByRole('heading', { level: 1 })).toHaveTextContent(copy.title);
+    expect(container.querySelector('[data-mark="bag"]')).not.toBeNull();
+    const note = within(container).getByText(copy.note).closest('[data-mark="note"]');
+    expect(note).toHaveAttribute('aria-hidden', 'true');
+    // Right above the two ways out: the app, then home.
+    const actions = note?.nextElementSibling;
+    expect(actions?.children[0]).toHaveTextContent(copy.ctaApp);
+    expect(actions?.children[1]).toHaveTextContent(copy.ctaHome);
+    expect(actions?.children[1]).toHaveAttribute('href', '/');
+  });
+
+  it('/consumer circles the saving on the first quick win, and only there', async () => {
+    const { container } = renderPage(locale, await ConsumerPage(params(locale)));
+    const stat = plain(m.consumer.quickWins.items[0]?.stat ?? '');
+    const card = within(container).getByText(
+      (_, el) => el?.tagName === 'P' && el.textContent === stat,
+    );
+
+    const circle = card.querySelector('[data-mark="circle"]');
+    expect(circle).not.toBeNull();
+    // The loop goes round the figure, not the words around it.
+    expect(circle?.closest('.hd-word')?.textContent).toMatch(/70%/);
+    // The two other stats carry none.
+    const others = (m.consumer.quickWins.items.slice(1) ?? []).map(w => w.stat);
+    others.forEach(other => {
+      const p = within(container).getByText(other);
+      expect(p.querySelector('[data-mark]')).toBeNull();
+    });
+  });
+
+  it('/food-waste-facts underlines the 40%, and keeps the page’s one highlighter on the quote', async () => {
+    const { container } = renderPage(locale, await FoodWasteFactsPage(params(locale)));
+    const scale = container.querySelector('#scale');
+
+    const underlines = scale?.querySelectorAll('[data-mark="underline"]') ?? [];
+    expect(underlines).toHaveLength(1);
+    expect(underlines[0]?.closest('.hd-word')?.textContent).toBe('40%');
+    expect(container.querySelectorAll('[data-mark="highlight"]')).toHaveLength(1);
+  });
+
+  it('/marketplace-surprise-bag writes the commission note right above the closing sign-up', async () => {
+    const { container } = renderPage(locale, await MarketplaceBagPage(params(locale)));
+    const note = within(container)
+      .getByText(m.marketplaceBag.closing.note)
+      .closest('[data-mark="note"]');
+
+    expect(note).not.toBeNull();
+    expect(note).toHaveAttribute('aria-hidden', 'true');
+    const next = note?.nextElementSibling;
+    expect(next?.tagName).toBe('A');
+    expect(next).toHaveAttribute('href', '/merchant-signup');
+    expect(next).toHaveTextContent(m.marketplaceBag.closing.cta);
+    // Decoration only: never inside the link it points at.
+    expect(note?.closest('a')).toBeNull();
+  });
+});
+
+it('the merchant note claims no free price, only no commission (owner, 2026-10-15)', () => {
+  // A subscription is a real price, so the note may say nothing that reads as
+  // "free" or "0 TND to start". It names commission, in every locale.
+  expect(en.marketplaceBag.closing.note).toMatch(/commission/i);
+  expect(fr.marketplaceBag.closing.note).toMatch(/commission/i);
+  expect(ar.marketplaceBag.closing.note).toMatch(/عمولة/);
+  [en, fr].forEach(m =>
+    expect(m.marketplaceBag.closing.note).not.toMatch(/free|gratuit|pour commencer/i),
+  );
+});
+
+it('an unknown locale path renders the 404 rather than a blank page', () => {
+  expect(() => UnknownMarketingPath()).toThrow('NEXT_NOT_FOUND');
+});

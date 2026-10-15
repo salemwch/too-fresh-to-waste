@@ -299,7 +299,8 @@
         }
       },
       "closing": "Food is thrown away in every city on earth. We started with ours."
-    }
+    },
+    "nextNote": "Your town next?"
   },
   "hero": {
     "tagline": "Save Food. Save Lives. Save the Planet.",
@@ -324,7 +325,8 @@
       "note": "yes, all of it",
       "marketing": "Free marketing",
       "supplies": "Lower supply costs"
-    }
+    },
+    "downloadNote": "The app is free!"
   },
   "features": {
     "title": "Why Choose Too Fresh To Waste?",
@@ -489,15 +491,22 @@
     "slides": {
       "step1": {
         "title": "Browse",
-        "description": "See what is left today at restaurants, bakeries and grocers near you, with the price and the pickup window on every offer."
+        "description": "See what is left today at restaurants, bakeries and grocers near you, with the price and the pickup window on every offer.",
+        "note": "Let’s go!",
+        "meta": "Restaurants, bakeries, grocers"
       },
       "step2": {
         "title": "Reserve",
-        "description": "Take the bag you want in one tap. Pay online or on pickup, whichever suits you."
+        "description": "Take the bag you want in one tap. Pay online or on pickup, whichever suits you.",
+        "note": "Reserved!",
+        "meta": "Pay online or at pickup"
       },
       "step3": {
         "title": "Collect",
-        "description": "Show your code at the counter during the pickup window and take your food home."
+        "description": "Show your code at the counter during the pickup window and take your food home.",
+        "note": "Enjoy!",
+        "meta": "During your pickup slot",
+        "codeNote": "show it at the counter"
       }
     },
     "navigation": {
@@ -3642,19 +3651,36 @@
   },
   "rewards": {
     "eyebrow": "Points and prizes",
-    "title": "Every bag you rescue earns points",
-    "description": "Points build up with every order and count towards the Big Prize, which is awarded every six months once the community has rescued 30,000 bags together.",
+    "title": "Every bag you rescue earns <underlined>points</underlined>",
+    "description": "Points build up with every order and count towards the Big Prize, which is awarded every six months once the community has rescued {target, number} bags together.",
     "points": {
       "label": "Earn",
-      "body": "Points on every order, plus more for referring a friend or leaving an honest review."
+      "body": "Points on every order, plus more for referring a friend or leaving an honest review.",
+      "note": "10+ points per bag"
     },
     "families": {
       "label": "A child gets what they need",
-      "body": "We give 5% of what we earn on every bag to families near you: clothes, school equipment, and medicine for the elderly."
+      "body": "We give 5% of what we earn on every bag to families near you: clothes, school equipment, and medicine for the elderly.",
+      "note": "5% for families"
     },
     "prize": {
       "label": "Win",
-      "body": "Three days in a hotel, an electric scooter, a year at the gym, a phone, or a voucher for clothes."
+      "body": "Three days in a hotel, an electric scooter, a year at the gym, a phone, or a voucher for clothes.",
+      "note": "every 6 months…"
+    },
+    "jar": {
+      "goal": "{target, number} = Big Prize!",
+      "progress": "{count, plural, =0 {The season has just begun} one {# bag saved this season} other {# bags saved this season}}",
+      "goalMet": "Big Prize unlocked!",
+      "label": "This season: {count, number} of {target, number} bags saved"
+    },
+    "prizes": {
+      "label": "The prizes",
+      "hotel": "hotel",
+      "scooter": "e-scooter",
+      "gym": "gym",
+      "phone": "phone",
+      "clothes": "clothes"
     }
   },
   "foodWasteFacts": {
@@ -3692,7 +3718,7 @@
       "ledeAfter": "report make it plain: this is not a kitchen problem. It is a planetary one - and it touches every link of the food chain.",
       "stats": [
         {
-          "value": "40%",
+          "value": "<underlined>40%</underlined>",
           "label": "of all food produced globally is wasted each year",
           "source": "WWF Driven to Waste, 2021"
         },
@@ -3947,7 +3973,7 @@
       "title": "Three reasons to open the app right now.",
       "items": [
         {
-          "stat": "Up to 70% off",
+          "stat": "Up to <circled>70%</circled> off",
           "label": "Real food, real savings",
           "body": "Restaurant and bakery food worth 2-3x more than what you pay. Every day, all across Tunisia."
         },
@@ -4185,7 +4211,8 @@
       "eyebrow": "Limited early access",
       "title": "Ready to turn waste into revenue?",
       "body": "Join the businesses already using Too Fresh To Waste to recover lost revenue, grow their customer base, and do their part for the planet.",
-      "cta": "Start Making Revenue"
+      "cta": "Start Making Revenue",
+      "note": "0 dinars of commission to pay"
     },
     "faqs": [
       {
@@ -6204,5 +6231,13 @@
       "snapshotRetried": "Snapshot rebuild started",
       "error": "Something went wrong. Please try again."
     }
+  },
+  "notFoundPage": {
+    "eyebrow": "Error 404",
+    "title": "Nothing here…",
+    "body": "This page does not exist, or someone already picked it up.",
+    "note": "…but plenty of bags elsewhere",
+    "ctaApp": "Find a bag in the app",
+    "ctaHome": "Back to the homepage"
   }
 }

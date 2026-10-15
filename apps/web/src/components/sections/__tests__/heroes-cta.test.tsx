@@ -96,6 +96,24 @@ describe.each(LOCALES)('HeroesCta (%s)', (locale, messages) => {
     // A short arrow straight down for phones, a curve onto the word from sm.
     expect(arrows.map(svg => svg.getAttribute('viewBox'))).toEqual(['0 0 40 48', '0 0 84 60']);
   });
+
+  it('ends on the two store buttons, right after the subtitle that invites the reader', () => {
+    const { container } = renderIn(locale, messages);
+    const store = (
+      messages as { section2: { downloadButtons: Record<string, Record<string, string>> } }
+    ).section2.downloadButtons;
+    const subtitle = screen.getByText(copy['subtitle'] ?? '');
+    const buttons = subtitle.nextElementSibling;
+
+    expect(buttons?.children).toHaveLength(2);
+    expect(buttons?.children[0]).toHaveAccessibleName(
+      `${store['appStore']?.['prefix']} ${store['appStore']?.['name']}`,
+    );
+    expect(buttons?.children[1]).toHaveAccessibleName(
+      `${store['playStore']?.['prefix']} ${store['playStore']?.['name']}`,
+    );
+    expect(buttons?.parentElement).toBe(container.querySelector('section'));
+  });
 });
 
 it('is not drawn on the Heroes Wall itself, where it would link to the page it is on', () => {

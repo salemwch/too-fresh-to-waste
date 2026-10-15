@@ -1419,22 +1419,29 @@ removes decoration.
 
 Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
 
-| Primitive         | Gesture                                        | Ink    | Play                  |
-| ----------------- | ---------------------------------------------- | ------ | --------------------- |
-| `CircleMark`      | Loose loop that overshoots its start           | stroke | draws on              |
-| `MarkerUnderline` | Chisel-marker swipe under the word             | fill   | sweeps from the start |
-| `HighlighterMark` | Flat marker block behind the word              | fill   | sweeps from the start |
-| `SparkBurst`      | Five uneven rays round a gap; `rays={3}` ticks | stroke | static                |
-| `PenArrow`        | Thin pen arrow, `curve` / `down` / `back`      | stroke | draws on              |
-| `HandNote`        | §13.13 note: annotation text plus a `PenArrow` | text   | fades in              |
-| `InkHeart`        | One-stroke heart signing off a thank-you       | stroke | draws on              |
-| `InkGlobe`        | Pen globe with seven gold rays (§19-E36)       | stroke | static                |
+| Primitive         | Gesture                                                | Ink    | Play                  |
+| ----------------- | ------------------------------------------------------ | ------ | --------------------- |
+| `CircleMark`      | Loose loop that overshoots its start                   | stroke | draws on              |
+| `MarkerUnderline` | Chisel-marker swipe under the word                     | fill   | sweeps from the start |
+| `HighlighterMark` | Flat marker block behind the word                      | fill   | sweeps from the start |
+| `SparkBurst`      | Five uneven rays round a gap; `rays={3}` ticks         | stroke | static                |
+| `PenArrow`        | Thin pen arrow: `curve`, `down`, `back`, `up`, `ahead` | stroke | draws on              |
+| `HandNote`        | §13.13 note: annotation text plus a `PenArrow`         | text   | fades in              |
+| `InkHeart`        | One-stroke heart signing off a thank-you               | stroke | draws on              |
+| `InkGlobe`        | Pen globe with seven gold rays (§19-E36)               | stroke | static                |
+| `InkBag`          | An empty surprise bag, for the 404 (§19-E37)           | stroke | draws on              |
+| `InkJar`          | The season jar, filled to a level (§19-E37)            | stroke | fill rises once       |
 
 - **Colour:** `tone="gold"` (`text-secondary`) on the dark teal ground,
-  `tone="green"` (`text-brand-green`) on cream or white. `HighlighterMark` is
-  `accent-300` behind `primary-500` text (6.41), on a light ground, **once per
-  page** (§2.2); its only other tone is gold, for the Heroes Wall slogan
-  (§19-E36). The type system enforces this: no stroke primitive accepts pink,
+  `tone="green"` (`text-brand-green`) on cream or white. **A mark never takes
+  the colour of the word it marks**: where the word on the teal ground is itself
+  gold, the mark is `tone="cream"` (`text-brand-cream`, far above 3:1 on
+  `primary-500`), owner decision 2026-10-15 (homepage "TROIS", `/dream`).
+  `HighlighterMark` is `accent-300` behind `primary-500` text (6.41), on a light
+  ground, **once per page** (§2.2); its only other tone is gold, for the Heroes
+  Wall slogan (§19-E36). On the `brand-green` ground (a merchant page's closing
+  band) gold measures 2.11 and fails, so a note there is `tone="cream"` too
+  (§19-E37). The type system enforces this: no stroke primitive accepts pink,
   and the highlighter's tones are not stroke tones. The highlighter also sets
   its word in `primary-500`, overriding the heading: a green italic emphasis is
   3.08 on the pink.
@@ -1496,8 +1503,8 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
   (`#faq *:not(.font-annotation)`). Gated by `handdrawn.spec.ts`.
 - **Motion (§8.3 rule 6):** `play="load"` draws once on page load (hero only).
   `play="reveal"` draws once when the nearest `[data-revealed="true"]` ancestor
-  appears: the `useScrollReveal` sections, plus Section 4's header. The default
-  is static. Durations come from §8.1: a page's hero mark (loop or underline) is
+  appears: the `useScrollReveal` sections, Section 4 among them. The default is
+  static. Durations come from §8.1: a page's hero mark (loop or underline) is
   `slowest` (750ms); every other draw or sweep is `slower` (500ms), the homepage
   hero note's arrow included, with `standard` easing. Arrowheads follow their
   shaft at `fast` (150ms). A note fades in at `normal` (250ms) with
@@ -2661,6 +2668,55 @@ remains, and what keeps it safe:
 Not a precedent: another page that wants any of these needs its own owner
 decision recorded here.
 
+**E37. The homepage polish pass goes past §13.14's limits, by owner request.**
+`ACCEPTED 2026-10-15` The owner asked for hand-made touches beyond the limits of
+§13.14, chose concept B (tickets) for "Trois étapes" and concept B (the jar) for
+"Points et prix" from drawn concepts. What departs from the system, and what
+keeps it safe:
+
+- **A third gesture in the homepage hero** (§13.14 Placement allows two): the
+  note "L'appli est gratuite !" under the download button, on a new `up` arrow.
+  It names the app, not the merchant offer beside it, which is a paid
+  subscription. Hidden below `sm`, where the stacked buttons sit on the phones.
+- **A fourth mark on `/consumer`**: a green circle round the "-70%" saving on
+  the first quick win, a list the Placement rule would leave bare.
+- **Notes on a list and a panel**: "Bientôt chez vous ?" under the city opening
+  next on `/dream`'s rollout map (never in its sign-up panel), and "0 dinar de
+  commission à payer" above the closing sign-up on `/marketplace-surprise-bag`.
+  The merchant note claims no free price: merchants pay a subscription, and the
+  19% commission is settled in food, never paid in money (owner, 2026-10-15;
+  `.claude/work/commission-settlement-model.md`), which is what the note says.
+  Cream on `brand-green`, where gold fails at 2.11.
+- **Handwriting in place of UI on the step tickets** (§3.1, §13.13): the step
+  numbers and "C'est parti !", "Réservé !", "Bon appétit !" are
+  `font-annotation`. Numbers are `aria-hidden` (the `<ol role="list">` gives
+  each step its place; the role keeps the list in Safari once `list-style` is
+  off); the words are decoration and `aria-hidden`. The numbers are teal, not
+  the concept's gold, which is 2.2 on the ticket's cream.
+- **Several gestures in one section** (§13.14 Placement): the Rewards section
+  carries its heading underline, two notes with arrows (`ahead`, a new variant,
+  and `back`), one note without, the `InkJar` and five prize doodles. Every one
+  is `aria-hidden`; the jar's figure is also given as a sentence to screen
+  readers. Below `lg` the arrows are dropped, since the jar sits above.
+- **A figure drawn from live data**: the jar fills to `GET /public/season`, the
+  field the app reads, at most five minutes behind it (server cache). The fill
+  rises over `slower` (500ms). Between seasons, while loading or on error it is
+  drawn empty with its rule and no number, so it never claims progress. The
+  points note reads "10 points ou plus": tiers multiply the 10 per bag.
+- **Blog key figures**: each post that hangs on one figure marks it with
+  `<KeyFigure>` in its MDX, rendered as the page's one `HighlighterMark` (the
+  CTA loop is the only other mark). The how-to post has no such figure and none.
+- **The 404's bag**: `InkBag`, a picture rather than a mark on a word, drawn on
+  load like a hero mark (750ms). Its note finishes the heading's sentence.
+
+Guarded by `page-marks.test.tsx` (each page hands its tag to a mark),
+`steps-and-rewards.test.tsx` (tickets, every jar state, store buttons),
+`rollout-map.test.tsx`, `handdrawn.test.tsx`, and
+`tests/visual/handdrawn.spec.ts` and `section4.spec.ts` in a browser.
+
+Not a precedent: another page that wants any of these needs its own owner
+decision recorded here.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -2804,17 +2860,19 @@ pass at 360/768/1280, in `en`/`fr`/`ar`, in both themes.
 Append-only. Record what changed and why, so a future reader can tell a
 deliberate decision from a drift.
 
-| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-08-24 | Rewritten as the governance system. Colour rules rebuilt on measured contrast; §2.5 badge pattern replaced after the tint pattern failed AA for 7/8 statuses; spacing moved to named tokens per §4.2; radius unified on the mobile scale (§6.1, E6); §19 and §21 added. Supersedes the descriptive version at `DESIGN.v2.bak.md` and the original at `DESIGN.md.bak`.                                                                                                                                                                                                                                                                                  |
-| 2026-09-01 | §19-E1 and §19-E2 closed for light mode - the two AA text failures on coral. `--accent-foreground` moved to dark ink (3.38 -> 5.76); `--destructive` darkened to the existing `error` red `#D32F2F` (3.78 -> 4.98), fixed in `globals.css` **and** the scoped `merchant-signup.css`. §2.4 rows updated to the new measurements. Two new exceptions opened by the same work: **E31**, alpha hover lightens a filled control (4.37 / 3.75), and **E32**, the screenshot suite cannot detect a colour-token change - covered instead by `tests/visual/contrast.spec.ts`.                                                                                  |
-| 2026-09-01 | §19-E33 opened and D3 resolved. `/parcless-bag` was built on `bg-primary` / `text-primary`, which invert under `.dark` while its hardcoded colours do not: 25 of 44 text pairings failed in light and 40 in dark. Its palette is now pinned to ten page-scoped `--pb-*` tokens with **no `.dark` block**, so it renders identically in both themes; five values moved by the minimum lightness step on their own hue. 0 of 87 text nodes fail, gated by `tests/visual/contrast.spec.ts`.                                                                                                                                                               |
-| 2026-09-01 | §19-E31 resolved. The destructive hover was an alpha (`/90`, `/80`) that composited the fill toward the page; re-measured at HEAD it was 4.25 / 3.64 in light, and a dark-mode Badge instance at ~4.4 had never been recorded. Both now use a solid `--destructive-hover` from the existing error ramp - `error-600` in light (5.38), `error-100` in dark (13.85), `error-600` in both `merchant-signup` scopes. Normal, hover, focus and disabled are gated in `contrast.spec.ts`. Corrects the E2/D1 claim that `error-600 #C62828` did not exist.                                                                                                   |
-| 2026-09-01 | §19-E4 resolved (D2). `--input` split from `--border` and darkened to pass WCAG 1.4.11's 3:1 for control boundaries: `174 8% 50%` in globals light (3.65 on white), `180 10% 38%` in globals dark (3.25 on card), matching values in merchant-signup. `--border` stays unchanged for cards, dividers and separators. Follows the same pattern as mobile M17 (outline vs outlineVariant). Gated by `tests/visual/contrast.spec.ts` "input boundary meets 1.4.11".                                                                                                                                                                                       |
-| 2026-10-07 | §19-E35 opened. Mobile `GoogleSignInButton` stopped rendering Google's prebuilt artwork, whose "Continue with Google" was an outlined English path in every locale. It now renders the unmodified "G" logo next to the translated `auth.continueWithGoogle` label, using Google's light-theme branding values (stored as `googleSignInButtonColors`), with four recorded deviations: platform font, 56px height, full width, light-only.                                                                                                                                                                                                               |
-| 2026-10-14 | §3.1, §3.4 and §13.13 added: the hand-drawn annotation. An annotation face (Caveat for Latin, Aref Ruqaa for Arabic) and one marketing component, so a note can point at a link the way a person would. Governed as a system decision under §20 rather than a page style: the face is restricted to this role, never headings or UI copy. First use: the "Join local heroes" section that replaces the newsletter signup in the marketing layout.                                                                                                                                                                                                      |
-| 2026-10-14 | §13.14 added, with §2.2, §3.4, §8.3 and §13.13 amended: hand-drawn marks on the homepage (circle, marker underline, pink highlighter, spark burst, pen arrow, and the §13.13 note built from them). Owner decisions: brand-mapped colours (gold on teal, `brand-green` on cream) plus one `accent-300` highlighter per page; handwriting limited to notes, headlines unchanged. §8.3 rule 6 allows `stroke-dashoffset` for the draw-on only. Spec: `.claude/work/handdrawn-landing.md`.                                                                                                                                                                |
-| 2026-10-15 | §13.14 rollout beyond the homepage, after owner sign-off: at most three marks per page (hero plus up to two argument-carrying sections), none on photos or task UI, hero `load` and everything else `static` where a page has no scroll reveal. `HighlighterMark` now forces `primary-500` on its word (green emphasis is 3.08 on the pink). Marked: consumer, companies, esg, partners, marketplace-surprise-bag, how-to-collect, food-waste-facts, humanity-mission, mission-driven, dream, careers, parcless-bag, the city pages and the blog. Skipped: contact, coming-soon, locations index. Spec: `.claude/work/handdrawn-marketing-rollout.md`. |
-| 2026-10-15 | Four fixes: (1) Section 4: styles moved from unrendered styled-jsx to `Section4.module.css` (server HTML); fixed `primary-500` ground (dark mode had the gold heading at 1.09); 500ms reveal, hidden only under `scripting: enabled`; loop runs only near the viewport; in Arabic the pinned track now travels right (it pushed every card off-screen) and card text starts at the right. (2) §19-E22 regression: one `@radix-ui/react-direction` copy, so Arabic Tabs and menus are RTL again. (3) City pages localized (`CITY_PAGE_COPY`). (4) Careers form is a real application flow (`careers-applications.md`).                                  |
-| 2026-10-15 | §13.15 added and §13.14 amended for the Heroes Wall (`/heroes`): a new marketing component for showing a person, and `InkHeart`, a primitive that only signs off a thank-you. Governed here before shipping, per §20. Its first version is superseded by the next row.                                                                                                                                                                                                                                                                                                                                                                                 |
-| 2026-10-15 | §13.15 rewritten, §19-E36 opened: the Heroes Wall rebuilt to the owner's mockup ("each detail matters"), then trimmed at the owner's request. Full-photo cards with gold/teal rank badges and leaf/cloud figures, stat tiles, four pill tabs, a curved hero edge, and the slogan with its gold stroke, ticks and rayed globe under the download button. No hero photo. New: `InkGlobe`, `SparkBurst rays={3}`, a gold `HighlighterMark`.                                                                                                                                                                                                               |
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-08-24 | Rewritten as the governance system. Colour rules rebuilt on measured contrast; §2.5 badge pattern replaced after the tint pattern failed AA for 7/8 statuses; spacing moved to named tokens per §4.2; radius unified on the mobile scale (§6.1, E6); §19 and §21 added. Supersedes the descriptive version at `DESIGN.v2.bak.md` and the original at `DESIGN.md.bak`.                                                                                                                                                                                                                                                                                                                                      |
+| 2026-09-01 | §19-E1 and §19-E2 closed for light mode - the two AA text failures on coral. `--accent-foreground` moved to dark ink (3.38 -> 5.76); `--destructive` darkened to the existing `error` red `#D32F2F` (3.78 -> 4.98), fixed in `globals.css` **and** the scoped `merchant-signup.css`. §2.4 rows updated to the new measurements. Two new exceptions opened by the same work: **E31**, alpha hover lightens a filled control (4.37 / 3.75), and **E32**, the screenshot suite cannot detect a colour-token change - covered instead by `tests/visual/contrast.spec.ts`.                                                                                                                                      |
+| 2026-09-01 | §19-E33 opened and D3 resolved. `/parcless-bag` was built on `bg-primary` / `text-primary`, which invert under `.dark` while its hardcoded colours do not: 25 of 44 text pairings failed in light and 40 in dark. Its palette is now pinned to ten page-scoped `--pb-*` tokens with **no `.dark` block**, so it renders identically in both themes; five values moved by the minimum lightness step on their own hue. 0 of 87 text nodes fail, gated by `tests/visual/contrast.spec.ts`.                                                                                                                                                                                                                   |
+| 2026-09-01 | §19-E31 resolved. The destructive hover was an alpha (`/90`, `/80`) that composited the fill toward the page; re-measured at HEAD it was 4.25 / 3.64 in light, and a dark-mode Badge instance at ~4.4 had never been recorded. Both now use a solid `--destructive-hover` from the existing error ramp - `error-600` in light (5.38), `error-100` in dark (13.85), `error-600` in both `merchant-signup` scopes. Normal, hover, focus and disabled are gated in `contrast.spec.ts`. Corrects the E2/D1 claim that `error-600 #C62828` did not exist.                                                                                                                                                       |
+| 2026-09-01 | §19-E4 resolved (D2). `--input` split from `--border` and darkened to pass WCAG 1.4.11's 3:1 for control boundaries: `174 8% 50%` in globals light (3.65 on white), `180 10% 38%` in globals dark (3.25 on card), matching values in merchant-signup. `--border` stays unchanged for cards, dividers and separators. Follows the same pattern as mobile M17 (outline vs outlineVariant). Gated by `tests/visual/contrast.spec.ts` "input boundary meets 1.4.11".                                                                                                                                                                                                                                           |
+| 2026-10-07 | §19-E35 opened. Mobile `GoogleSignInButton` stopped rendering Google's prebuilt artwork, whose "Continue with Google" was an outlined English path in every locale. It now renders the unmodified "G" logo next to the translated `auth.continueWithGoogle` label, using Google's light-theme branding values (stored as `googleSignInButtonColors`), with four recorded deviations: platform font, 56px height, full width, light-only.                                                                                                                                                                                                                                                                   |
+| 2026-10-14 | §3.1, §3.4 and §13.13 added: the hand-drawn annotation. An annotation face (Caveat for Latin, Aref Ruqaa for Arabic) and one marketing component, so a note can point at a link the way a person would. Governed as a system decision under §20 rather than a page style: the face is restricted to this role, never headings or UI copy. First use: the "Join local heroes" section that replaces the newsletter signup in the marketing layout.                                                                                                                                                                                                                                                          |
+| 2026-10-14 | §13.14 added, with §2.2, §3.4, §8.3 and §13.13 amended: hand-drawn marks on the homepage (circle, marker underline, pink highlighter, spark burst, pen arrow, and the §13.13 note built from them). Owner decisions: brand-mapped colours (gold on teal, `brand-green` on cream) plus one `accent-300` highlighter per page; handwriting limited to notes, headlines unchanged. §8.3 rule 6 allows `stroke-dashoffset` for the draw-on only. Spec: `.claude/work/handdrawn-landing.md`.                                                                                                                                                                                                                    |
+| 2026-10-15 | §13.14 rollout beyond the homepage, after owner sign-off: at most three marks per page (hero plus up to two argument-carrying sections), none on photos or task UI, hero `load` and everything else `static` where a page has no scroll reveal. `HighlighterMark` now forces `primary-500` on its word (green emphasis is 3.08 on the pink). Marked: consumer, companies, esg, partners, marketplace-surprise-bag, how-to-collect, food-waste-facts, humanity-mission, mission-driven, dream, careers, parcless-bag, the city pages and the blog. Skipped: contact, coming-soon, locations index. Spec: `.claude/work/handdrawn-marketing-rollout.md`.                                                     |
+| 2026-10-15 | Four fixes: (1) Section 4: styles moved from unrendered styled-jsx to `Section4.module.css` (server HTML); fixed `primary-500` ground (dark mode had the gold heading at 1.09); 500ms reveal, hidden only under `scripting: enabled`; loop runs only near the viewport; in Arabic the pinned track now travels right (it pushed every card off-screen) and card text starts at the right. (2) §19-E22 regression: one `@radix-ui/react-direction` copy, so Arabic Tabs and menus are RTL again. (3) City pages localized (`CITY_PAGE_COPY`). (4) Careers form is a real application flow (`careers-applications.md`).                                                                                      |
+| 2026-10-15 | §13.15 added and §13.14 amended for the Heroes Wall (`/heroes`): a new marketing component for showing a person, and `InkHeart`, a primitive that only signs off a thank-you. Governed here before shipping, per §20. Its first version is superseded by the next row.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 2026-10-15 | §13.15 rewritten, §19-E36 opened: the Heroes Wall rebuilt to the owner's mockup ("each detail matters"), then trimmed at the owner's request. Full-photo cards with gold/teal rank badges and leaf/cloud figures, stat tiles, four pill tabs, a curved hero edge, and the slogan with its gold stroke, ticks and rayed globe under the download button. No hero photo. New: `InkGlobe`, `SparkBurst rays={3}`, a gold `HighlighterMark`.                                                                                                                                                                                                                                                                   |
+| 2026-10-15 | §13.14 Colour: a mark never takes the colour of the word it marks; a new `cream` tone circles a gold word on the teal ground (homepage "TROIS", `/dream`). §8.1 applied to the scroll reveal: 2.1s to 700ms, stagger delays scaled to a third, reduced-motion fade 1.5s to 350ms; guarded by `reveal-timing.test.ts`.                                                                                                                                                                                                                                                                                                                                                                                      |
+| 2026-10-15 | §19-E37 opened, §13.14 amended: owner-requested hand-made touches. Homepage: "Trois étapes" rebuilt as three taped tickets (no pinned horizontal track), "Points et prix" moved into its own section as a jar filled from the new `GET /public/season`, a free-app note under the hero's download button, store buttons under the "Join local heroes" subtitle (shared `StoreButtons`). Elsewhere: the "-70%" circled on `/consumer`, "40%" underlined on `/food-waste-facts`, a zero-commission note on `/marketplace-surprise-bag`, a next-city note on `/dream`, the key figure highlighted in each blog post, and a localized 404 with `InkBag`. New: `PenArrow` `up` and `ahead`, `InkBag`, `InkJar`. |

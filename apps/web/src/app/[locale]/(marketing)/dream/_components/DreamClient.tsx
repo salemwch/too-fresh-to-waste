@@ -71,7 +71,8 @@ export default function DreamClient() {
             <span className='text-secondary'>
               {/* Waits out the heading's own dream-rise (0.12s + 0.9s). */}
               {t.rich('headlineAccent', {
-                circled: marks.circled('gold', {
+                // Cream, not gold: the word itself is gold (§13.14 Colour).
+                circled: marks.circled('cream', {
                   play: 'load',
                   delay: 1100,
                   duration: MARK_DURATION.slowest,

@@ -29,9 +29,20 @@ import { locales } from '@/i18n/config';
 
 const MARKETING = join(process.cwd(), 'src/app/[locale]/(marketing)');
 
-/** Top-level marketing routes that render a page, from the filesystem. */
+/**
+ * Top-level marketing routes that render a page, from the filesystem. Not the
+ * `[...rest]` catch-all: it only ever calls `notFound()`, and the page it renders
+ * answers 404 with `noindex`, so no search engine indexes it or follows its
+ * language alternates (which it inherits from the locale layout).
+ */
 const marketingRoutes = readdirSync(MARKETING, { withFileTypes: true })
-  .filter(e => e.isDirectory() && !e.name.startsWith('(') && !e.name.startsWith('_'))
+  .filter(
+    e =>
+      e.isDirectory() &&
+      !e.name.startsWith('(') &&
+      !e.name.startsWith('_') &&
+      !e.name.startsWith('[...'),
+  )
   .map(e => `/${e.name}`)
   .filter(route => existsSync(join(MARKETING, route.slice(1), 'page.tsx')));
 
