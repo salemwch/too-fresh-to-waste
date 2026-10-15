@@ -1,0 +1,104 @@
+/**
+ * Signing in and out tells this browser's other tabs (lib/session-channel).
+ *
+ * They share the cookies: a sign-out here leaves them signed out too, and they
+ * must drop protected data now, not at their next request; a sign-in here
+ * gives them a session to check. Driven through Node's real BroadcastChannel,
+ * with "another tab" as a second instance on the same channel.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import { BroadcastChannel as NodeBroadcastChannel } from 'node:worker_threads';
+
+import { resetSessionChannelForTests } from '@/lib/session-channel';
+import { authService } from '@/services/auth.service';
+
+import { useAuth } from '../use-auth';
+
+import type { ReactNode } from 'react';
+
+jest.mock('next-intl', () => ({ useLocale: () => 'fr' }));
+jest.mock('@/services/auth.service', () => ({
+  authService: { login: jest.fn(), logout: jest.fn() },
+}));
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 30));
+
+let otherTab: NodeBroadcastChannel;
+let heard: unknown[];
+const replace = jest.fn();
+
+beforeEach(() => {
+  resetSessionChannelForTests();
+  Object.assign(globalThis, { BroadcastChannel: NodeBroadcastChannel });
+  otherTab = new NodeBroadcastChannel('tftw:session');
+  heard = [];
+  otherTab.onmessage = (event: unknown) => heard.push((event as MessageEvent).data);
+  // The sign-out's hard navigation, which jsdom cannot perform.
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { ...window.location, replace },
+  });
+});
+
+afterEach(() => {
+  otherTab.close();
+  resetSessionChannelForTests();
+});
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
+
+it('signing out tells the other tabs they are signed out too', async () => {
+  (authService.logout as jest.Mock).mockResolvedValue({});
+  const { result } = renderHook(() => useAuth(), { wrapper });
+
+  await act(async () => {
+    await result.current.logout();
+  });
+  await flush();
+
+  expect(heard).toEqual([{ type: 'ended', reason: 'signed-out' }]);
+  expect(replace).toHaveBeenCalledWith('/fr/login');
+});
+
+it('still tells them when the sign-out request itself fails', async () => {
+  (authService.logout as jest.Mock).mockRejectedValue(new Error('offline'));
+  const { result } = renderHook(() => useAuth(), { wrapper });
+
+  await act(async () => {
+    await result.current.logout();
+  });
+  await flush();
+
+  expect(heard).toEqual([{ type: 'ended', reason: 'signed-out' }]);
+});
+
+it('signing in tells the other tabs to check their session again', async () => {
+  (authService.login as jest.Mock).mockResolvedValue({
+    data: { data: { success: true, user: { userId: 'u1' }, tokens: {} } },
+  });
+  const { result } = renderHook(() => useAuth(), { wrapper });
+
+  await act(async () => {
+    await result.current.login({ email: 'm@example.tn', password: 'x', rememberMe: false });
+  });
+  await flush();
+
+  expect(heard).toEqual([{ type: 'started' }]);
+});
+
+it('a sign-in that did not finish (no user yet, e.g. MFA) tells nobody', async () => {
+  (authService.login as jest.Mock).mockResolvedValue({
+    data: { data: { success: false, requiresMfa: true } },
+  });
+  const { result } = renderHook(() => useAuth(), { wrapper });
+
+  await act(async () => {
+    await result.current.login({ email: 'm@example.tn', password: 'x', rememberMe: false });
+  });
+  await flush();
+
+  expect(heard).toEqual([]);
+});

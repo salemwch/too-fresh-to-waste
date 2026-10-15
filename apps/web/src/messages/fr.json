@@ -74,6 +74,11 @@
         "admin": "Administrateur",
         "moderator": "Modérateur"
       }
+    },
+    "sessionUnreachable": {
+      "title": "Impossible de joindre le serveur",
+      "body": "Nous n’avons pas pu vérifier votre session : le serveur ne répond pas. Nous réessayons automatiquement.",
+      "retry": "Réessayer"
     }
   },
   "nav": {
@@ -728,7 +733,8 @@
     "loginNotice": {
       "expired": "Votre session a pris fin. Reconnectez-vous.",
       "suspended": "Votre compte a été désactivé, vous avez donc été déconnecté. Contactez-nous si vous pensez qu’il s’agit d’une erreur.",
-      "verified": "Votre email est vérifié. Connectez-vous pour continuer."
+      "verified": "Votre email est vérifié. Connectez-vous pour continuer.",
+      "signedOut": "Vous vous êtes déconnecté dans un autre onglet."
     }
   },
   "dashboard": {

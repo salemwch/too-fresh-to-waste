@@ -15,7 +15,7 @@ import fr from '../../../messages/fr.json';
 import { LoginNotice, readLoginNotice } from '../login-notice';
 
 const MESSAGES = { en, fr, ar } as const;
-const REASONS = ['expired', 'suspended', 'verified'] as const;
+const REASONS = ['expired', 'suspended', 'signed-out', 'verified'] as const;
 
 describe('readLoginNotice', () => {
   it.each(REASONS)('accepts our reason "%s"', reason => {
@@ -39,6 +39,7 @@ describe.each(['en', 'fr', 'ar'] as const)('LoginNotice (%s)', locale => {
     );
 
     const notice = screen.getByRole('status');
-    expect(notice).toHaveTextContent(MESSAGES[locale].auth.loginNotice[reason]);
+    const key = reason === 'signed-out' ? 'signedOut' : reason;
+    expect(notice).toHaveTextContent(MESSAGES[locale].auth.loginNotice[key]);
   });
 });

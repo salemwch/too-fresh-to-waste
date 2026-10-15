@@ -74,6 +74,11 @@
         "admin": "Admin",
         "moderator": "Moderator"
       }
+    },
+    "sessionUnreachable": {
+      "title": "Can’t reach the server",
+      "body": "We couldn’t check your session because the server didn’t answer. We’re trying again automatically.",
+      "retry": "Try again"
     }
   },
   "nav": {
@@ -728,7 +733,8 @@
     "loginNotice": {
       "expired": "Your session has ended. Please sign in again.",
       "suspended": "Your account has been disabled, so you were signed out. Contact us if you think this is a mistake.",
-      "verified": "Your email is verified. Sign in to continue."
+      "verified": "Your email is verified. Sign in to continue.",
+      "signedOut": "You signed out in another tab."
     }
   },
   "dashboard": {

@@ -6,8 +6,11 @@ import { useLocale } from 'next-intl';
 import { useAuthStore } from '@/lib/auth';
 import { Skeleton } from '@foodwaste/ui';
 
+import { SessionUnreachable } from './session-unreachable';
+
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading, isLoggingOut, sessionEndReason } = useAuthStore();
+  const { isAuthenticated, isLoading, isLoggingOut, sessionEndReason, isUnreachable } =
+    useAuthStore();
   const router = useRouter();
   const pathname = usePathname();
   const locale = useLocale();
@@ -17,13 +20,24 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     // Everything else that ends a session (a refresh that cannot succeed, a
     // disabled account) only clears the store, and this is where a protected
     // page answers it. Public pages have no guard, so their visitors stay put.
-    if (!isLoading && !isAuthenticated && !isLoggingOut) {
+    // Not when the check could not reach the server: that says nothing about
+    // the session, and the panel below retries instead (no login bounce).
+    if (!isLoading && !isAuthenticated && !isLoggingOut && !isUnreachable) {
       const callbackUrl = encodeURIComponent(pathname);
       // The login page tells the user why: an expired session or a disabled account.
       const reason = sessionEndReason ? `&reason=${sessionEndReason}` : '';
       router.replace(`/${locale}/login?callbackUrl=${callbackUrl}${reason}`);
     }
-  }, [isAuthenticated, isLoading, isLoggingOut, sessionEndReason, router, pathname, locale]);
+  }, [
+    isAuthenticated,
+    isLoading,
+    isLoggingOut,
+    isUnreachable,
+    sessionEndReason,
+    router,
+    pathname,
+    locale,
+  ]);
 
   if (isLoading) {
     return (
@@ -54,6 +68,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     );
+  }
+
+  if (!isAuthenticated && isUnreachable && !isLoggingOut) {
+    return <SessionUnreachable />;
   }
 
   // During logout, keep rendering children until navigation completes.

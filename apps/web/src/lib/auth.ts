@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type { UserResponse } from '@foodwaste/shared';
 
+import { announceSession, type BroadcastEndReason } from './session-channel';
+
 // ─── Legacy localStorage cleanup ────────────────────────────────────────────
 // Previous versions cached the user profile in localStorage under 'wfa_user'.
 // Remove it once on load so no PII lingers in client-side storage.
@@ -8,6 +10,8 @@ function clearLegacyUserCache() {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem('wfa_user');
+    // The old cross-tab refresh notice, now sent on a BroadcastChannel.
+    window.localStorage.removeItem('wfa_tokens_ts');
   } catch {
     // Ignore — private browsing or quota errors
   }
@@ -26,10 +30,28 @@ interface AuthState {
    * `endSession`; read by AuthGuard to say why it sends someone to sign in.
    */
   sessionEndReason: SessionEndReason | null;
+  /**
+   * The session could not be checked at all: the server did not answer, or
+   * answered 5xx or 429 (`classifySessionFailure` says "transient"). Says nothing
+   * about the session, so AuthGuard must neither redirect nor show the page:
+   * redirecting on it bounced merchants between /login and the dashboard
+   * whenever the backend was down, because the edge middleware, which still
+   * holds a valid access cookie, sent /login straight back.
+   */
+  isUnreachable: boolean;
+  /** Bumped to ask AuthProvider to check the session again (retry, reconnect). */
+  sessionCheckRequest: number;
 }
 
-/** `expired`: the refresh can never succeed. `suspended`: the account was disabled. */
-export type SessionEndReason = 'expired' | 'suspended';
+/**
+ * - `expired`: the refresh can never succeed.
+ * - `suspended`: the account was disabled.
+ * - `signed-out`: the user signed out in another tab.
+ *
+ * One list with the reasons the tabs tell each other (lib/session-channel), so
+ * a reason one tab can announce is always one the next can act on.
+ */
+export type SessionEndReason = BroadcastEndReason;
 
 interface AuthActions {
   setUser: (user: UserResponse | null) => void;
@@ -37,7 +59,9 @@ interface AuthActions {
   setAuthenticated: (isAuthenticated: boolean) => void;
   setLoading: (isLoading: boolean) => void;
   logout: () => void;
-  endSession: (reason: SessionEndReason) => void;
+  endSession: (reason: SessionEndReason, options?: { fromAnotherTab?: boolean }) => void;
+  markUnreachable: () => void;
+  requestSessionCheck: () => void;
   setActiveEstablishmentId: (id: string | null) => void;
 }
 
@@ -66,6 +90,8 @@ export const useAuthStore = create<AuthStore>(set => ({
   isLoggingOut: false,
   activeEstablishmentId: null,
   sessionEndReason: null,
+  isUnreachable: false,
+  sessionCheckRequest: 0,
 
   // Actions
   setUser: user => {
@@ -87,7 +113,7 @@ export const useAuthStore = create<AuthStore>(set => ({
     // if the user logs back in after a logout in the same browser session.
     set(
       isAuthenticated
-        ? { isAuthenticated, isLoggingOut: false, sessionEndReason: null }
+        ? { isAuthenticated, isLoggingOut: false, sessionEndReason: null, isUnreachable: false }
         : { isAuthenticated },
     );
   },
@@ -113,14 +139,19 @@ export const useAuthStore = create<AuthStore>(set => ({
    * sign in; a public page simply carries on, signed out. The network layer
    * never redirects: that is what bounced every anonymous visitor from the
    * homepage to /login (2026-10-15).
+   *
+   * The other tabs are told, unless the end came from one of them (which would
+   * echo between tabs forever). They share these cookies, so they are signed
+   * out too, and now stop showing protected data at once.
    */
-  endSession: (reason: SessionEndReason) => {
+  endSession: (reason: SessionEndReason, options = {}) => {
+    if (!options.fromAnotherTab) announceSession({ type: 'ended', reason });
     set(state =>
       // A sign-out in progress keeps its own navigation: a request refused in
       // the moment between POST /auth/logout and the page unloading must not
       // clear isLoggingOut, or AuthGuard would blank the page and race it.
       state.isLoggingOut
-        ? { user: null, isAuthenticated: false, isLoading: false }
+        ? { user: null, isAuthenticated: false, isLoading: false, isUnreachable: false }
         : {
             user: null,
             isAuthenticated: false,
@@ -128,9 +159,15 @@ export const useAuthStore = create<AuthStore>(set => ({
             isLoggingOut: false,
             activeEstablishmentId: null,
             sessionEndReason: reason,
+            isUnreachable: false,
           },
     );
   },
+
+  /** The check could not reach the server. The session itself is untouched. */
+  markUnreachable: () => set({ isUnreachable: true, isLoading: false }),
+
+  requestSessionCheck: () => set(state => ({ sessionCheckRequest: state.sessionCheckRequest + 1 })),
 
   setActiveEstablishmentId: (id: string | null) => set({ activeEstablishmentId: id }),
 }));

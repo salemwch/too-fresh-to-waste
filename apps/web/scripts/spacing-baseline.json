@@ -4926,6 +4926,15 @@
       "h:144": 1
     }
   },
+  "apps/web/src/components/guards/session-unreachable.tsx": {
+    "A": {
+      "px:24": 1,
+      "gap:16": 1
+    },
+    "B": {
+      "size:48": 1
+    }
+  },
   "apps/web/src/components/handdrawn/HandNote.tsx": {
     "A": {
       "gap:4": 1,

@@ -20,7 +20,12 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/fr/merchant/dashboard',
 }));
 
-jest.mock('next-intl', () => ({ useLocale: () => 'fr' }));
+jest.mock('next-intl', () => ({
+  useLocale: () => 'fr',
+  // The panel's copy is checked per locale by the registration-chains suite;
+  // here the key itself is enough to find each element.
+  useTranslations: () => (key: string) => key,
+}));
 
 const renderGuard = () =>
   render(
@@ -37,6 +42,8 @@ beforeEach(() => {
     isLoading: false,
     isLoggingOut: false,
     sessionEndReason: null,
+    isUnreachable: false,
+    sessionCheckRequest: 0,
   });
 });
 
@@ -108,4 +115,94 @@ it('patching the user never signs an ended session back in', () => {
 
   expect(useAuthStore.getState().isAuthenticated).toBe(false);
   expect(useAuthStore.getState().user).toBeNull();
+});
+
+describe('when the session check cannot reach the server', () => {
+  // The backend is down. Before: the guard took "could not check" for "signed
+  // out" and sent the page to /login, where the edge middleware (holding a
+  // valid access cookie) sent it straight back, round and round.
+  const unreachable = () =>
+    useAuthStore.setState({ isAuthenticated: false, isLoading: false, isUnreachable: true });
+  const requests = () => useAuthStore.getState().sessionCheckRequest;
+
+  afterEach(() => jest.useRealTimers());
+
+  it('shows a retry panel: no redirect, and not the page', () => {
+    unreachable();
+    const { getByRole, queryByText } = renderGuard();
+
+    expect(getByRole('alert')).toHaveTextContent('title');
+    expect(replace).not.toHaveBeenCalled();
+    expect(queryByText('protected')).toBeNull();
+  });
+
+  it('checks again on demand', () => {
+    unreachable();
+    const { getByRole } = renderGuard();
+
+    act(() => getByRole('button', { name: 'retry' }).click());
+
+    expect(requests()).toBe(1);
+  });
+
+  it('checks again by itself, backing off: 2s, then 4s', () => {
+    jest.useFakeTimers();
+    unreachable();
+    renderGuard();
+
+    act(() => jest.advanceTimersByTime(1999));
+    expect(requests()).toBe(0);
+    act(() => jest.advanceTimersByTime(1));
+    expect(requests()).toBe(1);
+    act(() => jest.advanceTimersByTime(3999));
+    expect(requests()).toBe(1);
+    act(() => jest.advanceTimersByTime(1));
+    expect(requests()).toBe(2);
+  });
+
+  it('never checks faster than every 30 seconds, however long the outage', () => {
+    jest.useFakeTimers();
+    unreachable();
+    renderGuard();
+
+    // 2 + 4 + 8 + 16 seconds of backoff, then a steady 30. One act per step:
+    // each next timer is scheduled by the render the previous one caused.
+    for (const step of [2000, 4000, 8000, 16_000]) {
+      act(() => jest.advanceTimersByTime(step));
+    }
+    const afterBackoff = requests();
+    expect(afterBackoff).toBe(4);
+    act(() => jest.advanceTimersByTime(29_999));
+    expect(requests()).toBe(afterBackoff);
+    act(() => jest.advanceTimersByTime(1));
+    expect(requests()).toBe(afterBackoff + 1);
+  });
+
+  it('checks at once when the connection comes back, or the tab comes back into view', () => {
+    unreachable();
+    renderGuard();
+
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(requests()).toBe(1);
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(requests()).toBe(2);
+  });
+
+  it('shows the page once a check succeeds, and redirects if one is refused', () => {
+    unreachable();
+    const { queryByText, queryByRole } = renderGuard();
+
+    act(() => useAuthStore.setState({ isAuthenticated: true, isUnreachable: false }));
+    expect(queryByText('protected')).not.toBeNull();
+    expect(queryByRole('alert')).toBeNull();
+
+    act(() => useAuthStore.getState().endSession('expired'));
+    expect(replace).toHaveBeenCalledWith(expect.stringContaining('&reason=expired'));
+  });
 });
