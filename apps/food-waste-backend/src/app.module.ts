@@ -14,6 +14,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { ArchiveModule } from './archive/archive.module';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
+import { ClientIpMiddleware } from './common/middleware/client-ip.middleware';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { GlobalSanitizationMiddleware } from './common/middleware/global-sanitization.middleware';
 import { MonthlyBagGoalModule } from './community-goal/community-goal.module';
@@ -189,9 +190,12 @@ import { VotingModule } from './voting/voting.module';
 export class AppModule implements NestModule {
   /**
    * Configure global middleware
-   * Order matters: CorrelationIdMiddleware -> Sanitization -> ValidationPipe (in main.ts)
+   * Order matters: ClientIp (before anything reads req.ip) -> CorrelationId ->
+   * Sanitization -> ValidationPipe (in main.ts)
    */
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(CorrelationIdMiddleware, GlobalSanitizationMiddleware).forRoutes('*');
+    consumer
+      .apply(ClientIpMiddleware, CorrelationIdMiddleware, GlobalSanitizationMiddleware)
+      .forRoutes('*');
   }
 }

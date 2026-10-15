@@ -33,17 +33,17 @@ most 5 per hour).
 
 Request body (JSON):
 
-| Field        | Type                                                       | Rule                                                        |
-| ------------ | ---------------------------------------------------------- | ----------------------------------------------------------- |
-| `name`       | string                                                     | required, whitespace runs folded to one space, 2-120 chars  |
-| `email`      | string                                                     | required, valid email, at most 254 chars, lower-cased       |
-| `phone`      | string                                                     | optional, at most 30 chars, digits / whitespace / `+ - ( )` |
-| `position`   | `'backend' \| 'growth' \| 'brand' \| 'frontend' \| 'open'` | required (`open` = open application)                        |
-| `profileUrl` | string                                                     | optional, `https://` URL, at most 300 chars                 |
-| `letter`     | string                                                     | required, 50-4000 chars of the sanitized, trimmed text      |
-| `consent`    | boolean                                                    | required, must be `true`                                    |
-| `locale`     | `'en' \| 'fr' \| 'ar'`                                     | optional, default `'en'`                                    |
-| `website`    | any                                                        | honeypot: never validated; filled means dropped             |
+| Field        | Type                                                       | Rule                                                            |
+| ------------ | ---------------------------------------------------------- | --------------------------------------------------------------- |
+| `name`       | string                                                     | required, whitespace runs folded to one space, 2-120 chars      |
+| `email`      | string                                                     | required, valid email, at most 254 chars, lower-cased           |
+| `phone`      | string                                                     | optional, at most 30 chars, digits / whitespace / `+ - ( )`     |
+| `position`   | `'backend' \| 'growth' \| 'brand' \| 'frontend' \| 'open'` | required (`open` = open application)                            |
+| `profileUrl` | string                                                     | optional, `https://` URL, at most 300 chars                     |
+| `letter`     | string                                                     | required, 50-4000 chars, trimmed, kept as typed (not sanitized) |
+| `consent`    | boolean                                                    | required, must be `true`                                        |
+| `locale`     | `'en' \| 'fr' \| 'ar'`                                     | optional, default `'en'`                                        |
+| `website`    | any                                                        | honeypot: never validated; filled means dropped                 |
 
 Lengths are characters as validator.js counts them (an emoji is one), measured
 after the global sanitization middleware has stripped tags and decoded entities.
@@ -184,6 +184,36 @@ Responses (the app's envelope; a success is `{ status, data, timestamp }`):
   applicant resend, which stores a duplicate (no idempotency key); when Redis is
   down the throttler fails the request with a 500 before anything is stored, as
   on every throttled route.
+
+- 2026-10-15, third pass (owner asked to fix the three open items): **the letter
+  keeps its angle brackets.** `GlobalSanitizationMiddleware` now has a per-path,
+  per-field plain-text list (`PLAIN_TEXT_BODY_FIELDS`), and the careers `letter`
+  is its only entry: it is stored as plain text and its one consumer, the
+  notification email, escapes it. This reverses the earlier "still lossy, not
+  this form's to fix" note. Rejected: exempting the whole route (the name lands
+  in an email subject and no other field gains anything from raw input). The
+  form now counts the letter as typed and the name after the sanitizer.
+- 2026-10-15, third pass: **the shared-address limit is fixed.** Verified first:
+  production runs proxy mode (the live bundle's axios baseURL is `/api/v1`,
+  responses carry `Server: Vercel` and `X-Render-Origin-Server`). The web
+  middleware forwards the address Vercel observed with a shared secret
+  (`API_PROXY_SECRET` on Vercel, `TRUSTED_PROXY_SECRET` on Render), and
+  `ClientIpMiddleware` trusts it only when the secret matches. Without both
+  secrets set, nothing changes. Rejected: trusting the leftmost X-Forwarded-For
+  unconditionally (a direct caller to api.toofreshtowaste.com can set it),
+  listing Vercel's egress ranges (not a fixed published set), and switching
+  production to direct mode (the auth cookies live on the web origin). This
+  reverses the earlier "known limit, not fixed" note.
+- 2026-10-15, third pass: **the five decorative throttles are real.** Signed-in
+  routes (`POST /orders` 1 per 5s, retry-payment 3 per 5 min, favorites toggle
+  10 per minute) use the new `UserThrottlerGuard`, keyed on the account rather
+  than the address; the public ones (waitlist 5 per minute, generate-password 30
+  per minute) use `ThrottlerGuard`. The limits are the ones the decorators
+  already declared. `KNOWN_DECORATIVE_THROTTLES` is gone: the matrix check
+  accepts none. Mobile's favourite toggle already rolls back and shows a
+  translated toast on any failure, 429 included.
+- 2026-10-15, third pass: **`careers.integration.spec.ts` ran green** against
+  the local replica set (4 of 4, TTL index included).
 
 ## Open questions
 

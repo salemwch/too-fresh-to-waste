@@ -268,18 +268,37 @@ describe('ApplicationForm', () => {
     expect(screen.queryByText(form.errors.letterShort)).not.toBeInTheDocument();
   });
 
-  it('counts only the text the API keeps once it strips anything shaped like a tag', () => {
+  it('keeps text in angle brackets in the letter, counted and sent as typed', async () => {
+    // The API keeps the letter as typed (GlobalSanitizationMiddleware
+    // exempts it), so "<Suspense>" counts and arrives intact: 72 characters.
+    fetchMock.mockResolvedValue({ ok: true, status: 201 });
     renderIn();
-    const letter = field(form.letterLabel);
-    // 72 characters typed; the API's sanitizer removes "<Suspense>" and
-    // "<ErrorBoundary>" before it measures, leaving 47.
     const typed = 'I build React apps with <Suspense> and <ErrorBoundary> every single day.';
+    fillValid();
+    const letter = field(form.letterLabel);
 
     fireEvent.change(letter, { target: { value: typed } });
     fireEvent.blur(letter);
 
-    expect(screen.getByText(`${apiLength(apiText(typed))} / 4000`)).toBeInTheDocument();
-    expect(screen.getByText(form.errors.letterShort)).toBeInTheDocument();
+    expect(screen.getByText(`${apiLength(typed)} / 4000`)).toBeInTheDocument();
+    expect(screen.queryByText(form.errors.letterShort)).not.toBeInTheDocument();
+    submit();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({ letter: typed });
+  });
+
+  it('measures the name after the sanitizer the API still runs on it', () => {
+    // The API strips "<b>" from the name before checking its 2-120 length, so
+    // eight characters typed are one character checked.
+    renderIn();
+    const name = field(form.nameLabel);
+
+    fireEvent.change(name, { target: { value: '<b>A</b>' } });
+    fireEvent.blur(name);
+
+    expect(apiLength(apiText('<b>A</b>'))).toBe(1);
+    expect(screen.getByText(form.errors.nameLength)).toBeInTheDocument();
   });
 
   it('shows a letter the API rejected as too short under the letter', async () => {

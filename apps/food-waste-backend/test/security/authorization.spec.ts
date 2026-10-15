@@ -128,21 +128,6 @@ const USER_LEVEL_ROUTES_UNDER_PRIVILEGED_PATHS: Readonly<Record<string, string>>
     'reports remain gated by ModerationAccessGuard.',
 };
 
-/**
- * Routes whose `@Throttle` is decorative today: no ThrottlerGuard reads it, so
- * nothing is limited. Found 2026-10-15 by the check below, when the careers
- * route shipped with the same mistake. Listed so the check can gate every new
- * route now; each is a defect to fix (add `@UseGuards(ThrottlerGuard)` and
- * test the limit), not an accepted exception. Remove an entry when it is fixed.
- */
-const KNOWN_DECORATIVE_THROTTLES: readonly string[] = [
-  'POST /auth/generate-password',
-  'POST /favorites/toggle',
-  'POST /orders',
-  'POST /orders/:id/retry-payment',
-  'POST /public/waitlist',
-];
-
 /** Any guard that rate-limits, by whatever means (credential-endpoint check). */
 const hasRateLimitGuard = (r: RouteRecord): boolean =>
   r.guards.some(g => /Throttler|RateLimit/.test(g));
@@ -275,20 +260,12 @@ describe('authorization matrix', () => {
       // Same trap as @Roles: this backend registers no global ThrottlerGuard,
       // so @Throttle is inert metadata unless the route (or its controller)
       // also has a guard that reads it. It reads exactly like a working limit.
-      const decorative = routes
-        .filter(r => r.hasThrottle && !readsThrottle(r))
-        .filter(r => !KNOWN_DECORATIVE_THROTTLES.includes(r.id))
-        .map(describeRoute);
+      // Found 2026-10-15 on the careers route and five older ones (orders,
+      // retry-payment, favorites toggle, waitlist, generate-password), all
+      // fixed the same day. No allowlist: a decorative limit is never accepted.
+      const decorative = routes.filter(r => r.hasThrottle && !readsThrottle(r)).map(describeRoute);
 
       expect(decorative).toEqual([]);
-    });
-
-    it('keeps the decorative-throttle list honest', () => {
-      // A fixed route must leave the list, or it could regress unnoticed.
-      const live = new Set(routes.filter(r => r.hasThrottle && !readsThrottle(r)).map(r => r.id));
-      const stale = KNOWN_DECORATIVE_THROTTLES.filter(id => !live.has(id));
-
-      expect(stale).toEqual([]);
     });
   });
 });

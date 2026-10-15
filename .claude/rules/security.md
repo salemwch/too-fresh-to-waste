@@ -13,7 +13,10 @@ description: Security standards applied to all files in the monorepo
    mobile and web. Validate at system boundaries.
 4. **XSS prevention**: backend `GlobalSanitizationMiddleware` sanitizes all
    inputs. Web uses Next.js built-in escaping. Mobile uses no
-   `dangerouslySetInnerHTML`.
+   `dangerouslySetInnerHTML`. The one exception is its `PLAIN_TEXT_BODY_FIELDS`
+   list (today only the careers `letter`): free text kept as typed. Adding a
+   field there means every consumer of it escapes on output and nothing ever
+   renders it as HTML.
 5. **Auth**: JWT with short access tokens (~15min), refresh token rotation, MFA
    support, session middleware.
 6. **RBAC**: Role-based guards — consumer, merchant, admin, moderator. Enforce

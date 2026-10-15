@@ -31,6 +31,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { decodeProtectedHeader, importSPKI, jwtVerify, type KeyLike } from 'jose';
 import { routing } from './i18n/routing';
 import { defaultLocale, type Locale, isValidLocale } from './i18n/config';
+import { apiProxyRequestHeaders } from './lib/api-proxy-headers';
 
 // Cookie name for storing user's locale preference
 const LOCALE_COOKIE_NAME = 'NEXT_LOCALE';
@@ -159,6 +160,16 @@ async function verifySession(
 export default async function middleware(request: NextRequest) {
   // Get the pathname
   const { pathname } = request.nextUrl;
+
+  // Calls the next.config rewrite forwards to the API: pass on the visitor's
+  // address (lib/api-proxy-headers.ts). Nothing else here applies to them.
+  if (pathname.startsWith('/api/')) {
+    return NextResponse.next({
+      request: {
+        headers: apiProxyRequestHeaders(request.headers, process.env['API_PROXY_SECRET']),
+      },
+    });
+  }
 
   // Check if pathname already has a locale prefix
   const pathnameHasLocale = routing.locales.some(
@@ -290,11 +301,12 @@ export default async function middleware(request: NextRequest) {
 
 export const config = {
   // Match all pathnames except for:
-  // - API routes
+  // - API routes (matched separately below, for the proxy headers only)
   // - Static files (anything with a file extension, including favicon.svg)
   // - Internal Next.js paths
   matcher: [
     '/((?!api|_next|_vercel|monitoring|favicon\\.ico|favicon\\.svg|favicon\\.png|apple-touch-icon\\.png|site\\.webmanifest|robots\\.txt|.*\\..*).*)',
     '/',
+    '/api/:path*',
   ],
 };

@@ -936,6 +936,7 @@ export class AuthController {
   @Public()
   // Anonymous, and every call runs a CSPRNG draw plus a zxcvbn analysis. Without
   // a limit it is a free CPU sink for any caller on the internet.
+  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 30, ttl: 60000 } }) // 30 per minute
   @HttpCode(HttpStatus.OK)
   generateSecurePassword(@Body() body: GeneratePasswordDto) {

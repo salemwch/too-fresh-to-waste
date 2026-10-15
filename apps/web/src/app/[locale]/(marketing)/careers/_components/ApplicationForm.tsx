@@ -77,8 +77,10 @@ export const apiLength = (text: string) =>
 
 /**
  * The API's rules, checked here so most mistakes are caught before sending.
- * Name and letter lengths are measured on `apiText` with `apiLength`, as the
- * API measures them. Email and URL syntax are close to, not identical with,
+ * Lengths are counted with `apiLength`, as the API counts them. The name is
+ * measured on `apiText`, since the API sanitizes it first; the letter is
+ * exempt from that (GlobalSanitizationMiddleware keeps it as typed, so "<React>"
+ * survives) and is only trimmed. Email and URL syntax are close to, not identical with,
  * the API's validator.js checks, so a field the API still rejects comes back
  * as a 400 and is shown under that field (`serverFieldErrors`). Each message
  * is a key under `careers.form.errors`.
@@ -103,7 +105,7 @@ const schema = z.object({
     .max(300, 'profileInvalid')
     .refine(value => value === '' || isHttpsUrl(value), 'profileInvalid'),
   letter: z.string().superRefine((value, ctx) => {
-    const length = apiLength(apiText(value));
+    const length = apiLength(value.trim());
     if (value.trim() === '') ctx.addIssue({ code: 'custom', message: 'letterRequired' });
     else if (length < LETTER_MIN) ctx.addIssue({ code: 'custom', message: 'letterShort' });
     else if (length > LETTER_MAX) ctx.addIssue({ code: 'custom', message: 'letterLong' });
@@ -169,7 +171,7 @@ function serverFieldErrors(body: unknown, values: Values): Errors {
     if (!isField(field)) continue;
     errors[field] =
       field === 'letter'
-        ? apiLength(apiText(values.letter)) > LETTER_MAX
+        ? apiLength(values.letter.trim()) > LETTER_MAX
           ? 'letterLong'
           : 'letterShort'
         : SERVER_FIELD_MESSAGE[field];
@@ -379,7 +381,7 @@ export function ApplicationForm({ positions }: { positions: readonly PositionOpt
     </label>
   );
 
-  const letterLength = apiLength(apiText(values.letter));
+  const letterLength = apiLength(values.letter.trim());
   const submitting = status === 'submitting';
   // Set on submit, and gone once every field it pointed at is fixed.
   const summaryVisible = showSummary && FIELDS.some(field => errors[field]);
@@ -548,9 +550,9 @@ export function ApplicationForm({ positions }: { positions: readonly PositionOpt
           aria-required='true'
           rows={7}
           // No maxLength: it would silently cut a pasted letter, and it counts
-          // UTF-16 units of the raw text where the API counts characters of
-          // the sanitized text (apiLength, apiText). The counter and the
-          // letterLong error say when it is too long.
+          // UTF-16 units of the untrimmed text where the API counts characters
+          // of the trimmed one (apiLength). The counter and the letterLong
+          // error say when it is too long.
           aria-invalid={Boolean(errors.letter)}
           aria-describedby={describedBy('letter', id('letter-hint'))}
           value={values.letter}
