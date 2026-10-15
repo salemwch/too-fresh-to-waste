@@ -39,7 +39,7 @@ module.exports = {
    * change that removes tests on purpose. See
    * packages/jest-config/min-tests-reporter.js.
    */
-  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 2839 }]],
+  reporters: ['default', ['@foodwaste/jest-config/min-tests-reporter', { minPassedTests: 2922 }]],
 
   /*
    * The react-native preset resolves packages through their `browser` field,

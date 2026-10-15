@@ -16,10 +16,14 @@ import type { LoyaltyAccount, GamificationStats } from '../types/loyalty.types';
 const LOYALTY_ACCOUNT_KEY = ['loyalty', 'account'] as const;
 const GAMIFICATION_KEY = ['loyalty', 'gamification'] as const;
 
-export function useLoyalty() {
-  const queryClient = useQueryClient();
-
-  const accountQuery = useQueryWithFocus<LoyaltyAccount, Error>(
+/**
+ * The loyalty account on its own. For a screen whose state depends only on the
+ * account (consent switches), so a slow or failed gamification request cannot
+ * hold its loading state or hide its error. Same key and options as the
+ * account half of `useLoyalty`, so both read one cache entry.
+ */
+export function useLoyaltyAccount() {
+  return useQueryWithFocus<LoyaltyAccount, Error>(
     LOYALTY_ACCOUNT_KEY,
     () => loyaltyService.getAccount(),
     {
@@ -27,6 +31,12 @@ export function useLoyalty() {
       gcTime: 1000 * 60 * 30, // 30 min
     },
   );
+}
+
+export function useLoyalty() {
+  const queryClient = useQueryClient();
+
+  const accountQuery = useLoyaltyAccount();
 
   const gamificationQuery = useQueryWithFocus<GamificationStats, Error>(
     GAMIFICATION_KEY,

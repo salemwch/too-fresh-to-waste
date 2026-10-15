@@ -776,7 +776,21 @@
     "a11yFollowUsHint": "Ouvre {{network}} dans votre navigateur ou l’application",
     "consentNotSet": "Non défini",
     "consentRealName": "Nom et photo affichés",
-    "consentAnonymous": "Affiché en anonyme"
+    "consentAnonymous": "Affiché en anonyme",
+    "heroWallTitle": "Mur des héros",
+    "heroWallShowMe": "M'afficher sur le Mur des héros",
+    "heroWallShowMeHelper": "Votre prénom (premier mot seulement), l'initiale de votre nom, la ville où vous sauvez des repas, vos paniers sauvés et le CO₂ évité. Votre photo seulement si vous l'activez. Vous apparaissez dès votre premier panier sauvé. Visible par tous sur toofreshtowaste.com.",
+    "heroWallShowPhoto": "Afficher ma photo",
+    "heroWallShowPhotoHelper": "Votre photo de profil à la place de votre initiale.",
+    "heroWallNoPhotoHelper": "Ajoutez une photo de profil pour l'afficher ici. En attendant, le mur affiche votre initiale.",
+    "heroWallSeeWall": "Voir le mur",
+    "heroWallConfirmTitle": "Rejoindre le Mur des héros ?",
+    "heroWallConfirmBody": "Votre prénom (premier mot seulement), l'initiale de votre nom, la ville où vous sauvez des repas, vos paniers sauvés et le CO₂ évité seront publics sur toofreshtowaste.com. Votre photo seulement si vous l'activez. Vous apparaissez dès votre premier panier sauvé, et vous pouvez quitter le mur à tout moment, ici même.",
+    "heroWallConfirmCancel": "Pas maintenant",
+    "heroWallConfirmJoin": "Rejoindre le mur",
+    "heroWallSaveError": "Votre choix n'a pas pu être enregistré. Vérifiez votre connexion et réessayez.",
+    "heroWallLoadError": "Ce réglage n'a pas pu être chargé. Vérifiez votre connexion et réessayez.",
+    "heroWallA11yRetryHint": "Tente de charger à nouveau ce réglage"
   },
   "settings": {
     "notifications": "Notifications",
