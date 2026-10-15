@@ -18,7 +18,7 @@ import { Link } from '@/i18n/routing';
 import { API_BASE_URL } from '@/lib/api-base-url';
 
 /** The roles the backend accepts (.claude/work/careers-applications.md). */
-export const CAREER_POSITIONS = ['backend', 'growth', 'brand', 'frontend', 'open'] as const;
+const CAREER_POSITIONS = ['backend', 'growth', 'brand', 'frontend', 'open'] as const;
 export type CareerPosition = (typeof CAREER_POSITIONS)[number];
 
 export interface PositionOption {
