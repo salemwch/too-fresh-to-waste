@@ -4568,7 +4568,7 @@
     "form": {
       "eyebrow": "Ready to join us?",
       "title": "Tell us your story.",
-      "lede": "No CV required (you can attach one in your letter if you like). We care more about who you are, what drives you, and what you will bring to the mission.",
+      "lede": "No CV required. If you have one, or a LinkedIn or portfolio, add the link below. We care more about who you are, what drives you, and what you will bring to the mission.",
       "nameLabel": "Full Name",
       "namePlaceholder": "Your full name",
       "emailLabel": "Email Address",
@@ -4579,11 +4579,35 @@
       "positionPlaceholder": "Select a position…",
       "letterLabel": "Your Story - How Will You Help Us Change the World?",
       "letterPlaceholder": "Tell us who you are, what drives you, and what you would bring to Too Fresh To Waste. This is not a cover letter - it is your chance to speak to us as a human being. What change do you want to see? Why does this mission matter to you personally? What will you add that no one else can?",
-      "letterHint": "Minimum 100 words. Be authentic - we value honesty over polish.",
+      "letterHint": "At least {min} characters. Be authentic - we value honesty over polish.",
       "submit": "Send My Application",
       "successTitle": "Application received.",
       "successBody": "Thank you for believing in our mission. We read every single application personally. If your vision aligns with ours, we will be in touch soon.",
-      "successSignature": "- The Too Fresh To Waste Team"
+      "successSignature": "- The Too Fresh To Waste Team",
+      "requiredNote": "Fields marked * are required.",
+      "profileLabel": "LinkedIn, CV or portfolio link",
+      "profileHint": "Optional. A link starting with https://",
+      "positionOpen": "Open application",
+      "consentLabel": "I agree that Too Fresh To Waste may keep and use my application to consider me for this and future roles, as described in the <link>privacy policy</link>.",
+      "sending": "Sending your application...",
+      "letterCount": "{count} / {max}",
+      "errors": {
+        "nameRequired": "Please enter your full name.",
+        "nameLength": "Your name should be 2 to 120 characters.",
+        "emailRequired": "Please enter your email address.",
+        "emailInvalid": "Please enter a valid email address, like name@example.com.",
+        "phoneInvalid": "Use digits, spaces and + - ( ) only, up to 30 characters.",
+        "positionRequired": "Please choose the position you are applying for.",
+        "profileInvalid": "Please enter a full link starting with https://",
+        "letterRequired": "Please tell us your story.",
+        "letterShort": "Tell us a little more - at least 50 characters.",
+        "letterLong": "Please keep it under 4,000 characters.",
+        "consentRequired": "Please confirm we may keep your application.",
+        "summary": "Some fields need your attention. Please check the highlighted fields below.",
+        "rateLimited": "You have sent several applications in a short time. Please try again in an hour.",
+        "invalid": "We could not accept the application as sent. Please check the fields and try again.",
+        "generic": "We could not send your application. Please try again in a moment, or email us at <mail>{email}</mail>."
+      }
     }
   },
   "esg": {

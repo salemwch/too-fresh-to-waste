@@ -1,0 +1,508 @@
+/*
+ * Section 4 styles. A CSS module, so they ship in the server HTML: they used
+ * to live in a styled-jsx block that this App Router app only injected after
+ * hydration, which left the section unstyled for the first moments of every
+ * visit (no ground, no layout) and made React report a className mismatch.
+ */
+
+/* ── Scroll wrapper: tall to create scroll room ── */
+.s4-scroll-wrap {
+  height: 300vh;
+  position: relative;
+  background-color: theme('colors.primary.500');
+}
+
+/* ── Wave: the cream-to-teal edge, above the pinned section ── */
+.s4-wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  transform: translateY(-99%);
+  z-index: 11;
+  pointer-events: none;
+}
+
+/* ── Pinned section ── */
+.s4-pinned {
+  position: sticky;
+  top: 0;
+  /*
+   * Sized to its content, not to the viewport. At 100vh the stage held
+   * 200px of cards inside 694px of teal, so ~494px was empty no matter
+   * how it was distributed - moving the cards up only shifted the gap
+   * to the bottom. Height auto plus the padding below ends the teal
+   * shortly after the cards, and the wrapper carries cream for the
+   * rest of the pin.
+   *
+   * The top padding clears the site header, which is position:fixed at
+   * 56px with z-index 50 and therefore sits over this stage while it
+   * is pinned at top:0. 24px alone put the card badges 42px behind it.
+   * The badges need 14px, the header needs 56.
+   *
+   * Full viewport again, as a three-row column: title, track, progress.
+   * Sizing the stage to its content only moved the empty teal below it
+   * onto the wrapper. The stage is meant to be the viewport; what was
+   * missing was content to hold the space, not a shorter stage.
+   */
+  height: 100vh;
+  padding-top: 80px;
+  padding-bottom: 40px;
+  background-color: theme('colors.primary.500');
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  z-index: 10;
+}
+
+/*
+ * No ambient overlay here. Two radial gradients (teal at 0.07, gold at
+ * 0.04) used to sit over this section, which tinted the ground away
+ * from flat primary and made the wave above read as a different green
+ * than the section it flows into - the wave is flat primary and had
+ * nothing painted on top of it. Flat ground is also what the design
+ * rules require: tinted radial glows are a banned decoration.
+ */
+/* ── Horizontal track ── */
+.s4-track {
+  display: flex;
+  align-items: center;
+  padding-inline-start: 8vw;
+  will-change: transform;
+  /*
+   * The track is wider than the stage and must not be stretched to the
+   * column's width, or the flex row would compress its slots instead of
+   * overflowing them. The stage clips the overflow.
+   */
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+/* ── Scroll progress ── */
+.s4-progress {
+  flex-shrink: 0;
+  margin-inline: 8vw;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(249, 243, 240, 0.14);
+  overflow: hidden;
+}
+
+.s4-progress-fill {
+  display: block;
+  height: 100%;
+  background: hsl(var(--secondary));
+  transform: scaleX(0);
+  /* grows from the reading-start edge in both directions */
+  transform-origin: left center;
+}
+
+[dir='rtl'] .s4-progress-fill {
+  transform-origin: right center;
+}
+
+/* ── Persistent stage header ── */
+.s4-stage-header {
+  flex-shrink: 0;
+  padding-inline: 8vw;
+  max-width: 720px;
+}
+
+.s4-heading {
+  color: hsl(var(--secondary));
+  font-size: clamp(28px, 4.4vw, 48px);
+  font-weight: 800;
+  line-height: 1.1;
+  margin-bottom: 14px;
+  /* §8.1 slower (complex reveal) with §8.2 decelerate, for something entering */
+  transition:
+    opacity 500ms cubic-bezier(0, 0, 0.2, 1),
+    transform 500ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.s4-sub {
+  color: rgba(249, 243, 240, 0.72);
+  font-size: 16px;
+  line-height: 1.6;
+  max-width: 420px;
+  transition:
+    opacity 500ms cubic-bezier(0, 0, 0.2, 1) 120ms,
+    transform 500ms cubic-bezier(0, 0, 0.2, 1) 120ms;
+}
+
+/*
+ * The hidden start state only where JavaScript runs: the reveal is set by the
+ * frame loop in Section4.tsx. With JS off the header renders visible instead
+ * of staying blank, as the .sr-* reveals do in globals.css. (A bundle that
+ * fails to load with JS on still leaves it hidden; the query cannot tell.)
+ */
+@media (scripting: enabled) {
+  .s4-heading {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+
+  .s4-sub {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+
+.s4-stage-header--visible .s4-heading,
+.s4-stage-header--visible .s4-sub {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Card slots ── */
+.s4-card-slot {
+  width: 340px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  /* anchor for the absolutely placed step number */
+  position: relative;
+}
+
+/* ── Step numbers: chrome above each card, outside its box ── */
+.s4-step-num {
+  position: absolute;
+  bottom: 100%;
+  inset-inline-start: 14px;
+  margin-bottom: 16px;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  color: hsl(var(--secondary) / 0.65);
+}
+
+.s4-card-slot .card-wrapper {
+  height: 100%;
+}
+
+.s4-card-slot .card {
+  /* paired with .s4-r-grid height - see the note there */
+  min-height: 240px;
+}
+
+/* ── Cards: same design as before ── */
+.card-wrapper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.card {
+  background-color: #fff;
+  padding: 24px;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  /* start, not left: Arabic card text reads from the right */
+  text-align: start;
+  border-radius: 30px;
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.18);
+}
+
+.card-circle {
+  width: 60px;
+  height: 60px;
+  background-color: #fff;
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1;
+  padding: 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.card-circle-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.card-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+  padding-right: 70px;
+  color: #1a1a1a;
+}
+
+/*
+ * 16px, and no right inset. The badge is 60px tall at top:-10px, so it
+ * occupies the card's first 50px; the description starts around 57px,
+ * clear of it. That 65px of padding was protecting against an overlap
+ * that cannot happen, and it cost a quarter of the line width - which
+ * is most of why this copy read as cramped. The title keeps its inset
+ * because the title genuinely does run under the badge.
+ */
+.card-desc {
+  font-size: 1rem;
+  line-height: 1.55;
+  color: #666;
+  margin-bottom: 0;
+  flex-grow: 1;
+}
+
+/* ── Rewards slot ── */
+.s4-rewards-slot {
+  min-width: 900px;
+  flex-shrink: 0;
+  padding-inline-start: 56px;
+  padding-inline-end: 8vw;
+  display: flex;
+  align-items: center;
+}
+
+.s4-rewards-inner {
+  position: relative;
+  width: 800px;
+}
+
+/*
+ * Reads between the Collect card and the first reward card. Sized and
+ * spaced like a card slot so the track carries a real text beat
+ * rather than one panel and one floating caption.
+ */
+.s4-rewards-intro {
+  width: 380px;
+  flex-shrink: 0;
+  padding: 0 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.s4-r-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.s4-r-heading {
+  font-family: var(--font-heading);
+  font-size: clamp(20px, 2.5vw, 26px);
+  font-weight: 800;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.s4-r-sub {
+  font-size: 14px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.72);
+  max-width: 420px;
+}
+
+/* Rewards bento grid - horizontal 3 columns, match step card height */
+.s4-r-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  /*
+   * 240, not 200, and it must stay equal to .s4-card-slot .card
+   * min-height or the rewards grid stops lining up with the step cards.
+   * At 200 the "A child gets what they need" body needed 232px and was
+   * silently cut by the overflow:hidden below - the same truncation
+   * reported on mobile, present on desktop too and not caused by the
+   * type bump, only made more obvious by it.
+   */
+  height: 240px;
+}
+
+.s4-r-card {
+  background: theme('colors.primary.500');
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  overflow: hidden;
+  transition: background 0.3s ease;
+}
+
+.s4-r-card:hover {
+  background: theme('colors.primary.500 / 85%');
+}
+
+.s4-r-card-title {
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.s4-r-card-body {
+  font-size: 14px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* ── Mobile: stack vertically, no horizontal scroll ── */
+@media (max-width: 1023px) {
+  .s4-scroll-wrap {
+    height: auto;
+  }
+
+  .s4-pinned {
+    position: relative;
+    height: auto;
+    /* shorthand resets the desktop clamp above */
+    padding: 80px 24px 64px;
+    flex-direction: column;
+    /* the stacked column centres again; flex-start is desktop-only */
+    align-items: center;
+  }
+
+  .s4-track {
+    flex-direction: column;
+    padding-inline-start: 0;
+    gap: 24px;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    transform: none !important;
+    /* undo the desktop overflow row: stacked, it must not overflow */
+    flex-shrink: 1;
+    align-self: stretch;
+  }
+
+  .s4-stage-header {
+    width: 100%;
+    max-width: none;
+    padding-inline: 0;
+    margin-bottom: 32px;
+    text-align: center;
+  }
+
+  /* nothing drives the reveal without a pin, so show it outright */
+  .s4-stage-header .s4-heading,
+  .s4-stage-header .s4-sub {
+    opacity: 1;
+    transform: none;
+  }
+
+  .s4-sub {
+    max-width: none;
+    margin: 0 auto;
+  }
+
+  /* in the flow above each card: there is no room beside a stacked card */
+  .s4-step-num {
+    position: static;
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  /* the bar tracks a pin that does not exist below this breakpoint */
+  .s4-progress {
+    display: none;
+  }
+
+  .s4-card-slot {
+    min-width: auto;
+    max-width: none;
+    width: 100%;
+    padding: 0;
+  }
+
+  .s4-rewards-slot {
+    min-width: auto;
+    padding-inline-start: 0;
+    padding-inline-end: 0;
+    width: 100%;
+  }
+
+  /* stacked: the panel is a full-width text block above the grid */
+  .s4-rewards-intro {
+    width: 100%;
+    padding: 0;
+    text-align: center;
+  }
+
+  /*
+    Height auto, not the desktop 200px. Stacked into one column that
+    200px had to hold all three reward cards at ~66px each, and with
+    overflow:hidden on the card every body paragraph was cut off - only
+    the labels survived.
+  */
+  .s4-r-grid {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .s4-r-card {
+    overflow: visible;
+  }
+
+  /* equal boxes once the wrap difference is gone */
+  .s4-card-slot .card {
+    min-height: 200px;
+  }
+
+  .s4-rewards-inner {
+    max-width: none;
+    width: 100%;
+  }
+}
+
+/* ── RTL support ── */
+[dir='rtl'] .card-title {
+  padding-right: 0;
+  padding-left: 70px;
+}
+
+[dir='rtl'] .card-circle {
+  right: auto;
+  left: -10px;
+}
+
+/*
+ * Same rule as the .sr-* reveals: drop the movement, keep the fade.
+ * This block used to force opacity:1 and no transition, which is the
+ * thing that made every reveal look broken on a machine with the OS
+ * setting on. It also still named .s4-eyebrow, which no longer exists.
+ */
+@media (prefers-reduced-motion: reduce) {
+  /*
+   * §8.1 slow, not the 1.5s this used to be: a reduced-motion user (Windows
+   * with "Show animations" off reports this) watched the header take a second
+   * and a half to appear.
+   */
+  .s4-heading,
+  .s4-sub {
+    transform: none !important;
+    transition: opacity 350ms cubic-bezier(0, 0, 0.2, 1) !important;
+  }
+
+  .card,
+  .s4-r-card {
+    transition: none !important;
+  }
+
+  .s4-progress-fill {
+    transition: none !important;
+  }
+}

@@ -2089,6 +2089,18 @@ right-aligned with the check on the right, the trigger chevron mirrors, and
 > baselines and regenerating showed all three correct. When an RTL result looks
 > inconsistent across viewports, regenerate before theorising.
 
+_Regressed, then fixed again (2026-10-15)._ Dependency bumps gave
+`@radix-ui/react-tabs` its own `react-direction` 1.1.5, and
+`react-dropdown-menu` (through `react-menu` and `react-roving-focus`) its own
+1.1.4, beside the app's pinned 1.1.2. Each copy is a separate React context, so
+Tabs and dropdown menus stopped seeing the provider and laid out left-to-right
+in Arabic, while Select, still on 1.1.2, stayed correct. The only thing that
+failed was the Arabic `tabs` screenshot. A root `pnpm.overrides` entry now holds
+one version (1.1.5) for the whole tree, with the app's direct dependency
+matching it. `providers/__tests__/direction.test.tsx` renders Tabs under the
+provider in both directions, and fails if any Radix package resolves a second
+copy.
+
 **E23. Migrated mobile files mix spacing tokens with raw on-scale literals.**
 `OPEN` MD1 converted every raw `12` and `20` in a padding, margin or gap
 position to `sp[3]` / `sp[5]` - 323 sites across 86 files. It did **not** touch
@@ -2725,3 +2737,4 @@ deliberate decision from a drift.
 | 2026-10-14 | §3.1, §3.4 and §13.13 added: the hand-drawn annotation. An annotation face (Caveat for Latin, Aref Ruqaa for Arabic) and one marketing component, so a note can point at a link the way a person would. Governed as a system decision under §20 rather than a page style: the face is restricted to this role, never headings or UI copy. First use: the "Join local heroes" section that replaces the newsletter signup in the marketing layout.                                                                                                                                                                                                      |
 | 2026-10-14 | §13.14 added, with §2.2, §3.4, §8.3 and §13.13 amended: hand-drawn marks on the homepage (circle, marker underline, pink highlighter, spark burst, pen arrow, and the §13.13 note built from them). Owner decisions: brand-mapped colours (gold on teal, `brand-green` on cream) plus one `accent-300` highlighter per page; handwriting limited to notes, headlines unchanged. §8.3 rule 6 allows `stroke-dashoffset` for the draw-on only. Spec: `.claude/work/handdrawn-landing.md`.                                                                                                                                                                |
 | 2026-10-15 | §13.14 rollout beyond the homepage, after owner sign-off: at most three marks per page (hero plus up to two argument-carrying sections), none on photos or task UI, hero `load` and everything else `static` where a page has no scroll reveal. `HighlighterMark` now forces `primary-500` on its word (green emphasis is 3.08 on the pink). Marked: consumer, companies, esg, partners, marketplace-surprise-bag, how-to-collect, food-waste-facts, humanity-mission, mission-driven, dream, careers, parcless-bag, the city pages and the blog. Skipped: contact, coming-soon, locations index. Spec: `.claude/work/handdrawn-marketing-rollout.md`. |
+| 2026-10-15 | Four fixes: (1) Section 4: styles moved from unrendered styled-jsx to `Section4.module.css` (server HTML); fixed `primary-500` ground (dark mode had the gold heading at 1.09); 500ms reveal, hidden only under `scripting: enabled`; loop runs only near the viewport; in Arabic the pinned track now travels right (it pushed every card off-screen) and card text starts at the right. (2) §19-E22 regression: one `@radix-ui/react-direction` copy, so Arabic Tabs and menus are RTL again. (3) City pages localized (`CITY_PAGE_COPY`). (4) Careers form is a real application flow (`careers-applications.md`).                                  |

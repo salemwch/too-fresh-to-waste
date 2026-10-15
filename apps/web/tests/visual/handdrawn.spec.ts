@@ -1,4 +1,4 @@
-import { test, expect, localePath } from './fixtures';
+import { test, expect, localePath, waitForHydration } from './fixtures';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 
 /**
@@ -35,17 +35,12 @@ test.beforeEach(({}, testInfo) => {
 async function open(page: Page, locale: string, { hydrated = true } = {}): Promise<void> {
   const response = await page.goto(localePath(locale, '/'));
   expect(response?.status()).toBe(200);
-  if (hydrated) {
-    // Settled, not merely loaded: Section 4's styled-jsx rules only arrive with
-    // hydration (they are missing from the server HTML - a defect older than
-    // these marks), and until then the section has no padding at all. Waited
-    // on directly: `networkidle` never comes under the fixture's frozen clock.
-    await page.waitForFunction(() =>
-      Array.from(document.querySelectorAll('style')).some(s =>
-        s.textContent?.includes('.s4-pinned'),
-      ),
-    );
-  }
+  // Layout no longer needs hydration (Section 4's styles are a CSS module, in
+  // the server HTML), but every reveal observer does: a test that scrolls
+  // before React takes over can pass a section whose observer is not yet
+  // attached. With JS off there is nothing to wait for. Waited on directly:
+  // `networkidle` never comes under the fixture's frozen clock.
+  if (hydrated) await waitForHydration(page, '#how-to-use');
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
@@ -329,6 +324,15 @@ test.describe('renders every mark drawn, with nothing to wait for', () => {
       );
       expect(hidden).toBe(0);
 
+      if (options.javaScriptEnabled === false) {
+        // Section 4 hides its header only under (scripting: enabled), since
+        // only its frame loop can reveal it. With JS off it must just be there.
+        const opacity = await page
+          .locator('#how-to-use-heading')
+          .evaluate(el => getComputedStyle(el).opacity);
+        expect(opacity).toBe('1');
+      }
+
       await page.context().close();
     });
   }
@@ -532,11 +536,11 @@ test('every mark clears contrast against the ground it is actually on', async ({
   await visualPage.setViewportSize({ width: 1280, height: 900 });
   for (const { path } of [{ path: '/' }, ...PAGES]) {
     const at = pathIn(path, locale);
-    // The homepage's Section 4 gets its teal ground from styled-jsx, which only
-    // arrives with hydration (a defect older than the marks). Measured before
-    // that, its gold heading and loop sit on white at 2.42. Wait for the ground.
-    if (at === '/') await open(visualPage, locale);
-    else await openPage(visualPage, locale, at);
+    // Measured as soon as the page loads, without waiting for hydration.
+    // Section 4's teal ground used to arrive only with hydration (styled-jsx),
+    // and its gold heading measured 2.42 on white until then; as a CSS module
+    // the ground is in the server HTML.
+    await openPage(visualPage, locale, at);
 
     const pairs = await visualPage.evaluate(() => {
       const rgb = (css: string): number[] | null => {

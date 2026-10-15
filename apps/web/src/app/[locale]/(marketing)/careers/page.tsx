@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import type { FormEvent } from 'react';
 import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
+
+import { ApplicationForm, type CareerPosition } from './_components/ApplicationForm';
 
 // ── Inline SVG Icons ──────────────────────────────────────────────────────────
 
@@ -151,24 +151,6 @@ function ArrowRightIcon({ className }: { className?: string }) {
   );
 }
 
-function CheckCircleIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth={2}
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      className={className}
-      aria-hidden='true'
-    >
-      <path d='M22 11.08V12a10 10 0 11-5.93-9.14' />
-      <polyline points='22 4 12 14.01 9 11.01' />
-    </svg>
-  );
-}
-
 // ── Static data ───────────────────────────────────────────────────────────────
 
 /**
@@ -203,6 +185,7 @@ interface ExpansionStage {
 const POSITION_META = [
   {
     id: 'backend-dev',
+    slug: 'backend' as CareerPosition,
     role: 'Backend Developer',
     Icon: CodeIcon,
     isFemale: false,
@@ -213,6 +196,7 @@ const POSITION_META = [
   },
   {
     id: 'marketing-male',
+    slug: 'growth' as CareerPosition,
     role: 'Growth & Marketing',
     Icon: MegaphoneIcon,
     isFemale: false,
@@ -223,6 +207,7 @@ const POSITION_META = [
   },
   {
     id: 'marketing-female',
+    slug: 'brand' as CareerPosition,
     role: 'Brand & Community',
     Icon: HeartIcon,
     isFemale: true,
@@ -233,6 +218,7 @@ const POSITION_META = [
   },
   {
     id: 'frontend-dev',
+    slug: 'frontend' as CareerPosition,
     role: 'Frontend Developer - Mobile & Web',
     Icon: LayoutIcon,
     isFemale: true,
@@ -248,202 +234,6 @@ interface Position {
   skills: string[];
   description: string;
   dream: string;
-}
-
-// ── Application Form Component ────────────────────────────────────────────────
-
-function ApplicationForm() {
-  const t = useTranslations('careers.form');
-  const tPositions = useTranslations('careers.positions');
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    position: '',
-    letter: '',
-  });
-  const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
-  ) => {
-    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    // Simulate submission — replace with real API call when backend endpoint is ready
-    await new Promise(res => setTimeout(res, 1200));
-    setLoading(false);
-    setSubmitted(true);
-  };
-
-  if (submitted) {
-    return (
-      <div className='flex flex-col items-center justify-center py-4xl gap-xl text-center'>
-        <div className='w-20 h-20 rounded-full bg-primary-500/10 flex items-center justify-center'>
-          <CheckCircleIcon className='w-10 h-10 text-primary-500' />
-        </div>
-        <h3 className='font-heading text-3xl font-bold text-primary-500'>{t('successTitle')}</h3>
-        <p className='text-primary-500/75 text-base max-w-md leading-relaxed'>{t('successBody')}</p>
-        <p className='text-brand-green font-bold text-sm'>{t('successSignature')}</p>
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className='space-y-2xl' noValidate>
-      <div className='grid sm:grid-cols-2 gap-xl'>
-        {/* Full Name */}
-        <div className='flex flex-col gap-1.5'>
-          <label
-            htmlFor='name'
-            className='text-xs font-bold uppercase tracking-widest text-primary-500/60'
-          >
-            {t('nameLabel')} <span className='text-error'>*</span>
-          </label>
-          <input
-            id='name'
-            name='name'
-            type='text'
-            required
-            value={formData.name}
-            onChange={handleChange}
-            placeholder={t('namePlaceholder')}
-            className='w-full bg-cream border border-primary-500/15 rounded-xl px-lg py-md text-sm text-primary-500 placeholder:text-primary-500/35 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500/40 transition-all'
-          />
-        </div>
-
-        {/* Email */}
-        <div className='flex flex-col gap-1.5'>
-          <label
-            htmlFor='email'
-            className='text-xs font-bold uppercase tracking-widest text-primary-500/60'
-          >
-            {t('emailLabel')} <span className='text-error'>*</span>
-          </label>
-          <input
-            id='email'
-            name='email'
-            type='email'
-            required
-            value={formData.email}
-            onChange={handleChange}
-            placeholder={t('emailPlaceholder')}
-            className='w-full bg-cream border border-primary-500/15 rounded-xl px-lg py-md text-sm text-primary-500 placeholder:text-primary-500/35 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500/40 transition-all'
-          />
-        </div>
-      </div>
-
-      <div className='grid sm:grid-cols-2 gap-xl'>
-        {/* Phone */}
-        <div className='flex flex-col gap-1.5'>
-          <label
-            htmlFor='phone'
-            className='text-xs font-bold uppercase tracking-widest text-primary-500/60'
-          >
-            {t('phoneLabel')} <span className='text-error'>*</span>
-          </label>
-          <input
-            id='phone'
-            name='phone'
-            type='tel'
-            required
-            value={formData.phone}
-            onChange={handleChange}
-            placeholder={t('phonePlaceholder')}
-            className='w-full bg-cream border border-primary-500/15 rounded-xl px-lg py-md text-sm text-primary-500 placeholder:text-primary-500/35 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500/40 transition-all'
-          />
-        </div>
-
-        {/* Position */}
-        <div className='flex flex-col gap-1.5'>
-          <label
-            htmlFor='position'
-            className='text-xs font-bold uppercase tracking-widest text-primary-500/60'
-          >
-            {t('positionLabel')} <span className='text-error'>*</span>
-          </label>
-          <select
-            id='position'
-            name='position'
-            required
-            value={formData.position}
-            onChange={handleChange}
-            className='w-full bg-cream border border-primary-500/15 rounded-xl px-lg py-md text-sm text-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500/40 transition-all appearance-none cursor-pointer'
-          >
-            <option value='' disabled>
-              {t('positionPlaceholder')}
-            </option>
-            {POSITION_META.map(meta => (
-              <option key={meta.id} value={meta.id}>
-                {meta.role} ({meta.isFemale ? tPositions('genderFemale') : tPositions('genderMale')}
-                )
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Motivation Letter */}
-      <div className='flex flex-col gap-1.5'>
-        <label
-          htmlFor='letter'
-          className='text-xs font-bold uppercase tracking-widest text-primary-500/60'
-        >
-          {t('letterLabel')} <span className='text-error'>*</span>
-        </label>
-        <textarea
-          id='letter'
-          name='letter'
-          required
-          rows={7}
-          value={formData.letter}
-          onChange={handleChange}
-          placeholder={t('letterPlaceholder')}
-          className='w-full bg-cream border border-primary-500/15 rounded-xl px-lg py-md text-sm text-primary-500 placeholder:text-primary-500/35 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500/40 transition-all resize-none leading-relaxed'
-        />
-        <p className='text-xs text-primary-500/75'>{t('letterHint')}</p>
-      </div>
-
-      <button
-        type='submit'
-        disabled={
-          loading ||
-          !formData.name ||
-          !formData.email ||
-          !formData.phone ||
-          !formData.position ||
-          !formData.letter
-        }
-        className='w-full sm:w-auto inline-flex items-center justify-center gap-md bg-primary-500 text-white font-black text-sm px-6xl py-lg rounded-full hover:bg-primary-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl'
-      >
-        {loading ? (
-          <>
-            <svg
-              className='w-4 h-4 animate-spin'
-              viewBox='0 0 24 24'
-              fill='none'
-              stroke='currentColor'
-              strokeWidth={2}
-              aria-hidden='true'
-            >
-              <path d='M21 12a9 9 0 11-18 0 9 9 0 0118 0z' strokeOpacity={0.25} />
-              <path d='M12 3a9 9 0 019 9' />
-            </svg>
-            Sending…
-          </>
-        ) : (
-          <>
-            {t('submit')}
-            <ArrowRightIcon className='w-4 h-4' />
-          </>
-        )}
-      </button>
-    </form>
-  );
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -787,7 +577,15 @@ export default function CareersPage() {
             </div>
 
             <div className='bg-white rounded-3xl p-4xl lg:p-6xl border border-primary-500/10 shadow-sm'>
-              <ApplicationForm />
+              <ApplicationForm
+                positions={[
+                  ...POSITION_META.map(meta => ({
+                    value: meta.slug,
+                    label: `${meta.role} (${meta.isFemale ? t('positions.genderFemale') : t('positions.genderMale')})`,
+                  })),
+                  { value: 'open' as const, label: t('form.positionOpen') },
+                ]}
+              />
             </div>
           </div>
         </section>

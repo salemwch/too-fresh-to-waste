@@ -4578,7 +4578,7 @@
     "form": {
       "eyebrow": "Prêt à nous rejoindre ?",
       "title": "Racontez-nous votre histoire.",
-      "lede": "Pas de CV obligatoire (vous pouvez en joindre un dans votre lettre si vous le souhaitez). Ce qui nous intéresse, c’est qui vous êtes, ce qui vous anime et ce que vous apporterez à la mission.",
+      "lede": "Pas de CV obligatoire. Si vous en avez un, ou un profil LinkedIn ou un portfolio, ajoutez le lien ci-dessous. Ce qui nous intéresse, c’est qui vous êtes, ce qui vous anime et ce que vous apporterez à la mission.",
       "nameLabel": "Nom complet",
       "namePlaceholder": "Votre nom complet",
       "emailLabel": "Adresse e-mail",
@@ -4589,11 +4589,35 @@
       "positionPlaceholder": "Choisissez un poste…",
       "letterLabel": "Votre histoire - comment allez-vous nous aider à changer le monde ?",
       "letterPlaceholder": "Dites-nous qui vous êtes, ce qui vous anime et ce que vous apporteriez à Too Fresh To Waste. Ce n’est pas une lettre de motivation - c’est votre occasion de nous parler d’humain à humain. Quel changement voulez-vous voir ? Pourquoi cette mission compte-t-elle pour vous personnellement ? Qu’allez-vous apporter que personne d’autre ne peut apporter ?",
-      "letterHint": "Minimum 100 mots. Soyez authentique - nous préférons l’honnêteté au style léché.",
+      "letterHint": "Au moins {min} caractères. Soyez authentique - nous préférons l’honnêteté au style léché.",
       "submit": "Envoyer ma candidature",
       "successTitle": "Candidature reçue.",
       "successBody": "Merci de croire en notre mission. Nous lisons personnellement chaque candidature. Si votre vision rejoint la nôtre, nous vous recontacterons bientôt.",
-      "successSignature": "- L’équipe Too Fresh To Waste"
+      "successSignature": "- L’équipe Too Fresh To Waste",
+      "requiredNote": "Les champs marqués d’un * sont obligatoires.",
+      "profileLabel": "Lien vers votre LinkedIn, CV ou portfolio",
+      "profileHint": "Facultatif. Un lien commençant par https://",
+      "positionOpen": "Candidature spontanée",
+      "consentLabel": "J’accepte que Too Fresh To Waste conserve et utilise ma candidature pour ce poste et de futures opportunités, comme décrit dans la <link>politique de confidentialité</link>.",
+      "sending": "Envoi de votre candidature...",
+      "letterCount": "{count} / {max}",
+      "errors": {
+        "nameRequired": "Veuillez indiquer votre nom complet.",
+        "nameLength": "Votre nom doit comporter entre 2 et 120 caractères.",
+        "emailRequired": "Veuillez indiquer votre adresse e-mail.",
+        "emailInvalid": "Veuillez saisir une adresse e-mail valide, par exemple nom@exemple.com.",
+        "phoneInvalid": "Utilisez uniquement des chiffres, des espaces et + - ( ), 30 caractères au maximum.",
+        "positionRequired": "Veuillez choisir le poste qui vous intéresse.",
+        "profileInvalid": "Veuillez saisir un lien complet commençant par https://",
+        "letterRequired": "Racontez-nous votre histoire.",
+        "letterShort": "Dites-nous-en un peu plus : au moins 50 caractères.",
+        "letterLong": "Merci de rester sous 4 000 caractères.",
+        "consentRequired": "Veuillez confirmer que nous pouvons conserver votre candidature.",
+        "summary": "Certains champs demandent votre attention. Vérifiez les champs signalés ci-dessous.",
+        "rateLimited": "Vous avez envoyé plusieurs candidatures en peu de temps. Réessayez dans une heure.",
+        "invalid": "Nous n’avons pas pu accepter la candidature telle quelle. Vérifiez les champs et réessayez.",
+        "generic": "Nous n’avons pas pu envoyer votre candidature. Réessayez dans un instant ou écrivez-nous à <mail>{email}</mail>."
+      }
     }
   },
   "esg": {

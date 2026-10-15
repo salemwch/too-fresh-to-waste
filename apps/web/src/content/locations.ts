@@ -44,7 +44,8 @@ export interface CityContent {
   /** Why food waste matters specifically here. Unique per city. */
   localContext: LocalizedText;
   /** Neighbourhoods / districts — the long-tail "anti gaspi [quartier]" surface. */
-  neighborhoods: string[];
+  /** Named in each locale: an Arabic reader gets المرسى, not "La Marsa". */
+  neighborhoods: LocalizedText[];
   /** Local food culture hook — what a surprise bag actually contains here. */
   cuisine: LocalizedText;
   faqs: CityFaq[];
@@ -86,16 +87,16 @@ export const cities: readonly CityContent[] = [
       ar: 'باعتبارها العاصمة وأكثر أسواق المواد الغذائية كثافة في تونس، تولد تونس الكبرى فائضًا غذائيًا أكبر من أي منطقة أخرى في البلاد.',
     },
     neighborhoods: [
-      'Medina',
-      'Lac 1',
-      'Lac 2',
-      'Menzah',
-      'Manar',
-      'Bardo',
-      'La Marsa',
-      'Carthage',
-      'Ariana',
-      'Ben Arous',
+      { en: 'Medina', fr: 'Médina', ar: 'المدينة العتيقة' },
+      { en: 'Lac 1', fr: 'Lac 1', ar: 'البحيرة 1' },
+      { en: 'Lac 2', fr: 'Lac 2', ar: 'البحيرة 2' },
+      { en: 'Menzah', fr: 'Menzah', ar: 'المنزه' },
+      { en: 'Manar', fr: 'Manar', ar: 'المنار' },
+      { en: 'Bardo', fr: 'Le Bardo', ar: 'باردو' },
+      { en: 'La Marsa', fr: 'La Marsa', ar: 'المرسى' },
+      { en: 'Carthage', fr: 'Carthage', ar: 'قرطاج' },
+      { en: 'Ariana', fr: 'Ariana', ar: 'أريانة' },
+      { en: 'Ben Arous', fr: 'Ben Arous', ar: 'بن عروس' },
     ],
     cuisine: {
       en: 'Expect baguettes and mlawi from neighbourhood bakeries, briks and lablabi from small restaurants, French-style patisserie from the northern suburbs, and fresh produce from grocers near the central market.',
@@ -163,12 +164,12 @@ export const cities: readonly CityContent[] = [
       ar: 'يجعل القطاع السياحي الهدر في سوسة موسميًا بشكل كبير، خاصة بين يونيو وسبتمبر.',
     },
     neighborhoods: [
-      'Medina',
-      'Khezama',
-      'Port El Kantaoui',
-      'Sahloul',
-      'Hammam Sousse',
-      'Kalaa Kebira',
+      { en: 'Medina', fr: 'Médina', ar: 'المدينة العتيقة' },
+      { en: 'Khezama', fr: 'Khezama', ar: 'خزامة' },
+      { en: 'Port El Kantaoui', fr: 'Port El Kantaoui', ar: 'مرسى القنطاوي' },
+      { en: 'Sahloul', fr: 'Sahloul', ar: 'سهلول' },
+      { en: 'Hammam Sousse', fr: 'Hammam Sousse', ar: 'حمام سوسة' },
+      { en: 'Kalaa Kebira', fr: 'Kalaa Kebira', ar: 'القلعة الكبرى' },
     ],
     cuisine: {
       en: 'Coastal Sousse leans seafood: grilled fish, seafood couscous and ojja from restaurants near the port, alongside classic bakery output and hotel patisserie.',
@@ -223,7 +224,14 @@ export const cities: readonly CityContent[] = [
       fr: "Sfax est au cœur du commerce tunisien de l'huile d'olive et des produits de la mer, et ses marchés de gros donnent le rythme de la ville. Les invendus penchent ici vers les produits frais et les plats préparés des quartiers commerçants denses autour de Bab Bhar et du port.",
       ar: 'تقع صفاقس في قلب تجارة زيت الزيتون والمأكولات البحرية في تونس.',
     },
-    neighborhoods: ['Medina', 'Bab Bhar', 'Sakiet Ezzit', 'Sakiet Eddaier', 'Chihia', 'El Ain'],
+    neighborhoods: [
+      { en: 'Medina', fr: 'Médina', ar: 'المدينة العتيقة' },
+      { en: 'Bab Bhar', fr: 'Bab Bhar', ar: 'باب بحر' },
+      { en: 'Sakiet Ezzit', fr: 'Sakiet Ezzit', ar: 'ساقية الزيت' },
+      { en: 'Sakiet Eddaier', fr: 'Sakiet Eddaier', ar: 'ساقية الدائر' },
+      { en: 'Chihia', fr: 'Chihia', ar: 'الشيحية' },
+      { en: 'El Ain', fr: 'El Ain', ar: 'العين' },
+    ],
     cuisine: {
       en: 'Sfaxian food is distinctive: charmoula, kamounia, marqa and some of the best seafood on the coast, alongside the sesame-rich pastries the city is known for.',
       fr: 'La cuisine sfaxienne est distinctive : charmoula, kamounia, marqa et parmi les meilleurs produits de la mer de la côte, aux côtés des pâtisseries au sésame dont la ville est réputée.',
@@ -277,7 +285,14 @@ export const cities: readonly CityContent[] = [
       fr: "Le quartier universitaire crée une demande constante de nourriture bon marché pendant l'année scolaire, tandis que les hôtels de Skanès produisent l'essentiel des invendus estivaux. Cette répartition fait de Monastir l'une des villes les plus régulières à l'année.",
       ar: 'يخلق الحي الجامعي طلبًا ثابتًا على الطعام الرخيص طوال السنة الدراسية.',
     },
-    neighborhoods: ['Marina', 'Skanes', 'Ksar Hellal', 'Sahline', 'Jemmal', 'Khniss'],
+    neighborhoods: [
+      { en: 'Marina', fr: 'Marina', ar: 'المارينا' },
+      { en: 'Skanes', fr: 'Skanès', ar: 'سقانص' },
+      { en: 'Ksar Hellal', fr: 'Ksar Hellal', ar: 'قصر هلال' },
+      { en: 'Sahline', fr: 'Sahline', ar: 'الساحلين' },
+      { en: 'Jemmal', fr: 'Jemmal', ar: 'جمّال' },
+      { en: 'Khniss', fr: 'Khniss', ar: 'خنيس' },
+    ],
     cuisine: {
       en: 'Expect fresh seafood from the marina, traditional Sahel pastries, and student-priced sandwiches and pizza from the university quarter.',
       fr: 'Attendez-vous à des produits de la mer frais de la marina, des pâtisseries traditionnelles du Sahel, et des sandwichs et pizzas à prix étudiant du quartier universitaire.',
@@ -331,7 +346,13 @@ export const cities: readonly CityContent[] = [
       fr: "La disponibilité à Hammamet varie fortement avec la saison. Le pic estival offre le plus grand choix et les remises les plus importantes, les hôtels vidant leurs buffets chaque soir ; l'hiver déplace l'offre vers les boulangeries à l'année et les restaurants locaux de la vieille ville.",
       ar: 'تتفاوت الوفرة في الحمامات بشدة حسب الموسم.',
     },
-    neighborhoods: ['Yasmine Hammamet', 'Medina', 'Hammamet Sud', 'Nabeul Road', 'Bir Bouregba'],
+    neighborhoods: [
+      { en: 'Yasmine Hammamet', fr: 'Yasmine Hammamet', ar: 'ياسمين الحمامات' },
+      { en: 'Medina', fr: 'Médina', ar: 'المدينة العتيقة' },
+      { en: 'Hammamet Sud', fr: 'Hammamet Sud', ar: 'الحمامات الجنوبية' },
+      { en: 'Nabeul Road', fr: 'Route de Nabeul', ar: 'طريق نابل' },
+      { en: 'Bir Bouregba', fr: 'Bir Bouregba', ar: 'بئر بورقبة' },
+    ],
     cuisine: {
       en: 'Hotel buffet surplus means variety: grilled meats, salads, pastries and international dishes, alongside Cap Bon citrus and local bakery goods.',
       fr: "Les invendus de buffets d'hôtel signifient de la variété : grillades, salades, pâtisseries et plats internationaux, aux côtés des agrumes du Cap Bon et des produits de boulangerie locaux.",
@@ -385,7 +406,13 @@ export const cities: readonly CityContent[] = [
       fr: 'Le poisson frais et les produits maraîchers dominent le profil du gaspillage à Bizerte, car les deux sont approvisionnés quotidiennement et aucun ne se conserve. La collecte en début de soirée y est donc particulièrement intéressante — la remise est maximale juste avant la fermeture.',
       ar: 'يهيمن السمك الطازج والخضروات على نمط الهدر في بنزرت.',
     },
-    neighborhoods: ['Vieux Port', 'Corniche', 'Zarzouna', 'Menzel Bourguiba', 'Ras Jebel'],
+    neighborhoods: [
+      { en: 'Vieux Port', fr: 'Vieux Port', ar: 'الميناء القديم' },
+      { en: 'Corniche', fr: 'Corniche', ar: 'الكورنيش' },
+      { en: 'Zarzouna', fr: 'Zarzouna', ar: 'زرزونة' },
+      { en: 'Menzel Bourguiba', fr: 'Menzel Bourguiba', ar: 'منزل بورقيبة' },
+      { en: 'Ras Jebel', fr: 'Ras Jebel', ar: 'رأس الجبل' },
+    ],
     cuisine: {
       en: 'Bizerte means fish: grilled sardines, seafood couscous and the day’s catch, alongside northern bakery staples and Mateur-region produce.',
       fr: "Bizerte, c'est le poisson : sardines grillées, couscous aux fruits de mer et la pêche du jour, aux côtés des classiques de boulangerie du nord et des produits de la région de Mateur.",
@@ -440,12 +467,12 @@ export const cities: readonly CityContent[] = [
       ar: 'يختلف الفائض الزراعي عن فائض المطاعم: يأتي بكميات كبيرة وموسمية.',
     },
     neighborhoods: [
-      'Centre Ville',
-      'Dar Chaabane',
-      'Beni Khiar',
-      'Korba',
-      'Kelibia',
-      'Menzel Temime',
+      { en: 'Centre Ville', fr: 'Centre-ville', ar: 'وسط المدينة' },
+      { en: 'Dar Chaabane', fr: 'Dar Chaabane', ar: 'دار شعبان' },
+      { en: 'Beni Khiar', fr: 'Beni Khiar', ar: 'بني خيار' },
+      { en: 'Korba', fr: 'Korba', ar: 'قربة' },
+      { en: 'Kelibia', fr: 'Kélibia', ar: 'قليبية' },
+      { en: 'Menzel Temime', fr: 'Menzel Temime', ar: 'منزل تميم' },
     ],
     cuisine: {
       en: 'Cap Bon produce dominates: citrus, tomatoes, peppers and harissa, plus the ceramics-quarter bakeries and grilled-fish restaurants along the coast.',
@@ -494,3 +521,59 @@ export function getCityStaticParams<L extends string>(
 export function t(text: LocalizedText, locale: Locale): string {
   return text[locale] ?? text.en;
 }
+
+/**
+ * The city page's own headings and labels, around the per-city copy above.
+ *
+ * These used to be English literals in the route, so French and Arabic pages
+ * carried English headings. Same reasoning as the city copy for keeping them
+ * here rather than in messages/*.json. Typed so every locale must provide
+ * every string: a missing translation is a type error, not an English heading.
+ */
+export interface CityPageCopy {
+  eyebrow: string;
+  breadcrumbHome: string;
+  breadcrumbCities: string;
+  whyHeading: (city: string) => string;
+  bagHeading: string;
+  areasHeading: (city: string) => string;
+  faqHeading: (city: string) => string;
+  nearbyHeading: string;
+  allCities: string;
+}
+
+export const CITY_PAGE_COPY = {
+  en: {
+    eyebrow: 'Too Fresh To Waste · Tunisia',
+    breadcrumbHome: 'Home',
+    breadcrumbCities: 'Locations',
+    whyHeading: city => `Why food waste matters in ${city}`,
+    bagHeading: 'What you will find in a bag',
+    areasHeading: city => `Areas we cover in ${city}`,
+    faqHeading: city => `Frequently asked questions about ${city}`,
+    nearbyHeading: 'Nearby cities',
+    allCities: 'See all cities we serve in Tunisia',
+  },
+  fr: {
+    eyebrow: 'Too Fresh To Waste · Tunisie',
+    breadcrumbHome: 'Accueil',
+    breadcrumbCities: 'Villes',
+    whyHeading: city => `Pourquoi le gaspillage alimentaire compte à ${city}`,
+    bagHeading: 'Ce que vous trouverez dans un panier',
+    areasHeading: city => `Les quartiers couverts à ${city}`,
+    faqHeading: city => `Questions fréquentes à ${city}`,
+    nearbyHeading: 'Villes voisines',
+    allCities: 'Voir toutes les villes desservies en Tunisie',
+  },
+  ar: {
+    eyebrow: 'Too Fresh To Waste · تونس',
+    breadcrumbHome: 'الرئيسية',
+    breadcrumbCities: 'المدن',
+    whyHeading: city => `لماذا يهمّ هدر الطعام في ${city}`,
+    bagHeading: 'ماذا ستجد في السلة',
+    areasHeading: city => `الأحياء التي نغطيها في ${city}`,
+    faqHeading: city => `أسئلة شائعة عن ${city}`,
+    nearbyHeading: 'مدن قريبة',
+    allCities: 'اطّلع على كل المدن التي نخدمها في تونس',
+  },
+} satisfies Record<Locale, CityPageCopy>;

@@ -167,6 +167,8 @@ export const envValidationSchema = Joi.object({
 
   // ── Application Branding ────────────────────────────────────────────
   SUPPORT_EMAIL: Joi.string().email().default('support@foodwaste.com'),
+  // Inbox that receives job applications from the careers page.
+  CAREERS_NOTIFY_EMAIL: Joi.string().email().default('contact@toofreshtowaste.com'),
   APP_NAME: Joi.string().default('Food Waste Management'),
 
   // ── Redis TLS ──────────────────────────────────────────────────────

@@ -105,3 +105,22 @@ export function localePath(locale: string, path: string): string {
   const clean = path.startsWith('/') ? path : `/${path}`;
   return `/${locale}${clean === '/' ? '' : clean}`;
 }
+
+/**
+ * Resolves once React has hydrated the element `selector` names and has had a
+ * frame to run its effects.
+ *
+ * Needed before a test scrolls: an IntersectionObserver attached after the
+ * scroll has already passed a section reports it as not intersecting, so the
+ * section never reveals and the test fails on timing alone. React tags every
+ * hydrated DOM node with a `__reactFiber$` key; that is internal, but it has
+ * been stable since React 16, and nothing public says "hydrated". Pass an
+ * element a client component renders.
+ */
+export async function waitForHydration(page: Page, selector: string): Promise<void> {
+  await page.waitForFunction(sel => {
+    const el = document.querySelector(sel);
+    return el !== null && Object.keys(el).some(key => key.startsWith('__reactFiber$'));
+  }, selector);
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+}
