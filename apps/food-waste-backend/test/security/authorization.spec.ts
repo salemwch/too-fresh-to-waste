@@ -80,6 +80,8 @@ const UNAUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
     'Marketing homepage totals. Aggregates only — counts, never rows. Cached as one shared entry, so it identifies nobody.',
   'GET /public/geozones':
     'The public rollout map. Per-city counts and launch status; no establishment or person is named.',
+  'GET /public/season':
+    "The homepage jar: the live season's bag target, bags saved, end date and whether the goal is met. Four aggregate fields read from one voting cycle; no person, vote or prize winner. Cached as one shared entry.",
   'POST /public/waitlist':
     'City waiting-list capture on the rollout map. Anonymous by necessity — the visitor has no account in a city we have not opened. Throttled to 5/min, writes one row keyed by (email, city), and returns the same message whether or not the address was already present.',
   'GET /heroes':
