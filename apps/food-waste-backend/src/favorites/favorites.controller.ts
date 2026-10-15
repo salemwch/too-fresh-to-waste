@@ -22,6 +22,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import { GetUser } from '../common/decorators/get-user.decorator';
 
 import {
@@ -141,6 +142,7 @@ export class FavoritesController {
   }
 
   @Post('toggle')
+  @UseGuards(UserThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } }) // Max 10 toggles per minute
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

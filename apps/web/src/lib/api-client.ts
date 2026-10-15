@@ -1,21 +1,11 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { readApiError, type ApiError } from '@foodwaste/shared';
+import { API_BASE_URL } from './api-base-url';
 import { useAuthStore } from './auth';
 import { currentPageLocale } from './page-locale';
 
-/**
- * Resolve the API base URL.
- *
- * Two modes:
- * - Direct:  NEXT_PUBLIC_API_URL=https://api.toofreshtowaste.com/api/v1
- *            Axios calls the backend directly (cross-origin, CORS required).
- * - Proxy:   NEXT_PUBLIC_API_URL=/api/v1
- *            Axios uses relative paths; Vercel edge rewrites /api/* → backend.
- *            Same-origin to the browser — no CORS needed, cookies sent naturally.
- *
- * NEXT_PUBLIC_WS_URL is always the actual backend origin (Socket.IO, media, health).
- */
-const API_BASE_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3000/api/v1';
+// API_BASE_URL documents the direct and proxy modes. NEXT_PUBLIC_WS_URL is
+// always the actual backend origin (Socket.IO, media, health).
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,

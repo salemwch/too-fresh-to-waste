@@ -74,6 +74,8 @@ const UNAUTHENTICATED_ROUTES: Readonly<Record<string, string>> = {
   'GET /config/app-version': 'Force-update check on cold start, before sign-in.',
   'POST /waitlist/subscribe': 'Pre-launch capture form.',
   'POST /enterprise/inquiry': 'Public contact form.',
+  'POST /careers/applications':
+    'Public job application form. ThrottlerGuard at 5 an hour per IP, honeypot-guarded, stores only what the form collects, expires after a year.',
   'GET /public/impact':
     'Marketing homepage totals. Aggregates only — counts, never rows. Cached as one shared entry, so it identifies nobody.',
   'GET /public/geozones':
@@ -125,6 +127,18 @@ const USER_LEVEL_ROUTES_UNDER_PRIVILEGED_PATHS: Readonly<Record<string, string>>
     'Rate-limited by ModerationReportRateLimitGuard; reading and actioning ' +
     'reports remain gated by ModerationAccessGuard.',
 };
+
+/** Any guard that rate-limits, by whatever means (credential-endpoint check). */
+const hasRateLimitGuard = (r: RouteRecord): boolean =>
+  r.guards.some(g => /Throttler|RateLimit/.test(g));
+
+/**
+ * A guard that reads `@Throttle`: ThrottlerGuard itself, or a subclass named
+ * after it (AuthThrottlerGuard, PickupThrottlerGuard). RateLimitGuard and the
+ * moderation rate-limit guards limit on their own hardcoded terms and never
+ * read the decorator, so they do not make a `@Throttle` real.
+ */
+const readsThrottle = (r: RouteRecord): boolean => r.guards.some(g => g.endsWith('ThrottlerGuard'));
 
 const hasAuthorizingGuard = (r: RouteRecord): boolean =>
   r.guards.some(g => (AUTHORIZING_GUARDS as readonly string[]).includes(g));
@@ -236,10 +250,22 @@ describe('authorization matrix', () => {
 
       const unthrottled = routes
         .filter(r => CREDENTIAL_ENDPOINTS.includes(r.id))
-        .filter(r => !r.hasThrottle && !r.guards.some(g => /Throttler|RateLimit/.test(g)))
+        .filter(r => !r.hasThrottle && !hasRateLimitGuard(r))
         .map(describeRoute);
 
       expect(unthrottled).toEqual([]);
+    });
+
+    it('never leaves @Throttle decorative', () => {
+      // Same trap as @Roles: this backend registers no global ThrottlerGuard,
+      // so @Throttle is inert metadata unless the route (or its controller)
+      // also has a guard that reads it. It reads exactly like a working limit.
+      // Found 2026-10-15 on the careers route and five older ones (orders,
+      // retry-payment, favorites toggle, waitlist, generate-password), all
+      // fixed the same day. No allowlist: a decorative limit is never accepted.
+      const decorative = routes.filter(r => r.hasThrottle && !readsThrottle(r)).map(describeRoute);
+
+      expect(decorative).toEqual([]);
     });
   });
 });

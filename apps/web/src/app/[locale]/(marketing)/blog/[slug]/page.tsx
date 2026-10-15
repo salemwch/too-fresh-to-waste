@@ -6,6 +6,7 @@ import { MDXRemote } from 'next-mdx-remote/rsc';
 import remarkGfm from 'remark-gfm';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { markWordIn, marks } from '@/components/handdrawn';
 import {
   getPostBySlug,
   getAllPostParams,
@@ -114,6 +115,8 @@ const UI = {
     moreArticles: 'More articles',
     ctaEyebrow: 'Too Fresh To Waste',
     ctaHeadline: 'Stop throwing away margin.',
+    // The word the hand-drawn loop goes round; must occur once in ctaHeadline.
+    ctaMark: 'margin.',
     ctaBody:
       'Join the platform turning Tunisia’s daily food surplus into revenue - for businesses and savings for consumers.',
     ctaPartner: 'Become a partner',
@@ -127,6 +130,7 @@ const UI = {
     moreArticles: 'Plus d’articles',
     ctaEyebrow: 'Too Fresh To Waste',
     ctaHeadline: 'Arrêtez de jeter votre marge.',
+    ctaMark: 'marge.',
     ctaBody:
       'Rejoignez la plateforme qui transforme les invendus quotidiens de Tunisie en chiffre d’affaires pour les commerces et en économies pour les consommateurs.',
     ctaPartner: 'Devenir partenaire',
@@ -140,6 +144,7 @@ const UI = {
     moreArticles: 'مقالات أخرى',
     ctaEyebrow: 'Too Fresh To Waste',
     ctaHeadline: 'توقف عن رمي أرباحك.',
+    ctaMark: 'أرباحك.',
     ctaBody:
       'انضم إلى المنصة التي تحوّل الفائض الغذائي اليومي في تونس إلى إيرادات للتجار وتوفير للمستهلكين.',
     ctaPartner: 'كن شريكًا',
@@ -385,7 +390,9 @@ export default async function BlogPostPage({ params }: PostPageProps) {
             <p className='text-xs uppercase tracking-[0.25em] text-brand-green mb-lg'>
               {ui.ctaEyebrow}
             </p>
-            <h2 className='font-heading text-3xl font-light md:text-4xl mb-xl'>{ui.ctaHeadline}</h2>
+            <h2 className='font-heading text-3xl font-light md:text-4xl mb-xl'>
+              {markWordIn(ui.ctaHeadline, ui.ctaMark, marks.circled('gold'))}
+            </h2>
             <p className='text-brand-cream/65 text-sm leading-relaxed mb-4xl max-w-md mx-auto'>
               {ui.ctaBody}
             </p>

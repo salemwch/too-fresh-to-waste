@@ -65,7 +65,10 @@ const notoSansArabic = Noto_Sans_Arabic({
 
 // Hand-drawn annotation only (DESIGN.md §3.1, §13.13): Caveat for Latin,
 // Aref Ruqaa (the everyday handwritten Arabic style) for Arabic. Never headings
-// or UI copy. Not preloaded: the annotation sits below the fold, and
+// or UI copy. Not preloaded, although the homepage hero now has a note above
+// the fold (sm and up): that note fades in 1.2s after load and is absolutely
+// positioned, so a late font swap changes its glyphs but moves nothing, while
+// preloading would put a decorative face in the LCP race on every page.
 // unicode-range keeps Aref Ruqaa off en/fr pages entirely.
 const caveat = Caveat({
   subsets: ['latin', 'latin-ext'],

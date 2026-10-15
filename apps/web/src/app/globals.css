@@ -497,3 +497,150 @@
     }
   }
 }
+
+/* ── Hand-drawn marks (DESIGN.md §13.14) ── */
+
+/*
+ * The word a mark sits on. Inline, not inline-block: an atomic inline adds a
+ * line-break opportunity, so "profit." could lose its full stop to the next
+ * line. `isolation` gives the highlighter a stacking context to sit under the
+ * glyphs in without dropping behind the section.
+ */
+.hd-word {
+  position: relative;
+  white-space: nowrap;
+  isolation: isolate;
+}
+
+.hd-svg {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+/*
+ * Geometry in em, measured from the middle of the word's box: the mark scales
+ * with the type, never with the section.
+ *
+ * Why the middle and not the edges: the box is sized by the first font in the
+ * stack, not by the glyphs drawn. It is 1.11em for Comfortaa, 1.25em for
+ * Quicksand and 2.11em for Noto Sans Arabic, so a mark set as a share of it
+ * comes out twice as tall in Arabic. The baseline, though, sits 0.32-0.375em
+ * below the middle in all three (measured 2026-10-14), so 50% plus a fixed em
+ * offset lands on the same place relative to the letters in every locale.
+ *
+ * Always an explicit width and height, never opposing insets. An absolutely
+ * positioned <svg> is a replaced element, so with `top` and `bottom` (or both
+ * inline insets) set, CSS 2.1 §10.6.5 ignores the second one and sizes it from
+ * the viewBox ratio instead.
+ */
+/*
+ * The loop hugs its word: 0.12em out either side, inside the 0.2-0.26em word
+ * space of these faces, so the stroke clears the neighbouring words without the
+ * word taking any extra room. It used to take 0.14em of margin either side, and
+ * that indented any line the word happened to open (a stacked or balanced
+ * headline) and re-broke headings. Marks take no space.
+ */
+.hd-svg--circle {
+  top: calc(50% - 0.66em);
+  inset-inline-start: -0.12em;
+  width: calc(100% + 0.24em);
+  height: 1.4em;
+}
+
+/* Just under the baseline, crossing the descenders the way a marker does. */
+.hd-svg--underline {
+  top: calc(50% + 0.42em);
+  inset-inline-start: -0.04em;
+  width: calc(100% + 0.08em);
+  height: 0.3em;
+}
+
+/* Over the whole x-height and a little under the baseline, so ascenders and
+ * descenders poke out of it, like one pass of a highlighter. */
+.hd-svg--highlight {
+  z-index: -1;
+  top: calc(50% - 0.22em);
+  inset-inline-start: -0.12em;
+  width: calc(100% + 0.24em);
+  height: 0.72em;
+}
+
+/*
+ * Draw-on (§8.3 rule 6). `pathLength="1"` makes the dash units fractions of
+ * the path. The gap is longer than the dash and the start offset clears it,
+ * so no round cap is left as a dot at either end before the stroke begins.
+ * The animation fills backwards only: once it ends the stroke drops back to
+ * the dash-free base style, so a browser that mishandles pathLength shows a
+ * dotted line for one draw at most, never for good.
+ */
+@keyframes hd-draw {
+  from {
+    stroke-dasharray: 1 1.1;
+    stroke-dashoffset: 1.05;
+  }
+  to {
+    stroke-dasharray: 1 1.1;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Filled marks sweep from x=0 of their viewBox: the reading start, or the
+ * right edge once the <svg> is mirrored for RTL. */
+@keyframes hd-sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes hd-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/*
+ * Only where the animation can both run and finish. With JS off, a reveal
+ * mark would wait forever for `data-revealed`; under reduced motion the mark
+ * simply appears with its section. Either way it renders drawn.
+ */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  /* Not painted until its section reveals, so it never shows drawn, then redraws. */
+  .hd-play-reveal {
+    visibility: hidden;
+  }
+  [data-revealed='true'] .hd-play-reveal {
+    visibility: visible;
+  }
+
+  .hd-play-load .hd-stroke,
+  [data-revealed='true'] .hd-play-reveal .hd-stroke {
+    animation: hd-draw var(--hd-duration, 500ms) cubic-bezier(0.4, 0, 0.2, 1) var(--hd-delay, 0ms)
+      backwards;
+  }
+
+  /* An arrow's head follows its shaft, at the §8.1 `fast` duration. */
+  .hd-play-load .hd-head,
+  [data-revealed='true'] .hd-play-reveal .hd-head {
+    animation-duration: 150ms;
+    animation-delay: calc(var(--hd-delay, 0ms) + var(--hd-duration, 500ms));
+  }
+
+  .hd-play-load .hd-fill,
+  [data-revealed='true'] .hd-play-reveal .hd-fill {
+    animation: hd-sweep var(--hd-duration, 500ms) cubic-bezier(0.4, 0, 0.2, 1) var(--hd-delay, 0ms)
+      backwards;
+  }
+
+  .hd-play-load.hd-fade,
+  [data-revealed='true'] .hd-play-reveal.hd-fade {
+    animation: hd-fade 250ms cubic-bezier(0, 0, 0.2, 1) var(--hd-delay, 0ms) backwards;
+  }
+}

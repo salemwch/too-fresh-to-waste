@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 
+import { SparkBurst } from '@/components/handdrawn';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
 
 /**
@@ -169,15 +170,34 @@ export default function Section3Animated() {
             className='sr-scale mt-xl flex justify-center md:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:row-span-2 xl:mt-0 xl:self-center'
             style={{ '--sr-delay': '0.5s' } as React.CSSProperties}
           >
-            <Image
-              src='/images/bag.webp'
-              alt={t('bagAlt')}
-              width={520}
-              height={520}
-              className='h-auto w-[min(74vw,380px)] object-contain drop-shadow-2xl xl:w-[520px]'
-              sizes='(min-width: 1280px) 520px, (min-width: 768px) 380px, 74vw'
-              loading='lazy'
-            />
+            {/*
+              Two bursts over the bag's top corners, fanning outward. They sit
+              inside the bag's own sr-scale entrance, so they arrive with it and
+              need no reveal of their own (§13.14 Motion).
+
+              Physical left/right on purpose (§10.2): each burst's rotation is
+              tied to its physical side, and the pair is symmetric, so logical
+              start/end would turn both inward in RTL and change nothing else.
+            */}
+            <div className='relative'>
+              <SparkBurst
+                tone='green'
+                className='absolute -top-lg -left-sm size-12 -rotate-45 xl:size-16'
+              />
+              <SparkBurst
+                tone='green'
+                className='absolute -top-lg -right-sm size-12 rotate-45 xl:size-16'
+              />
+              <Image
+                src='/images/bag.webp'
+                alt={t('bagAlt')}
+                width={520}
+                height={520}
+                className='h-auto w-[min(74vw,380px)] object-contain drop-shadow-2xl xl:w-[520px]'
+                sizes='(min-width: 1280px) 520px, (min-width: 768px) 380px, 74vw'
+                loading='lazy'
+              />
+            </div>
           </div>
         </div>
       </div>

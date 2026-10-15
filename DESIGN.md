@@ -191,6 +191,14 @@ different product from the rest of the site.
 | `#017C6E` on `#1E4448`     | 2.08  | **Banned. Effectively invisible** |
 | `#017C6E` beside `#FFA000` | 2.50  | **Banned. Reads as a clash**      |
 
+**Hand-drawn marks follow the same split (§13.14).** Gold marks on the dark teal
+ground, `#017C6E` marks on light grounds. The one addition is the **pink
+highlighter**: web `accent-300` (`#FFB7B1` in `tailwind.config.ts`, whose role
+is already "Highlight"; mobile's `accent-300` is a different colour, §19-E18)
+painted _behind_ a word on a light ground, at most once per page. It is a tint
+under text, not an accent beside it. Pink is never a stroke, a text colour or a
+fill anywhere else, and coral (`accent-500`) is still reserved for urgency.
+
 ### 2.3 Light theme - measured contrast
 
 Computed against `background #FFFFFF`. **AA text = 4.5, AA non-text = 3.0.**
@@ -496,6 +504,10 @@ Use these combinations. Do not assemble new ones.
 | **Button**     | `text-base font-medium tracking-wide`                            | `label.large`     |
 | **Badge**      | `text-xs font-semibold uppercase tracking-wider`                 | `badge`           |
 | **Annotation** | `font-annotation text-2xl md:text-3xl text-brand-green`          | -                 |
+
+**Annotation on the dark teal ground** uses `text-secondary` (gold, 4.38 on
+`primary-500`) in place of `text-brand-green`, which measures 2.08 there (§2.2).
+Same face, sizes and rotation.
 
 ### 3.5 Numeric and data typography
 
@@ -872,6 +884,12 @@ Mobile springs: `gentle` (d15/s120), `standard` (d20/s150), `bouncy` (d10/s120),
 4. **Nothing flashes more than three times per second** (WCAG 2.3.1).
 5. **Never animate a value the user is reading.** Prices and countdowns update
    instantly.
+6. **Exception to rule 1: the hand-drawn draw-on (§13.14).** A pen stroke may
+   animate `stroke-dashoffset` to draw itself in. It is paint-only (no layout),
+   on a mark no bigger than the word or note it belongs to, and runs once per
+   page view, never in a loop. (A mark that appears at a breakpoint, leaving
+   `display: none`, replays then; accepted.) Filled marks still use `transform`.
+   Nothing else may animate a paint property.
 
 ---
 
@@ -1356,21 +1374,31 @@ For a figure or label a merchant may not understand ("pending settlement",
 ### 13.13 Hand-drawn annotation (marketing)
 
 A note written beside a word, with a hand-drawn arrow pointing at it. Draws the
-eye to one link in a section, the way a person would mark up a printout.
+eye to one link in a section (or, in the homepage hero, to the one figure the
+section hangs on), the way a person would mark up a printout.
 
 - **Anatomy:** `[annotation text]` above, `[arrow SVG]` from under the text to
   the target word, and a `[brush underline SVG]` under the word itself (a marker
   stroke, not a CSS underline). Only the word is a link; the note and arrow
   point at it and are not clickable (owner decision 2026-10-14). The word keeps
   the heading face; only the note is handwritten.
-- **Variants:** one. Marketing surfaces only; never in the dashboards.
-- **Sizes:** text per the **Annotation** role (§3.4); arrow 64-80px wide, stroke
-  2.5px, round caps and joins.
+- **Variants:** by arrow (`PenArrow`): `curve` (from above, onto the word),
+  `down` (stacked: phones, and notes in normal flow), `back` (beside its target,
+  pointing back along the line). Marketing surfaces only; never in the
+  dashboards.
+- **Sizes:** text per the **Annotation** role (§3.4); arrow 40-80px wide (`down`
+  40, `back` 64, `curve` 80), stroke weight 2 in viewBox units, round caps and
+  joins. (This line said 2.5px while the shipped arrows drew at 2; corrected
+  2026-10-14 to match them.)
 - **Spacing:** sits outside the heading's flow (absolutely positioned on the
   target word), so it never changes the heading's layout or line breaks.
 - **Typography:** `font-annotation` only here (§3.1).
 - **Colour:** `text-brand-green` for text and stroke (`currentColor`): the
-  light-surface accent, 4.65 on cream. Light grounds only.
+  light-surface accent, 4.65 on cream. On the dark teal ground, gold
+  (`text-secondary`, 4.38) instead, per §3.4.
+- **Build:** from the §13.14 primitives: `HandNote` for the note and its
+  `PenArrow`, `MarkerUnderline` for the brush under the word. Never a local copy
+  of their paths.
 - **States:** none: the annotation is static text, with no hover or focus state.
   The word carries the link states.
 - **Interaction:** at most one per section; the target word is the only link.
@@ -1380,6 +1408,124 @@ eye to one link in a section, the way a person would mark up a printout.
   flow with the arrow pointing down, so it cannot overflow a 320px viewport.
 - **RTL:** the arrow mirrors with `rtl:-scale-x-100`; the text does not. Arabic
   renders in Aref Ruqaa.
+
+### 13.14 Hand-drawn marks (marketing)
+
+A marker gesture on one word, the way a person marks up a printout: a loose
+circle, an underline, a highlighter swipe, a spark burst, a pen arrow. The mark
+is **emphasis**: it lands on the word the section's message hangs on. Nothing
+else may carry it. A mark on a word that does not matter is decoration, and §1.2
+removes decoration.
+
+Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
+
+| Primitive         | Gesture                                        | Ink    | Play                  |
+| ----------------- | ---------------------------------------------- | ------ | --------------------- |
+| `CircleMark`      | Loose loop that overshoots its start           | stroke | draws on              |
+| `MarkerUnderline` | Chisel-marker swipe under the word             | fill   | sweeps from the start |
+| `HighlighterMark` | Flat marker block behind the word              | fill   | sweeps from the start |
+| `SparkBurst`      | Five uneven rays fanning out around a gap      | stroke | static                |
+| `PenArrow`        | Thin pen arrow, `curve` / `down` / `back`      | stroke | draws on              |
+| `HandNote`        | §13.13 note: annotation text plus a `PenArrow` | text   | fades in              |
+
+- **Colour:** `tone="gold"` (`text-secondary`) on the dark teal ground,
+  `tone="green"` (`text-brand-green`) on cream or white. `HighlighterMark` has
+  no tone: it is always `accent-300` behind `primary-500` text (6.41), on a
+  light ground, **once per page** (§2.2). The type system enforces this: no
+  primitive accepts pink as a tone. The highlighter also sets its word in
+  `primary-500`, overriding the heading: a green italic emphasis is 3.08 on the
+  pink.
+- **Measured contrast** (WCAG 2.1, computed from the token values): gold on
+  `primary-500` 4.38, `brand-green` on cream 4.65. Both clear the 3:1 that
+  1.4.11 sets for non-text marks. The highlighter itself is 1.51 against cream.
+  That is fine, because it is a tint behind text and not a graphical object the
+  content depends on: the text on it is what must pass, and it does at 6.41.
+- **Strokes:** round caps and joins, `currentColor`. Pen weight 2 (arrows) and
+  marker weight 3.5-5 (circle 4.5, sparks 3.5-4.5), in viewBox units. No
+  `vector-effect: non-scaling-stroke`: browsers disagree on how it interacts
+  with `pathLength` and dash arrays.
+- **Anchoring:** the mark is absolutely positioned on the word's own inline box
+  (`.hd-word`: `position: relative`, `display: inline`, `white-space: nowrap`).
+  It scales with the type and never with the section, so it cannot drift when
+  the copy reflows. Never `inline-block`, which would add a line break before
+  the full stop that follows the word. Two measured rules for the geometry
+  (`globals.css`):
+  - **Offsets in `em` from the box's vertical middle (`top: calc(50% ± …em)`),
+    never a share of its height.** The box is sized by the first font in the
+    stack, not by the glyphs drawn. It is 1.11em for Comfortaa, 1.25em for
+    Quicksand and 2.11em for Noto Sans Arabic, so share-based marks came out
+    twice as tall in Arabic. The baseline sits 0.32-0.375em below the middle in
+    all three.
+  - **Explicit `width` and `height`, never opposing insets.** An absolutely
+    positioned `<svg>` is a replaced element. CSS 2.1 §10.6.5 ignores `bottom`
+    (and the end inset) and sizes it from the viewBox ratio instead.
+- **Layout:** word marks take no space. The loop overshoots its word by 0.12em
+  either side, inside the 0.2-0.26em word space of these faces, so it clears the
+  neighbouring words without moving anything. (A 0.14em margin was tried on
+  2026-10-14 and withdrawn on 2026-10-15: it indented every line the circled
+  word happened to open, and re-broke headings.) Text in a mark never wraps. The
+  highlighter sits on `z-index: -1` inside the word's own stacking context
+  (`isolation: isolate`), so it paints under the glyphs and over the section.
+  Where the marked word ends a sentence, the full stop goes inside the tag, so
+  the loop goes round it rather than through it. A `HandNote` placed in normal
+  flow (the FAQ note, HeroesCta on phones) takes its own space like any text;
+  one pinned beside or above its target (the hero note, HeroesCta from `sm`)
+  takes none.
+- **Interaction:** every mark is `aria-hidden`, `focusable="false"`,
+  `pointer-events: none` and `user-select: none`, and so is every `HandNote` and
+  its arrow. Copying the heading copies the plain words. A mark is never a link
+  and never inside one, except §13.13's underline on its link word.
+- **Arabic notes:** Aref Ruqaa's tails hang below a `leading-none` line, so a
+  note stacked above its arrow gets `rtl:pb-sm`, which keeps the arrow off the
+  letters.
+- **Section styles that set a font:** a section-wide rule such as
+  `#faq * { font-family: … }` outranks `.font-annotation` (an id beats a class)
+  and silently turns the note into body text. Exclude the face
+  (`#faq *:not(.font-annotation)`). Gated by `handdrawn.spec.ts`.
+- **Motion (§8.3 rule 6):** `play="load"` draws once on page load (hero only).
+  `play="reveal"` draws once when the nearest `[data-revealed="true"]` ancestor
+  appears: the `useScrollReveal` sections, plus Section 4's header. The default
+  is static. Durations come from §8.1: a page's hero mark (loop or underline) is
+  `slowest` (750ms); every other draw or sweep is `slower` (500ms), the homepage
+  hero note's arrow included, with `standard` easing. Arrowheads follow their
+  shaft at `fast` (150ms). A note fades in at `normal` (250ms) with
+  `decelerate`, the §8.2 curve for something entering. The whole block is gated
+  on `(scripting: enabled) and (prefers-reduced-motion: no-preference)`. With JS
+  off or reduced motion, every mark renders fully drawn and nothing animates.
+- **Placement:** at most one gesture per section, where a gesture may be a
+  composite: §13.13's note + underline, a pair of bursts, or Section 2's
+  highlighter + underline on one phrase. The homepage hero is the one section
+  with two (the headline loop and the stat note), by owner decision 2026-10-14.
+  The target word is marked in **every** locale with the same rich-text tag
+  (`<circled>`, `<underlined>`, `<highlighted>`). A missing tag drops the mark
+  silently, so `handdrawn-tags.test.ts` gates it. It finds every tagged message
+  by itself, so a new page needs no edit there.
+- **Beyond the homepage (owner sign-off 2026-10-15): at most three marks in a
+  page's own content**, on the hero headline and at most two sections that carry
+  the page's argument. The "Join local heroes" block the marketing layout puts
+  on every page carries its own §13.13 note and underline; it is site chrome and
+  is not counted. A section that only restates, lists or instructs gets none. No
+  mark on a heading set over a photograph, where neither ground rule applies,
+  and none on task UI: forms, calculators, step lists, or the heading that
+  introduces one. Pages without a scroll reveal draw only the hero
+  (`play="load"`, delayed past any entrance the heading has of its own); every
+  other mark there is `static`. `play="reveal"` with no `[data-revealed]`
+  ancestor would stay unpainted for every visitor with JS on and motion allowed
+  (it renders drawn only under reduced motion or with JS off).
+- **RTL:** directional marks (circle, underline, highlighter, arrows) mirror
+  with `rtl:-scale-x-100`. A right-to-left hand starts its stroke at the right,
+  so the mirror is the natural direction, not a flip of it. The sweep origin
+  follows automatically. `down` arrows mirror too, which only flips their
+  wobble. Sparks do not mirror: they come in pairs placed by physical side, each
+  aimed by its own rotation (§10.2 justification in `Section3Animated`). Arabic
+  words are marked whole, so no mark ever splits a joined letter run.
+- **Responsive:** a mark that would overflow the viewport or cover other text at
+  some width is hidden at that width (`hidden sm:flex`), never shrunk. The hero
+  note is the one case: below `sm` the centred stat line leaves no room beside
+  it. Checked at 320 / 375 / 640 / 768 / 1280 in en / fr / ar by
+  `tests/visual/handdrawn.spec.ts`. The same spec covers no sideways scroll,
+  every mark inside the viewport, the hero note clear of the hero copy, and the
+  motion, reduced-motion and no-JS states.
 
 ---
 
@@ -1885,6 +2031,10 @@ between platforms silently changes colour at every non-500 step. **Never quote a
 non-500 accent value without naming the platform.** Unifying requires a brand
 decision about whether `accent-300` is a tint or a second coral. Not actioned.
 
+_2026-10-14:_ the web hand-drawn highlighter (§2.2, §13.14) uses web
+`accent-300` as a tint behind text. That is a web-only use and does not settle
+the cross-platform question, which stays open.
+
 _Found while verifying this document against source, after
 `DESIGN_AUDIT_REPORT.md` was written; recorded there as V19._
 
@@ -1938,6 +2088,18 @@ right-aligned with the check on the right, the trigger chevron mirrors, and
 > desktop appeared unfixed while mobile and tablet mirrored. Deleting the
 > baselines and regenerating showed all three correct. When an RTL result looks
 > inconsistent across viewports, regenerate before theorising.
+
+_Regressed, then fixed again (2026-10-15)._ Dependency bumps gave
+`@radix-ui/react-tabs` its own `react-direction` 1.1.5, and
+`react-dropdown-menu` (through `react-menu` and `react-roving-focus`) its own
+1.1.4, beside the app's pinned 1.1.2. Each copy is a separate React context, so
+Tabs and dropdown menus stopped seeing the provider and laid out left-to-right
+in Arabic, while Select, still on 1.1.2, stayed correct. The only thing that
+failed was the Arabic `tabs` screenshot. A root `pnpm.overrides` entry now holds
+one version (1.1.5) for the whole tree, with the app's direct dependency
+matching it. `providers/__tests__/direction.test.tsx` renders Tabs under the
+provider in both directions, and fails if any Radix package resolves a second
+copy.
 
 **E23. Migrated mobile files mix spacing tokens with raw on-scale literals.**
 `OPEN` MD1 converted every raw `12` and `20` in a padding, margin or gap
@@ -2564,12 +2726,15 @@ pass at 360/768/1280, in `en`/`fr`/`ar`, in both themes.
 Append-only. Record what changed and why, so a future reader can tell a
 deliberate decision from a drift.
 
-| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-08-24 | Rewritten as the governance system. Colour rules rebuilt on measured contrast; §2.5 badge pattern replaced after the tint pattern failed AA for 7/8 statuses; spacing moved to named tokens per §4.2; radius unified on the mobile scale (§6.1, E6); §19 and §21 added. Supersedes the descriptive version at `DESIGN.v2.bak.md` and the original at `DESIGN.md.bak`.                                                                                                                                                                                                 |
-| 2026-09-01 | §19-E1 and §19-E2 closed for light mode - the two AA text failures on coral. `--accent-foreground` moved to dark ink (3.38 -> 5.76); `--destructive` darkened to the existing `error` red `#D32F2F` (3.78 -> 4.98), fixed in `globals.css` **and** the scoped `merchant-signup.css`. §2.4 rows updated to the new measurements. Two new exceptions opened by the same work: **E31**, alpha hover lightens a filled control (4.37 / 3.75), and **E32**, the screenshot suite cannot detect a colour-token change - covered instead by `tests/visual/contrast.spec.ts`. |
-| 2026-09-01 | §19-E33 opened and D3 resolved. `/parcless-bag` was built on `bg-primary` / `text-primary`, which invert under `.dark` while its hardcoded colours do not: 25 of 44 text pairings failed in light and 40 in dark. Its palette is now pinned to ten page-scoped `--pb-*` tokens with **no `.dark` block**, so it renders identically in both themes; five values moved by the minimum lightness step on their own hue. 0 of 87 text nodes fail, gated by `tests/visual/contrast.spec.ts`.                                                                              |
-| 2026-09-01 | §19-E31 resolved. The destructive hover was an alpha (`/90`, `/80`) that composited the fill toward the page; re-measured at HEAD it was 4.25 / 3.64 in light, and a dark-mode Badge instance at ~4.4 had never been recorded. Both now use a solid `--destructive-hover` from the existing error ramp - `error-600` in light (5.38), `error-100` in dark (13.85), `error-600` in both `merchant-signup` scopes. Normal, hover, focus and disabled are gated in `contrast.spec.ts`. Corrects the E2/D1 claim that `error-600 #C62828` did not exist.                  |
-| 2026-09-01 | §19-E4 resolved (D2). `--input` split from `--border` and darkened to pass WCAG 1.4.11's 3:1 for control boundaries: `174 8% 50%` in globals light (3.65 on white), `180 10% 38%` in globals dark (3.25 on card), matching values in merchant-signup. `--border` stays unchanged for cards, dividers and separators. Follows the same pattern as mobile M17 (outline vs outlineVariant). Gated by `tests/visual/contrast.spec.ts` "input boundary meets 1.4.11".                                                                                                      |
-| 2026-10-07 | §19-E35 opened. Mobile `GoogleSignInButton` stopped rendering Google's prebuilt artwork, whose "Continue with Google" was an outlined English path in every locale. It now renders the unmodified "G" logo next to the translated `auth.continueWithGoogle` label, using Google's light-theme branding values (stored as `googleSignInButtonColors`), with four recorded deviations: platform font, 56px height, full width, light-only.                                                                                                                              |
-| 2026-10-14 | §3.1, §3.4 and §13.13 added: the hand-drawn annotation. An annotation face (Caveat for Latin, Aref Ruqaa for Arabic) and one marketing component, so a note can point at a link the way a person would. Governed as a system decision under §20 rather than a page style: the face is restricted to this role, never headings or UI copy. First use: the "Join local heroes" section that replaces the newsletter signup in the marketing layout.                                                                                                                     |
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-08-24 | Rewritten as the governance system. Colour rules rebuilt on measured contrast; §2.5 badge pattern replaced after the tint pattern failed AA for 7/8 statuses; spacing moved to named tokens per §4.2; radius unified on the mobile scale (§6.1, E6); §19 and §21 added. Supersedes the descriptive version at `DESIGN.v2.bak.md` and the original at `DESIGN.md.bak`.                                                                                                                                                                                                                                                                                  |
+| 2026-09-01 | §19-E1 and §19-E2 closed for light mode - the two AA text failures on coral. `--accent-foreground` moved to dark ink (3.38 -> 5.76); `--destructive` darkened to the existing `error` red `#D32F2F` (3.78 -> 4.98), fixed in `globals.css` **and** the scoped `merchant-signup.css`. §2.4 rows updated to the new measurements. Two new exceptions opened by the same work: **E31**, alpha hover lightens a filled control (4.37 / 3.75), and **E32**, the screenshot suite cannot detect a colour-token change - covered instead by `tests/visual/contrast.spec.ts`.                                                                                  |
+| 2026-09-01 | §19-E33 opened and D3 resolved. `/parcless-bag` was built on `bg-primary` / `text-primary`, which invert under `.dark` while its hardcoded colours do not: 25 of 44 text pairings failed in light and 40 in dark. Its palette is now pinned to ten page-scoped `--pb-*` tokens with **no `.dark` block**, so it renders identically in both themes; five values moved by the minimum lightness step on their own hue. 0 of 87 text nodes fail, gated by `tests/visual/contrast.spec.ts`.                                                                                                                                                               |
+| 2026-09-01 | §19-E31 resolved. The destructive hover was an alpha (`/90`, `/80`) that composited the fill toward the page; re-measured at HEAD it was 4.25 / 3.64 in light, and a dark-mode Badge instance at ~4.4 had never been recorded. Both now use a solid `--destructive-hover` from the existing error ramp - `error-600` in light (5.38), `error-100` in dark (13.85), `error-600` in both `merchant-signup` scopes. Normal, hover, focus and disabled are gated in `contrast.spec.ts`. Corrects the E2/D1 claim that `error-600 #C62828` did not exist.                                                                                                   |
+| 2026-09-01 | §19-E4 resolved (D2). `--input` split from `--border` and darkened to pass WCAG 1.4.11's 3:1 for control boundaries: `174 8% 50%` in globals light (3.65 on white), `180 10% 38%` in globals dark (3.25 on card), matching values in merchant-signup. `--border` stays unchanged for cards, dividers and separators. Follows the same pattern as mobile M17 (outline vs outlineVariant). Gated by `tests/visual/contrast.spec.ts` "input boundary meets 1.4.11".                                                                                                                                                                                       |
+| 2026-10-07 | §19-E35 opened. Mobile `GoogleSignInButton` stopped rendering Google's prebuilt artwork, whose "Continue with Google" was an outlined English path in every locale. It now renders the unmodified "G" logo next to the translated `auth.continueWithGoogle` label, using Google's light-theme branding values (stored as `googleSignInButtonColors`), with four recorded deviations: platform font, 56px height, full width, light-only.                                                                                                                                                                                                               |
+| 2026-10-14 | §3.1, §3.4 and §13.13 added: the hand-drawn annotation. An annotation face (Caveat for Latin, Aref Ruqaa for Arabic) and one marketing component, so a note can point at a link the way a person would. Governed as a system decision under §20 rather than a page style: the face is restricted to this role, never headings or UI copy. First use: the "Join local heroes" section that replaces the newsletter signup in the marketing layout.                                                                                                                                                                                                      |
+| 2026-10-14 | §13.14 added, with §2.2, §3.4, §8.3 and §13.13 amended: hand-drawn marks on the homepage (circle, marker underline, pink highlighter, spark burst, pen arrow, and the §13.13 note built from them). Owner decisions: brand-mapped colours (gold on teal, `brand-green` on cream) plus one `accent-300` highlighter per page; handwriting limited to notes, headlines unchanged. §8.3 rule 6 allows `stroke-dashoffset` for the draw-on only. Spec: `.claude/work/handdrawn-landing.md`.                                                                                                                                                                |
+| 2026-10-15 | §13.14 rollout beyond the homepage, after owner sign-off: at most three marks per page (hero plus up to two argument-carrying sections), none on photos or task UI, hero `load` and everything else `static` where a page has no scroll reveal. `HighlighterMark` now forces `primary-500` on its word (green emphasis is 3.08 on the pink). Marked: consumer, companies, esg, partners, marketplace-surprise-bag, how-to-collect, food-waste-facts, humanity-mission, mission-driven, dream, careers, parcless-bag, the city pages and the blog. Skipped: contact, coming-soon, locations index. Spec: `.claude/work/handdrawn-marketing-rollout.md`. |
+| 2026-10-15 | Four fixes: (1) Section 4: styles moved from unrendered styled-jsx to `Section4.module.css` (server HTML); fixed `primary-500` ground (dark mode had the gold heading at 1.09); 500ms reveal, hidden only under `scripting: enabled`; loop runs only near the viewport; in Arabic the pinned track now travels right (it pushed every card off-screen) and card text starts at the right. (2) §19-E22 regression: one `@radix-ui/react-direction` copy, so Arabic Tabs and menus are RTL again. (3) City pages localized (`CITY_PAGE_COPY`). (4) Careers form is a real application flow (`careers-applications.md`).                                  |

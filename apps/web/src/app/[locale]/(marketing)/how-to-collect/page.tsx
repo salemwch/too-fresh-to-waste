@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 
 interface PageProps {
@@ -66,7 +67,13 @@ export default async function HowToCollectPage({ params }: PageProps) {
               {t('hero.eyebrow')}
             </div>
             <h1 className='font-heading text-4xl lg:text-5xl xl:text-6xl font-bold text-white leading-tight mb-xl'>
-              {t('hero.titleStart')}{' '}
+              {t.rich('hero.titleStart', {
+                circled: marks.circled('gold', {
+                  play: 'load',
+                  delay: 400,
+                  duration: MARK_DURATION.slowest,
+                }),
+              })}{' '}
               <span className='text-secondary-light italic'>{t('hero.titleEm')}</span>
             </h1>
             <p className='text-white/75 text-base lg:text-lg leading-relaxed max-w-2xl mx-auto'>
@@ -164,7 +171,7 @@ export default async function HowToCollectPage({ params }: PageProps) {
         <section className='bg-primary-500 py-4xl lg:py-5xl'>
           <div className='mx-auto max-w-2xl px-2xl text-center'>
             <h2 className='font-heading text-3xl lg:text-4xl font-bold text-white mb-lg'>
-              {t('cta.title')}
+              {t.rich('cta.title', { underlined: marks.underlined('gold') })}
             </h2>
             <p className='text-white/75 text-base leading-relaxed mb-4xl'>{t('cta.body')}</p>
             <div className='flex flex-col sm:flex-row gap-md justify-center'>

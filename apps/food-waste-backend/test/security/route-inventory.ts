@@ -47,6 +47,7 @@ export interface RouteRecord {
   /** Role arguments from `@Roles(...)`, class + method level. */
   readonly roles: readonly string[];
   readonly isPublic: boolean;
+  /** `@Throttle(...)` on the method or its controller. */
   readonly hasThrottle: boolean;
 }
 
@@ -113,6 +114,7 @@ function collectFromFile(absFile: string, repoRoot: string): RouteRecord[] {
       .flatMap(argTexts);
     const classRoles = classDecorators.filter(d => decoratorName(d) === 'Roles').flatMap(argTexts);
     const classPublic = classDecorators.some(d => decoratorName(d) === 'Public');
+    const classThrottle = classDecorators.some(d => decoratorName(d) === 'Throttle');
 
     for (const member of stmt.members) {
       if (!ts.isMethodDeclaration(member) || !member.name) {
@@ -147,7 +149,7 @@ function collectFromFile(absFile: string, repoRoot: string): RouteRecord[] {
         guards: [...new Set(guards)],
         roles: [...new Set(roles)],
         isPublic: classPublic || methodDecorators.some(d => decoratorName(d) === 'Public'),
-        hasThrottle: methodDecorators.some(d => decoratorName(d) === 'Throttle'),
+        hasThrottle: classThrottle || methodDecorators.some(d => decoratorName(d) === 'Throttle'),
       });
     }
   }

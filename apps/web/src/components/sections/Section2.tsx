@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { HighlighterMark, MarkerUnderline } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
 
@@ -30,7 +31,23 @@ export default function Section2() {
           id='app-heading'
           className='sr-up text-primary-500 text-3xl md:text-4xl lg:text-5xl font-bold text-center mb-2xl leading-tight'
         >
-          {t('title')}
+          {/*
+            One phrase, two marks, in the order a hand would make them: the
+            highlighter over what the app takes in, then the underline under
+            what you get out (§13.14 Placement). The page's only pink.
+          */}
+          {t.rich('title', {
+            highlighted: chunks => (
+              <HighlighterMark play='reveal' delay={800}>
+                {chunks}
+              </HighlighterMark>
+            ),
+            underlined: chunks => (
+              <MarkerUnderline tone='green' play='reveal' delay={1300}>
+                {chunks}
+              </MarkerUnderline>
+            ),
+          })}
           <span
             className='inline-block ms-sm text-4xl md:text-5xl lg:text-6xl'
             role='img'

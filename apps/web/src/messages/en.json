@@ -144,7 +144,7 @@
     }
   },
   "section2": {
-    "title": "The app that turns surplus food into savings",
+    "title": "The app that turns <highlighted>surplus food</highlighted> into <underlined>savings</underlined>",
     "description": "A marketplace for food that has not sold yet. Shops list what is left before they close, and people nearby collect it the same day at a fraction of the price.",
     "downloadButtons": {
       "appStore": {
@@ -188,7 +188,7 @@
   "dream": {
     "eyebrow": "The dream",
     "headlineLead": "A world where good food",
-    "headlineAccent": "never reaches the bin.",
+    "headlineAccent": "<circled>never</circled> reaches the bin.",
     "standfirst": "Every city on earth throws food away at closing time. Not because anyone wants to - because there was no way to sell it in the hour that was left. We built that way. We started with one city, and the people in each city decide which one comes next.",
     "cta": {
       "primary": "Sell your surplus",
@@ -196,7 +196,7 @@
     },
     "problem": {
       "eyebrow": "The problem",
-      "title": "Food does not go to waste. It gets left behind.",
+      "title": "Food does not go to waste. It gets left <underlined>behind.</underlined>",
       "body1": "A bakery closing at seven has bread it cannot sell at eight. A grocer has fruit that is perfect today and unsellable tomorrow. None of it is spoiled and none of it is wanted, because the only buyer left is the bin.",
       "body2": "That is not a moral failure. It is a timing problem - and timing problems are solvable. What was missing was a way to reach the people nearby in the last hour, at a price that makes the trip worth it for both sides.",
       "pullquote": "Nobody wakes up wanting to throw away what they made that morning."
@@ -316,11 +316,12 @@
       "partners": "Partners",
       "co2": "kg CO2 saved"
     },
-    "headline": "Probably the last time you throw away today's profit.",
+    "headline": "Probably the last time you throw away today's <circled>profit.</circled>",
     "subheadline": "List what did not sell before you close. Customers nearby reserve it and collect it the same day, so food that was heading for the bin becomes revenue instead.",
     "trust": {
       "shareValue": "100%",
       "shareLabel": "of the price goes to you",
+      "note": "yes, all of it",
       "marketing": "Free marketing",
       "supplies": "Lower supply costs"
     }
@@ -483,7 +484,7 @@
     "platforms": "Available on iOS & Android · Free to download"
   },
   "section4": {
-    "title": "THREE STEPS TO YOUR FIRST BAG",
+    "title": "<circled>THREE</circled> STEPS TO YOUR FIRST BAG",
     "mobileHint": "Swipe or tap slides to navigate",
     "slides": {
       "step1": {
@@ -512,6 +513,7 @@
     "description": "How the app works, what businesses get out of it, and how the Big Prize is won.",
     "imageAlt": "Frequently asked questions illustration",
     "ctaButton": "Still Have Questions? Contact Us",
+    "ctaNote": "ask us anything",
     "faqs": {
       "faq1": {
         "question": "How does Too Fresh To Waste work?",
@@ -2334,7 +2336,7 @@
     },
     "hero": {
       "eyebrow": "ENTERPRISE PROGRAM",
-      "headline": "Your Scope 3 starts at the lunch table.",
+      "headline": "Your Scope 3 starts at the <circled>lunch</circled> table.",
       "sub": "Partner with Too Fresh To Waste and every meal your team rescues becomes Scope 3 reduction you can measure, report, and put your name to.",
       "cta": "Request a Partnership",
       "stats": [
@@ -2362,7 +2364,7 @@
     },
     "frameworks": {
       "eyebrow": "COMPLIANCE & STANDARDS",
-      "title": "Every standard. One partnership.",
+      "title": "Every standard. <underlined>One</underlined> partnership.",
       "items": [
         {
           "code": "ESG",
@@ -2408,7 +2410,7 @@
     },
     "employee": {
       "eyebrow": "WHY YOUR TEAM WILL LOVE IT",
-      "title": "Happy employees. Lower footprint.",
+      "title": "<highlighted>Happy</highlighted> employees. Lower footprint.",
       "points": [
         {
           "title": "Cut daily food expenses by at least 40%, often more",
@@ -2502,7 +2504,7 @@
     },
     "pillars": {
       "eyebrow": "FOUR PILLARS OF IMPACT",
-      "headline": "Where Every Dinar Goes",
+      "headline": "Where Every <circled>Dinar</circled> Goes",
       "items": [
         {
           "title": "Zero Hungry Nights",
@@ -2524,7 +2526,7 @@
     },
     "partner": {
       "eyebrow": "THE ENGINE BEHIND IT ALL",
-      "headline": "Fueled by Tunisian Businesses.",
+      "headline": "Fueled by <underlined>Tunisian</underlined> Businesses.",
       "body": "This impact is entirely made possible by the restaurants, bakeries, hotels, patisseries, grocery stores, supermarkets, and enterprise companies using our app. Every time your company uses Too Fresh To Waste, you receive a monthly impact report showing exactly how many lives your daily operations helped transform.",
       "cta": "Become a Partner"
     }
@@ -2535,7 +2537,7 @@
       "headline": {
         "line1": "Your surplus.",
         "line2": "Their",
-        "line2Em": "second",
+        "line2Em": "<circled>second</circled>",
         "line3Em": "chance."
       },
       "subtitle": "The Parcless Bag transforms your unsold stock and production surplus into real revenue - while reducing your environmental footprint and feeding Tunisian families.",
@@ -3551,7 +3553,7 @@
     }
   },
   "audienceSplit": {
-    "title": "Which side are you on?",
+    "title": "Which <underlined>side</underlined> are you on?",
     "description": "Both take about two minutes.",
     "merchant": {
       "label": "I have surplus food",
@@ -3594,7 +3596,7 @@
       "eyebrow": "A report on what we throw away",
       "headlineStart": "We grow enough food",
       "headlineEm": "to feed the world",
-      "headlineEnd": "- and then we throw it out.",
+      "headlineEnd": "- and then we <circled>throw</circled> it out.",
       "lede": "Each year, 2.5 billion tonnes of food never make it to a plate. Behind every wasted meal lies wasted water, soil, fuel - and a planet running short on all three.",
       "ctaNumbers": "See the numbers",
       "ctaAct": "What you can do →",
@@ -3663,7 +3665,7 @@
     },
     "quote": {
       "before": "If food waste were a country, it would be the",
-      "em": "third-largest emitter",
+      "em": "third-largest <highlighted>emitter</highlighted>",
       "after": "of greenhouse gases on Earth.",
       "attribution": "World Wildlife Fund"
     },
@@ -3733,14 +3735,14 @@
     },
     "hero": {
       "eyebrow": "Step-by-step guide",
-      "titleStart": "How to Collect a",
+      "titleStart": "How to <circled>Collect</circled> a",
       "titleEm": "Surprise Bag",
       "lede": "From browsing to pickup to earning points - the full flow explained with real app screens. The whole process takes under two minutes."
     },
     "tipLabel": "Tip",
     "nextStep": "Next step",
     "cta": {
-      "title": "Ready to rescue your first bag?",
+      "title": "Ready to <underlined>rescue</underlined> your first bag?",
       "body": "Download Too Fresh To Waste, find what is available near you, and start earning points with every pickup.",
       "appStore": "Download on App Store",
       "googlePlay": "Get it on Google Play",
@@ -3846,7 +3848,7 @@
     },
     "hero": {
       "titleStart": "Great Food.",
-      "titleEm": "Lower Price.",
+      "titleEm": "<circled>Lower</circled> Price.",
       "titleEnd": "Better World.",
       "lede": "Every day, restaurants and bakeries in Tunisia have delicious unsold food. You grab it for 50% off and more - and together we stop it from going to waste.",
       "imageAlt": "Pick up today - fresh food bags available near you"
@@ -3914,7 +3916,7 @@
     },
     "wallet": {
       "eyebrow": "Save More",
-      "title": "Why pay full price for unsold food that is still delicious?",
+      "title": "Why pay <underlined>full price</underlined> for unsold food that is still delicious?",
       "lede": "Surprise Bags are packed with the day’s best unsold food - worth 2-3x more than what you pay. Bakeries, restaurants, cafés. All near you. All today.",
       "bullets": [
         "Fresh food, every day - baked goods, hot meals, produce",
@@ -3949,7 +3951,7 @@
       "waterLabel": "of water saved per bag",
       "eyebrow": "Your Impact",
       "titleStart": "Your lunch break can",
-      "titleEm": "change something real.",
+      "titleEm": "change something <highlighted>real.</highlighted>",
       "body1": "When you rescue a bag, you are not just eating well. You are cutting methane emissions, saving water, and sending a message that food deserves better than the bin.",
       "body2": "Every bag you save in Tunisia is one small act with a very real ripple. And when thousands of us do it together - it becomes something much bigger.",
       "link": "Read the facts"
@@ -3990,7 +3992,7 @@
       "current": "Surprise Bag"
     },
     "hero": {
-      "titleStart": "Make Profit From Your Surplus Food & Grow As a Business With Our",
+      "titleStart": "Make <underlined>Profit</underlined> From Your Surplus Food & Grow As a Business With Our",
       "titleEm": "Marketing Strategies",
       "lede": "List your unsold food as a mystery Surprise Bag. Customers pay a discounted price, you recover revenue you would have lost - and we handle all the marketing.",
       "ctaPrimary": "Start Making Revenue",
@@ -4014,7 +4016,7 @@
     "ticker": ["Extra Revenue", "Free Marketing", "More Customers", "Full Price On Most Bags"],
     "what": {
       "titleStart": "Your unsold food,",
-      "titleEm": "someone else’s treasure.",
+      "titleEm": "someone else’s <underlined>treasure.</underlined>",
       "lede": "A Surprise Bag is a mystery box of unsold food from your establishment, sold at a fraction of its original price. Customers love the thrill - and you love the revenue you would otherwise bin at the end of the day.",
       "bullets": [
         "You decide what goes inside - anything unsold and still delicious",
@@ -4138,7 +4140,7 @@
     "hero": {
       "eyebrow": "Partner Programme",
       "titleStart": "Turn surplus",
-      "titleEm": "into sales",
+      "titleEm": "into <underlined>sales</underlined>",
       "lede": "Too Fresh To Waste connects your unsold daily inventory with thousands of conscious consumers - same day, same city. You keep real margin on what would otherwise be thrown away.",
       "ctaKit": "Download Partner Kit",
       "ctaContact": "Talk to our team →"
@@ -4303,7 +4305,7 @@
     "cta": {
       "eyebrow": "Ready to join?",
       "titleStart": "Stop throwing away",
-      "titleEm": "margin",
+      "titleEm": "<highlighted>margin</highlighted>",
       "lede": "Every evening, unsold food sits on your shelves. Every morning, it is gone. We can change that - starting this week.",
       "ctaKit": "Download Partner Kit",
       "ctaContact": "Talk to our team",
@@ -4317,7 +4319,7 @@
       "line1": "We did not",
       "line2": "start a business.",
       "line3": "We declared",
-      "line4": "war on waste.",
+      "line4": "<circled>war</circled> on waste.",
       "lede": "Every night across Tunisia, food worth thousands of dinars is destroyed. Not because no one is hungry. Because no bridge exists between the two. We built the bridge.",
       "scrollCue": "Read the manifesto"
     },
@@ -4332,7 +4334,7 @@
     "proof": {
       "eyebrow": "What we actually mean",
       "titleClaim": "\"Mission-driven\" is a claim.",
-      "titleEm": "Here is the proof.",
+      "titleEm": "Here is the <highlighted>proof.</highlighted>",
       "lede": "Every company says they have values. We decided to make ours mechanically visible - decisions you can point to, constraints we operate under, numbers we publish.",
       "items": [
         {
@@ -4396,7 +4398,7 @@
     },
     "audience": {
       "eyebrow": "Clarity over mass appeal",
-      "title": "We draw a line.",
+      "title": "We draw a <underlined>line.</underlined>",
       "forLabel": "Built for",
       "notForLabel": "Not for",
       "forUs": [
@@ -4443,7 +4445,7 @@
       "titleStart": "We are not just building",
       "titleEm1": "a startup.",
       "titleMid": "We are building",
-      "titleEm2": "a movement.",
+      "titleEm2": "a <circled>movement.</circled>",
       "lede": "Every night, tons of food that could feed entire families is thrown away - not because there is no hunger, but because there is no bridge. We are building that bridge. And we need the ones who refuse to watch the world waste its potential.",
       "stats": [
         {
@@ -4472,7 +4474,7 @@
     "vision": {
       "eyebrow": "Where we are going",
       "titleStart": "Tunisia is",
-      "titleEm": "chapter one.",
+      "titleEm": "chapter <underlined>one.</underlined>",
       "lede": "We are writing a story that starts in Tunis and ends on every continent. Here is the roadmap.",
       "gccLabel": "Gulf Cooperation Council - 6 nations, one vision",
       "stages": [
@@ -4566,7 +4568,7 @@
     "form": {
       "eyebrow": "Ready to join us?",
       "title": "Tell us your story.",
-      "lede": "No CV required (you can attach one in your letter if you like). We care more about who you are, what drives you, and what you will bring to the mission.",
+      "lede": "No CV required. If you have one, or a LinkedIn or portfolio, add the link below. We care more about who you are, what drives you, and what you will bring to the mission.",
       "nameLabel": "Full Name",
       "namePlaceholder": "Your full name",
       "emailLabel": "Email Address",
@@ -4577,11 +4579,35 @@
       "positionPlaceholder": "Select a position…",
       "letterLabel": "Your Story - How Will You Help Us Change the World?",
       "letterPlaceholder": "Tell us who you are, what drives you, and what you would bring to Too Fresh To Waste. This is not a cover letter - it is your chance to speak to us as a human being. What change do you want to see? Why does this mission matter to you personally? What will you add that no one else can?",
-      "letterHint": "Minimum 100 words. Be authentic - we value honesty over polish.",
+      "letterHint": "At least {min} characters. Be authentic - we value honesty over polish.",
       "submit": "Send My Application",
       "successTitle": "Application received.",
       "successBody": "Thank you for believing in our mission. We read every single application personally. If your vision aligns with ours, we will be in touch soon.",
-      "successSignature": "- The Too Fresh To Waste Team"
+      "successSignature": "- The Too Fresh To Waste Team",
+      "requiredNote": "Fields marked * are required.",
+      "profileLabel": "LinkedIn, CV or portfolio link",
+      "profileHint": "Optional. A link starting with https://",
+      "positionOpen": "Open application",
+      "consentLabel": "I agree that Too Fresh To Waste may keep and use my application to consider me for this and future roles, as described in the <link>privacy policy</link>.",
+      "sending": "Sending your application...",
+      "letterCount": "{count} / {max}",
+      "errors": {
+        "nameRequired": "Please enter your full name.",
+        "nameLength": "Your name should be 2 to 120 characters.",
+        "emailRequired": "Please enter your email address.",
+        "emailInvalid": "Please enter a valid email address, like name@example.com.",
+        "phoneInvalid": "Use digits, spaces and + - ( ) only, up to 30 characters.",
+        "positionRequired": "Please choose the position you are applying for.",
+        "profileInvalid": "Please enter a full link starting with https://",
+        "letterRequired": "Please tell us your story.",
+        "letterShort": "Tell us a little more - at least 50 characters.",
+        "letterLong": "Please keep it under 4,000 characters.",
+        "consentRequired": "Please confirm we may keep your application.",
+        "summary": "Some fields need your attention. Please check the highlighted fields below.",
+        "rateLimited": "You have sent several applications in a short time. Please try again in an hour.",
+        "invalid": "We could not accept the application as sent. Please check the fields and try again.",
+        "generic": "We could not send your application. Please try again in a moment, or email us at <mail>{email}</mail>."
+      }
     }
   },
   "esg": {
@@ -4599,7 +4625,7 @@
       "titleStart": "ESG is no longer",
       "titleEm1": "a choice.",
       "titleMid": "It is the price of",
-      "titleEm2": "entry.",
+      "titleEm2": "<circled>entry.</circled>",
       "lede": "European regulators, global investors, and your own customers are demanding it. Tunisian companies that build their ESG baseline now will lead their markets in five years. Those that wait will be locked out of them.",
       "ctaUnderstand": "Understand ESG",
       "ctaLaws": "See EU laws",
@@ -4663,7 +4689,7 @@
     "businessCase": {
       "eyebrow": "The business case",
       "titleStart": "Why every company needs an ESG strategy.",
-      "titleEm": "Now.",
+      "titleEm": "<highlighted>Now.</highlighted>",
       "items": [
         {
           "title": "Access to global markets",
@@ -4700,7 +4726,7 @@
     "regulations": {
       "eyebrow": "The regulatory reality",
       "titleStart": "The EU already passed the laws.",
-      "titleEm": "They reach you through your customers.",
+      "titleEm": "They reach you through your <underlined>customers.</underlined>",
       "lede": "These are enacted legislation, not draft proposals. Read the thresholds carefully though: the 2026 Omnibus narrowed CSRD and CSDDD sharply, and most Tunisian companies now sit outside both. What reaches you is your European customer, who is still inside them and passes the requirements down by contract.",
       "impactLabel": "Impact on your business",
       "urgencyLabel": "urgency",

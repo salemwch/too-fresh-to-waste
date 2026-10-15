@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 
+import { API_BASE_URL } from '@/lib/api-base-url';
+
 export function EnterpriseForm() {
   const t = useTranslations('companies');
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
@@ -24,8 +26,7 @@ export function EnterpriseForm() {
     e.preventDefault();
     setStatus('submitting');
     try {
-      const apiBase = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3000/api/v1';
-      const res = await fetch(`${apiBase}/enterprise/inquiry`, {
+      const res = await fetch(`${API_BASE_URL}/enterprise/inquiry`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

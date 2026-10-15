@@ -167,6 +167,12 @@ export const envValidationSchema = Joi.object({
 
   // ── Application Branding ────────────────────────────────────────────
   SUPPORT_EMAIL: Joi.string().email().default('support@foodwaste.com'),
+  // Inbox that receives job applications from the careers page.
+  CAREERS_NOTIFY_EMAIL: Joi.string().email().default('contact@toofreshtowaste.com'),
+  // Shared with the web app's API_PROXY_SECRET. When both are set, the visitor
+  // address the Vercel proxy forwards is trusted (ClientIpMiddleware). Unset,
+  // every proxied visitor shares Vercel's address for rate limits.
+  TRUSTED_PROXY_SECRET: Joi.string().min(32).allow('').optional(),
   APP_NAME: Joi.string().default('Food Waste Management'),
 
   // ── Redis TLS ──────────────────────────────────────────────────────

@@ -38,6 +38,7 @@ import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AppVersionGuard } from '../common/guards/app-version.guard';
 import { QueryComplexityGuard, QueryComplexity } from '../common/guards/query-complexity.guard';
+import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 import { AppLoggerService } from '../common/services/logger.service';
 import { perfLog, perfStart } from '../common/utils/perf-log.util';
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
@@ -131,7 +132,7 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized - Consumer access required' })
   @Post()
   @UseFilters(OrderExceptionFilter)
-  @UseGuards(AppVersionGuard, JwtAuthGuard, RolesGuard)
+  @UseGuards(AppVersionGuard, JwtAuthGuard, RolesGuard, UserThrottlerGuard)
   @Roles(UserRole.CONSUMER)
   @Throttle({ default: { limit: 1, ttl: 5000 } })
   @HttpCode(HttpStatus.CREATED)
@@ -575,7 +576,7 @@ export class OrdersController {
   @ApiResponse({ status: 400, description: 'Order is not awaiting payment' })
   @ApiResponse({ status: 429, description: 'Too many retry attempts' })
   @Post(':id/retry-payment')
-  @UseGuards(RolesGuard)
+  @UseGuards(RolesGuard, UserThrottlerGuard)
   @Roles(UserRole.CONSUMER)
   @Throttle({ default: { limit: 3, ttl: 300000 } })
   async retryPayment(@Param('id') id: string, @Request() req: AuthenticatedRequest) {

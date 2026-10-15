@@ -5,6 +5,7 @@ import type { Locale } from '@/i18n/config';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 
 interface PartnersPageProps {
   params: Promise<{ locale: string }>;
@@ -125,7 +126,17 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
               </p>
               <h1 className='font-heading text-5xl font-light leading-[0.95] text-balance md:text-7xl lg:text-8xl'>
                 {t('hero.titleStart')}
-                <span className='italic text-brand-green'> {t('hero.titleEm')}</span>.
+                <span className='italic text-brand-green'>
+                  {' '}
+                  {t.rich('hero.titleEm', {
+                    underlined: marks.underlined('green', {
+                      play: 'load',
+                      delay: 400,
+                      duration: MARK_DURATION.slowest,
+                    }),
+                  })}
+                </span>
+                .
               </h1>
               <p className='mt-4xl max-w-xl text-lg leading-relaxed text-brand-deep/75'>
                 {t('hero.lede')}
@@ -333,7 +344,10 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
 
         {/* ── WHY TFTW ──────────────────────────────────────────────── */}
         <section className='mx-auto w-full max-w-[1400px] px-4xl py-3xl md:py-4xl'>
-          <div className='grid gap-6xl md:grid-cols-12 items-start'>
+          {/* The column gap is the hero grid's 3xl: a 6xl gap across 12 columns is
+              11 x 96px = 1,056px of gutter alone, which pushed the page to 1,120px
+              wide and scrolled it sideways on every screen narrower than that. */}
+          <div className='grid gap-y-6xl gap-x-3xl md:grid-cols-12 items-start'>
             <div className='md:col-span-5'>
               <p className='text-xs uppercase tracking-[0.25em] text-brand-green'>
                 {t('whyUs.eyebrow')}
@@ -410,7 +424,8 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
             {t('cta.eyebrow')}
           </p>
           <h2 className='font-heading text-5xl font-light md:text-7xl text-balance max-w-3xl mx-auto'>
-            {t('cta.titleStart')} <em>{t('cta.titleEm')}</em>.
+            {t('cta.titleStart')}{' '}
+            <em>{t.rich('cta.titleEm', { highlighted: marks.highlighted() })}</em>.
           </h2>
           <p className='mt-2xl text-lg text-brand-deep/75 max-w-xl mx-auto leading-relaxed'>
             {t('cta.lede')}

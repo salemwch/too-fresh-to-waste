@@ -3,10 +3,11 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, markWordIn, marks } from '@/components/handdrawn';
 import { FAQSchema, BreadcrumbSchema, ServiceAreaSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import { locales, getLocaleConfig } from '@/i18n/config';
-import { getCityBySlug, getCityStaticParams, t } from '@/content/locations';
+import { CITY_PAGE_COPY, getCityBySlug, getCityStaticParams, t } from '@/content/locations';
 
 import type { Locale } from '@/i18n/config';
 
@@ -65,6 +66,7 @@ export default async function CityPage({ params }: CityPageProps) {
   if (!city) notFound();
 
   const cityName = t(city.name, loc);
+  const copy = CITY_PAGE_COPY[loc] ?? CITY_PAGE_COPY.en;
   const nearbyCities = city.nearby
     .map(getCityBySlug)
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
@@ -80,8 +82,8 @@ export default async function CityPage({ params }: CityPageProps) {
       <FAQSchema items={faqItems} />
       <BreadcrumbSchema
         items={[
-          { name: 'Home', url: getCanonicalUrl('/', loc) },
-          { name: 'Locations', url: getCanonicalUrl('/locations', loc) },
+          { name: copy.breadcrumbHome, url: getCanonicalUrl('/', loc) },
+          { name: copy.breadcrumbCities, url: getCanonicalUrl('/locations', loc) },
           { name: cityName, url: getCanonicalUrl(`/locations/${city.slug}`, loc) },
         ]}
       />
@@ -93,10 +95,21 @@ export default async function CityPage({ params }: CityPageProps) {
         <section className='bg-primary-500 px-lg py-4xl md:py-6xl' aria-labelledby='city-heading'>
           <div className='mx-auto max-w-3xl text-center'>
             <p className='text-sm font-medium uppercase tracking-widest text-white/70'>
-              Too Fresh To Waste · Tunisia
+              {copy.eyebrow}
             </p>
             <h1 id='city-heading' className='mt-lg text-3xl font-bold text-white md:text-5xl'>
-              {t(city.heading, loc)}
+              {/* The loop goes round the one word each city page exists for. The
+                  copy is in the data module, not the messages, so the name is
+                  found in the heading rather than tagged (locations-marks test). */}
+              {markWordIn(
+                t(city.heading, loc),
+                cityName,
+                marks.circled('gold', {
+                  play: 'load',
+                  delay: 400,
+                  duration: MARK_DURATION.slowest,
+                }),
+              )}
             </h1>
             <p className='mt-2xl text-md leading-relaxed text-white/90 md:text-lg'>
               {t(city.intro, loc)}
@@ -109,13 +122,13 @@ export default async function CityPage({ params }: CityPageProps) {
         <section className='px-lg py-3xl md:py-4xl' aria-labelledby='context-heading'>
           <div className='mx-auto max-w-3xl'>
             <h2 id='context-heading' className='text-2xl font-semibold md:text-3xl'>
-              Why food waste matters in {cityName}
+              {copy.whyHeading(cityName)}
             </h2>
             <p className='mt-lg text-base leading-relaxed text-muted-foreground'>
               {t(city.localContext, loc)}
             </p>
 
-            <h3 className='mt-6xl text-xl font-semibold'>What you will find in a bag</h3>
+            <h3 className='mt-6xl text-xl font-semibold'>{copy.bagHeading}</h3>
             <p className='mt-md text-base leading-relaxed text-muted-foreground'>
               {t(city.cuisine, loc)}
             </p>
@@ -126,15 +139,15 @@ export default async function CityPage({ params }: CityPageProps) {
         <section className='bg-muted px-lg py-3xl md:py-4xl' aria-labelledby='areas-heading'>
           <div className='mx-auto max-w-3xl'>
             <h2 id='areas-heading' className='text-2xl font-semibold md:text-3xl'>
-              Areas we cover in {cityName}
+              {copy.areasHeading(cityName)}
             </h2>
             <ul className='mt-2xl flex flex-wrap gap-sm'>
               {city.neighborhoods.map(area => (
                 <li
-                  key={area}
+                  key={area.en}
                   className='rounded-full border border-border bg-card px-lg py-sm text-sm'
                 >
-                  {area}
+                  {t(area, loc)}
                 </li>
               ))}
             </ul>
@@ -146,7 +159,7 @@ export default async function CityPage({ params }: CityPageProps) {
           <section className='px-lg py-3xl md:py-4xl' aria-labelledby='faq-heading'>
             <div className='mx-auto max-w-3xl'>
               <h2 id='faq-heading' className='text-2xl font-semibold md:text-3xl'>
-                Frequently asked questions about {cityName}
+                {copy.faqHeading(cityName)}
               </h2>
               <dl className='mt-4xl space-y-2xl'>
                 {faqItems.map(item => (
@@ -168,7 +181,7 @@ export default async function CityPage({ params }: CityPageProps) {
           <section className='bg-muted px-lg py-3xl md:py-4xl' aria-labelledby='nearby-heading'>
             <div className='mx-auto max-w-3xl'>
               <h2 id='nearby-heading' className='text-2xl font-semibold md:text-3xl'>
-                Nearby cities
+                {copy.nearbyHeading}
               </h2>
               <ul className='mt-2xl grid gap-lg sm:grid-cols-3'>
                 {nearbyCities.map(nearby => (
@@ -187,7 +200,7 @@ export default async function CityPage({ params }: CityPageProps) {
               </ul>
               <p className='mt-4xl text-sm'>
                 <Link href='/locations' className='underline hover:text-primary-500'>
-                  See all cities we serve in Tunisia
+                  {copy.allCities}
                 </Link>
               </p>
             </div>

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { BedDouble, Bike, Dumbbell, Gift, Smartphone, Ticket } from 'lucide-react';
 import Image from 'next/image';
 
+import { HandNote } from '@/components/handdrawn';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
 
 interface FAQ {
@@ -188,11 +189,21 @@ export default function Section5() {
               })}
             </div>
 
-            {/* CTA Button (Optional) */}
-            <div className='mt-4xl text-center md:text-start'>
+            {/*
+              The note sits above the button in normal flow, not pinned beside
+              it: the French label is long enough to fill the column at md, and
+              in flow it can never overflow or cover anything (§13.13
+              Responsive). Static - this sits at the foot of a tall section,
+              well below where the section's reveal fires.
+
+              The address used to read toofreshtoowaste.com, a domain that does
+              not exist (NXDOMAIN, 2026-10-14), so every message bounced.
+            */}
+            <div className='mt-2xl flex flex-col items-center gap-xs md:items-start'>
+              <HandNote label={t('ctaNote')} tone='green' arrow='down' className='md:ms-lg' />
               <a
-                href='mailto:support@toofreshtoowaste.com?subject=Support Inquiry - Too Fresh To Waste'
-                className='inline-block px-2xl py-md bg-primary-500 text-white rounded-full font-bold text-sm md:text-base transition-all duration-300 hover:bg-primary-600 hover:scale-105 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+                href='mailto:support@toofreshtowaste.com?subject=Support Inquiry - Too Fresh To Waste'
+                className='inline-block text-center md:text-start px-2xl py-md bg-primary-500 text-white rounded-full font-bold text-sm md:text-base transition-all duration-300 hover:bg-primary-600 hover:scale-105 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
                 aria-label={t('ctaButton')}
               >
                 {t('ctaButton')}
@@ -204,7 +215,9 @@ export default function Section5() {
 
       {/* FAQ typography - self-hosted Inter (no external font fetch) */}
       <style jsx global>{`
-        #faq * {
+        /* Not the handwritten note: an id-scoped * outranks .font-annotation,
+           and the note came out in Quicksand (and system-ui in Arabic). */
+        #faq *:not(.font-annotation) {
           font-family: var(--font-quicksand), system-ui, sans-serif;
         }
 

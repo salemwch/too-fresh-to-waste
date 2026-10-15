@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 
 // ── Tension card ─────────────────────────────────────────────────────────────
 
@@ -213,7 +214,13 @@ export default function MissionDrivenPage() {
               </span>
               <span className='block text-[clamp(42px,8vw,96px)] mt-sm'>{t('hero.line3')}</span>
               <span className='block text-[clamp(42px,8vw,96px)] text-secondary-light italic'>
-                {t('hero.line4')}
+                {t.rich('hero.line4', {
+                  circled: marks.circled('gold', {
+                    play: 'load',
+                    delay: 400,
+                    duration: MARK_DURATION.slowest,
+                  }),
+                })}
               </span>
             </h1>
 
@@ -275,7 +282,9 @@ export default function MissionDrivenPage() {
                 <h2 className='font-heading text-3xl lg:text-4xl xl:text-5xl font-bold text-primary-500 leading-tight'>
                   {t('proof.titleClaim')}
                   <br />
-                  <span className='text-brand-green italic'>{t('proof.titleEm')}</span>
+                  <span className='text-brand-green italic'>
+                    {t.rich('proof.titleEm', { highlighted: marks.highlighted() })}
+                  </span>
                 </h2>
                 <p className='text-primary-500/75 text-base mt-xl leading-relaxed'>
                   {t('proof.lede')}
@@ -365,7 +374,7 @@ export default function MissionDrivenPage() {
                 {t('audience.eyebrow')}
               </p>
               <h2 className='font-heading text-3xl lg:text-5xl font-bold text-primary-500 leading-tight'>
-                {t('audience.title')}
+                {t.rich('audience.title', { underlined: marks.underlined('green') })}
               </h2>
             </div>
 

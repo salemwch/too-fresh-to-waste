@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { ArrowRight, ShoppingBasket, Store } from 'lucide-react';
 
+import { MarkerUnderline } from '@/components/handdrawn';
 import { Link } from '@/i18n/routing';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
 
@@ -50,7 +51,13 @@ export default function AudienceSplit() {
             id='audience-split-heading'
             className='font-heading text-2xl leading-tight text-white md:text-3xl'
           >
-            {t('title')}
+            {t.rich('title', {
+              underlined: chunks => (
+                <MarkerUnderline tone='gold' play='reveal' delay={700}>
+                  {chunks}
+                </MarkerUnderline>
+              ),
+            })}
           </h2>
           <p className='text-base text-white/75'>{t('description')}</p>
         </div>

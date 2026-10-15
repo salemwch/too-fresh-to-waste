@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { FAQSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
@@ -96,7 +97,14 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
               <h1 className='font-heading text-5xl font-light leading-[0.95] text-balance md:text-7xl lg:text-8xl'>
                 {t('hero.headlineStart')}
                 <span className='italic text-brand-green'> {t('hero.headlineEm')} </span>
-                {t('hero.headlineEnd')}
+                {/* Waits out the column's 0.8s animate-rise before it draws. */}
+                {t.rich('hero.headlineEnd', {
+                  circled: marks.circled('green', {
+                    play: 'load',
+                    delay: 900,
+                    duration: MARK_DURATION.slowest,
+                  }),
+                })}
               </h1>
               <p className='mt-4xl max-w-xl text-lg leading-relaxed text-brand-deep/75'>
                 {t('hero.lede')}
@@ -242,7 +250,10 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
           <blockquote className='mx-auto max-w-4xl text-center'>
             <p className='font-heading text-4xl font-light italic leading-tight md:text-6xl text-balance'>
               &ldquo;{t('quote.before')}
-              <span className='text-brand-green'> {t('quote.em')} </span>
+              <span className='text-brand-green'>
+                {' '}
+                {t.rich('quote.em', { highlighted: marks.highlighted() })}{' '}
+              </span>
               {t('quote.after')}&rdquo;
             </p>
             <footer className='mt-4xl text-xs uppercase tracking-[0.25em] text-brand-deep/75'>

@@ -241,7 +241,12 @@ const nextConfig = {
   //   NEXT_PUBLIC_API_URL  = /api/v1            ← Axios uses relative paths
   //   NEXT_PUBLIC_WS_URL   = https://api.toofreshtowaste.com  ← rewrite destination + Socket.IO
   //
-  // Direct mode (current — no Vercel rewrite needed):
+  // Production runs proxy mode (verified 2026-10-15: the live bundle's axios
+  // baseURL is "/api/v1"). Set API_PROXY_SECRET on Vercel and the same value
+  // as TRUSTED_PROXY_SECRET on the API, or every visitor shares Vercel's
+  // address for rate limits (src/lib/api-proxy-headers.ts).
+  //
+  // Direct mode (no Vercel rewrite needed):
   //   NEXT_PUBLIC_API_URL  = https://api.toofreshtowaste.com/api/v1
   //   NEXT_PUBLIC_WS_URL   = https://api.toofreshtowaste.com
   async rewrites() {

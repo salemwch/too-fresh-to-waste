@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { MARK_DURATION, marks } from '@/components/handdrawn';
+
 // ── Constants ────────────────────────────────────────────────
 const SERIF: CSSProperties = { fontFamily: 'var(--font-heading)' };
 
@@ -190,7 +192,20 @@ function HeroSection() {
           <span className='block'>{t('headline.line1')}</span>
           <span className='block'>
             {t('headline.line2')}{' '}
-            <em className='text-[hsl(var(--pb-gold-text))]'>{t('headline.line2Em')}</em>
+            <em className='text-[hsl(var(--pb-gold-text))]'>
+              {/* The loop's gold is the global --secondary, which today is the
+                  same #C4A25A as this page's --pb-gold, so it matches the pinned
+                  palette (§19-E33) by value, not by reference: if --secondary
+                  ever moves, this loop moves with it. It waits out the
+                  heading's fadeUp (0.4s + 0.9s). */}
+              {t.rich('headline.line2Em', {
+                circled: marks.circled('gold', {
+                  play: 'load',
+                  delay: 1300,
+                  duration: MARK_DURATION.slowest,
+                }),
+              })}
+            </em>
           </span>
           {t('headline.line3Em') && (
             <span className='block'>

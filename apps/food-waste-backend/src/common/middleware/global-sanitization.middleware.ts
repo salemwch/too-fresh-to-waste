@@ -4,6 +4,37 @@ import { Request, Response, NextFunction } from 'express';
 import { SanitizationUtil } from '../utils/sanitization.util';
 
 /**
+ * Body fields kept exactly as typed, by request path: free text where a
+ * person may legitimately write `<` and `>` ("I build with <React>"), which
+ * tag stripping would silently delete before it was saved.
+ *
+ * Only for fields that are stored and shown as plain text. Every consumer of
+ * one must escape it on output, and the field must never be rendered as HTML.
+ * Today:
+ * - careers `letter`: escaped in the team notification email
+ *   (CareersService.escapeHtml), plain in its text part, not shown in any UI.
+ *
+ * Top-level string fields only. Keys are still checked, and every other field
+ * of the request is sanitized as usual.
+ */
+const PLAIN_TEXT_BODY_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  '/api/v1/careers/applications': ['letter'],
+};
+
+/** The exempt fields of this request's body that hold strings, untouched. */
+function plainTextFields(req: Request, body: Record<string, unknown>): Record<string, string> {
+  const path = req.originalUrl.split('?')[0] ?? '';
+  const kept: Record<string, string> = {};
+  for (const field of PLAIN_TEXT_BODY_FIELDS[path] ?? []) {
+    const value = body[field];
+    if (typeof value === 'string') {
+      kept[field] = value;
+    }
+  }
+  return kept;
+}
+
+/**
  * Global sanitization middleware for enterprise-grade XSS prevention
  * Applies to ALL endpoints, runs BEFORE ValidationPipe
  *
@@ -36,8 +67,9 @@ export class GlobalSanitizationMiddleware implements NestMiddleware {
       // Sanitize request body
       const requestBody = req.body as unknown;
       if (requestBody !== null && requestBody !== undefined && typeof requestBody === 'object') {
+        const plainText = plainTextFields(req, requestBody as Record<string, unknown>);
         const result = this.sanitizeBody(requestBody as Record<string, unknown>);
-        req.body = result.sanitized;
+        req.body = { ...result.sanitized, ...plainText };
         sanitizedFields += result.fieldsModified;
         suspiciousDetected = suspiciousDetected || result.suspiciousDetected;
       }
