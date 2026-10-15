@@ -7,5 +7,6 @@ export { CircleMark } from './CircleMark';
 export { HandNote } from './HandNote';
 export { HighlighterMark } from './HighlighterMark';
 export { MarkerUnderline } from './MarkerUnderline';
+export { markWordIn, marks } from './rich';
 export { SparkBurst } from './SparkBurst';
 export { MARK_DURATION } from './shared';

@@ -188,7 +188,7 @@
   "dream": {
     "eyebrow": "Le rêve",
     "headlineLead": "Un monde où la bonne nourriture",
-    "headlineAccent": "ne finit jamais à la poubelle.",
+    "headlineAccent": "ne finit <circled>jamais</circled> à la poubelle.",
     "standfirst": "Toutes les villes du monde jettent de la nourriture à l’heure de la fermeture. Non par choix, mais parce qu’il n’existait aucun moyen de la vendre dans l’heure qui restait. Nous avons construit ce moyen. Nous avons commencé par une ville, et ce sont les habitants qui décident de la suivante.",
     "cta": {
       "primary": "Vendre mes invendus",
@@ -196,7 +196,7 @@
     },
     "problem": {
       "eyebrow": "Le problème",
-      "title": "La nourriture ne se perd pas. On la laisse derrière.",
+      "title": "La nourriture ne se perd pas. On la laisse <underlined>derrière.</underlined>",
       "body1": "Une boulangerie qui ferme à dix-neuf heures a du pain qu’elle ne peut plus vendre à vingt. Un primeur a des fruits parfaits aujourd’hui et invendables demain. Rien n’est abîmé et rien n’est voulu, parce que le seul acheteur qui reste est la poubelle.",
       "body2": "Ce n’est pas une faute morale, c’est un problème de timing - et un problème de timing se résout. Ce qui manquait, c’était un moyen d’atteindre les gens à côté dans la dernière heure, à un prix qui vaille le déplacement des deux côtés.",
       "pullquote": "Personne ne se lève le matin en espérant jeter ce qu’il vient de préparer."
@@ -2336,7 +2336,7 @@
     },
     "hero": {
       "eyebrow": "PROGRAMME ENTREPRISE",
-      "headline": "Votre Scope 3 commence à la table du déjeuner.",
+      "headline": "Votre Scope 3 commence à la table du <circled>déjeuner.</circled>",
       "sub": "Devenez partenaire de Too Fresh To Waste : chaque repas sauvé par vos équipes devient une réduction Scope 3 que vous pouvez mesurer, publier et assumer.",
       "cta": "Demander un Partenariat",
       "stats": [
@@ -2364,7 +2364,7 @@
     },
     "frameworks": {
       "eyebrow": "CONFORMITÉ & NORMES",
-      "title": "Chaque standard. Un seul partenariat.",
+      "title": "Chaque standard. <underlined>Un seul</underlined> partenariat.",
       "items": [
         {
           "code": "ESG",
@@ -2410,7 +2410,7 @@
     },
     "employee": {
       "eyebrow": "POURQUOI VOS ÉQUIPES VONT ADORER",
-      "title": "Employés heureux. Empreinte réduite.",
+      "title": "Employés <highlighted>heureux.</highlighted> Empreinte réduite.",
       "points": [
         {
           "title": "Réduisez les dépenses alimentaires quotidiennes d’au moins 40%, souvent plus",
@@ -2504,7 +2504,7 @@
     },
     "pillars": {
       "eyebrow": "QUATRE PILIERS D'IMPACT",
-      "headline": "Où Va Chaque Dinar",
+      "headline": "Où Va Chaque <circled>Dinar</circled>",
       "items": [
         {
           "title": "Zéro Nuit Affamée",
@@ -2526,7 +2526,7 @@
     },
     "partner": {
       "eyebrow": "LE MOTEUR DERRIÈRE TOUT ÇA",
-      "headline": "Alimenté par les Entreprises Tunisiennes.",
+      "headline": "Alimenté par les Entreprises <underlined>Tunisiennes.</underlined>",
       "body": "Cet impact est entièrement rendu possible par les restaurants, boulangeries, hôtels, pâtisseries, épiceries, supermarchés et entreprises utilisant notre application. Chaque fois que votre entreprise utilise Too Fresh To Waste, vous recevez un rapport d'impact mensuel montrant exactement combien de vies vos opérations quotidiennes ont contribué à transformer.",
       "cta": "Devenir Partenaire"
     }
@@ -2537,7 +2537,7 @@
       "headline": {
         "line1": "Vos surplus.",
         "line2": "Leur",
-        "line2Em": "seconde",
+        "line2Em": "<circled>seconde</circled>",
         "line3Em": "chance."
       },
       "subtitle": "Le Parcless Bag transforme vos invendus et surplus de production en revenus réels - tout en réduisant votre empreinte environnementale et en nourrissant des familles tunisiennes.",
@@ -3601,7 +3601,7 @@
       "eyebrow": "Un rapport sur ce que nous jetons",
       "headlineStart": "Nous produisons assez",
       "headlineEm": "pour nourrir le monde",
-      "headlineEnd": "- et nous le jetons.",
+      "headlineEnd": "- et nous le <circled>jetons.</circled>",
       "lede": "Chaque année, 2,5 milliards de tonnes de nourriture n’arrivent jamais dans une assiette. Derrière chaque repas gaspillé : de l’eau, de la terre et du carburant gaspillés - sur une planète qui manque des trois.",
       "ctaNumbers": "Voir les chiffres",
       "ctaAct": "Ce que vous pouvez faire →",
@@ -3670,7 +3670,7 @@
     },
     "quote": {
       "before": "Si le gaspillage alimentaire était un pays, il serait le",
-      "em": "troisième émetteur mondial",
+      "em": "troisième <highlighted>émetteur</highlighted> mondial",
       "after": "de gaz à effet de serre.",
       "attribution": "World Wildlife Fund"
     },
@@ -3740,14 +3740,14 @@
     },
     "hero": {
       "eyebrow": "Guide pas à pas",
-      "titleStart": "Comment récupérer un",
+      "titleStart": "Comment <circled>récupérer</circled> un",
       "titleEm": "panier surprise",
       "lede": "De la recherche au retrait, jusqu’aux points gagnés - tout le parcours expliqué avec de vraies captures de l’application. L’ensemble prend moins de deux minutes."
     },
     "tipLabel": "Astuce",
     "nextStep": "Étape suivante",
     "cta": {
-      "title": "Prêt à sauver votre premier panier ?",
+      "title": "Prêt à <underlined>sauver</underlined> votre premier panier ?",
       "body": "Téléchargez Too Fresh To Waste, découvrez ce qui est disponible près de chez vous et commencez à gagner des points à chaque retrait.",
       "appStore": "Télécharger sur l’App Store",
       "googlePlay": "Disponible sur Google Play",
@@ -3853,7 +3853,7 @@
     },
     "hero": {
       "titleStart": "Bonne cuisine.",
-      "titleEm": "Petit prix.",
+      "titleEm": "<circled>Petit</circled> prix.",
       "titleEnd": "Meilleur monde.",
       "lede": "Chaque jour, les restaurants et boulangeries de Tunisie ont de délicieux invendus. Vous les récupérez à -50% et plus - et ensemble, nous les empêchons de finir à la poubelle.",
       "imageAlt": "À récupérer aujourd’hui - paniers de nourriture fraîche près de chez vous"
@@ -3921,7 +3921,7 @@
     },
     "wallet": {
       "eyebrow": "Économisez plus",
-      "title": "Pourquoi payer plein tarif pour des invendus encore délicieux ?",
+      "title": "Pourquoi payer <underlined>plein tarif</underlined> pour des invendus encore délicieux ?",
       "lede": "Les paniers surprise sont remplis des meilleurs invendus du jour - une valeur 2 à 3 fois supérieure à ce que vous payez. Boulangeries, restaurants, cafés. Tous près de chez vous. Tous aujourd’hui.",
       "bullets": [
         "De la nourriture fraîche chaque jour - pâtisseries, plats chauds, produits frais",
@@ -3956,7 +3956,7 @@
       "waterLabel": "d’eau économisés par panier",
       "eyebrow": "Votre impact",
       "titleStart": "Votre pause déjeuner peut",
-      "titleEm": "changer quelque chose de réel.",
+      "titleEm": "changer quelque chose de <highlighted>réel.</highlighted>",
       "body1": "Quand vous sauvez un panier, vous ne faites pas que bien manger. Vous réduisez les émissions de méthane, vous économisez de l’eau, et vous dites que la nourriture mérite mieux que la poubelle.",
       "body2": "Chaque panier sauvé en Tunisie est un petit geste avec un vrai effet d’entraînement. Et quand nous sommes des milliers à le faire, cela devient bien plus grand.",
       "link": "Lire les chiffres"
@@ -3997,7 +3997,7 @@
       "current": "Panier surprise"
     },
     "hero": {
-      "titleStart": "Gagnez de l’argent avec vos invendus et développez votre commerce grâce à nos",
+      "titleStart": "Gagnez de l’<underlined>argent</underlined> avec vos invendus et développez votre commerce grâce à nos",
       "titleEm": "stratégies marketing",
       "lede": "Publiez vos invendus sous forme de panier surprise. Le client paie un prix réduit, vous récupérez un revenu qui était perdu - et nous nous occupons de toute la visibilité.",
       "ctaPrimary": "Commencer à générer des revenus",
@@ -4026,7 +4026,7 @@
     ],
     "what": {
       "titleStart": "Vos invendus,",
-      "titleEm": "le trésor d’un autre.",
+      "titleEm": "le <underlined>trésor</underlined> d’un autre.",
       "lede": "Un panier surprise est une boîte mystère composée de vos invendus, vendue à une fraction de sa valeur initiale. Les clients aiment la surprise - et vous récupérez un revenu qui finissait à la poubelle en fin de journée.",
       "bullets": [
         "Vous décidez du contenu - tout ce qui est invendu et encore bon",
@@ -4150,7 +4150,7 @@
     "hero": {
       "eyebrow": "Programme partenaire",
       "titleStart": "Transformez vos invendus",
-      "titleEm": "en ventes",
+      "titleEm": "en <underlined>ventes</underlined>",
       "lede": "Too Fresh To Waste met vos invendus du jour en relation avec des milliers de consommateurs engagés - le jour même, dans votre ville. Vous gardez une vraie marge sur ce qui partait à la poubelle.",
       "ctaKit": "Télécharger le kit partenaire",
       "ctaContact": "Parler à notre équipe →"
@@ -4315,7 +4315,7 @@
     "cta": {
       "eyebrow": "Prêt à nous rejoindre ?",
       "titleStart": "Arrêtez de jeter votre",
-      "titleEm": "marge",
+      "titleEm": "<highlighted>marge</highlighted>",
       "lede": "Chaque soir, des invendus restent sur vos étagères. Chaque matin, ils ont disparu. Nous pouvons changer cela - dès cette semaine.",
       "ctaKit": "Télécharger le kit partenaire",
       "ctaContact": "Parler à notre équipe",
@@ -4329,7 +4329,7 @@
       "line1": "Nous n’avons pas",
       "line2": "créé une entreprise.",
       "line3": "Nous avons déclaré",
-      "line4": "la guerre au gaspillage.",
+      "line4": "la <circled>guerre</circled> au gaspillage.",
       "lede": "Chaque nuit en Tunisie, de la nourriture valant des milliers de dinars est détruite. Non parce que personne n’a faim. Parce qu’aucun pont n’existe entre les deux. Nous avons construit ce pont.",
       "scrollCue": "Lire le manifeste"
     },
@@ -4344,7 +4344,7 @@
     "proof": {
       "eyebrow": "Ce que cela veut dire",
       "titleClaim": "« Engagé », c’est une affirmation.",
-      "titleEm": "Voici la preuve.",
+      "titleEm": "Voici la <highlighted>preuve.</highlighted>",
       "lede": "Toutes les entreprises disent avoir des valeurs. Nous avons décidé de rendre les nôtres mécaniquement visibles : des décisions que vous pouvez montrer du doigt, des contraintes que nous nous imposons, des chiffres que nous publions.",
       "items": [
         {
@@ -4408,7 +4408,7 @@
     },
     "audience": {
       "eyebrow": "La clarté plutôt que le consensus",
-      "title": "Nous traçons une ligne.",
+      "title": "Nous traçons une <underlined>ligne.</underlined>",
       "forLabel": "Fait pour",
       "notForLabel": "Pas pour",
       "forUs": [
@@ -4455,7 +4455,7 @@
       "titleStart": "Nous ne construisons pas",
       "titleEm1": "une startup.",
       "titleMid": "Nous construisons",
-      "titleEm2": "un mouvement.",
+      "titleEm2": "un <circled>mouvement.</circled>",
       "lede": "Chaque nuit, des tonnes de nourriture qui pourraient nourrir des familles entières sont jetées - non parce qu’il n’y a pas de faim, mais parce qu’il n’y a pas de pont. Nous construisons ce pont. Et nous cherchons celles et ceux qui refusent de regarder le monde gaspiller son potentiel.",
       "stats": [
         {
@@ -4484,7 +4484,7 @@
     "vision": {
       "eyebrow": "Où nous allons",
       "titleStart": "La Tunisie est le",
-      "titleEm": "premier chapitre.",
+      "titleEm": "<underlined>premier</underlined> chapitre.",
       "lede": "Nous écrivons une histoire qui commence à Tunis et se termine sur tous les continents. Voici la feuille de route.",
       "gccLabel": "Conseil de coopération du Golfe - 6 nations, une vision",
       "stages": [
@@ -4611,7 +4611,7 @@
       "titleStart": "L’ESG n’est plus",
       "titleEm1": "un choix.",
       "titleMid": "C’est le",
-      "titleEm2": "ticket d’entrée.",
+      "titleEm2": "ticket <circled>d’entrée.</circled>",
       "lede": "Les régulateurs européens, les investisseurs internationaux et vos propres clients l’exigent. Les entreprises tunisiennes qui construisent leur socle ESG aujourd’hui domineront leur marché dans cinq ans. Celles qui attendent en seront exclues.",
       "ctaUnderstand": "Comprendre l’ESG",
       "ctaLaws": "Voir les lois européennes",
@@ -4675,7 +4675,7 @@
     "businessCase": {
       "eyebrow": "L’argument économique",
       "titleStart": "Pourquoi toute entreprise a besoin d’une stratégie ESG.",
-      "titleEm": "Maintenant.",
+      "titleEm": "<highlighted>Maintenant.</highlighted>",
       "items": [
         {
           "title": "Accès aux marchés internationaux",
@@ -4712,7 +4712,7 @@
     "regulations": {
       "eyebrow": "La réalité réglementaire",
       "titleStart": "L’UE a déjà voté les lois.",
-      "titleEm": "Elles vous atteignent via vos clients.",
+      "titleEm": "Elles vous atteignent via vos <underlined>clients.</underlined>",
       "lede": "Ce sont des textes votés, pas des projets. Lisez toutefois les seuils attentivement : l’Omnibus de 2026 a fortement resserré la CSRD et la CSDDD, et la plupart des entreprises tunisiennes en sortent. Ce qui vous atteint, c’est votre client européen, qui lui reste concerné et répercute les exigences par contrat.",
       "impactLabel": "Impact sur votre activité",
       "urgencyLabel": "urgence",

@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import Image from 'next/image';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { SoftwareAppSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
@@ -229,7 +230,15 @@ export default async function ConsumerPage({ params }: PageProps) {
                 {/* Eyebrow */}
                 <h1 className='font-heading text-4xl lg:text-5xl xl:text-6xl font-bold text-white leading-tight mb-xl'>
                   {t('hero.titleStart')}{' '}
-                  <span className='text-secondary-light italic'>{t('hero.titleEm')}</span>{' '}
+                  <span className='text-secondary-light italic'>
+                    {t.rich('hero.titleEm', {
+                      circled: marks.circled('gold', {
+                        play: 'load',
+                        delay: 400,
+                        duration: MARK_DURATION.slowest,
+                      }),
+                    })}
+                  </span>{' '}
                   {t('hero.titleEnd')}
                 </h1>
 
@@ -454,7 +463,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                   {t('wallet.eyebrow')}
                 </p>
                 <h2 className='font-heading text-4xl lg:text-5xl font-bold text-white leading-tight mb-xl'>
-                  {t('wallet.title')}
+                  {t.rich('wallet.title', { underlined: marks.underlined('gold') })}
                 </h2>
                 <p className='text-white/75 text-base lg:text-lg leading-relaxed mb-3xl'>
                   {t('wallet.lede')}
@@ -618,7 +627,9 @@ export default async function ConsumerPage({ params }: PageProps) {
                 </p>
                 <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500 leading-tight mb-xl'>
                   {t('planet.titleStart')}{' '}
-                  <span className='text-brand-green italic'>{t('planet.titleEm')}</span>
+                  <span className='text-brand-green italic'>
+                    {t.rich('planet.titleEm', { highlighted: marks.highlighted() })}
+                  </span>
                 </h2>
                 <p className='text-primary-500/75 text-base lg:text-lg leading-relaxed mb-2xl'>
                   {t('planet.body1')}

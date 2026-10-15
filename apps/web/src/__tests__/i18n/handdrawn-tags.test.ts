@@ -126,22 +126,63 @@ describe('every marked message, wherever it is', () => {
   const tagsOf = (text: string): string[] =>
     [...text.matchAll(markTags())].map(([, tag]) => tag ?? '');
 
-  const marked = leaves(en).filter(([, text]) => tagsOf(text).length > 0);
   const lookup = (messages: unknown, key: string): string =>
     String(key.split('.').reduce<unknown>((m, k) => (m as Record<string, unknown>)?.[k], messages));
 
+  // Tagged in ANY locale, not only en: a key whose en string lost its tag
+  // while fr and ar kept theirs must still be swept, and then fail parity.
+  const markedKeys = [
+    ...new Set(
+      [en, fr, ar].flatMap(messages =>
+        leaves(messages)
+          .filter(([, text]) => tagsOf(text).length > 0)
+          .map(([key]) => key),
+      ),
+    ),
+  ];
+  const marked: [string, string][] = markedKeys.map(key => [key, lookup(en, key)]);
+
   it('finds the homepage marks, so the sweep is looking in the right place', () => {
-    const keys = marked.map(([key]) => key);
-    for (const [key] of MARKED) expect(keys).toContain(key);
+    for (const [key] of MARKED) expect(markedKeys).toContain(key);
   });
 
-  it.each(marked)('%s carries the same marks, in the same order, in fr and ar', (key, text) => {
+  it.each(marked)('%s carries the same marks, in the same order, in every locale', (key, text) => {
     const expected = tagsOf(text);
     for (const [locale, messages] of [
       ['fr', fr],
       ['ar', ar],
     ] as const) {
       expect([locale, tagsOf(lookup(messages, key))]).toEqual([locale, expected]);
+    }
+  });
+
+  it.each(markedKeys)('%s renders through the translator in every locale, cleanly', key => {
+    for (const [locale, messages] of LOCALES) {
+      // A malformed tag (<circled>…</circle>) is not a parity failure: the
+      // opening tags still match. It surfaces here, as a formatting error and
+      // the message key printed in place of the heading.
+      const errors: unknown[] = [];
+      // The key is found by the sweep at runtime, so it cannot be one of the
+      // literal key types next-intl infers from the JSON. Widening the
+      // translator is safe here: an unknown key would surface as an onError
+      // entry, which the first assertion below rejects.
+      const t = createTranslator({
+        locale,
+        messages,
+        onError: error => errors.push(error),
+      }) as unknown as { rich: (key: string, values: typeof asMarkers) => unknown };
+      const rendered = flatten(t.rich(key, asMarkers));
+      const marks = [...rendered.matchAll(/\[(\w+):([^\]]*)\]/g)];
+
+      expect([locale, errors]).toEqual([locale, []]);
+      expect([locale, marks.length]).toEqual([locale, tagsOf(lookup(messages, key)).length]);
+      expect([locale, rendered]).not.toEqual([locale, expect.stringMatching(/[<>]/)]);
+      for (const [, tag, words = ''] of marks) {
+        expect([locale, words]).toEqual([locale, words.trim()]);
+        expect([locale, words.length > 0]).toEqual([locale, true]);
+        // A loop is drawn round one word; two stretch it into a capsule.
+        if (tag === 'circled') expect([locale, /\s/.test(words)]).toEqual([locale, false]);
+      }
     }
   });
 

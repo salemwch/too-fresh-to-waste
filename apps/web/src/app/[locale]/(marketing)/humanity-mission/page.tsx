@@ -3,6 +3,7 @@ import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { marks } from '@/components/handdrawn';
 import { OrganizationSchema, DonateActionSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
@@ -244,7 +245,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
                 {t('pillars.eyebrow')}
               </p>
               <h2 className='text-3xl md:text-4xl font-bold text-primary-500 font-heading'>
-                {t('pillars.headline')}
+                {t.rich('pillars.headline', { circled: marks.circled('green') })}
               </h2>
             </div>
 
@@ -303,7 +304,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
               {t('partner.eyebrow')}
             </p>
             <h2 className='text-3xl md:text-4xl font-bold text-white font-heading mb-xl'>
-              {t('partner.headline')}
+              {t.rich('partner.headline', { underlined: marks.underlined('gold') })}
             </h2>
             <p className='text-sm md:text-base text-white/70 leading-relaxed mb-4xl max-w-xl mx-auto'>
               {t('partner.body')}

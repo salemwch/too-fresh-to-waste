@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { ArticleSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
@@ -378,7 +379,15 @@ export default async function ESGPage({ params }: PageProps) {
                   <span className='text-secondary-light italic'>{t('hero.titleEm1')}</span>
                   <br />
                   {t('hero.titleMid')}{' '}
-                  <span className='text-secondary-light italic'>{t('hero.titleEm2')}</span>
+                  <span className='text-secondary-light italic'>
+                    {t.rich('hero.titleEm2', {
+                      circled: marks.circled('gold', {
+                        play: 'load',
+                        delay: 400,
+                        duration: MARK_DURATION.slowest,
+                      }),
+                    })}
+                  </span>
                 </h1>
 
                 <p className='text-white/75 text-base lg:text-lg leading-relaxed mb-4xl max-w-xl'>
@@ -528,7 +537,9 @@ export default async function ESGPage({ params }: PageProps) {
               </p>
               <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500 mb-lg'>
                 {t('businessCase.titleStart')}{' '}
-                <span className='text-brand-green italic'>{t('businessCase.titleEm')}</span>
+                <span className='text-brand-green italic'>
+                  {t.rich('businessCase.titleEm', { highlighted: marks.highlighted() })}
+                </span>
               </h2>
             </div>
 
@@ -569,7 +580,9 @@ export default async function ESGPage({ params }: PageProps) {
               <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500 mb-lg'>
                 {t('regulations.titleStart')}
                 <br />
-                <span className='text-brand-green italic'>{t('regulations.titleEm')}</span>
+                <span className='text-brand-green italic'>
+                  {t.rich('regulations.titleEm', { underlined: marks.underlined('green') })}
+                </span>
               </h2>
               <p className='text-primary-500/75 text-base lg:text-lg max-w-2xl mx-auto leading-relaxed'>
                 {t('regulations.lede')}

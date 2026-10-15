@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import RevenueCalculator from '@/components/sections/RevenueCalculator';
 import { SoftwareAppSchema, FAQSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
@@ -246,7 +247,13 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
               {/* Left - copy */}
               <div>
                 <h1 className='font-heading text-4xl lg:text-5xl xl:text-6xl font-bold text-white leading-tight mb-xl'>
-                  {t('hero.titleStart')}{' '}
+                  {t.rich('hero.titleStart', {
+                    underlined: marks.underlined('gold', {
+                      play: 'load',
+                      delay: 400,
+                      duration: MARK_DURATION.slowest,
+                    }),
+                  })}{' '}
                   <span className='text-secondary-light italic'>{t('hero.titleEm')}</span>
                 </h1>
 
@@ -473,7 +480,9 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
                 </p>
                 <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500 leading-tight mb-2xl'>
                   {t('what.titleStart')}{' '}
-                  <span className='text-brand-green italic'>{t('what.titleEm')}</span>
+                  <span className='text-brand-green italic'>
+                    {t.rich('what.titleEm', { underlined: marks.underlined('green') })}
+                  </span>
                 </h2>
                 <p className='text-primary-500/75 text-base leading-relaxed mb-2xl'>
                   {t('what.lede')}

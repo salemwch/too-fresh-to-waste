@@ -287,8 +287,13 @@ test('each mark sits on its word: loops round it with room, lines under or throu
       if (m.kind === 'circle') {
         expect(m.svg.left, `${at} loop clears the word's start`).toBeLessThan(m.word.left);
         expect(m.svg.right, `${at} loop clears the word's end`).toBeGreaterThan(m.word.right);
-        // The room that keeps the loop off the neighbouring words.
-        expect(m.margin, `${at} breathing room`).toBeCloseTo(0.14 * m.em, 0);
+        // Marks take no space: a margin here would indent any line the word
+        // opens and re-break the heading. The loop's own 0.12em overshoot
+        // stays inside the word space instead.
+        expect(m.margin, `${at} takes no room`).toBe(0);
+        expect(m.word.left - m.svg.left, `${at} overshoot inside a word space`).toBeLessThan(
+          0.2 * m.em,
+        );
       } else if (m.kind === 'underline') {
         expect(m.svg.top, `${at} sits below the middle of the word`).toBeGreaterThan(m.mid);
         expect(m.svg.top, `${at} stays within an em of it`).toBeLessThan(m.mid + m.em);
@@ -366,4 +371,222 @@ test('marks never take a click or a text selection', async ({ visualPage, locale
   // Selecting the headline copies plain words: no stray characters from the mark.
   const headline = await visualPage.locator('#hero-heading').innerText();
   expect(headline).not.toMatch(/[<>[\]]/);
+});
+
+/**
+ * The rollout beyond the homepage (DESIGN.md §13.14 "Beyond the homepage"):
+ * every marked page, the marks it must render, counted outside the layout's
+ * own "Join local heroes" block so the numbers are the page's alone.
+ */
+type Counts = Partial<Record<'circle' | 'underline' | 'highlight', number>>;
+
+const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts }[] = [
+  { path: '/consumer', marks: { circle: 1, underline: 1, highlight: 1 } },
+  { path: '/companies', marks: { circle: 1, underline: 1, highlight: 1 } },
+  { path: '/esg', marks: { circle: 1, underline: 1, highlight: 1 } },
+  { path: '/partners', marks: { underline: 1, highlight: 1 } },
+  // No circle on the calculator heading: it introduces task UI (§13.14).
+  { path: '/marketplace-surprise-bag', marks: { underline: 2 } },
+  { path: '/how-to-collect', marks: { circle: 1, underline: 1 } },
+  { path: '/food-waste-facts', marks: { circle: 1, highlight: 1 } },
+  { path: '/humanity-mission', marks: { circle: 1, underline: 1 } },
+  { path: '/mission-driven', marks: { circle: 1, underline: 1, highlight: 1 } },
+  { path: '/dream', marks: { circle: 1, underline: 1 } },
+  { path: '/careers', marks: { circle: 1, underline: 1 } },
+  { path: '/parcless-bag', marks: { circle: 1 } },
+  { path: '/locations/tunis', marks: { circle: 1 } },
+  { path: '/blog', marks: { underline: 1 } },
+  {
+    path: {
+      en: '/blog/bakeries-reduce-food-waste',
+      fr: '/blog/comment-recuperer-panier-surprise',
+      ar: '/blog/تقليل-الهدر-في-المخابز',
+    },
+    marks: { circle: 1 },
+  },
+];
+
+const pathIn = (path: (typeof PAGES)[number]['path'], locale: 'en' | 'fr' | 'ar'): string =>
+  typeof path === 'string' ? path : path[locale];
+
+async function openPage(page: Page, locale: 'en' | 'fr' | 'ar', path: string): Promise<void> {
+  const response = await page.goto(localePath(locale, path));
+  expect(response?.status(), `${locale} ${path}`).toBe(200);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+}
+
+// One test per page: a page is four loads, and fifteen pages in one test ran
+// past the timeout and reported nothing about the pages it never reached.
+for (const { path, marks } of PAGES) {
+  const name = typeof path === 'string' ? path : '/blog/[slug]';
+
+  test(`${name} renders its marks, inside the viewport, at every width`, async ({
+    visualPage,
+    locale,
+  }) => {
+    const at = pathIn(path, locale);
+    for (const width of [320, 375, 768, 1280]) {
+      await visualPage.setViewportSize({ width, height: 900 });
+      await openPage(visualPage, locale, at);
+
+      const report = await visualPage.evaluate(() => {
+        const own = Array.from(document.querySelectorAll('[data-mark]')).filter(
+          el => !el.closest('section[aria-labelledby="heroes-cta-heading"]'),
+        );
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          counts: own.reduce<Record<string, number>>((acc, el) => {
+            const kind = el.getAttribute('data-mark') ?? '';
+            acc[kind] = (acc[kind] ?? 0) + 1;
+            return acc;
+          }, {}),
+          outside: own
+            .map(el => ({ el, r: el.getBoundingClientRect() }))
+            .filter(({ r }) => r.width > 0 && (r.left < -1 || r.right > window.innerWidth + 1))
+            .map(
+              ({ el, r }) =>
+                `${el.getAttribute('data-mark')} ${Math.round(r.left)}..${Math.round(r.right)}`,
+            ),
+          // A reveal mark on a page with no reveal never paints (§13.14).
+          neverRevealed: own.filter(
+            el => el.classList.contains('hd-play-reveal') && !el.closest('[data-revealed]'),
+          ).length,
+        };
+      });
+
+      // Soft: one page failing must not hide the state of the pages after it.
+      const where = `${locale} ${at} @${width}`;
+      expect.soft(report.counts, `${where}: marks`).toEqual(marks);
+      expect
+        .soft(report.scrollWidth, `${where}: no sideways scroll`)
+        .toBeLessThanOrEqual(report.innerWidth);
+      expect.soft(report.outside, `${where}: marks off the page`).toEqual([]);
+      expect
+        .soft(report.neverRevealed, `${where}: reveal marks with nothing to reveal them`)
+        .toBe(0);
+    }
+  });
+}
+
+test('on every marked page, a loop goes round its word and a line sits on it', async ({
+  visualPage,
+  locale,
+}) => {
+  // Fifteen page loads: a budget that fits them, not the 30s default.
+  test.setTimeout(180_000);
+  await visualPage.setViewportSize({ width: 1280, height: 900 });
+  for (const { path } of PAGES) {
+    const at = pathIn(path, locale);
+    await openPage(visualPage, locale, at);
+
+    const marks = await visualPage.evaluate(() =>
+      Array.from(document.querySelectorAll('.hd-word')).map(word => {
+        const svg = word.querySelector(':scope > svg')!;
+        const w = word.getBoundingClientRect();
+        const s = svg.getBoundingClientRect();
+        return {
+          kind: svg.getAttribute('data-mark'),
+          text: word.textContent,
+          em: parseFloat(getComputedStyle(word).fontSize),
+          mid: w.top + w.height / 2,
+          word: { left: w.left, right: w.right },
+          svg: { left: s.left, right: s.right, top: s.top, bottom: s.bottom },
+        };
+      }),
+    );
+
+    // A page with no marks at all would otherwise pass every check below.
+    expect.soft(marks.length, `${locale} ${at}: has word marks`).toBeGreaterThan(0);
+    for (const m of marks) {
+      const where = `${locale} ${at}: ${m.kind} (${m.text})`;
+      if (m.kind === 'circle') {
+        expect.soft(m.svg.left, `${where} loop clears the start`).toBeLessThan(m.word.left);
+        expect.soft(m.svg.right, `${where} loop clears the end`).toBeGreaterThan(m.word.right);
+      } else if (m.kind === 'underline') {
+        expect.soft(m.svg.top, `${where} under the middle`).toBeGreaterThan(m.mid);
+        expect.soft(m.svg.top, `${where} within an em`).toBeLessThan(m.mid + m.em);
+      } else if (m.kind === 'highlight') {
+        expect.soft(m.svg.top, `${where} above the middle`).toBeLessThan(m.mid);
+        expect.soft(m.svg.bottom, `${where} below the middle`).toBeGreaterThan(m.mid);
+      }
+    }
+  }
+});
+
+/**
+ * Measured, not assumed: the ink each mark actually renders in against the
+ * ground actually behind it (WCAG 2.1, the formula contrast.spec.ts uses).
+ * Marks are non-text graphics, so 3:1 (1.4.11). A highlighted word is text on
+ * the pink, so 4.5:1. This is what catches a green mark placed on a dark
+ * section, or a page rule that repaints the highlighted word.
+ */
+test('every mark clears contrast against the ground it is actually on', async ({
+  visualPage,
+  locale,
+}) => {
+  // Sixteen page loads: a budget that fits them, not the 30s default.
+  test.setTimeout(180_000);
+  await visualPage.setViewportSize({ width: 1280, height: 900 });
+  for (const { path } of [{ path: '/' }, ...PAGES]) {
+    const at = pathIn(path, locale);
+    // The homepage's Section 4 gets its teal ground from styled-jsx, which only
+    // arrives with hydration (a defect older than the marks). Measured before
+    // that, its gold heading and loop sit on white at 2.42. Wait for the ground.
+    if (at === '/') await open(visualPage, locale);
+    else await openPage(visualPage, locale, at);
+
+    const pairs = await visualPage.evaluate(() => {
+      const rgb = (css: string): number[] | null => {
+        const m = css.match(/[\d.]+/g);
+        if (!m || (m.length === 4 && Number(m[3]) === 0)) return null;
+        return m.slice(0, 3).map(Number);
+      };
+      const lum = ([r = 0, g = 0, b = 0]: number[]) => {
+        const ch = (c: number) => {
+          const v = c / 255;
+          return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+      };
+      const ratio = (a: number[], b: number[]) => {
+        const [x, y] = [lum(a), lum(b)];
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      };
+      // The first solid ground behind an element. A gradient or image in the
+      // way makes the ground unknowable from styles, so it is reported, not guessed.
+      const groundOf = (el: Element): number[] | 'image' => {
+        for (let a: Element | null = el; a; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.backgroundImage !== 'none') return 'image';
+          const c = rgb(cs.backgroundColor);
+          if (c) return c;
+        }
+        return [255, 255, 255];
+      };
+
+      return Array.from(document.querySelectorAll('svg[data-mark]')).flatMap(svg => {
+        const kind = svg.getAttribute('data-mark');
+        const word = svg.closest('.hd-word');
+        const label = `${kind} (${word?.textContent ?? ''})`;
+        if (kind === 'highlight') {
+          const ink = rgb(getComputedStyle(word ?? svg).color);
+          const pink = rgb(getComputedStyle(svg).color);
+          return ink && pink ? [{ label: `${label} text`, min: 4.5, value: ratio(ink, pink) }] : [];
+        }
+        const ink = rgb(getComputedStyle(svg).color);
+        const ground = groundOf(svg.parentElement ?? svg);
+        if (!ink) return [];
+        return ground === 'image'
+          ? [{ label: `${label} (over an image or gradient, unmeasured)`, min: 0, value: 0 }]
+          : [{ label, min: 3, value: ratio(ink, ground) }];
+      });
+    });
+
+    for (const { label, min, value } of pairs) {
+      expect.soft(value, `${locale} ${at}: ${label}`).toBeGreaterThanOrEqual(min);
+    }
+  }
 });

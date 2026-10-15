@@ -17,6 +17,11 @@ interface HighlighterMarkProps extends MarkTiming {
  * so the pink cannot be reused as a stroke or a text colour anywhere else.
  * It sits at `z-index: -1` inside the word's own stacking context, under the
  * glyphs and over the section.
+ *
+ * The word itself is set in `primary-500`, whatever colour its heading gives
+ * it: several headings carry their emphasis in green italic, and green on this
+ * pink is 3.08. Forcing the ink here makes the 6.41 structural rather than a
+ * thing each page has to remember.
  */
 export function HighlighterMark({
   children,
@@ -25,7 +30,7 @@ export function HighlighterMark({
   duration = MARK_DURATION.slower,
 }: HighlighterMarkProps) {
   return (
-    <span className='hd-word'>
+    <span className='hd-word text-primary-500'>
       {children}
       <svg
         data-mark='highlight'

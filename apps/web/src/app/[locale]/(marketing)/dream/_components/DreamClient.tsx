@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { RolloutMap } from '@/components/sections';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { usePublicImpact } from '@/hooks/use-public';
 import { useFormat } from '@/lib/use-format';
 
@@ -66,7 +67,17 @@ export default function DreamClient() {
               textWrap: 'balance',
             }}
           >
-            {t('headlineLead')} <span className='text-secondary'>{t('headlineAccent')}</span>
+            {t('headlineLead')}{' '}
+            <span className='text-secondary'>
+              {/* Waits out the heading's own dream-rise (0.12s + 0.9s). */}
+              {t.rich('headlineAccent', {
+                circled: marks.circled('gold', {
+                  play: 'load',
+                  delay: 1100,
+                  duration: MARK_DURATION.slowest,
+                }),
+              })}
+            </span>
           </h1>
 
           <p className='dream-rise d2 max-w-2xl text-base leading-relaxed text-white/75 md:text-lg'>
@@ -104,7 +115,7 @@ export default function DreamClient() {
               id='dream-problem'
               className='font-heading max-w-[14ch] text-3xl leading-[1.06] text-white md:text-4xl'
             >
-              {t('problem.title')}
+              {t.rich('problem.title', { underlined: marks.underlined('gold') })}
             </h2>
           </div>
 

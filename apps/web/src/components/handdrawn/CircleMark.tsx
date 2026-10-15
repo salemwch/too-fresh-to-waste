@@ -34,7 +34,7 @@ export function CircleMark({
   duration = MARK_DURATION.slower,
 }: CircleMarkProps) {
   return (
-    <span className='hd-word hd-word--circled'>
+    <span className='hd-word'>
       {children}
       <svg
         data-mark='circle'

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, markWordIn, marks } from '@/components/handdrawn';
 import { FAQSchema, BreadcrumbSchema, ServiceAreaSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import { locales, getLocaleConfig } from '@/i18n/config';
@@ -96,7 +97,18 @@ export default async function CityPage({ params }: CityPageProps) {
               Too Fresh To Waste · Tunisia
             </p>
             <h1 id='city-heading' className='mt-lg text-3xl font-bold text-white md:text-5xl'>
-              {t(city.heading, loc)}
+              {/* The loop goes round the one word each city page exists for. The
+                  copy is in the data module, not the messages, so the name is
+                  found in the heading rather than tagged (locations-marks test). */}
+              {markWordIn(
+                t(city.heading, loc),
+                cityName,
+                marks.circled('gold', {
+                  play: 'load',
+                  delay: 400,
+                  duration: MARK_DURATION.slowest,
+                }),
+              )}
             </h1>
             <p className='mt-2xl text-md leading-relaxed text-white/90 md:text-lg'>
               {t(city.intro, loc)}

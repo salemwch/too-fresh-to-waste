@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion, useInView } from 'framer-motion';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 import { EnterpriseForm } from '@/components/sections/EnterpriseForm';
 
@@ -158,7 +159,18 @@ export default function CompaniesPage() {
               transition={{ duration: 0.7, delay: 0.1 }}
               className='text-5xl md:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight mb-4xl font-heading text-brand-dark'
             >
-              {t('hero.headline')}
+              {/* Approximately after the headline's 0.1s + 0.7s fade-in. The loop
+                  is CSS and counts from first paint; the fade is framer-motion
+                  and counts from hydration. On a slow hydration the loop is
+                  already drawn when the heading fades in, which is the right
+                  end state, just without the draw. */}
+              {t.rich('hero.headline', {
+                circled: marks.circled('green', {
+                  play: 'load',
+                  delay: 900,
+                  duration: MARK_DURATION.slowest,
+                }),
+              })}
             </motion.h1>
 
             <motion.p
@@ -253,7 +265,7 @@ export default function CompaniesPage() {
               {t('frameworks.eyebrow')}
             </p>
             <h2 className='text-4xl md:text-5xl font-black font-heading text-brand-dark'>
-              {t('frameworks.title')}
+              {t.rich('frameworks.title', { underlined: marks.underlined('green') })}
             </h2>
           </motion.div>
 
@@ -287,7 +299,7 @@ export default function CompaniesPage() {
               {t('employee.eyebrow')}
             </p>
             <h2 className='text-4xl md:text-5xl font-black font-heading text-brand-dark'>
-              {t('employee.title')}
+              {t.rich('employee.title', { highlighted: marks.highlighted() })}
             </h2>
 
             {/* The turn from compliance to people, said out loud. Without it the

@@ -536,19 +536,16 @@
  * the viewBox ratio instead.
  */
 /*
- * The one mark that takes space. A word space in these faces is 0.2-0.26em,
- * less than a loop needs, so without room the stroke runs through the first
- * letter of the next word. The margin is in the server-rendered layout from
- * the first paint, so nothing shifts when the loop draws.
+ * The loop hugs its word: 0.12em out either side, inside the 0.2-0.26em word
+ * space of these faces, so the stroke clears the neighbouring words without the
+ * word taking any extra room. It used to take 0.14em of margin either side, and
+ * that indented any line the word happened to open (a stacked or balanced
+ * headline) and re-broke headings. Marks take no space.
  */
-.hd-word--circled {
-  margin-inline: 0.14em;
-}
-
 .hd-svg--circle {
   top: calc(50% - 0.66em);
-  inset-inline-start: -0.22em;
-  width: calc(100% + 0.44em);
+  inset-inline-start: -0.12em;
+  width: calc(100% + 0.24em);
   height: 1.4em;
 }
 

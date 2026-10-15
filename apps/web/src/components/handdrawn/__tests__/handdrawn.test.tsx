@@ -159,6 +159,14 @@ describe('ink', () => {
     expect(container.firstElementChild).not.toHaveClass('text-secondary');
   });
 
+  it('sets the highlighted word in the one ink that passes on the pink', () => {
+    // A heading's green italic emphasis is 3.08 on accent-300; primary-500 is
+    // 6.41. The word takes primary-500 whatever its heading says.
+    const { container } = render(<HighlighterMark>proof.</HighlighterMark>);
+
+    expect(container.firstElementChild).toHaveClass('hd-word', 'text-primary-500');
+  });
+
   it('paints the highlighter in the one pink, and nothing else', () => {
     expect(svgOf(<HighlighterMark>x</HighlighterMark>).svg).toHaveClass('text-accent-300');
 

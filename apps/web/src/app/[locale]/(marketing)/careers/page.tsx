@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { FormEvent } from 'react';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 
 // ── Inline SVG Icons ──────────────────────────────────────────────────────────
@@ -490,7 +491,15 @@ export default function CareersPage() {
               <span className='text-secondary-light italic'>{t('hero.titleEm1')}</span>
               <br />
               {t('hero.titleMid')}{' '}
-              <span className='text-secondary-light italic'>{t('hero.titleEm2')}</span>
+              <span className='text-secondary-light italic'>
+                {t.rich('hero.titleEm2', {
+                  circled: marks.circled('gold', {
+                    play: 'load',
+                    delay: 400,
+                    duration: MARK_DURATION.slowest,
+                  }),
+                })}
+              </span>
             </h1>
 
             <p className='text-white/75 text-base lg:text-xl leading-relaxed max-w-3xl mx-auto mb-6xl'>
@@ -549,7 +558,9 @@ export default function CareersPage() {
               </p>
               <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
                 {t('vision.titleStart')}{' '}
-                <span className='text-brand-green italic'>{t('vision.titleEm')}</span>
+                <span className='text-brand-green italic'>
+                  {t.rich('vision.titleEm', { underlined: marks.underlined('green') })}
+                </span>
               </h2>
               <p className='text-primary-500/75 text-base lg:text-lg mt-lg max-w-2xl mx-auto leading-relaxed'>
                 {t('vision.lede')}

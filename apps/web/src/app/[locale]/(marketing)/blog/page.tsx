@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
+import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { getAllPosts, formatDate, type PostMeta } from '@/lib/blog';
 import { buildLocalizedPageMetadata, type LocalizedMeta } from '@/lib/seo-metadata';
 
@@ -175,7 +176,16 @@ export default async function BlogPage({ params }: BlogPageProps) {
           </p>
           <div className='grid gap-4xl md:grid-cols-12'>
             <h1 className='md:col-span-6 font-heading text-6xl font-light leading-[0.92] md:text-7xl'>
-              {ui.headingA} <em className='italic text-brand-green'>{ui.headingEm}</em>.
+              {ui.headingA}{' '}
+              <em className='italic text-brand-green'>
+                {/* headingEm is the whole topic word, so it is the mark. */}
+                {marks.underlined('green', {
+                  play: 'load',
+                  delay: 400,
+                  duration: MARK_DURATION.slowest,
+                })(ui.headingEm)}
+              </em>
+              .
             </h1>
             <p className='md:col-span-5 md:col-start-8 self-end text-lg leading-relaxed text-brand-deep/65'>
               {ui.lede}
