@@ -1,22 +1,27 @@
+'use client';
+
 import { useTranslations } from 'next-intl';
 
 import { HandNote, MarkerUnderline } from '@/components/handdrawn';
-import { Link } from '@/i18n/routing';
+import { Link, usePathname } from '@/i18n/routing';
 
-/**
- * Where "Heroes" leads. The partners page until the public
- * Heroes Wall exists; then this becomes its route.
- */
-const HEROES_WALL_HREF = '/partners';
+/** Where "Heroes" leads: the public Heroes Wall. */
+const HEROES_WALL_HREF = '/heroes';
 
 /**
  * "Join local heroes", in place of the newsletter signup in the marketing
  * layout. A hand-drawn note points at "Heroes", which links to the heroes
  * page.
+ *
+ * Not drawn on the wall itself, where it would only link to the page the
+ * visitor is on; the wall ends with its own "get on the wall" section.
  */
 export default function HeroesCta() {
   const t = useTranslations('heroesCta');
+  const pathname = usePathname();
   const annotation = t('annotation');
+
+  if (pathname === HEROES_WALL_HREF) return null;
 
   return (
     <section

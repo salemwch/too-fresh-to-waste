@@ -4,17 +4,29 @@ import { DECORATIVE, MARK_DURATION, PLAY_CLASS, timingStyle, type MarkTiming } f
 
 import type { ReactNode } from 'react';
 
+/** `gold` exists for one page only: the Heroes Wall slogan (§19-E36). */
+type HighlighterTone = 'pink' | 'gold';
+
+const HIGHLIGHTER_CLASS: Record<HighlighterTone, string> = {
+  pink: 'text-accent-300',
+  gold: 'text-secondary',
+};
+
 interface HighlighterMarkProps extends MarkTiming {
   children: ReactNode;
+  /** Pink everywhere, at most once per page; gold only where §19-E36 allows it. */
+  tone?: HighlighterTone;
 }
 
 /**
  * A flat marker block behind a word, a little higher at its end than its
  * start and ragged at both edges, like one pass of a highlighter.
  *
- * Always `accent-300` behind `primary-500` text (6.41), on a light ground, and
- * at most once per page (DESIGN.md §2.2, §13.14). It takes no tone on purpose,
- * so the pink cannot be reused as a stroke or a text colour anywhere else.
+ * `accent-300` behind `primary-500` text (6.41), on a light ground, and at
+ * most once per page (DESIGN.md §2.2, §13.14). Its only other tone is gold
+ * (`secondary`, 4.38 behind `primary-500`, for large handwritten text only),
+ * by owner decision for the Heroes Wall slogan (§19-E36). Neither is a
+ * `MarkTone`, so the pink still cannot become a stroke or a text colour.
  * It sits at `z-index: -1` inside the word's own stacking context, under the
  * glyphs and over the section.
  *
@@ -25,6 +37,7 @@ interface HighlighterMarkProps extends MarkTiming {
  */
 export function HighlighterMark({
   children,
+  tone = 'pink',
   play = 'static',
   delay = 0,
   duration = MARK_DURATION.slower,
@@ -37,7 +50,8 @@ export function HighlighterMark({
         viewBox='0 0 200 40'
         preserveAspectRatio='none'
         className={cn(
-          'hd-svg hd-svg--highlight text-accent-300 rtl:-scale-x-100',
+          'hd-svg hd-svg--highlight rtl:-scale-x-100',
+          HIGHLIGHTER_CLASS[tone],
           PLAY_CLASS[play],
         )}
         style={timingStyle(delay, duration)}

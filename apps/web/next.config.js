@@ -2,6 +2,7 @@ const { withSentryConfig } = require('@sentry/nextjs');
 const createNextIntlPlugin = require('next-intl/plugin');
 
 const { buildContentSecurityPolicy } = require('./content-security-policy');
+const { IMAGE_REMOTE_PATTERNS } = require('./image-remote-patterns');
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -87,15 +88,8 @@ const nextConfig = {
     deviceSizes: [360, 640, 768, 1024, 1280, 1536],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
     minimumCacheTTL: 86400, // 1 day — optimized images are immutable until the source changes
-    remotePatterns: [
-      // Supabase storage (user-uploaded avatars)
-      {
-        protocol: 'https',
-        hostname: '*.supabase.co',
-        pathname: '/storage/v1/object/public/**',
-      },
-      // The API serves no /uploads route: images live in Supabase Storage.
-    ],
+    // One list, shared with the Heroes Wall's photo check: see the module.
+    remotePatterns: IMAGE_REMOTE_PATTERNS.map(pattern => ({ ...pattern })),
   },
 
   // Output mode (standalone requires admin on Windows for symlinks)

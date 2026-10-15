@@ -539,6 +539,80 @@
     "subtitle": "Discover discounted surplus meals from local spots near you, or sign up your business to eliminate waste and earn extra revenue.",
     "annotation": "Check our Heroes Wall"
   },
+  "heroesWall": {
+    "hero": {
+      "eyebrow": "Our community",
+      "title": "People who make <accent>the difference</accent>",
+      "lede": "Committed neighbours who rescue food and shrink their carbon footprint. Thank you!",
+      "emptyPrint": "Your photo here",
+      "statsLabel": "The whole community so far",
+      "stats": {
+        "bags": "bags rescued",
+        "carbon": "of CO₂ avoided",
+        "carbonValue": "{value} kg",
+        "people": "people signed up"
+      }
+    },
+    "wall": {
+      "title": "Meet the heroes",
+      "tabsLabel": "Show",
+      "views": {
+        "all": "All",
+        "top": "Top contributors",
+        "newest": "Newest",
+        "city": "By city"
+      },
+      "cityLabel": "City",
+      "thanks": "Thank you all!",
+      "count": "{count, plural, one {# hero on the wall} other {# heroes on the wall}}",
+      "consent": "Everyone here chose to be on it.",
+      "capped": "Showing the top {shown} of {total}.",
+      "loading": "Loading the wall",
+      "empty": {
+        "title": "The wall is waiting for its first heroes",
+        "body": "Rescue a bag in the app, switch the wall on in your profile, and this spot is yours.",
+        "cta": "How to get on the wall"
+      },
+      "error": {
+        "title": "The wall didn't load",
+        "body": "Check your connection and try again.",
+        "retry": "Try again"
+      }
+    },
+    "card": {
+      "rank": "Rank {rank}",
+      "bagsLabel": "{count, plural, one {bag rescued} other {bags rescued}}",
+      "carbonLabel": "of CO₂ avoided",
+      "carbonValue": "{kg} kg"
+    },
+    "join": {
+      "title": "Get on the <underlined>wall</underlined>",
+      "subtitle": "Three steps. And you can step off whenever you like.",
+      "cta": "Download the app",
+      "steps": {
+        "rescue": {
+          "title": "Rescue a bag",
+          "body": "Reserve a surprise bag in the app and collect it from the shop."
+        },
+        "switchOn": {
+          "title": "Switch the wall on",
+          "body": "In the app, open Profile, then Privacy, and turn on \"Show me on the Heroes Wall\"."
+        },
+        "photo": {
+          "title": "Add your photo, or don't",
+          "body": "Your photo has its own switch. Without it, the wall shows your initial."
+        }
+      },
+      "leave": "Changed your mind? Switch it off in the same place and you leave the wall within minutes.",
+      "privacyTitle": "What the wall shows",
+      "privacy": "First name, last initial, the city where you rescue food, bags saved and CO₂ avoided. Your photo only if you switch it on. Never your full name, contact details or address."
+    },
+    "band": {
+      "line1": "Together, we save more",
+      "line2": "than just food…",
+      "line3": "we save the planet!"
+    }
+  },
   "marquee": {
     "surplusFood": "Surplus Food",
     "bigPrize": "Big Prize",

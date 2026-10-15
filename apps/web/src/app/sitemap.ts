@@ -37,6 +37,8 @@ const marketingPages: Array<{
   { path: '/how-to-collect', changeFrequency: 'monthly', priority: PRIORITY.marketing },
   { path: '/mission-driven', changeFrequency: 'monthly', priority: PRIORITY.marketing },
   { path: '/partners', changeFrequency: 'monthly', priority: PRIORITY.support },
+  // Changes whenever someone joins or leaves; linked from every marketing page by HeroesCta.
+  { path: '/heroes', changeFrequency: 'daily', priority: PRIORITY.marketing },
   { path: '/blog', changeFrequency: 'weekly', priority: PRIORITY.blog },
   // Hub page for the city cluster — links to every /locations/{city} child.
   { path: '/locations', changeFrequency: 'monthly', priority: PRIORITY.pillar },

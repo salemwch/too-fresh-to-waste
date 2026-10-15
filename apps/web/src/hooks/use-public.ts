@@ -3,12 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { publicService } from '@/services/public.service';
-import type { JoinWaitlistPayload, PublicImpact, PublicZone } from '@/types/public';
+import type { JoinWaitlistPayload, PublicHeroWall, PublicImpact, PublicZone } from '@/types/public';
 
 const publicKeys = {
   all: ['public'] as const,
   impact: () => [...publicKeys.all, 'impact'] as const,
   zones: () => [...publicKeys.all, 'zones'] as const,
+  heroes: () => [...publicKeys.all, 'heroes'] as const,
 };
 
 /**
@@ -34,6 +35,23 @@ export function usePublicZones() {
     queryKey: publicKeys.zones(),
     queryFn: async (): Promise<PublicZone[]> => {
       const response = await publicService.getZones();
+      return response.data.data;
+    },
+    staleTime: MARKETING_STALE_TIME,
+  });
+}
+
+/**
+ * The Heroes Wall. Same five minutes as the server cache, which the backend
+ * deletes when someone leaves the wall, so a fresh visit normally stops
+ * showing them at once and always within five minutes (the server's bound for
+ * a recompute that races the opt-out, or a cache delete that fails).
+ */
+export function usePublicHeroes() {
+  return useQuery({
+    queryKey: publicKeys.heroes(),
+    queryFn: async (): Promise<PublicHeroWall> => {
+      const response = await publicService.getHeroes();
       return response.data.data;
     },
     staleTime: MARKETING_STALE_TIME,

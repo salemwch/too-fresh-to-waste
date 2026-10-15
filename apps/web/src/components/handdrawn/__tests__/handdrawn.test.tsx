@@ -10,7 +10,15 @@
  */
 import { render } from '@testing-library/react';
 
-import { CircleMark, HandNote, HighlighterMark, MarkerUnderline, SparkBurst } from '..';
+import {
+  CircleMark,
+  HandNote,
+  HighlighterMark,
+  InkGlobe,
+  InkHeart,
+  MarkerUnderline,
+  SparkBurst,
+} from '..';
 import { PenArrow, type PenArrowVariant } from '../PenArrow';
 import type { MarkPlay } from '../shared';
 
@@ -167,13 +175,13 @@ describe('ink', () => {
     expect(container.firstElementChild).toHaveClass('hd-word', 'text-primary-500');
   });
 
-  it('paints the highlighter in the one pink, and nothing else', () => {
+  it('paints the highlighter pink by default, and pink is never a stroke ink', () => {
     expect(svgOf(<HighlighterMark>x</HighlighterMark>).svg).toHaveClass('text-accent-300');
 
     // The pink is not a tone, so it cannot be put on a stroke (DESIGN.md §2.2).
     // @ts-expect-error - 'pink' is not a MarkTone
     render(<CircleMark tone='pink'>x</CircleMark>);
-    // @ts-expect-error - the highlighter takes no tone at all
+    // @ts-expect-error - the highlighter's tones are pink and gold, never a stroke ink
     render(<HighlighterMark tone='green'>x</HighlighterMark>);
   });
 
@@ -302,5 +310,85 @@ describe('HandNote', () => {
 
     expect(text).not.toHaveClass('hd-play-load');
     expect(text).not.toHaveClass('hd-play-reveal');
+  });
+});
+
+describe('InkHeart', () => {
+  it('is decoration: hidden, unfocusable, and cannot catch a click or a selection', () => {
+    const { svg } = svgOf(<InkHeart tone='gold' className='size-8' />);
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg).toHaveAttribute('focusable', 'false');
+    expect(svg).toHaveClass('pointer-events-none', 'select-none');
+  });
+
+  it.each([
+    ['gold', 'text-secondary'],
+    ['green', 'text-brand-green'],
+  ] as const)(
+    'draws in the %s ink for its ground, whatever colour a className asks for',
+    (tone, colourClass) => {
+      const { svg } = svgOf(<InkHeart tone={tone} className='text-accent-300' />);
+      expect(svg).toHaveClass(colourClass);
+      expect(svg).not.toHaveClass('text-accent-300');
+    },
+  );
+
+  it('is one stroke that draws on as a fraction of its own length', () => {
+    const { svg } = svgOf(<InkHeart tone='gold' />);
+    const paths = svg.querySelectorAll('path');
+    expect(paths).toHaveLength(1);
+    expect(paths[0]).toHaveClass('hd-stroke');
+    expect(paths[0]).toHaveAttribute('pathLength', '1');
+    expect(paths[0]).toHaveAttribute('fill', 'none');
+  });
+
+  it('draws on page load only when asked, with its delay handed to the CSS', () => {
+    const still = svgOf(<InkHeart tone='gold' />).svg;
+    expect(still).not.toHaveClass('hd-play-load');
+
+    const drawn = svgOf(<InkHeart tone='gold' play='load' delay={1600} />).svg;
+    expect(drawn).toHaveClass('hd-play-load');
+    expect(drawn.style.getPropertyValue('--hd-delay')).toBe('1600ms');
+    expect(drawn.style.getPropertyValue('--hd-duration')).toBe('500ms');
+  });
+
+  it('does not mirror in RTL: a heart has no direction', () => {
+    expect(svgOf(<InkHeart tone='gold' />).svg).not.toHaveClass('rtl:-scale-x-100');
+  });
+});
+
+describe('Heroes Wall additions (DESIGN.md §19-E36)', () => {
+  it('draws five rays by default and the middle three when asked', () => {
+    expect(svgOf(<SparkBurst tone='green' />).svg.querySelectorAll('path')).toHaveLength(5);
+    expect(svgOf(<SparkBurst tone='green' rays={3} />).svg.querySelectorAll('path')).toHaveLength(
+      3,
+    );
+  });
+
+  it('keeps the highlighter pink unless gold is asked for, with the word in primary ink either way', () => {
+    const pink = render(<HighlighterMark>x</HighlighterMark>).container;
+    expect(pink.querySelector('svg')).toHaveClass('text-accent-300');
+
+    const gold = render(<HighlighterMark tone='gold'>planet</HighlighterMark>).container;
+    expect(gold.querySelector('svg')).toHaveClass('text-secondary');
+    expect(gold.querySelector('svg')).not.toHaveClass('text-accent-300');
+    expect(gold.querySelector('.hd-word')).toHaveClass('text-primary-500');
+  });
+
+  it('the globe is decoration: hidden, unfocusable, inert, and named for what it is', () => {
+    const { svg } = svgOf(<InkGlobe className='size-24' />);
+    expect(svg).toHaveAttribute('data-mark', 'globe');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg).toHaveAttribute('focusable', 'false');
+    expect(svg).toHaveClass('pointer-events-none', 'select-none');
+    expect(svg).not.toHaveClass('rtl:-scale-x-100');
+  });
+
+  it('draws the globe in primary ink with seven gold rays over it', () => {
+    const { svg } = svgOf(<InkGlobe />);
+    const [rays, globe] = Array.from(svg.querySelectorAll('g'));
+    expect(rays).toHaveClass('text-secondary');
+    expect(rays?.querySelectorAll('path')).toHaveLength(7);
+    expect(globe).toHaveClass('text-primary-500');
   });
 });

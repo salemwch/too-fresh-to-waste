@@ -27,6 +27,34 @@ export interface PublicImpact {
   generatedAt: string;
 }
 
+/**
+ * One person on the Heroes Wall (`GET /heroes`). Only people who switched the
+ * wall on in the app appear, and the payload deliberately carries no id or
+ * contact data. A shared photo is the same image the person uses elsewhere on
+ * the platform, so it is only sent when they also switched the photo on.
+ */
+export interface PublicHero {
+  /** 1-based place on the whole wall, by bags saved. */
+  rank: number;
+  /** First name and last initial, e.g. "Yassine B.". */
+  displayName: string;
+  /** Present only when the person also switched their photo on. */
+  photoUrl: string | null;
+  /** The shop city of most of their fulfilled orders; null when unknown. */
+  city: string | null;
+  bagsSaved: number;
+  carbonAvoidedKg: number;
+  /** `YYYY-MM-DD`: the day they joined the wall. */
+  heroSince: string;
+}
+
+export interface PublicHeroWall {
+  /** At most 100, already ranked. */
+  heroes: PublicHero[];
+  /** Everyone on the wall, which can exceed `heroes.length`. */
+  total: number;
+}
+
 type WaitlistAudience = 'consumer' | 'merchant';
 
 export interface JoinWaitlistPayload {

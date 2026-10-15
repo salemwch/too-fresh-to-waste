@@ -1976,6 +1976,146 @@
       "right:40": 1
     }
   },
+  "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroCard.tsx": {
+    "A": {
+      "px:8": 1,
+      "px:16": 1,
+      "pb:16": 1,
+      "pt:8": 1,
+      "mt:2": 3,
+      "gap:4": 1,
+      "mt:16": 1,
+      "gap-x:16": 1,
+      "gap-y:8": 1,
+      "gap:8": 2
+    },
+    "B": {
+      "size:16": 1,
+      "size:20": 2
+    },
+    "C": {
+      "h:32": 1,
+      "min-w:44": 1
+    },
+    "D": {
+      "start:8": 1,
+      "top:8": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroPhoto.tsx": {
+    "D": {
+      "inset:0": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroesHero.tsx": {
+    "A": {
+      "gap:8": 1,
+      "px:4": 1,
+      "py:24": 1,
+      "mt:2": 1,
+      "mt:8": 2,
+      "px:16": 1,
+      "pb:96": 1,
+      "pt:112": 1,
+      "px:24": 1,
+      "px:32": 1,
+      "pt:128": 1,
+      "gap:40": 1,
+      "gap:32": 1,
+      "mt:16": 1,
+      "mt:24": 1,
+      "ms:8": 1
+    },
+    "B": {
+      "size:32": 1,
+      "size:40": 1
+    },
+    "C": {
+      "h:28": 1,
+      "w:64": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/heroes/_components/HeroesWall.tsx": {
+    "A": {
+      "gap:16": 3,
+      "gap:24": 3,
+      "px:32": 2,
+      "gap:4": 1,
+      "px:16": 4,
+      "mb:8": 1,
+      "pb:16": 2,
+      "pt:8": 1,
+      "mt:4": 1,
+      "mt:16": 1,
+      "gap:8": 5,
+      "py:40": 1,
+      "mt:8": 2,
+      "py:32": 1,
+      "p:8": 2,
+      "px:24": 2,
+      "pb:48": 1,
+      "pt:24": 1,
+      "pb:64": 1,
+      "pb:80": 1,
+      "mt:24": 4
+    },
+    "B": {
+      "size:32": 1,
+      "size:48": 1
+    },
+    "C": {
+      "h:44": 5,
+      "h:24": 1,
+      "w:8": 1,
+      "h:16": 1,
+      "w:4": 1,
+      "h:40": 1,
+      "w:160": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/heroes/_components/JoinTheWall.tsx": {
+    "A": {
+      "px:16": 1,
+      "py:48": 1,
+      "px:24": 1,
+      "py:64": 1,
+      "px:32": 2,
+      "py:80": 1,
+      "gap:40": 1,
+      "gap:32": 2,
+      "mt:8": 1,
+      "mt:32": 2,
+      "mt:48": 1,
+      "gap:8": 2,
+      "ms:4": 1,
+      "mb:4": 1,
+      "gap:24": 1,
+      "gap:16": 1,
+      "mt:2": 3,
+      "mt:24": 1,
+      "p:16": 1
+    },
+    "B": {
+      "size:36": 1,
+      "size:40": 2,
+      "size:56": 1,
+      "size:80": 1,
+      "size:16": 1
+    },
+    "C": {
+      "h:48": 1
+    }
+  },
+  "apps/web/src/app/[locale]/(marketing)/heroes/_components/WaveEdge.tsx": {
+    "C": {
+      "h:40": 1,
+      "h:64": 1
+    },
+    "D": {
+      "inset-x:0": 1,
+      "bottom:0": 1
+    }
+  },
   "apps/web/src/app/[locale]/(marketing)/how-to-collect/page.tsx": {
     "A": {
       "pt:80": 1,
