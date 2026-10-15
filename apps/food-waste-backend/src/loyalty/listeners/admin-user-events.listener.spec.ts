@@ -1,10 +1,12 @@
+import { Types } from 'mongoose';
+
 import {
   AdminUserDeletedEvent,
   AdminUserRestoredEvent,
 } from '../../common/events/admin-user.events';
 import { AdminUserEventsListener } from './admin-user-events.listener';
 
-/** Events carry the user id as a string. */
+/** Events carry the id as a string; the listener must cast it to match stored ObjectIds. */
 const USER_ID = '64b7f0c2a1b2c3d4e5f60718';
 
 describe('LoyaltyAdminUserEventsListener', () => {
@@ -29,7 +31,7 @@ describe('LoyaltyAdminUserEventsListener', () => {
       await listener.handleUserDeletedLegacy(event);
 
       expect(mockLoyaltyModel.updateOne).toHaveBeenCalledWith(
-        { userId: USER_ID, isActive: true },
+        { userId: new Types.ObjectId(USER_ID), isActive: true },
         { $set: { isActive: false, lastActivity: expect.any(Date) } },
       );
     });
@@ -68,7 +70,7 @@ describe('LoyaltyAdminUserEventsListener', () => {
       await listener.handleUserRestoredLegacy(event);
 
       expect(mockLoyaltyModel.updateOne).toHaveBeenCalledWith(
-        { userId: USER_ID, isActive: false },
+        { userId: new Types.ObjectId(USER_ID), isActive: false },
         { $set: { isActive: true, lastActivity: expect.any(Date) } },
       );
       expect(mockHeroWall.invalidate).toHaveBeenCalledTimes(1);
@@ -88,7 +90,7 @@ describe('LoyaltyAdminUserEventsListener', () => {
 
       await listener.handleUserDeletedLegacy(deleteEvent);
       expect(mockLoyaltyModel.updateOne).toHaveBeenCalledWith(
-        { userId: USER_ID, isActive: true },
+        { userId: new Types.ObjectId(USER_ID), isActive: true },
         expect.objectContaining({ $set: expect.objectContaining({ isActive: false }) }),
       );
 
@@ -96,7 +98,7 @@ describe('LoyaltyAdminUserEventsListener', () => {
 
       await listener.handleUserRestoredLegacy(restoreEvent);
       expect(mockLoyaltyModel.updateOne).toHaveBeenCalledWith(
-        { userId: USER_ID, isActive: false },
+        { userId: new Types.ObjectId(USER_ID), isActive: false },
         expect.objectContaining({ $set: expect.objectContaining({ isActive: true }) }),
       );
     });

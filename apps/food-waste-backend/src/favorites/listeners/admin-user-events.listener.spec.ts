@@ -1,9 +1,25 @@
+import { Types } from 'mongoose';
+
 import {
   AdminUserDeletedEvent,
   AdminUserRestoredEvent,
 } from '../../common/events/admin-user.events';
 import { AdminUserEventsListener } from './admin-user-events.listener';
 
+/** Events carry the id as a string; the listener must cast it to match stored ObjectIds. */
+const USER_ID = '64b7f0c2a1b2c3d4e5f60718';
+const REASON = 'user_account_deleted';
+
+const deleted = (id = USER_ID): AdminUserDeletedEvent =>
+  new AdminUserDeletedEvent(id, 'admin-1', 'admin@test.com', false, 'test');
+const restored = (id = USER_ID): AdminUserRestoredEvent =>
+  new AdminUserRestoredEvent(id, 'admin-1', 'admin@test.com');
+
+/**
+ * The update shapes. That a favourite the person removed themselves stays
+ * removed after a restore is proven against real documents in
+ * test/flows/admin-user-cascade.integration.spec.ts.
+ */
 describe('FavoritesAdminUserEventsListener', () => {
   let listener: AdminUserEventsListener;
   let mockFavoriteModel: { updateMany: jest.Mock };
@@ -24,65 +40,45 @@ describe('FavoritesAdminUserEventsListener', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  describe('deactivate on delete', () => {
-    it('should deactivate both favorites and favorite lists', async () => {
-      const event = new AdminUserDeletedEvent('user-1', 'admin-1', 'admin@test.com', false, 'test');
+  describe('on delete', () => {
+    it('switches off favourites and lists, marking them as switched off by the cascade', async () => {
+      await listener.handleUserDeletedLegacy(deleted());
 
-      await listener.handleUserDeletedLegacy(event);
+      for (const model of [mockFavoriteModel, mockFavoriteListModel]) {
+        expect(model.updateMany).toHaveBeenCalledWith(
+          { userId: new Types.ObjectId(USER_ID), isActive: true },
+          { $set: { isActive: false, deactivationReason: REASON } },
+        );
+      }
+    });
 
-      expect(mockFavoriteModel.updateMany).toHaveBeenCalledWith(
-        { userId: 'user-1', isActive: true },
-        { $set: { isActive: false } },
-      );
-      expect(mockFavoriteListModel.updateMany).toHaveBeenCalledWith(
-        { userId: 'user-1', isActive: true },
-        { $set: { isActive: false } },
-      );
+    it('does not throw when the database fails', async () => {
+      mockFavoriteModel.updateMany.mockRejectedValue(new Error('DB error'));
+      await expect(listener.handleUserDeletedLegacy(deleted())).resolves.toBeUndefined();
+    });
+
+    it('refuses an id that is not an ObjectId without touching anything', async () => {
+      await expect(listener.handleUserDeletedLegacy(deleted('not-an-id'))).resolves.toBeUndefined();
+      expect(mockFavoriteModel.updateMany).not.toHaveBeenCalled();
+      expect(mockFavoriteListModel.updateMany).not.toHaveBeenCalled();
     });
   });
 
-  describe('reactivate on restore', () => {
-    it('should reactivate both favorites and favorite lists', async () => {
-      const event = new AdminUserRestoredEvent('user-1', 'admin-1', 'admin@test.com');
+  describe('on restore', () => {
+    it('brings back only what the cascade switched off, and clears the mark', async () => {
+      await listener.handleUserRestoredLegacy(restored());
 
-      await listener.handleUserRestoredLegacy(event);
-
-      expect(mockFavoriteModel.updateMany).toHaveBeenCalledWith(
-        { userId: 'user-1', isActive: false },
-        { $set: { isActive: true } },
-      );
-      expect(mockFavoriteListModel.updateMany).toHaveBeenCalledWith(
-        { userId: 'user-1', isActive: false },
-        { $set: { isActive: true } },
-      );
+      for (const model of [mockFavoriteModel, mockFavoriteListModel]) {
+        expect(model.updateMany).toHaveBeenCalledWith(
+          { userId: new Types.ObjectId(USER_ID), isActive: false, deactivationReason: REASON },
+          { $set: { isActive: true }, $unset: { deactivationReason: 1 } },
+        );
+      }
     });
-  });
 
-  describe('delete → restore lifecycle', () => {
-    it('should deactivate on delete and reactivate on restore', async () => {
-      const deleteEvent = new AdminUserDeletedEvent(
-        'user-1',
-        'admin-1',
-        'admin@test.com',
-        false,
-        'test',
-      );
-      const restoreEvent = new AdminUserRestoredEvent('user-1', 'admin-1', 'admin@test.com');
-
-      await listener.handleUserDeletedLegacy(deleteEvent);
-      expect(mockFavoriteModel.updateMany).toHaveBeenCalledWith(
-        { userId: 'user-1', isActive: true },
-        expect.anything(),
-      );
-
-      mockFavoriteModel.updateMany.mockClear();
-      mockFavoriteListModel.updateMany.mockClear();
-
-      await listener.handleUserRestoredLegacy(restoreEvent);
-      expect(mockFavoriteModel.updateMany).toHaveBeenCalledWith(
-        { userId: 'user-1', isActive: false },
-        expect.anything(),
-      );
+    it('does not throw when the database fails', async () => {
+      mockFavoriteListModel.updateMany.mockRejectedValue(new Error('DB error'));
+      await expect(listener.handleUserRestoredLegacy(restored())).resolves.toBeUndefined();
     });
   });
 });

@@ -1,5 +1,10 @@
+import { Types } from 'mongoose';
+
 import { AdminUserDeletedEvent } from '../../common/events/admin-user.events';
 import { AdminUserEventsListener } from './admin-user-events.listener';
+
+/** Events carry the id as a string; the listener must cast it to match stored ObjectIds. */
+const USER_ID = '64b7f0c2a1b2c3d4e5f60718';
 
 describe('DonationsAdminUserEventsListener', () => {
   let listener: AdminUserEventsListener;
@@ -18,12 +23,12 @@ describe('DonationsAdminUserEventsListener', () => {
 
   describe('soft-delete on user deletion', () => {
     it('should soft-delete user donations with admin attribution', async () => {
-      const event = new AdminUserDeletedEvent('user-1', 'admin-1', 'admin@test.com', false, 'test');
+      const event = new AdminUserDeletedEvent(USER_ID, 'admin-1', 'admin@test.com', false, 'test');
 
       await listener.handleUserDeletedLegacy(event);
 
       expect(mockDonationModel.updateMany).toHaveBeenCalledWith(
-        { userId: 'user-1', isDeleted: { $ne: true } },
+        { userId: new Types.ObjectId(USER_ID), isDeleted: { $ne: true } },
         {
           $set: {
             isDeleted: true,
@@ -39,7 +44,7 @@ describe('DonationsAdminUserEventsListener', () => {
       mockDonationModel.updateMany.mockReturnValue({
         setOptions: jest.fn().mockRejectedValue(new Error('DB error')),
       });
-      const event = new AdminUserDeletedEvent('user-1', 'admin-1', 'admin@test.com', false, 'test');
+      const event = new AdminUserDeletedEvent(USER_ID, 'admin-1', 'admin@test.com', false, 'test');
 
       await expect(listener.handleUserDeletedLegacy(event)).resolves.toBeUndefined();
     });

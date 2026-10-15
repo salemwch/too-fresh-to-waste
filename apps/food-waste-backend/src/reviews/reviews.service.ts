@@ -47,6 +47,7 @@ import {
   ReviewType,
   SentimentType,
 } from './schemas/review.schema';
+import { recomputeEstablishmentReviewStats } from './utils/establishment-review-stats';
 
 import { appError } from '../common/errors';
 interface ReviewContentAnalysis {
@@ -126,11 +127,6 @@ interface UserReviewStatsAggregationResult {
   verifiedReviews: number;
   statusBreakdown: string[];
   monthlyReviews: string[];
-}
-
-interface EstablishmentStatsAggregationResult {
-  averageRating: number | null;
-  totalReviews: number;
 }
 
 interface TrendingKeywordAggregationResult {
@@ -1731,44 +1727,19 @@ export class ReviewsService {
   }
 
   /**
-   * Update establishment statistics
+   * Update establishment statistics (shared with the admin-deletion cascade,
+   * see `recomputeEstablishmentReviewStats`).
    */
   private async updateEstablishmentStats(
     establishmentId: string,
     session?: ClientSession,
   ): Promise<void> {
     try {
-      const stats = await this.reviewModel
-        .aggregate<EstablishmentStatsAggregationResult>([
-          {
-            $match: {
-              establishmentId: new Types.ObjectId(establishmentId),
-              status: ReviewStatus.APPROVED,
-              isDeleted: { $ne: true },
-            },
-          },
-          {
-            $group: {
-              _id: null,
-              averageRating: { $avg: '$overallRating' },
-              totalReviews: { $sum: 1 },
-            },
-          },
-        ])
-        .session(session ?? null);
-
-      const summary: EstablishmentStatsAggregationResult = stats[0] ?? {
-        averageRating: 0,
-        totalReviews: 0,
-      };
-
-      await this.establishmentModel.findByIdAndUpdate(
+      await recomputeEstablishmentReviewStats(
+        this.reviewModel,
+        this.establishmentModel,
         establishmentId,
-        {
-          averageRating: Math.round((summary.averageRating ?? 0) * 100) / 100,
-          totalReviews: summary.totalReviews,
-        },
-        { session: session ?? null },
+        session,
       );
     } catch (error) {
       this.logger.error(`Failed to update establishment stats for ${establishmentId}:`, error);
