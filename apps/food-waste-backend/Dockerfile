@@ -184,4 +184,11 @@ HEALTHCHECK --interval=30s \
 
 WORKDIR /app/apps/food-waste-backend
 
-CMD ["dumb-init", "pm2-runtime", "start", "ecosystem.config.js", "--only", "food-waste-api", "--env", "production"]
+# Release step, then the app. dist/database/migrate.js brings the database in
+# line with this version (pending data migrations, then missing schema indexes)
+# once, in one process, before PM2 starts any worker. If it fails, `&&` stops
+# here: the new version never starts against a database it does not match, and
+# Render keeps the previous deploy serving (no pre-deploy hook on the free
+# plan, so this is the gate). `exec` hands PID 1's child slot to pm2-runtime so
+# dumb-init still forwards signals to it. See src/database/migrate.ts.
+CMD ["dumb-init", "sh", "-c", "node dist/database/migrate.js && exec pm2-runtime start ecosystem.config.js --only food-waste-api --env production"]

@@ -345,10 +345,47 @@ pnpm --filter @foodwaste/backend verify:loadtest-invariants
 
 ### Database Indexes — schemas are the only source of truth
 
-`autoIndex` is off in production. Declare indexes on schemas; run
-`db:create-indexes` to apply. `verify:indexes:strict` is the CI gate. Never mix
-`sparse` with `partialFilterExpression`. Scope TTLs with
+`autoIndex` is off in production. Declare indexes on schemas; the release step
+(below) creates the missing ones on every deploy. Changing or dropping an index
+needs a migration: the release step only adds. `verify:indexes:strict` is the
+audit. Never mix `sparse` with `partialFilterExpression`. Scope TTLs with
 `partialFilterExpression` when collections hold multiple record kinds.
+
+### Migrations — the release step between a code change and the database
+
+The image runs `node dist/database/migrate.js` before PM2 starts the app
+(Dockerfile CMD; Render's free plan has no pre-deploy hook). In one process,
+under a MongoDB lock (`schema_migrations_lock`) so two instances never migrate
+together, it:
+
+1. Runs pending data migrations from `src/database/migrations/` in registry
+   order, recording each in `schema_migrations` once it succeeds.
+2. Creates missing schema indexes on collections up to
+   `MIGRATE_AUTO_INDEX_MAX_DOCS` (100,000). Above that it **fails the deploy**
+   and says to run `db:migrate --allow-large-index-builds` at a quiet hour.
+   Indexes whose options drift are reported, never changed.
+3. Exits non-zero on any failure, so **the new version never starts against a
+   database it does not match**; Render keeps the old one serving.
+
+```bash
+pnpm --filter @foodwaste/backend db:migrate:status   # read-only: what would run
+pnpm --filter @foodwaste/backend db:migrate          # apply by hand
+```
+
+Writing a migration — a file `YYYYMMDD-NN-name.ts` exporting a `Migration`,
+appended to `migrations/index.ts` (the registry test fails otherwise):
+
+- **Idempotent**: a failure part way runs it again from the start.
+- **Expand/contract**: the old version keeps serving during the deploy and on a
+  rollback, so it must work against the migrated database. Add first; remove or
+  rename in a later release, once no running code reads the old shape.
+- **Forward-only**: never edit an applied migration; undo with a new one.
+- **Batched** on large collections; a unique index goes after the migration that
+  removes its duplicates (data runs before indexes for that reason).
+- **Prove it** in `database/__tests__` against a real replica set, and run
+  `db:migrate:status` against production before merging anything heavy.
+
+The scripts in `scripts/migrations/` predate this and were run by hand.
 
 ### `required: true` does nothing for existing documents
 
@@ -397,6 +434,24 @@ pnpm fix:lockfile     # regenerate after manifest edit
 Commit manifest + lockfile together. Never use `--no-frozen-lockfile`. After
 rebase/merge, regenerate and verify.
 
+### CI minutes — 3,000 a month, and a full run costs ~45
+
+GitHub Actions minutes are the budget (1,902 went in three days before
+2026-10-15). `scripts/ci/plan.sh` decides what each run needs: only the areas a
+change touches, nothing for a master merge of an already-tested tree (~2 min
+instead of ~48), nothing for drafts. Changing `.github/`, `scripts/`,
+`packages/`, `package.json` or the lockfile runs everything, by design. The
+working habits that keep it there:
+
+- **Push branches freely; CI runs only for a PR, master and `ci/**`.**
+- **Open the PR once, when the work is done.** Every push to an open PR is
+  another run. One PR per session, all of the session's work in it.
+- **Let pre-push run; never `--no-verify`.** It runs lint, types, unit tests for
+  changed packages and knip, which is what a failed CI run would have told you,
+  for free.
+- **Merge one PR at a time.** If master moved since the PR's last run, use
+  "Update branch" and let it pass first, so the merge run reuses it.
+
 ---
 
 ## Known Issues
@@ -414,18 +469,19 @@ rebase/merge, regenerate and verify.
 
 ## Verification Gates
 
-| Scope of change          | Command to run                                               |
-| ------------------------ | ------------------------------------------------------------ |
-| Backend only             | `pnpm --filter @foodwaste/backend check:ts`                  |
-| Web only                 | `pnpm --filter @foodwaste/web type-check`                    |
-| Mobile only              | `pnpm --filter @foodwaste/mobile type-check`                 |
-| `packages/shared` change | `pnpm build:deps` → then `pnpm metro:reset` for mobile       |
-| Before any PR (backend)  | `pnpm --filter @foodwaste/backend check:all`                 |
-| Cross-app change         | `pnpm type-check` (full monorepo)                            |
-| Any `*.schema.ts` index  | `verify:indexes:strict`, then `db:create-indexes`            |
-| Any `package.json` edit  | `pnpm check:lockfile`                                        |
-| Web UI change            | `pnpm --filter @foodwaste/web check:design`                  |
-| Mobile UI change         | `pnpm --filter @foodwaste/mobile test` (422 style snapshots) |
+| Scope of change          | Command to run                                                           |
+| ------------------------ | ------------------------------------------------------------------------ |
+| Backend only             | `pnpm --filter @foodwaste/backend check:ts`                              |
+| Web only                 | `pnpm --filter @foodwaste/web type-check`                                |
+| Mobile only              | `pnpm --filter @foodwaste/mobile type-check`                             |
+| `packages/shared` change | `pnpm build:deps` → then `pnpm metro:reset` for mobile                   |
+| Before any PR (backend)  | `pnpm --filter @foodwaste/backend check:all`                             |
+| Cross-app change         | `pnpm type-check` (full monorepo)                                        |
+| Any `*.schema.ts` index  | `verify:indexes:strict`; the release step builds it on deploy            |
+| A data migration         | its `database/__tests__` spec on a replica set, then `db:migrate:status` |
+| Any `package.json` edit  | `pnpm check:lockfile`                                                    |
+| Web UI change            | `pnpm --filter @foodwaste/web check:design`                              |
+| Mobile UI change         | `pnpm --filter @foodwaste/mobile test` (422 style snapshots)             |
 
 `check:ts` covers `scripts/` as well as `src/` and `test/`.
 
