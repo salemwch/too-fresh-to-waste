@@ -47,6 +47,20 @@ export class NotificationPreference {
   @Prop({ default: false })
   globalSmsEnabled!: boolean;
 
+  /**
+   * The person's own three channel switches, saved when an admin deletion
+   * turns them all off, so a restore puts back exactly what they had chosen
+   * instead of guessing. Present only between a deletion and its restore.
+   */
+  @Prop({ type: Object, default: undefined })
+  preDeletionChannels?:
+    | {
+        globalPushEnabled?: boolean;
+        globalEmailEnabled?: boolean;
+        globalSmsEnabled?: boolean;
+      }
+    | undefined;
+
   @Prop({ type: Object, default: {} })
   quietHours?: {
     enabled: boolean;

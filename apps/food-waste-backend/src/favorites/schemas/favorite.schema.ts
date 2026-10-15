@@ -66,6 +66,14 @@ export class Favorite {
   @Prop({ default: true })
   isActive!: boolean;
 
+  /**
+   * Why a favourite was switched off by the system rather than by its owner.
+   * Set only by the admin-deletion cascade, so a restore brings back exactly
+   * what that cascade turned off and never one the person removed themselves.
+   */
+  @Prop({ type: String, default: undefined })
+  deactivationReason?: string | undefined;
+
   @Prop([String])
   tags?: string[];
 

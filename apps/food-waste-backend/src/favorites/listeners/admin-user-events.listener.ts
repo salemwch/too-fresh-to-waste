@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainToClass } from 'class-transformer';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import {
   AdminUserDeletedEvent,
@@ -11,6 +11,13 @@ import {
 } from '../../common/events/admin-user.events';
 import { Favorite, FavoriteDocument } from '../schemas/favorite.schema';
 import { FavoriteList, FavoriteListDocument } from '../schemas/favorite-list.schema';
+
+/**
+ * Marks what the deletion cascade switched off. Without it a restore could not
+ * tell those favourites from the ones the person removed themselves (removal
+ * is also `isActive: false`), and would bring those back too.
+ */
+const CASCADE_DEACTIVATION_REASON = 'user_account_deleted';
 
 @Injectable()
 export class AdminUserEventsListener {
@@ -91,11 +98,19 @@ export class AdminUserEventsListener {
 
   private async deactivateUserFavorites(userId: string): Promise<void> {
     try {
+      // The event carries the id as a string, and `userId` is a Mixed path
+      // (@Prop({ type: Types.ObjectId }) is not cast by @nestjs/mongoose), so a
+      // string filter never matches the stored ObjectId. Cast it here; an id
+      // that is not an ObjectId throws into the catch below and touches nothing.
+      const owner = new Types.ObjectId(userId);
       const [favResult, listResult] = await Promise.all([
-        this.favoriteModel.updateMany({ userId, isActive: true }, { $set: { isActive: false } }),
+        this.favoriteModel.updateMany(
+          { userId: owner, isActive: true },
+          { $set: { isActive: false, deactivationReason: CASCADE_DEACTIVATION_REASON } },
+        ),
         this.favoriteListModel.updateMany(
-          { userId, isActive: true },
-          { $set: { isActive: false } },
+          { userId: owner, isActive: true },
+          { $set: { isActive: false, deactivationReason: CASCADE_DEACTIVATION_REASON } },
         ),
       ]);
 
@@ -112,12 +127,23 @@ export class AdminUserEventsListener {
 
   private async reactivateUserFavorites(userId: string): Promise<void> {
     try {
+      const owner = new Types.ObjectId(userId);
+      // Only what the cascade switched off. Offer favourite counts were never
+      // decremented for these, so bringing back the same set keeps them right.
+      const switchedOffByCascade = {
+        userId: owner,
+        isActive: false,
+        deactivationReason: CASCADE_DEACTIVATION_REASON,
+      };
       const [favResult, listResult] = await Promise.all([
-        this.favoriteModel.updateMany({ userId, isActive: false }, { $set: { isActive: true } }),
-        this.favoriteListModel.updateMany(
-          { userId, isActive: false },
-          { $set: { isActive: true } },
-        ),
+        this.favoriteModel.updateMany(switchedOffByCascade, {
+          $set: { isActive: true },
+          $unset: { deactivationReason: 1 },
+        }),
+        this.favoriteListModel.updateMany(switchedOffByCascade, {
+          $set: { isActive: true },
+          $unset: { deactivationReason: 1 },
+        }),
       ]);
 
       const total = favResult.modifiedCount + listResult.modifiedCount;

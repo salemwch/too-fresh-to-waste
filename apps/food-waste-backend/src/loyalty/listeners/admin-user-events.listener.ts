@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainToClass } from 'class-transformer';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import {
   AdminUserDeletedEvent,
@@ -90,8 +90,12 @@ export class AdminUserEventsListener {
 
   private async deactivateUserLoyalty(userId: string): Promise<void> {
     try {
+      // The event carries the id as a string, and `userId` is a Mixed path
+      // (@Prop({ type: Types.ObjectId }) is not cast by @nestjs/mongoose), so a
+      // string filter never matches the stored ObjectId. Cast it here; an id
+      // that is not an ObjectId throws into the catch below and touches nothing.
       const result = await this.loyaltyModel.updateOne(
-        { userId, isActive: true },
+        { userId: new Types.ObjectId(userId), isActive: true },
         { $set: { isActive: false, lastActivity: new Date() } },
       );
 
@@ -114,7 +118,7 @@ export class AdminUserEventsListener {
   private async reactivateUserLoyalty(userId: string): Promise<void> {
     try {
       const result = await this.loyaltyModel.updateOne(
-        { userId, isActive: false },
+        { userId: new Types.ObjectId(userId), isActive: false },
         { $set: { isActive: true, lastActivity: new Date() } },
       );
 

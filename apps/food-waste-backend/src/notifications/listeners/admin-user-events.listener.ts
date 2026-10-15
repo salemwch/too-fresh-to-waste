@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainToClass } from 'class-transformer';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import {
   AdminUserDeletedEvent,
@@ -91,17 +91,34 @@ export class AdminUserEventsListener {
 
   private async sanitizeUserPreferences(userId: string): Promise<void> {
     try {
-      const result = await this.prefModel.updateOne(
-        { userId },
+      // The event carries the id as a string, and `userId` is a Mixed path
+      // (@Prop({ type: Types.ObjectId }) is not cast by @nestjs/mongoose), so a
+      // string filter never matches the stored ObjectId. Cast it here; an id
+      // that is not an ObjectId throws into the catch below and touches nothing.
+      // One pipeline update: the person's switches are saved, then turned off.
+      // Saved only once ($ifNull), so a second delivery of the same event (the
+      // EventEmitter and RabbitMQ paths both fire) cannot overwrite them with
+      // the already-cleared values.
+      const result = await this.prefModel.updateOne({ userId: new Types.ObjectId(userId) }, [
         {
           $set: {
-            deviceTokens: [],
+            preDeletionChannels: {
+              $ifNull: [
+                '$preDeletionChannels',
+                {
+                  globalPushEnabled: '$globalPushEnabled',
+                  globalEmailEnabled: '$globalEmailEnabled',
+                  globalSmsEnabled: '$globalSmsEnabled',
+                },
+              ],
+            },
+            deviceTokens: { $literal: [] },
             globalPushEnabled: false,
             globalEmailEnabled: false,
             globalSmsEnabled: false,
           },
         },
-      );
+      ]);
 
       if (result.modifiedCount > 0) {
         this.logger.log(`Sanitized notification preferences for user ${userId}`);
@@ -113,14 +130,28 @@ export class AdminUserEventsListener {
 
   private async reEnableUserPreferences(userId: string): Promise<void> {
     try {
-      // Re-enable email only — push tokens were cleared and must be re-registered by the client
+      // Puts back exactly the switches the person had before the deletion, and
+      // nothing more: a channel they had turned off stays off. Only rows the
+      // deletion saved are touched, so an account deleted before this snapshot
+      // existed keeps its current switches. Device tokens were cleared and come
+      // back when the app registers again. A missing saved switch takes the
+      // schema default.
       const result = await this.prefModel.updateOne(
-        { userId },
-        { $set: { globalEmailEnabled: true } },
+        { userId: new Types.ObjectId(userId), preDeletionChannels: { $exists: true } },
+        [
+          {
+            $set: {
+              globalPushEnabled: { $ifNull: ['$preDeletionChannels.globalPushEnabled', false] },
+              globalEmailEnabled: { $ifNull: ['$preDeletionChannels.globalEmailEnabled', true] },
+              globalSmsEnabled: { $ifNull: ['$preDeletionChannels.globalSmsEnabled', false] },
+            },
+          },
+          { $unset: 'preDeletionChannels' },
+        ],
       );
 
       if (result.modifiedCount > 0) {
-        this.logger.log(`Re-enabled email notifications for restored user ${userId}`);
+        this.logger.log(`Restored notification preferences for user ${userId}`);
       }
     } catch (error) {
       this.logger.error(`Failed to re-enable notifications for user ${userId}`, error);

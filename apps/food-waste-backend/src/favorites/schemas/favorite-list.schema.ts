@@ -57,6 +57,10 @@ export class FavoriteList {
   @Prop({ default: true })
   isActive!: boolean;
 
+  /** As on `Favorite`: set only by the admin-deletion cascade, cleared by its restore. */
+  @Prop({ type: String, default: undefined })
+  deactivationReason?: string | undefined;
+
   @Prop({ default: 0 })
   viewCount!: number;
 

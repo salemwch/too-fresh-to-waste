@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainToClass } from 'class-transformer';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import { AdminUserDeletedEvent } from '../../common/events/admin-user.events';
 import { UserDonation, UserDonationDocument } from '../schemas/user-donation.schema';
@@ -55,9 +55,13 @@ export class AdminUserEventsListener {
   private async softDeleteUserDonations(event: AdminUserDeletedEvent): Promise<void> {
     try {
       const now = new Date();
+      // The event carries the id as a string, and `userId` is a Mixed path
+      // (@Prop({ type: Types.ObjectId }) is not cast by @nestjs/mongoose), so a
+      // string filter never matches the stored ObjectId. Cast it here; an id
+      // that is not an ObjectId throws into the catch below and touches nothing.
       const result = await this.userDonationModel
         .updateMany(
-          { userId: event.userId, isDeleted: { $ne: true } },
+          { userId: new Types.ObjectId(event.userId), isDeleted: { $ne: true } },
           {
             $set: {
               isDeleted: true,
