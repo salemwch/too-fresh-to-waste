@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { useAuthStore } from '@/lib/auth';
 import { performRefreshOnce } from '@/lib/api-client';
@@ -8,9 +9,9 @@ import { authService } from '@/services/auth.service';
 
 const REFRESH_INTERVAL_MS = 13 * 60 * 1000; // 13 minutes — access token TTL is 15 min
 
-// Pages that handle their own auth flow — skip rehydration to avoid
-// spurious 401s and infinite redirect loops (rehydrate → 401 → refresh
-// fails → window.location /login → rehydrate again → loop).
+// Pages of the sign-in flow itself: nobody there has a session to check yet,
+// and verify-email sets the cookies itself, so a check would only end a session
+// that is about to start.
 const AUTH_FLOW_PAGES = [
   '/login',
   '/register',
@@ -39,6 +40,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pathname = usePathname();
+  const queryClient = useQueryClient();
+  const sessionEndReason = useAuthStore(s => s.sessionEndReason);
+
+  // ── Drop the ended session's data ───────────────────────────────────────────
+  // A user sign-out clears the cache in useAuth().logout. A session that ends
+  // on its own (endSession) moves on without a page load, so nothing else would:
+  // the last user's orders and profile stayed in memory for whoever signs in
+  // next in this tab.
+  useEffect(() => {
+    if (sessionEndReason) queryClient.clear();
+  }, [sessionEndReason, queryClient]);
 
   // ── Rehydrate session on mount ─────────────────────────────────────────────
   // No tokens are read from JS — the browser auto-sends HttpOnly cookies.
@@ -77,8 +89,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (isHardAuthError(err)) {
-          // Backend explicitly rejected the session — clear everything.
-          useAuthStore.getState().logout();
+          // Backend explicitly rejected the session — clear it. endSession, not
+          // logout: logout marks a user sign-out whose handler navigates, which
+          // made AuthGuard stand aside and keep rendering a protected page.
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          useAuthStore.getState().endSession(status === 403 ? 'suspended' : 'expired');
         } else {
           // Network/server error — backend unreachable but cookies may still be
           // valid. Do NOT clear auth state. Leave isAuthenticated as-is so the
@@ -116,7 +131,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         await performRefreshOnce();
       } catch {
-        // Hard auth errors (401/403) are handled inside performRefreshOnce (calls logout()).
+        // A refresh that can never succeed is handled inside performRefreshOnce
+        // (endSession), which also stops this interval by clearing isAuthenticated.
         // Network/server errors are swallowed — the next interval tick will retry.
       }
     }

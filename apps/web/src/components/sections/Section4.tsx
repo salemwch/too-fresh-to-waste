@@ -11,11 +11,13 @@ import styles from './Section4.module.css';
 const STEPS = [1, 2, 3] as const;
 
 /**
- * A sample of what the third ticket stands for: the pickup code shown at the
- * counter. Six digits, the shape the backend issues (`generatePickupCode`),
- * so the picture matches what a customer will really see. Decorative.
+ * A sample of what the third ticket stands for: the pickup code being typed
+ * into the app. The shop holds the code (the consumer's order never carries it:
+ * `ConsumerPickupDetailsDto`), says it at the counter, and the customer enters
+ * it to confirm (`ConfirmPickupSection`). Six digits, the shape the backend
+ * issues (`generatePickupCode`). Decorative.
  */
-const SAMPLE_CODE = '482 715';
+const SAMPLE_CODE = '482715';
 
 /**
  * "Three steps to your first bag", as three paper tickets taped to the teal
@@ -94,10 +96,17 @@ export default function Section4() {
                   <h3 className={styles['s4-title']}>{t(`slides.step${step}.title`)}</h3>
                   <p className={styles['s4-desc']}>{t(`slides.step${step}.description`)}</p>
                   {step === 3 ? (
-                    <p className={styles['s4-code']} aria-hidden='true'>
-                      <span className={styles['s4-code-digits']}>{SAMPLE_CODE}</span>
+                    <div className={styles['s4-code']} aria-hidden='true'>
+                      {/* Six boxes, as the app's code field draws them. */}
+                      <span className={styles['s4-code-boxes']}>
+                        {SAMPLE_CODE.split('').map((digit, at) => (
+                          <span key={at} data-code-digit='' className={styles['s4-code-box']}>
+                            {digit}
+                          </span>
+                        ))}
+                      </span>
                       <span className={styles['s4-code-note']}>{t('slides.step3.codeNote')}</span>
-                    </p>
+                    </div>
                   ) : null}
                   <div className={styles['s4-perf']} aria-hidden='true' />
                   <p className={styles['s4-meta']}>{t(`slides.step${step}.meta`)}</p>

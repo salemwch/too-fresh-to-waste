@@ -3,36 +3,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion, useInView } from 'framer-motion';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { MARK_DURATION, marks, MarkerUnderline } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 import { EnterpriseForm } from '@/components/sections/EnterpriseForm';
+import { formatFigure, parseFigure } from '@/lib/count-up';
 
 // ─── Animated counter ────────────────────────────────────────────────────────
-function Counter({ target, suffix = '' }: { target: string; suffix?: string }) {
+function Counter({ target }: { target: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true });
-  const [display, setDisplay] = useState('0');
+  const figure = parseFigure(target);
+  const [display, setDisplay] = useState(() => (figure ? formatFigure(figure, 0) : target));
 
   useEffect(() => {
     if (!inView) return;
-    const numeric = parseFloat(target.replace(/[^0-9.]/g, ''));
-    const prefix = target.match(/^[^0-9]*/)?.[0] ?? '';
-    const actualSuffix = target.replace(/[0-9.]/g, '').replace(prefix, '') + suffix;
-    let start = 0;
+    const parsed = parseFigure(target);
+    // Nothing to count ("∞", a word): the initial state already shows it as written.
+    if (!parsed) return;
+    let current = 0;
     const duration = 1800;
     const step = 16;
-    const increment = numeric / (duration / step);
+    const increment = parsed.value / (duration / step);
     const timer = setInterval(() => {
-      start += increment;
-      if (start >= numeric) {
-        setDisplay(`${prefix}${numeric}${actualSuffix}`);
+      current += increment;
+      if (current >= parsed.value) {
+        // Land on the authored text exactly, its decimal mark included.
+        setDisplay(target);
         clearInterval(timer);
       } else {
-        setDisplay(`${prefix}${Math.floor(start)}${actualSuffix}`);
+        setDisplay(formatFigure(parsed, current));
       }
     }, step);
     return () => clearInterval(timer);
-  }, [inView, target, suffix]);
+  }, [inView, target]);
 
   return <span ref={ref}>{display}</span>;
 }
@@ -193,7 +196,19 @@ export default function CompaniesPage() {
                   className='rounded-2xl p-lg md:p-xl bg-white border border-brand-teal/15 shadow-teal-sm'
                 >
                   <p className='text-3xl md:text-4xl font-black mb-xs leading-none text-brand-teal font-heading'>
-                    <Counter target={stat.value} />
+                    {/*
+                      The first figure, CO2e avoided per bag, is what a company
+                      reports from this page, so it carries the underline
+                      (§19-E37). Marked by position, not by a tag: the value is
+                      parsed by Counter, which a tag would break.
+                    */}
+                    {i === 0 ? (
+                      <MarkerUnderline tone='green'>
+                        <Counter target={stat.value} />
+                      </MarkerUnderline>
+                    ) : (
+                      <Counter target={stat.value} />
+                    )}
                   </p>
                   <p className='text-xs leading-snug text-brand-dark/50'>{stat.label}</p>
                   <p className='text-brand-dark/35 mt-sm text-[10px] leading-snug'>{stat.source}</p>

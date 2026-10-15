@@ -294,8 +294,15 @@ export default function Footer() {
 
       <hr className='mb-lg border-white/20' />
 
-      {/* Copyright */}
-      <div className='flex items-center justify-center sm:justify-end'>
+      {/*
+        Copyright, signed by hand: "fait à Tunis" in the hand-drawn face, in
+        gold on the teal. Real text, not decoration: where the product is
+        made is a fact worth reading (§19-E37).
+      */}
+      <div className='flex flex-col-reverse items-center gap-sm sm:flex-row sm:justify-between'>
+        <p className='font-annotation text-xl font-bold text-secondary -rotate-2 rtl:rotate-2'>
+          {t('madeIn')}
+        </p>
         <p className='text-white/70 text-xs sm:text-sm'>{t('copyright', { year: currentYear })}</p>
       </div>
     </footer>

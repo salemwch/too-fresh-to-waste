@@ -8,6 +8,8 @@ import Image from 'next/image';
 import { HandNote } from '@/components/handdrawn';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
 
+import styles from './Section5.module.css';
+
 interface FAQ {
   id: number;
   question: string;
@@ -35,7 +37,7 @@ export default function Section5() {
     <section
       ref={sectionRef}
       id='faq'
-      className='bg-brand-cream flex justify-center items-center py-3xl md:py-4xl px-lg relative'
+      className={`${styles.faq} bg-brand-cream flex justify-center items-center py-3xl md:py-4xl px-lg relative`}
       aria-labelledby='faq-heading'
     >
       <div className='max-w-6xl mx-auto w-full'>
@@ -179,7 +181,9 @@ export default function Section5() {
                           })()}
                         </div>
                       ) : (
-                        <p className='faq-answer text-slate-700 text-sm md:text-base leading-relaxed whitespace-pre-line'>
+                        <p
+                          className={`${styles.answer} text-slate-700 text-sm md:text-base leading-relaxed whitespace-pre-line`}
+                        >
                           {faq.answer}
                         </p>
                       )}
@@ -212,28 +216,6 @@ export default function Section5() {
           </div>
         </div>
       </div>
-
-      {/* FAQ typography - self-hosted Inter (no external font fetch) */}
-      <style jsx global>{`
-        /* Not the handwritten note: an id-scoped * outranks .font-annotation,
-           and the note came out in Quicksand (and system-ui in Arabic). */
-        #faq *:not(.font-annotation) {
-          font-family: var(--font-quicksand), system-ui, sans-serif;
-        }
-
-        /* FAQ answer sizing */
-        #faq .faq-answer {
-          font-size: 1.125rem;
-          line-height: 1.75rem;
-        }
-
-        @media (max-width: 768px) {
-          #faq .faq-answer {
-            font-size: 1rem;
-            line-height: 1.625rem;
-          }
-        }
-      `}</style>
     </section>
   );
 }

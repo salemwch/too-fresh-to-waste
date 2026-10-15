@@ -28,7 +28,7 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 export default function MerchantProfilePage() {
   const t = useTranslations('dashboard.merchantProfile');
   const user = useAuthStore(s => s.user);
-  const setUser = useAuthStore(s => s.setUser);
+  const patchUser = useAuthStore(s => s.patchUser);
 
   const [firstName, setFirstName] = useState(user?.firstName ?? '');
   const [lastName, setLastName] = useState(user?.lastName ?? '');
@@ -84,11 +84,11 @@ export default function MerchantProfilePage() {
     if (!user || updateLeaderboardPref.isPending) return;
     setLeaderboardToggleError(false);
     const newAnonymous = isPublicOnLeaderboard; // currently public → make anonymous, and vice versa
-    setUser({ ...user, leaderboardAnonymous: newAnonymous });
+    patchUser({ leaderboardAnonymous: newAnonymous });
     try {
       await updateLeaderboardPref.mutateAsync(newAnonymous);
     } catch {
-      setUser({ ...user, leaderboardAnonymous: !newAnonymous });
+      patchUser({ leaderboardAnonymous: !newAnonymous });
       setLeaderboardToggleError(true);
     }
   }
@@ -129,7 +129,7 @@ export default function MerchantProfilePage() {
     try {
       const res = await userService.uploadAvatar(file);
       const { profileImage } = res.data.data;
-      setUser({ ...user!, profileImage });
+      patchUser({ profileImage });
       setAvatarSuccess(true);
     } catch {
       setAvatarError(t('avatarError'));
@@ -147,9 +147,11 @@ export default function MerchantProfilePage() {
     try {
       const res = await userService.updateProfile({ firstName, lastName, phone });
       const updated = res.data.data;
-      const updatedUser = { ...user!, firstName: updated.firstName, lastName: updated.lastName };
-      if (updated.phoneNumber) updatedUser.phoneNumber = updated.phoneNumber;
-      setUser(updatedUser);
+      patchUser({
+        firstName: updated.firstName,
+        lastName: updated.lastName,
+        ...(updated.phoneNumber ? { phoneNumber: updated.phoneNumber } : {}),
+      });
       setSuccess(true);
     } catch {
       setError(t('error'));

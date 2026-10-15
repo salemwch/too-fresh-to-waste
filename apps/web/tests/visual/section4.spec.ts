@@ -65,3 +65,115 @@ for (const width of [320, 390, 768, 1280]) {
     await context.close();
   });
 }
+
+test('the three tickets are the same size, whatever their copy', async ({ browser, locale }) => {
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(localePath(locale, '/'));
+    await waitForHydration(page, '#how-to-use');
+
+    // offsetWidth / offsetHeight ignore the tilt, which only rotates the paint.
+    const sizes = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('#how-to-use article')).map(el => ({
+        w: el.offsetWidth,
+        h: el.offsetHeight,
+      })),
+    );
+    expect(sizes).toHaveLength(3);
+    const [first] = sizes;
+    for (const size of sizes) {
+      expect(Math.abs(size.w - (first?.w ?? 0)), `${locale} @${width}: width`).toBeLessThanOrEqual(
+        1,
+      );
+      expect(Math.abs(size.h - (first?.h ?? 0)), `${locale} @${width}: height`).toBeLessThanOrEqual(
+        1,
+      );
+    }
+    await context.close();
+  }
+});
+
+test('the wave is drawn over the foot of Section 3’s bag, not under it', async ({
+  browser,
+  locale,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(localePath(locale, '/'));
+  await waitForHydration(page, '#how-to-use');
+  // Bring the bag's foot, where it meets the wave, to the middle of the screen:
+  // hit-testing only sees what is in the viewport.
+  await page.evaluate(() => {
+    const bag = document.querySelector('img[src*="bag"]')?.getBoundingClientRect();
+    if (bag) window.scrollBy(0, bag.bottom - window.innerHeight / 2);
+  });
+  await page.waitForTimeout(900);
+
+  const onTop = await page.evaluate(() => {
+    const img = document.querySelector<HTMLElement>('img[src*="bag"]');
+    const wave = document.querySelector('#how-to-use')?.parentElement?.querySelector('svg');
+    if (!img || !wave) return null;
+    // Whether the bag reaches the wave depends on how tall the copy beside it
+    // is (French cards are taller), so make them overlap: nudge the image down
+    // until its foot sits inside the wave's solid band. Moving the image within
+    // its own wrapper changes nothing about which layer paints on top.
+    // Bring the wave's solid band to mid-screen first: hit-testing sees only
+    // the viewport, and the bag's own foot may be far above it.
+    window.scrollBy(0, wave.getBoundingClientRect().bottom - window.innerHeight / 2);
+    const waveBox = wave.getBoundingClientRect();
+    const target = waveBox.bottom - 10;
+    const shift = Math.max(0, target - img.getBoundingClientRect().bottom + 4);
+    img.style.transform = `translateY(${shift}px)`;
+    const bag = img.getBoundingClientRect();
+    // The wave takes no pointer events, so hit-testing would look through it.
+    // Hit-testing follows paint order, so let it be hit for the probe only.
+    wave.style.pointerEvents = 'auto';
+    wave.querySelectorAll('path').forEach(p => (p.style.pointerEvents = 'auto'));
+    const hit = document.elementFromPoint(bag.left + bag.width / 2, target);
+    wave.style.pointerEvents = '';
+    img.style.transform = '';
+    return Boolean(hit && wave.contains(hit));
+  });
+
+  expect(onTop).toBe(true);
+  await context.close();
+});
+
+test('each ticket’s notches meet its perforation, and the code reads left to right', async ({
+  browser,
+  locale,
+}) => {
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(localePath(locale, '/'));
+    await waitForHydration(page, '#how-to-use');
+
+    const report = await page.evaluate(() => ({
+      // The notch is drawn at 100% - 69px (Section4.module.css --perf-at); the
+      // dash's centre is the perforation's top edge plus half its 2px border.
+      gaps: Array.from(document.querySelectorAll<HTMLElement>('#how-to-use article')).map(
+        article => {
+          const perf = article.querySelector<HTMLElement>('[class*="s4-perf"]');
+          return perf ? article.offsetHeight - (perf.offsetTop + 1) : -1;
+        },
+      ),
+      digits: Array.from(document.querySelectorAll('[data-code-digit]')).map(el => ({
+        text: el.textContent ?? '',
+        x: el.getBoundingClientRect().left,
+      })),
+    }));
+
+    for (const gap of report.gaps) {
+      expect(Math.abs(gap - 69), `${locale} @${width}: notch vs perforation`).toBeLessThanOrEqual(
+        2,
+      );
+    }
+    // In Arabic too: a code is typed and read left to right.
+    const xs = report.digits.map(d => d.x);
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    expect(report.digits.map(d => d.text).join('')).toBe('482715');
+    await context.close();
+  }
+});

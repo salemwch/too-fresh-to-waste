@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import { locales, type Locale, getLocaleConfig } from '@/i18n/config';
 import { themeInitScript } from '@/lib/theme-script';
-import { seoConfig, getLocaleSeoMetadata, getCanonicalUrl } from '@/config/seo.config';
+import { seoConfig, getLocaleSeoMetadata } from '@/config/seo.config';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { GoogleAnalytics } from '@/components/GoogleAnalytics';
@@ -111,14 +111,6 @@ export async function generateMetadata({
   const { locale } = await params;
   const localeMetadata = getLocaleSeoMetadata(locale as Locale);
 
-  // Generate alternate language URLs
-  const alternateLanguages: Record<string, string> = {};
-  locales.forEach(loc => {
-    const hreflang = getLocaleConfig(loc).hreflang;
-    alternateLanguages[hreflang] = getCanonicalUrl('/', loc);
-  });
-  alternateLanguages['x-default'] = getCanonicalUrl('/', 'en');
-
   return {
     metadataBase: new URL(seoConfig.url),
 
@@ -133,11 +125,10 @@ export async function generateMetadata({
     creator: seoConfig.siteName,
     publisher: seoConfig.siteName,
 
-    // Alternate languages for SEO (hreflang)
-    alternates: {
-      canonical: getCanonicalUrl('/', locale as Locale),
-      languages: alternateLanguages,
-    },
+    // No `alternates` here: a canonical and hreflang belong to each page
+    // (buildPageMetadata). As a layout default they pointed every page without
+    // its own at the homepage, including every 404, telling search engines the
+    // page was a duplicate of the homepage (2026-10-15).
 
     // Open Graph (Facebook, LinkedIn, Messenger, WhatsApp)
     openGraph: {
@@ -146,7 +137,8 @@ export async function generateMetadata({
       alternateLocale: locales
         .filter(l => l !== locale)
         .map(l => getLocaleSeoMetadata(l as Locale).ogLocale),
-      url: getCanonicalUrl('/', locale as Locale),
+      // No `url`: each page sets its own og:url (buildPageMetadata). As a
+      // default it named the homepage on every page without one, 404s included.
       siteName: seoConfig.siteName,
       title: localeMetadata.title,
       description: localeMetadata.description,
@@ -170,15 +162,11 @@ export async function generateMetadata({
       images: [seoConfig.ogImage],
     },
 
-    // Robots
+    // Robots: preview sizes only. No index/follow: their absence already means
+    // "index, follow", and stating them here put "index, follow" beside the
+    // "noindex" Next.js gives every 404. Private groups set NOINDEX_METADATA.
     robots: {
-      index: true,
-      follow: true,
-      nocache: false,
       googleBot: {
-        index: true,
-        follow: true,
-        noimageindex: false,
         'max-video-preview': -1,
         'max-image-preview': 'large',
         'max-snippet': -1,

@@ -15,11 +15,15 @@ import en from '../../../../messages/en.json';
 import fr from '../../../../messages/fr.json';
 
 import UnknownMarketingPath from '../[...rest]/page';
+import CareersPage from '../careers/page';
+import CompaniesPage from '../companies/page';
 import ConsumerPage from '../consumer/page';
+import EsgPage from '../esg/page';
+import CityPage from '../locations/[city]/page';
 import FoodWasteFactsPage from '../food-waste-facts/page';
 import MarketplaceBagPage from '../marketplace-surprise-bag/page';
 import MarketingNotFound from '../not-found';
-import HomePage from '../page';
+import HomePage, { generateMetadata as generateHomeMetadata } from '../page';
 
 import type { ComponentProps, ReactElement } from 'react';
 
@@ -186,4 +190,77 @@ it('the merchant note claims no free price, only no commission (owner, 2026-10-1
 
 it('an unknown locale path renders the 404 rather than a blank page', () => {
   expect(() => UnknownMarketingPath()).toThrow('NEXT_NOT_FOUND');
+});
+
+describe.each(['en', 'fr', 'ar'] as const)('second round of touches (%s)', locale => {
+  const m = MESSAGES[locale];
+
+  beforeEach(() => {
+    mockLocale = locale;
+  });
+
+  it('/careers sticks "we are hiring" on the open roles heading, as decoration', () => {
+    const { container } = renderPage(locale, <CareersPage />);
+    const sticker = within(container).getByText(m.careers.positions.sticker);
+
+    expect(sticker.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(sticker.closest('.hd-word')?.querySelector('[data-mark="circle"]')).not.toBeNull();
+    // Hidden on phones, where it would land on the title.
+    expect(sticker.closest('[aria-hidden="true"]')).toHaveClass('hidden', 'md:block');
+  });
+
+  it('/locations/[city] rings the first neighbourhood, and only that one', async () => {
+    const { container } = renderPage(
+      locale,
+      await CityPage({ params: Promise.resolve({ locale, city: 'tunis' }) }),
+    );
+    const areas = container.querySelectorAll('#areas-heading ~ ul > li');
+
+    expect(areas.length).toBeGreaterThan(1);
+    expect(areas[0]?.querySelectorAll('[data-mark="circle"]')).toHaveLength(1);
+    Array.from(areas)
+      .slice(1)
+      .forEach(li => expect(li.querySelector('[data-mark]')).toBeNull());
+  });
+
+  it('/esg underlines the 70% on the first hero figure', async () => {
+    const { container } = renderPage(locale, await EsgPage(params(locale)));
+    const underlined = Array.from(container.querySelectorAll('[data-mark="underline"]')).map(
+      el => el.closest('.hd-word')?.textContent,
+    );
+
+    expect(underlined).toContain('70%');
+  });
+
+  it('/companies underlines the first figure, the CO2e saved per bag', () => {
+    // framer-motion's in-view animations need an observer; jsdom has none.
+    class NoopObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    const had = 'IntersectionObserver' in globalThis;
+    Object.assign(globalThis, { IntersectionObserver: NoopObserver });
+    const { container } = renderPage(locale, <CompaniesPage />);
+    if (!had) Reflect.deleteProperty(globalThis, 'IntersectionObserver');
+    const stats = container.querySelectorAll('.grid-cols-3 > div');
+
+    expect(stats[0]?.querySelectorAll('[data-mark="underline"]')).toHaveLength(1);
+    expect(stats[1]?.querySelector('[data-mark]')).toBeNull();
+    expect(stats[2]?.querySelector('[data-mark]')).toBeNull();
+  });
+
+  it('/ sets its own canonical and language alternates now that the layout does not', async () => {
+    const metadata = await generateHomeMetadata(params(locale));
+    const alternates = metadata.alternates as
+      { canonical?: string; languages?: Record<string, string> } | undefined;
+
+    expect(alternates?.canonical).toMatch(new RegExp(`/${locale}$`));
+    expect(Object.keys(alternates?.languages ?? {})).toEqual(
+      expect.arrayContaining(['en', 'fr-TN', 'ar-TN', 'x-default']),
+    );
+  });
 });

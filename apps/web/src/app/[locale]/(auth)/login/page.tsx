@@ -23,6 +23,7 @@ import {
 import { UserRole } from '@foodwaste/shared';
 import { parseLoginError } from '@/lib/login-error';
 import '../../(merchant-onboarding)/merchant-signup/merchant-signup.css';
+import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 
 // ── Inner form (uses useSearchParams — must be inside Suspense) ──────────────
 function LoginFormInner() {
@@ -36,6 +37,9 @@ function LoginFormInner() {
   // Only allow same-origin relative paths — reject external redirects
   const callbackUrl =
     rawCallback && /^\/(?!\/)/.test(decodeURIComponent(rawCallback)) ? rawCallback : null;
+
+  // Why the user was sent here (AuthGuard, the email-verified page), if at all.
+  const notice = readLoginNotice(searchParams.get('reason'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -272,6 +276,8 @@ function LoginFormInner() {
             </div>
 
             {/* Inline error */}
+            {notice && !loginError ? <LoginNotice reason={notice} /> : null}
+
             {loginError && (
               <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
                 <CircleAlert className='h-4 w-4 shrink-0' />

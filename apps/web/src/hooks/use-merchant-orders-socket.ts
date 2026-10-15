@@ -151,7 +151,8 @@ export function useMerchantOrdersSocket() {
     const recoverAfterServerClose = async () => {
       try {
         // A current access cookie for the next handshake. A rejected or
-        // suspended session signs the user out here, which unmounts this hook.
+        // suspended session ends the session here (endSession), and the effect,
+        // keyed on isAuthenticated, then disconnects.
         await performRefreshOnce();
       } catch {
         if (!disposed && useAuthStore.getState().isAuthenticated) {

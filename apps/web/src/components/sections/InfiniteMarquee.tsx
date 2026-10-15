@@ -2,6 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 
+import styles from './InfiniteMarquee.module.css';
+
 /**
  * Infinite Marquee Component
  *
@@ -207,7 +209,7 @@ export default function InfiniteMarquee() {
       <div className='absolute right-0 top-0 bottom-0 w-16 md:w-24 bg-gradient-to-l from-primary-500 to-transparent z-10 pointer-events-none' />
 
       {/* Static container - single line */}
-      <div className='flex justify-center overflow-x-auto scrollbar-hide'>
+      <div className={`flex justify-center overflow-x-auto ${styles.track}`}>
         <div className='flex items-center gap-lg md:gap-4xl lg:gap-3xl px-lg whitespace-nowrap'>
           {items.map((item, index) => (
             <div
@@ -222,16 +224,6 @@ export default function InfiniteMarquee() {
           ))}
         </div>
       </div>
-
-      <style jsx>{`
-        .scrollbar-hide::-webkit-scrollbar {
-          display: none;
-        }
-        .scrollbar-hide {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-        }
-      `}</style>
     </div>
   );
 }

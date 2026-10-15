@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { CircleMark, MARK_DURATION, marks } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 
 import { ApplicationForm, type CareerPosition } from './_components/ApplicationForm';
@@ -425,7 +425,19 @@ export default function CareersPage() {
         {/* ── WHO WE NEED ──────────────────────────────────────────────────── */}
         <section className='bg-white py-4xl lg:py-6xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='relative text-center mb-14'>
+              {/*
+                A sticker slapped on the corner of the heading: the words in the
+                hand-drawn face, ringed by the loop the circled words use. Out of
+                the flow and hidden below md, where it would land on the title.
+                Decoration: the eyebrow already says the roles are open (§19-E37).
+              */}
+              <span
+                aria-hidden='true'
+                className='pointer-events-none absolute -top-lg end-0 hidden -rotate-12 select-none font-annotation text-3xl font-bold text-brand-green md:block lg:end-[8%] rtl:rotate-12'
+              >
+                <CircleMark tone='green'>{t('positions.sticker')}</CircleMark>
+              </span>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('positions.eyebrow')}
               </p>

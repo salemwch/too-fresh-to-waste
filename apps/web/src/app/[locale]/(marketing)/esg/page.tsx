@@ -416,10 +416,18 @@ export default async function ESGPage({ params }: PageProps) {
               <div className='hidden lg:flex flex-col gap-lg pb-4xl'>
                 {heroStats.map((s, i) => (
                   <div
-                    key={s.value}
+                    key={s.label}
                     className={`bg-white/10 border ${HERO_STAT_BORDERS[i] ?? HERO_STAT_BORDERS[0]} rounded-2xl px-2xl py-xl`}
                   >
-                    <p className='font-heading text-3xl font-bold text-white mb-xs'>{s.value}</p>
+                    {/*
+                      Rich, not the raw string: the 70% (exports to the EU) is the
+                      figure the page argues from, underlined in every locale
+                      (§19-E37). The other values carry no tag. Gold measures
+                      3.27 on the card's lifted ground (teal under white/10).
+                    */}
+                    <p className='font-heading text-3xl font-bold text-white mb-xs'>
+                      {t.rich(`hero.stats.${i}.value`, { underlined: marks.underlined('gold') })}
+                    </p>
                     <p className='text-white/75 text-sm leading-snug'>{s.label}</p>
                   </div>
                 ))}

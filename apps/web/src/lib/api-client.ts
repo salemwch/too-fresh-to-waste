@@ -52,7 +52,8 @@ function processQueue(error: unknown, result: string | null) {
  * - The refresh token is sent automatically via the HttpOnly cookie
  *   (browser attaches it because withCredentials=true and path matches).
  * - On success: backend sets new HttpOnly cookies via Set-Cookie header.
- * - On hard failure (401/403): calls logout() to clear the session.
+ * - When the session can never be refreshed (401, 400 session/refresh-missing,
+ *   403 account inactive): calls endSession() to clear it. Never navigates.
  * - On 429 (rate limited): retries once after Retry-After delay.
  * - On network/server errors: throws without touching the session.
  */
@@ -78,9 +79,9 @@ export async function performRefreshOnce(): Promise<string> {
   } catch (err) {
     processQueue(err, null);
 
-    // Only log out on hard auth rejections (401).
-    // 403 from refresh = account suspended — clear session but let the UI
-    // show a specific "account suspended" message (not the generic login page).
+    // End the session only when the refresh can never succeed. 403 from the
+    // refresh means the account was disabled: the session ends as 'suspended',
+    // and AuthGuard carries that to the login page, which says so.
     // Network errors, timeouts, and 5xx keep the session alive.
     const status = (err as { response?: { status?: number } })?.response?.status;
     const errorBody = (err as { response?: { data?: Record<string, unknown> } })?.response?.data;
@@ -100,28 +101,24 @@ export async function performRefreshOnce(): Promise<string> {
       (status === 400 &&
         (errorCode === 'SESSION_EXPIRED' || errorCode === 'REFRESH_TOKEN_MISSING'));
 
+    // Ending the session clears state and nothing else. This layer never
+    // navigates: route protection owns that (middleware on the server,
+    // AuthGuard on protected layouts). It used to replace the page with /login
+    // here, and since a visitor with no session at all gets 400
+    // REFRESH_TOKEN_MISSING, every anonymous visit to the homepage (whose
+    // session check calls /auth/me) was bounced to sign-in (2026-10-15).
     if (isSessionOver) {
       if (process.env.NODE_ENV === 'development') {
-        console.error('[API] performRefreshOnce — refresh token rejected, logging out', { status });
+        console.error('[API] performRefreshOnce — refresh cannot succeed, ending session', {
+          status,
+        });
       }
-      useAuthStore.getState().logout();
-      if (typeof window !== 'undefined') {
-        const onLoginAlready = window.location.pathname.includes('/login');
-        if (!onLoginAlready) {
-          window.location.replace('/login');
-        }
-      }
+      useAuthStore.getState().endSession('expired');
     } else if (isAccountSuspended) {
       if (process.env.NODE_ENV === 'development') {
         console.error('[API] performRefreshOnce — account suspended', { status, errorBody });
       }
-      useAuthStore.getState().logout();
-      if (typeof window !== 'undefined') {
-        const onLoginAlready = window.location.pathname.includes('/login');
-        if (!onLoginAlready) {
-          window.location.replace('/login?reason=suspended');
-        }
-      }
+      useAuthStore.getState().endSession('suspended');
     } else {
       if (process.env.NODE_ENV === 'development') {
         console.warn('[API] performRefreshOnce — network/server error, keeping session', {

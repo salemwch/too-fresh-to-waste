@@ -93,16 +93,39 @@ describe.each(LOCALES)('Section 4 tickets (%s)', locale => {
     expect(document.querySelector('[class*="check"]')).toBeNull();
   });
 
-  it('shows a six-digit sample code on the pickup ticket only', () => {
+  it('shows the shop’s code being typed in, on the pickup ticket only', () => {
+    // The customer does not show a code: the shop gives it and the customer
+    // enters it in the app (ConfirmPickupSection). The ticket draws the field.
     renderIn(locale, <Section4 />);
     const tickets = within(screen.getByRole('list')).getAllByRole('listitem');
-    const digits = (el: HTMLElement) => (el.textContent ?? '').match(/\d{3} \d{3}/g) ?? [];
+    const boxes = (el: HTMLElement) => el.querySelectorAll('[data-code-digit]');
 
-    expect(digits(tickets[0] as HTMLElement)).toEqual([]);
-    expect(digits(tickets[1] as HTMLElement)).toEqual([]);
+    expect(boxes(tickets[0] as HTMLElement)).toHaveLength(0);
+    expect(boxes(tickets[1] as HTMLElement)).toHaveLength(0);
     // Six digits, the shape the backend issues (generatePickupCode).
-    expect(digits(tickets[2] as HTMLElement)).toHaveLength(1);
+    const digits = Array.from(boxes(tickets[2] as HTMLElement), el => el.textContent);
+    expect(digits).toHaveLength(6);
+    digits.forEach(digit => expect(digit).toMatch(/^[0-9]$/));
     expect(tickets[2]).toHaveTextContent(s4.slides.step3.codeNote);
+  });
+
+  it('tells the truth about the pickup code and the order options in every locale', () => {
+    // The customer never shows a code: the shop gives it and the customer
+    // enters it (ConsumerPickupDetailsDto carries none). The same claim is made
+    // in three places, and every one must hold.
+    const m = MESSAGES[locale];
+    const showWords = /montr|présent|show|present|أظهر|اعرض/i;
+    [
+      s4.slides.step3.description,
+      s4.slides.step3.codeNote,
+      m.consumer.howItWorks.steps[2]?.body ?? '',
+      m.marketplaceBag.faqs[1]?.answer ?? '',
+    ].forEach(text => expect(text).not.toMatch(showWords));
+
+    // Reserving offers delivery, and online payment is off in production
+    // (GET /config/features: onlinePayment false), so no "pay online".
+    expect(s4.slides.step2.meta).toMatch(/livraison|delivery|توصيل/i);
+    expect(s4.slides.step2.description).not.toMatch(/en ligne|online|الإنترنت/i);
   });
 
   it('is a plain section now: nothing pinned, no progress rail, no sideways track', () => {

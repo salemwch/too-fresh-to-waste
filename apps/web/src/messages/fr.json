@@ -459,7 +459,8 @@
       }
     },
     "copyright": "© {year} Too Fresh To Waste Tunisie. Tous droits réservés.",
-    "locations": "Tunis • Sousse • Sfax • Monastir • Hammamet"
+    "locations": "Tunis • Sousse • Sfax • Monastir • Hammamet",
+    "madeIn": "fait à Tunis"
   },
   "cta": {
     "joinMovement": "Rejoignez le mouvement",
@@ -483,7 +484,8 @@
     "title": "Application bientôt disponible",
     "heading": "L'application sera bientôt disponible",
     "description": "Nous mettons la touche finale à l'application mobile. Elle sera disponible sur l'App Store et Google Play très bientôt.",
-    "platforms": "Disponible sur iOS et Android · Téléchargement gratuit"
+    "platforms": "Disponible sur iOS et Android · Téléchargement gratuit",
+    "note": "bientôt !"
   },
   "section4": {
     "title": "<circled>TROIS</circled> ÉTAPES JUSQU’À VOTRE PREMIER PANIER",
@@ -491,22 +493,22 @@
     "slides": {
       "step1": {
         "title": "Parcourir",
-        "description": "Voyez ce qu’il reste aujourd’hui dans les restaurants, boulangeries et épiceries près de chez vous, avec le prix et le créneau de retrait sur chaque offre.",
+        "description": "Voyez ce qu’il reste aujourd’hui dans les restaurants, boulangeries, épiceries, hôtels et supermarchés près de chez vous, avec le prix et le créneau de retrait sur chaque offre.",
         "note": "C’est parti !",
-        "meta": "Restos, boulangeries, épiceries"
+        "meta": "Restos, boulangeries, épiceries, hôtels, supermarchés"
       },
       "step2": {
         "title": "Réserver",
-        "description": "Prenez le panier qui vous plaît en un geste. Payez en ligne ou au retrait, comme vous préférez.",
+        "description": "Prenez le panier qui vous plaît en un geste, à retirer sur place ou en livraison. Vous payez à la réception.",
         "note": "Réservé !",
-        "meta": "En ligne ou au retrait"
+        "meta": "Retrait ou livraison"
       },
       "step3": {
         "title": "Récupérer",
-        "description": "Présentez votre code au comptoir pendant le créneau de retrait et repartez avec votre repas.",
+        "description": "Au comptoir, pendant le créneau, le commerce vous donne un code. Saisissez-le dans l’appli pour confirmer et repartez avec votre repas.",
         "note": "Bon appétit !",
         "meta": "Pendant votre créneau",
-        "codeNote": "à montrer au comptoir"
+        "codeNote": "le code du commerce, à saisir"
       }
     },
     "navigation": {
@@ -722,6 +724,11 @@
       "good": "Bon",
       "strong": "Fort",
       "veryStrong": "Très fort"
+    },
+    "loginNotice": {
+      "expired": "Votre session a pris fin. Reconnectez-vous.",
+      "suspended": "Votre compte a été désactivé, vous avez donc été déconnecté. Contactez-nous si vous pensez qu’il s’agit d’une erreur.",
+      "verified": "Votre email est vérifié. Connectez-vous pour continuer."
     }
   },
   "dashboard": {
@@ -4014,7 +4021,7 @@
         {
           "n": "03",
           "title": "Récupérez et savourez",
-          "body": "Rendez-vous sur place, montrez votre code, prenez votre panier. Zéro gaspillage. Ventre plein. Points ajoutés automatiquement à votre compte.",
+          "body": "Rendez-vous sur place : le commerce vous donne un code, saisissez-le dans l’appli et prenez votre panier. Zéro gaspillage. Ventre plein. Points ajoutés automatiquement à votre compte.",
           "iconAlt": "Récupérez votre panier"
         }
       ]
@@ -4231,7 +4238,7 @@
       },
       {
         "question": "Comment récupérer mon panier surprise ?",
-        "answer": "Après l’achat, vous recevez un code de retrait valable jusqu’à l’expiration de l’offre. Présentez ce code au commerce pendant le créneau de retrait."
+        "answer": "Rendez-vous au commerce pendant le créneau de retrait, avant l’expiration de l’offre. L’équipe vous donne un code de retrait : saisissez-le dans l’appli pour confirmer, puis repartez avec votre panier."
       },
       {
         "question": "Et si la nourriture ne correspond pas à mes attentes ?",
@@ -4668,7 +4675,8 @@
           "description": "Vous construirez l’application que les gens ouvrent chaque jour pour sauver des repas, gagner des points et avoir un impact. L’interface est votre toile - belle, rapide, accessible et vivante. Vous êtes responsable de l’expérience, du pixel à la production.",
           "dream": "Vous êtes obsédé par les détails que les autres ne voient pas. Vous croyez qu’un bon logiciel fait ressentir quelque chose - pas seulement cliquer quelque part."
         }
-      ]
+      ],
+      "sticker": "on recrute !"
     },
     "culture": {
       "titleStart": "Si vous croyez que nous pouvons changer les choses -",
@@ -4742,7 +4750,7 @@
       "ctaLaws": "Voir les lois européennes",
       "stats": [
         {
-          "value": "70%",
+          "value": "<underlined>70%</underlined>",
           "label": "des exportations tunisiennes partent vers l’UE - Commission européenne, DG Commerce"
         },
         {

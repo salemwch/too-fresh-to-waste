@@ -7,18 +7,23 @@ import { useAuthStore } from '@/lib/auth';
 import { Skeleton } from '@foodwaste/ui';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading, isLoggingOut } = useAuthStore();
+  const { isAuthenticated, isLoading, isLoggingOut, sessionEndReason } = useAuthStore();
   const router = useRouter();
   const pathname = usePathname();
   const locale = useLocale();
 
   useEffect(() => {
-    // Skip redirect during logout — the logout handler owns that navigation
+    // Skip redirect during logout — the logout handler owns that navigation.
+    // Everything else that ends a session (a refresh that cannot succeed, a
+    // disabled account) only clears the store, and this is where a protected
+    // page answers it. Public pages have no guard, so their visitors stay put.
     if (!isLoading && !isAuthenticated && !isLoggingOut) {
       const callbackUrl = encodeURIComponent(pathname);
-      router.replace(`/${locale}/login?callbackUrl=${callbackUrl}`);
+      // The login page tells the user why: an expired session or a disabled account.
+      const reason = sessionEndReason ? `&reason=${sessionEndReason}` : '';
+      router.replace(`/${locale}/login?callbackUrl=${callbackUrl}${reason}`);
     }
-  }, [isAuthenticated, isLoading, isLoggingOut, router, pathname, locale]);
+  }, [isAuthenticated, isLoading, isLoggingOut, sessionEndReason, router, pathname, locale]);
 
   if (isLoading) {
     return (
