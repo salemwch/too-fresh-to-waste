@@ -8,6 +8,7 @@
     "EMAIL_FROM_NAME",
     "JWT_SECRET",
     "JWT_ACCESS_PUBLIC_KEY",
+    "API_PROXY_SECRET",
     "NEXTAUTH_URL",
     "SENTRY_AUTH_TOKEN",
     "SENTRY_ORG",
@@ -16,7 +17,14 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "build/**", ".next/**", "android/app/build/outputs/**"],
+      "outputs": [
+        "dist/**",
+        "build/**",
+        ".next/**",
+        "!.next/cache/**",
+        "!.next/dev/**",
+        "android/app/build/outputs/**"
+      ],
       "env": [
         "NODE_ENV",
         "NEXT_PUBLIC_API_URL",
