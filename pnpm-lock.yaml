@@ -907,6 +907,9 @@ importers:
       '@playwright/test':
         specifier: 1.62.1
         version: 1.62.1
+      '@sentry/cli':
+        specifier: 2.58.6
+        version: 2.58.6
       '@testing-library/jest-dom':
         specifier: 6.9.1
         version: 6.9.1
