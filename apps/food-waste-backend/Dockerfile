@@ -14,15 +14,18 @@
 #      and Zod 4 (pulled transitively by eslint-plugin-react-hooks). In hoisted
 #      mode, the wrong major can win the root position and break compilation.
 #
-#   2. Native addons are rebuilt with npm, not pnpm.
-#      pnpm rebuild validates .modules.yaml metadata, which records the workspace
-#      scope at install time. Any mismatch between the deps and builder stages
-#      (even a missing package.json) triggers ERR_PNPM_MISSING_HOISTED_LOCATIONS.
-#      npm rebuild targets individual packages without that validation.
+#   2. Native addons are rebuilt with `pnpm -r rebuild` in the builder stage.
+#      `npm rebuild` and plain `pnpm rebuild` both exit 0 without finding them;
+#      the reason is written next to the RUN step below.
 #
 #   3. Only workspace packages in the backend's dependency graph are present.
 #      Mobile, web, and UI packages are excluded via .dockerignore so their
 #      heavyweight dependency trees (react-native, next.js) are never installed.
+#
+#   4. Base images are pinned to a multi-arch index digest, so a rebuild of the
+#      same commit gets the same base. The tag stays for readability; the digest
+#      is what Docker pulls. Dependabot (docker ecosystem, .github/dependabot.yml)
+#      moves tag and digest together; never edit one without the other.
 #
 # Build: docker build -t foodwaste/backend:latest -f apps/food-waste-backend/Dockerfile .
 # Run:   docker run -p 3000:3000 --env-file .env.production foodwaste/backend:latest
@@ -31,7 +34,7 @@
 # ============================================
 # STAGE 1: Dependencies
 # ============================================
-FROM node:24.11.1-alpine AS deps
+FROM node:24.11.1-alpine@sha256:682368d8253e0c3364b803956085c456a612d738bd635926d73fa24db3ce53d7 AS deps
 
 LABEL maintainer="FoodWaste Team <dev@foodwaste.com>"
 LABEL description="Food Waste Backend API"
@@ -67,7 +70,7 @@ RUN pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
 # ============================================
 # STAGE 2: Builder
 # ============================================
-FROM node:24.11.1-alpine AS builder
+FROM node:24.11.1-alpine@sha256:682368d8253e0c3364b803956085c456a612d738bd635926d73fa24db3ce53d7 AS builder
 
 WORKDIR /app
 
@@ -137,7 +140,7 @@ RUN apk add --no-cache --virtual .build-deps python3 make g++ \
 # ============================================
 # STAGE 3: Production Runtime
 # ============================================
-FROM node:24.11.1-alpine AS runner
+FROM node:24.11.1-alpine@sha256:682368d8253e0c3364b803956085c456a612d738bd635926d73fa24db3ce53d7 AS runner
 
 WORKDIR /app
 
