@@ -77,6 +77,7 @@ import { PasswordPolicyService } from '../services/password-policy.service';
 import { SessionRevocationService } from '../services/session-revocation.service';
 import { TokenService } from '../services/token.service';
 import { JwtStrategy } from '../strategies/jwt.strategie';
+import { accessTokenSignOptions } from '../utils/access-token-keys';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `access_revocation_it_${process.pid}_${Date.now()}`;
@@ -120,10 +121,15 @@ interface Session {
 }
 
 /**
- * The whole suite runs twice: HS256 with JWT_SECRET (production until the key
- * pair is provisioned) and ES256 with the access-token key pair (audit F-07).
- * Tokens this suite signs by hand are HS256; in the ES256 run they stand for
- * tokens issued before the switch, which stay valid while legacy is accepted.
+ * The whole suite runs in each configuration the access-token rollout passes
+ * through (audit F-07, docs/runbooks/access-token-keys.md): HS256 with
+ * JWT_SECRET, ES256 while HS256 is still accepted, and ES256 alone, the
+ * production target once JWT_ACCEPT_LEGACY_HS256 is removed. The last column
+ * says whether a token signed with JWT_SECRET still authenticates.
+ *
+ * Access tokens this suite forges by hand are signed with the mode's access
+ * key (`signAccess`), so a test about claims is never decided by the
+ * algorithm. The MFA step token is signed with JWT_SECRET, as in production.
  */
 const ES256_PAIR = generateKeyPairSync('ec', {
   namedCurve: 'P-256',
@@ -131,21 +137,31 @@ const ES256_PAIR = generateKeyPairSync('ec', {
   publicKeyEncoding: { type: 'spki', format: 'pem' },
 });
 const ACCESS_TOKEN_MODES = [
-  ['HS256 (legacy, no key pair)', 'HS256', {}],
+  ['HS256 (legacy, no key pair)', 'HS256', {}, true],
   [
-    'ES256 (key pair configured)',
+    'ES256 (key pair, HS256 still accepted)',
     'ES256',
     {
       JWT_ACCESS_PRIVATE_KEY: ES256_PAIR.privateKey,
       JWT_ACCESS_PUBLIC_KEY: ES256_PAIR.publicKey,
       JWT_ACCEPT_LEGACY_HS256: true,
     },
+    true,
+  ],
+  [
+    'ES256 only (key pair, legacy flag removed)',
+    'ES256',
+    {
+      JWT_ACCESS_PRIVATE_KEY: ES256_PAIR.privateKey,
+      JWT_ACCESS_PUBLIC_KEY: ES256_PAIR.publicKey,
+    },
+    false,
   ],
 ] as const;
 
 describe.each(ACCESS_TOKEN_MODES)(
   'access tokens signed %s',
-  (_mode, issuedAlgorithm, keyConfig) => {
+  (_mode, issuedAlgorithm, keyConfig, secretSignedTokensWork) => {
     describe('Access tokens are revocable - the account is the source of truth on every request', () => {
       let app: INestApplication;
       let baseUrl: string;
@@ -155,6 +171,7 @@ describe.each(ACCESS_TOKEN_MODES)(
       let tokenService: TokenService;
       let authService: AuthService;
       let jwtService: JwtService;
+      let configService: ConfigService;
       let jwtStrategy: JwtStrategy;
       let refreshTokenModel: Model<RefreshTokenDocument>;
       let redisService: RedisService;
@@ -283,6 +300,18 @@ describe.each(ACCESS_TOKEN_MODES)(
         return reply;
       };
 
+      /** A hand-made access token, signed the way this mode's backend signs them. */
+      const signAccess = (payload: Record<string, unknown>, expiresIn: '5m' | '15m'): string =>
+        jwtService.sign(payload, accessTokenSignOptions(configService, expiresIn));
+
+      /** The `alg` a token's header names. */
+      const algorithmOf = (token: string): string | undefined =>
+        (
+          JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString()) as {
+            alg?: string;
+          }
+        ).alg;
+
       /** An administrator-only read (`GET /users`, `@Roles(ADMIN)`). */
       const adminList = async (accessToken: string): Promise<Reply> => {
         const reply = await call('GET', '/users?page=1&limit=1', { bearer: accessToken });
@@ -380,6 +409,7 @@ describe.each(ACCESS_TOKEN_MODES)(
         tokenService = moduleRef.get(TokenService);
         authService = moduleRef.get(AuthService);
         jwtService = moduleRef.get(JwtService);
+        configService = moduleRef.get(ConfigService);
         jwtStrategy = moduleRef.get(JwtStrategy);
         refreshTokenModel = moduleRef.get<Model<RefreshTokenDocument>>(
           getModelToken(RefreshToken.name),
@@ -544,9 +574,9 @@ describe.each(ACCESS_TOKEN_MODES)(
 
         it('a token without a revocation version is refused', async () => {
           const consumer = await aConsumer();
-          const unversioned = jwtService.sign(
+          const unversioned = signAccess(
             { sub: consumer.id, email: consumer.email, role: UserRole.CONSUMER },
-            { expiresIn: '5m' },
+            '5m',
           );
 
           expect((await profile(unversioned)).status).toBe(401);
@@ -656,7 +686,39 @@ describe.each(ACCESS_TOKEN_MODES)(
           const renewed = (refresh.body['tokens'] ??
             refresh.body['data'] ??
             refresh.body) as Session;
+          expect(algorithmOf(renewed.accessToken)).toBe(issuedAlgorithm);
           expect((await profile(renewed.accessToken)).status).toBe(200);
+        });
+
+        it('signing in with a password issues the configured algorithm, and the token works', async () => {
+          const consumer = await aConsumer();
+
+          const login = await call('POST', '/auth/login', {
+            body: { email: consumer.email, password: PASSWORD },
+          });
+          expect(login.status).toBe(200);
+          const session = login.body['tokens'] as Session;
+
+          expect(algorithmOf(session.accessToken)).toBe(issuedAlgorithm);
+          expect((await profile(session.accessToken)).status).toBe(200);
+        });
+
+        // What anyone who read JWT_SECRET (it sat in Vercel's environment)
+        // could mint: the account's real claims, signed HS256 with that secret.
+        // Its status per mode is the reason JWT_ACCEPT_LEGACY_HS256 must go.
+        it(`a token signed with JWT_SECRET ${secretSignedTokensWork ? 'still authenticates' : 'is refused'}`, async () => {
+          const consumer = await aConsumer();
+          const {
+            iat: _iat,
+            exp: _exp,
+            ...claims
+          } = jwtService.decode<Record<string, unknown>>(consumer.session.accessToken);
+          const secretSigned = jwtService.sign(claims, { expiresIn: '5m' });
+
+          expect(algorithmOf(secretSigned)).toBe('HS256');
+          expect((await profile(secretSigned)).status).toBe(secretSignedTokensWork ? 200 : 401);
+          // The account's own ES256/HS256 session is untouched either way.
+          expect((await profile(consumer.session.accessToken)).status).toBe(200);
         });
 
         it('an e-mail change does not end the session: the subject is the account id', async () => {
@@ -845,9 +907,9 @@ describe.each(ACCESS_TOKEN_MODES)(
         it('an access token issued before tokens named their session signs out every device', async () => {
           const { consumer, phone, laptop } = await onTwoDevices();
           const doc = await stored(consumer.email);
-          const withoutSession = jwtService.sign(
+          const withoutSession = signAccess(
             { sub: consumer.id, ver: doc?.tokenRevocationVersion ?? 0 },
-            { expiresIn: '15m' },
+            '15m',
           );
 
           await call('POST', '/auth/logout', { bearer: withoutSession });
@@ -1113,10 +1175,7 @@ describe.each(ACCESS_TOKEN_MODES)(
           const { consumer, phone, laptop } = await onTwoDevices();
           const doc = await stored(consumer.email);
           const before = doc?.tokenRevocationVersion ?? 0;
-          const withoutSession = jwtService.sign(
-            { sub: consumer.id, ver: before },
-            { expiresIn: '15m' },
-          );
+          const withoutSession = signAccess({ sub: consumer.id, ver: before }, '15m');
 
           await call('POST', '/auth/logout', { bearer: withoutSession });
 
@@ -1164,10 +1223,7 @@ describe.each(ACCESS_TOKEN_MODES)(
           // version bump revoked must not be able to end every session again.
           const { consumer } = await onTwoDevices();
           const before = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
-          const superseded = jwtService.sign(
-            { sub: consumer.id, ver: before },
-            { expiresIn: '15m' },
-          );
+          const superseded = signAccess({ sub: consumer.id, ver: before }, '15m');
           await usersService.incrementTokenRevocationVersion(consumer.id);
           const current = await anotherSession(consumer.email);
 
@@ -1183,10 +1239,7 @@ describe.each(ACCESS_TOKEN_MODES)(
           // and the second could end a session signed in between them.
           const { consumer } = await onTwoDevices();
           const before = (await stored(consumer.email))?.tokenRevocationVersion ?? 0;
-          const withoutSession = jwtService.sign(
-            { sub: consumer.id, ver: before },
-            { expiresIn: '15m' },
-          );
+          const withoutSession = signAccess({ sub: consumer.id, ver: before }, '15m');
 
           const replies = await Promise.all([
             call('POST', '/auth/logout', { bearer: withoutSession }),
