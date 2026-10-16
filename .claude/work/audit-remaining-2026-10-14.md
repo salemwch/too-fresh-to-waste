@@ -46,7 +46,9 @@ setting change; nothing that costs money.
       shared list); eviction policy logged at startup (error if not
       `noeviction`); revoked sessions rebuilt when Redis reconnects (a free Key
       Value restarts empty); dev compose `noeviction`; cutover runbook.
-- [ ] Redis cutover itself: owner, `docs/runbooks/redis-migration.md`.
+- [x] Redis cutover itself: owner, `docs/runbooks/redis-migration.md`. Done
+      2026-10-16, verified from the 20:20 UTC boot (`noeviction`, no auth
+      errors, readiness 200); 7-day clean-up of Redis Cloud due 2026-10-23.
 - [x] Email localisation: catalog in `packages/email-templates` (6 templates)
       and `notifications/i18n/notification-copy.ts` (approval, rejection,
       status, trial, account status, wrapper); `lang`/`dir` on every email;
