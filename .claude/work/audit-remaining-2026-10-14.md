@@ -149,6 +149,38 @@ setting change; nothing that costs money.
     with the referrer and referred ids and does not stop the other referrers.
 18. **2026-10-14 - Waitlist date removed, not replaced.** "Launching soon" was
     rejected: the app is already installable, so it would be as untrue.
+19. **2026-10-16 - Payouts claim before they transfer (PROCESSING).** Closes the
+    "Payout, before real transfers" known limit below. A run moves its entries
+    to PROCESSING under its own `payoutAttemptId` in one write, then transfers,
+    then writes PAID_OUT / FAILED scoped to that claim. An overlapping run
+    (manual trigger, expired 30-minute lock) finds nothing to claim, so the lock
+    TTL no longer guards money. Rejected: renewing the lock TTL, which still
+    pays twice when the lock is lost for any other reason.
+20. **2026-10-16 - Correction to the 2026-10-14 retry fix: a transfer that
+    throws is an unknown outcome, not a failure.** It was counted as a failed
+    attempt and retried. A connection reset after the bank accepted a transfer
+    throws the same way, so a retry could pay twice. It now stays PROCESSING,
+    uncounted, and the nightly `reportStuckPayouts` names it until an admin has
+    checked the bank by its attempt id. Same for a transfer that was sent but
+    whose PAID_OUT write failed (its log line carries the transfer reference). A
+    failure before the transfer releases the claim. Production behaviour is
+    unchanged while `executeBankTransfer` is a stub that never throws. Known
+    limit: resolving a stuck claim is a manual database edit; an admin action is
+    needed before real transfers.
+21. **2026-10-16 - Daily restore-verified backup in GitHub Actions (F-06).**
+    `db-backup.yml` + `scripts/ci/db-backup.sh`: read-only user, restore into a
+    throwaway `mongo:8.0.34` (the production version) with dumped == restored
+    and 0 failed, then age-encrypted to the owner's public key, 30-day artifact.
+    Rejected: storing a symmetric passphrase in GitHub (GitHub could then read
+    every backup); Atlas paid tier (cost, deferred); weekly (RPO of a week for
+    orders and payments). About 3 CI minutes a day.
+22. **2026-10-16 - Local development no longer points at production.**
+    `apps/food-waste-backend/.env` had production MongoDB, Redis Cloud, Sentry
+    environment `production` and a live Resend key, so every local `pnpm dev`
+    was a second production backend running the crons and taking queue jobs. Now
+    local Docker (`foodwaste`, Redis on localhost), Sentry `development`.
+    Resend, Firebase and Supabase still point at the real projects (owner, a
+    separate dev project each, later).
 
 ## New findings (not fixed here)
 

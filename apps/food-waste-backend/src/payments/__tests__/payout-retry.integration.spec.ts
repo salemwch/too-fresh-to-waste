@@ -7,6 +7,10 @@
  * path, and that path only reads PENDING_SETTLEMENT - so a failed payout was
  * never paid, by the retry or by any later weekly batch.
  *
+ * A run claims its entries (PROCESSING, under its own attempt id) before it
+ * transfers, so no other run can pay them, and an entry whose outcome is
+ * unknown stays PROCESSING for an admin instead of being transferred again.
+ *
  * The bank transfer is the one external boundary and is replaced per test;
  * every ledger read and write runs against the real collection.
  *
@@ -20,7 +24,7 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import type { AppLoggerService } from '../../common/services/logger.service';
 import type { UserDocument } from '../../users/schemas/user.schema';
-import type { BankTransferParams, TransferResult } from '../dto/create-ledger.dto';
+import type { BankTransferParams, PayoutResult, TransferResult } from '../dto/create-ledger.dto';
 import {
   LedgerStatus,
   MerchantPayoutLedgerSchema,
@@ -56,6 +60,7 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
   let ledgerModel: Model<MerchantPayoutLedgerDocument>;
   let service: PayoutService;
   let transfer: jest.Mock<ReturnType<Transfer>, Parameters<Transfer>>;
+  let appLogger: AppLoggerService;
 
   const entry = async (
     merchantId: Types.ObjectId,
@@ -117,7 +122,7 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
   beforeEach(async () => {
     // The retry job reads the whole collection, so each test starts from an empty one.
     await ledgerModel.deleteMany({});
-    const appLogger = { log: jest.fn(), error: jest.fn() } as unknown as AppLoggerService;
+    appLogger = { log: jest.fn(), error: jest.fn() } as unknown as AppLoggerService;
     service = new PayoutService(ledgerModel, {} as Model<UserDocument>, appLogger);
     transfer = jest.fn(succeeds);
     Object.assign(service, { executeBankTransfer: transfer });
@@ -159,6 +164,10 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
       expect(doc?.paidOutAt).toBeInstanceOf(Date);
       // Paid: nothing is scheduled for it any more.
       expect(doc?.nextRetryAt).toBeUndefined();
+      // The claim is over, and the entries say which transfer paid them.
+      expect(doc?.payoutAttemptId).toBe(transfer.mock.calls[0]?.[0].payoutAttemptId);
+      expect(doc?.processingStartedAt).toBeUndefined();
+      expect(doc?.claimedFromStatus).toBeUndefined();
     }
   });
 
@@ -199,6 +208,8 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
     expect(doc).toMatchObject({ status: LedgerStatus.FAILED, retryCount: 2 });
     expect(doc?.nextRetryAt?.getTime()).toBeGreaterThanOrEqual(before + DAY_MS);
     expect(doc?.paidOutAt).toBeUndefined();
+    expect(doc?.processingStartedAt).toBeUndefined();
+    expect(doc?.claimedFromStatus).toBeUndefined();
   });
 
   it('pays only the due entries of a merchant, never its unsettled or paid ones', async () => {
@@ -298,8 +309,10 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
     expect(await read(last)).toMatchObject({ status: LedgerStatus.PAID_OUT });
   });
 
-  it('counts a transfer that throws as a failed attempt', async () => {
-    transfer.mockImplementation(async () => {
+  it('leaves a transfer that throws PROCESSING for an admin, and never sends it again', async () => {
+    // A throw does not say whether the money left (a reset after the bank
+    // accepted it looks the same), so retrying it could pay twice.
+    transfer.mockImplementationOnce(async () => {
       await Promise.resolve();
       throw new Error('connection reset');
     });
@@ -311,17 +324,169 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
     expect(results).toEqual([
       expect.objectContaining({ success: false, error: 'connection reset' }),
     ]);
+    const doc = await read(id);
+    expect(doc).toMatchObject({
+      status: LedgerStatus.PROCESSING,
+      // Not counted as a failure: nobody knows that it failed.
+      retryCount: 1,
+      claimedFromStatus: LedgerStatus.FAILED,
+      payoutAttemptId: transfer.mock.calls[0]?.[0].payoutAttemptId,
+    });
+    expect(appLogger.error).toHaveBeenCalledWith(
+      expect.stringContaining(String(doc?.payoutAttemptId)),
+      'PayoutService',
+    );
+
+    await service.retryFailedPayouts('RETRY-throw-again');
+    await service.processMerchantPayout(merchant.toString(), 'BATCH-weekly');
+
+    expect(transfer).toHaveBeenCalledTimes(1);
+    expect(await read(id)).toMatchObject({ status: LedgerStatus.PROCESSING });
+  });
+
+  it('a sent transfer whose ledger write fails stays PROCESSING and is not sent again', async () => {
+    const merchant = new Types.ObjectId();
+    const id = await entry(merchant);
+    const realUpdateMany = ledgerModel.updateMany.bind(ledgerModel);
+    const updateMany = jest.spyOn(ledgerModel, 'updateMany').mockImplementation(((
+      filter: unknown,
+      update: { $set?: { status?: LedgerStatus } },
+    ) => {
+      if (update.$set?.status === LedgerStatus.PAID_OUT) {
+        throw new Error('write failed');
+      }
+      return realUpdateMany(filter as never, update as never);
+    }) as never);
+
+    try {
+      await expect(
+        service.processMerchantPayout(merchant.toString(), 'BATCH-sent'),
+      ).rejects.toThrow('write failed');
+    } finally {
+      updateMany.mockRestore();
+    }
+
+    // The transfer reference is the admin's only record that the money left.
+    expect(appLogger.error).toHaveBeenCalledWith(
+      expect.stringContaining('TXF-BATCH-sent'),
+      'PayoutService',
+    );
+    expect(await read(id)).toMatchObject({ status: LedgerStatus.PROCESSING });
+
+    await service.processMerchantPayout(merchant.toString(), 'BATCH-next');
+    await service.retryFailedPayouts('RETRY-next');
+
+    expect(transfer).toHaveBeenCalledTimes(1);
+  });
+
+  it('a second weekly run during a transfer finds nothing to pay', async () => {
+    const merchant = new Types.ObjectId();
+    const id = await entry(merchant);
+    let second: PayoutResult | undefined;
+    transfer.mockImplementationOnce(async params => {
+      second = await service.processMerchantPayout(merchant.toString(), 'BATCH-overlap');
+      const sent = await succeeds(params);
+      return sent;
+    });
+
+    const first = await service.processMerchantPayout(merchant.toString(), 'BATCH-first');
+
+    expect(first).toMatchObject({ success: true, entryCount: 1 });
+    expect(second).toMatchObject({ entryCount: 0 });
+    expect(transfer).toHaveBeenCalledTimes(1);
     expect(await read(id)).toMatchObject({
-      status: LedgerStatus.FAILED,
-      retryCount: 2,
-      lastError: 'connection reset',
+      status: LedgerStatus.PAID_OUT,
+      batchId: 'BATCH-first',
+    });
+  });
+
+  it('a second retry run during a transfer finds nothing to pay', async () => {
+    const merchant = new Types.ObjectId();
+    await failedDue(merchant);
+    let second: PayoutResult[] | undefined;
+    transfer.mockImplementationOnce(async params => {
+      second = await service.retryFailedPayouts('RETRY-overlap');
+      const sent = await succeeds(params);
+      return sent;
+    });
+
+    await service.retryFailedPayouts('RETRY-first');
+
+    expect(second).toEqual([]);
+    expect(transfer).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a weekly claim to unsettled when it fails before the transfer', async () => {
+    const merchant = new Types.ObjectId();
+    const id = await entry(merchant);
+    const find = jest.spyOn(ledgerModel, 'find').mockImplementationOnce((() => {
+      throw new Error('read failed');
+    }) as never);
+
+    try {
+      await expect(
+        service.processMerchantPayout(merchant.toString(), 'BATCH-release'),
+      ).rejects.toThrow('read failed');
+    } finally {
+      find.mockRestore();
+    }
+
+    expect(transfer).not.toHaveBeenCalled();
+    const doc = await read(id);
+    expect(doc).toMatchObject({ status: LedgerStatus.PENDING_SETTLEMENT, retryCount: 0 });
+    expect(doc?.payoutAttemptId).toBeUndefined();
+    expect(doc?.processingStartedAt).toBeUndefined();
+    expect(doc?.claimedFromStatus).toBeUndefined();
+
+    // Released, so the next run pays it.
+    await service.processMerchantPayout(merchant.toString(), 'BATCH-after');
+    expect(await read(id)).toMatchObject({ status: LedgerStatus.PAID_OUT });
+  });
+
+  describe('reportStuckPayouts', () => {
+    const processing = async (
+      merchantId: Types.ObjectId,
+      startedMsAgo: number,
+      attempt: string,
+    ): Promise<Types.ObjectId> => {
+      const id = await entry(merchantId, {
+        status: LedgerStatus.PROCESSING,
+        payoutAttemptId: attempt,
+        processingStartedAt: new Date(Date.now() - startedMsAgo),
+        claimedFromStatus: LedgerStatus.PENDING_SETTLEMENT,
+      });
+      return id;
+    };
+
+    it('reports each claim stuck past the threshold, once per attempt', async () => {
+      const merchant = new Types.ObjectId();
+      await processing(merchant, 2 * 60 * 60 * 1000, 'attempt-old');
+      await processing(merchant, 2 * 60 * 60 * 1000, 'attempt-old');
+      await processing(merchant, 5 * 60 * 1000, 'attempt-fresh');
+
+      const stuck = await service.reportStuckPayouts();
+
+      expect(stuck).toBe(2);
+      const messages = (appLogger.error as jest.Mock).mock.calls.map(([m]) => String(m));
+      expect(messages).toEqual([expect.stringContaining('attempt-old')]);
+      expect(messages[0]).toContain(merchant.toString());
+      expect(messages[0]).toContain('16.2 TND');
+      // Reporting changes nothing: only an admin decides what happened.
+      expect(transfer).not.toHaveBeenCalled();
+    });
+
+    it('reports nothing when no claim is stuck', async () => {
+      await entry(new Types.ObjectId());
+
+      expect(await service.reportStuckPayouts()).toBe(0);
+      expect(appLogger.error).not.toHaveBeenCalled();
     });
   });
 
   it('keeps retrying the other merchants when one fails unexpectedly', async () => {
     const broken = new Types.ObjectId();
     const healthy = new Types.ObjectId();
-    await failedDue(broken);
+    const brokenEntry = await failedDue(broken);
     const healthyEntry = await failedDue(healthy);
     const realFind = ledgerModel.find.bind(ledgerModel);
     const find = jest.spyOn(ledgerModel, 'find').mockImplementation(((filter: {
@@ -344,6 +509,8 @@ describe('PayoutService failed payout retry - against a real MongoDB replica set
         ]),
       );
       expect(await read(healthyEntry)).toMatchObject({ status: LedgerStatus.PAID_OUT });
+      // The broken merchant's claim was released, not left PROCESSING.
+      expect(await read(brokenEntry)).toMatchObject({ status: LedgerStatus.FAILED, retryCount: 1 });
     } finally {
       find.mockRestore();
     }

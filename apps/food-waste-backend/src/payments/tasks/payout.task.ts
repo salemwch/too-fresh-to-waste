@@ -179,6 +179,14 @@ export class PayoutTask {
     } catch (error) {
       this.logger.error(`Retry batch ${batchId} failed: ${(error as Error).message}`);
     }
+
+    // Separate from the retries: a failed retry batch must not hide a claim
+    // that may have paid a merchant and is waiting for an admin.
+    try {
+      await this.payoutService.reportStuckPayouts();
+    } catch (error) {
+      this.logger.error(`Stuck payout report failed: ${(error as Error).message}`);
+    }
   }
 
   /**

@@ -4,7 +4,8 @@ import mongoose from 'mongoose';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
-const MONGODB_URI = process.env['DATABASE_URL'] || 'mongodb://localhost:27017/toofreshtowaste';
+// The local Docker database (docker-compose.yml) when DATABASE_URL is unset.
+const MONGODB_URI = process.env['DATABASE_URL'] || 'mongodb://localhost:27017/foodwaste';
 
 interface IndexEntry {
   name: string;

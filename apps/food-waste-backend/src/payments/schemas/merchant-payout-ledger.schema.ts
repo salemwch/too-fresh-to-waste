@@ -5,12 +5,21 @@ export type MerchantPayoutLedgerDocument = MerchantPayoutLedger & Document;
 
 /**
  * Ledger status tracking for merchant payouts
- * - PENDING_SETTLEMENT: Pickup confirmed, awaiting monthly payout
+ * - PENDING_SETTLEMENT: Pickup confirmed, awaiting the weekly payout
+ * - PROCESSING: Claimed by one payout run, which is transferring it now. No
+ *   other run can select it, so it is never transferred twice. A run that
+ *   cannot say whether the money left (the transfer threw, or the ledger
+ *   write after a sent transfer failed) leaves it here for an admin rather
+ *   than guess; the nightly retry job reports every entry stuck here.
  * - PAID_OUT: Bank transfer completed
- * - FAILED: Bank transfer failed (will retry)
+ * - FAILED: Bank transfer refused (will retry)
+ *
+ * PENDING_SETTLEMENT -> PROCESSING -> PAID_OUT | FAILED
+ * FAILED -> PROCESSING (retry). PAID_OUT is final.
  */
 export enum LedgerStatus {
   PENDING_SETTLEMENT = 'pending_settlement',
+  PROCESSING = 'processing',
   PAID_OUT = 'paid_out',
   FAILED = 'failed',
 }
@@ -85,6 +94,22 @@ export class MerchantPayoutLedger {
 
   @Prop()
   batchId?: string;
+
+  /**
+   * The payout run that claimed this entry. Set when it moves to PROCESSING and
+   * kept after PAID_OUT, so a transfer can be matched to its entries. It is
+   * also passed to the bank transfer as its reference.
+   */
+  @Prop({ type: String })
+  payoutAttemptId?: string;
+
+  /** When the current claim was taken; cleared when the claim ends. */
+  @Prop({ type: Date })
+  processingStartedAt?: Date;
+
+  /** The status the claim came from, which a released claim returns to. */
+  @Prop({ type: String, enum: [LedgerStatus.PENDING_SETTLEMENT, LedgerStatus.FAILED] })
+  claimedFromStatus?: LedgerStatus;
 
   // =============================================================================
   // ERROR HANDLING & RETRY

@@ -15,6 +15,7 @@ describe('PayoutTask', () => {
     aggregatePendingByMerchant: jest.Mock;
     processMerchantPayout: jest.Mock;
     retryFailedPayouts: jest.Mock;
+    reportStuckPayouts: jest.Mock;
   };
   let walletPayoutService: { processWeeklyWalletPayouts: jest.Mock };
   let cronLock: { runExclusive: jest.Mock };
@@ -39,6 +40,7 @@ describe('PayoutTask', () => {
       aggregatePendingByMerchant: jest.fn(),
       processMerchantPayout: jest.fn(),
       retryFailedPayouts: jest.fn(),
+      reportStuckPayouts: jest.fn().mockResolvedValue(0),
     };
     walletPayoutService = {
       processWeeklyWalletPayouts: jest.fn(),
@@ -253,6 +255,32 @@ describe('PayoutTask', () => {
 
     it('should not throw if retry itself fails', async () => {
       payoutService.retryFailedPayouts.mockRejectedValue(new Error('timeout'));
+
+      await expect(task.retryFailedPayouts()).resolves.toBeUndefined();
+    });
+
+    it('reports stuck payout claims every night, after the retries', async () => {
+      payoutService.retryFailedPayouts.mockResolvedValue([]);
+
+      await task.retryFailedPayouts();
+
+      expect(payoutService.reportStuckPayouts).toHaveBeenCalledTimes(1);
+      expect(payoutService.retryFailedPayouts.mock.invocationCallOrder[0]).toBeLessThan(
+        payoutService.reportStuckPayouts.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('still reports stuck claims when the retry batch fails', async () => {
+      payoutService.retryFailedPayouts.mockRejectedValue(new Error('timeout'));
+
+      await task.retryFailedPayouts();
+
+      expect(payoutService.reportStuckPayouts).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not throw if the stuck-claim report fails', async () => {
+      payoutService.retryFailedPayouts.mockResolvedValue([]);
+      payoutService.reportStuckPayouts.mockRejectedValue(new Error('read failed'));
 
       await expect(task.retryFailedPayouts()).resolves.toBeUndefined();
     });
