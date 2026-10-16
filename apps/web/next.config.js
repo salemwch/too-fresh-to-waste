@@ -1,8 +1,10 @@
-const { withSentryConfig } = require('@sentry/nextjs');
+// The `@sentry/nextjs` root export is deprecated for build config and goes in v11.
+const { withSentryConfig } = require('@sentry/nextjs/config');
 const createNextIntlPlugin = require('next-intl/plugin');
 
 const { buildContentSecurityPolicy } = require('./content-security-policy');
 const { IMAGE_REMOTE_PATTERNS } = require('./image-remote-patterns');
+const { polyfillUploadIgnorePatterns } = require('./sentry-source-map-ignore');
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -67,6 +69,16 @@ const nextConfig = {
    * production. Re-evaluate when it becomes the default.
    */
   reactCompiler: true,
+
+  // Runs after compilation and before Sentry's own source-map upload, which
+  // reads `sentryOptions` at that point. Skips Next's polyfill bundle, which
+  // has no source map (sentry-source-map-ignore.js).
+  compiler: {
+    runAfterProductionCompile: ({ distDir }) => {
+      sentryOptions.sourcemaps.ignore.push(...polyfillUploadIgnorePatterns(distDir));
+      return Promise.resolve();
+    },
+  },
 
   /*
    * No `eslint` key here.
@@ -275,7 +287,7 @@ const nextConfig = {
   },
 };
 
-module.exports = withSentryConfig(withNextIntl(nextConfig), {
+const sentryOptions = {
   // Sentry CLI org + project — set via Vercel env vars or CI secrets
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
@@ -302,4 +314,11 @@ module.exports = withSentryConfig(withNextIntl(nextConfig), {
       removeDebugLogging: true,
     },
   },
-});
+
+  // Filled in after compilation; see compiler.runAfterProductionCompile.
+  sourcemaps: {
+    ignore: [],
+  },
+};
+
+module.exports = withSentryConfig(withNextIntl(nextConfig), sentryOptions);
