@@ -43,6 +43,12 @@ export interface BankTransferParams {
   amount: number;
   currency: string;
   batchId: string;
+  /**
+   * Unique per claim, and recorded on the ledger entries it pays. A real
+   * provider should receive it as the transfer's reference or idempotency key,
+   * so an admin resolving a stuck PROCESSING claim can ask whether it was paid.
+   */
+  payoutAttemptId: string;
 }
 
 /**

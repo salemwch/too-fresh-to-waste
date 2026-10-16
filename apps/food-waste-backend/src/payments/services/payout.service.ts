@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto';
+
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
@@ -25,6 +27,12 @@ const PAYOUT_RETRY_DELAY_MS = 24 * 60 * 60 * 1000;
  * first one and two retries. `retryCount` counts the failures.
  */
 const MAX_PAYOUT_ATTEMPTS = 3;
+
+/**
+ * A claim still PROCESSING after this long is reported. A merchant's payout
+ * takes seconds; the payout cron lock alone lasts 30 minutes.
+ */
+const STUCK_PAYOUT_AFTER_MS = 60 * 60 * 1000;
 
 interface MerchantPayoutStatusStat {
   _id: LedgerStatus;
@@ -196,7 +204,7 @@ export class PayoutService {
    * @returns Payout result
    */
   async processMerchantPayout(merchantId: string, batchId: string): Promise<PayoutResult> {
-    const result = await this.payEntries(merchantId, batchId, {
+    const result = await this.payEntries(merchantId, batchId, LedgerStatus.PENDING_SETTLEMENT, {
       status: LedgerStatus.PENDING_SETTLEMENT,
     });
     return result;
@@ -205,64 +213,124 @@ export class PayoutService {
   /**
    * Pays one merchant the entries matching `selection`, in one transfer.
    *
-   * Both writes repeat the selection, so an entry that left it between the
-   * read and the write keeps the state it moved to. That guards the ledger,
-   * not the transfer: two runs at once would both transfer, which is why each
-   * job runs under its own cron lock.
+   * Claim first, then transfer. The entries move to PROCESSING under an
+   * attempt id of this run's own before any money moves, in one write that
+   * repeats the selection, so a run that overlaps this one (a manual trigger,
+   * a cron lock that expired mid-batch) finds nothing left to pay.
+   *
+   * Every later write is scoped to that claim:
+   * - fails before the transfer: released to `from`, nothing was sent;
+   * - transfer refused: FAILED, counted and scheduled for retry;
+   * - transfer sent: PAID_OUT;
+   * - transfer threw, or was sent but the ledger write failed: the money may
+   *   have left, so the claim stays PROCESSING for an admin. Retrying it
+   *   would risk paying twice; `reportStuckPayouts` names it every night.
    */
   private async payEntries(
     merchantId: string,
     batchId: string,
+    from: LedgerStatus.PENDING_SETTLEMENT | LedgerStatus.FAILED,
     selection: FilterQuery<MerchantPayoutLedgerDocument>,
   ): Promise<PayoutResult> {
-    const entries = await this.ledgerModel.find({
-      ...selection,
-      merchantId: new Types.ObjectId(merchantId),
-    });
+    const merchant = new Types.ObjectId(merchantId);
+    const payoutAttemptId = randomUUID();
+    const claim = { merchantId: merchant, status: LedgerStatus.PROCESSING, payoutAttemptId };
+
+    const taken = await this.ledgerModel.updateMany(
+      { ...selection, status: from, merchantId: merchant },
+      {
+        $set: {
+          status: LedgerStatus.PROCESSING,
+          payoutAttemptId,
+          processingStartedAt: new Date(),
+          claimedFromStatus: from,
+        },
+      },
+    );
+
+    const noEntries: PayoutResult = {
+      merchantId,
+      merchantName: 'Unknown',
+      totalAmount: 0,
+      entryCount: 0,
+      success: true,
+      error: 'No pending entries',
+    };
+    if (taken.modifiedCount === 0) {
+      return noEntries;
+    }
+
+    let entries: MerchantPayoutLedgerDocument[];
+    try {
+      entries = await this.ledgerModel.find(claim);
+    } catch (error) {
+      await this.releaseClaim(claim, from);
+      throw error;
+    }
 
     const firstEntry = entries[0];
     if (!firstEntry) {
-      return {
-        merchantId,
-        merchantName: 'Unknown',
-        totalAmount: 0,
-        entryCount: 0,
-        success: true,
-        error: 'No pending entries',
-      };
+      // Unreachable by construction: the claim above matched these entries and
+      // only this run writes under its attempt id.
+      return noEntries;
     }
 
     const merchantName = firstEntry.merchantName;
     const merchantEmail = firstEntry.merchantEmail;
     const totalAmount = this.round(entries.reduce((sum, e) => sum + e.merchantAmount, 0));
-    const claimed = { ...selection, _id: { $in: entries.map(e => e._id) } };
 
-    // Execute bank transfer (stubbed). A transfer that throws is a failed
-    // attempt like one that reports failure: counted, and retried or given up.
-    const transferResult = await this.executeBankTransfer({
-      merchantId,
-      merchantName,
-      merchantEmail,
-      amount: totalAmount,
-      currency: 'TND',
-      batchId,
-    }).catch((error: unknown): TransferResult => ({
-      success: false,
-      error: error instanceof Error ? error.message : 'Bank transfer failed',
-      timestamp: new Date(),
-    }));
+    let transferResult: TransferResult;
+    try {
+      transferResult = await this.executeBankTransfer({
+        merchantId,
+        merchantName,
+        merchantEmail,
+        amount: totalAmount,
+        currency: 'TND',
+        batchId,
+        payoutAttemptId,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Bank transfer failed';
+      this.appLogger.error(
+        `Payout to merchant ${merchantId} has an unknown outcome: the transfer threw (${message}). ` +
+          `${entries.length} ledger entries (${totalAmount} TND) stay PROCESSING under attempt ` +
+          `${payoutAttemptId} until an admin checks the bank.`,
+        'PayoutService',
+      );
+      return {
+        merchantId,
+        merchantName,
+        totalAmount,
+        entryCount: entries.length,
+        success: false,
+        error: message,
+      };
+    }
 
     if (transferResult.success) {
-      await this.ledgerModel.updateMany(claimed, {
-        $set: {
-          status: LedgerStatus.PAID_OUT,
-          paidOutAt: new Date(),
-          transferRef: transferResult.transferRef,
-          batchId,
-        },
-        // Paid: nothing is scheduled for these entries any more.
-        $unset: { nextRetryAt: 1 },
-      });
+      try {
+        await this.ledgerModel.updateMany(claim, {
+          $set: {
+            status: LedgerStatus.PAID_OUT,
+            paidOutAt: new Date(),
+            transferRef: transferResult.transferRef,
+            batchId,
+          },
+          // Paid: nothing is scheduled for these entries any more.
+          $unset: { nextRetryAt: 1, processingStartedAt: 1, claimedFromStatus: 1 },
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        // This line is the only record that the money left.
+        this.appLogger.error(
+          `Payout to merchant ${merchantId} was sent (transfer ${transferResult.transferRef}, ` +
+            `${totalAmount} TND) but its ${entries.length} ledger entries could not be marked ` +
+            `paid (${message}); they stay PROCESSING under attempt ${payoutAttemptId}.`,
+          'PayoutService',
+        );
+        throw error;
+      }
 
       this.appLogger.log(
         `Payout successful for ${merchantName}: ${totalAmount} TND (${entries.length} orders)`,
@@ -278,14 +346,15 @@ export class PayoutService {
         transferRef: transferResult.transferRef,
       };
     }
-    // Mark as failed for retry
-    await this.ledgerModel.updateMany(claimed, {
+    // Refused by the bank: nothing left, so it is safe to retry.
+    await this.ledgerModel.updateMany(claim, {
       $set: {
         status: LedgerStatus.FAILED,
         lastError: transferResult.error,
         nextRetryAt: new Date(Date.now() + PAYOUT_RETRY_DELAY_MS),
       },
       $inc: { retryCount: 1 },
+      $unset: { processingStartedAt: 1, claimedFromStatus: 1 },
     });
 
     this.appLogger.error(
@@ -311,6 +380,30 @@ export class PayoutService {
       success: false,
       error: transferResult.error,
     };
+  }
+
+  /**
+   * Returns a claim's entries to the status they were claimed from. Only for a
+   * claim no transfer was attempted for. If the release itself fails, the
+   * entries stay PROCESSING and `reportStuckPayouts` names them.
+   */
+  private async releaseClaim(
+    claim: { payoutAttemptId: string } & FilterQuery<MerchantPayoutLedgerDocument>,
+    from: LedgerStatus,
+  ): Promise<void> {
+    try {
+      await this.ledgerModel.updateMany(claim, {
+        $set: { status: from },
+        $unset: { payoutAttemptId: 1, processingStartedAt: 1, claimedFromStatus: 1 },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.appLogger.error(
+        `Could not release payout attempt ${claim.payoutAttemptId} (${message}); ` +
+          'no transfer was attempted for it.',
+        'PayoutService',
+      );
+    }
   }
 
   /**
@@ -381,7 +474,7 @@ export class PayoutService {
       // the weekly batch already guards.
       try {
         // The failed entries themselves: the weekly path only reads unsettled ones.
-        const result = await this.payEntries(merchantId, batchId, due);
+        const result = await this.payEntries(merchantId, batchId, LedgerStatus.FAILED, due);
         results.push(result);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown error';
@@ -401,6 +494,62 @@ export class PayoutService {
     }
 
     return results;
+  }
+
+  /**
+   * Names every payout claim that has been PROCESSING too long, one error per
+   * attempt, and changes nothing. Such a claim either crashed mid-run or has an
+   * unknown outcome; only someone who has checked the bank for its attempt id
+   * can say whether to mark it paid or release it. Runs with the nightly retry.
+   *
+   * @returns The number of ledger entries stuck
+   */
+  async reportStuckPayouts(now: Date = new Date()): Promise<number> {
+    const stuck = await this.ledgerModel.aggregate<{
+      _id: string | null;
+      merchantId: Types.ObjectId;
+      claimedFromStatus: LedgerStatus | null;
+      entryCount: number;
+      totalAmount: number;
+      since: Date | null;
+    }>([
+      {
+        $match: {
+          status: LedgerStatus.PROCESSING,
+          // A claim without a start time cannot be aged, so it counts as stuck.
+          $or: [
+            { processingStartedAt: { $lte: new Date(now.getTime() - STUCK_PAYOUT_AFTER_MS) } },
+            { processingStartedAt: { $exists: false } },
+          ],
+        },
+      },
+      {
+        $group: {
+          _id: '$payoutAttemptId',
+          merchantId: { $first: '$merchantId' },
+          claimedFromStatus: { $first: '$claimedFromStatus' },
+          entryCount: { $sum: 1 },
+          totalAmount: { $sum: '$merchantAmount' },
+          since: { $min: '$processingStartedAt' },
+        },
+      },
+      { $addFields: { totalAmount: { $round: ['$totalAmount', 3] } } },
+      { $sort: { since: 1 } },
+    ]);
+
+    for (const attempt of stuck) {
+      this.appLogger.error(
+        `Payout attempt ${attempt._id ?? 'unknown'} for merchant ${attempt.merchantId.toString()} ` +
+          `has been PROCESSING since ${attempt.since?.toISOString() ?? 'an unknown time'}: ` +
+          `${attempt.entryCount} ledger entries, ${attempt.totalAmount} TND. Check the bank for ` +
+          `this attempt id, then mark the entries paid_out or release them to ` +
+          `${attempt.claimedFromStatus ?? 'their previous status'}.`,
+        'PayoutService',
+      );
+    }
+
+    const entryCount = stuck.reduce((sum, attempt) => sum + attempt.entryCount, 0);
+    return entryCount;
   }
 
   /**

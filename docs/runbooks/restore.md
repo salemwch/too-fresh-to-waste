@@ -1,15 +1,74 @@
 # Backup and restore
 
-**Backups exist only if someone takes them.** The production cluster is an Atlas
+**Atlas does not back this database up.** The production cluster is an Atlas
 **Free** cluster, and Free clusters cannot enable Atlas backups
-(mongodb.com/docs/atlas/reference/free-shared-limitations/). The recovery point
-is the time of the newest encrypted dump; data written after it is lost and must
-be reconciled by hand (for payments, against the Konnect dashboard).
+(mongodb.com/docs/atlas/reference/free-shared-limitations/); Atlas shows
+"Backups Inactive". The backups are the daily GitHub job below, plus any dump
+taken by hand. The recovery point is the newest one; data written after it is
+lost and must be reconciled by hand (for payments, against the Konnect
+dashboard).
 
 The live database is the name at the end of `DATABASE_URL` in Render (today
 `toofreshtowaste`). After a restore it changes, so read it again each time.
 
-## Taking a backup (PowerShell, Docker Desktop running)
+## Automatic daily backup (GitHub Actions)
+
+`.github/workflows/db-backup.yml` runs every day at 01:23 UTC (02:23 Tunis). It
+dumps `toofreshtowaste` with a **read-only** user, restores the dump into a
+throwaway MongoDB 8.0.34 (the production version) and fails unless every
+document comes back, then encrypts it to your **age public key** and keeps it as
+a run artifact for 30 days. GitHub never holds anything that can decrypt it. A
+failed run is emailed to you. The recovery point is the newest green run.
+
+### One-time setup (owner, about 15 minutes)
+
+1. **Key pair, on your PC** (PowerShell):
+   ```powershell
+   winget install --id FiloSottile.age
+   age-keygen -o "$env:USERPROFILE\tftw-backup-key.txt"
+   ```
+   It prints `Public key: age1...`; copy that line. Then put the **whole file**
+   into your password manager (and a second offline copy, such as a USB stick in
+   a drawer), and delete the file. Without this file no backup can be read, by
+   anyone, ever.
+2. **Read-only database user** - Atlas -> Database Access -> Add New Database
+   User:
+   - username `tftw-backup`, password: Autogenerate, copy it
+   - Database User Privileges -> Specific Privileges -> `read` on database
+     `toofreshtowaste` (not readWrite, not an Atlas built-in admin role)
+3. **Network access** - Atlas -> Network Access. GitHub runners have no fixed
+   IP. If the list holds only fixed addresses, the job cannot connect; tell me
+   before opening it, since that is a separate decision.
+4. **GitHub environment** - repository Settings -> Environments -> New
+   environment `backup`:
+   - Deployment branches and tags -> Selected branches -> add `master`
+   - Environment secret `BACKUP_MONGODB_URI` =
+     `mongodb+srv://tftw-backup:<password>@toofreshtowaste.puzhwhb.mongodb.net/toofreshtowaste`
+   - Environment variable `BACKUP_AGE_RECIPIENT` = the `age1...` public key
+5. **First run** - Actions -> Database backup -> Run workflow. It must end green
+   with `Restore check: ... 0 document(s) failed to restore`. Then do the drill
+   below once and record it in the drill log in `README.md`.
+
+### Restoring from a GitHub backup
+
+1. Download the newest green run's artifact (Actions -> Database backup -> the
+   run -> Artifacts), or:
+   ```powershell
+   gh run download <run-id> --name db-backup-<run-id> --dir C:\restore
+   ```
+2. Check it arrived whole, then decrypt with the key from your password manager
+   (saved to a file only for this step):
+   ```powershell
+   cd C:\restore
+   (Get-FileHash .\tftw-*.archive.age -Algorithm SHA256).Hash.ToLower()  # must equal the .sha256 file
+   age --decrypt -i "$env:USERPROFILE\tftw-backup-key.txt" -o .\tftw-prod.archive (Get-Item .\tftw-*.archive.age)
+   Remove-Item "$env:USERPROFILE\tftw-backup-key.txt"
+   ```
+3. Continue at **Restoring**, step 3, below, with `C:\restore\tftw-prod.archive`
+   in place of the decrypted `.7z` archive. Use the `mongo:8.0.34` image there
+   too, so the rehearsal runs on the production version.
+
+## Taking a backup by hand (PowerShell, Docker Desktop running)
 
 ```powershell
 $s = Read-Host -AsSecureString "Production MongoDB URI (with the database name)"

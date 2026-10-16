@@ -1,0 +1,74 @@
+# Database backup - daily, restore-verified, encrypted. Audit F-06.
+#
+# Production runs on an Atlas Free cluster, which cannot enable Atlas backups.
+# Until the cluster moves to a tier with Cloud Backup, this is the backup.
+#
+# The one workflow in this repository that reads a secret, so it is fenced:
+# - It runs only on schedule or by hand, never on a push or pull request, so no
+#   branch's code can reach the credential.
+# - The credential lives in the `backup` environment, which only `master` may
+#   deploy to (Settings -> Environments -> backup -> Deployment branches).
+# - The database user is read-only. Nothing here can write to production.
+# - Only ciphertext is uploaded: the archive is encrypted to an age public key
+#   whose private key the owner keeps offline. GitHub cannot read a backup.
+#
+# Setup and restore: docs/runbooks/restore.md. The work lives in
+# scripts/ci/db-backup.sh, which also runs locally.
+#
+# A failed run is emailed to the owner by GitHub (scheduled workflows notify
+# the account that last changed the schedule).
+
+name: Database backup
+
+on:
+  schedule:
+    # 01:23 UTC daily (02:23 Africa/Tunis): the quietest hour, clear of the
+    # 02:00 Tunis payout retry and of the minute-zero rush on shared runners.
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: backup
+    env:
+      # The same major and patch as production (Atlas reports 8.0.34), so the
+      # restore check proves the archive on the server version it came from.
+      MONGO_IMAGE: mongo:8.0.34@sha256:6657bf2413fefc5be649390318f5b4cd7328e982722f8ce2ac6dfa6f0a42cb03
+      BACKUP_DIR: backup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          age --version
+      - name: Dump, verify by restore, encrypt
+        env:
+          BACKUP_MONGODB_URI: ${{ secrets.BACKUP_MONGODB_URI }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: sh scripts/ci/db-backup.sh
+      - name: Keep the encrypted backup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: db-backup-${{ github.run_id }}
+          # Ciphertext, its checksum and a plain summary (counts only).
+          path: |
+            backup/*.age
+            backup/*.age.sha256
+            backup/*.txt
+          if-no-files-found: error
+          retention-days: 30
+          # Encrypted data does not compress.
+          compression-level: 0
