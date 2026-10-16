@@ -44,6 +44,15 @@ restore and credential-compromise procedures.
       `docker:29.7.2-cli` and `docker:29.7.2-dind` pinned by digest. Runs on
       master, schedule, `ci/*` branches, and merge requests that change what the
       image is built from. Accepted when the job is green on this MR.
+- [x] **Backend base image pinned by digest** (audit F-13, 2026-10-16). The
+      three `FROM node:24.11.1-alpine` lines carry the multi-arch index digest
+      `sha256:682368d8…` (read with `docker buildx imagetools inspect`, and
+      matched against Docker Hub's tag listing). Dependabot's docker ecosystem
+      already watches the Dockerfile and updates tag and digest together. The
+      stale header comment ("rebuilt with npm") now says `pnpm -r rebuild`.
+      `apk add` stays unpinned: Alpine drops old package versions from its
+      mirrors, so a pinned `apk` version breaks the build within weeks; the base
+      digest already fixes the Alpine release.
 - [x] **Open-ended overrides bounded** (audit F-14). 14 `">=x"` values are now
       `"^x"`, at the resolved major. Resolved package set and snapshots
       identical to `HEAD`; recorded in `.claude/rules/dependencies.md`

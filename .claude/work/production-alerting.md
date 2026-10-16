@@ -45,10 +45,20 @@ be noticed by users first. Close that with what costs nothing.
       Africa/Tunis, OK every 5 minutes since 02:00 UTC. It also recorded the
       first real event it exists for: 12 missed check-ins 00:00-01:00 UTC and 9
       more 01:00-02:00 UTC, while the free instance slept with no traffic.
-- [ ] Owner, Sentry: **error-spike issue alert**: "the issue is seen more than
-      50 times in 1 hour", environment `production`, action email the owner.
-      **Not found 2026-10-13**: the only issue rules are the two defaults ("high
-      priority issues", "pull requests ready"); there are no metric rules.
+      **2026-10-16:** a second monitor already exists for the API (`2424495`,
+      project `node`, `https://api.toofreshtowaste.com/health`, 5 min) but is
+      **disabled**. Enabling it fails with "You don't have enough pay-as-you-go
+      available to create a new seat": the plan has one active uptime seat, held
+      by the web monitor. Owner choice: disable the web monitor `1038262` (the
+      seat moves to the API, Vercel is the stable half) or buy a seat. Then set
+      `2424495` to `/health/readiness` (checks MongoDB and Redis; 200 in 0.4 s
+      on 2026-10-16), timeout 10 s, downtime threshold 3, and enable it.
+- [x] Sentry: **error-spike issue alert**, created 2026-10-16 through the Sentry
+      API as alert `1381517` ("Error spike: an issue seen more than 50 times in
+      1 hour (production)"): every event, filtered on more than 50 events of the
+      issue in 1 h, environment `production`, projects `node`,
+      `javascript-nextjs` and `react-native`, email to the owner, at most once
+      an hour per issue. Not yet seen firing.
 - [x] Owner, Render: Account settings -> Notifications -> email on **deploy
       failed**. Owner-reported 2026-10-13 (not readable through the Render API).
 - [ ] 7 days with the cron monitor green except during deploys.
@@ -67,6 +77,12 @@ be noticed by users first. Close that with what costs nothing.
    That is a side effect, not the purpose, and it fits the free plan: with the
    second service suspended, one service running all month uses about 744 of the
    750 free instance hours.
+4. **2026-10-16 - One error-spike alert across the three production projects.**
+   A count of events per issue (more than 50 in 1 h) rather than a metric alert
+   on the overall error rate: the issue-level rule names what broke, needs no
+   metric quota, and catches a single regression flooding one endpoint, which is
+   the failure seen so far. Mobile is included because a bad release shows up
+   there first and Play has no faster signal.
 
 ## Open questions
 
