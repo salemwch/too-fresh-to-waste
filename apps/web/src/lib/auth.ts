@@ -79,7 +79,7 @@ type AuthStore = AuthState & AuthActions;
 // This store only holds the user profile (for UI rendering) and a boolean
 // flag for client-side conditional rendering (e.g. show/hide nav items).
 // The isAuthenticated flag is set by AuthProvider after GET /auth/me succeeds.
-export const useAuthStore = create<AuthStore>(set => ({
+export const useAuthStore = create<AuthStore>((set, get) => ({
   // State — isLoading starts TRUE so AuthGuard shows a skeleton until the
   // AuthProvider's rehydration effect completes. Without this, the guard sees
   // isLoading=false + isAuthenticated=false on the first render and immediately
@@ -142,10 +142,12 @@ export const useAuthStore = create<AuthStore>(set => ({
    *
    * The other tabs are told, unless the end came from one of them (which would
    * echo between tabs forever). They share these cookies, so they are signed
-   * out too, and now stop showing protected data at once.
+   * out too, and now stop showing protected data at once. Not during a
+   * sign-out either: a request refused while POST /auth/logout clears the
+   * cookies is that sign-out, which tells the tabs itself, as "signed-out".
    */
   endSession: (reason: SessionEndReason, options = {}) => {
-    if (!options.fromAnotherTab) announceSession({ type: 'ended', reason });
+    if (!options.fromAnotherTab && !get().isLoggingOut) announceSession({ type: 'ended', reason });
     set(state =>
       // A sign-out in progress keeps its own navigation: a request refused in
       // the moment between POST /auth/logout and the page unloading must not

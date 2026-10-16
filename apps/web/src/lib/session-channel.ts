@@ -12,9 +12,11 @@
  * app state in storage.
  *
  * BroadcastChannel only: same-origin by definition, delivered to every other
- * tab and never back to the sender, and no storage written. Where a browser
- * lacks it (very old engines), tabs fall back to learning at their next
- * request, as before.
+ * tab and never back to the sender, and no storage written. Every browser the
+ * web app targets has it. What it cannot reach (a tab that missed the message
+ * while asleep or in the back/forward cache, a session ended on another
+ * device) is caught by AuthProvider's back-in-view check, which also covers a
+ * browser without it.
  *
  * Security: a message carries no token or personal data, only what happened
  * and why from a fixed list. Every incoming message is validated against that
