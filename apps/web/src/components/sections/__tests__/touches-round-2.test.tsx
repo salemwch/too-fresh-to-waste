@@ -43,16 +43,15 @@ const renderIn = (locale: keyof typeof MESSAGES, ui: ReactElement) =>
 describe.each(['en', 'fr', 'ar'] as const)('round two (%s)', locale => {
   const m = MESSAGES[locale];
 
-  it('Section 3 draws the cycle once, behind the cards, from xl only', () => {
+  it('Section 3 draws only the two sparks by its bag, no ring round it', () => {
+    // The pen loop round the bag (round two) was taken out at the owner's
+    // request on 2026-10-16; the sparks are the section's only marks.
     const { container } = renderIn(locale, <Section3Animated />);
-    const loops = container.querySelectorAll('[data-mark="loop"]');
+    const kinds = Array.from(container.querySelectorAll('[data-mark]'), el =>
+      el.getAttribute('data-mark'),
+    );
 
-    expect(loops).toHaveLength(1);
-    const loop = loops[0] as SVGElement;
-    expect(loop).toHaveAttribute('aria-hidden', 'true');
-    expect(loop).toHaveClass('hidden', 'xl:block', 'hd-play-reveal');
-    // First in the grid, so it paints under the cards and the bag.
-    expect(loop.parentElement?.firstElementChild).toBe(loop);
+    expect(kinds).toEqual(['spark', 'spark']);
   });
 
   it('the launch popup writes "soon" by its phone, drawn when it opens', () => {

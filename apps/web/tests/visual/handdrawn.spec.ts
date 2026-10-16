@@ -34,7 +34,6 @@ const EXPECTED = {
   spark: 2,
   note: 7,
   jar: 1,
-  loop: 1,
 } as const;
 
 test.beforeEach(({}, testInfo) => {

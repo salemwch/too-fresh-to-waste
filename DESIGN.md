@@ -1431,7 +1431,6 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
 | `InkGlobe`        | Pen globe with seven gold rays (§19-E36)               | stroke | static                |
 | `InkBag`          | An empty surprise bag, for the 404 (§19-E37)           | stroke | draws on              |
 | `InkJar`          | The season jar, filled to a level (§19-E37)            | stroke | fill rises once       |
-| `InkLoop`         | A clockwise pen loop: Section 3's cycle (§19-E37)      | stroke | draws on              |
 
 - **Colour:** `tone="gold"` (`text-secondary`) on the dark teal ground,
   `tone="green"` (`text-brand-green`) on cream or white. **A mark never takes
@@ -2708,14 +2707,12 @@ keeps it safe:
   `<KeyFigure>` in its MDX, rendered as the page's one `HighlighterMark` (the
   CTA loop is the only other mark). The how-to post has no such figure and none.
 - **Round two** (owner request, 2026-10-15): "bientôt !" by the phone in the
-  app-launch popup, drawn when it opens; the "Cycle of good" as one `InkLoop`
-  round Section 3's bag, behind the cards and from `xl` only, where the cards
-  ring it; an "on recrute !" sticker on `/careers` (a `CircleMark` round the
-  words, `aria-hidden`, from `md`); a ring round each city page's first
-  neighbourhood (the lists open with the centre); an underline on `/esg`'s 70%
-  (gold, 3.27 on the stat card) and `/companies`' CO2e per bag, a fourth mark on
-  each; and "fait à Tunis" in the footer, in the annotation face as real text
-  (gold on teal, bold, 20px).
+  app-launch popup, drawn when it opens; an "on recrute !" sticker on `/careers`
+  (a `CircleMark` round the words, `aria-hidden`, from `md`); a ring round each
+  city page's first neighbourhood (the lists open with the centre); an underline
+  on `/esg`'s 70% (gold, 3.27 on the stat card) and `/companies`' CO2e per bag,
+  a fourth mark on each; and "fait à Tunis" in the footer, in the annotation
+  face as real text (gold on teal, bold, 20px).
 - **The 404's bag**: `InkBag`, a picture rather than a mark on a word, drawn on
   load like a hero mark (750ms). Its note finishes the heading's sentence.
 
@@ -2888,3 +2885,4 @@ deliberate decision from a drift.
 | 2026-10-15 | §19-E37 opened, §13.14 amended: owner-requested hand-made touches. Homepage: "Trois étapes" rebuilt as three taped tickets (no pinned horizontal track), "Points et prix" moved into its own section as a jar filled from the new `GET /public/season`, a free-app note under the hero's download button, store buttons under the "Join local heroes" subtitle (shared `StoreButtons`). Elsewhere: the "-70%" circled on `/consumer`, "40%" underlined on `/food-waste-facts`, a zero-commission note on `/marketplace-surprise-bag`, a next-city note on `/dream`, the key figure highlighted in each blog post, and a localized 404 with `InkBag`. New: `PenArrow` `up` and `ahead`, `InkBag`, `InkJar`. |
 | 2026-10-15 | §19-E37 follow-up: the three tickets are one size whatever their copy (`grid-auto-rows: 1fr`, perforation at the foot); the pickup ticket shows the shop's code being typed into the app, the real flow (the consumer never holds the code); the Section 4 wave is back over Section 3's bag. Section 5 and the marquee left styled-jsx for CSS modules (hydration mismatch), and `<style jsx>` is now a lint error.                                                                                                                                                                                                                                                                                       |
 | 2026-10-15 | §19-E37 round two, §13.14 table: `InkLoop` (Section 3's cycle), a "bientôt !" note in the app-launch popup, an "on recrute !" sticker on `/careers`, a ring on each city page's first neighbourhood, underlines on the key figure of `/esg` and `/companies`, and "fait à Tunis" in the footer.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-10-16 | §19-E37 round two, §13.14 table: the `InkLoop` round Section 3's bag removed at the owner's request, and the component with it (it had no other use). Section 3's only marks are its two sparks, guarded by `touches-round-2.test.tsx`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
