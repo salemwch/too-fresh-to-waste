@@ -121,7 +121,8 @@
               "aboutTFTW": "À Propos de Too Fresh To Waste",
               "careers": "Too Fresh To Waste Carrières",
               "missionDriven": "Entreprise à mission",
-              "esg": "RSE"
+              "esg": "RSE",
+              "heroes": "Nos héros"
             }
           },
           "aboutFoodWaste": {
@@ -428,6 +429,7 @@
       "support": {
         "title": "Support",
         "blog": "Blog",
+        "heroes": "Nos héros",
         "faq": "FAQ",
         "contact": "Nous contacter"
       },

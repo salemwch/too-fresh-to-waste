@@ -121,7 +121,8 @@
               "aboutTFTW": "عن Too Fresh To Waste",
               "careers": "Too Fresh To Waste الوظائف",
               "missionDriven": "مشروع ذو رسالة",
-              "esg": "ESG"
+              "esg": "ESG",
+              "heroes": "أبطالنا"
             }
           },
           "aboutFoodWaste": {
@@ -428,6 +429,7 @@
       "support": {
         "title": "الدعم",
         "blog": "المدونة",
+        "heroes": "أبطالنا",
         "faq": "الأسئلة الشائعة",
         "contact": "اتصل بنا"
       },

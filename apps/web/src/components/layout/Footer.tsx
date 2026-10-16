@@ -40,6 +40,7 @@ export default function Footer() {
       title: t('sections.support.title'),
       links: [
         { label: t('sections.support.blog'), href: '/blog' },
+        { label: t('sections.support.heroes'), href: '/heroes' },
         { label: t('sections.support.faq'), href: '/#faq' },
         { label: t('sections.support.contact'), href: '/contact' },
       ],
