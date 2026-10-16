@@ -24,18 +24,29 @@ const withManifest = (manifest: unknown): string => {
 const forward = (p: string): string => p.replace(/\\/g, '/');
 
 describe('polyfillUploadIgnorePatterns', () => {
-  it('ignores each polyfill file by its absolute, forward-slash path', () => {
+  it('ignores each polyfill file by name anywhere under the build output', () => {
     const dir = withManifest({ polyfillFiles: ['static/chunks/0cz1d0mv5g_q7.js'] });
 
-    expect(polyfillUploadIgnorePatterns(dir)).toEqual([
-      `${forward(dir)}/static/chunks/0cz1d0mv5g_q7.js`,
-    ]);
+    expect(polyfillUploadIgnorePatterns(dir)).toEqual([`${forward(dir)}/**/0cz1d0mv5g_q7.js`]);
+  });
+
+  it('matches the file where Vercel puts it, under static/immutable/chunks', () => {
+    const [pattern] = polyfillUploadIgnorePatterns(
+      withManifest({ polyfillFiles: ['static/chunks/0c0hxoamwjsbw.js'] }),
+    );
+    const base = (pattern ?? '').replace('/**/0c0hxoamwjsbw.js', '');
+
+    expect(
+      path.matchesGlob(`${base}/static/immutable/chunks/0c0hxoamwjsbw.js`, pattern ?? ''),
+    ).toBe(true);
+    expect(path.matchesGlob(`${base}/static/chunks/0c0hxoamwjsbw.js`, pattern ?? '')).toBe(true);
+    expect(path.matchesGlob(`${base}/static/chunks/0c0hxoamwjsbx.js`, pattern ?? '')).toBe(false);
   });
 
   it('skips non-script entries, so a stylesheet can never hide a script', () => {
     const dir = withManifest({ polyfillFiles: ['static/chunks/a.css', 42, 'static/chunks/b.js'] });
 
-    expect(polyfillUploadIgnorePatterns(dir)).toEqual([`${forward(dir)}/static/chunks/b.js`]);
+    expect(polyfillUploadIgnorePatterns(dir)).toEqual([`${forward(dir)}/**/b.js`]);
   });
 
   it.each([

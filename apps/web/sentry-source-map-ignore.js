@@ -16,6 +16,11 @@
  * manifest's `polyfillFiles` in `compiler.runAfterProductionCompile`, which
  * Sentry runs before its own upload with the same options object.
  *
+ * Matched by file name anywhere under the build output, not by the manifest's
+ * path: the first version used that path and Vercel still warned, while serving
+ * the file from `static/immutable/chunks/` ("Applying modifyConfig from
+ * Vercel"). The name is a content hash, so it cannot match any other file.
+ *
  * Kept out of next.config.js so it can be unit tested
  * (src/__tests__/security/sentry-source-map-ignore.test.ts).
  */
@@ -24,7 +29,7 @@ const path = require('node:path');
 
 /**
  * Absolute upload-ignore globs for the polyfill files of one build, in the
- * forward-slash form Sentry matches against.
+ * forward-slash form Sentry matches against, by file name at any depth.
  *
  * Returns [] when there is no manifest or it has no polyfill list: a missing
  * entry must never fail the build, only leave the warning.
@@ -43,7 +48,7 @@ function polyfillUploadIgnorePatterns(distDir) {
   const base = distDir.replace(/\\/g, '/');
   return files
     .filter(file => typeof file === 'string' && file.endsWith('.js'))
-    .map(file => path.posix.join(base, file));
+    .map(file => `${base}/**/${path.posix.basename(file)}`);
 }
 
 module.exports = { polyfillUploadIgnorePatterns };
