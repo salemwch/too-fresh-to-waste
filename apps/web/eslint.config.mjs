@@ -66,9 +66,11 @@ export default [
    * next.config.js and jest.config.js are read with require(), so `import` is
    * not available and the rule is reporting the only form that works. The
    * mobile config carries the same exemption for the same reason.
+   * sentry-source-map-ignore.js is a helper next.config.js requires, so it is
+   * loaded the same way.
    */
   {
-    files: ['*.config.js', '*.config.cjs', 'jest.setup.js'],
+    files: ['*.config.js', '*.config.cjs', 'jest.setup.js', 'sentry-source-map-ignore.js'],
     languageOptions: {
       globals: globals.node,
       sourceType: 'commonjs',

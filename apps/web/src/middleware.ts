@@ -25,6 +25,12 @@
  * The 25 contract tests in src/__tests__/middleware.test.ts pin this behaviour
  * with real signed JWTs. Revisit only when `proxy` supports the Edge runtime, or
  * when the auth model no longer needs verification before the app boots.
+ *
+ * Re-confirmed 2026-10-16, measured: pages answer from the Paris edge
+ * (`x-vercel-id: cdg1::…`) while Node functions run in Washington
+ * (`cdg1::iad1::…`). As `proxy`, every matched request, static marketing pages
+ * included, would detour to iad1 and be billed as a function call. Where it
+ * runs is pinned by src/__tests__/middleware-matcher.test.ts.
  */
 import createMiddleware from 'next-intl/middleware';
 import { type NextRequest, NextResponse } from 'next/server';

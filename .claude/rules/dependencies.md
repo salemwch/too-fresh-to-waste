@@ -493,3 +493,31 @@ not the one the manifest happened to name, because `^14.0.2` resolved 14.0.3 and
 would have recreated the same divergence one patch higher. Verified:
 `check:lockfile`, `pnpm audit --audit-level=high` (unchanged: only accepted
 advisories), backend unit suite (168 suites, 2,761 tests).
+
+## `prebuild-install` patched for Node 24's `fs.R_OK` deprecation (2026-10-16)
+
+Every install printed `[DEP0176] DeprecationWarning: fs.R_OK is deprecated` from
+`@mongodb-js/zstd`'s install script (Vercel build log, Render image build,
+local). The call is in `prebuild-install/download.js` (three
+`fs.access(..., fs.R_OK | fs.W_OK)`). 7.1.3 is the last release and
+`@mongodb-js/zstd` 7.0.0 still depends on it, so neither a bump nor an override
+can fix it.
+
+`patches/prebuild-install@7.1.3.patch` swaps in `fs.constants.R_OK` /
+`fs.constants.W_OK`, the same values, so behaviour is unchanged. Verified: the
+install script prints DEP0176 unpatched and nothing patched, and a zstd
+compress/decompress round trip still works.
+
+Two things found on the way:
+
+- **A filtered install does not help here.** Vercel's monorepo guide suggests
+  `pnpm install --filter web...`, but with `node-linker=hoisted` it still
+  installed 2,425 of 2,436 packages, zstd included.
+- **Adding a patch rewrites peer contexts in the lockfile.** `pnpm fix:lockfile`
+  re-resolved and dropped the optional `ts-node` peer from the jest family's
+  snapshot keys (374 lines). The output was byte-identical in a clean
+  `git archive` copy and the resolved `name@version` set (2,424) was unchanged,
+  so it is pnpm's deterministic result for the new config, not drift.
+
+**Remove the patch when** `@mongodb-js/zstd` drops `prebuild-install`, or the
+backend no longer needs zstd compression (`app.module.ts` `compressors`).
