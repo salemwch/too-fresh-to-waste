@@ -17,6 +17,7 @@ import {
 } from '@/lib/blog';
 import { ArticleStructuredData } from '@/components/StructuredData';
 import { getCanonicalUrl } from '@/config/seo.config';
+import { composePageTitle } from '@/lib/page-title';
 import { getLocaleConfig, defaultLocale } from '@/i18n/config';
 
 import type { Locale } from '@/i18n/config';
@@ -56,7 +57,7 @@ export async function generateMetadata({ params }: PostPageProps): Promise<Metad
   }
 
   return {
-    title: `${post.title} - Too Fresh To Waste`,
+    title: { absolute: composePageTitle(post.metaTitle ?? post.title) },
     description: post.description,
     alternates: { canonical, languages },
     openGraph: {

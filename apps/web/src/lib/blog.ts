@@ -26,6 +26,11 @@ export interface PostMeta {
   /** Shared across every translation of the same article. */
   translationKey: string;
   title: string;
+  /**
+   * Optional `<title>` when the headline is too long for a search result.
+   * See `composePageTitle`.
+   */
+  metaTitle?: string;
   description: string;
   date: string;
   author: string;

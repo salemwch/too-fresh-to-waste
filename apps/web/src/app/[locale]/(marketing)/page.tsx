@@ -20,6 +20,7 @@ import type { Locale } from '@/i18n/config';
 import { locales, getLocaleConfig } from '@/i18n/config';
 import { OrganizationSchema, WebSiteSchema, FAQSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl, getLocaleSeoMetadata } from '@/config/seo.config';
+import { composePageTitle } from '@/lib/page-title';
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;
@@ -41,7 +42,7 @@ export async function generateMetadata({
   alternateLanguages['x-default'] = getCanonicalUrl('/', 'en');
 
   return {
-    title: localeMetadata.title,
+    title: { absolute: composePageTitle(localeMetadata.title) },
     description: localeMetadata.description,
     alternates: {
       canonical: getCanonicalUrl('/', loc),

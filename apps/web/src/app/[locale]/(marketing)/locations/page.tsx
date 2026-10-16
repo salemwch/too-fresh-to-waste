@@ -6,6 +6,7 @@ import { BreadcrumbSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import { locales, getLocaleConfig } from '@/i18n/config';
 import { cities, t } from '@/content/locations';
+import { composePageTitle } from '@/lib/page-title';
 
 import type { Locale } from '@/i18n/config';
 
@@ -65,7 +66,7 @@ export async function generateMetadata({ params }: LocationsPageProps): Promise<
   });
 
   return {
-    title: copy.title,
+    title: { absolute: composePageTitle(copy.title) },
     description: copy.description,
     alternates: {
       canonical: getCanonicalUrl(PATH, loc),

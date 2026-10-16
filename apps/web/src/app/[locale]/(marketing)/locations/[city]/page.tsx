@@ -8,6 +8,7 @@ import { FAQSchema, BreadcrumbSchema, ServiceAreaSchema } from '@/components/seo
 import { getCanonicalUrl } from '@/config/seo.config';
 import { locales, getLocaleConfig } from '@/i18n/config';
 import { CITY_PAGE_COPY, getCityBySlug, getCityStaticParams, t } from '@/content/locations';
+import { composePageTitle } from '@/lib/page-title';
 
 import type { Locale } from '@/i18n/config';
 
@@ -41,7 +42,7 @@ export async function generateMetadata({ params }: CityPageProps): Promise<Metad
   const description = t(city.metaDescription, loc);
 
   return {
-    title,
+    title: { absolute: composePageTitle(title) },
     description,
     alternates: {
       canonical: getCanonicalUrl(path, loc),

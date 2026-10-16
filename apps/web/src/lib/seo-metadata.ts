@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getCanonicalUrl, seoConfig } from '@/config/seo.config';
 import { getLocaleConfig } from '@/i18n/config';
 import { SOURCE_LOCALE, translatedLocalesFor } from '@/config/translated-routes';
+import { composePageTitle } from '@/lib/page-title';
 
 import type { Locale } from '@/i18n/config';
 
@@ -74,7 +75,8 @@ export function buildPageMetadata({
   const hideFromIndex = noIndex || !servesThisLocale;
 
   return {
-    title,
+    // Absolute, so the layout template cannot append the brand a second time.
+    title: { absolute: composePageTitle(title) },
     description,
     alternates: { canonical: url, languages },
     openGraph: {

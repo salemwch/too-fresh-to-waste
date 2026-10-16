@@ -62,9 +62,9 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 36.8065, lng: 10.1815 },
     serviceRadiusMeters: 20000,
     metaTitle: {
-      en: 'Anti-Waste Food in Tunis — Surprise Bags from 3 TND',
-      fr: 'Anti-Gaspi à Tunis — Paniers Surprise dès 3 TND',
-      ar: 'مكافحة هدر الطعام في تونس — سلال مفاجأة من 3 دينار',
+      en: 'Anti-Waste Food in Tunis - Surprise Bags from 3 TND',
+      fr: 'Anti-Gaspi à Tunis - Paniers Surprise dès 3 TND',
+      ar: 'مكافحة هدر الطعام في تونس - سلال مفاجأة من 3 دينار',
     },
     metaDescription: {
       en: 'Rescue unsold food from bakeries, restaurants and grocers across Tunis for up to 70% less. Reserve a surprise bag in the Medina, Lac, Menzah or Marsa and collect it the same day.',
@@ -139,8 +139,8 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 35.8288, lng: 10.6405 },
     serviceRadiusMeters: 15000,
     metaTitle: {
-      en: 'Anti-Waste Food in Sousse — Save Surplus Meals Daily',
-      fr: 'Anti-Gaspi à Sousse — Sauvez des Repas Chaque Jour',
+      en: 'Anti-Waste Food in Sousse - Save Surplus Meals Daily',
+      fr: 'Anti-Gaspi à Sousse - Sauvez des Repas Chaque Jour',
       ar: 'مكافحة هدر الطعام في سوسة',
     },
     metaDescription: {
@@ -200,8 +200,8 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 34.7406, lng: 10.7603 },
     serviceRadiusMeters: 15000,
     metaTitle: {
-      en: 'Anti-Waste Food in Sfax — Rescue Surplus, Save Money',
-      fr: 'Anti-Gaspi à Sfax — Sauvez les Invendus, Économisez',
+      en: 'Anti-Waste Food in Sfax - Rescue Surplus, Save Money',
+      fr: 'Anti-Gaspi à Sfax - Sauvez les Invendus, Économisez',
       ar: 'مكافحة هدر الطعام في صفاقس',
     },
     metaDescription: {
@@ -261,8 +261,8 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 35.7643, lng: 10.8113 },
     serviceRadiusMeters: 12000,
     metaTitle: {
-      en: 'Anti-Waste Food in Monastir — Surprise Bags Near You',
-      fr: 'Anti-Gaspi à Monastir — Paniers Surprise Près de Chez Vous',
+      en: 'Anti-Waste Food in Monastir - Surprise Bags Near You',
+      fr: 'Anti-Gaspi à Monastir - Paniers Surprise Près de Chez Vous',
       ar: 'مكافحة هدر الطعام في المنستير',
     },
     metaDescription: {
@@ -322,8 +322,8 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 36.4, lng: 10.6167 },
     serviceRadiusMeters: 12000,
     metaTitle: {
-      en: 'Anti-Waste Food in Hammamet — Hotel & Bakery Surplus',
-      fr: 'Anti-Gaspi à Hammamet — Invendus Hôtels & Boulangeries',
+      en: 'Anti-Waste Food in Hammamet - Hotel & Bakery Surplus',
+      fr: 'Anti-Gaspi à Hammamet - Invendus Hôtels & Boulangeries',
       ar: 'مكافحة هدر الطعام في الحمامات',
     },
     metaDescription: {
@@ -382,8 +382,8 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 37.2744, lng: 9.8739 },
     serviceRadiusMeters: 12000,
     metaTitle: {
-      en: 'Anti-Waste Food in Bizerte — Save Surplus from Local Shops',
-      fr: 'Anti-Gaspi à Bizerte — Sauvez les Invendus Locaux',
+      en: 'Anti-Waste Food in Bizerte - Save Surplus from Local Shops',
+      fr: 'Anti-Gaspi à Bizerte - Sauvez les Invendus Locaux',
       ar: 'مكافحة هدر الطعام في بنزرت',
     },
     metaDescription: {
@@ -442,8 +442,8 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 36.4561, lng: 10.7376 },
     serviceRadiusMeters: 12000,
     metaTitle: {
-      en: 'Anti-Waste Food in Nabeul — Cap Bon Surplus Rescued',
-      fr: 'Anti-Gaspi à Nabeul — Les Invendus du Cap Bon Sauvés',
+      en: 'Anti-Waste Food in Nabeul - Cap Bon Surplus Rescued',
+      fr: 'Anti-Gaspi à Nabeul - Les Invendus du Cap Bon Sauvés',
       ar: 'مكافحة هدر الطعام في نابل',
     },
     metaDescription: {
