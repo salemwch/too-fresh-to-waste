@@ -40,6 +40,9 @@ request, so they kept showing protected data and the merchant order socket.
       (replacing the `wfa_tokens_ts` localStorage timestamp). Incoming messages
       are validated against a fixed list.
 - [x] Login notice for `signed-out`; panel copy in en / fr / ar.
+- [x] Back-in-view re-check in AuthProvider for what the channel cannot reach
+      (auth-provider.test.tsx, "a signed-in tab coming back into view"; each
+      guard mutation-checked).
 
 ## Decisions
 
@@ -57,6 +60,36 @@ request, so they kept showing protected data and the merchant order socket.
 - 2026-10-16: the classifier's 403 rule follows the server, which answers a
   refresh for any non-ACTIVE account with 403 ACCOUNT_INACTIVE (suspended and
   blocked alike, both pinned).
+- 2026-10-16 (follow-up): a signed-in tab re-checks its session when it comes
+  back into view (`visibilitychange`, at most once per 30 s since the server
+  last confirmed it) and on a restore from the back/forward cache (always). The
+  channel still carries the instant signals; this covers what it cannot reach: a
+  tab that missed the message, a session ended on another device or by an admin,
+  and a browser without BroadcastChannel (none in the targets: Chrome 93,
+  Firefox 94, Safari 15.4, Edge 93 all have it). Rejected: a localStorage
+  `storage`-event fallback, which is dead code for every target browser, writes
+  app state to storage (owner preference: none), and still misses sessions ended
+  outside this browser. `focus` was rejected as a trigger for the same reason
+  TanStack Query v5 dropped it: it fires for dialogs and devtools. The re-check
+  is quiet: a transient failure changes nothing on a page already showing, only
+  a refused session ends.
+- 2026-10-16 (adversarial review of the above, four lenses): fixed what it
+  found. A re-check that returns another account (someone signed in elsewhere
+  while this tab slept) reloads the page instead of merging profiles: only a
+  fresh load drops the old account's cache, establishment and order socket. The
+  answer of a session that ended while its check was out is ignored. The 30 s
+  gap counts from the last attempt, answered or not, so an outage does not cost
+  a request per tab switch; a clock set back still checks. One GET /auth/me is
+  shared by the load check, the re-check and the after-refresh re-read. A
+  sign-out is marked before POST /auth/logout, and endSession stays quiet during
+  one, so a request refused in that window is not announced to the other tabs as
+  "expired". The header/footer link check reads every link form (JSX attribute,
+  ternary, template) and never counts the catch-all 404.
+- 2026-10-16: not done, on purpose. A signed-out tab does not re-check when it
+  comes back (anonymous visitors would cost two requests per return, and there
+  is nothing to protect). `focus` without a visibility change (two windows side
+  by side) is not a trigger; the 13-minute refresh and the next request still
+  catch it.
 
 ## Open questions
 

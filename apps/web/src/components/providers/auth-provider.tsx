@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { classifySessionFailure, readApiError } from '@foodwaste/shared';
+import { useCallback, useEffect, useRef } from 'react';
+import { classifySessionFailure, readApiError, type UserResponse } from '@foodwaste/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { useAuthStore } from '@/lib/auth';
@@ -13,6 +13,13 @@ const REFRESH_INTERVAL_MS = 13 * 60 * 1000; // 13 minutes — access token TTL i
 
 /** A 429 on the check waits this long, a couple of times, before it counts as unreachable. */
 const RATE_LIMIT_WAIT_MS = 3000;
+
+/**
+ * A signed-in tab back in view checks its session again, at most this often,
+ * counted from the last time it asked (answered or not): switching back and
+ * forth between tabs, or during an outage, makes one request, not one per switch.
+ */
+const RECHECK_MIN_GAP_MS = 30 * 1000;
 
 // Pages of the sign-in flow itself: nobody there has a session to check yet,
 // and verify-email sets the cookies itself, so a check would only end a session
@@ -40,13 +47,39 @@ function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+/**
+ * The server answered for someone else: another account signed in, in another
+ * tab, and this one missed it (asleep, in the back/forward cache). Nothing of
+ * the account on screen may stay, in memory or on screen: its cached data, its
+ * selected establishment, its order socket. A fresh page load is the one thing
+ * that guarantees all of it, so the caller reloads instead of merging.
+ */
+function isAnotherAccount(fresh: UserResponse): boolean {
+  const current = useAuthStore.getState().user;
+  return current !== null && current.userId !== fresh.userId;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const sessionEndReason = useAuthStore(s => s.sessionEndReason);
   const sessionCheckRequest = useAuthStore(s => s.sessionCheckRequest);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** When this tab last asked the server about its session (ms since epoch). */
+  const checkedAtRef = useRef(0);
+  /** The GET /auth/me in flight, if any. */
+  const profileRequestRef = useRef<ReturnType<typeof authService.getProfile> | null>(null);
   const pathname = usePathname();
   const queryClient = useQueryClient();
+
+  // One request per thing: the load check, the back-in-view check and another
+  // tab's refresh can ask at the same moment, and they share one GET /auth/me.
+  const fetchProfile = useCallback(() => {
+    checkedAtRef.current = Date.now();
+    profileRequestRef.current ??= authService.getProfile().finally(() => {
+      profileRequestRef.current = null;
+    });
+    return profileRequestRef.current;
+  }, []);
 
   // ── Drop the ended session's data ───────────────────────────────────────────
   // A user sign-out clears the cache in useAuth().logout. A session that ends
@@ -74,8 +107,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function check(rateLimitRetries = 2) {
       try {
-        const response = await authService.getProfile();
+        const response = await fetchProfile();
         if (cancelled) return;
+        if (isAnotherAccount(response.data.data)) {
+          window.location.reload();
+          return;
+        }
         const auth = useAuthStore.getState();
         auth.setUser(response.data.data);
         auth.setAuthenticated(true);
@@ -153,6 +190,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isAuthenticated]);
 
+  // ── Back in view: is the session still there? ──────────────────────────────
+  // The channel below reaches the tabs that are listening. It cannot reach a
+  // tab that missed the message (asleep, frozen, or held in the back/forward
+  // cache), a browser without BroadcastChannel, or a session that ended
+  // outside this browser: signed out on another device, an account an admin
+  // disabled, a refresh token that ran out. So a signed-in tab checks again
+  // when someone looks at it: on `visibilitychange`, the trigger TanStack
+  // Query v5 uses for window focus (`focus` also fires for dialogs and
+  // devtools), and on a restore from the back/forward cache, whose page is a
+  // snapshot of any age, so that one skips the minimum gap.
+  //
+  // A quiet check: the page stays on screen while it runs, a server that
+  // cannot answer changes nothing (that says nothing about the session; the
+  // page's own requests will show the outage), and only a session the server
+  // refuses ends here. Data queries keep refetchOnWindowFocus off; this is the
+  // one request a returning tab makes, because it is the one about access.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    // Signed in just now, and only ever on a server's word: the check above,
+    // a sign-in, a verified email. (The store is not persisted.)
+    checkedAtRef.current = Date.now();
+    // This session's checks. One that ends while a check is out must not take
+    // that check's answer: it belongs to the session before, not to the next.
+    let active = true;
+
+    async function recheck() {
+      try {
+        const response = await fetchProfile();
+        if (!active) return;
+        if (isAnotherAccount(response.data.data)) {
+          window.location.reload();
+          return;
+        }
+        // patchUser never signs an ended session back in.
+        useAuthStore.getState().patchUser(response.data.data);
+      } catch (err) {
+        const auth = useAuthStore.getState();
+        // The refresh a 401 sets off has usually ended it already (and told
+        // the other tabs); ending it again would only announce it twice.
+        if (!active || !auth.isAuthenticated) return;
+        const failure = failureOf(err);
+        if (failure === 'session-over') auth.endSession('expired');
+        if (failure === 'suspended') auth.endSession('suspended');
+      }
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const elapsed = Date.now() - checkedAtRef.current;
+      // A clock set back makes this negative: that says nothing, so check.
+      if (elapsed >= 0 && elapsed < RECHECK_MIN_GAP_MS) return;
+      void recheck();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void recheck();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [isAuthenticated, fetchProfile]);
+
   // ── The other tabs ─────────────────────────────────────────────────────────
   // They share these cookies, so what happens to the session in one happens in
   // all of them (lib/session-channel).
@@ -180,9 +283,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!auth.isAuthenticated) break;
           if (refreshTimer) clearTimeout(refreshTimer);
           refreshTimer = setTimeout(() => {
-            authService
-              .getProfile()
-              .then(res => useAuthStore.getState().patchUser(res.data.data))
+            fetchProfile()
+              .then(res => {
+                if (isAnotherAccount(res.data.data)) {
+                  window.location.reload();
+                  return;
+                }
+                useAuthStore.getState().patchUser(res.data.data);
+              })
               .catch(() => undefined);
           }, 1000);
           break;
@@ -193,7 +301,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       if (refreshTimer) clearTimeout(refreshTimer);
     };
-  }, []);
+  }, [fetchProfile]);
 
   return <>{children}</>;
 }

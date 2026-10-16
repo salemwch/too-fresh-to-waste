@@ -60,6 +60,7 @@ export default function Header() {
               href: '/mission-driven',
             },
             { label: t('dropdown.about.sections.aboutUs.links.esg'), href: '/esg' },
+            { label: t('dropdown.about.sections.aboutUs.links.heroes'), href: '/heroes' },
           ],
         },
         {

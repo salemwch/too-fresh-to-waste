@@ -19,7 +19,7 @@
  * before it reaches a browser.
  */
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import ar from '@/messages/ar.json';
@@ -84,6 +84,97 @@ describe('navigation config resolves against every locale', () => {
     });
 
     expect(missing).toEqual([]);
+  });
+});
+
+// ─── Site header and footer ──────────────────────────────────────────────────
+
+/**
+ * The marketing header's menus and the footer write their routes as literals,
+ * and nothing compared them with the app tree: a renamed or deleted page left
+ * a 404 one click from every page of the site. Links are read in every form
+ * these files use (`href: '/x'`, `href='/x'`, a ternary, a template such as
+ * `/locations/${slug}`), and the tree the way Next.js turns it into URLs:
+ * `(group)` and `@slot` folders add no segment, `_private` folders are not
+ * routes, and a catch-all such as `[...rest]` (the 404 page) proves nothing,
+ * since it matches any path.
+ */
+describe('site header and footer links resolve to real pages', () => {
+  const APP_ROOT = 'src/app/[locale]';
+  const FILES = ['src/components/layout/Header.tsx', 'src/components/layout/Footer.tsx'];
+
+  function routesUnder(rel: string, segments: string[] = []): string[][] {
+    const entries = readdirSync(join(ROOT, rel), { withFileTypes: true });
+    return entries.flatMap(entry => {
+      if (entry.isFile() && /^page\.(tsx|ts|jsx|js|mdx)$/.test(entry.name)) return [segments];
+      if (!entry.isDirectory() || entry.name.startsWith('_')) return [];
+      const addsNoSegment = /^\(.+\)$/.test(entry.name) || entry.name.startsWith('@');
+      return routesUnder(
+        `${rel}/${entry.name}`,
+        addsNoSegment ? segments : [...segments, entry.name],
+      );
+    });
+  }
+
+  const routes = routesUnder(APP_ROOT);
+
+  /** `[city]` takes any one segment; `[...rest]` and `[[...x]]` take anything, so never count. */
+  const isOneSegmentParam = (segment: string) => /^\[[^.[\]]+\]$/.test(segment);
+
+  /** Whether a link reaches a real page. `*` stands for an interpolated segment. */
+  function resolves(href: string): boolean {
+    // `/#faq` is the homepage plus an anchor; the anchor is the page's business.
+    const wanted = (href.split('#')[0] ?? '').split('/').filter(Boolean);
+    return routes.some(
+      route =>
+        route.length === wanted.length &&
+        route.every((segment, i) =>
+          wanted[i] === '*'
+            ? isOneSegmentParam(segment)
+            : segment === wanted[i] || isOneSegmentParam(segment),
+        ),
+    );
+  }
+
+  /** Every root-relative link literal on a line that sets an href. */
+  const linksIn = (file: string) => [
+    ...new Set(
+      read(file)
+        .split('\n')
+        .filter(line => line.includes('href'))
+        .flatMap(line => [...line.matchAll(/(['"`])(\/[^'"`]*)\1/g)].map(m => m[2]!))
+        .map(link => link.replace(/\$\{[^}]*\}/g, '*')),
+    ),
+  ];
+
+  it('finds the pages, so this suite is not vacuous', () => {
+    expect(resolves('/')).toBe(true);
+    expect(resolves('/heroes')).toBe(true);
+    expect(resolves('/locations/*')).toBe(true);
+  });
+
+  it('a link to no page does not resolve, even with the catch-all 404 route in the tree', () => {
+    expect(resolves('/heroez')).toBe(false);
+    expect(resolves('/heroes/*')).toBe(false);
+  });
+
+  it('reads every form of link these files use', () => {
+    const header = linksIn(FILES[0]!);
+    const footer = linksIn(FILES[1]!);
+
+    expect(header).toEqual(expect.arrayContaining(['/careers', '/login', '/#features']));
+    expect(footer).toEqual(expect.arrayContaining(['/heroes', '/locations', '/locations/*']));
+  });
+
+  it.each(FILES)('%s links only to pages that exist', file => {
+    const hrefs = linksIn(file);
+    expect(hrefs.length).toBeGreaterThan(5);
+
+    expect(hrefs.filter(href => !resolves(href))).toEqual([]);
+  });
+
+  it.each(FILES)('%s links to the heroes wall, so the page is reachable from every page', file => {
+    expect(linksIn(file)).toContain('/heroes');
   });
 });
 

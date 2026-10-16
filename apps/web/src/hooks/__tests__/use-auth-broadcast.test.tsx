@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { BroadcastChannel as NodeBroadcastChannel } from 'node:worker_threads';
 
+import { useAuthStore } from '@/lib/auth';
 import { resetSessionChannelForTests } from '@/lib/session-channel';
 import { authService } from '@/services/auth.service';
 
@@ -29,6 +30,14 @@ let heard: unknown[];
 const replace = jest.fn();
 
 beforeEach(() => {
+  useAuthStore.setState({
+    user: { userId: 'u1' } as never,
+    isAuthenticated: true,
+    isLoading: false,
+    isLoggingOut: false,
+    sessionEndReason: null,
+    isUnreachable: false,
+  });
   resetSessionChannelForTests();
   Object.assign(globalThis, { BroadcastChannel: NodeBroadcastChannel });
   otherTab = new NodeBroadcastChannel('tftw:session');
@@ -101,4 +110,26 @@ it('a sign-in that did not finish (no user yet, e.g. MFA) tells nobody', async (
   await flush();
 
   expect(heard).toEqual([]);
+});
+
+it('a request refused during the sign-out is that sign-out, not an expired session', async () => {
+  // POST /auth/logout clears the cookies; a request already out (the
+  // back-in-view check, a poll) then has its refresh refused, and the API
+  // client ends the session the way it would for an expired one.
+  (authService.logout as jest.Mock).mockImplementation(async () => {
+    useAuthStore.getState().endSession('expired');
+    return {};
+  });
+  const { result } = renderHook(() => useAuth(), { wrapper });
+
+  await act(async () => {
+    await result.current.logout();
+  });
+  await flush();
+
+  // The other tabs hear one thing, and the true one.
+  expect(heard).toEqual([{ type: 'ended', reason: 'signed-out' }]);
+  // Nothing here reads it as expired either: the sign-out navigates itself.
+  expect(useAuthStore.getState().sessionEndReason).toBeNull();
+  expect(useAuthStore.getState().isLoggingOut).toBe(true);
 });

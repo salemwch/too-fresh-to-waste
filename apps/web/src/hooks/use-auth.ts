@@ -49,13 +49,16 @@ export function useAuth() {
   );
 
   const logout = useCallback(async () => {
+    // Marked before the request, not after: one refused while POST /auth/logout
+    // clears the cookies (the back-in-view check, a poll) is this sign-out, and
+    // endSession then neither reports it as expired nor tells the other tabs so.
+    store.logout();
     try {
       await authService.logout();
     } catch {
       // Logout should always clear local state even if API fails
     } finally {
       queryClient.clear();
-      store.logout();
       // The other tabs lost these cookies too: they drop protected data now.
       announceSession({ type: 'ended', reason: 'signed-out' });
       // Hard navigation — guarantees cookies are fully settled before the
