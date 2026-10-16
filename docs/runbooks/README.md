@@ -21,6 +21,6 @@ page in the same change.
 
 ## Drill log
 
-| Date | Runbook | Real or drill | Result | Time to recover | Page fixed? |
-| ---- | ------- | ------------- | ------ | --------------- | ----------- |
-|      |         |               |        |                 |             |
+| Date       | Runbook                                  | Real or drill | Result                                                                                                                                                                         | Time to recover               | Page fixed?                                                                      |
+| ---------- | ---------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- | -------------------------------------------------------------------------------- |
+| 2026-10-16 | [redis-migration.md](redis-migration.md) | Real          | Cutover to Render Key Value: boot of `1259c75a` at 20:20 UTC logged `Redis ready (TLS: false, Port: 6379)` and `maxmemory-policy is noeviction`, no auth errors, readiness 200 | n/a (no outage; one redeploy) | Yes: production used a `REDIS_URL`, so the rollback restores the Redis Cloud URL |

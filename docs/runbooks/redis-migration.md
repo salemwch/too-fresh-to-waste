@@ -1,7 +1,17 @@
 # Moving production Redis to Render Key Value
 
-**Status (2026-10-14):** code ready, cutover not done. Production still uses
-Redis Cloud (free). This page is the cutover; nothing below has been run.
+**Status (2026-10-16):** cutover done by the owner. Verified from the boot of
+`1259c75a` at 20:20 UTC: connected to `red-d9u41t3m8hqs73efitpg:6379`,
+`Redis ready (TLS: false, Port: 6379)`, `maxmemory-policy is noeviction`, no
+`NOAUTH`/`WRONGPASS`/`NOPERM`/unknown-command lines, Socket.IO adapter ready,
+readiness 200 with Redis up. The 7-day clean-up below is due 2026-10-23. Before
+it, production used Redis Cloud (free) through a `REDIS_URL`, not the `REDIS_*`
+variables this page assumed, and that instance ran
+`maxmemory-policy volatile-lru`: the API logged the eviction-policy error on
+every boot (for example the 20:02 UTC boot of `1259c75a`). The owner replaced
+that `REDIS_URL` with the Render one, so **the rollback is to restore the Redis
+Cloud URL** (endpoint and password from the Redis Cloud console), not to delete
+`REDIS_URL`.
 
 **Why.** Render Key Value sits on Render's private network next to the API (same
 region, Frankfurt, same environment), so the connection needs no public endpoint
@@ -67,9 +77,13 @@ to use. Nothing in the repository points at it today.
 
 ## Rollback
 
-Delete `REDIS_URL` from the API service and save. It redeploys onto Redis Cloud
-with the untouched `REDIS_*` values. Queued Bull jobs on the new instance are
-lost; notification sends retry from the queue, deadlines from MongoDB sweeps.
+Set `REDIS_URL` on the API service back to the Redis Cloud URL
+(`redis://default:<password>@<endpoint>:<port>`, from the Redis Cloud console)
+and save; it redeploys onto Redis Cloud. Deleting `REDIS_URL` alone is a
+rollback only if the `REDIS_*` variables hold a working Redis Cloud
+configuration, which on 2026-10-16 was unverified. Queued Bull jobs on the new
+instance are lost; notification sends retry from the queue, deadlines from
+MongoDB sweeps.
 
 ## After 7 days without a rollback
 
