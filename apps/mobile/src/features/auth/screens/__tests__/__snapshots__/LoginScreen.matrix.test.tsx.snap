@@ -7,12 +7,20 @@ exports[`LoginScreen resting large-light-en 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -277,14 +285,6 @@ exports[`LoginScreen resting large-light-en 1`] = `
   "login-layout": {
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
-  },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
   },
   "login-password-input": {
     "@placeholderTextColor": "#616161",
@@ -316,12 +316,20 @@ exports[`LoginScreen resting small-dark-en 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -586,14 +594,6 @@ exports[`LoginScreen resting small-dark-en 1`] = `
   "login-layout": {
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
-  },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
   },
   "login-password-input": {
     "@placeholderTextColor": "#BDBDBD",
@@ -625,12 +625,20 @@ exports[`LoginScreen resting small-light-en 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -895,14 +903,6 @@ exports[`LoginScreen resting small-light-en 1`] = `
   "login-layout": {
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
-  },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
   },
   "login-password-input": {
     "@placeholderTextColor": "#616161",
@@ -934,12 +934,20 @@ exports[`LoginScreen resting standard-dark-ar 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -1204,14 +1212,6 @@ exports[`LoginScreen resting standard-dark-ar 1`] = `
   "login-layout": {
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
-  },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
   },
   "login-password-input": {
     "@placeholderTextColor": "#BDBDBD",
@@ -1243,12 +1243,20 @@ exports[`LoginScreen resting standard-dark-en 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -1514,14 +1522,6 @@ exports[`LoginScreen resting standard-dark-en 1`] = `
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
   },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
-  },
   "login-password-input": {
     "@placeholderTextColor": "#BDBDBD",
     "color": "#212121",
@@ -1552,12 +1552,20 @@ exports[`LoginScreen resting standard-light-ar 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -1822,14 +1830,6 @@ exports[`LoginScreen resting standard-light-ar 1`] = `
   "login-layout": {
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
-  },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
   },
   "login-password-input": {
     "@placeholderTextColor": "#616161",
@@ -1861,12 +1861,20 @@ exports[`LoginScreen resting standard-light-en 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -2131,14 +2139,6 @@ exports[`LoginScreen resting standard-light-en 1`] = `
   "login-layout": {
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
-  },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
   },
   "login-password-input": {
     "@placeholderTextColor": "#616161",
@@ -2170,12 +2170,20 @@ exports[`LoginScreen resting standard-light-fr 1`] = `
     "paddingHorizontal": 24,
     "paddingTop": 32,
   },
-  "View[0]/View[0]/Text[0]/Text[0]": {
-    "color": "#C4A25A",
+  "View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
     "fontSize": 48,
     "fontWeight": "400",
     "letterSpacing": 0.25,
     "lineHeight": 48,
+    "textAlign": "left",
+  },
+  "View[0]/View[0]/View[0]/Text[1]": {
+    "color": "#C4A25A",
+    "fontSize": 36,
+    "fontWeight": "400",
+    "letterSpacing": 0.25,
+    "lineHeight": 36,
     "textAlign": "left",
   },
   "View[0]/View[1]": {
@@ -2440,14 +2448,6 @@ exports[`LoginScreen resting standard-light-fr 1`] = `
   "login-layout": {
     "backgroundColor": "#1E4448",
     "paddingBottom": 0,
-  },
-  "login-layout-headline": {
-    "color": "#FFFFFF",
-    "fontSize": 48,
-    "fontWeight": "400",
-    "letterSpacing": 0.25,
-    "lineHeight": 48,
-    "textAlign": "left",
   },
   "login-password-input": {
     "@placeholderTextColor": "#616161",

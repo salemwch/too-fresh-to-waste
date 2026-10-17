@@ -99,7 +99,10 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
     // By language, not I18nManager.isRTL: JS isRTL can disagree with native
     // layout after a restart (memory: rtl_direction_source_of_truth).
     const isArabic = i18n.language?.startsWith('ar') === true;
-    const headlineStyle = isArabic ? [styles.headline, styles.headlineArabic] : styles.headline;
+    const line1Style = isArabic ? [styles.headline, styles.headlineArabic] : styles.headline;
+    const line2Style = isArabic
+      ? [styles.headline, styles.headlineSecondary, styles.headlineSecondaryArabic]
+      : [styles.headline, styles.headlineSecondary];
     const insets = useSafeAreaInsets();
     useLightStatusBar();
     const isKeyboardShown = useIsKeyboardShown();
@@ -134,20 +137,32 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
            * (seen on the OPPO). The back button stays.
            */}
           {isKeyboardShown ? null : (
-            <Text
-              style={headlineStyle}
-              numberOfLines={2}
-              adjustsFontSizeToFit
-              minimumFontScale={0.6}
-              accessibilityRole='header'
-              testID={`${testID}-headline`}
-            >
-              {headlineLine1}
-              {'\n'}
-              {/* Full headline style again: the Text atom applies its default variant
-              to a nested Text, which drew this line at body size (seen on device). */}
-              <Text style={[headlineStyle, styles.headlineAccent]}>{headlineLine2}</Text>
-            </Text>
+            /*
+             * Two sizes, two Texts. The white statement is 7xl; the gold line is
+             * a step down (5xl), so its longer translations ("ÉCONOMISEZ DE
+             * L'ARGENT.") fit at a readable size. Each line fits itself to one
+             * line, so a long line no longer shrinks the other with it.
+             * One accessible heading: the View groups both lines, so a screen
+             * reader reads them together as one heading.
+             */
+            <View accessible accessibilityRole='header' testID={`${testID}-headline`}>
+              <Text
+                style={line1Style}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+              >
+                {headlineLine1}
+              </Text>
+              <Text
+                style={[line2Style, styles.headlineAccent]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+              >
+                {headlineLine2}
+              </Text>
+            </View>
           )}
         </View>
 
@@ -201,6 +216,14 @@ const styles = StyleSheet.create({
   headlineArabic: {
     // 1.25 x the size: room for the marks above and below Arabic letters.
     lineHeight: typographyTokens.fontSize['7xl'] * 1.25,
+  },
+  /** The gold supporting line: 5xl (36), a clear step below the statement. */
+  headlineSecondary: {
+    fontSize: typographyTokens.fontSize['5xl'],
+    lineHeight: typographyTokens.fontSize['5xl'],
+  },
+  headlineSecondaryArabic: {
+    lineHeight: typographyTokens.fontSize['5xl'] * 1.25,
   },
   headlineAccent: {
     color: HEADLINE_ACCENT,
