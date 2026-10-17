@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
+import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { PickupReminderService } from '../services/pickup-reminder.service';
 
@@ -22,7 +23,7 @@ export class PickupReminderSweepTask {
     private readonly cronLock: CronLockService,
   ) {}
 
-  @Cron('0 */5 * * * *')
+  @Cron(CronSchedule.PICKUP_REMINDER_SWEEP)
   async handleSweep(): Promise<void> {
     await this.cronLock.runExclusive(
       CronLockName.PICKUP_REMINDER_SWEEP,

@@ -5,6 +5,7 @@
  */
 import * as Sentry from '@sentry/node';
 
+import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import type { CronLockService } from '../../common/services/cron-lock.service';
 import type { KonnectOrderService } from '../services/konnect-order.service';
 
@@ -132,5 +133,11 @@ describe('PaymentReconciliationTask Sentry cron monitor', () => {
     await Sentry.flush(1000);
 
     expect(checkIns).toEqual([]);
+  });
+
+  it('runs in its CronSchedule slot, the value the monitor reports', () => {
+    // Off second 0 by minute only: Sentry's crontab has no seconds field.
+    expect(RECONCILIATION_SCHEDULE).toBe(CronSchedule.PAYMENT_RECONCILIATION);
+    expect(RECONCILIATION_SCHEDULE.split(' ')).toHaveLength(5);
   });
 });

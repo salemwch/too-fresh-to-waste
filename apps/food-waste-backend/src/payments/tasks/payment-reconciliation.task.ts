@@ -7,13 +7,14 @@ import { Model } from 'mongoose';
 import { PaymentStatus } from '@foodwaste/shared';
 
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
+import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { PaymentAttempt } from '../schemas/payment-attempt.schema';
 import { KonnectOrderService } from '../services/konnect-order.service';
 
 /** One value feeds the scheduler and the Sentry monitor, so they cannot drift. */
-export const RECONCILIATION_SCHEDULE = '*/5 * * * *';
+export const RECONCILIATION_SCHEDULE = CronSchedule.PAYMENT_RECONCILIATION;
 export const RECONCILIATION_TIMEZONE = 'Africa/Tunis';
 
 /**

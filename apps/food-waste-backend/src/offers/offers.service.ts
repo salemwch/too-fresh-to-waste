@@ -5,11 +5,12 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { Connection, Model, Types, isValidObjectId, PipelineStage, FlattenMaps } from 'mongoose';
 
 import { UserRole } from '@foodwaste/shared';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
+import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
 import { CronLockService } from '../common/services/cron-lock.service';
 import { AppLoggerService } from '../common/services/logger.service';
@@ -3077,7 +3078,7 @@ export class OffersService {
    * Cron job: Update expired offers
    * Runs every 5 minutes
    */
-  @Cron(CronExpression.EVERY_5_MINUTES)
+  @Cron(CronSchedule.OFFER_EXPIRY)
   async handleUpdateExpired(): Promise<void> {
     await this.cronLock.runExclusive(CronLockName.OFFER_EXPIRY, CronLockTtl.STANDARD, async () => {
       const updated = await this.updateExpiredOffers();

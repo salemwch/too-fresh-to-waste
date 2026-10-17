@@ -17,6 +17,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Model, Types, ClientSession, PipelineStage, FilterQuery } from 'mongoose';
 
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
+import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { AppLoggerService } from '../common/services/logger.service';
@@ -1900,7 +1901,7 @@ export class ReviewsService {
     }
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(CronSchedule.REVIEW_MODERATION_HOURLY)
   async processManualModerationQueue(): Promise<void> {
     await this.cronLock.runExclusive(
       CronLockName.REVIEW_REMINDERS,

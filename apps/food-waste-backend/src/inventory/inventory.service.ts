@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, Logger } from '@nes
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
+import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
 import { Model, Types, PipelineStage, FlattenMaps } from 'mongoose';
 
@@ -460,7 +461,7 @@ export class InventoryService {
     }
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(CronSchedule.INVENTORY_HOURLY)
   async checkExpiringItems(): Promise<void> {
     await this.cronLock.runExclusive(
       CronLockName.INVENTORY_HOURLY,

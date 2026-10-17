@@ -5,6 +5,7 @@ import { Cron } from '@nestjs/schedule';
 import { Model } from 'mongoose';
 
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
+import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
 
 import { VotingCycle, type VotingCycleDocument } from './schemas/voting-cycle.schema';
@@ -24,7 +25,7 @@ export class VotingCron {
    * Locked: this transitions cycle state. Two replicas racing here can close
    * or expire the same cycle twice, double-firing the downstream events.
    */
-  @Cron('*/5 * * * *')
+  @Cron(CronSchedule.VOTING_COMMUNITY_GOAL)
   async checkCommunityGoal(): Promise<void> {
     await this.cronLock.runExclusive(
       CronLockName.VOTING_CYCLE_TRANSITION,
@@ -84,7 +85,7 @@ export class VotingCron {
     }
   }
 
-  @Cron('* * * * *')
+  @Cron(CronSchedule.VOTING_BALLOT_CLOSE)
   async checkBallotClose(): Promise<void> {
     await this.cronLock.runExclusive(CronLockName.VOTING_TALLY, CronLockTtl.QUICK, async () => {
       await this.runBallotCloseCheck();
@@ -116,7 +117,7 @@ export class VotingCron {
     }
   }
 
-  @Cron('*/5 * * * *')
+  @Cron(CronSchedule.VOTING_SNAPSHOT_RETRY)
   async retryFailedSnapshots(): Promise<void> {
     await this.cronLock.runExclusive(CronLockName.VOTING_CLEANUP, CronLockTtl.QUICK, async () => {
       await this.runFailedSnapshotRetry();

@@ -469,6 +469,9 @@ importers:
       '@typescript-eslint/parser':
         specifier: ^8.70.0
         version: 8.70.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      cron:
+        specifier: ^4.4.0
+        version: 4.4.0
       dependency-cruiser:
         specifier: ^17.4.3
         version: 17.4.3
