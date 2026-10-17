@@ -61,8 +61,12 @@ for the owner.
       tests; `test:db` on a replica set with Redis 47 suites / 1,088 tests;
       `check:lockfile`.
 - [ ] Owner: decide the Render plan (Starter: 0.5 CPU, no spin-down).
-- [ ] Measure with k6 at Render's limits (backend container at 0.15 and 0.5 CPU,
-      512 MB) before and after; record the numbers here.
+- [x] Measure with k6 at Render's limits (2026-10-17,
+      `docs/k6-test-results-2026-10-17.md`): concurrency 155/155 checks and
+      19/19 invariants at 0.15 CPU; gate throughput 1.2 req/s at 0.15 CPU, 5.4
+      at 0.5, 47.5 with no limit (one worker). Boot 62 s at 0.15 CPU, 27 s at
+      0.5. The run also found four bugs in search suggestions and an unguarded
+      `sendToUser` (fixed), and malformed ids answering 500 (open).
 
 ## Decisions
 
