@@ -344,6 +344,20 @@ export class OrdersService {
     );
     const paymentControl = resolvePaymentControl(createOrderDto.paymentMethod);
 
+    /*
+     * A delivery is priced by distance, so it needs the address's coordinates.
+     * CreateOrderDto already requires the address for delivery over HTTP; this
+     * guard holds for every other caller too, and it runs before anything is
+     * written (step 4 marks offers sold out). It replaces a non-null assertion
+     * at the distance calculation, which would have thrown a TypeError (a 500)
+     * mid-transaction instead.
+     */
+    const isDeliveryOrder = createOrderDto.deliveryMode === 'delivery';
+    const deliveryCoordinates = createOrderDto.deliveryAddress?.coordinates;
+    if (isDeliveryOrder && !deliveryCoordinates) {
+      throw new BadRequestException(appError('DELIVERY_ADDRESS_REQUIRED'));
+    }
+
     const session = await this.orderModel.db.startSession();
 
     try {
@@ -472,15 +486,17 @@ export class OrdersService {
          * off `undefined` - which the band function floors to the cheapest band,
          * so every delivery would silently have cost 2 TND.
          */
-        const deliveryDistanceKm = isDelivery
-          ? haversineKm(
-              {
-                lat: establishment.address.coordinates.coordinates[1] ?? 0,
-                lng: establishment.address.coordinates.coordinates[0] ?? 0,
-              },
-              createOrderDto.deliveryAddress!.coordinates,
-            )
-          : 0;
+        // deliveryCoordinates is always set for a delivery: checked above.
+        const deliveryDistanceKm =
+          isDelivery && deliveryCoordinates
+            ? haversineKm(
+                {
+                  lat: establishment.address.coordinates.coordinates[1] ?? 0,
+                  lng: establishment.address.coordinates.coordinates[0] ?? 0,
+                },
+                deliveryCoordinates,
+              )
+            : 0;
 
         const pricing = calculateOrderPricing({
           subtotal,
@@ -772,10 +788,9 @@ export class OrdersService {
         : order.merchantId.toString();
 
     const customer = order.customerId as unknown as { firstName?: string; lastName?: string };
+    // Either name alone is still a name; a last name is optional at sign-up.
     const customerName =
-      customer.firstName && customer.lastName
-        ? `${customer.firstName} ${customer.lastName}`
-        : 'Customer';
+      [customer.firstName, customer.lastName].filter(Boolean).join(' ') || 'Customer';
 
     this.appLogger.log(
       `[notifyMerchantNewOrder] order="${order.orderNumber}" merchantId="${merchantId}" customer="${customerName}"`,

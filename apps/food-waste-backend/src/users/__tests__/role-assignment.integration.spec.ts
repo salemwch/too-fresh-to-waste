@@ -366,6 +366,37 @@ describe('Role assignment - public registration and self-service cannot grant pr
       expect((await stored(email))?.role).toBe(UserRole.CONSUMER);
     });
 
+    it('stores a consumer who gives only a first name (mobile sign-up since 2026-10-17)', async () => {
+      // The DTO and UsersService.create both used to require a last name for
+      // every non-merchant; relaxing only the DTO still refused this request.
+      const email = freshEmail();
+      const { status } = await call('POST', '/auth/register', {
+        email,
+        password: PASSWORD,
+        firstName: 'Salma',
+        role: UserRole.CONSUMER,
+      });
+
+      expect(status).toBe(201);
+      const doc = await stored(email);
+      expect(doc?.role).toBe(UserRole.CONSUMER);
+      expect(doc?.firstName).toBe('Salma');
+      expect(doc?.lastName ?? '').toBe('');
+    });
+
+    it('still checks a last name that is sent, and creates no account when it fails', async () => {
+      const email = freshEmail();
+      const { status } = await call('POST', '/auth/register', {
+        email,
+        password: PASSWORD,
+        firstName: 'Salma',
+        lastName: 'B',
+      });
+
+      expect(status).toBe(400);
+      expect(await userModel.countDocuments({ email })).toBe(0);
+    });
+
     it('stores merchant for the web merchant signup, which needs no personal names', async () => {
       const email = freshEmail();
       const { status } = await call('POST', '/auth/register', {

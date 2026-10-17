@@ -859,7 +859,7 @@ export class OrdersController {
     const receipt: Record<string, unknown> = {
       orderNumber: order.orderNumber,
       establishmentName: establishment.name,
-      customerName: `${customer.firstName} ${customer.lastName}`,
+      customerName: [customer.firstName, customer.lastName].filter(Boolean).join(' '),
       orderDate: order.createdAt,
       pickupDate: order.pickupDetails.scheduledDate,
       items: order.items.map(item => ({

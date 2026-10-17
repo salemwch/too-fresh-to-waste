@@ -199,12 +199,14 @@ export class RegisterDto implements RegisterInput {
   firstName?: string;
 
   @ApiPropertyOptional({
-    description: 'User last name (required for consumers, optional for merchants)',
+    description: 'User last name (optional for every role; validated when sent)',
     example: 'Doe',
     minLength: 2,
     maxLength: 50,
   })
-  @ValidateIf(o => (o as { role?: string }).role !== UserRole.MERCHANT)
+  // Optional for every role since 2026-10-17: mobile sign-up asks for the first
+  // name only (.claude/work/signup-first-name-only.md). Still 2-50 when sent.
+  @IsOptional()
   @SanitizeText()
   @IsString({ message: 'Last name must be a string' })
   @MinLength(2, { message: 'Last name must be at least 2 characters long' })

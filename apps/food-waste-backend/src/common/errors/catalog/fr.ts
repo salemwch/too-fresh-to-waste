@@ -244,6 +244,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Le paiement en espèces au comptoir est réservé au retrait. Pour la livraison, payez le livreur ou en ligne.',
   PAY_ON_DELIVERY_ONLY:
     'Le paiement à la livraison est réservé aux commandes livrées. Pour le retrait, payez au comptoir ou en ligne.',
+  DELIVERY_ADDRESS_REQUIRED:
+    'Ajoutez une adresse de livraison pour vous faire livrer cette commande.',
   CUSTOMER_NOT_FOUND: 'Nous n’avons pas trouvé ce client.',
   ORDER_CREATE_FAILED: 'Impossible de passer votre commande. Veuillez réessayer.',
   INVALID_CURSOR: "Ce lien de page n'est plus valide. Rechargez la liste.",

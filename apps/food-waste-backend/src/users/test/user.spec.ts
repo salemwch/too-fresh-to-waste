@@ -324,14 +324,21 @@ describe('UsersService - create method', () => {
       );
     });
 
-    it('should_ThrowBadRequestException_When_LastNameIsEmpty', async () => {
-      // Arrange
-      const createUserDto = { ...mockValidCreateUserDto, lastName: '' };
+    it.each([
+      ['empty', ''],
+      ['missing', undefined],
+    ])('should_NotRequireLastName_When_LastNameIs%s', async (_label, lastName) => {
+      // Mobile sign-up asks for the first name only (2026-10-17): the user is
+      // created with the first name alone.
+      const createUserDto = {
+        ...mockValidCreateUserDto,
+        lastName,
+      } as typeof mockValidCreateUserDto;
 
-      // Act & Assert
-      await expect(service.create(createUserDto)).rejects.toThrow(
-        new BadRequestException(appError('LAST_NAME_REQUIRED')),
-      );
+      await expect(service.create(createUserDto)).resolves.toMatchObject({
+        firstName: mockValidCreateUserDto.firstName,
+        email: mockValidCreateUserDto.email.toLowerCase(),
+      });
     });
 
     it('should_ThrowConflictException_When_UserWithEmailAlreadyExists', async () => {

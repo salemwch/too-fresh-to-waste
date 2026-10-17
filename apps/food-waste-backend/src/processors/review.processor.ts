@@ -564,7 +564,7 @@ export class ReviewProcessor {
       type: 'new_review',
       recipientId: establishment.ownerId,
       reviewId: review._id,
-      reviewerName: `${reviewer.firstName} ${reviewer.lastName}`,
+      reviewerName: [reviewer.firstName, reviewer.lastName].filter(Boolean).join(' '),
       establishmentName: establishment.name,
       rating: review.overallRating,
       comment: `${review.comment.substring(0, 100)}...`,

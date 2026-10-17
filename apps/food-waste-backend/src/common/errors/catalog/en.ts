@@ -242,6 +242,7 @@ export const EN = {
     'Cash at the counter is only available for pickup. For delivery, pay the driver or pay online.',
   PAY_ON_DELIVERY_ONLY:
     'Pay on delivery is only available for delivery orders. For pickup, pay at the counter or online.',
+  DELIVERY_ADDRESS_REQUIRED: 'Add a delivery address to have this order delivered.',
   CUSTOMER_NOT_FOUND: 'We could not find this customer.',
   ORDER_CREATE_FAILED: 'Could not place your order. Please try again.',
   INVALID_CURSOR: 'This page link is no longer valid. Reload the list.',
