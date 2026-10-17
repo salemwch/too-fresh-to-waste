@@ -1,7 +1,7 @@
 /**
- * CURRENTLY UNUSED. The bar moved to a custom `FloatingTabBar`, which is
- * icon-only and sizes itself from `floatingTabBarLayout.ts`, so nothing reads
- * this any more. Kept, with its tests, because everything below is still
+ * CURRENTLY UNUSED. The bar moved to a custom `FloatingTabBar`, a floating
+ * icon-only capsule that sizes itself from `floatingTabBarLayout.ts`, so nothing
+ * reads this any more. Kept, with its tests, because everything below is still
  * correct and reverting to a labelled react-navigation bar would need it back
  * verbatim - the font-scale clipping it fixes was device-found, not obvious.
  *

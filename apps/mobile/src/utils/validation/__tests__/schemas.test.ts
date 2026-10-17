@@ -19,6 +19,7 @@ import {
   NAME_PATTERN,
   createEmailSchema,
   createRegisterMobileSchema,
+  optionalNameRule,
   createResetPasswordSchema,
 } from '../schemas';
 
@@ -102,12 +103,44 @@ describe('messages follow the viewer language', () => {
   it('names the field that is missing', async () => {
     const message = await firstError(() =>
       createRegisterMobileSchema(tIn('en')).validate({
-        firstName: 'Salem',
-        lastName: '',
+        firstName: '',
         email: 'a@b.tn',
         password: 'Abcdefghij1!',
       }),
     );
-    expect(message).toBe('Last name is required');
+    expect(message).toBe(tIn('en')('validation.firstNameRequired', {}));
+  });
+
+  it('accepts a sign-up with no last name (first name only since 2026-10-17)', async () => {
+    await expect(
+      createRegisterMobileSchema(tIn('en')).validate({
+        firstName: 'Salem',
+        email: 'a@b.tn',
+        password: 'Abcdefghij1!',
+      }),
+    ).resolves.toBeTruthy();
+  });
+});
+
+describe('optionalNameRule', () => {
+  const rule = optionalNameRule(tIn('en'));
+
+  it.each([
+    ['empty', ''],
+    ['missing', undefined],
+    ['a normal name', 'Ben Ali'],
+    ['an accented name', 'Hélène'],
+    ['an Arabic name', 'بن علي'],
+  ])('accepts %s', async (_label, value) => {
+    // Resolves to the trimmed value; a missing one becomes '' (the default).
+    await expect(rule.validate(value)).resolves.toBe(value?.trim() ?? '');
+  });
+
+  it.each([
+    ['one letter', 'B'],
+    ['digits', 'Ben2'],
+    ['more than 50 characters', 'B'.repeat(51)],
+  ])('refuses %s', async (_label, value) => {
+    await expect(rule.validate(value)).rejects.toBeTruthy();
   });
 });

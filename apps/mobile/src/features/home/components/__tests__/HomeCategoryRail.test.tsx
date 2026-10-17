@@ -68,9 +68,9 @@ describe('HomeCategoryRail', () => {
       }
     });
 
-    it('renders all eight and no more', () => {
+    it('renders all nine and no more', () => {
       const { getAllByRole } = renderRail();
-      expect(getAllByRole('button')).toHaveLength(8);
+      expect(getAllByRole('button')).toHaveLength(9);
     });
 
     it('shows the translated label on each chip', () => {
@@ -149,10 +149,10 @@ describe('HomeCategoryRail', () => {
     });
 
     it('marks a category selected when only ONE of its types is present', () => {
-      const { getByTestId } = renderRail([EstablishmentType.PASTRY_SHOP]);
-      expect(getByTestId('home-category-chip-bakery').props['accessibilityState'].selected).toBe(
-        true,
-      );
+      const { getByTestId } = renderRail([EstablishmentType.SUSHI_RESTAURANT]);
+      expect(
+        getByTestId('home-category-chip-restaurant').props['accessibilityState'].selected,
+      ).toBe(true);
     });
 
     it('leaves other categories unselected', () => {

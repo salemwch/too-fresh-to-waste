@@ -59,6 +59,8 @@ interface MorphingButtonProps {
   success: boolean;
   onPress: () => void;
   disabled?: boolean;
+  /** 'pill' rounds both ends fully (auth sheet, DESIGN.md §19-E40). */
+  shape?: 'default' | 'pill';
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -70,6 +72,7 @@ export const MorphingButton: React.FC<MorphingButtonProps> = ({
   success,
   onPress,
   disabled = false,
+  shape = 'default',
   style,
   testID,
 }) => {
@@ -234,6 +237,7 @@ export const MorphingButton: React.FC<MorphingButtonProps> = ({
         <Animated.View
           style={[
             styles.button,
+            shape === 'pill' && styles.buttonPill,
             {
               backgroundColor: theme.colors.primary,
               shadowColor: theme.colors.onSurface,
@@ -274,6 +278,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 6,
+  },
+  buttonPill: {
+    borderRadius: BUTTON_HEIGHT / 2,
   },
   liquid: {
     position: 'absolute',

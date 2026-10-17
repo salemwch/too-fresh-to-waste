@@ -116,8 +116,8 @@ const PremiumPointsCardComponent: React.FC<PremiumPointsCardProps> = ({
   const tierBadgeStyle = { backgroundColor: tierConfig.gradientStart };
   const progressFillStyle = { width: progressWidth };
 
-  const initials =
-    user?.firstName && user?.lastName ? `${user.firstName[0]}${user.lastName[0]}` : 'U';
+  // Whichever names exist: a last name is optional since 2026-10-17.
+  const initials = `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() || 'U';
 
   return (
     <LinearGradient

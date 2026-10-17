@@ -259,20 +259,21 @@ describe('tapping a category filters every home carousel', () => {
   });
 
   it('expands a multi-type category into every one of its types', async () => {
-    // Bakery is two types. Sending only `bakery` would hide every pastry shop
-    // while the Bakery tile is lit — the exact failure the grouping prevents.
+    // Restaurant is three types. Sending only `restaurant` would hide every
+    // buffet and sushi bar while the tile is lit — the failure grouping prevents.
     renderHarness();
     await settle();
 
     await act(async () => {
-      tap('bakery');
+      tap('restaurant');
     });
     await settle();
 
     for (const s of SECTIONS) {
       expect(mockSeen[s]?.establishmentTypes).toEqual([
-        EstablishmentType.BAKERY,
-        EstablishmentType.PASTRY_SHOP,
+        EstablishmentType.RESTAURANT,
+        EstablishmentType.BUFFET_RESTAURANT,
+        EstablishmentType.SUSHI_RESTAURANT,
       ]);
     }
   });
@@ -329,10 +330,8 @@ describe('the category filter composes with the other inputs', () => {
     await settle();
 
     for (const s of SECTIONS) {
-      expect(mockSeen[s]?.establishmentTypes).toEqual([
-        EstablishmentType.BAKERY,
-        EstablishmentType.PASTRY_SHOP,
-      ]);
+      // Bakery alone since pastry became its own category (2026-10-17).
+      expect(mockSeen[s]?.establishmentTypes).toEqual([EstablishmentType.BAKERY]);
       expect(mockSeen[s]?.search).toBe('croissant');
     }
   });

@@ -129,8 +129,8 @@ export const makeHeaderBackButton = (navigation: { goBack: () => void }, default
  * content, not the background: `'dark'` = dark icons for a light background,
  * `'light'` = light icons for a dark one.
  *
- * Welcome and the two Onboarding screens set `'light'` at their own call sites
- * in AuthStack and are deliberately untouched - they paint the brand ground in
+ * Welcome, Login and Register set `'light'` at their own call sites in
+ * AuthStack and are deliberately untouched - they paint the brand ground in
  * *both* themes, so their icons must stay light either way.
  */
 const statusBarStyleFor = (theme: ThemeContextValue): 'light' | 'dark' =>

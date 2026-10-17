@@ -29,17 +29,10 @@ import { getFloatingTabBarLayout } from '../utils/floatingTabBarLayout';
 
 import type { ViewStyle } from 'react-native';
 
-/**
- * The bar's height is independent of how many tabs it holds - only the width
- * changes - so a fixed count here is safe and keeps the hook argument-free.
- */
-const TAB_COUNT = 5;
-
 /** Raw height the bar occupies over the content, including the safe-area inset. */
 export const useFloatingTabBarInset = (): number => {
   const insets = useSafeAreaInsets();
-  return getFloatingTabBarLayout({ tabCount: TAB_COUNT, bottomInset: insets.bottom })
-    .containerHeight;
+  return getFloatingTabBarLayout({ bottomInset: insets.bottom }).containerHeight;
 };
 
 /**

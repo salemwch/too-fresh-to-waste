@@ -91,3 +91,32 @@ describe('HOME_OFFER_SECTIONS', () => {
     expect(featured.map(s => s.id)).toEqual(['urgentOffers']);
   });
 });
+
+/*
+ * The strip copy sits on one line centred on the bag and wraps by itself where
+ * it is longer, so a forced break would put the second line in the wrong place.
+ * The trailing emoji were removed at the owner's request (2026-10-17).
+ */
+describe('HOME_OFFER_SECTIONS mascot copy', () => {
+  const PICTOGRAPH = /\p{Extended_Pictographic}/u;
+
+  it.each([
+    ['en', en],
+    ['fr', fr],
+    ['ar', ar],
+  ])('has no forced line break and no emoji in %s', (_locale, bundle) => {
+    for (const section of HOME_OFFER_SECTIONS) {
+      const copy = lookup(bundle, section.mascotCopyKey);
+
+      expect(typeof copy).toBe('string');
+      expect(copy).not.toMatch(/\n/);
+      expect(copy).not.toMatch(PICTOGRAPH);
+    }
+  });
+
+  it('says "Please", not "SOS", on the urgent strip', () => {
+    expect(lookup(en, 'home.mascotUrgent')).toMatch(/^Please!/);
+    expect(lookup(fr, 'home.mascotUrgent')).toMatch(/^S'il te plaît !/);
+    expect(lookup(ar, 'home.mascotUrgent')).toMatch(/^أرجوك/);
+  });
+});

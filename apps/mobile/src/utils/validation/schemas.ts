@@ -91,6 +91,27 @@ export const nameRule = (t: Translate, requiredKey: string) =>
     .max(NAME_MAX_LENGTH, t('validation.maxChars', { max: NAME_MAX_LENGTH }))
     .matches(NAME_PATTERN, t('validation.nameLetters', {}));
 
+/**
+ * A name the user may leave empty (last name since 2026-10-17: sign-up asks for
+ * the first name only). Empty is fine; anything typed must still be a name.
+ */
+export const optionalNameRule = (t: Translate) =>
+  yup
+    .string()
+    .trim()
+    .default('')
+    .test(
+      'min-when-present',
+      t('validation.minChars', { min: NAME_MIN_LENGTH }),
+      value => !value || value.length >= NAME_MIN_LENGTH,
+    )
+    .max(NAME_MAX_LENGTH, t('validation.maxChars', { max: NAME_MAX_LENGTH }))
+    .test(
+      'letters-when-present',
+      t('validation.nameLetters', {}),
+      value => !value || NAME_PATTERN.test(value),
+    );
+
 // ─── Auth schemas ────────────────────────────────────────────────────────────
 
 export const createLoginSchema = (t: Translate) =>
@@ -100,11 +121,11 @@ export const createLoginSchema = (t: Translate) =>
     rememberMe: yup.boolean(),
   });
 
-// Mobile registration (phoneNumber is deferred to order placement).
+// Mobile registration (phoneNumber is deferred to order placement; the last
+// name is not asked - .claude/work/signup-first-name-only.md).
 export const createRegisterMobileSchema = (t: Translate) =>
   yup.object({
     firstName: nameRule(t, 'validation.firstNameRequired'),
-    lastName: nameRule(t, 'validation.lastNameRequired'),
     email: emailRule(t),
     password: passwordRule(t),
   });

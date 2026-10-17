@@ -15,7 +15,7 @@
  *
  * ── Why a mapping at all ────────────────────────────────────────────────────
  * Merchants can register as any of **17** `EstablishmentType` values, but 17
- * chips is not a rail, it is a second filter sheet. So the 17 collapse onto 8
+ * chips is not a rail, it is a second filter sheet. So the 17 collapse onto 9
  * categories. The mapping is exhaustive by construction: `CATEGORY_BY_TYPE` is
  * typed as a total `Record<EstablishmentType, EstablishmentCategoryId>`, so
  * adding a member to the enum without mapping it is a **compile error**, not a
@@ -30,11 +30,15 @@
  * ── Why "any", not "all", decides the selected state ────────────────────────
  * Two controls write `filters.establishmentTypes`: the home rail and
  * `FilterBottomSheet`. Persisted filter state from an older app version can
- * also contain a single type (`BAKERY`) that a category covers alongside
- * others (`PASTRY_SHOP`). If a category only read as selected when *every* one
- * of its types was present, that state would be undisplayable — the user sees
- * results filtered to bakeries with the Bakery chip unlit, and nothing to tap
- * to clear it.
+ * also contain a single type (`SUSHI_RESTAURANT`) that a category covers
+ * alongside others (`RESTAURANT`, `BUFFET_RESTAURANT`). If a category only read
+ * as selected when *every* one of its types was present, that state would be
+ * undisplayable — the user sees results filtered to sushi bars with the
+ * Restaurant chip unlit, and nothing to tap to clear it.
+ *
+ * Bakery and pastry were one category until 2026-10-17 and are two now. A
+ * filter saved before then holds both types, so both chips show selected -
+ * which is exactly what it filters - and either can be turned off.
  *
  * So: a category is active when **any** of its types is selected. Toggling on
  * adds all of them, toggling off removes all of them. Removing a type that was
@@ -50,6 +54,7 @@ import cafeArt from '@/assets/images/categories/cafe.webp';
 import fastFoodArt from '@/assets/images/categories/fast-food.webp';
 import hotelArt from '@/assets/images/categories/hotel.webp';
 import OtherIcon from '@/assets/images/categories/other.svg';
+import pastryArt from '@/assets/images/categories/pastry.webp';
 import restaurantArt from '@/assets/images/categories/restaurant.webp';
 import supermarketArt from '@/assets/images/categories/supermarket.webp';
 import WholesalerIcon from '@/assets/images/categories/wholesaler.svg';
@@ -62,9 +67,10 @@ import type { SvgProps } from 'react-native-svg';
 // Types
 // ============================================================================
 
-/** Stable identifiers for the eight establishment categories. */
+/** Stable identifiers for the nine establishment categories. */
 export type EstablishmentCategoryId =
   | 'bakery'
+  | 'pastry'
   | 'restaurant'
   | 'cafe'
   | 'fastFood'
@@ -135,7 +141,17 @@ export const ESTABLISHMENT_CATEGORIES: readonly EstablishmentCategory[] = Object
     tint: catColors.bakery.tint,
     accent: catColors.bakery.accent,
     artwork: { kind: 'raster', source: bakeryArt },
-    types: Object.freeze([EstablishmentType.BAKERY, EstablishmentType.PASTRY_SHOP]),
+    types: Object.freeze([EstablishmentType.BAKERY]),
+  },
+  {
+    // Its own filter since 2026-10-17 (owner request): pastry shops used to be
+    // folded into Bakery, so neither could be filtered alone.
+    id: 'pastry',
+    labelKey: 'establishmentCategories.pastry',
+    tint: catColors.pastry.tint,
+    accent: catColors.pastry.accent,
+    artwork: { kind: 'raster', source: pastryArt },
+    types: Object.freeze([EstablishmentType.PASTRY_SHOP]),
   },
   {
     id: 'restaurant',
@@ -221,7 +237,7 @@ export const ESTABLISHMENT_CATEGORIES: readonly EstablishmentCategory[] = Object
 export const CATEGORY_BY_TYPE: Readonly<Record<EstablishmentType, EstablishmentCategoryId>> =
   Object.freeze({
     [EstablishmentType.BAKERY]: 'bakery',
-    [EstablishmentType.PASTRY_SHOP]: 'bakery',
+    [EstablishmentType.PASTRY_SHOP]: 'pastry',
     [EstablishmentType.RESTAURANT]: 'restaurant',
     [EstablishmentType.BUFFET_RESTAURANT]: 'restaurant',
     [EstablishmentType.SUSHI_RESTAURANT]: 'restaurant',

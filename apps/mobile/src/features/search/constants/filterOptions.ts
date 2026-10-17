@@ -21,7 +21,7 @@ import { OfferType } from '@/features/offers/types/offer.types';
  *     nothing kept them in step.
  *
  * Both are now answered by `features/offers/constants/establishmentCategories`,
- * which maps all 17 types onto 8 categories, carries i18n label keys instead of
+ * which maps all 17 types onto 9 categories, carries i18n label keys instead of
  * English strings, and ships one duotone SVG per category in place of the
  * emoji. Import from there.
  */

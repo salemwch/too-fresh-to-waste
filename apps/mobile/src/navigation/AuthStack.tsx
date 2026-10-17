@@ -4,17 +4,12 @@
  * Login, Register, Password Recovery, Email Verification, MFA
  *
  * Uses shared getAuthScreenOptions for consistent styling.
- * Register screen keeps its custom header override.
+ * Login and Register draw their own top (AuthHeroLayout), so neither has a header.
  */
 
-import Icon from '@react-native-vector-icons/ionicons';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
-import { View, Pressable, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 // Auth Screens
 import { ForgotPasswordScreen } from '@/features/auth/screens/ForgotPasswordScreen';
@@ -32,7 +27,6 @@ import { onboardingStorage } from '@/storage/onboardingStorage';
 import { getAuthScreenOptions } from './headerConfig';
 
 import type { AuthStackParamList } from './types';
-import type { NativeStackHeaderProps } from '@react-navigation/native-stack';
 
 interface AuthStackProps {
   /** Override the initial route. Used by RootNavigator for hard-wall screens. */
@@ -53,75 +47,7 @@ const Stack = createNativeStackNavigator<AuthStackParamList>();
  *
  * @see https://reactnavigation.org/docs/navigating#navigate-to-a-route-multiple-times
  */
-/**
- * Module scope: every rule here is static, so calling StyleSheet.create inside
- * the component was rebuilding the sheet on each render for no benefit — and it
- * put the styles out of reach of the hoisted CustomHeader above.
- */
-const styles = StyleSheet.create({
-  headerContainer: {
-    paddingBottom: 0,
-    paddingHorizontal: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerBackButton: {
-    padding: 5,
-  },
-  headerTitle: {
-    marginStart: 16,
-  },
-});
-
-/**
- * Stack header with safe-area padding.
- *
- * Module scope, not inside AuthStack: a component declared in a render body has
- * a new type identity each render, so React remounts its subtree rather than
- * updating it — and this one is passed to the navigator's `header` option, so
- * it would remount on every navigation state change. Reads theme and insets
- * itself rather than closing over the parent's.
- */
-const CustomHeader = ({
-  navigation,
-  title,
-}: {
-  navigation: NativeStackHeaderProps['navigation'];
-  title: string;
-}) => {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-
-  return (
-    <View
-      style={[
-        styles.headerContainer,
-        {
-          backgroundColor: theme.colors.surface,
-          paddingTop: insets.top + 3,
-        },
-      ]}
-    >
-      <Pressable
-        accessibilityRole='button'
-        onPress={() => navigation.goBack()}
-        style={styles.headerBackButton}
-      >
-        <Icon name='arrow-back' size={24} color={theme.colors.onSurface} />
-      </Pressable>
-      <Text
-        variant='headline.medium'
-        weight='semibold'
-        style={[styles.headerTitle, { color: theme.colors.onSurface }]}
-      >
-        {title}
-      </Text>
-    </View>
-  );
-};
-
 export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
-  const { t } = useTranslation();
   const theme = useTheme();
 
   // SYNCHRONOUS onboarding check - determines initial route
@@ -161,9 +87,14 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
       <Stack.Screen
         name='Login'
         component={LoginScreen}
+        // Light icons: the screen paints the brand teal in both themes, like
+        // Welcome (AuthHeroLayout, DESIGN.md §19-E40). The shared auth options
+        // would otherwise set dark icons, and react-native-screens applies the
+        // per-screen style over anything the screen itself sets.
         options={{
           headerShown: false,
           title: 'Login',
+          statusBarStyle: 'light',
         }}
       />
 
@@ -171,10 +102,9 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
       <Stack.Screen
         name='Register'
         component={RegisterScreen}
-        options={({ navigation }) => ({
-          headerShown: true,
-          header: () => <CustomHeader navigation={navigation} title={t('auth.signUp')} />,
-        })}
+        // No native header: the screen draws its own back button in the teal top
+        // (AuthHeroLayout, DESIGN.md §19-E40).
+        options={{ headerShown: false, title: 'Register', statusBarStyle: 'light' }}
       />
 
       {/* Forgot Password Screen */}

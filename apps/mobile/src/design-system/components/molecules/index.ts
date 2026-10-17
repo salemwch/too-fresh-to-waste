@@ -4,6 +4,7 @@
  */
 
 export { PasswordStrengthIndicator } from './PasswordStrengthIndicator';
+export { PasswordRuleChips } from './PasswordRuleChips';
 export { LocationPromptBanner } from './LocationPromptBanner';
 export { ResendVerificationModal } from './ResendVerificationModal';
 export { AccountLockedModal } from './AccountLockedModal';

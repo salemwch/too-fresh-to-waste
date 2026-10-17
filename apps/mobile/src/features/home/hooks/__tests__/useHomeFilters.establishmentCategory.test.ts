@@ -70,12 +70,13 @@ describe('handleToggleEstablishmentCategory', () => {
     const { result } = await mountHook();
 
     act(() => {
-      result.current.handleToggleEstablishmentCategory('bakery');
+      result.current.handleToggleEstablishmentCategory('restaurant');
     });
 
     expect(selected(result.current.filters)).toEqual([
-      EstablishmentType.BAKERY,
-      EstablishmentType.PASTRY_SHOP,
+      EstablishmentType.RESTAURANT,
+      EstablishmentType.BUFFET_RESTAURANT,
+      EstablishmentType.SUSHI_RESTAURANT,
     ]);
   });
 
@@ -294,7 +295,7 @@ describe('interop with the filter bottom sheet', () => {
       // What the sheet does on Apply: replaces the whole filter object.
       result.current.handleApplyFilters({
         ...result.current.filters,
-        establishmentTypes: [EstablishmentType.PASTRY_SHOP],
+        establishmentTypes: [EstablishmentType.SUSHI_RESTAURANT],
       });
     });
 
@@ -302,19 +303,19 @@ describe('interop with the filter bottom sheet', () => {
     expect(result.current.activeFilterCount).toBe(1);
   });
 
-  it('clears BOTH types when the rail turns off a sheet-set single type', async () => {
+  it('clears EVERY owned type when the rail turns off a sheet-set single type', async () => {
     // The half-applied case. If the rail only removed the type it recognises,
-    // the chip would go dark while PASTRY_SHOP kept filtering the results.
+    // the chip would go dark while the others kept filtering the results.
     const { result } = await mountHook();
 
     act(() => {
       result.current.handleApplyFilters({
         ...result.current.filters,
-        establishmentTypes: [EstablishmentType.BAKERY],
+        establishmentTypes: [EstablishmentType.SUSHI_RESTAURANT],
       });
     });
     act(() => {
-      result.current.handleToggleEstablishmentCategory('bakery');
+      result.current.handleToggleEstablishmentCategory('restaurant');
     });
 
     expect(selected(result.current.filters)).toEqual([]);
@@ -353,11 +354,11 @@ describe('interop with the filter bottom sheet', () => {
     const { result } = await mountHook();
 
     act(() => {
-      result.current.handleToggleEstablishmentCategory('bakery');
+      result.current.handleToggleEstablishmentCategory('restaurant');
     });
 
     const railSelection = selected(result.current.filters);
-    expect(railSelection).toHaveLength(2);
+    expect(railSelection).toHaveLength(3);
 
     act(() => {
       // Exactly what FilterBottomSheet does on Apply: spread the current state,
