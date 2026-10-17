@@ -10,10 +10,10 @@
  *
  * The bar itself is `FloatingTabBar`, a custom `tabBar` component. Icons,
  * labels, colours and height are all decided there rather than through
- * `screenOptions` - react-navigation's own bar clips its children, and this
- * design needs the circles to overflow the bar's bounds. The only option this
- * navigator still feeds the bar is `title`, which it uses as each tab's
- * accessibility label.
+ * `screenOptions` - react-navigation's own bar is an edge-to-edge strip that
+ * reserves layout space, and this one floats over the content. The only option
+ * this navigator still feeds the bar is `title`, which it uses as each tab's
+ * accessibility label (the bar is icon-only, DESIGN.md §19-E38).
  *
  * NOTE: Direct imports are used instead of React.lazy() due to Metro bundler
  * incompatibility (facebook/metro#1019). Metro's inlineRequires handles

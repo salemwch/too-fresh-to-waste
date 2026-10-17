@@ -704,16 +704,16 @@ fallback. Never render an empty grey circle.
 
 ### 5.5 Navigation and layout chrome
 
-| Element               | Size                                    |
-| --------------------- | --------------------------------------- |
-| Marketing header      | 64px                                    |
-| Dashboard sidebar     | 256px expanded / 64px collapsed         |
-| Mobile bottom tab bar | 56px + bottom safe-area inset           |
-| Table row (min)       | 48px                                    |
-| Card image            | 200px (mobile token), or `aspect-[4/3]` |
-| Card min-height       | 120px                                   |
-| Card max-width        | 400px                                   |
-| Modal max-width       | 560px                                   |
+| Element               | Size                                         |
+| --------------------- | -------------------------------------------- |
+| Marketing header      | 64px                                         |
+| Dashboard sidebar     | 256px expanded / 64px collapsed              |
+| Mobile bottom tab bar | 56px + bottom safe-area inset (app: §19-E38) |
+| Table row (min)       | 48px                                         |
+| Card image            | 200px (mobile token), or `aspect-[4/3]`      |
+| Card min-height       | 120px                                        |
+| Card max-width        | 400px                                        |
+| Modal max-width       | 560px                                        |
 
 ### 5.6 Touch targets
 
@@ -1312,7 +1312,8 @@ marked by background fill **and** `aria-current="page"`.
 
 **Mobile bottom tabs:** 5 items maximum (Home, Search, Favorites, Orders,
 Profile), 56px + safe-area inset, **icon + label always** - icon-only tabs
-measurably reduce recognition. Badge counts cap at `99+`.
+measurably reduce recognition. Badge counts cap at `99+`. The app's bar is an
+icon-only 68px floating capsule, an owner decision (§19-E38).
 
 All nav is keyboard-reachable in DOM order, with a skip-to-content link first.
 **RTL:** the entire bar mirrors; the back chevron flips direction.
@@ -2599,6 +2600,16 @@ The tile shape introduces **no new radius**: 56px at radius `lg` (12px) from
 Re-open if the icons are ever replaced with a monochrome set, at which point the
 tint/accent pairs should collapse onto the brand ramp and this entry retires.
 
+**Revised 2026-10-17: nine categories.** Pastry split out of Bakery at the
+owner's request (`pastry` owns `PASTRY_SHOP`, `bakery` owns `BAKERY` only), so
+each can be filtered alone. Its artwork is a cake slice in the same sticker
+style; tint `#FDF0E8` (sponge) and accent `#9B2C2C` (chocolate icing, 7.53:1 on
+white) are sampled from it like the others. The accent is also the selected
+label colour (`HomeCategoryRail`), so the "never text" in the scope above was
+already not true for any category; read it as "never body text". Note: the
+Bakery accent `#C8873E` measures 3.00:1 on white, short of 4.5 for the selected
+label; recorded, not changed here.
+
 **E35. The Google sign-in button follows Google's branding, not this system.**
 `ACCEPTED 2026-10-07` Mobile `GoogleSignInButton` uses the light theme of
 [Google's Sign-In branding guidelines](https://developers.google.com/identity/branding-guidelines):
@@ -2723,6 +2734,132 @@ Guarded by `page-marks.test.tsx` (each page hands its tag to a mark),
 
 Not a precedent: another page that wants any of these needs its own owner
 decision recorded here.
+
+**E38. The mobile tab bar is a floating capsule, not a 56px strip.**
+`ACCEPTED 2026-10-17` Owner's pick ("4 Float") from five concepts. It replaces
+the scalloped icon-only bar, which broke §13.7's "icon + label always" and was
+never recorded here; that part of the deviation is now closed.
+
+- **Shape**: a white capsule 64px high (`4xl`), `radius 3xl` (24), `md` (16)
+  from each screen edge and `md` above the bottom safe-area inset, with the
+  `component.navigation.tabBar` shadow. It floats over content, so screens pad
+  by `useFloatingTabBarInset` exactly as before, and the cream veil above it is
+  unchanged.
+- **Tabs**: icon (24, Ionicons, filled when active) over a `label.medium` label
+  on every tab, scaled at most 1.3x and shrunk to fit (down to 0.8) rather than
+  cut. Resting ink `onSurfaceVariant` (6.19 on white), active ink `primary`
+  (9.67 on the cream pill it sits on) in bold.
+- **Active indicator**: a `background` (cream) pill, `radius 2xl`, behind the
+  active tab. Cream on white is only 1.10, so it is **not** the state carrier:
+  the filled glyph, the teal ink and the bold label are, and each of them alone
+  identifies the tab. The pill slides between tabs over `motion.normal` (250ms),
+  as a transform on the native driver; with reduced motion it switches without
+  sliding.
+- **RTL**: the pill is rendered inside the focused tab, never positioned from an
+  index, and the slide offset is measured from laid-out positions, not from
+  `I18nManager.isRTL` (see `useActivePillSlide` in `FloatingTabBar.tsx`, and
+  commit 8c6658f4 for the bug that rule exists for).
+- **Labels**: the Arabic Profile tab reads "حسابي" (My account); "الملف الشخصي"
+  is cut off on a 360px phone. Nine-letter labels (fr "Commandes", "Recherche",
+  en "Favorites") fill a ~60px tab at 360dp and shrink slightly there.
+- **Touch**: the bar's whole area (capsule and the gaps around it) takes taps,
+  because the content under the solid part of the veil cannot be seen.
+
+Why it differs from §13.7: the height. 64px of capsule plus its gaps is taller
+than a 56px strip, in exchange for content showing around the bar.
+
+**Revised 2026-10-17, same day, owner review.** The owner asked for the bar to
+match the HTML concept exactly and to drop the labels. This supersedes the
+Shape, Tabs and Labels bullets above:
+
+- **Shape**: 68px high, `radius 3xl` (24), 14px from each screen edge, `sm` (8)
+  above the bottom inset, 6px inner padding. 68, 14 and 6 are not tokens; they
+  are the approved concept's values, recorded here as the exception.
+- **Tabs are icon-only.** Icon 26 (was 24 with a label). Each tab keeps its name
+  as `accessibilityLabel`, so a screen reader still announces it. This reopens
+  the §13.7 "icon + label always" deviation the labelled version had closed, now
+  as a recorded owner decision rather than an unrecorded one.
+- **Active state** is carried by the filled glyph and the teal ink (9.67 on the
+  cream pill); the pill (radius 18, inset 2px inside its tab) softens it. This
+  also supersedes the Active indicator bullet above: no label, pill radius 18.
+- Icon size: 26 (22 in the HTML concept, 24 in the labelled build).
+- The Arabic `tabs.profile` "حسابي" stays: it is still the spoken name.
+
+**E39. Home offer-card strip colours.** `OPEN 2026-10-17` The mascot strip on
+Home offer cards (`MASCOT_CONFIG` in `OfferCard.tsx`) has one colour per
+section, used for the strip and the price. They are literals, not tokens, and
+were not recorded until now. Measured with the white strip text (11px bold):
+
+| Section  | Colour    | White text | Verdict      |
+| -------- | --------- | ---------- | ------------ |
+| Urgent   | `#D63850` | 4.62       | Passes       |
+| Hottest  | `#D97706` | 3.19       | Fails        |
+| Today    | `#16A34A` | 3.30       | Fails        |
+| Tomorrow | `#6366F1` | 4.47       | Fails (just) |
+
+Urgent changed from the `error` red `#D32F2F` to watermelon `#D63850` at the
+owner's request on 2026-10-17. The lighter watermelons offered (`#F2556E` 3.33,
+`#FC6C85` 2.75) were rejected on contrast. Open: the other three fail AA for
+small text and need either darker steps or larger copy; that is a design call
+the owner has not made yet.
+
+**Resolved 2026-10-17, same day.** The owner chose one step darker in each
+family: Hottest `#B45309` (5.02), Today `#15803D` (5.02), Tomorrow `#4F46E5`
+(6.29). All four strips now pass AA for the white copy. The bag faces are drawn
+in the strip colours (the Tomorrow mouth stays a lighter indigo, `#6366F1`, so
+it reads against the white bag); the Tomorrow nightcap moved one step darker too
+(`#3730A3` / `#4338CA`) so it stays visible on the strip. Guarded by
+`OfferCard.mascotStrip.test.tsx`.
+
+**E40. Sign-in and sign-up: brand headline over a cream sheet.**
+`ACCEPTED 2026-10-17` Owner's pick ("B, Food hero", revised) from five concepts.
+Both screens share `AuthHeroLayout`:
+
+- **Hero**: the brand teal ground (`primary`) with a two-line headline in the
+  onboarding's display face (Bebas Neue, `7xl` 48), white then brand gold.
+  Sign-in reads "SAVE FOOD. / SAVE MONEY.", sign-up "GOOD FOOD / DESERVES
+  BETTER." The headline shrinks to fit rather than wrap, as the onboarding's
+  does, so French and Arabic keep the same height. No picture: the owner asked
+  for the sheet to rise until only the headline shows.
+- **Gold**: `#C4A25A`, the web `secondary` token (§21-C5), added to the mobile
+  palette as `base.gold[500]`. 4.38:1 on teal, so used here only for
+  display-size text (large text, 3:1), never for body copy.
+- **Sheet**: `background` (cream), top corners `radius 3xl` (24), holding the
+  form. Order: title, Google, "or with email", fields, primary button, links.
+  Google moves above the form because social sign-in is where most consumer
+  sign-ups come from. No drag handle: the sheet does not move, and a handle
+  would promise that it does.
+- **Password rules on sign-up**: the pop-up panel is replaced by a four-step bar
+  and one chip per rule (12+ characters, upper case, lower case, number, symbol)
+  under the field, visible before typing so the rules are known up front. The
+  "no repeated characters" and "not your name or email" rules show as a chip
+  only when broken. No strength word. Validity is unchanged
+  (`usePasswordRules().isValid`). Chip labels are translated; the old panel
+  showed them in English in every language. A broken chip rule turns the field
+  red without a line of red text under it, because the chip already names the
+  rule (`PASSWORD_CHIP_ERROR_TYPES`). Errors no chip covers (empty, too long, a
+  character that is not allowed, a server error) still show as text.
+- **Headline sizes**: the white statement is `7xl` (48), the gold line a step
+  down at `5xl` (36). Each line fits itself to one line, so a long translation
+  ("ÉCONOMISEZ DE L'ARGENT.") shrinks only its own line. The French sign-in line
+  reads in full, rather than a bare "ÉCONOMISEZ" (owner request).
+- **Arabic headline**: Bebas Neue has no Arabic letters, so Arabic falls back to
+  the primary family, set `bold` (at the fallback's regular weight it read thin
+  on a device) with 1.25x line height so the marks above and below the letters
+  are not clipped. Same two sizes.
+- **Fields**: all required, so no asterisks. Pill-shaped like the Google button
+  (`radius full`), with a hairline border (`hairlineWidth`: one physical pixel
+  up to a 3.75 pixel ratio, two above it) in `outline`. The owner asked for a
+  lighter border: the width goes, the colour stays, because `outline` is what
+  holds 3:1 against the sheet (WCAG 1.4.11). Focus (teal) and error (red)
+  colours are unchanged.
+- **Primary buttons are pills** (`Button` / `MorphingButton` `shape='pill'`),
+  matching the fields and the Google button on this sheet. The default shape
+  (`radius md`, §13.1) is unchanged everywhere else.
+- **The Google button keeps its 1px `#747775` stroke** (§19-E35). Google's light
+  theme requires it; the neutral theme drops the stroke but fills `#F2F2F2`,
+  which nearly vanishes on the cream sheet. Thinning it would break Google's
+  branding terms.
 
 ## 20. Governance Rule
 
@@ -2886,3 +3023,11 @@ deliberate decision from a drift.
 | 2026-10-15 | §19-E37 follow-up: the three tickets are one size whatever their copy (`grid-auto-rows: 1fr`, perforation at the foot); the pickup ticket shows the shop's code being typed into the app, the real flow (the consumer never holds the code); the Section 4 wave is back over Section 3's bag. Section 5 and the marquee left styled-jsx for CSS modules (hydration mismatch), and `<style jsx>` is now a lint error.                                                                                                                                                                                                                                                                                       |
 | 2026-10-15 | §19-E37 round two, §13.14 table: `InkLoop` (Section 3's cycle), a "bientôt !" note in the app-launch popup, an "on recrute !" sticker on `/careers`, a ring on each city page's first neighbourhood, underlines on the key figure of `/esg` and `/companies`, and "fait à Tunis" in the footer.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 2026-10-16 | §19-E37 round two, §13.14 table: the `InkLoop` round Section 3's bag removed at the owner's request, and the component with it (it had no other use). Section 3's only marks are its two sparks, guarded by `touches-round-2.test.tsx`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 2026-10-17 | §19-E38 opened, §13.7 amended: the mobile tab bar is now a floating white capsule with a label on every tab and a sliding cream indicator (owner's pick from five concepts); Arabic Profile tab label shortened to "حسابي". §19-E39 opened: the Home offer-card strip colours recorded, Urgent moved to watermelon `#D63850`, Hottest/Today/Tomorrow flagged for contrast.                                                                                                                                                                                                                                                                                                                                 |
+| 2026-10-17 | §19-E38 revised and §13.7 amended: at the owner's request the tab bar takes the HTML concept's exact values (68px, 14px side gap, 6px inner padding, pill radius 18) and drops its labels; icons grow to 26. The labels' removal is recorded as an owner decision against §13.7.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 2026-10-17 | §19-E39 resolved: Hottest, Today and Tomorrow strips moved one step darker (`#B45309`, `#15803D`, `#4F46E5`) at the owner's choice; all four strips pass AA for the white copy.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-10-17 | §19-E40 opened: sign-in and sign-up rebuilt as design B (brand headline on teal, form on a cream sheet, Google first, password rule chips under the field instead of the pop-up panel). Brand gold `#C4A25A` added to the mobile palette as `base.gold[500]`.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 2026-10-17 | §19-E34 revised: Pastry split out of Bakery as its own home/favourites/search category (nine categories). §19-E40: auth primary buttons are pills (`shape='pill'`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 2026-10-17 | §19-E40: the auth headline's gold line is `5xl` (36) under a `7xl` statement, each line fitting itself; French sign-in reads "ÉCONOMISEZ DE L'ARGENT." in full.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-10-17 | §19-E40: the Arabic auth headline uses the primary family in bold (Bebas Neue has no Arabic glyphs; the regular fallback read thin).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-10-17 | §19-E40: on sign-up a broken password rule shows as the red field and its chip only; the matching red text under the field is gone.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

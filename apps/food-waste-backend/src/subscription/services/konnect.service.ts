@@ -9,7 +9,8 @@ const KONNECT_TIMEOUT_MS = 8_000;
 export interface KonnectInitPaymentParams {
   amount: number;
   firstName: string;
-  lastName: string;
+  /** Optional since sign-up asks for the first name only; sent only when non-empty. */
+  lastName?: string;
   email: string;
   orderId: string;
   description: string;
@@ -114,7 +115,7 @@ export class KonnectService implements OnModuleInit {
       checkoutForm: true,
       addPaymentFeesToAmount: overrides?.addPaymentFeesToAmount ?? true,
       firstName: params.firstName,
-      lastName: params.lastName,
+      ...(params.lastName ? { lastName: params.lastName } : {}),
       email: params.email,
       orderId: params.orderId,
       silentWebhook: true,

@@ -210,9 +210,9 @@ export class UsersService implements IUsersService {
       if (!createUserDto?.firstName || createUserDto.firstName.trim() === '') {
         throw new BadRequestException(appError('FIRST_NAME_REQUIRED'));
       }
-      if (!createUserDto?.lastName || createUserDto.lastName.trim() === '') {
-        throw new BadRequestException(appError('LAST_NAME_REQUIRED'));
-      }
+      // No last-name check: mobile sign-up asks for the first name only, and
+      // RegisterDto validates a last name only when one is sent
+      // (.claude/work/signup-first-name-only.md).
     }
 
     try {

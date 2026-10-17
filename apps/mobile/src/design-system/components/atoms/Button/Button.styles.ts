@@ -4,7 +4,7 @@
 
 import { StyleSheet } from 'react-native';
 
-import type { ButtonVariant, ButtonSize } from './Button.types';
+import type { ButtonProps, ButtonVariant, ButtonSize } from './Button.types';
 import type { ThemeContextValue } from '../../../types';
 
 export const createButtonStyles = (
@@ -13,6 +13,7 @@ export const createButtonStyles = (
   size: ButtonSize,
   fullWidth: boolean = false,
   disabled: boolean = false,
+  shape: NonNullable<ButtonProps['shape']> = 'default',
 ) => {
   const { colors, spacing, typography, shadows } = theme;
 
@@ -21,7 +22,7 @@ export const createButtonStyles = (
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    borderRadius: spacing.radius.md,
+    borderRadius: shape === 'pill' ? spacing.radius.full : spacing.radius.md,
     borderWidth: 1,
     overflow: 'hidden' as const,
     ...shadows.component.button.primary,

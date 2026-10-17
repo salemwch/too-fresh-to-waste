@@ -73,6 +73,16 @@ const baseColors = {
     900: '#FF6F00',
   },
 
+  /**
+   * Brand gold - the web `secondary` token (#C4A25A, DESIGN.md §21-C5), which
+   * owns the dark teal ground (§2.2). Mobile had no step for it; added for the
+   * auth headline (§19-E40). Accent marks and large text on teal only: 4.38:1
+   * on #1E4448, so never body text, and never on a light ground.
+   */
+  gold: {
+    500: '#C4A25A',
+  },
+
   // Semantic Colors
   success: {
     50: '#E8F5E8',
@@ -491,6 +501,9 @@ export function withAlpha(color: string, alpha: number): string {
  */
 export const establishmentCategoryColors = {
   bakery: { tint: '#FDF1E0', accent: '#C8873E' },
+  // Sampled from the artwork (§19-E34): sponge cream tint, chocolate-icing
+  // accent. The accent is the selected label colour on white: 7.53:1.
+  pastry: { tint: '#FDF0E8', accent: '#9B2C2C' },
   restaurant: { tint: '#EEF3F6', accent: '#7C8B98' },
   cafe: { tint: '#F4ECE4', accent: '#6F4E37' },
   fastFood: { tint: '#FFF4E0', accent: '#E09A3C' },

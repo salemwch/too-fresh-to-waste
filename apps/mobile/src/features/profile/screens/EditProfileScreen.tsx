@@ -31,7 +31,6 @@ import {
   Pressable,
 } from 'react-native';
 import { launchImageLibrary, type ImagePickerResponse } from 'react-native-image-picker';
-import * as yup from 'yup';
 
 import { Text, Button, Card, Avatar, Icon, Input } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
@@ -45,13 +44,12 @@ import { SecureStorage } from '@/services/SecureStorage';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 import { showSuccessToast } from '@/utils/toast';
-import { nameRule } from '@/utils/validation/schemas';
 
 import type { EditProfileScreenNavigationProp } from '@/navigation/types';
-import type { Translate } from '@/i18n/translate';
-import type { InferType } from 'yup';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useFloatingTabBarContentInset } from '@/navigation/hooks/useFloatingTabBarInset';
+
+import { createProfileSchema, type ProfileFormData } from '../utils/profileSchema';
 
 const { base: sp } = spacingTokens;
 
@@ -62,44 +60,6 @@ interface EditProfileScreenProps {
 // ============================================================================
 // Validation Schema
 // ============================================================================
-
-// Names share the register form's rule. This screen used to allow only
-// [a-zA-Z], so "Hélène" or any name written in Arabic could not be saved.
-const createProfileSchema = (t: Translate) =>
-  yup.object().shape({
-    firstName: nameRule(t, 'validation.firstNameRequired'),
-
-    lastName: nameRule(t, 'validation.lastNameRequired'),
-
-    phoneNumber: yup
-      .string()
-      .nullable()
-      .matches(/^(\+\d{1,3}[- ]?)?\d{8,15}$/, t('validation.phoneInvalid', {})),
-
-    // Address fields
-    street: yup
-      .string()
-      .nullable()
-      .max(100, t('validation.maxChars', { max: 100 })),
-
-    city: yup
-      .string()
-      .nullable()
-      .max(50, t('validation.maxChars', { max: 50 })),
-
-    postalCode: yup
-      .string()
-      .nullable()
-      .matches(/^[0-9]{4,10}$/, t('validation.postalCodeDigits', { min: 4, max: 10 })),
-
-    country: yup
-      .string()
-      .nullable()
-      .max(50, t('validation.maxChars', { max: 50 })),
-  });
-
-// Derive type from Yup schema for better type inference with yupResolver
-type ProfileFormData = InferType<ReturnType<typeof createProfileSchema>>;
 
 // Component
 
@@ -129,11 +89,12 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ navigation
   // pad itself or its last row can never be scrolled clear of the shape.
   const tabBarInset = useFloatingTabBarContentInset(styles.scrollContent);
   const { t } = useTranslation();
-  const profileSchema = useMemo(() => createProfileSchema(t), [t]);
   const theme = useTheme();
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   const { user, avatarUri, initials } = useUserProfile();
+  const storedLastName = user?.lastName ?? '';
+  const profileSchema = useMemo(() => createProfileSchema(t, storedLastName), [t, storedLastName]);
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [isImageUploading, setIsImageUploading] = useState(false);

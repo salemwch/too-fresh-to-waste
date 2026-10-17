@@ -7,20 +7,9 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  Image,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, StyleSheet, Pressable } from 'react-native';
 
-import LeafLogo from '@/assets/images/leaf.webp';
-import WavingHand from '@/assets/images/waving-hand.webp';
-import { Input, Text, Card, Icon } from '@/design-system/components/atoms';
+import { Input, Text, Icon } from '@/design-system/components/atoms';
 import {
   ResendVerificationModal,
   AccountLockedModal,
@@ -33,6 +22,7 @@ import { Logger } from '@/utils/logger';
 import { showSuccessToast } from '@/utils/toast';
 import { createLoginSchema, type LoginFormData } from '@/utils/validation/schemas';
 
+import { AUTH_FIELD_STYLE, AUTH_LABEL_STYLE, AuthHeroLayout } from '../components/AuthHeroLayout';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { authService } from '../services/authService';
 import { loginFailureOutcome } from '../utils/loginFailure';
@@ -122,7 +112,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   const theme = useTheme();
   const { t } = useTranslation();
   const loginSchema = useMemo(() => createLoginSchema(t), [t]);
-  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const isLoading = useAppSelector(selectAuthIsLoading);
   const rawError = useAppSelector(selectAuthError);
@@ -353,361 +342,318 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   );
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
-    >
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
-        ]}
-        keyboardShouldPersistTaps='handled'
-        showsVerticalScrollIndicator={false}
-        scrollEnabled
+    <>
+      <AuthHeroLayout
+        headlineLine1={t('auth.heroSignInLine1')}
+        headlineLine2={t('auth.heroSignInLine2')}
+        title={t('auth.welcomeBack')}
+        testID='login-layout'
       >
-        {/* Header with Leaf Logo */}
-        <View style={styles.header}>
-          <Image
-            source={LeafLogo}
-            style={styles.leafLogo}
-            resizeMode='contain'
-            accessibilityLabel={t('auth.a11yBrandLogo')}
-            accessibilityHint={t('auth.a11yBrandLogoHint')}
-            accessibilityIgnoresInvertColors={true}
-          />
-        </View>
-
-        {/* Login Form Card */}
-        <Card style={styles.formCard}>
-          {/* Verification Status Badge (Top Right) */}
-          {isEmailUnverified && email && (
-            <View style={styles.verificationBadge}>
-              <View style={[styles.badge, unverifiedBadgeStyle]}>
-                <Icon name='close-circle' family='Ionicons' size='sm' color={theme.colors.error} />
-                <Text variant='label.small' weight='semibold' style={{ color: theme.colors.error }}>
-                  {t('auth.unverified')}
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {/* Welcome Back Header with Waving Hand */}
-          <View style={styles.welcomeHeader}>
-            <View style={styles.welcomeTitleRow}>
-              <Text variant='headline.large' weight='semibold' style={styles.welcomeTitle}>
-                {t('auth.welcomeBack')}
-              </Text>
-              <Image
-                source={WavingHand}
-                style={styles.wavingHand}
-                resizeMode='contain'
-                accessibilityLabel={t('auth.a11yWavingHand')}
-                accessibilityHint={t('auth.a11yWavingHandHint')}
-                accessibilityIgnoresInvertColors={true}
-              />
-            </View>
-            <Text variant='body.medium' color='secondary' style={styles.welcomeSubtitle}>
-              {t('auth.subtitle')}
+        {/* Unverified email badge */}
+        {isEmailUnverified && email ? (
+          <View style={[styles.badge, unverifiedBadgeStyle]}>
+            <Icon name='close-circle' family='Ionicons' size='sm' color={theme.colors.error} />
+            <Text variant='label.small' weight='semibold' style={{ color: theme.colors.error }}>
+              {t('auth.unverified')}
             </Text>
           </View>
+        ) : null}
 
-          {/* Global error message from Redux - Displays specific error from backend */}
-          {error !== null && error !== undefined && (
-            <View style={[styles.errorBanner, errorBannerStyle]}>
-              <View style={styles.errorBannerContent}>
-                <Icon
-                  name='alert-circle-outline'
-                  family='Ionicons'
-                  size='md'
-                  color={theme.colors.error}
-                />
-                <Text
-                  variant='body.small'
-                  weight='medium'
-                  style={[styles.errorText, { color: theme.colors.onErrorContainer }]}
-                >
-                  {error}
-                </Text>
-              </View>
+        {/* Google first: social sign-in is where most consumer sign-ups come from */}
+        <GoogleSignInButton />
 
-              {/* Resend Verification Email Button (only for unverified email errors) */}
-              {isEmailUnverified && email && (
-                <View style={[styles.resendSection, resendSectionStyle]}>
-                  <Text variant='body.small' color='secondary' style={styles.resendPrompt}>
-                    {t('auth.didntReceiveEmail')}
-                  </Text>
-                  <Pressable
-                    accessibilityRole='button'
-                    accessibilityLabel={t('auth.a11yResendVerification')}
-                    accessibilityHint={t('auth.a11yResendVerificationHint')}
-                    onPress={() => {
-                      void handleResendVerificationEmail();
-                    }}
-                    disabled={resendingEmail}
-                    style={styles.resendButton}
-                  >
-                    <Text
-                      variant='body.small'
-                      weight='semibold'
-                      style={{
-                        color: resendingEmail ? theme.colors.outlineVariant : theme.colors.primary,
-                      }}
-                    >
-                      {resendingEmail ? t('auth.sending') : t('auth.resendVerificationEmail')}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          )}
+        <View style={styles.divider}>
+          <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
+          <Text variant='body.small' color='secondary' style={styles.dividerText}>
+            {t('auth.orWithEmail')}
+          </Text>
+          <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
+        </View>
 
-          {/* Success Message for Resent Email */}
-          {resendSuccess && (
-            <View style={[styles.successBanner, successBannerStyle]}>
+        {/* Global error message from Redux - Displays specific error from backend */}
+        {error !== null && error !== undefined && (
+          <View style={[styles.errorBanner, errorBannerStyle]}>
+            <View style={styles.errorBannerContent}>
               <Icon
-                name='checkmark-circle-outline'
+                name='alert-circle-outline'
                 family='Ionicons'
                 size='md'
-                color={theme.colors.primary}
+                color={theme.colors.error}
               />
               <Text
                 variant='body.small'
                 weight='medium'
-                style={[styles.successText, { color: theme.colors.onPrimaryContainer }]}
+                style={[styles.errorText, { color: theme.colors.onErrorContainer }]}
               >
-                {t('auth.verificationEmailSent')}
+                {error}
               </Text>
             </View>
-          )}
 
-          {/* Error Message for Resend Failure */}
-          {typeof resendError === 'string' && resendError.trim() !== '' && (
-            <View style={[styles.errorBanner, errorBannerStyle]}>
-              <View style={styles.errorBannerContent}>
-                <Icon
-                  name='alert-circle-outline'
-                  family='Ionicons'
-                  size='md'
-                  color={theme.colors.error}
-                />
-                <Text
-                  variant='body.small'
-                  weight='medium'
-                  style={[styles.errorText, { color: theme.colors.onErrorContainer }]}
-                >
-                  {resendError}
+            {/* Resend Verification Email Button (only for unverified email errors) */}
+            {isEmailUnverified && email && (
+              <View style={[styles.resendSection, resendSectionStyle]}>
+                <Text variant='body.small' color='secondary' style={styles.resendPrompt}>
+                  {t('auth.didntReceiveEmail')}
                 </Text>
-              </View>
-            </View>
-          )}
-
-          {/* Email Input */}
-          <Controller
-            control={control}
-            name='email'
-            render={({ field: { onChange, onBlur, value } }) => (
-              <Input
-                label={t('auth.emailLabel')}
-                placeholder={t('auth.emailPlaceholder')}
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                keyboardType='email-address'
-                autoCapitalize='none'
-                autoCorrect={false}
-                autoComplete='email'
-                textContentType='emailAddress'
-                returnKeyType='next'
-                onSubmitEditing={() => passwordRef.current?.focus()}
-                leftIcon={<Icon name='mail-outline' family='Ionicons' size='md' />}
-                hasError={!!formErrors.email}
-                errorText={formErrors.email?.message}
-                editable={!isLoading}
-                testID='login-email-input'
-                fullWidth
-              />
-            )}
-          />
-
-          {/* Password Input */}
-          <Controller
-            control={control}
-            name='password'
-            render={({ field: { onChange, onBlur, value } }) => (
-              <Input
-                ref={passwordRef}
-                label={t('auth.passwordLabel')}
-                placeholder={t('auth.passwordPlaceholder')}
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                secureTextEntry={!showPassword}
-                autoCapitalize='none'
-                autoCorrect={false}
-                autoComplete='password'
-                textContentType='password'
-                returnKeyType='done'
-                onSubmitEditing={() => {
-                  void handleSubmit(onSubmit)();
-                }}
-                leftIcon={<Icon name='lock-closed-outline' family='Ionicons' size='md' />}
-                rightIcon={
-                  <Pressable
-                    accessibilityRole='button'
-                    accessibilityLabel={
-                      showPassword ? t('auth.a11yHidePassword') : t('auth.a11yShowPassword')
-                    }
-                    accessibilityHint={
-                      showPassword ? t('auth.a11yHidePasswordHint') : t('auth.a11yShowPasswordHint')
-                    }
-                    onPress={() => setShowPassword(!showPassword)}
-                  >
-                    <Icon
-                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                      family='Ionicons'
-                      size='md'
-                    />
-                  </Pressable>
-                }
-                hasError={!!formErrors.password}
-                errorText={formErrors.password?.message}
-                editable={!isLoading}
-                testID='login-password-input'
-                containerStyle={styles.passwordInput}
-                fullWidth
-              />
-            )}
-          />
-
-          {/* Remember Me & Forgot Password Row */}
-          <Controller
-            control={control}
-            name='rememberMe'
-            render={({ field: { onChange, value } }) => (
-              <View style={styles.optionsRow}>
-                <Pressable
-                  accessibilityRole='checkbox'
-                  accessibilityLabel={t('auth.a11yRememberMe')}
-                  accessibilityHint={t('auth.a11yRememberMeHint')}
-                  accessibilityState={{ checked: value === true }}
-                  style={styles.rememberMeContainer}
-                  onPress={() => onChange(!value)}
-                  disabled={isLoading}
-                >
-                  <View
-                    style={[
-                      styles.checkbox,
-                      {
-                        borderColor: theme.colors.outline,
-                        backgroundColor:
-                          value === true ? theme.colors.primary : theme.colors.surface,
-                      },
-                    ]}
-                  >
-                    {value === true && (
-                      <Text style={[styles.checkboxCheckmark, { color: theme.colors.onPrimary }]}>
-                        ✓
-                      </Text>
-                    )}
-                  </View>
-                  <Text variant='body.small' color='secondary' style={styles.rememberMeLabel}>
-                    {t('auth.rememberMe')}
-                  </Text>
-                </Pressable>
-
                 <Pressable
                   accessibilityRole='button'
-                  onPress={handleNavigateToForgotPassword}
-                  disabled={isLoading}
+                  accessibilityLabel={t('auth.a11yResendVerification')}
+                  accessibilityHint={t('auth.a11yResendVerificationHint')}
+                  onPress={() => {
+                    void handleResendVerificationEmail();
+                  }}
+                  disabled={resendingEmail}
+                  style={styles.resendButton}
                 >
                   <Text
                     variant='body.small'
-                    color='primary'
-                    weight='medium'
-                    style={styles.forgotPasswordLabel}
+                    weight='semibold'
+                    style={{
+                      color: resendingEmail ? theme.colors.outlineVariant : theme.colors.primary,
+                    }}
                   >
-                    {t('auth.forgotPassword')}
+                    {resendingEmail ? t('auth.sending') : t('auth.resendVerificationEmail')}
                   </Text>
                 </Pressable>
               </View>
             )}
-          />
-
-          {/* Login Button */}
-          <MorphingButton
-            label={t('auth.signIn')}
-            successLabel={t('auth.welcomeMessage')}
-            loading={isLoading}
-            success={loginSuccess}
-            onPress={() => {
-              void handleSubmit(onSubmit)();
-            }}
-            style={styles.loginButton}
-            testID='login-submit-button'
-          />
-
-          {/* Terms of Service */}
-          <Text variant='body.small' color='secondary' align='center' style={styles.terms}>
-            {t('auth.termsSignIn')}
-          </Text>
-
-          {/* Divider */}
-          <View style={styles.divider}>
-            <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
-            <Text variant='body.small' color='secondary' style={styles.dividerText}>
-              {t('common.or')}
-            </Text>
-            <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
           </View>
+        )}
 
-          {/* Google Sign-In */}
-          <GoogleSignInButton />
-
-          {/* Register Link */}
-          <View style={styles.registerContainer}>
-            <Text variant='body.medium' color={theme.colors.onSurfaceVariant}>
-              {t('auth.noAccount')}{' '}
-            </Text>
-            <Pressable
-              accessibilityRole='button'
-              onPress={handleNavigateToRegister}
-              disabled={isLoading}
+        {/* Success Message for Resent Email */}
+        {resendSuccess && (
+          <View style={[styles.successBanner, successBannerStyle]}>
+            <Icon
+              name='checkmark-circle-outline'
+              family='Ionicons'
+              size='md'
+              color={theme.colors.primary}
+            />
+            <Text
+              variant='body.small'
+              weight='medium'
+              style={[styles.successText, { color: theme.colors.onPrimaryContainer }]}
             >
-              <Text
-                variant='body.medium'
-                color={theme.colors.primary}
-                weight='semibold'
-                style={[styles.signUpText, { textDecorationColor: theme.colors.primary }]}
-              >
-                {t('auth.signUp')}
-              </Text>
-            </Pressable>
+              {t('auth.verificationEmailSent')}
+            </Text>
           </View>
+        )}
 
-          {/* Resend Verification Link */}
-          <View style={styles.verificationLinkContainer}>
-            <Text variant='body.small' color={theme.colors.onSurfaceVariant}>
-              {t('auth.needVerifyEmail')}{' '}
-            </Text>
-            <Pressable
-              accessibilityRole='button'
-              onPress={() => setShowResendModal(true)}
-              disabled={isLoading}
-            >
+        {/* Error Message for Resend Failure */}
+        {typeof resendError === 'string' && resendError.trim() !== '' && (
+          <View style={[styles.errorBanner, errorBannerStyle]}>
+            <View style={styles.errorBannerContent}>
+              <Icon
+                name='alert-circle-outline'
+                family='Ionicons'
+                size='md'
+                color={theme.colors.error}
+              />
               <Text
                 variant='body.small'
-                color={theme.colors.primary}
-                weight='semibold'
-                style={[styles.verificationLinkText, { textDecorationColor: theme.colors.primary }]}
+                weight='medium'
+                style={[styles.errorText, { color: theme.colors.onErrorContainer }]}
               >
-                {t('auth.resendLink')}
+                {resendError}
               </Text>
-            </Pressable>
+            </View>
           </View>
-        </Card>
-      </ScrollView>
+        )}
+
+        {/* Email Input */}
+        <Controller
+          control={control}
+          name='email'
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Input
+              label={t('auth.emailLabel')}
+              placeholder={t('auth.emailPlaceholder')}
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              keyboardType='email-address'
+              autoCapitalize='none'
+              autoCorrect={false}
+              autoComplete='email'
+              textContentType='emailAddress'
+              returnKeyType='next'
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              leftIcon={<Icon name='mail-outline' family='Ionicons' size='md' />}
+              hasError={!!formErrors.email}
+              errorText={formErrors.email?.message}
+              editable={!isLoading}
+              inputContainerStyle={AUTH_FIELD_STYLE}
+              labelStyle={AUTH_LABEL_STYLE}
+              testID='login-email-input'
+              fullWidth
+            />
+          )}
+        />
+
+        {/* Password Input */}
+        <Controller
+          control={control}
+          name='password'
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Input
+              ref={passwordRef}
+              label={t('auth.passwordLabel')}
+              placeholder={t('auth.passwordPlaceholder')}
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              secureTextEntry={!showPassword}
+              autoCapitalize='none'
+              autoCorrect={false}
+              autoComplete='password'
+              textContentType='password'
+              returnKeyType='done'
+              onSubmitEditing={() => {
+                void handleSubmit(onSubmit)();
+              }}
+              leftIcon={<Icon name='lock-closed-outline' family='Ionicons' size='md' />}
+              rightIcon={
+                <Pressable
+                  accessibilityRole='button'
+                  accessibilityLabel={
+                    showPassword ? t('auth.a11yHidePassword') : t('auth.a11yShowPassword')
+                  }
+                  accessibilityHint={
+                    showPassword ? t('auth.a11yHidePasswordHint') : t('auth.a11yShowPasswordHint')
+                  }
+                  onPress={() => setShowPassword(!showPassword)}
+                >
+                  <Icon
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    family='Ionicons'
+                    size='md'
+                  />
+                </Pressable>
+              }
+              hasError={!!formErrors.password}
+              errorText={formErrors.password?.message}
+              editable={!isLoading}
+              inputContainerStyle={AUTH_FIELD_STYLE}
+              labelStyle={AUTH_LABEL_STYLE}
+              testID='login-password-input'
+              fullWidth
+            />
+          )}
+        />
+
+        {/* Remember Me & Forgot Password Row */}
+        <Controller
+          control={control}
+          name='rememberMe'
+          render={({ field: { onChange, value } }) => (
+            <View style={styles.optionsRow}>
+              <Pressable
+                accessibilityRole='checkbox'
+                accessibilityLabel={t('auth.a11yRememberMe')}
+                accessibilityHint={t('auth.a11yRememberMeHint')}
+                accessibilityState={{ checked: value === true }}
+                style={styles.rememberMeContainer}
+                onPress={() => onChange(!value)}
+                disabled={isLoading}
+              >
+                <View
+                  style={[
+                    styles.checkbox,
+                    {
+                      borderColor: theme.colors.outline,
+                      backgroundColor: value === true ? theme.colors.primary : theme.colors.surface,
+                    },
+                  ]}
+                >
+                  {value === true && (
+                    <Text style={[styles.checkboxCheckmark, { color: theme.colors.onPrimary }]}>
+                      ✓
+                    </Text>
+                  )}
+                </View>
+                <Text variant='body.small' color='secondary' style={styles.rememberMeLabel}>
+                  {t('auth.rememberMe')}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole='button'
+                onPress={handleNavigateToForgotPassword}
+                disabled={isLoading}
+              >
+                <Text
+                  variant='body.small'
+                  color='primary'
+                  weight='medium'
+                  style={styles.forgotPasswordLabel}
+                >
+                  {t('auth.forgotPassword')}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        />
+
+        {/* Login Button */}
+        <MorphingButton
+          label={t('auth.signIn')}
+          successLabel={t('auth.welcomeMessage')}
+          loading={isLoading}
+          success={loginSuccess}
+          onPress={() => {
+            void handleSubmit(onSubmit)();
+          }}
+          shape='pill'
+          testID='login-submit-button'
+        />
+
+        {/* Register Link */}
+        <View style={styles.linkRow}>
+          <Text variant='body.medium' color={theme.colors.onSurfaceVariant}>
+            {t('auth.noAccount')}{' '}
+          </Text>
+          <Pressable
+            accessibilityRole='button'
+            onPress={handleNavigateToRegister}
+            disabled={isLoading}
+          >
+            <Text
+              variant='body.medium'
+              color={theme.colors.primary}
+              weight='semibold'
+              style={[styles.linkText, { textDecorationColor: theme.colors.primary }]}
+            >
+              {t('auth.signUp')}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Resend Verification Link */}
+        <View style={styles.linkRow}>
+          <Text variant='body.small' color={theme.colors.onSurfaceVariant}>
+            {t('auth.needVerifyEmail')}{' '}
+          </Text>
+          <Pressable
+            accessibilityRole='button'
+            onPress={() => setShowResendModal(true)}
+            disabled={isLoading}
+          >
+            <Text
+              variant='body.small'
+              color={theme.colors.primary}
+              weight='semibold'
+              style={[styles.linkText, { textDecorationColor: theme.colors.primary }]}
+            >
+              {t('auth.resendLink')}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Terms of Service */}
+        <Text variant='body.small' color='secondary' align='center' style={styles.terms}>
+          {t('auth.termsSignIn')}
+        </Text>
+      </AuthHeroLayout>
 
       {/* Resend Verification Modal */}
       <ResendVerificationModal
@@ -729,87 +675,30 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
           onPasswordReset={handleNavigateToForgotPassword}
         />
       )}
-    </KeyboardAvoidingView>
+    </>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-  },
-  header: {
-    alignItems: 'center',
-  },
-  leafLogo: {
-    width: 80,
-    height: 100,
-    transform: [{ scale: 2 }],
-  },
-  formCard: {
-    padding: 24,
-    marginBottom: 16,
-    position: 'relative',
-  },
-  verificationBadge: {
-    position: 'absolute',
-    top: 16,
-    insetInlineEnd: 16,
-    zIndex: 10,
-  },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 1,
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
+    alignSelf: 'flex-start',
+    gap: sp.xs,
+    paddingHorizontal: sp.sm,
+    paddingVertical: sp.xs,
+    borderRadius: spacingTokens.radius.lg,
     borderWidth: 1,
-    transform: [{ rotate: '3deg' }], // Slight tilt for visual interest
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  welcomeHeader: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  welcomeTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    // Wraps rather than clipping: the hand drops below the heading at large
-    // font scales instead of pushing "Back" off the row.
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  welcomeTitle: {
-    flexShrink: 1,
-    textAlign: 'center',
-  },
-  wavingHand: {
-    width: 28,
-    height: 28,
-  },
-  welcomeSubtitle: {
-    marginTop: 4,
-    textAlign: 'center',
   },
   errorBanner: {
     padding: sp[3],
-    borderRadius: 8,
-    marginBottom: 16,
+    borderRadius: spacingTokens.radius.md,
     borderWidth: 1,
   },
   errorBannerContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: sp.sm,
   },
   errorText: {
     flex: 1,
@@ -821,25 +710,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   resendPrompt: {
-    marginBottom: 6,
+    marginBottom: sp.xs,
   },
   resendButton: {
-    paddingVertical: 4,
+    paddingVertical: sp.xs,
   },
   successBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: sp.sm,
     padding: sp[3],
-    borderRadius: 8,
-    marginBottom: 16,
+    borderRadius: spacingTokens.radius.md,
     borderWidth: 1,
   },
   successText: {
     flex: 1,
-  },
-  passwordInput: {
-    marginTop: 0,
   },
   optionsRow: {
     flexDirection: 'row',
@@ -850,8 +735,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     rowGap: sp.sm,
     columnGap: sp.sm,
-    marginTop: sp[3],
-    marginBottom: 24,
   },
   rememberMeContainer: {
     flexDirection: 'row',
@@ -867,9 +750,9 @@ const styles = StyleSheet.create({
   checkbox: {
     width: 20,
     height: 20,
-    borderRadius: 4,
+    borderRadius: spacingTokens.radius.sm,
     borderWidth: 2,
-    marginEnd: 8,
+    marginEnd: sp.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -879,13 +762,9 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-  loginButton: {
-    marginBottom: 18,
-  },
   divider: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 24,
   },
   dividerLine: {
     // flexShrink so the rules yield to the label, not the other way round.
@@ -898,37 +777,19 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     flexShrink: 0,
-    marginHorizontal: 16,
+    marginHorizontal: sp.md,
   },
-  registerContainer: {
+  linkRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     flexWrap: 'wrap',
     columnGap: sp.xs,
   },
-  registerPrompt: {
-    flexShrink: 1,
-  },
-  signUpText: {
+  linkText: {
     textDecorationLine: 'underline',
-    // textDecorationColor is set inline using theme.colors.primary for dynamic theming
-  },
-  verificationLinkContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    columnGap: sp.xs,
-    marginTop: sp[3],
-  },
-  verificationLinkText: {
-    textDecorationLine: 'underline',
-    // textDecorationColor is set inline using theme.colors.primary for dynamic theming
   },
   terms: {
-    marginTop: 4,
-    marginBottom: 16,
-    paddingHorizontal: 8,
+    paddingHorizontal: sp.sm,
   },
 });

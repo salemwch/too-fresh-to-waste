@@ -24,6 +24,7 @@ import { Logger } from '@/utils/logger';
 
 import { useTheme } from '../../../providers';
 import { colorTokens } from '../../../tokens/colors';
+import { typographyTokens } from '../../../tokens/typography';
 import { Badge } from '../../atoms/Badge';
 import { Card } from '../../atoms/Card';
 import { ShimmerBlock } from '../../atoms/ShimmerBlock/ShimmerBlock';
@@ -56,15 +57,30 @@ const COLORS = {
 
 // ── Mascot configuration ─────────────────────────────────────────────────────
 
+/*
+ * Strip and price colour per Home section. Literals, recorded with their
+ * measured contrast in DESIGN.md §19-E39. Urgent is watermelon at the owner's
+ * request; this shade is the one that keeps the white strip copy at AA (4.62).
+ */
 const MASCOT_CONFIG: Record<MascotVariant, { color: string }> = {
-  urgent: { color: colorTokens.base.error[500] },
-  hottest: { color: '#D97706' },
-  today: { color: '#16A34A' },
-  tomorrow: { color: '#6366F1' },
+  urgent: { color: '#D63850' },
+  // One step darker than the originals (amber-600, green-600, indigo-500) so
+  // the white strip copy passes AA; owner choice 2026-10-17, §19-E39.
+  hottest: { color: '#B45309' },
+  today: { color: '#15803D' },
+  tomorrow: { color: '#4F46E5' },
 };
 
+/*
+ * Drawn on a 44x52 viewBox and scaled down to 32, about the height of two lines
+ * of strip copy (2 x lineHeight 15). At its native 52 it stood taller than the
+ * text and hung below it.
+ */
+const BAG_MASCOT_HEIGHT = 32;
+const BAG_MASCOT_WIDTH = Math.round((BAG_MASCOT_HEIGHT * 44) / 52);
+
 const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
-  <Svg width={44} height={52} viewBox='0 0 44 52'>
+  <Svg width={BAG_MASCOT_WIDTH} height={BAG_MASCOT_HEIGHT} viewBox='0 0 44 52'>
     {/* Handle */}
     <Path
       d='M15 20 Q15 8 22 8 Q29 8 29 20'
@@ -91,14 +107,14 @@ const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
         {/* Worried brows */}
         <Path
           d='M11 27 Q14 24 17 26'
-          stroke={colorTokens.base.error[500]}
+          stroke={MASCOT_CONFIG.urgent.color}
           strokeWidth='2'
           fill='none'
           strokeLinecap='round'
         />
         <Path
           d='M27 26 Q30 24 33 27'
-          stroke={colorTokens.base.error[500]}
+          stroke={MASCOT_CONFIG.urgent.color}
           strokeWidth='2'
           fill='none'
           strokeLinecap='round'
@@ -111,7 +127,7 @@ const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
         {/* Frown */}
         <Path
           d='M15 42 Q22 37 29 42'
-          stroke={colorTokens.base.error[500]}
+          stroke={MASCOT_CONFIG.urgent.color}
           strokeWidth='2.5'
           fill='none'
           strokeLinecap='round'
@@ -138,7 +154,7 @@ const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
         {/* Smirk */}
         <Path
           d='M17 41 Q24 47 31 41'
-          stroke='#D97706'
+          stroke={MASCOT_CONFIG.hottest.color}
           strokeWidth='2.5'
           fill='none'
           strokeLinecap='round'
@@ -159,7 +175,7 @@ const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
         {/* Wide smile */}
         <Path
           d='M12 39 Q22 49 32 39'
-          stroke='#16A34A'
+          stroke={MASCOT_CONFIG.today.color}
           strokeWidth='3'
           fill='none'
           strokeLinecap='round'
@@ -170,20 +186,20 @@ const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
     {variant === 'tomorrow' && (
       <G>
         {/* Nightcap */}
-        <Polygon points='22,2 13,21 31,21' fill='#4338CA' />
-        <Rect x='12' y='19' width='20' height='5' rx='2.5' fill='#4F46E5' />
+        <Polygon points='22,2 13,21 31,21' fill='#3730A3' />
+        <Rect x='12' y='19' width='20' height='5' rx='2.5' fill='#4338CA' />
         <Circle cx='22' cy='3' r='3' fill='white' fillOpacity={0.9} />
         {/* Sleeping eyes (closed arcs) */}
         <Path
           d='M10 30 Q15 26 20 30'
-          stroke='#6366F1'
+          stroke={MASCOT_CONFIG.tomorrow.color}
           strokeWidth='2.5'
           fill='none'
           strokeLinecap='round'
         />
         <Path
           d='M24 30 Q29 26 34 30'
-          stroke='#6366F1'
+          stroke={MASCOT_CONFIG.tomorrow.color}
           strokeWidth='2.5'
           fill='none'
           strokeLinecap='round'
@@ -191,7 +207,7 @@ const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
         {/* Drooping mouth */}
         <Path
           d='M18 40 Q22 38 26 40'
-          stroke='#818CF8'
+          stroke='#6366F1'
           strokeWidth='2'
           fill='none'
           strokeLinecap='round'
@@ -648,8 +664,16 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
     if (mascotVariant == null || mascotCopy == null) return null;
     const config = MASCOT_CONFIG[mascotVariant];
     return (
-      <View style={[styles.mascotStrip, { backgroundColor: config.color }]}>
+      <View
+        style={[styles.mascotStrip, { backgroundColor: config.color }]}
+        testID={`${testID}-mascot-strip`}
+      >
         <BagMascotSvg variant={mascotVariant} />
+        {/*
+         * The copy has no forced line break: it sits on one line, centred on the
+         * bag, and wraps where it is longer (French Urgent). Three lines, not two,
+         * so a large system font wraps further instead of cutting the sentence.
+         */}
         <Text variant='label.small' style={styles.mascotCopy} numberOfLines={3}>
           {mascotCopy}
         </Text>
@@ -845,6 +869,9 @@ const createStyles = (
       fontSize: 11,
       fontWeight: '700',
       lineHeight: 15,
+      // label.small tracks at 0.5, which pushes the English Urgent line onto a
+      // second line at 360dp. The approved strip is set without tracking.
+      letterSpacing: typographyTokens.letterSpacing.normal,
     },
     content: {
       flex: 1,

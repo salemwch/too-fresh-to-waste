@@ -5,8 +5,9 @@
  * --------------------------
  * Both sheets were `height: SCREEN_HEIGHT * 0.45` anchored at `bottom: 0`, and
  * the floating tab bar is absolutely positioned over the bottom ~110dp of the
- * screen. On a 800dp phone that left 360dp of sheet with 110dp of it behind the
- * bar - so a third of the panel the user opened to read offers was covered by
+ * screen (the scalloped bar of the time; the capsule since 2026-10-17 is
+ * 84dp + inset, read through the same `tabBarInset`). On a 800dp phone that
+ * left 360dp of sheet with 110dp of it behind the bar - so a third of the panel the user opened to read offers was covered by
  * navigation, and the last card could never be scrolled clear of it.
  *
  * WHY HEIGHT + INSET RATHER THAN A BIGGER RATIO

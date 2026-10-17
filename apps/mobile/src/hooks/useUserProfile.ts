@@ -66,15 +66,14 @@ export function useUserProfile(): UseUserProfileReturn {
     // Resolve avatar: profileImage takes precedence over avatar
     const avatarUri = resolveUri(user.profileImage) ?? resolveUri(user.avatar) ?? null;
 
-    // Compute initials from first + last name
+    // Initials and name from whichever names exist: since 2026-10-17 sign-up
+    // asks for the first name only, and requiring both turned "Salma" into
+    // "U" / "User".
     const firstInitial = user.firstName?.[0] ?? '';
     const lastInitial = user.lastName?.[0] ?? '';
-    const initials =
-      firstInitial && lastInitial ? `${firstInitial}${lastInitial}`.toUpperCase() : 'U';
+    const initials = `${firstInitial}${lastInitial}`.toUpperCase() || 'U';
 
-    // Display name
-    const displayName =
-      user.firstName && user.lastName ? `${user.firstName} ${user.lastName}` : 'User';
+    const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ') || 'User';
 
     return {
       user,

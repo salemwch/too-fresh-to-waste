@@ -6,14 +6,7 @@ import type { ComponentSize, StyleSystemProps, IconFamily } from '../../../types
 import type { PressableProps, StyleProp, TextStyle, ViewStyle } from 'react-native';
 
 export type ButtonVariant =
-  | 'primary'
-  | 'secondary'
-  | 'tertiary'
-  | 'ghost'
-  | 'danger'
-  | 'success'
-  | 'outline'
-  | 'text';
+  'primary' | 'secondary' | 'tertiary' | 'ghost' | 'danger' | 'success' | 'outline' | 'text';
 
 export type ButtonSize = ComponentSize;
 
@@ -67,6 +60,12 @@ export interface ButtonProps extends Omit<PressableProps, 'style'>, StyleSystemP
    * Platform-specific styling preference
    */
   platform?: 'ios' | 'android' | 'auto';
+
+  /**
+   * Corner shape. 'default' is the system radius (md); 'pill' rounds both ends
+   * fully, used on the auth sheet to match its pill fields (DESIGN.md §19-E40).
+   */
+  shape?: 'default' | 'pill';
 
   /**
    * Custom style overrides

@@ -17,8 +17,10 @@ import ar from '../../../i18n/locales/ar.json';
 import fr from '../../../i18n/locales/fr.json';
 import {
   NAME_PATTERN,
+  PASSWORD_CHIP_ERROR_TYPES,
   createEmailSchema,
   createRegisterMobileSchema,
+  optionalNameRule,
   createResetPasswordSchema,
 } from '../schemas';
 
@@ -102,12 +104,70 @@ describe('messages follow the viewer language', () => {
   it('names the field that is missing', async () => {
     const message = await firstError(() =>
       createRegisterMobileSchema(tIn('en')).validate({
-        firstName: 'Salem',
-        lastName: '',
+        firstName: '',
         email: 'a@b.tn',
         password: 'Abcdefghij1!',
       }),
     );
-    expect(message).toBe('Last name is required');
+    expect(message).toBe(tIn('en')('validation.firstNameRequired', {}));
+  });
+
+  it('accepts a sign-up with no last name (first name only since 2026-10-17)', async () => {
+    await expect(
+      createRegisterMobileSchema(tIn('en')).validate({
+        firstName: 'Salem',
+        email: 'a@b.tn',
+        password: 'Abcdefghij1!',
+      }),
+    ).resolves.toBeTruthy();
+  });
+});
+
+describe('optionalNameRule', () => {
+  const rule = optionalNameRule(tIn('en'));
+
+  it.each([
+    ['empty', ''],
+    ['missing', undefined],
+    ['a normal name', 'Ben Ali'],
+    ['an accented name', 'Hélène'],
+    ['an Arabic name', 'بن علي'],
+  ])('accepts %s', async (_label, value) => {
+    // Resolves to the trimmed value; a missing one becomes '' (the default).
+    await expect(rule.validate(value)).resolves.toBe(value?.trim() ?? '');
+  });
+
+  it.each([
+    ['one letter', 'B'],
+    ['digits', 'Ben2'],
+    ['more than 50 characters', 'B'.repeat(51)],
+  ])('refuses %s', async (_label, value) => {
+    await expect(rule.validate(value)).rejects.toBeTruthy();
+  });
+});
+
+describe('passwordRule error types (what the sign-up chips hide)', () => {
+  const schema = createResetPasswordSchema(tIn('en'));
+  const typeOf = async (password: string): Promise<string | undefined> => {
+    try {
+      await schema.validate({ password });
+      return undefined;
+    } catch (e) {
+      return (e as { type?: string }).type;
+    }
+  };
+
+  it.each([
+    ['Abc1!', 'min', true],
+    ['abcdefghij1!', 'uppercase', true],
+    ['ABCDEFGHIJ1!', 'lowercase', true],
+    ['Abcdefghijk!', 'number', true],
+    ['Abcdefghij12', 'special', true],
+    ['', 'required', false],
+    ['Abcdefghij 1!', 'allowedChars', false],
+    [`Ab1!${'a'.repeat(200)}`, 'max', false],
+  ])('%j fails as %s (shown by a chip: %s)', async (password, type, onChip) => {
+    expect(await typeOf(password)).toBe(type);
+    expect(PASSWORD_CHIP_ERROR_TYPES.has(type)).toBe(onChip);
   });
 });

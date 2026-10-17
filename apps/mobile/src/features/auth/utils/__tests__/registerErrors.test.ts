@@ -44,3 +44,18 @@ describe('registerFieldErrors', () => {
     expect(isRegisterFieldError(failure)).toBe(false);
   });
 });
+
+describe('last name - not a sign-up field since 2026-10-17', () => {
+  /*
+   * The form no longer renders a last-name field. A last-name error (an older
+   * backend, or a future rule) set on that field would show nowhere and also
+   * suppress the banner, so sign-up would fail with no message at all.
+   */
+  it.each([
+    { code: 'LAST_NAME_REQUIRED', message: 'Enter your last name.' },
+    { validationErrors: { lastName: 'Last name must be at least 2 characters long' } },
+  ])('sends a last-name failure to the banner: %j', failure => {
+    expect(registerFieldErrors(failure)).toEqual({});
+    expect(isRegisterFieldError(failure)).toBe(false);
+  });
+});

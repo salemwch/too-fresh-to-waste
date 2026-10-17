@@ -38,6 +38,7 @@ export const Button = forwardRef<React.ComponentRef<typeof Pressable>, ButtonPro
       rightIconFamily,
       fullWidth = false,
       platform: _platform = 'auto',
+      shape = 'default',
       style,
 
       textStyle,
@@ -61,7 +62,7 @@ export const Button = forwardRef<React.ComponentRef<typeof Pressable>, ButtonPro
     const { guardedPress } = usePressGuard(onPress ?? undefined, pressGuardMs ?? 0);
 
     // Create styles based on current props and theme
-    const styles = createButtonStyles(theme, variant, size, fullWidth, isDisabled);
+    const styles = createButtonStyles(theme, variant, size, fullWidth, isDisabled, shape);
 
     // Get icon size based on button size
     const getIconSize = () => {

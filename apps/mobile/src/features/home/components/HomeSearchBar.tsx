@@ -56,7 +56,7 @@ interface HomeSearchBarProps {
 const COLORS = {
   brand: colorTokens.base.primary[500],
   /** Pure white, not `surface` (#FAFAFA): the field sits on the cream ground
-   *  and reads cleaner at full white, matching the tab bar silhouette. */
+   *  and reads cleaner at full white, matching the tab bar capsule. */
   field: colorTokens.base.neutral[0],
   onBrand: colorTokens.base.neutral[0],
   danger: colorTokens.base.error[500],
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   },
 
   // Pill field, no border - the shadow carries the edge against the cream
-  // ground, the same way the tab bar silhouette does.
+  // ground, the same way the tab bar capsule does.
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',

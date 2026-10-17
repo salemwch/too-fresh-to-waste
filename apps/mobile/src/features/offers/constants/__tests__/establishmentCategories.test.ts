@@ -88,9 +88,15 @@ describe('category mapping covers the whole enum', () => {
     }
   });
 
-  it('has eight categories with unique ids', () => {
-    expect(ESTABLISHMENT_CATEGORIES).toHaveLength(8);
-    expect(new Set(ALL_IDS).size).toBe(8);
+  it('has nine categories with unique ids', () => {
+    expect(ESTABLISHMENT_CATEGORIES).toHaveLength(9);
+    expect(new Set(ALL_IDS).size).toBe(9);
+  });
+
+  it('keeps bakery and pastry apart (each filterable on its own since 2026-10-17)', () => {
+    expect(CATEGORY_BY_TYPE[EstablishmentType.BAKERY]).toBe('bakery');
+    expect(CATEGORY_BY_TYPE[EstablishmentType.PASTRY_SHOP]).toBe('pastry');
+    expect(ALL_IDS.indexOf('pastry')).toBe(ALL_IDS.indexOf('bakery') + 1);
   });
 
   it('gives every category usable artwork of a known kind', () => {
@@ -177,10 +183,13 @@ describe('labels resolve in every shipped locale', () => {
 
 describe('typesForCategory', () => {
   it('returns the declared types for a known id', () => {
-    expect(typesForCategory('bakery')).toEqual([
-      EstablishmentType.BAKERY,
-      EstablishmentType.PASTRY_SHOP,
+    expect(typesForCategory('restaurant')).toEqual([
+      EstablishmentType.RESTAURANT,
+      EstablishmentType.BUFFET_RESTAURANT,
+      EstablishmentType.SUSHI_RESTAURANT,
     ]);
+    expect(typesForCategory('bakery')).toEqual([EstablishmentType.BAKERY]);
+    expect(typesForCategory('pastry')).toEqual([EstablishmentType.PASTRY_SHOP]);
   });
 
   it('returns an empty list for an unknown id rather than throwing', () => {
@@ -207,7 +216,14 @@ describe('isCategoryActive', () => {
 
   it('is true when every owned type is selected', () => {
     expect(
-      isCategoryActive([EstablishmentType.BAKERY, EstablishmentType.PASTRY_SHOP], 'bakery'),
+      isCategoryActive(
+        [
+          EstablishmentType.RESTAURANT,
+          EstablishmentType.BUFFET_RESTAURANT,
+          EstablishmentType.SUSHI_RESTAURANT,
+        ],
+        'restaurant',
+      ),
     ).toBe(true);
   });
 
@@ -215,7 +231,20 @@ describe('isCategoryActive', () => {
     // "Any", not "all". The filter sheet or a persisted state from an older
     // build can hold a single type; requiring all of them would make that state
     // undisplayable — filtered results with an unlit chip and no way to clear.
-    expect(isCategoryActive([EstablishmentType.PASTRY_SHOP], 'bakery')).toBe(true);
+    expect(isCategoryActive([EstablishmentType.SUSHI_RESTAURANT], 'restaurant')).toBe(true);
+  });
+
+  it('does not light Bakery for a pastry shop, nor Pastry for a bakery', () => {
+    expect(isCategoryActive([EstablishmentType.PASTRY_SHOP], 'bakery')).toBe(false);
+    expect(isCategoryActive([EstablishmentType.BAKERY], 'pastry')).toBe(false);
+  });
+
+  it('lights both for a filter saved when they were one category', () => {
+    // Before 2026-10-17 selecting Bakery wrote both types. That saved state
+    // filters both, so both chips must show selected and each can be cleared.
+    const legacy = [EstablishmentType.BAKERY, EstablishmentType.PASTRY_SHOP];
+    expect(activeCategories(legacy).map(c => c.id)).toEqual(['bakery', 'pastry']);
+    expect(toggleCategoryTypes(legacy, 'pastry')).toEqual([EstablishmentType.BAKERY]);
   });
 
   it('is false when only another category is selected', () => {
@@ -243,9 +272,10 @@ describe('isCategoryActive', () => {
 
 describe('toggleCategoryTypes', () => {
   it('adds every owned type when turning a category on', () => {
-    expect(toggleCategoryTypes([], 'bakery')).toEqual([
-      EstablishmentType.BAKERY,
-      EstablishmentType.PASTRY_SHOP,
+    expect(toggleCategoryTypes([], 'restaurant')).toEqual([
+      EstablishmentType.RESTAURANT,
+      EstablishmentType.BUFFET_RESTAURANT,
+      EstablishmentType.SUSHI_RESTAURANT,
     ]);
   });
 
@@ -288,15 +318,20 @@ describe('toggleCategoryTypes', () => {
   });
 
   it('preserves types belonging to other categories when turning on', () => {
-    const next = toggleCategoryTypes([EstablishmentType.CAFE], 'bakery');
+    const next = toggleCategoryTypes([EstablishmentType.CAFE], 'restaurant');
     expect(next).toContain(EstablishmentType.CAFE);
-    expect(next).toContain(EstablishmentType.BAKERY);
-    expect(next).toContain(EstablishmentType.PASTRY_SHOP);
+    expect(next).toContain(EstablishmentType.RESTAURANT);
+    expect(next).toContain(EstablishmentType.SUSHI_RESTAURANT);
   });
 
   it('preserves types belonging to other categories when turning off', () => {
-    const start = [EstablishmentType.CAFE, EstablishmentType.BAKERY, EstablishmentType.PASTRY_SHOP];
-    expect(toggleCategoryTypes(start, 'bakery')).toEqual([EstablishmentType.CAFE]);
+    const start = [
+      EstablishmentType.CAFE,
+      EstablishmentType.RESTAURANT,
+      EstablishmentType.BUFFET_RESTAURANT,
+      EstablishmentType.SUSHI_RESTAURANT,
+    ];
+    expect(toggleCategoryTypes(start, 'restaurant')).toEqual([EstablishmentType.CAFE]);
   });
 
   it('leaves unrecognised types in place', () => {
@@ -322,9 +357,13 @@ describe('toggleCategoryTypes', () => {
   });
 
   it('does not duplicate types already present', () => {
-    const start = [EstablishmentType.BAKERY, EstablishmentType.PASTRY_SHOP];
+    const start = [
+      EstablishmentType.RESTAURANT,
+      EstablishmentType.BUFFET_RESTAURANT,
+      EstablishmentType.SUSHI_RESTAURANT,
+    ];
     // Already fully on, so this is a turn-off, not a duplicating add.
-    expect(toggleCategoryTypes(start, 'bakery')).toEqual([]);
+    expect(toggleCategoryTypes(start, 'restaurant')).toEqual([]);
   });
 
   describe('referential stability — the perf contract', () => {
@@ -364,10 +403,14 @@ describe('activeCategories', () => {
   });
 
   it('returns one entry per category, not one per underlying type', () => {
-    // Selecting Bakery writes two types. The chips row must show one chip.
-    const result = activeCategories([EstablishmentType.BAKERY, EstablishmentType.PASTRY_SHOP]);
+    // Selecting Restaurant writes three types. The chips row must show one chip.
+    const result = activeCategories([
+      EstablishmentType.RESTAURANT,
+      EstablishmentType.BUFFET_RESTAURANT,
+      EstablishmentType.SUSHI_RESTAURANT,
+    ]);
     expect(result).toHaveLength(1);
-    expect(result[0]?.id).toBe('bakery');
+    expect(result[0]?.id).toBe('restaurant');
   });
 
   it('returns categories in canonical order regardless of selection order', () => {

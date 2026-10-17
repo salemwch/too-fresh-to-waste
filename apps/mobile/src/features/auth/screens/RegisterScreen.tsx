@@ -10,28 +10,27 @@ import Icon from '@react-native-vector-icons/ionicons';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  Linking,
-} from 'react-native';
+import { View, StyleSheet, Pressable, Linking, type ScrollViewInstance } from 'react-native';
 
-import { Button, Input, Text, Card } from '@/design-system/components/atoms';
-import { PasswordStrengthIndicator } from '@/design-system/components/molecules';
+import { Button, Input, Text } from '@/design-system/components/atoms';
+import { PasswordRuleChips } from '@/design-system/components/molecules';
 import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
+import { useIsKeyboardShown } from '@/hooks/useIsKeyboardShown';
 import { Logger } from '@/utils/logger';
 import { resolveAuthError } from '../utils/resolveAuthError';
-import { registerFieldErrors, type RegisterFailure } from '../utils/registerErrors';
+import {
+  registerFieldErrors,
+  type RegisterFailure,
+  type RegisterField,
+} from '../utils/registerErrors';
 import {
   createRegisterMobileSchema,
+  PASSWORD_CHIP_ERROR_TYPES,
   type RegisterMobileFormData,
 } from '@/utils/validation/schemas';
 
+import { AUTH_FIELD_STYLE, AUTH_LABEL_STYLE, AuthHeroLayout } from '../components/AuthHeroLayout';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { registerAsync, clearError } from '../store/authSlice';
 import { UserRole } from '../types';
@@ -83,7 +82,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
     mode: 'onBlur', // Validate on blur for better UX
     defaultValues: {
       firstName: '',
-      lastName: '',
       email: '',
       password: '',
     },
@@ -93,12 +91,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
   const password = watch('password');
   const email = watch('email');
   const firstName = watch('firstName');
-  const lastName = watch('lastName');
 
   // Show password toggles
   const [showPassword, setShowPassword] = useState(false);
 
-  // Password validity state (from PasswordStrengthIndicator)
+  // Password validity state (from PasswordRuleChips, i.e. usePasswordRules)
   const [isPasswordValid, setIsPasswordValid] = useState(false);
 
   // Track if global error banner is dismissed
@@ -132,7 +129,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
    */
   const onSubmit = useCallback(
     async (formData: RegisterMobileFormData) => {
-      // Additional check: password strength (from PasswordStrengthIndicator)
+      // Additional check: password rules (from PasswordRuleChips)
       if (!isPasswordValid) {
         setError('password', {
           type: 'manual',
@@ -148,7 +145,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
           email: formData.email.trim().toLowerCase(),
           password: formData.password,
           firstName: formData.firstName.trim(),
-          lastName: formData.lastName.trim(),
           role: UserRole.CONSUMER,
           ...(referralCode ? { referralCode } : {}),
         };
@@ -166,7 +162,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
           // code. A failure with no field is in the Redux banner (authSlice).
           const failure = (dispatchResult.payload ?? {}) as RegisterFailure;
           Object.entries(registerFieldErrors(failure)).forEach(([field, message]) => {
-            setError(field as keyof RegisterMobileFormData, { type: 'manual', message });
+            setError(field as RegisterField, { type: 'manual', message });
           });
           return;
         }
@@ -199,334 +195,288 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
   }, [navigation]);
 
   /**
-   * Render label with required asterisk
+   * Back only when there is a screen to return to. Register is also reached by
+   * `replace` from the welcome screen, where the old header's back button
+   * called goBack() on an empty stack and did nothing.
    */
-  const renderRequiredLabel = (label: string) => (
-    <>
-      {label} <Text style={{ color: theme.colors.error }}>*</Text>
-    </>
-  );
+  const canGoBack = navigation.canGoBack();
+  const handleBack = useCallback(() => navigation.goBack(), [navigation]);
+
+  /*
+   * Password is the last field, and its rules sit under it. Android scrolls only
+   * far enough to show the focused field, which left the rules under the
+   * keyboard (seen on the OPPO), so the sheet scrolls to its end once the field
+   * has focus with the keyboard up.
+   */
+  const sheetRef = useRef<ScrollViewInstance>(null);
+  const isKeyboardShown = useIsKeyboardShown();
+  const [isPasswordFocused, setIsPasswordFocused] = useState(false);
+  const passwordError = formErrors.password?.message;
+  /*
+   * The chips under the field already say which rule is missing, so a rule
+   * error shows as the red border only, not as a second line of red text.
+   */
+  const passwordErrorText = PASSWORD_CHIP_ERROR_TYPES.has(formErrors.password?.type ?? '')
+    ? undefined
+    : passwordError;
+  useEffect(() => {
+    if (isKeyboardShown && isPasswordFocused) {
+      sheetRef.current?.scrollToEnd({ animated: true });
+    }
+    // password and passwordError: what is under the field changes as the user
+    // types (a guard chip) or submits (an error), and that has to stay in view.
+  }, [isKeyboardShown, isPasswordFocused, password, passwordError]);
+
+  /** Stable, so the rule checks are not recomputed on every keystroke elsewhere. */
+  const passwordContext = useMemo(() => ({ email, firstName }), [email, firstName]);
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+    <AuthHeroLayout
+      ref={sheetRef}
+      headlineLine1={t('auth.heroSignUpLine1')}
+      headlineLine2={t('auth.heroSignUpLine2')}
+      title={t('register.title')}
+      {...(canGoBack ? { onBack: handleBack } : {})}
+      testID='register-layout'
     >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps='handled'
-        showsVerticalScrollIndicator
-        contentInsetAdjustmentBehavior='automatic'
-        bounces
-        scrollEnabled
-        nestedScrollEnabled
-      >
-        <Card style={styles.formCard}>
-          {/* Global error message from Redux - dismissable banner */}
-          {error !== undefined &&
-            error !== '' &&
-            error.trim() !== '' &&
-            // authSlice only sets a global error when no field owns it.
-            !isGlobalErrorDismissed && (
-              <View style={[styles.errorBanner, { backgroundColor: theme.colors.errorContainer }]}>
-                <Icon
-                  name='alert-circle'
-                  size={20}
-                  color={theme.colors.onErrorContainer}
-                  style={styles.errorIcon}
-                />
-                <Text
-                  variant='body.small'
-                  style={[styles.errorBannerText, { color: theme.colors.onErrorContainer }]}
-                >
-                  {resolveAuthError(t, error)}
-                </Text>
-                <Pressable
-                  accessibilityRole='button'
-                  accessibilityLabel={t('register.dismissError')}
-                  accessibilityHint={t('auth.a11yCloseError')}
-                  onPress={() => {
-                    setIsGlobalErrorDismissed(true);
-                    dispatch(clearError());
-                  }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Icon name='close' size={20} color={theme.colors.onErrorContainer} />
-                </Pressable>
-              </View>
-            )}
-
-          {/* Name Fields Row */}
-          <View style={styles.nameRow}>
-            <View style={styles.nameField}>
-              <Controller
-                control={control}
-                name='firstName'
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <Input
-                    label={renderRequiredLabel(t('register.firstNameLabel'))}
-                    placeholder={t('register.firstNamePlaceholder')}
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    autoCapitalize='words'
-                    autoCorrect={false}
-                    hasError={!!formErrors.firstName}
-                    errorText={formErrors.firstName?.message}
-                    editable={!isLoading}
-                    testID='register-firstName-input'
-                  />
-                )}
-              />
-            </View>
-            <View style={styles.nameField}>
-              <Controller
-                control={control}
-                name='lastName'
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <Input
-                    label={renderRequiredLabel(t('register.lastNameLabel'))}
-                    placeholder={t('register.lastNamePlaceholder')}
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    autoCapitalize='words'
-                    autoCorrect={false}
-                    hasError={!!formErrors.lastName}
-                    errorText={formErrors.lastName?.message}
-                    editable={!isLoading}
-                    testID='register-lastName-input'
-                  />
-                )}
-              />
-            </View>
-          </View>
-
-          {/* Email Input */}
-          <Controller
-            control={control}
-            name='email'
-            render={({ field: { onChange, onBlur, value } }) => (
-              <Input
-                label={renderRequiredLabel(t('register.emailLabel'))}
-                placeholder={t('register.emailPlaceholder')}
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                keyboardType='email-address'
-                autoCapitalize='none'
-                autoCorrect={false}
-                autoComplete='email'
-                leftIcon='mail-outline'
-                leftIconFamily='Ionicons'
-                hasError={!!formErrors.email}
-                errorText={formErrors.email?.message}
-                editable={!isLoading}
-                testID='register-email-input'
-                style={styles.input}
-              />
-            )}
-          />
-
-          {/* Phone verification deferred to order placement */}
-
-          {/* Password Input */}
-          <Controller
-            control={control}
-            name='password'
-            render={({ field: { onChange, onBlur, value } }) => (
-              <Input
-                label={renderRequiredLabel(t('register.passwordLabel'))}
-                placeholder={t('register.passwordPlaceholder')}
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                secureTextEntry={!showPassword}
-                autoCapitalize='none'
-                autoCorrect={false}
-                autoComplete='password-new'
-                leftIcon='lock-closed-outline'
-                leftIconFamily='Ionicons'
-                rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                rightIconFamily='Ionicons'
-                onRightIconPress={() => setShowPassword(!showPassword)}
-                hasError={!!formErrors.password}
-                errorText={formErrors.password?.message}
-                editable={!isLoading}
-                testID='register-password-input'
-                style={styles.input}
-              />
-            )}
-          />
-
-          {/* Password Strength Indicator - Compact dropdown mode */}
-          <PasswordStrengthIndicator
-            password={password}
-            context={{
-              email,
-              firstName,
-              lastName,
-            }}
-            onValidityChange={setIsPasswordValid}
-            dropdownMode
-            autoHideWhenValid
-            showRules
-            showProgressBar
-            enableHaptic
-            enableAnimations
-            testID='register-password-strength'
-          />
-
-          {/* Terms and Privacy Policy - Automatic Acceptance */}
-          <View style={styles.termsContainer}>
-            <Text variant='label.small' color='secondary' style={styles.termsText}>
-              {t('register.termsPrefix')}{' '}
-              <Text
-                variant='label.small'
-                weight='semibold'
-                style={{ color: theme.colors.primary }}
-                onPress={() => {
-                  void Linking.openURL('https://toofreshtowaste.com/en/terms-and-conditions');
-                }}
-              >
-                {t('register.terms')}
-              </Text>
-              {' ' + t('register.and') + ' '}
-              <Text
-                variant='label.small'
-                weight='semibold'
-                style={{ color: theme.colors.primary }}
-                onPress={() => {
-                  void Linking.openURL('https://toofreshtowaste.com/en/privacy-policy');
-                }}
-              >
-                {t('register.privacyPolicy')}
-              </Text>
-            </Text>
-          </View>
-
-          {/* Register Button */}
-          <Button
-            variant='primary'
-            size='lg'
-            onPress={() => {
-              void handleSubmit(onSubmit)();
-            }}
-            loading={isLoading}
-            disabled={isLoading}
-            style={styles.registerButton}
-            testID='register-submit-button'
-          >
-            {t('auth.signUp')}
-          </Button>
-
-          {/* Divider */}
-          <View style={styles.divider}>
-            <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
-            <Text variant='body.small' color='secondary' style={styles.dividerText}>
-              {t('common.or')}
-            </Text>
-            <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
-          </View>
-
-          {/* Google Sign-In */}
-          <GoogleSignInButton referralCode={referralCode} />
-
-          {/* Login Link */}
-          <View style={[styles.loginContainer, styles.loginContainerSpacing]}>
-            <Text variant='body.medium' color={theme.colors.onSurfaceVariant}>
-              {t('auth.hasAccount')}{' '}
+      {/* Global error message from Redux - dismissable banner */}
+      {error !== undefined &&
+        error !== '' &&
+        error.trim() !== '' &&
+        // authSlice only sets a global error when no field owns it.
+        !isGlobalErrorDismissed && (
+          <View style={[styles.errorBanner, { backgroundColor: theme.colors.errorContainer }]}>
+            <Icon
+              name='alert-circle'
+              size={20}
+              color={theme.colors.onErrorContainer}
+              style={styles.errorIcon}
+            />
+            <Text
+              variant='body.small'
+              style={[styles.errorBannerText, { color: theme.colors.onErrorContainer }]}
+            >
+              {resolveAuthError(t, error)}
             </Text>
             <Pressable
               accessibilityRole='button'
-              onPress={handleNavigateToLogin}
-              disabled={isLoading}
+              accessibilityLabel={t('register.dismissError')}
+              accessibilityHint={t('auth.a11yCloseError')}
+              onPress={() => {
+                setIsGlobalErrorDismissed(true);
+                dispatch(clearError());
+              }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <Text
-                variant='body.medium'
-                color={theme.colors.primary}
-                weight='semibold'
-                style={[styles.signInText, { textDecorationColor: theme.colors.primary }]}
-              >
-                {t('auth.signIn')}
-              </Text>
+              <Icon name='close' size={20} color={theme.colors.onErrorContainer} />
             </Pressable>
           </View>
-        </Card>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        )}
+
+      {/* Google first: social sign-in is where most consumer sign-ups come from */}
+      <GoogleSignInButton referralCode={referralCode} />
+
+      <View style={styles.divider}>
+        <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
+        <Text variant='body.small' color='secondary' style={styles.dividerText}>
+          {t('auth.orWithEmail')}
+        </Text>
+        <View style={[styles.dividerLine, { backgroundColor: theme.colors.outlineVariant }]} />
+      </View>
+
+      {/* First name only: the last name is not asked (.claude/work/signup-first-name-only.md) */}
+      <Controller
+        control={control}
+        name='firstName'
+        render={({ field: { onChange, onBlur, value } }) => (
+          <Input
+            label={t('register.firstNameLabel')}
+            placeholder={t('register.firstNamePlaceholder')}
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            autoCapitalize='words'
+            autoCorrect={false}
+            autoComplete='given-name'
+            textContentType='givenName'
+            hasError={!!formErrors.firstName}
+            errorText={formErrors.firstName?.message}
+            editable={!isLoading}
+            inputContainerStyle={AUTH_FIELD_STYLE}
+            labelStyle={AUTH_LABEL_STYLE}
+            testID='register-firstName-input'
+          />
+        )}
+      />
+
+      {/* Email Input */}
+      <Controller
+        control={control}
+        name='email'
+        render={({ field: { onChange, onBlur, value } }) => (
+          <Input
+            label={t('register.emailLabel')}
+            placeholder={t('register.emailPlaceholder')}
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            keyboardType='email-address'
+            autoCapitalize='none'
+            autoCorrect={false}
+            autoComplete='email'
+            textContentType='emailAddress'
+            leftIcon='mail-outline'
+            leftIconFamily='Ionicons'
+            hasError={!!formErrors.email}
+            errorText={formErrors.email?.message}
+            editable={!isLoading}
+            inputContainerStyle={AUTH_FIELD_STYLE}
+            labelStyle={AUTH_LABEL_STYLE}
+            testID='register-email-input'
+          />
+        )}
+      />
+
+      {/* Password Input */}
+      <Controller
+        control={control}
+        name='password'
+        render={({ field: { onChange, onBlur, value } }) => (
+          <Input
+            label={t('register.passwordLabel')}
+            placeholder={t('register.passwordPlaceholder')}
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            secureTextEntry={!showPassword}
+            autoCapitalize='none'
+            autoCorrect={false}
+            autoComplete='password-new'
+            textContentType='newPassword'
+            leftIcon='lock-closed-outline'
+            leftIconFamily='Ionicons'
+            rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+            rightIconFamily='Ionicons'
+            onRightIconPress={() => setShowPassword(!showPassword)}
+            onFocusChange={setIsPasswordFocused}
+            hasError={!!formErrors.password}
+            errorText={passwordErrorText}
+            editable={!isLoading}
+            inputContainerStyle={AUTH_FIELD_STYLE}
+            labelStyle={AUTH_LABEL_STYLE}
+            testID='register-password-input'
+          />
+        )}
+      />
+
+      {/* Password rules under the field, replacing the pop-up panel (§19-E40) */}
+      <PasswordRuleChips
+        password={password}
+        context={passwordContext}
+        onValidityChange={setIsPasswordValid}
+        testID='register-password-rules'
+      />
+
+      {/* Register Button */}
+      <Button
+        variant='primary'
+        size='lg'
+        onPress={() => {
+          void handleSubmit(onSubmit)();
+        }}
+        loading={isLoading}
+        disabled={isLoading}
+        shape='pill'
+        testID='register-submit-button'
+      >
+        {t('auth.signUp')}
+      </Button>
+
+      {/* Terms and Privacy Policy - Automatic Acceptance */}
+      <Text variant='label.small' color='secondary' style={styles.termsText}>
+        {t('register.termsPrefix')}{' '}
+        <Text
+          variant='label.small'
+          weight='semibold'
+          style={{ color: theme.colors.primary }}
+          onPress={() => {
+            void Linking.openURL('https://toofreshtowaste.com/en/terms-and-conditions');
+          }}
+        >
+          {t('register.terms')}
+        </Text>
+        {' ' + t('register.and') + ' '}
+        <Text
+          variant='label.small'
+          weight='semibold'
+          style={{ color: theme.colors.primary }}
+          onPress={() => {
+            void Linking.openURL('https://toofreshtowaste.com/en/privacy-policy');
+          }}
+        >
+          {t('register.privacyPolicy')}
+        </Text>
+      </Text>
+
+      {/* Login Link */}
+      <View style={styles.loginContainer}>
+        <Text variant='body.medium' color={theme.colors.onSurfaceVariant}>
+          {t('auth.hasAccount')}{' '}
+        </Text>
+        <Pressable accessibilityRole='button' onPress={handleNavigateToLogin} disabled={isLoading}>
+          <Text
+            variant='body.medium'
+            color={theme.colors.primary}
+            weight='semibold'
+            style={[styles.signInText, { textDecorationColor: theme.colors.primary }]}
+          >
+            {t('auth.signIn')}
+          </Text>
+        </Pressable>
+      </View>
+    </AuthHeroLayout>
   );
 };
 
 const styles = StyleSheet.create({
-  loginContainerSpacing: { marginTop: 16 },
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 80, // Extra bottom padding ensures all content is scrollable (especially on Android)
-  },
-  formCard: {
-    padding: 24,
-  },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: sp[3],
-    borderRadius: 8,
-    marginBottom: 16,
+    borderRadius: spacingTokens.radius.md,
     borderStartWidth: 4,
   },
   errorIcon: {
-    marginEnd: 8,
+    marginEnd: sp.sm,
   },
   errorBannerText: {
     flex: 1,
     lineHeight: 20,
   },
-  nameRow: {
+  divider: {
     flexDirection: 'row',
-    gap: sp[3],
-    marginBottom: 16,
+    alignItems: 'center',
   },
-  nameField: {
+  dividerLine: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    height: 1,
   },
-  input: {
-    marginBottom: 16,
-  },
-  termsContainer: {
-    marginTop: 8,
-    marginBottom: 24,
-    paddingHorizontal: 4,
+  dividerText: {
+    flexShrink: 0,
+    marginHorizontal: sp.md,
   },
   termsText: {
     lineHeight: 20,
     textAlign: 'center',
-  },
-  registerButton: {
-    marginBottom: 16,
-  },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-  },
-  dividerText: {
-    marginHorizontal: 16,
+    paddingHorizontal: sp.xs,
   },
   loginContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    flexWrap: 'wrap',
   },
   signInText: {
     textDecorationLine: 'underline',

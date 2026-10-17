@@ -7,7 +7,12 @@
  * unavailable" to the email field.
  */
 
-export type RegisterField = 'email' | 'password' | 'firstName' | 'lastName';
+/**
+ * Fields the sign-up form renders. No `lastName` since 2026-10-17: a last-name
+ * error from an older backend has no field to sit on, so it must reach the
+ * global banner instead of being set on a field nobody can see.
+ */
+export type RegisterField = 'email' | 'password' | 'firstName';
 
 export interface RegisterFailure {
   /** Backend code, e.g. `EMAIL_ALREADY_REGISTERED`. */
@@ -25,10 +30,9 @@ const FIELD_BY_CODE: Readonly<Record<string, RegisterField>> = {
   PASSWORD_POLICY: 'password',
   PASSWORD_REQUIRED: 'password',
   FIRST_NAME_REQUIRED: 'firstName',
-  LAST_NAME_REQUIRED: 'lastName',
 };
 
-const FORM_FIELDS: readonly RegisterField[] = ['email', 'password', 'firstName', 'lastName'];
+const FORM_FIELDS: readonly RegisterField[] = ['email', 'password', 'firstName'];
 
 /** Inline errors for the form, keyed by field. Empty when none belong to a field. */
 export function registerFieldErrors(

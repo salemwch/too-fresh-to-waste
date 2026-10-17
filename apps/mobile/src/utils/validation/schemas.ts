@@ -65,17 +65,33 @@ export const passwordRule = (t: Translate) =>
     .required(t('validation.passwordRequired', {}))
     .min(PASSWORD_MIN_LENGTH, t('validation.passwordMin', { min: PASSWORD_MIN_LENGTH }))
     .max(PASSWORD_MAX_LENGTH, t('validation.passwordMax', { max: PASSWORD_MAX_LENGTH }))
-    .matches(/[A-Z]/, t('validation.passwordUppercase', {}))
-    .matches(/[a-z]/, t('validation.passwordLowercase', {}))
-    .matches(/[0-9]/, t('validation.passwordNumber', {}))
-    .matches(
-      buildSpecialCharRegex(),
-      t('validation.passwordSpecial', { chars: PASSWORD_SPECIAL_CHARS }),
-    )
-    .matches(
-      PASSWORD_ALLOWED_CHARS,
-      t('validation.passwordAllowedChars', { chars: PASSWORD_SPECIAL_CHARS }),
-    );
+    .matches(/[A-Z]/, { name: 'uppercase', message: t('validation.passwordUppercase', {}) })
+    .matches(/[a-z]/, { name: 'lowercase', message: t('validation.passwordLowercase', {}) })
+    .matches(/[0-9]/, { name: 'number', message: t('validation.passwordNumber', {}) })
+    .matches(buildSpecialCharRegex(), {
+      name: 'special',
+      message: t('validation.passwordSpecial', { chars: PASSWORD_SPECIAL_CHARS }),
+    })
+    .matches(PASSWORD_ALLOWED_CHARS, {
+      name: 'allowedChars',
+      message: t('validation.passwordAllowedChars', { chars: PASSWORD_SPECIAL_CHARS }),
+    });
+
+/**
+ * The error `type` of each `passwordRule` test that a rule chip also shows
+ * (PasswordRuleChips: 12 characters, upper case, lower case, number, symbol).
+ * A screen drawing the chips under the field hides these messages rather than
+ * saying the same thing twice. Every other type (required, too long, a
+ * character that is not allowed, a server error) has no chip and still shows
+ * as text.
+ */
+export const PASSWORD_CHIP_ERROR_TYPES: ReadonlySet<string> = new Set([
+  'min',
+  'uppercase',
+  'lowercase',
+  'number',
+  'special',
+]);
 
 /** One-line summary of `passwordRule`, for the hint under a password field. */
 export const passwordHint = (t: Translate): string =>
@@ -91,6 +107,27 @@ export const nameRule = (t: Translate, requiredKey: string) =>
     .max(NAME_MAX_LENGTH, t('validation.maxChars', { max: NAME_MAX_LENGTH }))
     .matches(NAME_PATTERN, t('validation.nameLetters', {}));
 
+/**
+ * A name the user may leave empty (last name since 2026-10-17: sign-up asks for
+ * the first name only). Empty is fine; anything typed must still be a name.
+ */
+export const optionalNameRule = (t: Translate) =>
+  yup
+    .string()
+    .trim()
+    .default('')
+    .test(
+      'min-when-present',
+      t('validation.minChars', { min: NAME_MIN_LENGTH }),
+      value => !value || value.length >= NAME_MIN_LENGTH,
+    )
+    .max(NAME_MAX_LENGTH, t('validation.maxChars', { max: NAME_MAX_LENGTH }))
+    .test(
+      'letters-when-present',
+      t('validation.nameLetters', {}),
+      value => !value || NAME_PATTERN.test(value),
+    );
+
 // ─── Auth schemas ────────────────────────────────────────────────────────────
 
 export const createLoginSchema = (t: Translate) =>
@@ -100,11 +137,11 @@ export const createLoginSchema = (t: Translate) =>
     rememberMe: yup.boolean(),
   });
 
-// Mobile registration (phoneNumber is deferred to order placement).
+// Mobile registration (phoneNumber is deferred to order placement; the last
+// name is not asked - .claude/work/signup-first-name-only.md).
 export const createRegisterMobileSchema = (t: Translate) =>
   yup.object({
     firstName: nameRule(t, 'validation.firstNameRequired'),
-    lastName: nameRule(t, 'validation.lastNameRequired'),
     email: emailRule(t),
     password: passwordRule(t),
   });
