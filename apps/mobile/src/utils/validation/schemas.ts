@@ -65,17 +65,33 @@ export const passwordRule = (t: Translate) =>
     .required(t('validation.passwordRequired', {}))
     .min(PASSWORD_MIN_LENGTH, t('validation.passwordMin', { min: PASSWORD_MIN_LENGTH }))
     .max(PASSWORD_MAX_LENGTH, t('validation.passwordMax', { max: PASSWORD_MAX_LENGTH }))
-    .matches(/[A-Z]/, t('validation.passwordUppercase', {}))
-    .matches(/[a-z]/, t('validation.passwordLowercase', {}))
-    .matches(/[0-9]/, t('validation.passwordNumber', {}))
-    .matches(
-      buildSpecialCharRegex(),
-      t('validation.passwordSpecial', { chars: PASSWORD_SPECIAL_CHARS }),
-    )
-    .matches(
-      PASSWORD_ALLOWED_CHARS,
-      t('validation.passwordAllowedChars', { chars: PASSWORD_SPECIAL_CHARS }),
-    );
+    .matches(/[A-Z]/, { name: 'uppercase', message: t('validation.passwordUppercase', {}) })
+    .matches(/[a-z]/, { name: 'lowercase', message: t('validation.passwordLowercase', {}) })
+    .matches(/[0-9]/, { name: 'number', message: t('validation.passwordNumber', {}) })
+    .matches(buildSpecialCharRegex(), {
+      name: 'special',
+      message: t('validation.passwordSpecial', { chars: PASSWORD_SPECIAL_CHARS }),
+    })
+    .matches(PASSWORD_ALLOWED_CHARS, {
+      name: 'allowedChars',
+      message: t('validation.passwordAllowedChars', { chars: PASSWORD_SPECIAL_CHARS }),
+    });
+
+/**
+ * The error `type` of each `passwordRule` test that a rule chip also shows
+ * (PasswordRuleChips: 12 characters, upper case, lower case, number, symbol).
+ * A screen drawing the chips under the field hides these messages rather than
+ * saying the same thing twice. Every other type (required, too long, a
+ * character that is not allowed, a server error) has no chip and still shows
+ * as text.
+ */
+export const PASSWORD_CHIP_ERROR_TYPES: ReadonlySet<string> = new Set([
+  'min',
+  'uppercase',
+  'lowercase',
+  'number',
+  'special',
+]);
 
 /** One-line summary of `passwordRule`, for the hint under a password field. */
 export const passwordHint = (t: Translate): string =>

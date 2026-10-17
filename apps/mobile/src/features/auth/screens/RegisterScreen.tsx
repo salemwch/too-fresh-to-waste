@@ -26,6 +26,7 @@ import {
 } from '../utils/registerErrors';
 import {
   createRegisterMobileSchema,
+  PASSWORD_CHIP_ERROR_TYPES,
   type RegisterMobileFormData,
 } from '@/utils/validation/schemas';
 
@@ -211,6 +212,13 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
   const isKeyboardShown = useIsKeyboardShown();
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const passwordError = formErrors.password?.message;
+  /*
+   * The chips under the field already say which rule is missing, so a rule
+   * error shows as the red border only, not as a second line of red text.
+   */
+  const passwordErrorText = PASSWORD_CHIP_ERROR_TYPES.has(formErrors.password?.type ?? '')
+    ? undefined
+    : passwordError;
   useEffect(() => {
     if (isKeyboardShown && isPasswordFocused) {
       sheetRef.current?.scrollToEnd({ animated: true });
@@ -352,7 +360,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation, rout
             onRightIconPress={() => setShowPassword(!showPassword)}
             onFocusChange={setIsPasswordFocused}
             hasError={!!formErrors.password}
-            errorText={formErrors.password?.message}
+            errorText={passwordErrorText}
             editable={!isLoading}
             inputContainerStyle={AUTH_FIELD_STYLE}
             labelStyle={AUTH_LABEL_STYLE}

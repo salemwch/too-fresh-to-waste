@@ -164,6 +164,44 @@ describe('RegisterScreen design B', () => {
 
     expect(sentRegistrations()).toHaveLength(0);
   });
+
+  /*
+   * The chips already say which rule is missing, so a rule error is not
+   * repeated as red text under the field. Errors no chip covers still are.
+   */
+  const minMessage = en.validation.passwordMin.replace('{{min}}', '12');
+
+  it('does not repeat a chip rule as red text under the field', async () => {
+    const { view } = renderScreen();
+    fillForm(view, 'Fresh1!');
+
+    await submit(view);
+
+    expect(view.queryByText(minMessage)).toBeNull();
+    expect(view.queryByText(en.validation.passwordUppercase)).toBeNull();
+    expect(view.getByText(new RegExp(en.auth.passwordRule.minLength))).toBeTruthy();
+    expect(sentRegistrations()).toHaveLength(0);
+  });
+
+  it('still says when the password is missing', async () => {
+    const { view } = renderScreen();
+    fillForm(view, '');
+
+    await submit(view);
+
+    expect(view.getByText(en.validation.passwordRequired)).toBeTruthy();
+    expect(sentRegistrations()).toHaveLength(0);
+  });
+
+  it('still says when a character is not allowed (no chip covers it)', async () => {
+    const { view } = renderScreen();
+    fillForm(view, 'Fresh 2026food!');
+
+    await submit(view);
+
+    expect(view.getByText(/^Use only letters, numbers/)).toBeTruthy();
+    expect(sentRegistrations()).toHaveLength(0);
+  });
 });
 
 describe('RegisterScreen design B - keyboard', () => {
