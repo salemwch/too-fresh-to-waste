@@ -67,6 +67,11 @@ shows.
 - a no-database endpoint (`/config/app-version`) rises above ~20 ms p95, or
 - sustained load reaches hundreds of requests per second per instance.
 
+- `@nestjs/platform-node` (announced by NestJS on 2026-10-17 for "the next minor
+  release", built on `node:http`; not on npm yet) is released and supports what
+  we use (signed cookies, multipart uploads, helmet, Passport). It needs Nest 12
+  first; we are on 11.
+
 Then start at stage 1 of the plan (make middlewares and helpers
 framework-neutral), with k6 `gate` and `concurrency` run against both adapters.
 

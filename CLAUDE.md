@@ -211,8 +211,16 @@ Moderation, Admin, Drivers, WebSocket, Search, Archive, Health.
 **Global middleware**: `CorrelationIdMiddleware` (request tracing) +
 `GlobalSanitizationMiddleware` (XSS prevention).
 
-**MongoDB**: maxPoolSize=100, minPoolSize=10, zstd compression, write concern
-`w:'majority'`, journaling in production.
+**MongoDB**: maxPoolSize=100, minPoolSize=2, maxIdleTimeMS=300 s
+(`database/mongo-pool-options.ts`), zstd compression, write concern
+`w:'majority'`, journaling in production. Pool gauges and the pool health check
+count from the driver's pool events (`database/mongo-pool-stats.ts`); driver 6
+has no `topology.s.pool`.
+
+**Cron jobs that run hourly or more often take a slot in
+`common/constants/cron-schedule.constant.ts`**, never second 0. On Render's 0.15
+CPU quota, jobs starting together froze the process for 1-3 s
+(`.claude/work/backend-cpu-bursts.md`); `cron-schedule.spec.ts` enforces it.
 
 **Redis**: Rate limiting (ThrottlerModule) + Bull job queues + Socket.IO
 pub/sub.
