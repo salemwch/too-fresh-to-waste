@@ -104,3 +104,43 @@ describe('metro.config.js Sentry web-replay exclusion', () => {
     expect(keys.filter(k => k.startsWith('@sentry'))).toEqual([]);
   });
 });
+
+/*
+ * includeWebFeedback: false also has to drop the two @sentry/browser wrappers
+ * that call buildFeedbackIntegration() as soon as they load. Sentry's resolver
+ * recognises them by `originModulePath.includes('@sentry/browser')`, which
+ * never matches a Windows path (`@sentry\browser`), so on Windows the wrappers
+ * stayed in, called the emptied @sentry/feedback, and the debug app crashed on
+ * start with "undefined is not a function" (found 2026-10-17 on a device).
+ * Still the case in @sentry/react-native 8.31.0.
+ */
+describe('metro.config.js Sentry feedback wrappers', () => {
+  const resolveRequest = metroConfig.resolver?.resolveRequest;
+  const withOrigin = (originModulePath: string) => {
+    const { context, spy } = makeContext();
+    return { context: { ...context, originModulePath } as unknown as ResolutionContext, spy };
+  };
+
+  it.each([
+    // String.raw: a plain literal would turn "\b" into a backspace.
+    ['Windows', String.raw`C:\WFA\node_modules\@sentry\browser\build\npm\esm\prod\index.js`],
+    ['POSIX', '/repo/node_modules/@sentry/browser/build/npm/esm/prod/index.js'],
+  ])('empties feedbackAsync / feedbackSync imported by @sentry/browser on %s', (_os, origin) => {
+    for (const platform of ['android', 'ios']) {
+      for (const moduleName of ['./feedbackAsync.js', './feedbackSync.js', '../feedbackAsync']) {
+        const { context, spy } = withOrigin(origin);
+        expect(resolveRequest?.(context, moduleName, platform)).toEqual({ type: 'empty' });
+        expect(spy).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it('leaves a module of the same name alone outside @sentry/browser', () => {
+    const { context, spy } = withOrigin(String.raw`C:\WFA\apps\mobile\src\feedback\index.ts`);
+    expect(resolveRequest?.(context, './feedbackAsync.js', 'android')).toEqual({
+      type: 'sourceFile',
+      filePath: '/delegated.js',
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});

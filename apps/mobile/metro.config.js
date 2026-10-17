@@ -86,7 +86,8 @@ const sentryReactNativeDir = path.dirname(
 const canonicalSentryCoreDir = path.dirname(
   require.resolve(`${SENTRY_CORE}/package.json`, { paths: [sentryReactNativeDir] }),
 );
-const sentryCoreVersionOf = dir => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+const sentryCoreVersionOf = dir =>
+  JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
 const canonicalSentryCoreVersion = sentryCoreVersionOf(canonicalSentryCoreDir);
 
 /** The @sentry/core package directory that contains `filePath`. */
@@ -118,6 +119,25 @@ function resolveSingleSentryCore(context, moduleName, platform) {
     platform,
   );
 }
+
+/**
+ * `includeWebFeedback: false` (below) empties @sentry/feedback. Two wrappers in
+ * @sentry/browser, feedbackSync.js and feedbackAsync.js, call
+ * buildFeedbackIntegration() the moment they load, so they must be emptied too.
+ * Sentry's resolver tries, but recognises them with
+ * `originModulePath.includes('@sentry/browser')`, which never matches a Windows
+ * path, whose separators are backslashes. On Windows the wrappers stayed in,
+ * called the empty module, and the debug app crashed on start ("undefined is
+ * not a function"). Still so in @sentry/react-native 8.31.0. Same rule,
+ * separator-safe. Guarded by src/__tests__/metroSentryResolver.test.ts.
+ */
+const SENTRY_BROWSER_FEEDBACK_WRAPPER = /(^|\/)feedback(Sync|Async)(\.js)?$/;
+const isSentryBrowserFeedbackWrapper = (context, moduleName, platform) =>
+  (platform === 'android' || platform === 'ios') &&
+  SENTRY_BROWSER_FEEDBACK_WRAPPER.test(moduleName) &&
+  // A regex, not path.sep: the bundle may be built on one OS from paths
+  // written on another, and the test feeds Windows paths on Linux CI.
+  (context.originModulePath ?? '').replace(/\\/g, '/').includes('/@sentry/browser/');
 
 // ============================================================================
 // METRO CONFIGURATION
@@ -276,6 +296,9 @@ const config = {
       ) {
         return { type: 'empty' };
       }
+      if (isSentryBrowserFeedbackWrapper(context, moduleName, platform)) {
+        return { type: 'empty' };
+      }
       if (isSentryCoreRequest(moduleName)) {
         return resolveSingleSentryCore(context, moduleName, platform);
       }
@@ -432,7 +455,6 @@ const config = {
      * Images/fonts can be compressed/optimized during bundling
      */
     assetPlugins: [],
-
   },
 
   serializer: {
