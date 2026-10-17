@@ -101,7 +101,12 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
     const isArabic = i18n.language?.startsWith('ar') === true;
     const line1Style = isArabic ? [styles.headline, styles.headlineArabic] : styles.headline;
     const line2Style = isArabic
-      ? [styles.headline, styles.headlineSecondary, styles.headlineSecondaryArabic]
+      ? [
+          styles.headline,
+          styles.headlineArabic,
+          styles.headlineSecondary,
+          styles.headlineSecondaryArabic,
+        ]
       : [styles.headline, styles.headlineSecondary];
     const insets = useSafeAreaInsets();
     useLightStatusBar();
@@ -213,8 +218,16 @@ const styles = StyleSheet.create({
     letterSpacing: typographyTokens.letterSpacing.wide,
     color: HEADLINE_INK,
   },
+  /**
+   * Arabic: Bebas Neue has no Arabic letters, so the line fell back to the
+   * system font at its regular weight and read thin beside the Latin display
+   * face (seen on the OPPO). The primary family in bold gives the system Arabic
+   * font its bold weight instead. 1.25 x the size leaves room for the marks
+   * above and below the letters.
+   */
   headlineArabic: {
-    // 1.25 x the size: room for the marks above and below Arabic letters.
+    fontFamily: typographyTokens.fontFamily.primary,
+    fontWeight: typographyTokens.fontWeight.bold,
     lineHeight: typographyTokens.fontSize['7xl'] * 1.25,
   },
   /** The gold supporting line: 5xl (36), a clear step below the statement. */
