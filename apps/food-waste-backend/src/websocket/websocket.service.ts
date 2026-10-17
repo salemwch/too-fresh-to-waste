@@ -16,18 +16,23 @@ import type { WebSocketRoom } from './interfaces/websocket.interface';
 @Injectable()
 export class WebSocketService {
   private readonly logger = new Logger(WebSocketService.name);
-  private server!: Server;
+  /**
+   * Set by the gateway once Socket.IO is up. A process without an HTTP server
+   * (scripts such as seed-loadtest, NestFactory.createApplicationContext) never
+   * has one, so every emit checks for it.
+   */
+  private server: Server | undefined;
   private readonly connectedClients = new Map<string, AuthenticatedSocket>();
   private readonly userSockets = new Map<string, Set<string>>(); // userId -> Set of socketIds
   private readonly roomParticipants = new Map<string, Set<string>>(); // room -> Set of socketIds
 
   setServer(server: Server): void {
     this.server = server;
-    this.setupServerListeners();
+    this.setupServerListeners(server);
   }
 
-  private setupServerListeners(): void {
-    this.server.on('connection', (socket: Socket) => {
+  private setupServerListeners(server: Server): void {
+    server.on('connection', (socket: Socket) => {
       this.logger.log(`Client connected: ${socket.id}`);
       // Cast socket to AuthenticatedSocket after authentication
       this.handleConnection(socket as AuthenticatedSocket);
@@ -261,6 +266,10 @@ export class WebSocketService {
    * multi-instance deployments.
    */
   sendToUser(userId: string, event: string, data: unknown): void {
+    if (!this.server) {
+      this.logger.debug(`[sendToUser] no Socket.IO server in this process; ${event} not sent`);
+      return;
+    }
     const userRoom = `user-${userId}`;
     const wrappedPayload = this.wrapEventPayload(event, data, userId);
 
