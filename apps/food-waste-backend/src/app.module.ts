@@ -7,7 +7,6 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
-import * as mongoose from 'mongoose';
 
 import { AdminModule } from './admin/admin.module';
 import { AnalyticsModule } from './analytics/analytics.module';
@@ -19,6 +18,7 @@ import { CorrelationIdMiddleware } from './common/middleware/correlation-id.midd
 import { GlobalSanitizationMiddleware } from './common/middleware/global-sanitization.middleware';
 import { MonthlyBagGoalModule } from './community-goal/community-goal.module';
 import { envValidationSchema } from './config/env.validation';
+import { mongooseModuleOptions } from './database/mongoose-options';
 import { DonationsModule } from './donations/donations.module';
 import { DriversModule } from './drivers/drivers.module';
 import { EmailModule } from './email/email.module';
@@ -114,39 +114,7 @@ import { VotingModule } from './voting/voting.module';
     }),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
-        uri: configService.get<string>('DATABASE_URL') ?? 'mongodb://localhost:27017/foodwaste',
-        maxPoolSize: Number.parseInt(configService.get('MONGO_MAX_POOL_SIZE', '100'), 10) || 100,
-        minPoolSize: Number.parseInt(configService.get('MONGO_MIN_POOL_SIZE', '10'), 10) || 10,
-        maxIdleTimeMS:
-          Number.parseInt(configService.get('MONGO_MAX_IDLE_TIME_MS', '60000'), 10) || 60000,
-        waitQueueTimeoutMS:
-          Number.parseInt(configService.get('MONGO_WAIT_QUEUE_TIMEOUT_MS', '10000'), 10) || 10000,
-        socketTimeoutMS:
-          Number.parseInt(configService.get('MONGO_SOCKET_TIMEOUT_MS', '45000'), 10) || 45000,
-        connectTimeoutMS:
-          Number.parseInt(configService.get('MONGO_CONNECT_TIMEOUT_MS', '30000'), 10) || 30000,
-        serverSelectionTimeoutMS:
-          Number.parseInt(configService.get('MONGO_SERVER_SELECTION_TIMEOUT_MS', '30000'), 10) ||
-          30000,
-        heartbeatFrequencyMS:
-          Number.parseInt(configService.get('MONGO_HEARTBEAT_FREQUENCY_MS', '10000'), 10) || 10000,
-        retryWrites: true,
-        retryReads: true,
-        compressors: ['zstd', 'snappy', 'zlib'],
-        readConcern: { level: 'majority' },
-        writeConcern: {
-          w: configService.get('NODE_ENV') === 'production' ? 'majority' : 1,
-          j: configService.get('NODE_ENV') === 'production',
-        },
-        bufferCommands: false,
-        autoIndex: configService.get('NODE_ENV') !== 'production',
-        monitorCommands: configService.get('NODE_ENV') === 'development',
-        connectionFactory: (connection: mongoose.Connection) => {
-          connection.set('versionKey', false);
-          return connection;
-        },
-      }),
+      useFactory: (configService: ConfigService) => mongooseModuleOptions(configService),
       inject: [ConfigService],
     }),
     EmailModule,

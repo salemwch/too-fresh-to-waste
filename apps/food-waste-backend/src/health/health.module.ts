@@ -9,6 +9,7 @@ import { Module } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
 
 import { CommonModule } from '../common/common.module';
+import { appMongoPoolStats, MongoPoolStats } from '../database/mongo-pool-stats';
 
 import { DatabaseMetricsScheduler } from './database-metrics.scheduler';
 import { HealthController } from './health.controller';
@@ -18,6 +19,12 @@ import { RedisHealthIndicator } from './indicators/redis.health';
 @Module({
   imports: [TerminusModule, CommonModule],
   controllers: [HealthController],
-  providers: [RedisHealthIndicator, DatabasePoolHealthIndicator, DatabaseMetricsScheduler],
+  providers: [
+    RedisHealthIndicator,
+    DatabasePoolHealthIndicator,
+    DatabaseMetricsScheduler,
+    // Attached to the app's connection in AppModule's onConnectionCreate.
+    { provide: MongoPoolStats, useValue: appMongoPoolStats },
+  ],
 })
 export class HealthModule {}
