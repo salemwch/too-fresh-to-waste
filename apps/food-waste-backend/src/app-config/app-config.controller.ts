@@ -4,6 +4,8 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { Public } from '../common/decorators/public.decorator';
 
+import { FeatureFlag, isFeatureEnabled } from './feature-flags';
+
 @ApiTags('Config')
 @Controller('config')
 export class AppConfigController {
@@ -48,20 +50,8 @@ export class AppConfigController {
       status: 'success',
       message: 'Feature flags retrieved',
       data: {
-        onlinePayment: this.isEnabled('FEATURE_ONLINE_PAYMENT'),
+        onlinePayment: isFeatureEnabled(this.configService, FeatureFlag.ONLINE_PAYMENT),
       },
     };
-  }
-
-  /**
-   * Read on every request rather than cached in the constructor like the version
-   * fields above. A flag is a switch someone flips during an incident, so the
-   * value must never be older than the process env.
-   *
-   * Default is `false`: a flag that fails to parse must not enable a payment
-   * path. Set `FEATURE_ONLINE_PAYMENT=true` explicitly to turn it on.
-   */
-  private isEnabled(key: string): boolean {
-    return this.configService.get<string>(key, 'false') === 'true';
   }
 }

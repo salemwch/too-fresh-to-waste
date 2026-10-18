@@ -16,6 +16,7 @@ import { WalletTransaction } from '../schemas/wallet-transaction.schema';
 import { RefundRequest } from '../schemas/refund-request.schema';
 
 import { appError } from '../../common/errors';
+import { FeatureFlag, isFeatureEnabled } from '../../app-config/feature-flags';
 /**
  * Revenue splitting lives in orders/utils/order-pricing.util.ts.
  *
@@ -79,10 +80,21 @@ export class KonnectOrderService implements OnModuleInit {
     await this.refundRequestModel.ensureIndexes();
   }
 
+  /**
+   * Starting a payment obeys FEATURE_ONLINE_PAYMENT. Finishing one does not:
+   * webhooks, reconciliation and expiry still settle what is already in flight.
+   */
+  private assertOnlinePaymentEnabled(): void {
+    if (!isFeatureEnabled(this.configService, FeatureFlag.ONLINE_PAYMENT)) {
+      throw new BadRequestException(appError('ONLINE_PAYMENT_UNAVAILABLE'));
+    }
+  }
+
   async initOrderPayment(
     order: OrderDocument,
     user: { firstName: string; lastName: string; email: string },
   ): Promise<{ payUrl: string; paymentRef: string }> {
+    this.assertOnlinePaymentEnabled();
     const t0 = performance.now();
     const orderId = (order._id as Types.ObjectId).toString();
     const amountInMillimes = toMillimes(order.pricing.total);
@@ -441,6 +453,7 @@ export class KonnectOrderService implements OnModuleInit {
     order: OrderDocument,
     user: { firstName: string; lastName: string; email: string },
   ): Promise<{ payUrl: string; paymentRef: string }> {
+    this.assertOnlinePaymentEnabled();
     if (order.status !== OrderStatus.PENDING_PAYMENT) {
       throw new BadRequestException(appError('ORDER_NOT_AWAITING_PAYMENT'));
     }

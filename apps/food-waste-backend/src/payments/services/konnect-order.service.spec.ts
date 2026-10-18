@@ -1,5 +1,7 @@
 /* eslint-disable require-await */
 import { BadRequestException } from '@nestjs/common';
+
+import { appError } from '../../common/errors';
 import { ConfigService } from '@nestjs/config';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -109,9 +111,12 @@ describe('KonnectOrderService', () => {
   let platformTxModel: ReturnType<typeof createMockModel>;
   let establishmentModel: ReturnType<typeof createMockModel>;
   let refundRequestModel: ReturnType<typeof createMockModel>;
+  /** FEATURE_ONLINE_PAYMENT; on for every case except the switched-off ones. */
+  let onlinePaymentFlag: string;
   let mockConnection: ReturnType<typeof createMockSession>;
 
   beforeEach(async () => {
+    onlinePaymentFlag = 'true';
     konnectService = {
       initPayment: jest.fn().mockResolvedValue({ payUrl: PAY_URL, paymentRef: PAYMENT_REF }),
       getPaymentDetails: jest.fn(),
@@ -138,6 +143,7 @@ describe('KonnectOrderService', () => {
                 KONNECT_PAYMENT_TIMEOUT_MINUTES: 15,
                 KONNECT_ORDER_WEBHOOK_URL: 'http://localhost:3000/api/v1/payments/webhook/konnect',
                 MOBILE_DEEP_LINK: 'toofreshtowaste',
+                FEATURE_ONLINE_PAYMENT: onlinePaymentFlag,
               };
               return map[key] ?? fallback;
             }),
@@ -180,6 +186,24 @@ describe('KonnectOrderService', () => {
   // ═══════════════════════════════════════════════════════════════════════════
   // initOrderPayment
   // ═══════════════════════════════════════════════════════════════════════════
+
+  describe('online payment switched off (FEATURE_ONLINE_PAYMENT)', () => {
+    it.each(['false', '', 'TRUE', '1'])(
+      'starts no payment when the flag is %j, at either entry point',
+      async flag => {
+        onlinePaymentFlag = flag;
+
+        await expect(service.initOrderPayment(makeOrder(), makeUser())).rejects.toThrow(
+          new BadRequestException(appError('ONLINE_PAYMENT_UNAVAILABLE')),
+        );
+        await expect(service.createRetrySession(makeOrder(), makeUser())).rejects.toThrow(
+          new BadRequestException(appError('ONLINE_PAYMENT_UNAVAILABLE')),
+        );
+        expect(konnectService.initPayment).not.toHaveBeenCalled();
+        expect(orderModel.findByIdAndUpdate).not.toHaveBeenCalled();
+      },
+    );
+  });
 
   describe('initOrderPayment', () => {
     const order = makeOrder();
