@@ -15,6 +15,8 @@
  * @module LocalLocationService
  */
 
+import { foldForSearch, searchWords } from '@foodwaste/shared';
+
 import tunisianCitiesData from '@/assets/data/tunisian-cities.json';
 import { LocationAdapter } from '@/utils/location/locationAdapter';
 import { Logger } from '@/utils/logger';
@@ -35,10 +37,15 @@ interface SearchableLocation {
   delegation: TunisianDelegation;
   /** Parent city data */
   city: TunisianCity;
-  /** Normalized search text (Latin) */
+  /** Latin name folded whole (`foldForSearch`): for "contains" and "starts with". */
   searchTextLatin: string;
-  /** Normalized search text (Arabic) */
+  /** Arabic name folded whole. */
   searchTextArabic: string;
+  /**
+   * Latin name folded word by word, words kept apart by spaces: what the typo
+   * matcher compares against, since it measures one word at a time.
+   */
+  fuzzyTextLatin: string;
   /** Converted to ILocationResult */
   result: ILocationResult;
 }
@@ -98,8 +105,9 @@ class LocalLocationService {
           this.searchableLocations.push({
             delegation,
             city,
-            searchTextLatin: this.normalizeText(delegation.Name),
-            searchTextArabic: this.normalizeText(delegation.NameAr),
+            searchTextLatin: foldForSearch(delegation.Name),
+            searchTextArabic: foldForSearch(delegation.NameAr),
+            fuzzyTextLatin: this.foldWords(delegation.Name),
             result,
           });
         }
@@ -117,19 +125,17 @@ class LocalLocationService {
   }
 
   /**
-   * Normalize text for case-insensitive, diacritic-insensitive search
-   *
-   * Handles both Latin and Arabic text.
-   *
-   * @param text - Raw text
-   * @returns Normalized lowercase text
+   * Text folded with the rules every search box uses (@foodwaste/shared
+   * `foldForSearch`), one word at a time, words joined by single spaces.
+   * Folding the whole name would glue its words together and blind the typo
+   * matcher, which compares the query with each word.
    */
-  private normalizeText(text: string): string {
+  private foldWords(text: string): string {
     return text
-      .toLowerCase()
-      .normalize('NFD') // Decompose diacritics
-      .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
-      .trim();
+      .split(/[\s(),\-'’]+/)
+      .map(foldForSearch)
+      .filter(word => word.length > 0)
+      .join(' ');
   }
 
   /**
@@ -151,21 +157,31 @@ class LocalLocationService {
       return [];
     }
 
-    if (!query || query.trim().length < 2) {
+    // Measured after folding: "''", ".." or two harakat are two characters
+    // typed but nothing searchable, and "M'" is one letter. Either would match
+    // nearly every town.
+    const normalizedQuery = foldForSearch(query ?? '');
+    if (normalizedQuery.length < 2) {
       return [];
     }
-
-    const normalizedQuery = this.normalizeText(query);
+    // Every word must be in the name, in any order (shared rules). One-letter
+    // words alone ("a b", "M' s") would match most towns, so at least one
+    // word must have two letters.
+    const words = searchWords(query);
+    if (!words.some(word => word.length >= 2)) {
+      return [];
+    }
+    const fuzzyQuery = this.foldWords(query);
     // Tighter fuzzy: divisor 5 so short queries (< 10 chars) stay at distance 1
-    const maxEditDistance = Math.max(1, Math.floor(normalizedQuery.length / 5));
+    const maxEditDistance = Math.max(1, Math.floor(fuzzyQuery.length / 5));
 
     const exactMatches: SearchableLocation[] = [];
     const partialMatches: SearchableLocation[] = [];
     const fuzzyMatches: { location: SearchableLocation; distance: number }[] = [];
 
     for (const location of this.searchableLocations) {
-      const matchesLatin = location.searchTextLatin.includes(normalizedQuery);
-      const matchesArabic = location.searchTextArabic.includes(normalizedQuery);
+      const matchesLatin = words.every(word => location.searchTextLatin.includes(word));
+      const matchesArabic = words.every(word => location.searchTextArabic.includes(word));
 
       if (matchesLatin || matchesArabic) {
         const isExactLatin = location.searchTextLatin.startsWith(normalizedQuery);
@@ -179,7 +195,7 @@ class LocalLocationService {
         continue;
       }
 
-      const bestDist = this.bestFuzzyDistance(normalizedQuery, location.searchTextLatin);
+      const bestDist = this.bestFuzzyDistance(fuzzyQuery, location.fuzzyTextLatin);
       if (bestDist <= maxEditDistance) {
         fuzzyMatches.push({ location, distance: bestDist });
       }
