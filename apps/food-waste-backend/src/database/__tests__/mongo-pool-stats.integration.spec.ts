@@ -91,21 +91,34 @@ describe('MongoPoolStats (real replica set)', () => {
     });
   });
 
-  it('counts connections in use while operations run, and frees them after', async () => {
-    const { connection, stats } = await openCounted({ minPoolSize: 0, maxPoolSize: 10 });
+  it('counts a connection as in use during every real command, and frees it after', async () => {
+    const { connection, stats } = await openCounted({
+      minPoolSize: 0,
+      maxPoolSize: 10,
+      monitorCommands: true,
+    });
     open.push(connection);
     const collection = connection.collection('pool_stats_probe');
-    await collection.insertOne({ probe: true });
 
-    // Four reads held open server-side, so four connections are checked out.
-    const slowReads = Array.from({ length: 4 }, async () => {
-      const documents = await collection.find({ $where: 'sleep(400) || true' }).toArray();
-      return documents;
+    // The driver emits commandStarted on a checked-out connection, so the
+    // count must show at least one in use at that moment, for every command.
+    // (Exact concurrent counts are replayed in mongo-pool-stats.spec.ts; holding
+    // connections open server-side would need $where, which the SAST gate bans.)
+    const inUseDuringCommands: number[] = [];
+    connection.getClient().on('commandStarted', () => {
+      inUseDuringCommands.push(stats.snapshot()?.inUse ?? 0);
     });
-    await waitFor(() => (stats.snapshot()?.inUse ?? 0) === 4);
-    expect(stats.snapshot()?.maxInUsePerServer).toBe(4);
 
-    await Promise.all(slowReads);
+    await collection.insertOne({ probe: true });
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        const documents = await collection.find({ probe: true }).toArray();
+        return documents;
+      }),
+    );
+
+    expect(inUseDuringCommands.length).toBeGreaterThanOrEqual(5);
+    expect(Math.min(...inUseDuringCommands)).toBeGreaterThanOrEqual(1);
     expect(stats.snapshot()?.inUse).toBe(0);
     expect(stats.snapshot()?.total).toBe(driverTotal(connection));
 

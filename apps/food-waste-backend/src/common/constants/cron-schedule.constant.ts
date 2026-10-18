@@ -20,8 +20,12 @@
 export const CronSchedule = {
   /** Every minute at :05. */
   VOTING_BALLOT_CLOSE: '5 * * * * *',
-  /** Every minute at :35. `AUTO_FEATURE_CRON_SCHEDULE` still overrides it. */
-  OFFER_AUTO_FEATURE: '35 * * * * *',
+  /**
+   * Every 5 minutes from minute 1, at :55 (production ran it every 5 minutes
+   * through AUTO_FEATURE_CRON_SCHEDULE). That variable still overrides it, and
+   * an override bypasses this table: leave it unset.
+   */
+  OFFER_AUTO_FEATURE: '55 1-59/5 * * * *',
   /** Every 2 minutes (even minutes) at :20. */
   PAYMENT_EXPIRY: '20 */2 * * * *',
   /**

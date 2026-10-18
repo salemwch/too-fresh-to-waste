@@ -43,7 +43,7 @@ const firesInOneDay = (expression: string, timeZone = 'UTC'): number[] => {
 
 const EXPECTED_PER_DAY: Record<keyof typeof CronSchedule, number> = {
   VOTING_BALLOT_CLOSE: 1440,
-  OFFER_AUTO_FEATURE: 1440,
+  OFFER_AUTO_FEATURE: 288,
   PAYMENT_EXPIRY: 720,
   PAYMENT_RECONCILIATION: 288,
   DELIVERY_TIMEOUT_SWEEP: 288,
