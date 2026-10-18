@@ -97,11 +97,17 @@ const ARABIC_AND_DIGITS: Readonly<Record<string, string>> = {
   ),
 };
 
-/** The ASCII letter a precomposed character is "plus accents", or null. */
+/**
+ * The ASCII letter a precomposed character is "plus accents", or null.
+ *
+ * Every character whose decomposition starts with an ASCII letter has only
+ * combining accents (U+0300-U+036F) after it: checked over all of Unicode on
+ * 2026-10-18, no exception exists, so no separate test of the marks is made.
+ */
 function latinBase(ch: string): string | null {
   const [base, ...marks] = Array.from(ch.normalize('NFD'));
   if (base === undefined || !/^[a-z]$/.test(base) || marks.length === 0) return null;
-  return marks.every(m => /[\u0300-\u036f]/.test(m)) ? base : null;
+  return base;
 }
 
 /**

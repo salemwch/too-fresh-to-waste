@@ -135,6 +135,16 @@ describe('matchesSearch', () => {
   it('a punctuation-only search keeps its literal meaning, as on the server', () => {
     expect(matchesSearch('a-b', '-')).toBe(true);
     expect(matchesSearch('abc', '-')).toBe(false);
+    // Missing values are skipped, natural and literal alike.
+    expect(matchesSearchFields([null, undefined, { literal: 'ORD-1' }], '-')).toBe(true);
+    expect(matchesSearchFields([null, { literal: null }], '-')).toBe(false);
+  });
+
+  it('only a letter decomposing into an ASCII letter plus accents is folded to that letter', () => {
+    // ß has no decomposition into an ASCII letter plus accents: kept whole.
+    expect(foldForSearch('ß')).toBe('ß');
+    // A plain ASCII letter has nothing to fold.
+    expect(foldForSearch('k')).toBe('k');
   });
 
   it('missing text never matches a real query', () => {
