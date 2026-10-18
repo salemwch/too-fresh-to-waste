@@ -49,6 +49,8 @@ command that proves it.
 | An error code            | `en.ts`, then `fr.ts` / `ar.ts` (typed `Record<ErrorCode, …>`)   | `check:ts`                                                 |
 | A feature flag           | `app-config/feature-flags.ts`, and every server path it gates    | that path's spec (e.g. `create-order-online-payment-flag`) |
 | A frequent `@Cron`       | A slot in `common/constants/cron-schedule.constant.ts`           | `cron-schedule.spec.ts`                                    |
+| A `sr-left` / `sr-right` | `overflow-x-clip` on the section that uses it                    | `scroll-reveal-clip.test.tsx` (+ `no-horizontal-overflow`) |
+| A free-text search       | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch` | `search-registration.spec.ts` (backend only)               |
 
 ### The two with no automated proof
 
