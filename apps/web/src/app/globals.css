@@ -98,7 +98,13 @@
        off-screen before the IntersectionObserver fires) so they cannot widen
        the document and create a horizontal scrollbar on mobile. `clip` rather
        than `hidden`: it does not create a scroll container, so position:sticky
-       and overscroll-behavior keep working. */
+       and overscroll-behavior keep working.
+
+       Not enough on its own: Android Chrome still widened the layout viewport
+       to fit the shifted elements, so the page slid sideways (2026-10-18).
+       Every section using sr-left/sr-right therefore also carries
+       `overflow-x-clip`. Guarded by tests/visual/no-horizontal-overflow.spec.ts
+       and, in CI, by src/__tests__/design/scroll-reveal-clip.test.tsx. */
     overflow-x: clip;
     overscroll-behavior-x: none;
     -webkit-font-smoothing: antialiased;
@@ -428,6 +434,19 @@
 }
 
 /* ── Scroll-reveal entrance animations ── */
+
+/*
+ * `overflow-x: clip` arrived in Safari 16. Older iOS drops the declaration, so
+ * the sections that clip their sideways entrances would widen the page again
+ * there. `hidden` is the fallback: it also stops the widening, at the cost of
+ * making the section a scroll container, which nothing in these sections
+ * relies on not being.
+ */
+@supports not (overflow-x: clip) {
+  .overflow-x-clip {
+    overflow-x: hidden;
+  }
+}
 
 /*
  * The hidden start state is gated on `scripting: enabled`, because only
