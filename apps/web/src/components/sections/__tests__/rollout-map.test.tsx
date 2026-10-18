@@ -224,6 +224,8 @@ describe('RolloutMap', () => {
       expect(note.closest('li')).toHaveTextContent('Monastir');
       expect(note.closest('aside, form')).toBeNull();
       expect(note).toHaveAttribute('aria-hidden', 'true');
+      // Shown on phones too (owner decision 2026-10-18): never hidden at any width.
+      expect(note).not.toHaveClass('hidden');
     },
   );
 

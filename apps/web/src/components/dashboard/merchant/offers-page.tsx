@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Plus,
@@ -619,8 +620,7 @@ export function MerchantOffersView() {
     let list = offersQuery.data?.offers ?? [];
 
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(o => o.title.toLowerCase().includes(q));
+      list = list.filter(o => matchesSearch(o.title, search));
     }
 
     if (typeFilter) {

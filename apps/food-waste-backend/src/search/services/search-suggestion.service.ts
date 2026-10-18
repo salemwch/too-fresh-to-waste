@@ -1,3 +1,4 @@
+import { foldForSearch, searchWords } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, Types } from 'mongoose';
@@ -82,7 +83,18 @@ export class SearchSuggestionService {
       includePersonalized = true,
     } = suggestionDto;
 
-    const cacheKey = `suggestions:${query}:${limit}:${types?.join(',')}:${userId ?? 'anon'}`;
+    // Nothing searchable typed: every stage would match its whole collection.
+    if (searchWords(query ?? '').length === 0) {
+      return { suggestions: [], trending: [], personalized: [] };
+    }
+
+    // The location is part of the answer (nearby places), so it is part of the
+    // key, to about a kilometre; without it one searcher's nearby places were
+    // served from cache to another anywhere else.
+    const near = location
+      ? `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}`
+      : 'nowhere';
+    const cacheKey = `suggestions:${query}:${limit}:${types?.join(',')}:${near}:${userId ?? 'anon'}`;
     const cached = await this.cacheService.get(cacheKey);
     if (isSuggestionCacheResult(cached)) {
       return cached;
@@ -152,6 +164,41 @@ export class SearchSuggestionService {
   /**
    * Get text-based suggestions using fuzzy matching
    */
+  /**
+   * The type filter for the text and alias stages: never a place. Places
+   * (establishments, locations) are suggested only by the location-aware
+   * stage, near the searcher. While these stages used whole-word `$text`, a
+   * prefix such as "boulang" could not reach a place by text; with partial
+   * words matching (2026-10-18) it would, from anywhere in the country.
+   */
+  private textStageTypes(types?: string[]): { type: { $in: string[] } | { $nin: string[] } } {
+    const places: string[] = [SuggestionType.ESTABLISHMENT, SuggestionType.LOCATION];
+    return types
+      ? { type: { $in: types.filter(t => !places.includes(t)) } }
+      : { type: { $nin: places } };
+  }
+
+  /** 1 when `text` starts with the first word typed (forgivingly), else 0.5. */
+  private textMatchQuality(query: string): Record<string, unknown> | number {
+    const [first] = searchWords(query);
+    if (first === undefined) {
+      return 0.5;
+    }
+    return {
+      $cond: [
+        {
+          $regexMatch: {
+            input: '$text',
+            regex: `^${this.regexSecurityUtil.buildWordPattern(first)}`,
+            options: 'i',
+          },
+        },
+        1,
+        0.5,
+      ],
+    };
+  }
+
   private async getTextSuggestions(
     query: string,
     types?: string[],
@@ -161,15 +208,19 @@ export class SearchSuggestionService {
       {
         $match: {
           isActive: true,
-          $text: { $search: query },
-          ...(types && { type: { $in: types } }),
+          ...this.regexSecurityUtil.wordsMatch(query, ['text']),
+          ...this.textStageTypes(types),
         },
       },
       {
         $addFields: {
           score: {
             $add: [
-              { $multiply: [{ $meta: 'textScore' }, 0.6] },
+              // The old weights, with textScore (gone with $text, 2026-10-18)
+              // replaced by a match quality: 1 when the suggestion starts with
+              // the first word typed, 0.5 for a match further in. Without it a
+              // weak partial match could push a strong one out before $limit.
+              { $multiply: [this.textMatchQuality(query), 0.6] },
               { $multiply: ['$relevanceScore', 0.3] },
               { $multiply: [{ $ln: { $add: ['$frequency', 1] } }, 0.1] },
             ],
@@ -194,8 +245,8 @@ export class SearchSuggestionService {
       {
         $match: {
           isActive: true,
-          aliases: { $regex: this.regexSecurityUtil.escapeRegexPattern(query), $options: 'i' },
-          ...(types && { type: { $in: types } }),
+          ...this.regexSecurityUtil.wordsMatch(query, ['aliases']),
+          ...this.textStageTypes(types),
         },
       },
       {
@@ -238,7 +289,7 @@ export class SearchSuggestionService {
         $match: {
           isActive: true,
           period: PopularityPeriod.WEEKLY,
-          query: { $regex: this.regexSecurityUtil.escapeRegexPattern(query), $options: 'i' },
+          ...this.regexSecurityUtil.wordsMatch(query, ['query']),
           trendScore: { $gt: 0 },
         },
       },
@@ -295,7 +346,7 @@ export class SearchSuggestionService {
               $centerSphere: [[longitude, latitude], radius / 1000 / EARTH_RADIUS_KM],
             },
           },
-          text: { $regex: this.regexSecurityUtil.escapeRegexPattern(query), $options: 'i' },
+          ...this.regexSecurityUtil.wordsMatch(query, ['text']),
         },
       },
       {
@@ -342,7 +393,7 @@ export class SearchSuggestionService {
       {
         $match: {
           userId: new Types.ObjectId(userId),
-          query: { $regex: this.regexSecurityUtil.escapeRegexPattern(query), $options: 'i' },
+          ...this.regexSecurityUtil.wordsMatch(query, ['query']),
           createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
         },
       },
@@ -413,7 +464,8 @@ export class SearchSuggestionService {
         seen.add(key);
 
         // Boost score for exact matches
-        if (suggestion.text.toLowerCase().startsWith(query.toLowerCase())) {
+        // Folded, so a suggestion found forgivingly ("msaken" -> "M'saken") gets the boost too.
+        if (foldForSearch(suggestion.text).startsWith(foldForSearch(query))) {
           suggestion.score += 0.5;
         }
 

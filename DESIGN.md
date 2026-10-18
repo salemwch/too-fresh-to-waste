@@ -485,29 +485,34 @@ file but are **not approved for product UI**.
 
 Use these combinations. Do not assemble new ones.
 
-| Role           | Web classes                                                      | Mobile token      |
-| -------------- | ---------------------------------------------------------------- | ----------------- |
-| **Display**    | `font-heading text-6xl md:text-7xl font-bold tracking-tight`     | `display.large`   |
-| **H1**         | `font-heading text-4xl md:text-5xl font-bold tracking-tight`     | `headline.large`  |
-| **H2**         | `font-heading text-3xl md:text-4xl font-semibold tracking-tight` | `headline.medium` |
-| **H3**         | `font-heading text-2xl font-semibold`                            | `headline.small`  |
-| **H4**         | `font-sans text-xl font-semibold`                                | `title.large`     |
-| **H5**         | `font-sans text-lg font-medium`                                  | `title.medium`    |
-| **H6**         | `font-sans text-md font-medium`                                  | `title.small`     |
-| **Body**       | `text-base font-normal text-foreground`                          | `body.medium`     |
-| **Body long**  | `text-md font-normal leading-relaxed`                            | `body.large`      |
-| **Body small** | `text-sm font-normal`                                            | `body.small`      |
-| **Lead**       | `text-lg text-muted-foreground leading-relaxed`                  | -                 |
-| **Label**      | `text-sm font-medium tracking-wide`                              | `label.medium`    |
-| **Caption**    | `text-sm text-muted-foreground`                                  | `body.small`      |
-| **Overline**   | `text-sm font-semibold uppercase tracking-wider`                 | -                 |
-| **Button**     | `text-base font-medium tracking-wide`                            | `label.large`     |
-| **Badge**      | `text-xs font-semibold uppercase tracking-wider`                 | `badge`           |
-| **Annotation** | `font-annotation text-2xl md:text-3xl text-brand-green`          | -                 |
+| Role           | Web classes                                                        | Mobile token      |
+| -------------- | ------------------------------------------------------------------ | ----------------- |
+| **Display**    | `font-heading text-6xl md:text-7xl font-bold tracking-tight`       | `display.large`   |
+| **H1**         | `font-heading text-4xl md:text-5xl font-bold tracking-tight`       | `headline.large`  |
+| **H2**         | `font-heading text-3xl md:text-4xl font-semibold tracking-tight`   | `headline.medium` |
+| **H3**         | `font-heading text-2xl font-semibold`                              | `headline.small`  |
+| **H4**         | `font-sans text-xl font-semibold`                                  | `title.large`     |
+| **H5**         | `font-sans text-lg font-medium`                                    | `title.medium`    |
+| **H6**         | `font-sans text-md font-medium`                                    | `title.small`     |
+| **Body**       | `text-base font-normal text-foreground`                            | `body.medium`     |
+| **Body long**  | `text-md font-normal leading-relaxed`                              | `body.large`      |
+| **Body small** | `text-sm font-normal`                                              | `body.small`      |
+| **Lead**       | `text-lg text-muted-foreground leading-relaxed`                    | -                 |
+| **Label**      | `text-sm font-medium tracking-wide`                                | `label.medium`    |
+| **Caption**    | `text-sm text-muted-foreground`                                    | `body.small`      |
+| **Overline**   | `text-sm font-semibold uppercase tracking-wider`                   | -                 |
+| **Button**     | `text-base font-medium tracking-wide`                              | `label.large`     |
+| **Badge**      | `text-xs font-semibold uppercase tracking-wider`                   | `badge`           |
+| **Annotation** | `font-annotation text-xl sm:text-2xl md:text-3xl text-brand-green` | -                 |
 
 **Annotation on the dark teal ground** uses `text-secondary` (gold, 4.38 on
 `primary-500`) in place of `text-brand-green`, which measures 2.08 there (§2.2).
 Same face, sizes and rotation.
+
+**Phones get the smaller step (`text-xl`, 20px), owner decision 2026-10-18.**
+The notes were hidden below `sm` because they did not fit beside their targets;
+shown in flow instead, they read as the same gesture as on a laptop at a size
+that leaves the copy room. `HandNote` carries the role, so every note takes it.
 
 ### 3.5 Numeric and data typography
 
@@ -1405,8 +1410,11 @@ section hangs on), the way a person would mark up a printout.
 - **Interaction:** at most one per section; the target word is the only link.
 - **Accessibility:** the target word is the focusable link with the visible
   text. The annotation and the arrow are decorative and `aria-hidden`.
-- **Responsive:** below `sm` the annotation sits above the heading in normal
-  flow with the arrow pointing down, so it cannot overflow a 320px viewport.
+- **Responsive:** below `sm` a note is never hidden. It moves into normal flow,
+  on its own line: above its target with the arrow pointing down, or under it
+  with `up` curling onto it (the homepage hero, the rollout map), so it cannot
+  overflow a 320px viewport. Owner decision 2026-10-18: until then the hero and
+  rollout-map notes were left out on phones.
 - **RTL:** the arrow mirrors with `rtl:-scale-x-100`; the text does not. Arabic
   renders in Aref Ruqaa.
 
@@ -1540,12 +1548,13 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
   aimed by its own rotation (§10.2 justification in `Section3Animated`). Arabic
   words are marked whole, so no mark ever splits a joined letter run.
 - **Responsive:** a mark that would overflow the viewport or cover other text at
-  some width is hidden at that width (`hidden sm:flex`), never shrunk. The hero
-  note is the one case: below `sm` the centred stat line leaves no room beside
-  it. Checked at 320 / 375 / 640 / 768 / 1280 in en / fr / ar by
-  `tests/visual/handdrawn.spec.ts`. The same spec covers no sideways scroll,
-  every mark inside the viewport, the hero note clear of the hero copy, and the
-  motion, reduced-motion and no-JS states.
+  some width moves into normal flow at that width (§13.13 Responsive), at the
+  phone size of the annotation role (§3.4). It is never hidden: owner decision
+  2026-10-18, which retired the hero note's `hidden sm:flex`. Checked at 320 /
+  375 / 640 / 768 / 1280 in en / fr / ar by `tests/visual/handdrawn.spec.ts`.
+  The same spec covers no sideways scroll, every mark inside the viewport, the
+  hero note clear of the hero copy, and the motion, reduced-motion and no-JS
+  states.
 
 ### 13.15 Hero card (marketing)
 
@@ -3031,3 +3040,4 @@ deliberate decision from a drift.
 | 2026-10-17 | §19-E40: the auth headline's gold line is `5xl` (36) under a `7xl` statement, each line fitting itself; French sign-in reads "ÉCONOMISEZ DE L'ARGENT." in full.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 2026-10-17 | §19-E40: the Arabic auth headline uses the primary family in bold (Bebas Neue has no Arabic glyphs; the regular fallback read thin).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-10-17 | §19-E40: on sign-up a broken password rule shows as the red field and its chip only; the matching red text under the field is gone.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 2026-10-18 | §3.4 and §13.13: hand-drawn notes show on phones, in flow, at `text-xl` below `sm` (owner request). Marketing sections that slide content in from the side clip their own horizontal overflow (`overflow-x-clip`); Android Chrome widened the page around them despite `overflow-x: clip` on `<html>`.                                                                                                                                                                                                                                                                                                                                                                                                     |

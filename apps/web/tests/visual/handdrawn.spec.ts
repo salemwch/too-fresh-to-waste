@@ -21,18 +21,17 @@ import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 
 const WIDTHS = [320, 375, 640, 768, 1280] as const;
 
-/** The `sm` breakpoint, below which the hero note is left out (§13.14 Responsive). */
-const SM = 640;
-
 /** Every mark the homepage renders, by kind, whether or not it is shown. */
 // §19-E37 added the free-app note in the hero, and the Rewards jar with its
 // underline and two notes. The ticket words in Section 4 are plain text, not marks.
+// 2026-10-18: the hero's "yes, all of it" note has a phone twin (in flow, under
+// the stat line), so 8; only one of the pair shows at any width.
 const EXPECTED = {
   circle: 2,
   underline: 4,
   highlight: 1,
   spark: 2,
-  note: 7,
+  note: 8,
   jar: 1,
 } as const;
 
@@ -100,7 +99,7 @@ test('every mark stays on the page, at every width', async ({ visualPage, locale
   }
 });
 
-test('the hero notes sit clear of the hero copy, and only where there is room', async ({
+test('the hero shows its two notes at every width, clear of the hero copy', async ({
   visualPage,
   locale,
 }) => {
@@ -108,19 +107,13 @@ test('the hero notes sit clear of the hero copy, and only where there is room', 
     await visualPage.setViewportSize({ width, height: 900 });
     await open(visualPage, locale);
 
-    // Two since §19-E37: "yes, all of it" beside the 100%, and the free-app
-    // note under the download button.
+    // "yes, all of it" (beside the label from sm, its phone twin in flow
+    // below sm) and the free-app note: three rendered, two shown at any width
+    // (owner decision 2026-10-18; until then phones showed none).
     const notes = visualPage.locator('#hero [data-mark="note"]');
-    await expect(notes).toHaveCount(2);
-    if (width < SM) {
-      for (const note of await notes.all()) {
-        await expect(note, `${locale} @${width}`).toBeHidden();
-      }
-      continue;
-    }
-    for (const note of await notes.all()) {
-      await expect(note, `${locale} @${width}`).toBeVisible();
-    }
+    await expect(notes).toHaveCount(3);
+    const visible = visualPage.locator('#hero [data-mark="note"]:visible');
+    await expect(visible, `${locale} @${width}: notes shown`).toHaveCount(2);
 
     const report = await visualPage.evaluate(() => {
       const rect = (el: Element): Rect => {
@@ -129,7 +122,10 @@ test('the hero notes sit clear of the hero copy, and only where there is room', 
       };
       const hero = document.getElementById('hero');
       const heroRect = hero ? rect(hero) : null;
-      return Array.from(hero?.querySelectorAll('[data-mark="note"]') ?? []).map(noteEl => {
+      const shown = Array.from(hero?.querySelectorAll('[data-mark="note"]') ?? []).filter(
+        noteEl => noteEl.getBoundingClientRect().width > 0,
+      );
+      return shown.map(noteEl => {
         // The note's own anchor (the label it hangs off, or the button it
         // points at) is the one thing it may sit beside; everything else in
         // the hero copy is off limits: headline, paragraph, stat, bullets,

@@ -129,11 +129,10 @@ export class PaymentService {
 
     // Free-text search
     if (filters.search) {
-      const escaped = this.regexSecurityUtil.escapeRegexPattern(filters.search);
-      query.$or = [
-        { transactionId: { $regex: escaped, $options: 'i' } },
-        { merchantTransactionId: { $regex: escaped, $options: 'i' } },
-      ];
+      this.regexSecurityUtil.addWordsSearch(query, filters.search, [
+        { path: 'transactionId', literal: true },
+        { path: 'merchantTransactionId', literal: true },
+      ]);
     }
 
     // Cursor pagination

@@ -14,6 +14,7 @@ import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CacheService } from '../common/services/cache.service';
 import { CronLockService } from '../common/services/cron-lock.service';
 import { AppLoggerService } from '../common/services/logger.service';
+import { RegexSecurityUtil, type WordCondition } from '../common/utils/regex-security.util';
 import { TimezoneUtil } from '../common/utils/timezone.util';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { StreakService } from '../sustainability/services/streak.service';
@@ -178,12 +179,19 @@ export type OfferLean = (FlattenMaps<OfferDocument> | OfferBase) & {
   distance?: number;
 };
 
+/**
+ * Module scope rather than an instance field: stateless, and the specs build
+ * this service with Object.create(prototype), which skips field initialisers.
+ */
+const searchRegex = new RegexSecurityUtil();
+
 // Core business interfaces for type safety
 interface MongoQuery {
   isDeleted?: { $ne: boolean };
   status?: OfferStatus;
   isActive?: boolean;
-  $text?: { $search: string };
+  /** The typed search, kept apart from `$or` (the featured filter uses it). */
+  $and?: WordCondition[];
   type?: string;
   isFeaturedManual?: boolean;
   isFeaturedAuto?: boolean;
@@ -681,7 +689,27 @@ export class OffersService {
       query.isActive = true;
     }
     if (filters.search) {
-      query.$text = { $search: filters.search };
+      /*
+       * A forgiving regex, not `$text` (2026-10-18). `$text` matched whole
+       * words only ("msa" found nothing, "msaken" missed "M'saken"), and it
+       * is only legal in a pipeline's first `$match`, so the location and
+       * shop-type branches below, which run these filters inside `$lookup` or
+       * after the soft-delete middleware's `$match`, failed with a 500.
+       * For a consumer query the set is first narrowed to live offers in their
+       * time window (and the location, when given), so the scan is over
+       * today's offers. With an explicit `status` filter that narrowing is
+       * skipped and the scan covers every offer in that status; it stops once
+       * the page is full, but a rare word reads them all. Fine at today's
+       * volume; an indexed search field is the step if that grows.
+       *
+       * Each word may be in the title or the description, in any order, and a
+       * part of a word is enough. Unlike `$text`, which matched ANY word,
+       * every word typed must appear, so adding a word narrows the results.
+       */
+      const words = searchRegex.buildWordsSearch(filters.search, ['title', 'description']);
+      if (words.length > 0) {
+        query.$and = words;
+      }
     }
     if (filters.type !== null && filters.type !== undefined) {
       query.type = filters.type;

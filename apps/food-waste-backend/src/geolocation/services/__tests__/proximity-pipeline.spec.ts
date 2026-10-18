@@ -156,25 +156,39 @@ describe('ProximitySearchService — aggregation pipeline shape', () => {
       expect(names.indexOf('$skip')).toBeLessThan(names.indexOf('$limit'));
     });
 
-    it('injects $or text query into $geoNear.query when a search term is given', async () => {
+    it('puts one text condition per word into $geoNear.query, over name, town and street', async () => {
       await service.searchEstablishments(
-        baseDto({ query: 'sousse' } as Partial<ProximitySearchDto>),
+        baseDto({ query: 'boulangerie sousse' } as Partial<ProximitySearchDto>),
       );
 
       const query = capturedPipeline()[0]?.['$geoNear']?.['query'] as Record<string, unknown>;
-      const orClause = query['$or'] as Array<Record<string, { $regex: string; $options: string }>>;
+      const words = query['$and'] as Array<{
+        $or: Array<Record<string, { $regex: string; $options: string }>>;
+      }>;
 
-      expect(orClause).toBeDefined();
-      expect(orClause).toHaveLength(3);
-      expect(orClause[0]).toEqual({ name: { $regex: 'sousse', $options: 'i' } });
-      expect(orClause[1]).toEqual({ 'address.city': { $regex: 'sousse', $options: 'i' } });
-      expect(orClause[2]).toEqual({ 'address.street': { $regex: 'sousse', $options: 'i' } });
+      // Inside $geoNear, so MongoDB filters during the index walk.
+      expect(words).toHaveLength(2);
+      for (const word of words) {
+        expect(word.$or.map(c => Object.keys(c)[0])).toEqual([
+          'name',
+          'address.city',
+          'address.street',
+        ]);
+      }
+      const [boulangerie, sousse] = words.map(
+        w => new RegExp(Object.values(w.$or[0]!)[0]!.$regex, 'i'),
+      );
+      expect(sousse!.test('Hammam-Sousse')).toBe(true);
+      expect(sousse!.test('Sfax')).toBe(false);
+      expect(boulangerie!.test('BOULANGERIE Ennour')).toBe(true);
+      expect(boulangerie!.test('Pâtisserie')).toBe(false);
     });
 
-    it('omits $or when no query is provided', async () => {
+    it('adds no text condition when no query is provided', async () => {
       await service.searchEstablishments(baseDto());
 
       const query = capturedPipeline()[0]?.['$geoNear']?.['query'] as Record<string, unknown>;
+      expect(query['$and']).toBeUndefined();
       expect(query['$or']).toBeUndefined();
     });
 

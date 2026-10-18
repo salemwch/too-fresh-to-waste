@@ -218,7 +218,10 @@ OptOutRecordSchema.index({ userId: 1, status: 1 });
 OptOutRecordSchema.index({ optedOutAt: 1 });
 OptOutRecordSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-// Text index for search functionality
+// Unread since 2026-10-18: opt-out record search uses the shared word search
+// (RegexSecurityUtil), not $text. Kept for this release only, because the
+// version still serving during a deploy (and a rollback) does use $text.
+// Drop it with a migration in a later release (expand/contract, CLAUDE.md).
 OptOutRecordSchema.index({
   phoneNumber: 'text',
   reason: 'text',

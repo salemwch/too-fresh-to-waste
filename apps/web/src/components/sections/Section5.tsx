@@ -37,7 +37,7 @@ export default function Section5() {
     <section
       ref={sectionRef}
       id='faq'
-      className={`${styles.faq} bg-brand-cream flex justify-center items-center py-3xl md:py-4xl px-lg relative`}
+      className={`${styles.faq} bg-brand-cream flex justify-center items-center py-3xl md:py-4xl px-lg relative overflow-x-clip`}
       aria-labelledby='faq-heading'
     >
       <div className='max-w-6xl mx-auto w-full'>

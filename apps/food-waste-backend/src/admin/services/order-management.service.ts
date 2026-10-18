@@ -738,11 +738,9 @@ export class OrderManagementService {
     }
 
     if (query.search) {
-      const escaped = this.regexSecurityUtil.escapeRegexPattern(query.search);
-      if (escaped) {
-        const regex = { $regex: escaped, $options: 'i' };
-        match['$or'] = [{ orderNumber: regex }];
-      }
+      this.regexSecurityUtil.addWordsSearch(match, query.search, [
+        { path: 'orderNumber', literal: true },
+      ]);
     }
 
     return match;

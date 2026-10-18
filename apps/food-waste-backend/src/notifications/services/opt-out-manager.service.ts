@@ -40,6 +40,11 @@ import {
 import { PhoneValidatorService } from './phone-validator.service';
 
 import { appError } from '../../common/errors';
+import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+
+/** Stateless; module scope so specs building the class by prototype still have it. */
+const searchRegex = new RegexSecurityUtil();
+
 @Injectable()
 export class OptOutManagerService {
   private readonly logger = new Logger(OptOutManagerService.name);
@@ -899,7 +904,8 @@ export class OptOutManagerService {
 
       // Text search
       if (query.search) {
-        filter.$text = { $search: query.search };
+        // The shared word search, over the fields the text index covered.
+        searchRegex.addWordsSearch(filter, query.search, ['phoneNumber', 'reason', 'source']);
       }
 
       // Execute queries in parallel

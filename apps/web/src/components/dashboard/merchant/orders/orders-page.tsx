@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useCallback, useId } from 'react';
 import { useTranslations } from 'next-intl';
-import { formatCurrency } from '@foodwaste/shared';
+import { formatCurrency, matchesSearchFields } from '@foodwaste/shared';
 import {
   Search,
   Package,
@@ -846,11 +846,10 @@ export function OrdersPage() {
   // Apply search filter
   const searchedOrders = useMemo(() => {
     if (!search.trim()) return allOrders;
-    const q = search.toLowerCase();
-    return allOrders.filter(
-      o =>
-        o.orderNumber.toLowerCase().includes(q) ||
-        getCustomerName(o.customerId).toLowerCase().includes(q),
+    // Shared search rules: the customer's name forgivingly ("ben salah" finds
+    // "Ben-Salah"), the order number as typed.
+    return allOrders.filter(o =>
+      matchesSearchFields([getCustomerName(o.customerId), { literal: o.orderNumber }], search),
     );
   }, [allOrders, search]);
 

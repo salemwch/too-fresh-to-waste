@@ -44,9 +44,18 @@ describe('RedisService reconnection (real Redis)', () => {
     await service.onModuleDestroy();
   });
 
-  /** Drops every other client connection, as a Redis restart would. */
+  /**
+   * Drops every other client connection, as a Redis restart would. Signs in
+   * with the same password as the service: without it, CLIENT KILL is refused
+   * (NOAUTH) on any Redis that requires one, such as the docker-compose one,
+   * and the suite only passed against CI's passwordless Redis.
+   */
   const dropConnections = async (): Promise<void> => {
-    const admin = createClient({ socket: { host: REDIS_HOST, port: Number(REDIS_PORT) } });
+    const password = process.env['REDIS_PASSWORD'];
+    const admin = createClient({
+      socket: { host: REDIS_HOST, port: Number(REDIS_PORT) },
+      ...(password ? { password } : {}),
+    });
     await admin.connect();
     await admin.sendCommand(['CLIENT', 'KILL', 'TYPE', 'normal', 'SKIPME', 'yes']);
     await admin.quit();

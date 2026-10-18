@@ -99,7 +99,7 @@ export default function Section3Animated() {
       // pb-0 on mobile: the next section's wave rises ~43px above its own top
       // edge at the deepest dip, so a 64px gap parked the bag just clear of it.
       // At 0 the bag bottom falls inside the wave and is covered by it.
-      className='bg-brand-cream pb-0 md:pb-5xl'
+      className='bg-brand-cream pb-0 md:pb-5xl overflow-x-clip'
       aria-labelledby='features-heading'
     >
       <div className='container relative z-10 mx-auto max-w-7xl px-lg'>

@@ -45,7 +45,7 @@ import {
   ORDER_DETAIL_FIELDS,
   ORDER_COMMISSION_FIELD,
 } from '../common/utils/query-optimization.util';
-import { RegexSecurityUtil } from '../common/utils/regex-security.util';
+import { RegexSecurityUtil, type WordCondition } from '../common/utils/regex-security.util';
 import {
   DELIVERY_ORDER_CREATED,
   DeliveryOrderCreatedEvent,
@@ -125,10 +125,8 @@ interface OrderQueryFilter {
     $gte?: Date;
     $lte?: Date;
   };
-  $or?: Array<{
-    orderNumber?: { $regex: string; $options: string };
-    items?: { $elemMatch: { offerTitle: { $regex: string; $options: string } } };
-  }>;
+  /** The typed search: one condition per word (RegexSecurityUtil.buildWordsSearch). */
+  $and?: WordCondition[];
 }
 
 interface OrderSort {
@@ -1068,14 +1066,16 @@ export class OrdersService {
     }
 
     if (safeFilters.search) {
-      // Security: Escape regex pattern to prevent ReDoS attacks
-      const safeRegex = this.regexSecurityUtil.buildSafeRegexQuery(safeFilters.search);
+      // Each word must be in the order number or in one item's offer title.
+      // `items.offerTitle` matches when any item's title does, as the
+      // $elemMatch on a single condition did.
+      const words = this.regexSecurityUtil.buildWordsSearch(safeFilters.search, [
+        { path: 'orderNumber', literal: true },
+        'items.offerTitle',
+      ]);
 
-      if (safeRegex) {
-        query.$or = [
-          { orderNumber: safeRegex },
-          { items: { $elemMatch: { offerTitle: safeRegex } } },
-        ];
+      if (words.length > 0) {
+        query.$and = words;
       } else {
         // If pattern is invalid, log and skip search (fail-safe)
         this.appLogger.warn(

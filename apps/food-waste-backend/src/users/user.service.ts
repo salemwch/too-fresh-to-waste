@@ -1599,14 +1599,16 @@ export class UsersService implements IUsersService {
     const safeLimit = Math.min(limit, 100);
     const skip = (page - 1) * safeLimit;
 
-    const searchRegex = new RegExp(this.regexSecurityUtil.escapeRegexPattern(query), 'i');
+    const filter: Record<string, unknown> = { deletedAt: null };
+    this.regexSecurityUtil.addWordsSearch(filter, query, [
+      'firstName',
+      'lastName',
+      { path: 'email', literal: true },
+    ]);
 
     const [users, total] = await Promise.all([
       this.userModel
-        .find({
-          deletedAt: null,
-          $or: [{ firstName: searchRegex }, { lastName: searchRegex }, { email: searchRegex }],
-        })
+        .find(filter)
         .select(
           '-password -emailVerificationToken -phoneVerificationCode -passwordResetToken -privacySettings -auditLog',
         )
@@ -1615,10 +1617,7 @@ export class UsersService implements IUsersService {
         .sort({ createdAt: -1 })
         .lean() // ✅ OPTIMIZATION: Read-only search, use lean()
         .exec(),
-      this.userModel.countDocuments({
-        deletedAt: null,
-        $or: [{ firstName: searchRegex }, { lastName: searchRegex }, { email: searchRegex }],
-      }),
+      this.userModel.countDocuments(filter),
     ]);
 
     return { users: users as User[], total };

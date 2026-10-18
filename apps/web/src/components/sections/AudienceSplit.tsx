@@ -43,7 +43,7 @@ export default function AudienceSplit() {
     <section
       ref={sectionRef}
       aria-labelledby='audience-split-heading'
-      className='bg-primary-500 border-t border-white/10 px-lg py-14 md:py-5xl'
+      className='bg-primary-500 border-t border-white/10 px-lg py-14 md:py-5xl overflow-x-clip'
     >
       <div className='mx-auto flex max-w-5xl flex-col gap-4xl'>
         <div className='sr-up flex flex-col gap-sm text-center'>

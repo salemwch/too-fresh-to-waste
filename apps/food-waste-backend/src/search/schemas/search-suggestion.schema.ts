@@ -81,6 +81,10 @@ export class SearchSuggestion {
 export const SearchSuggestionSchema = SchemaFactory.createForClass(SearchSuggestion);
 
 // Indexes — 6 targeted (trimmed from 9)
+// Unread since 2026-10-18: the suggestion text stage uses the shared word search
+// (RegexSecurityUtil), not $text. Kept for this release only, because the
+// version still serving during a deploy (and a rollback) does use $text.
+// Drop it with a migration in a later release (expand/contract, CLAUDE.md).
 SearchSuggestionSchema.index({ text: 'text' });
 SearchSuggestionSchema.index({ text: 1, type: 1 });
 SearchSuggestionSchema.index({ type: 1, frequency: -1 });

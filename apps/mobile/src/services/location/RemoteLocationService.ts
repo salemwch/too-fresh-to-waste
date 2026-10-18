@@ -20,6 +20,7 @@
 import axios, { type AxiosError } from 'axios';
 
 import { environment } from '@/config/environment';
+import { unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 import { Logger } from '@/utils/logger';
 
 import type { ILocationResult } from '@/types/location.types';
@@ -62,11 +63,13 @@ class RemoteLocationService {
    */
   async autocomplete(
     query: string,
-    sessionToken: string,
+    sessionToken: string | undefined,
     limit: number = 5,
   ): Promise<ILocationResult[]> {
     try {
-      Logger.debug(`RemoteLocationService: Autocomplete "${query}" (session: active)`);
+      Logger.debug(
+        `RemoteLocationService: Autocomplete "${query}" (session: ${sessionToken ? 'active' : 'none'})`,
+      );
 
       if (!query || query.trim().length < 2) {
         return [];
@@ -75,11 +78,11 @@ class RemoteLocationService {
       const url = `${this.baseURL}/geolocation/location/autocomplete`;
       const params = {
         query: query.trim(),
-        sessionToken,
+        ...(sessionToken ? { sessionToken } : {}),
         limit,
       };
 
-      const response = await axios.get<AutocompleteSuggestion[]>(url, {
+      const response = await axios.get<BackendApiResponse<AutocompleteSuggestion[]>>(url, {
         params,
         timeout: this.timeout,
         headers: {
@@ -87,7 +90,10 @@ class RemoteLocationService {
         },
       });
 
-      const suggestions = Array.isArray(response.data) ? response.data : [];
+      // The payload is inside the backend envelope. Reading response.data as the
+      // array found an object every time, so every search returned nothing.
+      const payload = unwrapBackendResponse(response, 'place autocomplete');
+      const suggestions = Array.isArray(payload) ? payload : [];
 
       // Map suggestions to ILocationResult with placeholder coords
       const results: ILocationResult[] = suggestions.map(suggestion => ({
@@ -135,7 +141,7 @@ class RemoteLocationService {
         sessionToken,
       };
 
-      const response = await axios.get<ILocationResult>(url, {
+      const response = await axios.get<BackendApiResponse<ILocationResult | null>>(url, {
         params,
         timeout: this.timeout,
         headers: {
@@ -143,59 +149,19 @@ class RemoteLocationService {
         },
       });
 
-      if (response.data === undefined || response.data === null) {
+      // The backend answers a place it cannot resolve with data: null.
+      const place = unwrapBackendResponse(response, 'place details');
+      if (place === undefined || place === null) {
         Logger.warn(`RemoteLocationService: No details found for placeId ${placeId}`);
         return null;
       }
 
-      Logger.info(`RemoteLocationService: Details resolved for "${response.data.name}"`);
+      Logger.info(`RemoteLocationService: Details resolved for "${place.name}"`);
 
-      return response.data;
+      return place;
     } catch (error) {
       this.handleError(error, placeId);
       return null;
-    }
-  }
-
-  /**
-   * Search for locations using backend Google Places API proxy (legacy).
-   *
-   * @deprecated Use autocomplete() + getPlaceDetails() with session tokens instead.
-   *
-   * @param query - Search query (e.g., "Tunis")
-   * @param limit - Maximum results to return (default: 5)
-   * @returns Promise resolving to ILocationResult[]
-   */
-  async searchLocations(query: string, limit: number = 5): Promise<ILocationResult[]> {
-    try {
-      Logger.debug(`RemoteLocationService: Searching for "${query}" (legacy)`);
-
-      if (!query || query.trim().length < 2) {
-        return [];
-      }
-
-      const url = `${this.baseURL}/geolocation/location/search`;
-      const params = {
-        query: query.trim(),
-        limit,
-      };
-
-      const response = await axios.get<ILocationResult[]>(url, {
-        params,
-        timeout: this.timeout,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      const results = Array.isArray(response.data) ? response.data : [];
-
-      Logger.info(`RemoteLocationService: Found ${results.length} results for "${query}"`);
-
-      return results;
-    } catch (error) {
-      this.handleError(error, query);
-      return [];
     }
   }
 

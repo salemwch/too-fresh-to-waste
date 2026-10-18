@@ -9,6 +9,8 @@
  * @module LocationAdapter
  */
 
+import { foldForSearch } from '@foodwaste/shared';
+
 import type {
   ILocationResult,
   TunisianCity,
@@ -132,6 +134,13 @@ export class LocationAdapter {
   static isDuplicate(a: ILocationResult, b: ILocationResult): boolean {
     const DUPLICATE_THRESHOLD_METERS = 100; // 100 meters
 
+    // Autocomplete suggestions carry placeholder coords (0, 0) until one is
+    // chosen. Measured, every suggestion was "0 m" from every other and all
+    // but the first were dropped; without real coords there is no distance.
+    if (!this.hasRealCoords(a) || !this.hasRealCoords(b)) {
+      return false;
+    }
+
     const distance = this.calculateDistance(a.coords, b.coords);
     return distance < DUPLICATE_THRESHOLD_METERS;
   }
@@ -172,18 +181,26 @@ export class LocationAdapter {
    * @returns True if names match after normalization
    */
   static isFuzzyNameMatch(a: ILocationResult, b: ILocationResult): boolean {
-    const normalize = (str: string): string =>
-      str
-        .toLowerCase()
-        .replace(/[^a-z0-9\u0600-\u06FF]/g, '') // Keep Latin and Arabic chars
-        .trim();
+    // The search rules every search box uses, so "M'saken" and "Msaken" are
+    // one place. Empty names never match: Google sends nameAr as '', and two
+    // empty strings made every pair of Google suggestions "the same".
+    const namesA = [a.name, a.nameAr].map(n => foldForSearch(n ?? '')).filter(n => n !== '');
+    const namesB = [b.name, b.nameAr].map(n => foldForSearch(n ?? '')).filter(n => n !== '');
+    if (!namesA.some(name => namesB.includes(name))) return false;
 
-    const nameA = normalize(a.name);
-    const nameB = normalize(b.name);
-    const nameArA = normalize(a.nameAr);
-    const nameArB = normalize(b.nameAr);
+    // Two Google suggestions with one name in different places ("Avenue Habib
+    // Bourguiba" in Sfax and in Tunis) are two places: Google's subtext says
+    // where. Local results word their subtext differently, so this applies
+    // between Google suggestions only.
+    if (a.source === 'GOOGLE' && b.source === 'GOOGLE' && a.subtext && b.subtext) {
+      return foldForSearch(a.subtext) === foldForSearch(b.subtext);
+    }
+    return true;
+  }
 
-    return nameA === nameB || nameArA === nameArB || nameA === nameArB || nameArA === nameB;
+  /** Whether a result has real coordinates, not the (0, 0) placeholder. */
+  private static hasRealCoords(location: ILocationResult): boolean {
+    return !(location.coords.lat === 0 && location.coords.lng === 0);
   }
 
   /**

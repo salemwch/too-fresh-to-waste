@@ -18,6 +18,11 @@ import { AdminAuditService } from './admin-audit.service';
 import { appError } from '../../common/errors';
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
+import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+
+/** Stateless; module scope so specs building the class by prototype still have it. */
+const searchRegex = new RegexSecurityUtil();
+
 export interface OfferStats {
   countByStatus: Record<string, number>;
   totalOffers: number;
@@ -165,7 +170,9 @@ export class OfferManagementService {
       match['createdAt'] = dateRange;
     }
     if (query.search) {
-      match['$text'] = { $search: query.search };
+      // Not $text: the Offer soft-delete middleware puts a $match before this
+      // one, and $text is only legal in the first stage (it answered 500).
+      searchRegex.addWordsSearch(match, query.search, ['title', 'description']);
     }
 
     const pipeline: PipelineStage[] = [

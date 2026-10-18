@@ -188,14 +188,12 @@ export class ProximitySearchService {
 
       // Text search on name, city, and street; address.street has no index — set is already narrowed by $geoWithin
       if (searchDto.query) {
-        const searchFields = this.regexUtil.buildMultiFieldSearch(searchDto.query, [
+        // Each word in the name, the town or the street, in any order.
+        this.regexUtil.addWordsSearch(matchConditions, searchDto.query, [
           'name',
           'address.city',
           'address.street',
         ]);
-        if (searchFields.length > 0) {
-          matchConditions.$or = searchFields;
-        }
       }
 
       /*
@@ -424,12 +422,12 @@ export class ProximitySearchService {
         // Offer text search — establishment address fields not applicable here
         ...(searchDto.query
           ? (() => {
-              const searchFields = this.regexUtil.buildMultiFieldSearch(searchDto.query, [
+              const words = this.regexUtil.buildWordsSearch(searchDto.query, [
                 'title',
                 'description',
                 'establishment.name',
               ]);
-              return searchFields.length > 0 ? [{ $match: { $or: searchFields } }] : [];
+              return words.length > 0 ? [{ $match: { $and: words } }] : [];
             })()
           : []),
 
@@ -702,14 +700,11 @@ export class ProximitySearchService {
         }
       }
       if (searchDto.query) {
-        const fields = this.regexUtil.buildMultiFieldSearch(searchDto.query, [
+        this.regexUtil.addWordsSearch(matchConditions, searchDto.query, [
           'name',
           'address.city',
           'address.street',
         ]);
-        if (fields.length) {
-          matchConditions.$or = fields;
-        }
       }
 
       const pipeline: PipelineStage[] = [

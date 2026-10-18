@@ -20,6 +20,7 @@ import {
   EstablishmentStatsUpdatedEvent,
 } from '../common/events';
 import { CacheService } from '../common/services/cache.service';
+import { RegexSecurityUtil } from '../common/utils/regex-security.util';
 
 import { CreateEstablishmentDto } from './DTO/create-establishment.dto';
 import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
@@ -59,6 +60,7 @@ interface AggregateCountResult {
 @Injectable()
 export class EstablishmentsService {
   private readonly logger = new Logger(EstablishmentsService.name);
+  private readonly regexUtil = new RegexSecurityUtil();
 
   // Cache TTL constants (seconds)
   private static readonly TTL_ESTABLISHMENT = 1800; // 30 min — establishments rarely change
@@ -321,8 +323,7 @@ export class EstablishmentsService {
       // Use $regex instead of $text — the pre('aggregate') soft-delete middleware
       // unshifts a $match stage, which breaks MongoDB's requirement that $text
       // must be the first pipeline stage.
-      const escaped = filters.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter['name'] = { $regex: escaped, $options: 'i' };
+      this.regexUtil.addWordsSearch(filter, filters.search, ['name']);
     }
     if (filters.type !== null && filters.type !== undefined) {
       filter['type'] = filters.type;
@@ -350,9 +351,7 @@ export class EstablishmentsService {
 
     if (hasGeoFilter) {
       // $geoNear must be the first stage — replaces both $match and $near
-      // $text is not supported with $geoNear; exclude it from the geo query
       const geoFilter = { ...filter };
-      delete geoFilter['$text'];
 
       pipeline.push({
         $geoNear: {
@@ -392,11 +391,7 @@ export class EstablishmentsService {
                   },
                   distanceField: 'distance',
                   maxDistance: filters.maxDistance ?? 5000,
-                  query: (() => {
-                    const f = { ...filter };
-                    delete f['$text'];
-                    return f;
-                  })(),
+                  query: { ...filter },
                   spherical: true,
                 },
               },

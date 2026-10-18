@@ -66,7 +66,7 @@ export function HandNote({
       {penFirst ? pen : null}
       <span
         className={cn(
-          'hd-fade font-annotation text-2xl md:text-3xl font-semibold leading-none whitespace-nowrap -rotate-3 rtl:rotate-3',
+          'hd-fade font-annotation text-xl sm:text-2xl md:text-3xl font-semibold leading-none whitespace-nowrap -rotate-3 rtl:rotate-3',
           // Aref Ruqaa's tails hang well below a leading-none line, into an
           // arrow stacked under it. Caveat's do not, so only RTL gets room.
           beside ? '' : 'rtl:pb-sm',

@@ -237,9 +237,16 @@ describe('CommissionManagementService — against a real MongoDB', () => {
       expect(data.map(r => r.establishmentName)).toContain('Test Pâtisserie');
     });
 
-    it('escapes regex metacharacters in the search term', async () => {
-      // An unescaped `(` is a 500 at best and a ReDoS at worst.
+    it('never lets regex metacharacters reach MongoDB as syntax', async () => {
+      // An unescaped `(` is a 500 at best and a ReDoS at worst. Since the word
+      // search (2026-10-18), a stray bracket separates words like a space does,
+      // so this answers like "Pâtisserie"; it used to answer [] only because
+      // the whole string, bracket included, had to match literally.
       await expect(service.listMerchants({ search: 'Pâtisserie (', limit: 50 })).resolves.toEqual(
+        expect.objectContaining({ data: expect.any(Array) }),
+      );
+      // Nothing but syntax: matched literally, so it finds nothing here.
+      await expect(service.listMerchants({ search: '(.*)+', limit: 50 })).resolves.toEqual(
         expect.objectContaining({ data: [] }),
       );
     });

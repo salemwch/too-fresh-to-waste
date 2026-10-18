@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import {
@@ -238,7 +239,7 @@ export function ActivityFeed({
       if (adminFilter !== 'all' && item.adminEmail !== adminFilter) return false;
       if (search) {
         const label = ACTION_LABEL[item.action] ?? item.action;
-        if (!label.toLowerCase().includes(search.toLowerCase())) return false;
+        if (!matchesSearch(label, search)) return false;
       }
       return true;
     });

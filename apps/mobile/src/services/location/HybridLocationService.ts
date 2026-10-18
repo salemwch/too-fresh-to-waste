@@ -15,6 +15,8 @@
  * @module HybridLocationService
  */
 
+import { foldForSearch } from '@foodwaste/shared';
+
 import { LocationAdapter } from '@/utils/location/locationAdapter';
 import { Logger } from '@/utils/logger';
 
@@ -75,7 +77,10 @@ class HybridLocationService {
     try {
       Logger.debug(`HybridLocationService: Searching for "${query}"`);
 
-      if (!query || query.trim().length < 2) {
+      // Measured after folding (shared rules), as the local search does: "''",
+      // ".." or "M'" are two characters typed but nothing searchable, and
+      // must not reach Google either.
+      if (foldForSearch(query ?? '').length < 2) {
         return [];
       }
 
@@ -102,17 +107,18 @@ class HybridLocationService {
         `HybridLocationService: Insufficient local results (${localResults.length}), fetching remote autocomplete...`,
       );
 
-      let remoteResults: ILocationResult[];
       // Always request at least 3 from Google — fuzzy local noise must not zero this out
       const remoteLimit = Math.max(3, maxResults - localResults.length);
 
-      if (sessionToken) {
-        // Cost-optimized path: autocomplete only (no place details per keystroke)
-        remoteResults = await remoteLocationService.autocomplete(query, sessionToken, remoteLimit);
-      } else {
-        // Legacy fallback: full search (autocomplete + details per keystroke)
-        remoteResults = await remoteLocationService.searchLocations(query, remoteLimit);
-      }
+      // Autocomplete only (no place details per keystroke). Without a session
+      // token Google bills each request on its own instead of grouping them.
+      // The old no-token path called GET /geolocation/location/search, which
+      // the backend does not have: it always came back empty.
+      const remoteResults = await remoteLocationService.autocomplete(
+        query,
+        sessionToken,
+        remoteLimit,
+      );
 
       Logger.debug(`HybridLocationService: Remote search returned ${remoteResults.length} results`);
 
@@ -174,27 +180,16 @@ class HybridLocationService {
    * Check if local results contain an exact match for the query
    */
   private hasExactMatch(results: ILocationResult[], query: string): boolean {
-    const normalizedQuery = this.normalizeText(query);
+    // The same folding the local search ranks with, so a town it ranked
+    // first for "m'saken" counts as exact here too and no Google call is made.
+    const folded = foldForSearch(query);
+    if (folded === '') return false;
 
-    return results.some(result => {
-      const normalizedName = this.normalizeText(result.name);
-      const normalizedNameAr = this.normalizeText(result.nameAr);
-
-      return (
-        normalizedName.startsWith(normalizedQuery) || normalizedNameAr.startsWith(normalizedQuery)
-      );
-    });
-  }
-
-  /**
-   * Normalize text for comparison
-   */
-  private normalizeText(text: string): string {
-    return text
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
+    return results.some(
+      result =>
+        foldForSearch(result.name).startsWith(folded) ||
+        foldForSearch(result.nameAr ?? '').startsWith(folded),
+    );
   }
 
   /**
