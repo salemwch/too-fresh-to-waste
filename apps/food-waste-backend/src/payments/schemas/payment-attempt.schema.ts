@@ -54,3 +54,7 @@ PaymentAttemptSchema.index(
   { orderId: 1, active: 1 },
   { unique: true, partialFilterExpression: { active: true } },
 );
+// Reconciliation (every 5 minutes) looks for attempts still pending or
+// processing after five minutes: { status: { $in: [...] }, createdAt: { $lt } }.
+// Without this it scanned the whole collection on every run.
+PaymentAttemptSchema.index({ status: 1, createdAt: 1 });

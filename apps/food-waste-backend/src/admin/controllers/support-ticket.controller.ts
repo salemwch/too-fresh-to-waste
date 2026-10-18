@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Post, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Patch, Post, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UserRole } from '@foodwaste/shared';
 
@@ -14,6 +14,7 @@ import {
   ReplyToTicketDto,
 } from '../dto/support-ticket.dto';
 import { SupportTicketService } from '../services/support-ticket.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin Support Tickets')
 @Controller('admin/support-tickets')
@@ -48,7 +49,7 @@ export class SupportTicketController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get single ticket with full details' })
-  async getTicket(@Param('id') id: string) {
+  async getTicket(@ObjectIdParam('id') id: string) {
     const ticket = await this.ticketService.getTicketById(id);
     return {
       status: 'success',
@@ -59,7 +60,7 @@ export class SupportTicketController {
 
   @Patch(':id/status')
   @ApiOperation({ summary: 'Update ticket status' })
-  async updateStatus(@Param('id') id: string, @Body() dto: UpdateTicketStatusDto) {
+  async updateStatus(@ObjectIdParam('id') id: string, @Body() dto: UpdateTicketStatusDto) {
     const ticket = await this.ticketService.updateStatus(id, dto);
     return {
       status: 'success',
@@ -70,7 +71,7 @@ export class SupportTicketController {
 
   @Patch(':id/assign')
   @ApiOperation({ summary: 'Assign ticket to admin/moderator' })
-  async assignTicket(@Param('id') id: string, @Body() dto: AssignTicketDto) {
+  async assignTicket(@ObjectIdParam('id') id: string, @Body() dto: AssignTicketDto) {
     const ticket = await this.ticketService.assignTicket(id, dto);
     return {
       status: 'success',
@@ -81,7 +82,7 @@ export class SupportTicketController {
 
   @Patch(':id/priority')
   @ApiOperation({ summary: 'Change ticket priority' })
-  async updatePriority(@Param('id') id: string, @Body() dto: UpdateTicketPriorityDto) {
+  async updatePriority(@ObjectIdParam('id') id: string, @Body() dto: UpdateTicketPriorityDto) {
     const ticket = await this.ticketService.updatePriority(id, dto);
     return {
       status: 'success',
@@ -93,7 +94,7 @@ export class SupportTicketController {
   @Post(':id/reply')
   @ApiOperation({ summary: 'Add admin reply to ticket' })
   async addReply(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @GetUser('userId') adminId: string,
     @Body() dto: ReplyToTicketDto,
   ) {

@@ -1,13 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Query,
-  UseGuards,
-  HttpCode,
-  HttpStatus,
-} from '@nestjs/common';
+import { Controller, Get, Post, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { UserRole } from '@foodwaste/shared';
@@ -20,6 +11,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { CastVoteDto } from './dto/cast-vote.dto';
 import { VotingPrizeService } from './services/voting-prize.service';
 import { VotingService } from './voting.service';
+import { ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 @ApiTags('Voting')
 @ApiBearerAuth()
@@ -61,7 +53,10 @@ export class VotingController {
   @ApiOperation({ summary: 'Get voting results (vote-first-to-see during BALLOT_OPEN)' })
   @ApiResponse({ status: 200, description: 'Voting results' })
   @ApiResponse({ status: 403, description: 'Must vote first to see results' })
-  async getResults(@GetUser('id') userId: string, @Query('cycleId') cycleId?: string) {
+  async getResults(
+    @GetUser('id') userId: string,
+    @ObjectIdQuery('cycleId', { optional: true }) cycleId?: string,
+  ) {
     const data = await this.votingService.getResults(userId, cycleId);
     return { status: 'success', message: 'Voting results retrieved', data };
   }

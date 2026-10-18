@@ -81,6 +81,7 @@ import {
 } from './schemas/order.schema';
 
 import { appError } from '../common/errors';
+import { FeatureFlag, isFeatureEnabled } from '../app-config/feature-flags';
 /**
  * Lean result type for Order documents
  * Use this for results from .lean() queries to maintain type safety
@@ -343,6 +344,19 @@ export class OrdersService {
       createOrderDto.deliveryMode ?? 'pickup',
     );
     const paymentControl = resolvePaymentControl(createOrderDto.paymentMethod);
+
+    /*
+     * Online payment is switched off by FEATURE_ONLINE_PAYMENT, and the apps
+     * hide it. The server must refuse it too, before anything is reserved:
+     * otherwise a direct API call creates an order that waits for a payment
+     * that can never start, holding its stock until the expiry sweep.
+     */
+    if (
+      createOrderDto.paymentMethod === 'online' &&
+      !isFeatureEnabled(this.configService, FeatureFlag.ONLINE_PAYMENT)
+    ) {
+      throw new BadRequestException(appError('ONLINE_PAYMENT_UNAVAILABLE'));
+    }
 
     /*
      * A delivery is priced by distance, so it needs the address's coordinates.

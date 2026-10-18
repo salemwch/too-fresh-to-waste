@@ -23,6 +23,10 @@ services:
       # Fixture creation and every checkout journey drive the payment webhook.
       PAYMENT_PROVIDER: stub
 
+      # The checkout journey and the fixtures pay online, which the server
+      # refuses while this flag is off (its production default).
+      FEATURE_ONLINE_PAYMENT: "true"
+
       # A load generator is a single IP and would otherwise be rate-limited
       # almost immediately. Defensible only because suites/rate-limit.js runs at
       # production values and asserts the limiter fires — do not delete it.

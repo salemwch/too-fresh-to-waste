@@ -762,6 +762,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async terminateSession(
+    // nosemgrep: wfa-route-id-must-be-validated -- a refresh-token family id (uuid v4), not an ObjectId
     @Param('sessionId') sessionId: string,
     @Request() req: AuthenticatedRequest,
     @Response({ passthrough: true }) res: ExpressResponse,

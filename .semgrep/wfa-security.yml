@@ -146,3 +146,33 @@ rules:
         - "apps/food-waste-backend/src/**/*.ts"
       exclude:
         - "**/*.spec.ts"
+
+  # ------------------------------------------------- malformed ids -> 500 ------
+  - id: wfa-route-id-must-be-validated
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      An id taken from the route or query string reaches the service unchecked.
+      A malformed one ends in `new Types.ObjectId(id)` and answers 500 instead
+      of 400 (GET /orders/merchant-revenue-chart did, found by the 2026-10-17
+      k6 run). Use @ObjectIdParam / @ObjectIdQuery from
+      common/pipes/object-id.pipe.ts. If this id is not a MongoDB ObjectId
+      (a UUID, a Google place id), say so on the parameter:
+      `// nosemgrep: wfa-route-id-must-be-validated -- <what it is>`.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $M(..., @Param($NAME) $ARG, ...) { ... }
+          - pattern: |
+              async $M(..., @Param($NAME) $ARG, ...) { ... }
+          - pattern: |
+              $M(..., @Query($NAME) $ARG, ...) { ... }
+          - pattern: |
+              async $M(..., @Query($NAME) $ARG, ...) { ... }
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^['"](id|[A-Za-z]*Id)['"]$
+      - focus-metavariable: $ARG
+    paths:
+      include:
+        - "apps/food-waste-backend/src/**/*.controller.ts"

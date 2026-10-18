@@ -521,3 +521,35 @@ Two things found on the way:
 
 **Remove the patch when** `@mongodb-js/zstd` drops `prebuild-install`, or the
 backend no longer needs zstd compression (`app.module.ts` `compressors`).
+
+## The backend declared Express 4 while Nest ran Express 5 (2026-10-17)
+
+`apps/food-waste-backend/package.json` said `"express": "^4.19.2"` (4.22.1
+installed at the root), but `@nestjs/platform-express` 11 carries its own
+`express` 5.2.1, and that is the server that runs. `@types/express` was already
+`^5`. Two Expresses in the tree, and the manifest named the one nothing loaded.
+
+**"Unused at runtime" did not mean "not a dependency".** Removing the line
+failed `import/no-extraneous-dependencies` in 24 files: the code imports
+`Request` / `Response` from `'express'`, and `main.ts` calls Express itself
+through `getHttpAdapter().getInstance().set('trust proxy', ...)`. So the line
+was corrected to `"express": "^5.2.1"`, the version that resolves, not dropped.
+One Express remains (5.2.1); Express 4 and the 10 packages only it used left the
+lockfile; `express-rate-limit` 7.5.1 (`peer express >= 4.11`) now resolves
+against 5.2.1.
+
+**The `express>path-to-regexp` override died with it.** It held Express 4's
+`path-to-regexp` 0.1.x. Express 5 reaches `path-to-regexp` through `router`,
+never directly, so the selector matched nothing and was removed. The
+`@nestjs/*>path-to-regexp` ones stay.
+
+**Installing hit a pnpm bug, not a lock.** `pnpm install --frozen-lockfile`
+failed with `ENOENT: scandir node_modules\express_tmp_*\node_modules` every
+time, with Metro stopped. It is the hoisted linker's known Windows failure when
+replacing a package in place (pnpm/pnpm#6534). Deleting only
+`node_modules/express` and reinstalling fixed it; wiping `node_modules` or the
+lockfile, as the issue thread suggests, is not needed.
+
+Verified: `check:lockfile`, backend `check:ts`, lint (0 errors), format, unit
+suite (201 suites, 3,339 tests). `check:docs` fails on 32 module READMEs that
+predate this and that the change does not touch.

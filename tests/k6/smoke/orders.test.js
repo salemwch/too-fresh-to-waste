@@ -8,38 +8,27 @@ import {
   TEST_MERCHANT_PASSWORD,
 } from '../config.js';
 import { login, authHeaders } from './helpers/auth.js';
-import {
-  checkResponse,
-  checkPaginatedResponse,
-  extractData,
-  docId,
-} from './helpers/checks.js';
+import { checkResponse, checkPaginatedResponse, extractData, docId } from './helpers/checks.js';
 
 export default function () {
   const consumer = login(TEST_CONSUMER_EMAIL, TEST_CONSUMER_PASSWORD);
   if (!consumer) return;
 
   group('Consumer — My Orders', () => {
-    const myOrders = http.get(
-      `${BASE_URL}/orders/my-orders?page=1&limit=10`,
-      {
-        headers: authHeaders(consumer.accessToken),
-        tags: { name: 'orders_my_orders' },
-      },
-    );
+    const myOrders = http.get(`${BASE_URL}/orders/my-orders?page=1&limit=10`, {
+      headers: authHeaders(consumer.accessToken),
+      tags: { name: 'orders_my_orders' },
+    });
     checkPaginatedResponse(myOrders, 'consumer my-orders');
   });
 
   sleep(0.3);
 
   group('Consumer — Order Detail', () => {
-    const list = http.get(
-      `${BASE_URL}/orders/my-orders?page=1&limit=1`,
-      {
-        headers: authHeaders(consumer.accessToken),
-        tags: { name: 'orders_for_detail' },
-      },
-    );
+    const list = http.get(`${BASE_URL}/orders/my-orders?page=1&limit=1`, {
+      headers: authHeaders(consumer.accessToken),
+      tags: { name: 'orders_for_detail' },
+    });
     const orders = extractData(list);
     if (orders && orders.length > 0) {
       const orderId = docId(orders[0]);
@@ -55,7 +44,7 @@ export default function () {
         tags: { name: 'order_receipt' },
       });
       check(receipt, {
-        'receipt — 200 or 404': (r) => r.status === 200 || r.status === 404,
+        'receipt — 200 or 404': r => r.status === 200 || r.status === 404,
       });
 
       const qrCode = http.get(`${BASE_URL}/orders/${orderId}/qr-code`, {
@@ -63,7 +52,7 @@ export default function () {
         tags: { name: 'order_qr_code' },
       });
       check(qrCode, {
-        'qr-code — 200 or 404': (r) => r.status === 200 || r.status === 404,
+        'qr-code — 200 or 404': r => r.status === 200 || r.status === 404,
       });
     }
   });
@@ -75,13 +64,10 @@ export default function () {
   if (!merchant) return;
 
   group('Merchant — Orders', () => {
-    const merchantOrders = http.get(
-      `${BASE_URL}/orders/merchant-orders?page=1&limit=10`,
-      {
-        headers: authHeaders(merchant.accessToken),
-        tags: { name: 'orders_merchant' },
-      },
-    );
+    const merchantOrders = http.get(`${BASE_URL}/orders/merchant-orders?page=1&limit=10`, {
+      headers: authHeaders(merchant.accessToken),
+      tags: { name: 'orders_merchant' },
+    });
     checkPaginatedResponse(merchantOrders, 'merchant orders');
 
     const stats = http.get(`${BASE_URL}/orders/stats`, {
@@ -90,13 +76,11 @@ export default function () {
     });
     checkResponse(stats, 'order stats');
 
-    const revenueChart = http.get(
-      `${BASE_URL}/orders/merchant-revenue-chart?period=30d`,
-      {
-        headers: authHeaders(merchant.accessToken),
-        tags: { name: 'orders_revenue_chart' },
-      },
-    );
-    checkResponse(revenueChart, 'revenue chart');
+    // merchant-revenue-chart was removed; merchant-sales-chart replaced it.
+    const salesChart = http.get(`${BASE_URL}/orders/merchant-sales-chart?period=month`, {
+      headers: authHeaders(merchant.accessToken),
+      tags: { name: 'orders_sales_chart' },
+    });
+    checkResponse(salesChart, 'sales chart');
   });
 }

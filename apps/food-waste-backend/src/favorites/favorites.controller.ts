@@ -40,6 +40,7 @@ import {
 } from './dto/favorite.dto';
 import { FavoritesService } from './favorites.service';
 import { FavoriteType } from './schemas/favorite.schema';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
 @ApiTags('Favorites')
 @ApiBearerAuth()
@@ -70,7 +71,7 @@ export class FavoritesController {
   @ApiOperation({ summary: 'Remove favorite by ID' })
   @ApiResponse({ status: 204, description: 'Favorite removed successfully' })
   @ApiResponse({ status: 404, description: 'Favorite not found' })
-  async removeFavorite(@GetUser('id') userId: string, @Param('id') favoriteId: string) {
+  async removeFavorite(@GetUser('id') userId: string, @ObjectIdParam('id') favoriteId: string) {
     const result = await this.favoritesService.removeFavorite(userId, favoriteId);
     return result;
   }
@@ -84,7 +85,7 @@ export class FavoritesController {
   async removeFavoriteByItem(
     @GetUser('id') userId: string,
     @Param('type') type: FavoriteType,
-    @Param('itemId') itemId: string,
+    @ObjectIdParam('itemId') itemId: string,
   ) {
     const result = await this.favoritesService.removeFavoriteByItem(userId, type, itemId);
     return result;
@@ -96,7 +97,7 @@ export class FavoritesController {
   @ApiResponse({ status: 404, description: 'Favorite not found' })
   async updateFavorite(
     @GetUser('id') userId: string,
-    @Param('id') favoriteId: string,
+    @ObjectIdParam('id') favoriteId: string,
     @Body() updateDto: UpdateFavoriteDto,
   ) {
     const result = await this.favoritesService.updateFavorite(userId, favoriteId, updateDto);
@@ -110,7 +111,7 @@ export class FavoritesController {
   async checkIsFavorite(
     @GetUser('id') userId: string,
     @Param('type') type: FavoriteType,
-    @Param('itemId') itemId: string,
+    @ObjectIdParam('itemId') itemId: string,
   ) {
     const isFavorite = await this.favoritesService.checkIsFavorite(userId, type, itemId);
     return { isFavorite };
@@ -249,7 +250,7 @@ export class FavoritesController {
   @ApiOperation({ summary: 'Get favorite list by ID' })
   @ApiResponse({ status: 200, description: 'Favorite list retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Favorite list not found or access denied' })
-  async getFavoriteList(@GetUser('id') userId: string, @Param('id') listId: string) {
+  async getFavoriteList(@GetUser('id') userId: string, @ObjectIdParam('id') listId: string) {
     const result = await this.favoritesService.getFavoriteList(userId, listId);
     return result;
   }
@@ -260,7 +261,7 @@ export class FavoritesController {
   @ApiResponse({ status: 404, description: 'Favorite list not found' })
   async updateFavoriteList(
     @GetUser('id') userId: string,
-    @Param('id') listId: string,
+    @ObjectIdParam('id') listId: string,
     @Body() updateDto: UpdateFavoriteListDto,
   ) {
     const result = await this.favoritesService.updateFavoriteList(userId, listId, updateDto);
@@ -274,7 +275,7 @@ export class FavoritesController {
   @ApiResponse({ status: 409, description: 'Item is already in this list' })
   async addToFavoriteList(
     @GetUser('id') userId: string,
-    @Param('id') listId: string,
+    @ObjectIdParam('id') listId: string,
     @Body() addToListDto: AddToListDto,
   ) {
     const result = await this.favoritesService.addToFavoriteList(userId, listId, addToListDto);
@@ -288,8 +289,8 @@ export class FavoritesController {
   @ApiResponse({ status: 404, description: 'Favorite list not found' })
   async removeFromFavoriteList(
     @GetUser('id') userId: string,
-    @Param('id') listId: string,
-    @Param('itemId') itemId: string,
+    @ObjectIdParam('id') listId: string,
+    @ObjectIdParam('itemId') itemId: string,
     @Param('type') type: string,
   ) {
     const result = await this.favoritesService.removeFromFavoriteList(userId, listId, itemId, type);
@@ -302,7 +303,7 @@ export class FavoritesController {
   @ApiResponse({ status: 404, description: 'Favorite list not found' })
   async shareList(
     @GetUser('id') userId: string,
-    @Param('id') listId: string,
+    @ObjectIdParam('id') listId: string,
     @Body() shareDto: ShareListDto,
   ) {
     const result = await this.favoritesService.shareList(userId, listId, shareDto);

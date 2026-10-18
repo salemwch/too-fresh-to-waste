@@ -35,6 +35,7 @@ import { DashboardService } from '../services/dashboard.service';
 import { strictValidation } from '../../common/pipes/validation-pipes';
 
 import { appError } from '../../common/errors';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 @ApiTags('Analytics Dashboards')
 @Controller('analytics/dashboards')
 @UseGuards(JwtAuthGuard, ProSubscriptionGuard)
@@ -215,7 +216,7 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Dashboard not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async getDashboard(
-    @Param('id') dashboardId: string,
+    @ObjectIdParam('id') dashboardId: string,
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
   ): Promise<DashboardConfig> {
@@ -246,7 +247,7 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Dashboard not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async updateDashboard(
-    @Param('id') dashboardId: string,
+    @ObjectIdParam('id') dashboardId: string,
     @Body() updates: Partial<CreateDashboardDto>,
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
@@ -272,7 +273,7 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Dashboard not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async deleteDashboard(
-    @Param('id') dashboardId: string,
+    @ObjectIdParam('id') dashboardId: string,
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
   ): Promise<void> {
@@ -305,7 +306,7 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Dashboard not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async addWidget(
-    @Param('id') dashboardId: string,
+    @ObjectIdParam('id') dashboardId: string,
     @Body() widget: CreateWidgetDto,
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
@@ -338,8 +339,8 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Dashboard or widget not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async updateWidget(
-    @Param('id') dashboardId: string,
-    @Param('widgetId') widgetId: string,
+    @ObjectIdParam('id') dashboardId: string,
+    @ObjectIdParam('widgetId') widgetId: string,
     @Body() updates: Partial<CreateWidgetDto>,
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
@@ -374,8 +375,8 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Dashboard or widget not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async removeWidget(
-    @Param('id') dashboardId: string,
-    @Param('widgetId') widgetId: string,
+    @ObjectIdParam('id') dashboardId: string,
+    @ObjectIdParam('widgetId') widgetId: string,
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
   ): Promise<DashboardConfig> {
@@ -400,7 +401,7 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Dashboard not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async setDefaultDashboard(
-    @Param('id') dashboardId: string,
+    @ObjectIdParam('id') dashboardId: string,
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
   ): Promise<void> {
@@ -437,7 +438,7 @@ export class DashboardController {
   @ApiResponse({ status: 404, description: 'Source dashboard not found' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   async cloneDashboard(
-    @Param('id') sourceDashboardId: string,
+    @ObjectIdParam('id') sourceDashboardId: string,
     @Body() options: { name: string; description?: string },
     @GetUser('id') userId: string,
     @GetUser('role') userRole: string,
@@ -620,6 +621,7 @@ export class DashboardController {
   })
   @ApiResponse({ status: 404, description: 'Template not found' })
   async createFromTemplate(
+    // nosemgrep: wfa-route-id-must-be-validated -- a template key, not an ObjectId
     @Param('templateId') templateId: string,
     @Body() options: { name?: string; description?: string },
     @GetUser('id') userId: string,

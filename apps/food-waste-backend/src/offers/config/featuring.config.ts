@@ -1,3 +1,5 @@
+import { CronSchedule } from '../../common/constants/cron-schedule.constant';
+
 /**
  * Auto-Featuring Configuration
  *
@@ -39,7 +41,7 @@ export const URGENCY_THRESHOLD_HOURS = parseFloat(process.env['AUTO_FEATURE_URGE
  * Configurable via: AUTO_FEATURE_CRON_SCHEDULE env variable
  */
 export const AUTO_FEATURE_CRON_SCHEDULE =
-  process.env['AUTO_FEATURE_CRON_SCHEDULE'] ?? '*/1 * * * *';
+  process.env['AUTO_FEATURE_CRON_SCHEDULE'] ?? CronSchedule.OFFER_AUTO_FEATURE;
 
 /**
  * Enable/disable auto-featuring system

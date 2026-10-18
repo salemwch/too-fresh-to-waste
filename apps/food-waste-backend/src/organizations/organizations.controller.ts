@@ -35,6 +35,7 @@ import { OrganizationsService } from './organizations.service';
 import { OrganizationStatus } from '@foodwaste/shared';
 
 import { appError } from '../common/errors';
+import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 @ApiTags('🏢 Organizations')
 @Controller('organizations')
 @UseGuards(JwtAuthGuard)
@@ -133,7 +134,7 @@ export class OrganizationsController {
   @ApiResponse({ status: 409, description: 'Organization already exists for this merchant' })
   async create(
     @Body() dto: CreateOrganizationDto,
-    @Query('establishmentId') establishmentId: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId: string | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
     if (!establishmentId) {
@@ -153,7 +154,7 @@ export class OrganizationsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.ADMIN)
   @ApiOperation({ summary: 'Get organization by ID' })
-  async findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const org = await this.organizationsService.findById(id);
     if (req.user.role !== UserRole.ADMIN && org.ownerId.toString() !== req.user.userId) {
       throw new ForbiddenException(appError('ORGANIZATION_NOT_YOURS'));
@@ -171,7 +172,7 @@ export class OrganizationsController {
   @Roles(UserRole.MERCHANT)
   @ApiOperation({ summary: 'Update organization (owner only)' })
   async update(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() dto: UpdateOrganizationDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -188,7 +189,7 @@ export class OrganizationsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Approve or suspend an organization (admin)' })
-  async updateStatus(@Param('id') id: string, @Body('status') status: OrganizationStatus) {
+  async updateStatus(@ObjectIdParam('id') id: string, @Body('status') status: OrganizationStatus) {
     if (!Object.values(OrganizationStatus).includes(status)) {
       throw new BadRequestException(
         appError('INVALID_STATUS', {
@@ -212,8 +213,8 @@ export class OrganizationsController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Add an establishment to the organization' })
   async addEstablishment(
-    @Param('id') id: string,
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('id') id: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Request() req: AuthenticatedRequest,
   ) {
     const org = await this.organizationsService.addEstablishment(
@@ -232,8 +233,8 @@ export class OrganizationsController {
   @Roles(UserRole.MERCHANT)
   @ApiOperation({ summary: 'Remove an establishment from the organization' })
   async removeEstablishment(
-    @Param('id') id: string,
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('id') id: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Request() req: AuthenticatedRequest,
   ) {
     const org = await this.organizationsService.removeEstablishment(
@@ -257,7 +258,7 @@ export class OrganizationsController {
   @ApiResponse({ status: 201, description: 'Invitation sent' })
   @ApiResponse({ status: 409, description: 'Pending invitation already exists' })
   async invite(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() dto: InviteMemberDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -272,7 +273,7 @@ export class OrganizationsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT)
   @ApiOperation({ summary: 'List invitations for an organization (owner only)' })
-  async listInvitations(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async listInvitations(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const invitations = await this.invitationService.findByOrganization(id, req.user.userId);
     return {
       message: 'Invitations retrieved successfully',
@@ -285,7 +286,7 @@ export class OrganizationsController {
   @Roles(UserRole.MERCHANT)
   @ApiOperation({ summary: 'Revoke a pending invitation' })
   async revokeInvitation(
-    @Param('invitationId') invitationId: string,
+    @ObjectIdParam('invitationId') invitationId: string,
     @Request() req: AuthenticatedRequest,
   ) {
     const result = await this.invitationService.revoke(invitationId, req.user.userId);

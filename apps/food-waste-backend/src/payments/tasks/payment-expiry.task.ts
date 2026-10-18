@@ -6,6 +6,7 @@ import { Model, Connection } from 'mongoose';
 import { OrderStatus, PaymentStatus } from '@foodwaste/shared';
 
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
+import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { Offer } from '../../offers/schemas/offer.schema';
@@ -33,7 +34,7 @@ export class PaymentExpiryTask {
    * Expires unpaid orders and releases their reserved stock. Locked because
    * concurrent replicas would each issue the release/refund for the same order.
    */
-  @Cron('*/2 * * * *', { timeZone: 'Africa/Tunis' })
+  @Cron(CronSchedule.PAYMENT_EXPIRY, { timeZone: 'Africa/Tunis' })
   async handlePaymentExpiry(): Promise<void> {
     await this.cronLock.runExclusive(CronLockName.PAYMENT_EXPIRY, CronLockTtl.QUICK, async () => {
       await this.expireStalePayments();

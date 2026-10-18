@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, PipelineStage } from 'mongoose';
+import { Model, PipelineStage, Types } from 'mongoose';
 
 import { LocationDto, SuggestionDto } from '../dto/search.dto';
 import {
@@ -16,6 +16,7 @@ import {
   SuggestionSource,
 } from '../schemas/search-suggestion.schema';
 
+import { EARTH_RADIUS_KM } from '../../common/utils/geo.util';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import { SearchCacheService } from './search-cache.service';
 
@@ -95,7 +96,12 @@ export class SearchSuggestionService {
       suggestions.push(...textSuggestions);
 
       // 2. Get popular search suggestions
-      const popularSuggestions = await this.getPopularSuggestions(query, limit / 2);
+      // `$limit` takes an integer: limit / 3 was 3.33 for the default 10 and
+      // failed the whole request. Rounded up so a small limit still gets one.
+      const halfLimit = Math.ceil(limit / 2);
+      const thirdLimit = Math.ceil(limit / 3);
+
+      const popularSuggestions = await this.getPopularSuggestions(query, halfLimit);
       suggestions.push(...popularSuggestions);
 
       // 3. Get location-based suggestions
@@ -103,7 +109,7 @@ export class SearchSuggestionService {
         const locationSuggestions = await this.getLocationBasedSuggestions(
           query,
           location,
-          limit / 3,
+          thirdLimit,
         );
         suggestions.push(...locationSuggestions);
       }
@@ -111,13 +117,13 @@ export class SearchSuggestionService {
       // 4. Get personalized suggestions for authenticated users
       let personalizedSuggestions: string[] = [];
       if (userId && includePersonalized) {
-        personalizedSuggestions = await this.getPersonalizedSuggestions(userId, query, limit / 3);
+        personalizedSuggestions = await this.getPersonalizedSuggestions(userId, query, thirdLimit);
       }
 
       // 5. Get trending suggestions
       let trendingSuggestions: string[] = [];
       if (includeTrending) {
-        trendingSuggestions = await this.getTrendingSuggestions(limit / 2);
+        trendingSuggestions = await this.getTrendingSuggestions(halfLimit);
       }
 
       // Remove duplicates and sort by relevance
@@ -165,7 +171,7 @@ export class SearchSuggestionService {
             $add: [
               { $multiply: [{ $meta: 'textScore' }, 0.6] },
               { $multiply: ['$relevanceScore', 0.3] },
-              { $multiply: [{ $log: { $add: ['$frequency', 1] } }, 0.1] },
+              { $multiply: [{ $ln: { $add: ['$frequency', 1] } }, 0.1] },
             ],
           },
         },
@@ -197,7 +203,7 @@ export class SearchSuggestionService {
           score: {
             $add: [
               { $multiply: ['$relevanceScore', 0.5] },
-              { $multiply: [{ $log: { $add: ['$frequency', 1] } }, 0.2] },
+              { $multiply: [{ $ln: { $add: ['$frequency', 1] } }, 0.2] },
               0.3, // Bonus for alias match
             ],
           },
@@ -240,7 +246,7 @@ export class SearchSuggestionService {
         $addFields: {
           score: {
             $add: [
-              { $multiply: [{ $log: { $add: ['$searchCount', 1] } }, 0.4] },
+              { $multiply: [{ $ln: { $add: ['$searchCount', 1] } }, 0.4] },
               { $multiply: ['$trendScore', 0.4] },
               { $multiply: ['$clickThroughRate', 0.2] },
             ],
@@ -282,10 +288,11 @@ export class SearchSuggestionService {
         $match: {
           isActive: true,
           type: { $in: [SuggestionType.ESTABLISHMENT, SuggestionType.LOCATION] },
+          // Not $nearSphere: it sorts by distance, and MongoDB refuses it inside
+          // an aggregation $match. The stage sorts by its own score anyway.
           'metadata.location.coordinates': {
-            $nearSphere: {
-              $geometry: { type: 'Point', coordinates: [longitude, latitude] },
-              $maxDistance: radius,
+            $geoWithin: {
+              $centerSphere: [[longitude, latitude], radius / 1000 / EARTH_RADIUS_KM],
             },
           },
           text: { $regex: this.regexSecurityUtil.escapeRegexPattern(query), $options: 'i' },
@@ -296,7 +303,7 @@ export class SearchSuggestionService {
           score: {
             $add: [
               { $multiply: ['$relevanceScore', 0.4] },
-              { $multiply: [{ $log: { $add: ['$frequency', 1] } }, 0.3] },
+              { $multiply: [{ $ln: { $add: ['$frequency', 1] } }, 0.3] },
               0.3, // Location bonus
             ],
           },
@@ -326,10 +333,15 @@ export class SearchSuggestionService {
     query: string,
     limit: number = 5,
   ): Promise<string[]> {
+    // userId is stored as an ObjectId, and an aggregation $match is not cast
+    // by Mongoose: the plain string never matched anyone's history.
+    if (!Types.ObjectId.isValid(userId)) {
+      return [];
+    }
     const userHistory = await this.searchQueryModel.aggregate<{ _id: string }>([
       {
         $match: {
-          userId,
+          userId: new Types.ObjectId(userId),
           query: { $regex: this.regexSecurityUtil.escapeRegexPattern(query), $options: 'i' },
           createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
         },
@@ -345,7 +357,7 @@ export class SearchSuggestionService {
         $addFields: {
           score: {
             $add: [
-              { $multiply: [{ $log: { $add: ['$count', 1] } }, 0.6] },
+              { $multiply: [{ $ln: { $add: ['$count', 1] } }, 0.6] },
               {
                 $multiply: [
                   {

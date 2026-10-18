@@ -1,0 +1,58 @@
+/**
+ * Every cron job that runs hourly or more often, each on its own second.
+ *
+ * They all used to fire at second 0: on the hour about a dozen jobs started in
+ * the same instant. On a fractional CPU quota (Render free: 0.15 CPU, i.e.
+ * 15 ms of CPU per 100 ms) the burst exhausts the quota and the process is
+ * frozen until the next period, so any request arriving with it waited too:
+ * 1.3-3 s database spans in steps of 100 ms (.claude/work/backend-cpu-bursts.md).
+ * Spread out, each job's small burst no longer stacks on the others.
+ *
+ * Every job is a catch-up sweep over MongoDB state (deadlines live in the
+ * database; the schedule only makes them punctual), so which second or minute
+ * it runs on changes no outcome. Six-field expressions (`second minute hour
+ * day month weekday`), except where noted.
+ *
+ * Adding a frequent job: give it a slot here. `cron-schedule.spec.ts` fails if
+ * two of these fire within 5 seconds of each other, or if a `@Cron` that runs
+ * hourly or more often does not come from this table.
+ */
+export const CronSchedule = {
+  /** Every minute at :05. */
+  VOTING_BALLOT_CLOSE: '5 * * * * *',
+  /**
+   * Every 5 minutes from minute 1, at :55 (production ran it every 5 minutes
+   * through AUTO_FEATURE_CRON_SCHEDULE). That variable still overrides it, and
+   * an override bypasses this table: leave it unset.
+   */
+  OFFER_AUTO_FEATURE: '55 1-59/5 * * * *',
+  /** Every 2 minutes (even minutes) at :20. */
+  PAYMENT_EXPIRY: '20 */2 * * * *',
+  /**
+   * Every 5 minutes from minute 3, at second 0. Five fields on purpose: the
+   * same value is the Sentry cron monitor's crontab, which has no seconds.
+   */
+  PAYMENT_RECONCILIATION: '3-59/5 * * * *',
+  /** Every 5 minutes from minute 0, at :15. */
+  DELIVERY_TIMEOUT_SWEEP: '15 0-59/5 * * * *',
+  /** Every 5 minutes from minute 1, at :25. */
+  PICKUP_REMINDER_SWEEP: '25 1-59/5 * * * *',
+  /** Every 5 minutes from minute 2, at :45. */
+  ESTABLISHMENT_REACTIVATION: '45 2-59/5 * * * *',
+  /** Every 5 minutes from minute 3, at :25. */
+  OFFER_EXPIRY: '25 3-59/5 * * * *',
+  /** Every 5 minutes from minute 4, at :45. */
+  VOTING_COMMUNITY_GOAL: '45 4-59/5 * * * *',
+  /** Every 5 minutes from minute 4, at :55. */
+  VOTING_SNAPSHOT_RETRY: '55 4-59/5 * * * *',
+  /** Every 10 minutes from minute 7, at :50. */
+  ORDER_EXPIRY: '50 7-59/10 * * * *',
+  /** Hourly at :17:40. */
+  INVENTORY_HOURLY: '40 17 * * * *',
+  /** Hourly at :37:40. */
+  MODERATION_HOURLY: '40 37 * * * *',
+  /** Hourly at :53:40. */
+  REVIEW_MODERATION_HOURLY: '40 53 * * * *',
+} as const;
+
+export type CronScheduleName = keyof typeof CronSchedule;

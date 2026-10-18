@@ -702,6 +702,15 @@ async function bootstrap(): Promise<void> {
     );
   }
 
+  if (process.env['FEATURE_ONLINE_PAYMENT'] !== 'true') {
+    // The fixtures are online orders, and the server refuses those while the
+    // flag is off (OrdersService.create, KonnectOrderService). Set it here and
+    // on the backend container (docker-compose.loadtest.yml).
+    throw new Error(
+      'Set FEATURE_ONLINE_PAYMENT=true before seeding: the fixtures are online orders.',
+    );
+  }
+
   const args = process.argv.slice(2);
 
   try {

@@ -7,7 +7,6 @@ import {
   UseInterceptors,
   ValidationPipe,
   BadRequestException,
-  Param,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -27,6 +26,7 @@ import { LogLevel, LogCategory } from '../schemas/moderation-log.schema';
 import { ModerationLogService } from '../services/moderation-log.service';
 
 import { appError } from '../../common/errors';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 class ModerationLogQueryDto {
   level?: LogLevel;
   category?: LogCategory;
@@ -163,7 +163,7 @@ export class ModerationLogController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   @UseGuards(ModerationAccessGuard)
   async getUserModerationHistory(
-    @Param('userId') userId: string,
+    @ObjectIdParam('userId') userId: string,
     @Query('limit') limit?: number,
     @CurrentUser('role') userRole?: UserRole,
   ) {

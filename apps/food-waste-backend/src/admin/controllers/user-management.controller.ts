@@ -5,7 +5,6 @@ import {
   Delete,
   Post,
   Body,
-  Param,
   Query,
   UseGuards,
   HttpStatus,
@@ -33,6 +32,7 @@ import {
   BulkActionResult,
   UserActivityData,
 } from '../services/user-management.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin User Management')
 @Controller('admin/users')
@@ -94,7 +94,7 @@ export class UserManagementController {
     description: 'User not found',
   })
   @ApiParam({ name: 'userId', description: 'User ID' })
-  async getUserById(@Param('userId') userId: string): Promise<IUser> {
+  async getUserById(@ObjectIdParam('userId') userId: string): Promise<IUser> {
     const result = await this.userManagementService.getUserById(userId);
     return result;
   }
@@ -114,7 +114,7 @@ export class UserManagementController {
   })
   @ApiParam({ name: 'userId', description: 'User ID' })
   async updateUserStatus(
-    @Param('userId') userId: string,
+    @ObjectIdParam('userId') userId: string,
     @Body() updateDto: UpdateUserStatusDto,
     @Req() req: { user: { userId: string; email: string } },
     @IpAddress() ipAddress: string,
@@ -186,7 +186,7 @@ export class UserManagementController {
   })
   @ApiQuery({ name: 'reason', required: true, type: String, description: 'Reason for deletion' })
   async deleteUser(
-    @Param('userId') userId: string,
+    @ObjectIdParam('userId') userId: string,
     @Query('reason') reason: string,
     @Req() req: { user: { userId: string; email: string } },
     @IpAddress() ipAddress: string,
@@ -225,7 +225,7 @@ export class UserManagementController {
     description: 'Number of days to look back (default: 30)',
   })
   async getUserActivity(
-    @Param('userId') userId: string,
+    @ObjectIdParam('userId') userId: string,
     @Query('days') days: number = 30,
   ): Promise<UserActivityData> {
     const result = await this.userManagementService.getUserActivity(userId, days);

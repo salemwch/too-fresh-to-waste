@@ -4,7 +4,6 @@ import {
   Get,
   Post,
   Body,
-  Param,
   Query,
   UseGuards,
   Request,
@@ -30,6 +29,7 @@ import {
 } from '../dto/admin-offer-query.dto';
 import { OfferManagementService } from '../services/offer-management.service';
 import { strictValidation } from '../../common/pipes/validation-pipes';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin — Offer Management')
 @Controller('admin/offers')
@@ -136,7 +136,7 @@ export class OfferManagementController {
   })
   @ApiResponse({ status: 200, description: 'Offer retrieved' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
-  async getOfferById(@Param('id') id: string) {
+  async getOfferById(@ObjectIdParam('id') id: string) {
     const offer = await this.offerManagementService.findById(id);
     return {
       message: 'Offer retrieved successfully',
@@ -184,7 +184,7 @@ export class OfferManagementController {
   })
   @ApiResponse({ status: 200, description: 'Offer restored to draft' })
   @ApiResponse({ status: 404, description: 'Deleted offer not found' })
-  async restoreOffer(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async restoreOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const offer = await this.offerManagementService.restoreOffer(id, {
       adminId: req.user.userId,
       adminEmail: req.user.email,

@@ -4,7 +4,6 @@ import {
   Get,
   Post,
   Body,
-  Param,
   Query,
   UseGuards,
   Request,
@@ -25,6 +24,7 @@ import {
 } from '../dto/admin-order-query.dto';
 import { OrderManagementService } from '../services/order-management.service';
 import { strictValidation } from '../../common/pipes/validation-pipes';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin — Order Management')
 @Controller('admin/orders')
@@ -79,7 +79,7 @@ export class OrderManagementController {
   })
   @ApiResponse({ status: 200, description: 'Order detail retrieved' })
   @ApiResponse({ status: 404, description: 'Order not found' })
-  async getOrderDetail(@Param('id') id: string) {
+  async getOrderDetail(@ObjectIdParam('id') id: string) {
     const order = await this.orderManagementService.getOrderDetail(id);
     return {
       message: 'Order detail retrieved successfully',
@@ -100,7 +100,7 @@ export class OrderManagementController {
   @ApiResponse({ status: 400, description: 'Order cannot be cancelled' })
   @ApiResponse({ status: 404, description: 'Order not found' })
   async cancelOrder(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() dto: AdminCancelOrderDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -129,7 +129,7 @@ export class OrderManagementController {
   @ApiResponse({ status: 400, description: 'Cannot refund this order' })
   @ApiResponse({ status: 404, description: 'Order not found' })
   async refundOrder(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() dto: AdminRefundOrderDto,
     @Request() req: AuthenticatedRequest,
   ) {

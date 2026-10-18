@@ -26,10 +26,13 @@ export function merchantDashboard(session) {
 
   sleep(randomIntBetween(2, 5));
 
+  // The web dashboard's trend chart. /orders/merchant-revenue-chart was
+  // removed when merchant-sales replaced it; the old path fell through to
+  // GET /orders/:id and answered 500 (k6 run, 2026-10-17).
   const revenue = withAuth(session, params =>
-    get('/orders/merchant-revenue-chart?period=30d', 'merchant_revenue', params),
+    get('/orders/merchant-sales-chart?period=month', 'merchant_revenue', params),
   );
-  checkOk(revenue, 'merchant revenue chart');
+  checkOk(revenue, 'merchant sales chart');
 
   sleep(randomIntBetween(10, 20));
 }

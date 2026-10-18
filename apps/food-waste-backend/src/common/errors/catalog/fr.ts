@@ -8,6 +8,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   NOT_FOUND: 'Nous n’avons pas trouvé ce que vous cherchez.',
   ROUTE_NOT_FOUND: 'Cette page ou action n’existe pas.',
   METHOD_NOT_ALLOWED: 'Cette action n’est pas autorisée ici.',
+  NOT_IMPLEMENTED: 'Cette action n’est pas encore disponible.',
   CONFLICT: 'Cela entre en conflit avec l’état actuel. Actualisez et réessayez.',
   GONE: 'Ce n’est plus disponible.',
   PAYLOAD_TOO_LARGE: 'Ce que vous avez envoyé est trop volumineux.',
@@ -414,6 +415,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Les commandes ne peuvent pas être annulées dans l’heure précédant le retrait.',
   PAYMENT_METHOD_UNSUPPORTED:
     'Ce moyen de paiement n’est pas disponible. Payez en espèces ou en ligne.',
+  ONLINE_PAYMENT_UNAVAILABLE:
+    'Le paiement en ligne n’est pas disponible pour le moment. Veuillez payer en espèces.',
   ESTABLISHMENT_CREATE_FAILED: 'Impossible de créer l’établissement. Veuillez réessayer.',
   USER_LOAD_FAILED: 'Impossible de charger ce compte. Veuillez réessayer.',
   PROFILE_UPDATE_FAILED: 'Impossible de mettre à jour le profil. Veuillez réessayer.',

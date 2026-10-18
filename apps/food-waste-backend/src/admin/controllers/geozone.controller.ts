@@ -1,14 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UserRole } from '@foodwaste/shared';
 
@@ -17,6 +7,7 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CreateGeozoneDto, UpdateGeozoneDto, GeozoneSearchDto } from '../dto/geozone.dto';
 import { GeozoneService } from '../services/geozone.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin Geozones')
 @Controller('admin/geozones')
@@ -47,7 +38,7 @@ export class GeozoneController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get single geozone' })
-  async getById(@Param('id') id: string) {
+  async getById(@ObjectIdParam('id') id: string) {
     const item = await this.geozoneService.getById(id);
     return { status: 'success', message: 'Geozone retrieved', data: item };
   }
@@ -61,14 +52,14 @@ export class GeozoneController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update geozone' })
-  async update(@Param('id') id: string, @Body() dto: UpdateGeozoneDto) {
+  async update(@ObjectIdParam('id') id: string, @Body() dto: UpdateGeozoneDto) {
     const item = await this.geozoneService.update(id, dto);
     return { status: 'success', message: 'Geozone updated', data: item };
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete geozone' })
-  async remove(@Param('id') id: string) {
+  async remove(@ObjectIdParam('id') id: string) {
     await this.geozoneService.remove(id);
     return { status: 'success', message: 'Geozone deleted' };
   }

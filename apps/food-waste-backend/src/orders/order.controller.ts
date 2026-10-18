@@ -5,7 +5,6 @@ import {
   Post,
   Body,
   Patch,
-  Param,
   Delete,
   Query,
   UseGuards,
@@ -74,6 +73,7 @@ import { IDEMPOTENCY_KEY_HEADER, parseIdempotencyKey } from './utils/order-idemp
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError } from '../common/errors';
+import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 /** Converts a Mongoose document to a primitive-only plain object.
  *  plainToInstance (class-transformer) constructs new instances for any class-typed
@@ -379,7 +379,7 @@ export class OrdersController {
     @Request() req: AuthenticatedRequest,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
     if (limit > 50) {
       throw new BadRequestException(appError('LIMIT_TOO_HIGH'));
@@ -615,7 +615,7 @@ export class OrdersController {
   @UseGuards(RolesGuard, UserThrottlerGuard)
   @Roles(UserRole.CONSUMER)
   @Throttle({ default: { limit: 3, ttl: 300000 } })
-  async retryPayment(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async retryPayment(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
     const customer = order.customerId as {
       firstName?: string;
@@ -645,7 +645,7 @@ export class OrdersController {
   @ApiResponse({ status: 404, description: 'Order not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id')
-  async findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const isMerchantSide =
       req.user.role === UserRole.MERCHANT ||
       req.user.role === UserRole.ADMIN ||
@@ -717,7 +717,7 @@ export class OrdersController {
   @Roles(UserRole.MERCHANT, UserRole.ADMIN)
   @Patch(':id/status')
   async updateStatus(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() updateStatusDto: UpdateOrderStatusDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -762,7 +762,7 @@ export class OrdersController {
   @UseGuards(PickupThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } }) // 5 attempts per 60 seconds
   async confirmPickup(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() confirmPickupDto: ConfirmPickupDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -791,7 +791,7 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Patch(':id/cancel')
   async cancel(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() cancelOrderDto: CancelOrderDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -813,7 +813,7 @@ export class OrdersController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  async remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async remove(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const deletedOrder = await this.ordersService.softDeleteOrder(id, req.user.userId);
 
     return {
@@ -848,7 +848,7 @@ export class OrdersController {
   @ApiResponse({ status: 404, description: 'Order not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id/receipt')
-  async getOrderReceipt(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async getOrderReceipt(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
 
     // These fields are populated at runtime; define minimal shapes for type safety
@@ -896,7 +896,7 @@ export class OrdersController {
   @ApiResponse({ status: 404, description: 'Order not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id/qr-code')
-  async getOrderQRCode(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async getOrderQRCode(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
 
     const qrImage = await QRCode.toDataURL(order.pickupDetails.qrCode);
@@ -924,7 +924,7 @@ export class OrdersController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.CONSUMER, UserRole.ADMIN)
   async extendPickupTime(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body('newPickupDate') newPickupDate: string,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -962,7 +962,7 @@ export class OrdersController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   async approvePickupExtension(
-    @Param('id') orderId: string,
+    @ObjectIdParam('id') orderId: string,
     @Body('approved') approved: boolean,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -983,7 +983,7 @@ export class OrdersController {
   @Patch(':id/unlock-pickup')
   @UseGuards(RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.ADMIN, UserRole.LOCATION_MANAGER)
-  async unlockPickup(@Param('id') orderId: string, @Request() req: AuthenticatedRequest) {
+  async unlockPickup(@ObjectIdParam('id') orderId: string, @Request() req: AuthenticatedRequest) {
     const order = await this.ordersService.unlockPickup(orderId, req.user.userId, req.user.role);
 
     return {

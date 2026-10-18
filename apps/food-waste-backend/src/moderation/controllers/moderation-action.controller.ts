@@ -5,7 +5,6 @@ import {
   Post,
   Patch,
   Body,
-  Param,
   Query,
   UseGuards,
   HttpStatus,
@@ -40,6 +39,7 @@ import { ModerationActionRateLimitGuard } from '../guards/moderation-rate-limit.
 import { ModerationActionService } from '../services/moderation-action.service';
 
 import { appError } from '../../common/errors';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 interface AuthenticatedRequest extends Request {
   user: {
     id: string;
@@ -163,7 +163,7 @@ export class ModerationActionController {
   @ApiResponse({ status: 200, description: 'User actions retrieved successfully' })
   @ApiResponse({ status: 400, description: 'Invalid user ID format' })
   @UseGuards(ModerationAccessGuard)
-  async getUserActiveActions(@Param('userId') userId: string) {
+  async getUserActiveActions(@ObjectIdParam('userId') userId: string) {
     if (!Types.ObjectId.isValid(userId)) {
       throw new BadRequestException(appError('INVALID_ID'));
     }
@@ -186,7 +186,7 @@ export class ModerationActionController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   @UseGuards(ModerationAccessGuard)
   async revokeModerationAction(
-    @Param('id') actionId: string,
+    @ObjectIdParam('id') actionId: string,
     @Body('revocationReason', ValidationPipe) revocationReason: string,
     @CurrentUser('userId') userId: string,
     @CurrentUser('role') userRole: UserRole,
@@ -230,7 +230,7 @@ export class ModerationActionController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   @UseGuards(ModerationAccessGuard)
   async updateModerationAction(
-    @Param('id') actionId: string,
+    @ObjectIdParam('id') actionId: string,
     @Body(ValidationPipe) updateDto: UpdateModerationActionDto,
     @CurrentUser('userId') userId: string,
     @CurrentUser('role') userRole: UserRole,

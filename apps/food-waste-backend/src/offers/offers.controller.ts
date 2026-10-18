@@ -5,7 +5,6 @@ import {
   Post,
   Body,
   Patch,
-  Param,
   Delete,
   Query,
   UseGuards,
@@ -40,6 +39,7 @@ import { OfferStatus } from './schemas/offer.schema';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError } from '../common/errors';
+import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 @ApiTags('Offers Management')
 @Controller('offers')
 @UseGuards(JwtAuthGuard)
@@ -469,7 +469,7 @@ export class OffersController {
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('status') status?: OfferStatus,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
     const isLM = (user as { role?: string }).role === UserRole.LOCATION_MANAGER;
 
@@ -499,7 +499,7 @@ export class OffersController {
 
   @Get('establishment/:establishmentId')
   async getOffersByEstablishment(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @GetUser() user: SafeUserResponse,
@@ -552,7 +552,7 @@ export class OffersController {
   @ApiResponse({ status: 200, description: 'Offer manually featured successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
-  async markAsFeatured(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async markAsFeatured(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const userId = req.user?.userId;
     const updatedOffer = await this.offersService.setManualFeatured(id, true, userId);
     return {
@@ -573,7 +573,7 @@ export class OffersController {
   @ApiResponse({ status: 200, description: 'Offer manually unfeatured successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
-  async markAsUnfeatured(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async markAsUnfeatured(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const userId = req.user?.userId;
     const updatedOffer = await this.offersService.setManualFeatured(id, false, userId);
     return {
@@ -628,7 +628,7 @@ export class OffersController {
   @ApiResponse({ status: 403, description: 'Not authorized to reactivate this offer' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
   async reactivateOffer(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body(strictValidation()) dto: ReactivateOfferDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -658,7 +658,7 @@ export class OffersController {
   @ApiResponse({ status: 400, description: 'Offer is already enabled or cannot be toggled' })
   @ApiResponse({ status: 403, description: 'Not authorized' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
-  async enableOffer(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async enableOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const offer = await this.offersService.toggleOfferActive(
       id,
       true,
@@ -688,7 +688,7 @@ export class OffersController {
   })
   @ApiResponse({ status: 403, description: 'Not authorized' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
-  async disableOffer(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async disableOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const offer = await this.offersService.toggleOfferActive(
       id,
       false,
@@ -721,7 +721,7 @@ export class OffersController {
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const offer = await this.offersService.findById(id, req.user.userId);
 
     return {
@@ -759,7 +759,7 @@ export class OffersController {
   @ApiResponse({ status: 403, description: '❌ Not authorized to update this offer' })
   @ApiResponse({ status: 404, description: '❌ Offer not found' })
   async update(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() updateOfferDto: UpdateOfferDto,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Request() req: AuthenticatedRequest,
@@ -835,7 +835,7 @@ export class OffersController {
   @ApiResponse({ status: 403, description: '❌ Not authorized to update this offer' })
   @ApiResponse({ status: 404, description: '❌ Offer not found' })
   async updateImages(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -906,7 +906,7 @@ export class OffersController {
     },
   })
   async updateStatus(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body('status') status: OfferStatus,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -953,7 +953,10 @@ export class OffersController {
   @Patch(':id/reserve')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
-  async reserveQuantity(@Param('id') id: string, @Body('quantity', ParseIntPipe) quantity: number) {
+  async reserveQuantity(
+    @ObjectIdParam('id') id: string,
+    @Body('quantity', ParseIntPipe) quantity: number,
+  ) {
     const offer = await this.offersService.reserveQuantity(id, quantity);
 
     return {
@@ -965,7 +968,10 @@ export class OffersController {
   @Patch(':id/confirm-sale')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.MERCHANT, UserRole.ADMIN)
-  async confirmSale(@Param('id') id: string, @Body('quantity', ParseIntPipe) quantity: number) {
+  async confirmSale(
+    @ObjectIdParam('id') id: string,
+    @Body('quantity', ParseIntPipe) quantity: number,
+  ) {
     const offer = await this.offersService.confirmSale(id, quantity);
 
     return {
@@ -978,7 +984,7 @@ export class OffersController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   async cancelReservation(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body('quantity', ParseIntPipe) quantity: number,
   ) {
     const offer = await this.offersService.cancelReservation(id, quantity);
@@ -990,7 +996,7 @@ export class OffersController {
   }
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  async remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async remove(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     await this.offersService.remove(
       id,
       req.user.userId,

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
+import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { LogLevel, LogCategory } from '../schemas/moderation-log.schema';
 import { ModerationActionService } from '../services/moderation-action.service';
@@ -20,7 +21,7 @@ export class ModerationTaskProcessor {
   /**
    * Process expired moderation actions every hour
    */
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(CronSchedule.MODERATION_HOURLY)
   async processExpiredActions(): Promise<void> {
     await this.cronLock.runExclusive(
       CronLockName.MODERATION_HOURLY,

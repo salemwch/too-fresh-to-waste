@@ -6,7 +6,6 @@ import {
   Patch,
   Delete,
   Body,
-  Param,
   Query,
   UseGuards,
   HttpCode,
@@ -26,6 +25,7 @@ import { UpdateCycleDto } from './dto/update-cycle.dto';
 import { UpdatePrizeClaimDto } from './dto/update-prize-claim.dto';
 import { VotingPrizeAdminService } from './services/voting-prize-admin.service';
 import { VotingService } from './voting.service';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
 @ApiTags('Voting Admin')
 @ApiBearerAuth()
@@ -68,7 +68,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update a voting cycle (field locking enforced)' })
   @ApiResponse({ status: 200, description: 'Voting cycle updated' })
-  async updateCycle(@Param('id') id: string, @Body() dto: UpdateCycleDto) {
+  async updateCycle(@ObjectIdParam('id') id: string, @Body() dto: UpdateCycleDto) {
     const data = await this.votingService.updateCycle(id, dto);
     return { status: 'success', message: 'Voting cycle updated', data };
   }
@@ -77,7 +77,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete a DRAFT voting cycle' })
   @ApiResponse({ status: 200, description: 'Voting cycle deleted' })
-  async deleteCycle(@Param('id') id: string) {
+  async deleteCycle(@ObjectIdParam('id') id: string) {
     await this.votingService.deleteCycle(id);
     return { status: 'success', message: 'Voting cycle deleted' };
   }
@@ -86,7 +86,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Activate a DRAFT cycle (DRAFT → ACTIVE)' })
   @ApiResponse({ status: 200, description: 'Voting cycle activated' })
-  async activateCycle(@Param('id') id: string, @GetUser('id') adminId: string) {
+  async activateCycle(@ObjectIdParam('id') id: string, @GetUser('id') adminId: string) {
     const data = await this.votingService.activateCycle(id, adminId);
     return { status: 'success', message: 'Voting cycle activated', data };
   }
@@ -95,7 +95,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Archive a COMPLETED or EXPIRED cycle' })
   @ApiResponse({ status: 200, description: 'Voting cycle archived' })
-  async archiveCycle(@Param('id') id: string, @GetUser('id') adminId: string) {
+  async archiveCycle(@ObjectIdParam('id') id: string, @GetUser('id') adminId: string) {
     const data = await this.votingService.archiveCycle(id, adminId);
     return { status: 'success', message: 'Voting cycle archived', data };
   }
@@ -104,7 +104,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get full cycle statistics' })
   @ApiResponse({ status: 200, description: 'Cycle statistics' })
-  async getCycleStats(@Param('id') id: string) {
+  async getCycleStats(@ObjectIdParam('id') id: string) {
     const data = await this.votingService.getCycleStats(id);
     return { status: 'success', message: 'Cycle stats retrieved', data };
   }
@@ -113,7 +113,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Manual tally (TALLYING only; no-op if COMPLETED)' })
   @ApiResponse({ status: 200, description: 'Tally completed' })
-  async manualTally(@Param('id') id: string, @GetUser('id') adminId: string) {
+  async manualTally(@ObjectIdParam('id') id: string, @GetUser('id') adminId: string) {
     const data = await this.votingService.manualTally(id, adminId);
     return { status: 'success', message: 'Tally completed', data };
   }
@@ -122,7 +122,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Retry snapshot creation (BALLOT_OPEN + snapshotReady=false)' })
   @ApiResponse({ status: 200, description: 'Snapshot created' })
-  async retrySnapshot(@Param('id') id: string, @GetUser('id') adminId: string) {
+  async retrySnapshot(@ObjectIdParam('id') id: string, @GetUser('id') adminId: string) {
     const count = await this.votingService.retrySnapshot(id, adminId);
     return { status: 'success', message: `Snapshot created for ${count} users`, data: { count } };
   }
@@ -133,7 +133,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'List prize winners for a completed cycle' })
   @ApiResponse({ status: 200, description: 'Winners list with claim status' })
-  async getCycleWinners(@Param('id') id: string) {
+  async getCycleWinners(@ObjectIdParam('id') id: string) {
     const data = await this.votingPrizeAdminService.getCycleWinners(id);
     return { status: 'success', message: 'Winners retrieved', data };
   }
@@ -161,7 +161,7 @@ export class VotingAdminController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update prize claim status (verify, deliver, reject)' })
   @ApiResponse({ status: 200, description: 'Prize claim updated' })
-  async updatePrizeClaim(@Param('id') id: string, @Body() dto: UpdatePrizeClaimDto) {
+  async updatePrizeClaim(@ObjectIdParam('id') id: string, @Body() dto: UpdatePrizeClaimDto) {
     const data = await this.votingPrizeAdminService.updatePrizeClaim(id, dto);
     return { status: 'success', message: 'Prize claim updated', data };
   }

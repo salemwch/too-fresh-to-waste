@@ -5,7 +5,6 @@ import {
   Post,
   Patch,
   Body,
-  Param,
   Query,
   UseGuards,
   HttpCode,
@@ -31,6 +30,7 @@ import { LoyaltyService } from './loyalty.service';
 import { GamificationService } from './services/gamification.service';
 import { HeroWallService } from './services/hero-wall.service';
 import { PrizeClaimService } from './services/prize-claim.service';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
 /**
  * LoyaltyController
@@ -89,7 +89,7 @@ export class LoyaltyController {
   @ApiOperation({ summary: 'Add points to user account (Admin only)' })
   @ApiResponse({ status: 200, description: 'Points added successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
-  async addPoints(@Param('userId') userId: string, @Body() addPointsDto: AddPointsDto) {
+  async addPoints(@ObjectIdParam('userId') userId: string, @Body() addPointsDto: AddPointsDto) {
     const result = await this.loyaltyService.addPoints(userId, addPointsDto);
     return result;
   }

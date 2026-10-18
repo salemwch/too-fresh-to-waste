@@ -1,0 +1,25 @@
+# Holds the backend to Render's limits for load tests, so a k6 run measures the
+# box production actually has rather than a developer laptop's.
+#
+#   docker compose -f docker-compose.yml -f tests/k6/render-limits.compose.yml \
+#     up -d mongodb mongo-init redis backend
+#
+# Render free (today): 0.15 CPU, 512 MB (Render metrics, 2026-10-17).
+# Render Starter:      0.5 CPU,  512 MB.  K6_BACKEND_CPUS=0.5 to compare.
+#
+# Why it matters: on a fractional quota the kernel gives the container 15 ms of
+# CPU per 100 ms period and freezes it for the rest, so latency comes in 100 ms
+# steps under any burst. An unlimited container never shows that.
+# See .claude/work/backend-cpu-bursts.md.
+#
+# K6_BACKEND_CPUS=0 removes the CPU limit, to tell the code's own cost from the
+# quota's. The worker count stays pinned at Render's one: PM2 otherwise sizes
+# the cluster from the detected CPUs, and four ~370 MB workers in 512 MB were
+# OOM-killed in a loop (2026-10-17).
+services:
+  backend:
+    cpus: ${K6_BACKEND_CPUS:-0.15}
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      WEB_CONCURRENCY: 1

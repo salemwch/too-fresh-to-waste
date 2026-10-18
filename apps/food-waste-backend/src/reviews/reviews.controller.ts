@@ -5,7 +5,6 @@ import {
   Post,
   Body,
   Patch,
-  Param,
   Delete,
   Query,
   UseGuards,
@@ -49,6 +48,7 @@ import { ReviewsService } from './reviews.service';
 import { ReviewImages, ReviewStatus } from './schemas/review.schema';
 
 import { appError } from '../common/errors';
+import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 @ApiTags('Reviews')
 @Controller('reviews')
 @UseGuards(JwtAuthGuard)
@@ -250,7 +250,7 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Get reviews for a specific establishment' })
   @ApiResponse({ status: 200, description: 'Establishment reviews retrieved successfully' })
   async getEstablishmentReviews(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Query(ValidationPipe) queryDto: ReviewQueryDto,
   ) {
     try {
@@ -447,7 +447,7 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Get a specific review by ID' })
   @ApiResponse({ status: 200, description: 'Review retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Review not found' })
-  async findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     if (!req.user.userId) {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
@@ -475,7 +475,7 @@ export class ReviewsController {
   @ApiResponse({ status: 403, description: 'Can only update your own reviews' })
   @ApiResponse({ status: 404, description: 'Review not found' })
   async update(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body(ValidationPipe) updateReviewDto: UpdateReviewDto,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Request() req: AuthenticatedRequest,
@@ -549,7 +549,7 @@ export class ReviewsController {
   @ApiResponse({ status: 409, description: 'You have already responded to this review' })
   @HttpCode(HttpStatus.CREATED)
   async addResponse(
-    @Param('id') reviewId: string,
+    @ObjectIdParam('id') reviewId: string,
     @Body(ValidationPipe) responseDto: ReviewResponseDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -583,7 +583,7 @@ export class ReviewsController {
   @ApiResponse({ status: 200, description: 'Interaction recorded successfully' })
   @HttpCode(HttpStatus.OK)
   async handleInteraction(
-    @Param('id') reviewId: string,
+    @ObjectIdParam('id') reviewId: string,
     @Body(ValidationPipe) interactionDto: ReviewInteractionDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -622,7 +622,7 @@ export class ReviewsController {
   @ApiResponse({ status: 409, description: 'You have already reported this review' })
   @HttpCode(HttpStatus.OK)
   async reportReview(
-    @Param('id') reviewId: string,
+    @ObjectIdParam('id') reviewId: string,
     @Body(ValidationPipe) reportDto: ReviewReportDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -648,7 +648,7 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Moderate a review (Admin only)' })
   @ApiResponse({ status: 200, description: 'Review moderated successfully' })
   async moderateReview(
-    @Param('id') reviewId: string,
+    @ObjectIdParam('id') reviewId: string,
     @Body(ValidationPipe) moderationDto: ReviewModerationDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -712,7 +712,7 @@ export class ReviewsController {
   @ApiResponse({ status: 403, description: 'Can only delete your own reviews' })
   @HttpCode(HttpStatus.OK)
   async remove(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Request() req: AuthenticatedRequest,
     @Body('reason') reason?: string,
   ) {
@@ -735,7 +735,7 @@ export class ReviewsController {
   @Public()
   @ApiOperation({ summary: 'Get review summary for establishment' })
   @ApiResponse({ status: 200, description: 'Review summary retrieved successfully' })
-  async getEstablishmentReviewSummary(@Param('establishmentId') establishmentId: string) {
+  async getEstablishmentReviewSummary(@ObjectIdParam('establishmentId') establishmentId: string) {
     try {
       return await this.reviewsService.getEstablishmentReviewSummary(establishmentId);
     } catch (error) {
@@ -749,7 +749,7 @@ export class ReviewsController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Get user review statistics (Admin only)' })
   @ApiResponse({ status: 200, description: 'User review stats retrieved successfully' })
-  async getUserReviewStats(@Param('userId') userId: string) {
+  async getUserReviewStats(@ObjectIdParam('userId') userId: string) {
     try {
       const stats = await this.reviewsService.getUserReviewStats(userId);
 
@@ -770,7 +770,7 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Get trending keywords from reviews' })
   @ApiResponse({ status: 200, description: 'Trending keywords retrieved successfully' })
   async getTrendingKeywords(
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
     @Query('days', new DefaultValuePipe(30), ParseIntPipe) days?: number,
   ) {
     try {
@@ -793,7 +793,7 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Share a review (increments share count)' })
   @ApiResponse({ status: 200, description: 'Review shared successfully' })
   @HttpCode(HttpStatus.OK)
-  async shareReview(@Param('id') reviewId: string, @Body('platform') platform: string) {
+  async shareReview(@ObjectIdParam('id') reviewId: string, @Body('platform') platform: string) {
     try {
       await this.reviewsService.incrementShareCount(reviewId, platform);
 

@@ -12,6 +12,7 @@ import {
   SubscriptionStatusResponseDto,
 } from './dto/subscription.dto';
 import { SubscriptionService } from './services/subscription.service';
+import { ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 interface AuthenticatedRequest {
   user: { userId: string; role: string };
@@ -28,7 +29,7 @@ export class SubscriptionController {
   @ApiOperation({ summary: 'Get current subscription status for the merchant' })
   async getStatus(
     @Req() req: AuthenticatedRequest,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<SubscriptionStatusResponseDto> {
     const result = await this.subscriptionService.getStatus(req.user.userId, establishmentId);
     return result;

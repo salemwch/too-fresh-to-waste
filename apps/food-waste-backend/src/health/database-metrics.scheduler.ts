@@ -1,55 +1,34 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
-import { InjectConnection } from '@nestjs/mongoose';
-import { Connection } from 'mongoose';
 
 import { PrometheusMetricsService } from '../common/services/prometheus-metrics.service';
+import { MongoPoolStats } from '../database/mongo-pool-stats';
 
+/**
+ * Publishes our MongoDB pool to Prometheus every 30 seconds.
+ *
+ * Reads the in-memory count kept from the driver's pool events, so it sends
+ * nothing to the database. It used to look for `topology.s.pool`, which
+ * driver 6 does not have, and so ran `serverStatus()` on every tick and
+ * published the server's connection count instead of ours.
+ */
 @Injectable()
 export class DatabaseMetricsScheduler {
-  private readonly logger = new Logger(DatabaseMetricsScheduler.name);
-
   constructor(
-    @InjectConnection() private readonly connection: Connection,
+    private readonly poolStats: MongoPoolStats,
     private readonly metricsService: PrometheusMetricsService,
   ) {}
 
   @Interval(30_000)
-  async collectPoolMetrics(): Promise<void> {
-    try {
-      const client = this.connection.getClient();
-      if (!client) {
-        return;
-      }
-
-      const pool = (client as unknown as { topology?: { s?: { pool?: PoolStats } } }).topology?.s
-        ?.pool;
-      if (pool) {
-        const total = pool.totalConnectionCount ?? 0;
-        const available = pool.availableConnectionCount ?? 0;
-        const active = total - available;
-        this.metricsService.updateDatabaseConnectionPool(active, available, total);
-        return;
-      }
-
-      const db = this.connection.db;
-      if (!db) {
-        return;
-      }
-      const status = await db.admin().serverStatus();
-      const conns = status?.['connections'] as { current?: number; available?: number } | undefined;
-      if (conns) {
-        const current = conns.current ?? 0;
-        const available = conns.available ?? 0;
-        this.metricsService.updateDatabaseConnectionPool(current, available, current + available);
-      }
-    } catch {
-      this.logger.debug('Could not collect pool metrics — non-critical');
+  collectPoolMetrics(): void {
+    const snapshot = this.poolStats.snapshot();
+    if (!snapshot) {
+      return;
     }
+    this.metricsService.updateDatabaseConnectionPool(
+      snapshot.inUse,
+      snapshot.available,
+      snapshot.total,
+    );
   }
-}
-
-interface PoolStats {
-  totalConnectionCount?: number;
-  availableConnectionCount?: number;
 }

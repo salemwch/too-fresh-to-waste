@@ -211,8 +211,29 @@ Moderation, Admin, Drivers, WebSocket, Search, Archive, Health.
 **Global middleware**: `CorrelationIdMiddleware` (request tracing) +
 `GlobalSanitizationMiddleware` (XSS prevention).
 
-**MongoDB**: maxPoolSize=100, minPoolSize=10, zstd compression, write concern
-`w:'majority'`, journaling in production.
+**MongoDB**: maxPoolSize=100, minPoolSize=2, maxIdleTimeMS=300 s
+(`database/mongo-pool-options.ts`), zstd compression, write concern
+`w:'majority'`, journaling in production. Pool gauges and the pool health check
+count from the driver's pool events (`database/mongo-pool-stats.ts`); driver 6
+has no `topology.s.pool`.
+
+**Cron jobs that run hourly or more often take a slot in
+`common/constants/cron-schedule.constant.ts`**, never second 0. On Render's 0.15
+CPU quota, jobs starting together froze the process for 1-3 s
+(`.claude/work/backend-cpu-bursts.md`); `cron-schedule.spec.ts` enforces it.
+
+**Route and query ids use `@ObjectIdParam` / `@ObjectIdQuery`**
+(`common/pipes/object-id.pipe.ts`): a malformed id answers 400 `INVALID_ID` in
+the caller's language, never 500. An id that is not an ObjectId (uuid, Google
+place id) carries `// nosemgrep: wfa-route-id-must-be-validated -- why`. The
+global filter turns any malformed id that still reaches MongoDB into the
+same 400. Semgrep fails CI on a plain `@Param('…Id')`.
+
+**`FEATURE_ONLINE_PAYMENT` is enforced by the server, not only the apps**
+(`app-config/feature-flags.ts`): while it is not `"true"`, an online order or a
+payment retry is refused (`ONLINE_PAYMENT_UNAVAILABLE`) before stock is
+reserved. Payments already in flight still settle (webhook, reconciliation,
+expiry), so those crons stay on. Load tests and `seed:loadtest` set it.
 
 **Redis**: Rate limiting (ThrottlerModule) + Bull job queues + Socket.IO
 pub/sub.

@@ -4,7 +4,6 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Param,
   Patch,
   Post,
   Query,
@@ -24,6 +23,7 @@ import { OrderHistoryQueryDto } from './dto/order-history-query.dto';
 import { UnassignOrderDto } from './dto/unassign-order.dto';
 import { UpdateDriverLocationDto } from './dto/update-driver-location.dto';
 import { UpdateOnlineStatusDto } from './dto/update-online-status.dto';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
 @Controller('drivers')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -91,20 +91,20 @@ export class DriversController {
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   @Post('orders/:id/accept')
-  async acceptOrder(@Param('id') orderId: string, @GetUser('id') driverId: string) {
+  async acceptOrder(@ObjectIdParam('id') orderId: string, @GetUser('id') driverId: string) {
     const result = await this.driversService.acceptOrder(orderId, driverId);
     return result;
   }
 
   @Post('orders/:id/pickup')
-  async markPickedUp(@Param('id') orderId: string, @GetUser('id') driverId: string) {
+  async markPickedUp(@ObjectIdParam('id') orderId: string, @GetUser('id') driverId: string) {
     const result = await this.driversService.markPickedUp(orderId, driverId);
     return result;
   }
 
   @Post('orders/:id/deliver')
   async markDelivered(
-    @Param('id') orderId: string,
+    @ObjectIdParam('id') orderId: string,
     @GetUser('id') driverId: string,
     @Body() dto: MarkDeliveredDto,
   ) {
@@ -115,7 +115,7 @@ export class DriversController {
   /** The delivery failed after the driver paid the merchant. Reason required. */
   @Post('orders/:id/fail')
   async failDelivery(
-    @Param('id') orderId: string,
+    @ObjectIdParam('id') orderId: string,
     @GetUser('id') driverId: string,
     @Body() dto: FailDeliveryDto,
   ) {
@@ -138,7 +138,7 @@ export class DriversController {
 
   @Post('orders/:id/unassign')
   async unassignOrder(
-    @Param('id') orderId: string,
+    @ObjectIdParam('id') orderId: string,
     @GetUser('id') driverId: string,
     @Body() dto: UnassignOrderDto,
   ) {

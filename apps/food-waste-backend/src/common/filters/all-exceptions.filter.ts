@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { resolveErrorLocale } from '../errors/app-error';
 import { toClientError, type ClientError } from '../errors/client-error';
+import { asMalformedObjectIdException } from '../errors/malformed-object-id';
 import { AppLoggerService } from '../services/logger.service';
 
 /**
@@ -58,7 +59,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     this.isProduction = process.env['NODE_ENV'] === 'production';
   }
 
-  catch(exception: unknown, host: ArgumentsHost): void {
+  catch(thrown: unknown, host: ArgumentsHost): void {
+    // A malformed id that reached the database layer is the caller's mistake:
+    // 400 INVALID_ID, handled below like any other 400, instead of a 500.
+    const exception = asMalformedObjectIdException(thrown) ?? thrown;
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<ErrorFilterRequest>();

@@ -1,14 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UserRole } from '@foodwaste/shared';
 
@@ -22,6 +12,7 @@ import {
   AnnouncementSearchDto,
 } from '../dto/announcement.dto';
 import { AnnouncementService } from '../services/announcement.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin Announcements')
 @Controller('admin/announcements')
@@ -45,7 +36,7 @@ export class AnnouncementController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get single announcement' })
-  async getById(@Param('id') id: string) {
+  async getById(@ObjectIdParam('id') id: string) {
     const item = await this.announcementService.getById(id);
     return { status: 'success', message: 'Announcement retrieved', data: item };
   }
@@ -59,28 +50,28 @@ export class AnnouncementController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update announcement' })
-  async update(@Param('id') id: string, @Body() dto: UpdateAnnouncementDto) {
+  async update(@ObjectIdParam('id') id: string, @Body() dto: UpdateAnnouncementDto) {
     const item = await this.announcementService.update(id, dto);
     return { status: 'success', message: 'Announcement updated', data: item };
   }
 
   @Post(':id/publish')
   @ApiOperation({ summary: 'Publish announcement' })
-  async publish(@Param('id') id: string) {
+  async publish(@ObjectIdParam('id') id: string) {
     const item = await this.announcementService.publish(id);
     return { status: 'success', message: 'Announcement published', data: item };
   }
 
   @Post(':id/archive')
   @ApiOperation({ summary: 'Archive announcement' })
-  async archive(@Param('id') id: string) {
+  async archive(@ObjectIdParam('id') id: string) {
     const item = await this.announcementService.archive(id);
     return { status: 'success', message: 'Announcement archived', data: item };
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Delete announcement' })
-  async remove(@Param('id') id: string) {
+  async remove(@ObjectIdParam('id') id: string) {
     await this.announcementService.remove(id);
     return { status: 'success', message: 'Announcement deleted' };
   }

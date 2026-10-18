@@ -5,7 +5,6 @@ import {
   Post,
   Patch,
   Body,
-  Param,
   Query,
   UseGuards,
   HttpStatus,
@@ -41,6 +40,7 @@ import { ReportStatus } from '../schemas/report.schema';
 import { ReportService } from '../services/report.service';
 
 import { appError } from '../../common/errors';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 interface AuthenticatedRequest extends Request {
   user: {
     id: string;
@@ -177,7 +177,7 @@ export class ReportController {
   @ApiResponse({ status: 403, description: 'Access denied' })
   @UseGuards(ReportOwnershipGuard)
   async getReportById(
-    @Param('id') reportId: string,
+    @ObjectIdParam('id') reportId: string,
     @CurrentUser('userId') userId: string,
     @CurrentUser('role') userRole: UserRole,
   ) {
@@ -202,7 +202,7 @@ export class ReportController {
   @ApiResponse({ status: 403, description: 'Access denied' })
   @UseGuards(ReportOwnershipGuard)
   async updateReport(
-    @Param('id') reportId: string,
+    @ObjectIdParam('id') reportId: string,
     @Body(ValidationPipe) updateDto: ReportUpdateDto,
     @CurrentUser('userId') userId: string,
     @CurrentUser('role') userRole: UserRole,
@@ -246,7 +246,7 @@ export class ReportController {
   @ApiResponse({ status: 403, description: 'Admin access required' })
   @UseGuards(AdminOnlyModerationGuard)
   async assignReport(
-    @Param('id') reportId: string,
+    @ObjectIdParam('id') reportId: string,
     @Body('moderatorId', ValidationPipe) moderatorId: string,
     @CurrentUser('userId') adminId: string,
     @IpAddress() ipAddress: string,

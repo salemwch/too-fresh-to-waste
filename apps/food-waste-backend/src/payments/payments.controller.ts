@@ -4,7 +4,6 @@ import {
   Get,
   Post,
   Body,
-  Param,
   Query,
   UseGuards,
   Request,
@@ -42,6 +41,7 @@ import { KonnectOrderService } from './services/konnect-order.service';
 
 import type { Response } from 'express';
 import { strictValidation } from '../common/pipes/validation-pipes';
+import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 /**
  * An unparseable date silently becomes "all time" rather than throwing at a
@@ -168,7 +168,7 @@ export class PaymentController {
   @Roles(UserRole.MERCHANT)
   async getMyCommission(
     @Request() req: AuthenticatedRequest,
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
@@ -236,7 +236,7 @@ export class PaymentController {
   @Roles(UserRole.MERCHANT)
   async getMyWallet(
     @Request() req: AuthenticatedRequest,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
     const wallet = await this.paymentService.getMyWallet(req.user.userId, establishmentId);
 
@@ -349,7 +349,7 @@ export class PaymentController {
   @ApiResponse({ status: 404, description: 'Payment not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @Get(':id')
-  async findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const payment = await this.paymentService.findById(id, req.user.userId, req.user.role);
 
     return {

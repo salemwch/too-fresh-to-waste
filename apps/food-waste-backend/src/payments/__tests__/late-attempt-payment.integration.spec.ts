@@ -172,6 +172,12 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
       mobileDeepLink: 'toofreshtowaste',
       orderWebhookUrl: 'https://api.test/webhook',
       paymentTimeoutMinutes: 15,
+      // Retrying a payment is starting one, which obeys FEATURE_ONLINE_PAYMENT;
+      // these scenarios are about online payments, so it is on.
+      configService: {
+        get: (key: string, fallback?: unknown) =>
+          key === 'FEATURE_ONLINE_PAYMENT' ? 'true' : fallback,
+      },
       createSaleRecords: async (o: OrderDocument, _a: unknown, session: ClientSession) => {
         await connection.collection('sale_markers').insertOne({ orderId: o._id }, { session });
       },

@@ -3,7 +3,6 @@ import {
   Controller,
   DefaultValuePipe,
   Get,
-  Param,
   ParseBoolPipe,
   ParseFloatPipe,
   ParseIntPipe,
@@ -20,6 +19,7 @@ import {
   CommissionManagementService,
   type CommissionSortKey,
 } from '../services/commission-management.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin — Commission')
 @Controller('admin/commission')
@@ -120,7 +120,7 @@ export class CommissionManagementController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getLedger(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
   ) {
