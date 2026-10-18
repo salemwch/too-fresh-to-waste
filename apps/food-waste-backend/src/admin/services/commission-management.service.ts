@@ -14,6 +14,11 @@ import {
 } from '../../payments/schemas/commission-ledger.schema';
 
 import { appError } from '../../common/errors';
+import { RegexSecurityUtil, type WordCondition } from '../../common/utils/regex-security.util';
+
+/** Stateless; module scope so specs building the class by prototype still have it. */
+const searchRegex = new RegexSecurityUtil();
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface CommissionMerchantRow {
@@ -243,7 +248,7 @@ export class CommissionManagementService {
 
     // ── Filters that can only run after the lookup ──────────────────────────
     interface PostMatch {
-      $or?: Record<string, unknown>[];
+      $and?: WordCondition[];
       $expr?: Record<string, unknown>;
       city?: string;
       commissionDue?: { $gte?: number; $lte?: number };
@@ -254,13 +259,9 @@ export class CommissionManagementService {
     const postMatch: PostMatch = {};
 
     if (query.search?.trim()) {
-      // Escaped: the term is interpolated into a $regex, so an unescaped `(` or
-      // `*` is at best a 500 and at worst a ReDoS against the whole collection.
-      const safe = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      postMatch.$or = [
-        { establishmentName: { $regex: safe, $options: 'i' } },
-        { merchantName: { $regex: safe, $options: 'i' } },
-      ];
+      // The shared forgiving search escapes everything it emits, so `(` or `*`
+      // stays plain text, as the old inline escape guaranteed.
+      searchRegex.addWordsSearch(postMatch, query.search, ['establishmentName', 'merchantName']);
     }
     if (query.city?.trim()) {
       postMatch.city = query.city.trim();

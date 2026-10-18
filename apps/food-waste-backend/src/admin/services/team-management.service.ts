@@ -67,12 +67,11 @@ export class TeamManagementService {
     }
 
     if (query.search) {
-      const escaped = this.regexSecurityUtil.escapeRegexPattern(query.search);
-      filter['$or'] = [
-        { firstName: { $regex: escaped, $options: 'i' } },
-        { lastName: { $regex: escaped, $options: 'i' } },
-        { email: { $regex: escaped, $options: 'i' } },
-      ];
+      this.regexSecurityUtil.addWordsSearch(filter, query.search, [
+        'firstName',
+        'lastName',
+        { path: 'email', literal: true },
+      ]);
     }
 
     const [members, total] = await Promise.all([

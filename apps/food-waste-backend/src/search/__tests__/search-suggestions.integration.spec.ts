@@ -68,7 +68,6 @@ describe('SearchSuggestionService (real replica set)', () => {
       PopularSearchSchema,
     ) as unknown as Model<PopularSearchDocument>;
     const queries = connection.model(SearchQuery.name, SearchQuerySchema);
-    // $text needs the schema's text index.
     await Promise.all([suggestions.syncIndexes(), popular.syncIndexes(), queries.syncIndexes()]);
 
     await suggestions.create([
@@ -143,10 +142,55 @@ describe('SearchSuggestionService (real replica set)', () => {
     expect(texts.indexOf('pain au chocolat')).toBeLessThan(texts.indexOf('pain complet'));
   });
 
-  it('includes popular searches', async () => {
-    const result = await service.getSuggestions({ query: 'pain', limit: 10 } as never);
+  it('forgives the way it was typed: words in any order, case, a plural', async () => {
+    // The old `$text` matched these too (any word, stemmed); this pins that the
+    // word search keeps finding them. The negative case below is where the two
+    // differ: `$text` matched "chocolat complet" on either word.
+    for (const query of ['CHOCOLAT PAIN', 'chocolats', 'pain choco']) {
+      const result = await service.getSuggestions({ query, limit: 10 } as never);
+      expect(result.suggestions.map(s => s.text)).toContain('pain au chocolat');
+    }
+    const none = await service.getSuggestions({ query: 'chocolat complet', limit: 10 } as never);
+    expect(none.suggestions.map(s => s.text)).not.toContain('pain au chocolat');
+  });
 
+  it('includes popular searches, only the ones that match', async () => {
+    const result = await service.getSuggestions({ query: 'pain', limit: 10 } as never);
     expect(result.suggestions.map(s => s.text)).toContain('pain de mie');
+
+    const other = await service.getSuggestions({ query: 'chocolat', limit: 10 } as never);
+    expect(other.suggestions.map(s => s.text)).not.toContain('pain de mie');
+  });
+
+  it('suggests only history that matches what is typed', async () => {
+    const result = await service.getSuggestions(
+      { query: 'chocolat', limit: 10 } as never,
+      SIGNED_IN,
+    );
+    expect(result.personalized).toEqual([]);
+  });
+
+  it('suggests a nearby place only when its name matches', async () => {
+    const result = await service.getSuggestions({
+      query: 'pizza',
+      limit: 10,
+      location: { longitude: 10.18, latitude: 36.8 },
+    } as never);
+    expect(result.suggestions.map(s => s.text)).not.toContain('boulangerie du lac');
+  });
+
+  it('answers nothing for a query with nothing searchable', async () => {
+    const result = await service.getSuggestions({ query: " ' - ", limit: 10 } as never);
+    expect(result).toEqual({ suggestions: [], trending: [], personalized: [] });
+  });
+
+  it('a type filter that names places still leaves places to the location stage', async () => {
+    const result = await service.getSuggestions({
+      query: 'boulang',
+      limit: 10,
+      types: ['establishment', 'query'],
+    } as never);
+    expect(result.suggestions.map(s => s.text)).toEqual([]);
   });
 
   it("suggests from a signed-in user's own recent searches", async () => {

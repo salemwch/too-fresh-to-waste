@@ -38,11 +38,7 @@ export class AnnouncementService {
     }
 
     if (query.search) {
-      const escaped = this.regexSecurityUtil.escapeRegexPattern(query.search);
-      filter['$or'] = [
-        { title: { $regex: escaped, $options: 'i' } },
-        { content: { $regex: escaped, $options: 'i' } },
-      ];
+      this.regexSecurityUtil.addWordsSearch(filter, query.search, ['title', 'content']);
     }
 
     const [items, total] = await Promise.all([

@@ -1,4 +1,40 @@
+import {
+  searchLetterClassMembers,
+  searchTokens,
+  SEARCH_GAP_CLASS_BODY,
+  SEARCH_LETTER_VARIANTS,
+} from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
+
+/** A case-insensitive MongoDB regex condition. */
+export interface RegexCondition {
+  $regex: string;
+  $options: string;
+}
+
+/** One typed word: it must appear in at least one of the searched fields. */
+export interface WordCondition {
+  $or: Array<Record<string, RegexCondition>>;
+}
+
+/**
+ * A field to search. A bare path is natural language and matched forgivingly.
+ * `{ path, literal: true }` is an identifier (e-mail, order or transaction
+ * number) and matched as typed, case aside: "john_doe@" must not find
+ * "john.doe@", and "ORD-1-23" must not find "ORD-12-3".
+ */
+export type SearchField = string | { path: string; literal: true };
+
+/** Up to eight ignorable characters between two letters of a word. */
+const GAP = `[${SEARCH_GAP_CLASS_BODY}]{0,8}`;
+
+/** Base character -> regex class of all its safe forms, both cases. */
+const LETTER_CLASS = new Map<string, string>(
+  Object.entries(SEARCH_LETTER_VARIANTS).map(([base, forms]) => [
+    base,
+    `[${searchLetterClassMembers(forms).join('')}]`,
+  ]),
+);
 
 /**
  * Enterprise-grade regex security utility for MongoDB queries
@@ -114,6 +150,97 @@ export class RegexSecurityUtil {
   }
 
   /**
+   * The regex for one folded word (`searchTokens`, @foodwaste/shared): each
+   * character becomes a class of every form it may take, with up to eight
+   * ignorable characters (apostrophe, hyphen, space, combining accent,
+   * harakat) between two. Case is left to the `i` option.
+   *
+   * Safe from ReDoS by construction, which is why it skips isPatternSafe
+   * (whose length cap it would exceed): no groups, no alternation, and the
+   * only quantifier is `{0,8}` on a gap class that no letter class member
+   * and no folded query character can match, even case-insensitively
+   * (`isSearchGapCaseless`, pinned by the shared spec over every character
+   * up to U+FFFF). So the engine never has two ways to read the same text.
+   * Characters are emitted literally, never as `\uXXXX`, which MongoDB's PCRE
+   * does not read. Query length is capped by `searchTokens`.
+   */
+  buildWordPattern(word: string): string {
+    return Array.from(word)
+      .map(ch => LETTER_CLASS.get(ch) ?? this.escapeSpecialChars(ch))
+      .join(GAP);
+  }
+
+  /**
+   * The search every free-text search box uses (rules: @foodwaste/shared
+   * search-text): each word typed must appear, forgivingly, in at least one of
+   * `fields`, in any order. "msaken" finds "M'saken", "cafe" finds "Café",
+   * "pain chocolat" finds "Pain au chocolat", "croissants" finds "Croissant",
+   * "مساكن" finds "مَسَاكِن", and "ahmed salah" finds Ahmed in firstName with
+   * Salah in lastName.
+   *
+   * Returns one `{ $or }` per word, to be ANDed (see `addWordsSearch`). Literal
+   * fields (`SearchField`) match each word as typed. A query with nothing
+   * searchable (only punctuation) keeps its literal meaning as a single escaped
+   * condition; an empty query returns [] (no filter).
+   */
+  buildWordsSearch(term: string, fields: readonly SearchField[]): WordCondition[] {
+    if (typeof term !== 'string' || term.trim() === '' || fields.length === 0) {
+      return [];
+    }
+
+    const conditions: WordCondition[] = [];
+    for (const { raw, folded } of searchTokens(term)) {
+      const forgiving: RegexCondition | null = folded
+        ? { $regex: this.buildWordPattern(folded), $options: 'i' }
+        : null;
+      const literal = this.buildSafeRegexQuery(raw);
+      const or = fields.flatMap(field => {
+        const condition = typeof field === 'string' ? forgiving : literal;
+        const path = typeof field === 'string' ? field : field.path;
+        return condition ? [{ [path]: condition }] : [];
+      });
+      if (or.length > 0) {
+        conditions.push({ $or: or });
+      }
+    }
+    if (conditions.length > 0) {
+      return conditions;
+    }
+
+    // Shortened like a word (searchTokens), so escaping cannot push it past
+    // isPatternSafe's cap and silently drop the filter.
+    const literal = this.buildSafeRegexQuery(term.trim().slice(0, 120));
+    if (!literal) {
+      return [];
+    }
+    return [
+      { $or: fields.map(field => ({ [typeof field === 'string' ? field : field.path]: literal })) },
+    ];
+  }
+
+  /**
+   * `buildWordsSearch` as a fragment to spread into a `$match`: `{ $and }`, or
+   * `{}` when nothing was typed (MongoDB rejects an empty `$and`).
+   */
+  wordsMatch(term: string, fields: readonly SearchField[]): { $and?: WordCondition[] } {
+    const words = this.buildWordsSearch(term, fields);
+    return words.length > 0 ? { $and: words } : {};
+  }
+
+  /**
+   * Adds `buildWordsSearch` to a filter, after any `$and` it already has. It
+   * never touches the filter's `$or`, which other filters use.
+   */
+  addWordsSearch(filter: object, term: string, fields: readonly SearchField[]): void {
+    const words = this.buildWordsSearch(term, fields);
+    if (words.length === 0) {
+      return;
+    }
+    const target = filter as { $and?: unknown[] };
+    target.$and = [...(target.$and ?? []), ...words];
+  }
+
+  /**
    * Validate that a regex pattern is safe from ReDoS attacks
    *
    * Checks for:
@@ -183,42 +310,6 @@ export class RegexSecurityUtil {
     }
 
     return maxDepth;
-  }
-
-  /**
-   * Build safe search query with multiple fields
-   * Automatically escapes all user input
-   *
-   * @param searchTerm - User-provided search string
-   * @param fields - Array of field names to search
-   * @returns MongoDB $or array with safe regex queries
-   *
-   * @example
-   * buildMultiFieldSearch('john', ['firstName', 'lastName', 'email'])
-   * // Returns:
-   * // [
-   * //   { firstName: { $regex: 'john', $options: 'i' } },
-   * //   { lastName: { $regex: 'john', $options: 'i' } },
-   * //   { email: { $regex: 'john', $options: 'i' } }
-   * // ]
-   */
-  buildMultiFieldSearch(
-    searchTerm: string,
-    fields: string[],
-  ): Array<Record<string, { $regex: string; $options: string }>> {
-    if (!searchTerm || !Array.isArray(fields) || fields.length === 0) {
-      return [];
-    }
-
-    const regexQuery = this.buildSafeRegexQuery(searchTerm);
-
-    if (!regexQuery) {
-      return [];
-    }
-
-    return fields.map(field => ({
-      [field]: regexQuery,
-    }));
   }
 
   /**

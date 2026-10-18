@@ -51,6 +51,11 @@ import {
 import { recomputeEstablishmentReviewStats } from './utils/establishment-review-stats';
 
 import { appError } from '../common/errors';
+import { RegexSecurityUtil } from '../common/utils/regex-security.util';
+
+/** Stateless; module scope so specs building the class by prototype still have it. */
+const searchRegex = new RegexSecurityUtil();
+
 interface ReviewContentAnalysis {
   sentiment: SentimentType;
   confidence: number;
@@ -1831,7 +1836,11 @@ export class ReviewsService {
     }
 
     if (filters.search) {
-      matchStage.$text = { $search: filters.search };
+      searchRegex.addWordsSearch(matchStage, filters.search, [
+        'title',
+        'comment',
+        'sentimentAnalysis.keywords',
+      ]);
     }
 
     pipeline.push({ $match: matchStage });

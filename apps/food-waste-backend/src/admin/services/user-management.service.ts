@@ -279,12 +279,11 @@ export class UserManagementService {
       const filter: Record<string, unknown> = {};
 
       if (search) {
-        const escaped = this.regexSecurityUtil.escapeRegexPattern(search);
-        filter['$or'] = [
-          { firstName: { $regex: escaped, $options: 'i' } },
-          { lastName: { $regex: escaped, $options: 'i' } },
-          { email: { $regex: escaped, $options: 'i' } },
-        ];
+        this.regexSecurityUtil.addWordsSearch(filter, search, [
+          'firstName',
+          'lastName',
+          { path: 'email', literal: true },
+        ]);
       }
 
       if (role !== null && role !== undefined) {
@@ -303,12 +302,14 @@ export class UserManagementService {
         filter['isPhoneVerified'] = isPhoneVerified;
       }
 
+      // These went into $regex unescaped: "(" answered 500 and "(a+)+" could
+      // stall the query. The forgiving search escapes everything it emits.
       if (city) {
-        filter['address.city'] = { $regex: city, $options: 'i' };
+        this.regexSecurityUtil.addWordsSearch(filter, city, ['address.city']);
       }
 
       if (country) {
-        filter['address.country'] = { $regex: country, $options: 'i' };
+        this.regexSecurityUtil.addWordsSearch(filter, country, ['address.country']);
       }
 
       if (registeredAfter || registeredBefore) {

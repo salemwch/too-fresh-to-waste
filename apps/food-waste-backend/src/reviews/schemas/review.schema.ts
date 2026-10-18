@@ -399,6 +399,10 @@ ReviewSchema.index({ reviewerId: 1, createdAt: -1 });
 ReviewSchema.index({ orderId: 1 }, { sparse: true });
 ReviewSchema.index({ offerId: 1 }, { sparse: true });
 ReviewSchema.index({ status: 1, 'moderationInfo.manualModerationRequired': 1 });
+// Unread since 2026-10-18: review search uses the shared word search
+// (RegexSecurityUtil), not $text. Kept for this release only, because the
+// version still serving during a deploy (and a rollback) does use $text.
+// Drop it with a migration in a later release (expand/contract, CLAUDE.md).
 ReviewSchema.index({ comment: 'text', title: 'text', 'sentimentAnalysis.keywords': 'text' });
 // Covers type+establishment, rating+status, and sorted listing in one compound
 ReviewSchema.index({ establishmentId: 1, type: 1, status: 1, overallRating: 1, createdAt: -1 });

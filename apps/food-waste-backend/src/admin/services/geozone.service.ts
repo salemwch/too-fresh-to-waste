@@ -30,11 +30,7 @@ export class GeozoneService {
     }
 
     if (query.search) {
-      const escaped = this.regexSecurityUtil.escapeRegexPattern(query.search);
-      filter['$or'] = [
-        { name: { $regex: escaped, $options: 'i' } },
-        { displayName: { $regex: escaped, $options: 'i' } },
-      ];
+      this.regexSecurityUtil.addWordsSearch(filter, query.search, ['name', 'displayName']);
     }
 
     const [items, total] = await Promise.all([

@@ -493,7 +493,11 @@ cleanupExpiredSuggestions(): Promise<number>
 
 ```
 Text Suggestions:
-  score = (textScore * 0.6) + (relevanceScore * 0.3) + (log(frequency + 1) * 0.1)
+  score = (matchQuality * 0.6) + (relevanceScore * 0.3) + (log(frequency + 1) * 0.1)
+  matchQuality = 1 if the text starts with the first word typed, else 0.5
+  (replaced $text's textScore on 2026-10-18; every stage now matches with the
+  shared word search, RegexSecurityUtil.wordsMatch. Places - establishment and
+  location types - come only from the location stage, near the searcher.)
 
 Popular Suggestions:
   score = (log(searchCount + 1) * 0.4) + (trendScore * 0.4) + (clickThroughRate * 0.2)

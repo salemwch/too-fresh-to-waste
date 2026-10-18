@@ -43,11 +43,7 @@ export class SupportTicketService {
     }
 
     if (query.search) {
-      const escaped = this.regexSecurityUtil.escapeRegexPattern(query.search);
-      filter['$or'] = [
-        { subject: { $regex: escaped, $options: 'i' } },
-        { description: { $regex: escaped, $options: 'i' } },
-      ];
+      this.regexSecurityUtil.addWordsSearch(filter, query.search, ['subject', 'description']);
     }
 
     const [tickets, total] = await Promise.all([

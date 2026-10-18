@@ -29,7 +29,7 @@ import {
 import { EstablishmentMapper } from '../../common/mappers/establishment.mapper';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { LeanDocument } from '../../common/types/mongoose.types';
-import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+import { RegexSecurityUtil, type WordCondition } from '../../common/utils/regex-security.util';
 import {
   Establishment,
   EstablishmentDocument,
@@ -182,14 +182,10 @@ interface PipelineBuilder {
 
 // Search filter interface for MongoDB queries
 interface EstablishmentSearchFilter {
-  $or?: Array<{
-    name?: { $regex: string; $options: string };
-    description?: { $regex: string; $options: string };
-    email?: { $regex: string; $options: string };
-  }>;
+  /** The search and the city filter: one condition per word (addWordsSearch). */
+  $and?: WordCondition[];
   status?: EstablishmentStatus;
   type?: EstablishmentType;
-  'address.city'?: { $regex: string; $options: string };
   isVerified?: boolean;
   isActive?: boolean;
 }
@@ -447,12 +443,11 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const filter: EstablishmentSearchFilter = {};
 
       if (search) {
-        const escaped = this.regexSecurityUtil.escapeRegexPattern(search);
-        filter.$or = [
-          { name: { $regex: escaped, $options: 'i' } },
-          { description: { $regex: escaped, $options: 'i' } },
-          { email: { $regex: escaped, $options: 'i' } },
-        ];
+        this.regexSecurityUtil.addWordsSearch(filter, search, [
+          'name',
+          'description',
+          { path: 'email', literal: true },
+        ]);
       }
 
       if (status !== null && status !== undefined) {
@@ -464,10 +459,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       if (city) {
-        filter['address.city'] = {
-          $regex: this.regexSecurityUtil.escapeRegexPattern(city),
-          $options: 'i',
-        };
+        this.regexSecurityUtil.addWordsSearch(filter, city, ['address.city']);
       }
 
       if (isVerified !== undefined) {

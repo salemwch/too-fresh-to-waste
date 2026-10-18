@@ -313,7 +313,10 @@ OfferSchema.index({ status: 1, createdAt: 1, availableUntil: 1, isFeaturedAuto: 
 // Newest offers sort: find({}).sort({ createdAt: -1 })
 OfferSchema.index({ createdAt: -1 });
 
-// Full-text search: find({ $text: { $search } })
+// Unread since 2026-10-18: offer search uses the shared word search
+// (RegexSecurityUtil), not $text. Kept for this release only, because the
+// version still serving during a deploy (and a rollback) does use $text.
+// Drop it with a migration in a later release (expand/contract, CLAUDE.md).
 OfferSchema.index({ title: 'text', description: 'text' });
 
 // Type-based filtering: find({ type, status }).sort({ createdAt: -1 })

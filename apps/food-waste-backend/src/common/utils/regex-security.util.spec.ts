@@ -165,37 +165,6 @@ describe('RegexSecurityUtil', () => {
     });
   });
 
-  describe('buildMultiFieldSearch', () => {
-    it('should build multi-field OR query', () => {
-      const result = util.buildMultiFieldSearch('john', ['firstName', 'lastName', 'email']);
-
-      expect(result).toHaveLength(3);
-      expect(result[0]).toEqual({
-        firstName: { $regex: 'john', $options: 'i' },
-      });
-      expect(result[1]).toEqual({
-        lastName: { $regex: 'john', $options: 'i' },
-      });
-      expect(result[2]).toEqual({
-        email: { $regex: 'john', $options: 'i' },
-      });
-    });
-
-    it('should escape special characters in multi-field search', () => {
-      const result = util.buildMultiFieldSearch('test$', ['name']);
-      expect(result[0]).toEqual({
-        name: { $regex: 'test\\$', $options: 'i' },
-      });
-    });
-
-    it('should return empty array for invalid inputs', () => {
-      expect(util.buildMultiFieldSearch('', ['field'])).toEqual([]);
-      expect(util.buildMultiFieldSearch('test', [])).toEqual([]);
-      expect(util.buildMultiFieldSearch(null as unknown as string, ['field'])).toEqual([]);
-      expect(util.buildMultiFieldSearch('test', null as unknown as string[])).toEqual([]);
-    });
-  });
-
   describe('buildPrefixSearch', () => {
     it('should build prefix search with caret anchor', () => {
       const result = util.buildPrefixSearch('john');
@@ -365,18 +334,6 @@ describe('RegexSecurityUtil', () => {
       const regex = new RegExp(regexQuery!.$regex, regexQuery!.$options);
       expect(regex.test("M'saken")).toBe(true);
       expect(regex.test('Msaken')).toBe(false);
-    });
-
-    it('buildMultiFieldSearch produces $or for name, city, and street', () => {
-      const fields = util.buildMultiFieldSearch('sousse', [
-        'name',
-        'address.city',
-        'address.street',
-      ]);
-      expect(fields).toHaveLength(3);
-      expect(fields[0]).toEqual({ name: { $regex: 'sousse', $options: 'i' } });
-      expect(fields[1]).toEqual({ 'address.city': { $regex: 'sousse', $options: 'i' } });
-      expect(fields[2]).toEqual({ 'address.street': { $regex: 'sousse', $options: 'i' } });
     });
 
     it('Arabic city name is preserved as-is', () => {

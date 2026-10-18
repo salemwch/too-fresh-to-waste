@@ -148,11 +148,10 @@ export class ReportService {
 
     // Search functionality
     if (queryDto.search) {
-      const escaped = this.regexSecurityUtil.escapeRegexPattern(queryDto.search);
-      matchConditions['$or'] = [
-        { description: { $regex: escaped, $options: 'i' } },
-        { resolutionNotes: { $regex: escaped, $options: 'i' } },
-      ];
+      this.regexSecurityUtil.addWordsSearch(matchConditions, queryDto.search, [
+        'description',
+        'resolutionNotes',
+      ]);
     }
 
     const skip = (page - 1) * limit;
