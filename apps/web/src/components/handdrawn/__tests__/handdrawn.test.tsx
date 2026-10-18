@@ -281,6 +281,17 @@ describe('HandNote', () => {
     expect(text?.textContent).toBe('écrivez-nous');
   });
 
+  it('writes the note at the annotation role size: smaller on phones (DESIGN.md §3.4)', () => {
+    const { container } = render(<HandNote label='note' tone='green' arrow='down' />);
+    const text = container.querySelector('.font-annotation');
+
+    // One class per assertion, so dropping any single step fails.
+    expect(text).toHaveClass('text-xl');
+    expect(text).toHaveClass('sm:text-2xl');
+    expect(text).toHaveClass('md:text-3xl');
+    expect(text).not.toHaveClass('text-2xl');
+  });
+
   it.each([
     ['back', ['arrow', 'text']],
     ['curve', ['text', 'arrow']],

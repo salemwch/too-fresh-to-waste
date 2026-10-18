@@ -102,18 +102,43 @@ describe.each(['en', 'fr', 'ar'] as const)('page marks (%s)', locale => {
     mockLocale = locale;
   });
 
-  it('/ hangs the free-app note under the download button, outside it, and hides it on phones', async () => {
+  it('/ hangs the free-app note under the download button, outside it, on phones too', async () => {
     const { container } = renderPage(locale, await HomePage(params(locale)));
     const note = within(container).getByText(m.hero.downloadNote).closest('[data-mark="note"]');
 
     expect(note).not.toBeNull();
     expect(note?.querySelector('[data-mark="arrow"]')).not.toBeNull();
-    // Below sm the stacked buttons sit over the phones, with no room under them.
-    expect(note).toHaveClass('hidden', 'sm:flex', 'absolute', 'top-full');
+    // Shown at every width: in flow under the stacked buttons on phones,
+    // pinned under the button from sm (owner decision 2026-10-18).
+    // One class per assertion: toHaveClass with several names passes only
+    // when all are present, so its negation would miss any single one.
+    expect(note).not.toHaveClass('hidden');
+    expect(note).not.toHaveClass('absolute');
+    expect(note).toHaveClass('self-end', 'sm:absolute', 'sm:end-0', 'sm:top-full');
     // Its box is the download button's own wrapper, so it follows that button.
     const download = note?.previousElementSibling;
     expect(download).toHaveTextContent(m.hero.cta.download);
     expect(note?.closest('a, button')).toBeNull();
+  });
+
+  it('/ shows the "yes, all of it" note at every width: beside the label from sm, under it on phones', async () => {
+    const { container } = renderPage(locale, await HomePage(params(locale)));
+    const notes = within(container)
+      .getAllByText(m.hero.trust.note)
+      .map(el => el.closest('[data-mark="note"]'));
+
+    expect(notes).toHaveLength(2);
+    const [beside, phone] = notes;
+    // From sm: pinned off the label's end, outside the flow.
+    expect(beside).toHaveClass('hidden', 'sm:flex', 'absolute');
+    expect(beside?.parentElement).toHaveTextContent(m.hero.trust.shareLabel);
+    // Phones: in flow, on its own line, curling up onto the label above.
+    expect(phone).not.toHaveClass('hidden');
+    expect(phone).not.toHaveClass('absolute');
+    expect(phone).toHaveClass('sm:hidden');
+    expect(phone?.querySelector('[data-mark="arrow"]')).not.toBeNull();
+    // Decoration only, both times: a screen reader hears the claim once.
+    for (const note of notes) expect(note).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('the 404 finishes its heading’s sentence with a note pointing at the app', async () => {

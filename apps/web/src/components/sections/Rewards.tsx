@@ -208,7 +208,7 @@ function SideItem({ id, note, arrow, label, body, delay }: SideItemProps) {
           {/* Below lg the jar sits above, so the arrow would point at nothing. */}
           <span
             aria-hidden='true'
-            className='font-annotation text-2xl font-bold leading-none text-brand-green lg:hidden'
+            className='font-annotation text-xl font-bold leading-none text-brand-green sm:text-2xl lg:hidden'
           >
             {note}
           </span>
@@ -216,7 +216,7 @@ function SideItem({ id, note, arrow, label, body, delay }: SideItemProps) {
       ) : (
         <span
           aria-hidden='true'
-          className='font-annotation text-2xl font-bold leading-none text-brand-green md:text-3xl'
+          className='font-annotation text-xl font-bold leading-none text-brand-green sm:text-2xl md:text-3xl'
         >
           {note}
         </span>

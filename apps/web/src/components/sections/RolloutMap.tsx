@@ -168,11 +168,11 @@ function Stop({
           The one hand-drawn note on the map, on the city that opens next,
           asking the reader whether theirs could be the one after. On its own
           line under the name, curling up onto it, so no city name is long
-          enough to push it away from what it points at. Left out below `sm`,
-          where the card is too narrow to give it a line (§13.14 Responsive).
+          enough to push it away from what it points at. Shown on phones too,
+          at the phone size of the annotation role (§3.4), which fits the card.
         */}
         {isNext ? (
-          <HandNote label={t('nextNote')} tone='gold' arrow='up' className='mt-xs hidden sm:flex' />
+          <HandNote label={t('nextNote')} tone='gold' arrow='up' className='mt-xs' />
         ) : null}
 
         {isNext ? (

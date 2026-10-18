@@ -225,10 +225,8 @@ function HeroSection({ locale }: { locale: Locale }) {
                 {t('trust.shareValue')}
               </span>
               {/*
-                The note hangs off the label's end, outside the flow, so it
-                never moves the stat or the line under it (§13.14 Layout).
-                Below `sm` the stat line is centred with no room beside it,
-                so the note is left out there rather than squeezed.
+                From `sm` the note hangs off the label's end, outside the flow,
+                so it never moves the stat or the line under it (§13.14 Layout).
               */}
               <span className='relative text-sm text-white md:text-base'>
                 {t('trust.shareLabel')}
@@ -242,6 +240,20 @@ function HeroSection({ locale }: { locale: Locale }) {
                 />
               </span>
             </p>
+            {/*
+              Phones: the stat line is centred with no room beside it, so the
+              same note sits on its own line under it, in flow, curling up onto
+              the label (§13.13 Responsive), the way the rollout map's note
+              does. In flow it cannot overflow a 360px screen.
+            */}
+            <HandNote
+              label={t('trust.note')}
+              tone='gold'
+              arrow='up'
+              play='load'
+              delay={1200}
+              className='-mt-xs sm:hidden'
+            />
 
             <ul className='flex flex-wrap justify-center gap-x-xl gap-y-sm lg:justify-start'>
               {(['marketing', 'supplies'] as const).map(key => (
@@ -265,12 +277,13 @@ function HeroSection({ locale }: { locale: Locale }) {
               {t('cta.merchant')}
             </Link>
             {/*
-              The note hangs under the download button, outside the flow and
-              outside the link, curling up onto it (§13.14 Layout). Aligned to
-              the button's end so it never runs past it, at any width. It names
-              the app, not the merchant offer beside it, which is a paid
-              subscription. Below `sm` the buttons stack full width over the
-              phones, with no room under them, so it is left out there.
+              The note hangs under the download button, outside the link,
+              curling up onto it (§13.14 Layout). Aligned to the button's end so
+              it never runs past it, at any width. It names the app, not the
+              merchant offer beside it, which is a paid subscription. From `sm`
+              it is pinned under the button, outside the flow; on phones, where
+              the buttons stack full width, it takes its own line under the
+              button instead (§13.13 Responsive).
             */}
             <span className='relative flex flex-col'>
               <AppDownloadButton
@@ -285,7 +298,7 @@ function HeroSection({ locale }: { locale: Locale }) {
                 arrow='up'
                 play='load'
                 delay={1700}
-                className='absolute end-0 top-full mt-xs hidden sm:flex'
+                className='mt-xs self-end sm:absolute sm:end-0 sm:top-full'
               />
             </span>
           </div>

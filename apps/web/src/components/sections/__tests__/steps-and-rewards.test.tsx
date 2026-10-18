@@ -215,6 +215,25 @@ describe.each(LOCALES)('Rewards jar (%s)', locale => {
     });
   });
 
+  it('writes every plain note at the annotation role size: smaller on phones (DESIGN.md §3.4)', () => {
+    seasonQuery.mockReturnValue({ data: LIVE });
+    renderIn(locale, <Rewards />);
+
+    [r.points.note, r.families.note, r.prize.note].forEach(note => {
+      // The plain span shown below lg (the HandNote twin is covered by handdrawn.test).
+      const plain = screen
+        .getAllByText(note)
+        .filter(el => el.tagName === 'SPAN' && !el.closest('[data-mark="note"]'));
+      expect(plain.length).toBeGreaterThan(0);
+      for (const el of plain) {
+        // One class per assertion, so dropping any single step fails.
+        expect(el).toHaveClass('text-xl');
+        expect(el).toHaveClass('sm:text-2xl');
+        expect(el).not.toHaveClass('text-2xl');
+      }
+    });
+  });
+
   it('names all five prizes as a list, in the reader’s language', () => {
     seasonQuery.mockReturnValue({ data: LIVE });
     renderIn(locale, <Rewards />);
