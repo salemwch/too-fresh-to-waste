@@ -222,6 +222,19 @@ has no `topology.s.pool`.
 CPU quota, jobs starting together froze the process for 1-3 s
 (`.claude/work/backend-cpu-bursts.md`); `cron-schedule.spec.ts` enforces it.
 
+**Route and query ids use `@ObjectIdParam` / `@ObjectIdQuery`**
+(`common/pipes/object-id.pipe.ts`): a malformed id answers 400 `INVALID_ID` in
+the caller's language, never 500. An id that is not an ObjectId (uuid, Google
+place id) carries `// nosemgrep: wfa-route-id-must-be-validated -- why`. The
+global filter turns any malformed id that still reaches MongoDB into the
+same 400. Semgrep fails CI on a plain `@Param('…Id')`.
+
+**`FEATURE_ONLINE_PAYMENT` is enforced by the server, not only the apps**
+(`app-config/feature-flags.ts`): while it is not `"true"`, an online order or a
+payment retry is refused (`ONLINE_PAYMENT_UNAVAILABLE`) before stock is
+reserved. Payments already in flight still settle (webhook, reconciliation,
+expiry), so those crons stay on. Load tests and `seed:loadtest` set it.
+
 **Redis**: Rate limiting (ThrottlerModule) + Bull job queues + Socket.IO
 pub/sub.
 
