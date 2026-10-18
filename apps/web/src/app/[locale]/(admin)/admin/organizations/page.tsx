@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { Network, Building2, CircleCheckBig, Clock, Ban, Calendar, MapPin } from 'lucide-react';
@@ -189,8 +190,7 @@ export default function OrganizationsPage() {
 
   const filtered = useMemo(() => {
     if (!search) return orgs;
-    const q = search.toLowerCase();
-    return orgs.filter(o => o.name.toLowerCase().includes(q));
+    return orgs.filter(o => matchesSearch(o.name, search));
   }, [orgs, search]);
 
   const statusCounts = useMemo(() => {

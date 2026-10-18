@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesSearchFields } from '@foodwaste/shared';
 import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { z } from 'zod';
@@ -155,14 +156,22 @@ export default function DriversPage() {
   // The whole fleet arrives in one request, so search and paging stay on the
   // client — no round trip per keystroke.
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return drivers;
+    if (!search.trim()) return drivers;
+    // Each value on its own, so a word never spans two of them; the e-mail
+    // matched as typed (shared search rules).
     return drivers.filter(d =>
-      `${d.firstName} ${d.lastName} ${d.email} ${d.phoneNumber ?? ''} ${
-        d.driverProfile?.idCardNumber ?? ''
-      }`
-        .toLowerCase()
-        .includes(term),
+      matchesSearchFields(
+        [
+          d.firstName,
+          d.lastName,
+          { literal: d.email },
+          // Phone and ID card forgivingly: typed with or without spaces,
+          // dashes or +216, in either digit script (as the server does).
+          d.phoneNumber,
+          d.driverProfile?.idCardNumber,
+        ],
+        search,
+      ),
     );
   }, [drivers, search]);
 

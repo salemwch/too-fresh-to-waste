@@ -1,5 +1,6 @@
 'use client';
 
+import { matchesSearch } from '@foodwaste/shared';
 import { useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { useToday, MS_PER_DAY } from '@/hooks/useClock';
@@ -324,9 +325,7 @@ function ItemsTab() {
   const { data, isLoading, isError, refetch } = useInventoryItems(filters);
 
   const items = data?.items || [];
-  const filteredItems = search
-    ? items.filter(item => item.name.toLowerCase().includes(search.toLowerCase()))
-    : items;
+  const filteredItems = search ? items.filter(item => matchesSearch(item.name, search)) : items;
 
   function handleStatusFilter(value: string) {
     setFilters(prev => {
