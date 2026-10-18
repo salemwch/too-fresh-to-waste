@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Query, UseGuards } from '@nestjs/common';
 
 import { UserRole } from '@foodwaste/shared';
 
@@ -13,6 +13,7 @@ import {
   ResolveRecoveryDto,
 } from './dto/driver-cash.dto';
 import { DriverCashService } from './services/driver-cash.service';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
 /**
  * Admin side of driver cash: the float, counted handovers, recovery decisions
@@ -39,7 +40,7 @@ export class DriverCashAdminController {
 
   @Post('drivers/:driverId/float')
   async moveFloat(
-    @Param('driverId') driverId: string,
+    @ObjectIdParam('driverId') driverId: string,
     @Body() dto: MoveFloatDto,
     @GetUser('id') actorId: string,
   ) {
@@ -55,7 +56,7 @@ export class DriverCashAdminController {
 
   @Post('drivers/:driverId/handovers')
   async recordHandover(
-    @Param('driverId') driverId: string,
+    @ObjectIdParam('driverId') driverId: string,
     @Body() dto: RecordHandoverDto,
     @GetUser('id') receivedBy: string,
   ) {
@@ -69,7 +70,10 @@ export class DriverCashAdminController {
   }
 
   @Patch('orders/:orderId/recovery')
-  async resolveRecovery(@Param('orderId') orderId: string, @Body() dto: ResolveRecoveryDto) {
+  async resolveRecovery(
+    @ObjectIdParam('orderId') orderId: string,
+    @Body() dto: ResolveRecoveryDto,
+  ) {
     await this.driverCash.resolveFailedRecovery(orderId, dto.recovery);
     return { orderId, recovery: dto.recovery };
   }

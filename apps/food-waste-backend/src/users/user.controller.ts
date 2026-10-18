@@ -4,7 +4,6 @@ import {
   Post,
   Body,
   Patch,
-  Param,
   Delete,
   Query,
   UseGuards,
@@ -46,6 +45,7 @@ import { UsersService } from './user.service';
 import { resolvePublicRegistrationRole } from './constants/public-registration-roles.constant';
 
 import { appError, toHttpException } from '../common/errors';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 @ApiTags('👥 User Management')
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -242,7 +242,7 @@ export class UsersController {
   @Get(':id')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
-  async findOne(@Param('id') id: string) {
+  async findOne(@ObjectIdParam('id') id: string) {
     try {
       const user = await this.usersService.findOne(id);
       if (user === null || user === undefined) {
@@ -454,7 +454,7 @@ export class UsersController {
   @Patch(':id')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
-  async update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
+  async update(@ObjectIdParam('id') id: string, @Body() updateUserDto: UpdateUserDto) {
     try {
       const updatedUser = await this.usersService.update(id, updateUserDto);
       // Note: TransformInterceptor adds statusCode and timestamp
@@ -470,7 +470,7 @@ export class UsersController {
   @Patch(':id/status')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
-  async updateStatus(@Param('id') id: string, @Body('status') status: UserStatus) {
+  async updateStatus(@ObjectIdParam('id') id: string, @Body('status') status: UserStatus) {
     try {
       const updatedUser = await this.usersService.updateStatus(id, status);
       return {
@@ -811,7 +811,7 @@ export class UsersController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Restore soft-deleted user account' })
   @ApiResponse({ status: 200, description: 'User restored successfully' })
-  async restore(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async restore(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const ipAddress = req.ip ?? req.connection?.remoteAddress ?? 'unknown';
     const rawHeader = req.headers['user-agent'] as string | string[] | undefined;
     const userAgentHeader: string | undefined = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
@@ -833,7 +833,7 @@ export class UsersController {
   @ApiOperation({ summary: 'Soft-delete a user account' })
   @ApiResponse({ status: 200, description: 'User soft-deleted successfully' })
   async remove(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Query('reason') reason: string | undefined,
     @Request() req: AuthenticatedRequest,
   ) {

@@ -467,6 +467,7 @@ export class GeolocationController {
   @ApiResponse({ status: 404, description: 'Place not found' })
   @ApiResponse({ status: 502, description: 'Google Places API error' })
   async getPlaceDetails(
+    // nosemgrep: wfa-route-id-must-be-validated -- a Google place id, not an ObjectId
     @Query('placeId') placeId: string,
     @Query('sessionToken') sessionToken?: string,
   ): Promise<GoogleLocationResult | null> {

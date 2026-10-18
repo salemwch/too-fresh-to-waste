@@ -20,6 +20,7 @@ import type { AuthenticatedRequest } from '../common/decorators/get-user.decorat
 import { LeaderboardService } from './leaderboard.service';
 import type { LeaderboardEntry, MerchantRankResponse } from './leaderboard.service';
 import { strictValidation } from '../common/pipes/validation-pipes';
+import { ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 class UpdateLeaderboardPreferenceDto {
   @IsBoolean()
@@ -51,7 +52,7 @@ export class LeaderboardController {
   @ApiOperation({ summary: 'Get current merchant/establishment rank and score' })
   async getMyRank(
     @Request() req: AuthenticatedRequest,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: MerchantRankResponse }> {
     const effectiveEstablishmentId =
       req.user.role === UserRole.LOCATION_MANAGER

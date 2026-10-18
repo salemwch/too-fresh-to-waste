@@ -40,6 +40,7 @@ import { strictValidation } from '../../common/pipes/validation-pipes';
 import { SALES_PERIODS, resolveSalesPeriod } from '../../merchant-sales/merchant-sales.period';
 
 import { appError } from '../../common/errors';
+import { ObjectIdQuery } from '../../common/pipes/object-id.pipe';
 @ApiTags('Sustainability')
 @ApiBearerAuth()
 @Controller('sustainability')
@@ -62,7 +63,7 @@ export class SustainabilityController {
   @ApiResponse({ status: HttpStatus.OK, description: 'ESG tier data retrieved' })
   async getEsgTier(
     @Request() req: AuthenticatedRequest,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: EsgTierResponse }> {
     const effectiveEstablishmentId =
       req.user.role === UserRole.LOCATION_MANAGER
@@ -81,7 +82,7 @@ export class SustainabilityController {
   @ApiQuery({ name: 'establishmentId', required: false, description: 'Filter by establishment' })
   async getMonthlyGoal(
     @Request() req: AuthenticatedRequest,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: MonthlyGoalResponse }> {
     const effectiveEstablishmentId =
       req.user.role === UserRole.LOCATION_MANAGER
@@ -101,7 +102,7 @@ export class SustainabilityController {
   async updateMonthlyGoal(
     @Request() req: AuthenticatedRequest,
     @Body(strictValidation()) dto: UpdateMonthlyGoalDto,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: MonthlyGoalResponse }> {
     const effectiveEstablishmentId =
       req.user.role === UserRole.LOCATION_MANAGER
@@ -210,7 +211,7 @@ export class SustainabilityController {
   })
   async getFundLedger(
     @Request() req: AuthenticatedRequest,
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ): Promise<{ message: string; data: FundLedgerResponse }> {
     /*
      * The ledger keys on `UserDonation.merchantId`, which is written from
@@ -259,7 +260,7 @@ export class SustainabilityController {
   @ApiResponse({ status: HttpStatus.OK, description: 'PDF binary stream' })
   async downloadCarbonBalanceReport(
     @Request() req: AuthenticatedRequest,
-    @Query('establishmentId') establishmentId: string | undefined,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
     const effectiveEstablishmentId =

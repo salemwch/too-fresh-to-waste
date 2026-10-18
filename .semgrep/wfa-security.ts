@@ -120,3 +120,43 @@ const created = new userModel(req.body);
 
 // ok: wfa-mongoose-update-from-raw-request
 await userModel.findByIdAndUpdate(id, { firstName: dto.firstName, lastName: dto.lastName });
+
+// ------------------------------------------------- malformed ids -> 500 ------
+// An id parameter must be validated (@ObjectIdParam / @ObjectIdQuery), or say
+// on the parameter why it is not an ObjectId.
+
+class IdParamsController {
+  @Get(':id')
+  // ruleid: wfa-route-id-must-be-validated
+  plain(@Param('id') id: string) {}
+
+  @Get(':orderId/items')
+  async multiLine(
+    @Body() dto: unknown,
+    // ruleid: wfa-route-id-must-be-validated
+    @Param('orderId') orderId: string,
+  ) {}
+
+  @Get('list')
+  // ruleid: wfa-route-id-must-be-validated
+  async list(@Query('establishmentId') establishmentId?: string) {}
+
+  @Get(':id/ok')
+  // ok: wfa-route-id-must-be-validated
+  validated(@ObjectIdParam('id') id: string) {}
+
+  @Get('ok-list')
+  // ok: wfa-route-id-must-be-validated
+  validatedQuery(@ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string) {}
+
+  @Get(':slug')
+  // ok: wfa-route-id-must-be-validated
+  notAnId(@Param('slug') slug: string, @Query('type') type: string) {}
+
+  @Get('place/:placeId')
+  // ok: wfa-route-id-must-be-validated
+  exempt(
+    // nosemgrep: wfa-route-id-must-be-validated -- a Google place id, not an ObjectId
+    @Param('placeId') placeId: string,
+  ) {}
+}

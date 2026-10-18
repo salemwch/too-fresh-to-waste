@@ -27,6 +27,7 @@ import {
   ProximitySearchService,
   ProximitySearchOptions,
 } from '../services/proximity-search.service';
+import { ObjectIdQuery } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Proximity Search')
 @Controller('proximity-search')
@@ -360,7 +361,7 @@ export class ProximitySearchController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
   async getNearbyEstablishments(
-    @Query('offerId') offerId: string,
+    @ObjectIdQuery('offerId') offerId: string,
     @Query('radius') radius?: number,
   ): Promise<ProximitySearchResult<EstablishmentGeoData>[]> {
     this.logger.log(`Finding establishments near offer ${offerId}`);

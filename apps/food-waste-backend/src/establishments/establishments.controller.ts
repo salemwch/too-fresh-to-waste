@@ -46,6 +46,7 @@ import { EstablishmentStatus } from './schemas/establishment.schema';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError, toHttpException } from '../common/errors';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 @ApiTags('🏪 Establishments Management')
 @Controller('establishments')
 @UseGuards(JwtAuthGuard)
@@ -69,6 +70,7 @@ export class EstablishmentsController {
   })
   @ApiResponse({ status: 200, description: 'Availability result' })
   async checkPlaceAvailability(
+    // nosemgrep: wfa-route-id-must-be-validated -- a Google place id, not an ObjectId
     @Param('placeId') placeId: string,
   ): Promise<{ data: { available: boolean; message?: string } }> {
     if (!placeId?.trim()) {
@@ -269,7 +271,7 @@ export class EstablishmentsController {
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string) {
+  async findOne(@ObjectIdParam('id') id: string) {
     const establishment = await this.establishmentsService.findByIdWithOwner(id);
 
     return {
@@ -279,7 +281,7 @@ export class EstablishmentsController {
   }
 
   @Get(':id/stats')
-  async getStats(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async getStats(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const establishment = await this.establishmentsService.findById(id);
 
     if (req.user.role !== UserRole.ADMIN && establishment.ownerId.toString() !== req.user.userId) {
@@ -323,7 +325,7 @@ export class EstablishmentsController {
   @ApiResponse({ status: 403, description: '❌ Not authorized to update this establishment' })
   @ApiResponse({ status: 404, description: '❌ Establishment not found' })
   async update(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() updateEstablishmentDto: UpdateEstablishmentDto,
     @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Request() req: AuthenticatedRequest,
@@ -377,7 +379,7 @@ export class EstablishmentsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   async updateStatus(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body('status') status: EstablishmentStatus,
     @Body('rejectionReason') rejectionReason?: string,
   ) {
@@ -396,7 +398,7 @@ export class EstablishmentsController {
   @Patch(':id/verify')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
-  async verifyEstablishment(@Param('id') id: string) {
+  async verifyEstablishment(@ObjectIdParam('id') id: string) {
     const updatedEstablishment = await this.establishmentsService.updateStatus(
       id,
       EstablishmentStatus.ACTIVE,
@@ -411,7 +413,7 @@ export class EstablishmentsController {
   @Patch(':id/reject')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
-  async rejectEstablishment(@Param('id') id: string, @Body('reason') reason: string) {
+  async rejectEstablishment(@ObjectIdParam('id') id: string, @Body('reason') reason: string) {
     const updatedEstablishment = await this.establishmentsService.updateStatus(
       id,
       EstablishmentStatus.REJECTED,
@@ -458,7 +460,7 @@ export class EstablishmentsController {
   @ApiResponse({ status: 404, description: '❌ Establishment not found' })
   @HttpCode(HttpStatus.CREATED)
   async uploadDocument(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body('documentType') documentType: DocumentType,
     @Body('expiryDate') expiryDate: string,
     @Body('notes') notes: string,
@@ -556,7 +558,7 @@ export class EstablishmentsController {
   @ApiResponse({ status: 400, description: '❌ Document not found or invalid type' })
   @ApiResponse({ status: 403, description: '❌ Forbidden - Admin only' })
   async verifyDocument(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Param('documentType') documentType: DocumentType,
     @Body() verifyDto: VerifyDocumentDto,
     @Request() req: AuthenticatedRequest,
@@ -597,7 +599,7 @@ export class EstablishmentsController {
   })
   @ApiResponse({ status: 404, description: '❌ Establishment or document not found' })
   async deleteDocument(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Param('documentType') documentType: DocumentType,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -616,7 +618,7 @@ export class EstablishmentsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+  async remove(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     await this.establishmentsService.remove(id, req.user.userId, req.user.role);
 
     return {

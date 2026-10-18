@@ -5,7 +5,6 @@ import {
   Put,
   Delete,
   Body,
-  Param,
   Query,
   UseGuards,
   Logger,
@@ -37,6 +36,7 @@ import {
   GeoCoordinate,
 } from '../interfaces/geolocation.interface';
 import { UserLocationService } from '../services/user-location.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('User Locations')
 @Controller('user-locations')
@@ -260,7 +260,7 @@ export class UserLocationController {
   @ApiResponse({ status: 404, description: 'Location not found' })
   async updateSavedLocation(
     @GetUser('id') userId: string,
-    @Param('locationId') locationId: string,
+    @ObjectIdParam('locationId') locationId: string,
     @Body() updates: Partial<SaveLocationDto>,
   ): Promise<SavedLocation> {
     this.logger.log(`Updating saved location ${locationId} for user ${userId}`);
@@ -280,7 +280,7 @@ export class UserLocationController {
   @ApiResponse({ status: 404, description: 'Location not found' })
   async deleteSavedLocation(
     @GetUser('id') userId: string,
-    @Param('locationId') locationId: string,
+    @ObjectIdParam('locationId') locationId: string,
   ): Promise<void> {
     this.logger.log(`Deleting saved location ${locationId} for user ${userId}`);
     await this.userLocationService.deleteSavedLocation(userId, locationId);

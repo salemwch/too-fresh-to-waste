@@ -4,7 +4,6 @@ import {
   Patch,
   Post,
   Body,
-  Param,
   Query,
   UseGuards,
   HttpStatus,
@@ -37,6 +36,7 @@ import {
 } from '../dto/establishment-management.dto';
 import { AdminOnlyGuard } from '../guards/admin-only.guard';
 import { EstablishmentManagementService } from '../services/establishment-management.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin Establishment Management')
 @Controller('admin/establishments')
@@ -127,7 +127,7 @@ export class EstablishmentManagementController {
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async getEstablishmentById(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
   ): Promise<IEstablishment> {
     const result = await this.establishmentManagementService.getEstablishmentById(establishmentId);
     return result;
@@ -152,7 +152,7 @@ export class EstablishmentManagementController {
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async approveEstablishment(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Body() approveDto: ApproveEstablishmentDto,
     @Req() req: { user: { userId: string; email: string } },
     @IpAddress() ipAddress: string,
@@ -187,7 +187,7 @@ export class EstablishmentManagementController {
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async extendTrial(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Body() extendDto: ExtendTrialDto,
     @Req() req: { user: { userId: string; email: string } },
     @IpAddress() ipAddress: string,
@@ -221,7 +221,7 @@ export class EstablishmentManagementController {
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async markAsPaid(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Body() markAsPaidDto: MarkAsPaidDto,
     @Req() req: { user: { userId: string; email: string } },
     @IpAddress() ipAddress: string,
@@ -254,7 +254,7 @@ export class EstablishmentManagementController {
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async updateEstablishmentStatus(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Body() updateDto: UpdateEstablishmentStatusDto,
     @Req() req: { user: { userId: string; email: string } },
     @IpAddress() ipAddress: string,
@@ -306,7 +306,7 @@ export class EstablishmentManagementController {
     description: 'Include detailed breakdown',
   })
   async getEstablishmentStats(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Query() statsDto: EstablishmentStatsDto,
   ): Promise<IEstablishmentStats> {
     const result = await this.establishmentManagementService.getEstablishmentStats(
@@ -333,7 +333,7 @@ export class EstablishmentManagementController {
     description: 'Number of days to look back (default: 30)',
   })
   async getEstablishmentActivity(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('days') days: number = 30,
   ): Promise<unknown[]> {
     const result = await this.establishmentManagementService.getEstablishmentActivity(
@@ -358,7 +358,7 @@ export class EstablishmentManagementController {
   })
   @ApiParam({ name: 'establishmentId', description: 'Establishment ID' })
   async verifyEstablishmentDocuments(
-    @Param('establishmentId') establishmentId: string,
+    @ObjectIdParam('establishmentId') establishmentId: string,
     @Req() req: { user: { userId: string; email: string } },
     @IpAddress() ipAddress: string,
     @UserAgent() userAgent: string,

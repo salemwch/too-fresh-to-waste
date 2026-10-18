@@ -1,10 +1,21 @@
 import { UserRole } from '@foodwaste/shared';
-import { Controller, Get, Post, Put, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Patch,
+  Body,
+  NotImplementedException,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { GetUser } from '../common/decorators/get-user.decorator';
+import { appError } from '../common/errors/app-error';
 import { Roles } from '../common/decorators/roles.decorator';
 
 import {
@@ -18,6 +29,7 @@ import {
   AcknowledgeAlertDto,
 } from './dto/inventory.dto';
 import { InventoryService } from './inventory.service';
+import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 
 @ApiTags('Inventory')
 @ApiBearerAuth()
@@ -52,7 +64,7 @@ export class InventoryController {
   @ApiOperation({ summary: 'Get inventory item by ID' })
   @ApiResponse({ status: 200, description: 'Inventory item retrieved successfully' })
   @ApiResponse({ status: 404, description: 'Inventory item not found' })
-  async getInventoryItem(@Param('id') id: string) {
+  async getInventoryItem(@ObjectIdParam('id') id: string) {
     const result = await this.inventoryService.getInventoryItem(id);
     return result;
   }
@@ -65,12 +77,12 @@ export class InventoryController {
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
   @ApiResponse({ status: 404, description: 'Inventory item not found' })
   updateInventoryItem(
-    @Param('id') _id: string,
+    @ObjectIdParam('id') _id: string,
     @Body() _updateDto: UpdateInventoryItemDto,
     @GetUser('id') _userId: string,
   ) {
-    // Implementation would go in the service
-    throw new Error('Update inventory item method not implemented');
+    // Never implemented, and no client calls it: say so (501), not a 500.
+    throw new NotImplementedException(appError('NOT_IMPLEMENTED'));
   }
 
   @Patch(':id/stock')
@@ -81,7 +93,7 @@ export class InventoryController {
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
   @ApiResponse({ status: 404, description: 'Inventory item not found' })
   async updateStock(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() updateDto: StockUpdateDto,
     @GetUser('id') userId: string,
   ) {
@@ -97,7 +109,7 @@ export class InventoryController {
   @ApiResponse({ status: 400, description: 'Insufficient available stock' })
   @ApiResponse({ status: 404, description: 'Inventory item not found' })
   async reserveStock(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() reserveDto: ReserveStockDto,
     @GetUser('id') userId: string,
   ) {
@@ -113,7 +125,7 @@ export class InventoryController {
   @ApiResponse({ status: 400, description: 'Cannot release more stock than reserved' })
   @ApiResponse({ status: 404, description: 'Inventory item not found' })
   async releaseStock(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() releaseDto: ReleaseStockDto,
     @GetUser('id') userId: string,
   ) {
@@ -129,7 +141,7 @@ export class InventoryController {
   @ApiResponse({ status: 400, description: 'Insufficient reserved stock' })
   @ApiResponse({ status: 404, description: 'Inventory item not found' })
   async confirmSale(
-    @Param('id') id: string,
+    @ObjectIdParam('id') id: string,
     @Body() body: { quantity: number; orderId: string },
     @GetUser('id') userId: string,
   ) {
@@ -155,7 +167,9 @@ export class InventoryController {
   @ApiResponse({ status: 200, description: 'Analytics retrieved successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
   @ApiQuery({ name: 'establishmentId', required: false })
-  async getInventoryAnalytics(@Query('establishmentId') establishmentId?: string) {
+  async getInventoryAnalytics(
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
+  ) {
     const result = await this.inventoryService.getInventoryAnalytics(establishmentId);
     return result;
   }
@@ -166,7 +180,9 @@ export class InventoryController {
   @ApiOperation({ summary: 'Get active inventory alerts' })
   @ApiResponse({ status: 200, description: 'Active alerts retrieved successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
-  async getActiveAlerts(@Query('establishmentId') establishmentId?: string) {
+  async getActiveAlerts(
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
+  ) {
     const filters: InventoryFiltersDto = {
       establishmentId,
       page: 1,
@@ -202,12 +218,12 @@ export class InventoryController {
   @ApiResponse({ status: 200, description: 'Alert acknowledged successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
   acknowledgeAlert(
-    @Param('alertId') _alertId: string,
+    @ObjectIdParam('alertId') _alertId: string,
     @Body() _acknowledgeDto: AcknowledgeAlertDto,
     @GetUser('id') _userId: string,
   ) {
-    // This would need to be implemented in the service to find and update specific alerts
-    throw new Error('Acknowledge alert method not implemented');
+    // Never implemented, and no client calls it: say so (501), not a 500.
+    throw new NotImplementedException(appError('NOT_IMPLEMENTED'));
   }
 
   @Get('reports/low-stock')
@@ -216,7 +232,9 @@ export class InventoryController {
   @ApiOperation({ summary: 'Get low stock report' })
   @ApiResponse({ status: 200, description: 'Low stock report generated successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
-  async getLowStockReport(@Query('establishmentId') establishmentId?: string) {
+  async getLowStockReport(
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
+  ) {
     const filters: InventoryFiltersDto = {
       establishmentId,
       lowStock: true,
@@ -240,7 +258,7 @@ export class InventoryController {
     description: 'Number of days ahead to check (default: 3)',
   })
   async getExpiringItemsReport(
-    @Query('establishmentId') establishmentId?: string,
+    @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
     @Query('days') days?: number,
   ) {
     const filters: InventoryFiltersDto = {
@@ -262,7 +280,7 @@ export class InventoryController {
   @ApiResponse({ status: 200, description: 'Stock history retrieved successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Establishment or Admin role required' })
   @ApiResponse({ status: 404, description: 'Inventory item not found' })
-  async getStockHistory(@Param('id') id: string) {
+  async getStockHistory(@ObjectIdParam('id') id: string) {
     const item = await this.inventoryService.getInventoryItem(id);
     return {
       itemId: item._id,

@@ -1,14 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -23,6 +13,7 @@ import {
   TeamSearchDto,
 } from '../dto/team-management.dto';
 import { TeamManagementService } from '../services/team-management.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin Team Management')
 @Controller('admin/team')
@@ -56,7 +47,7 @@ export class TeamManagementController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a single team member' })
-  async getTeamMember(@Param('id') id: string) {
+  async getTeamMember(@ObjectIdParam('id') id: string) {
     const member = await this.teamService.getTeamMember(id);
     return {
       status: 'success',
@@ -78,7 +69,7 @@ export class TeamManagementController {
 
   @Patch(':id/role')
   @ApiOperation({ summary: 'Change team member role' })
-  async updateRole(@Param('id') id: string, @Body() dto: UpdateTeamMemberRoleDto) {
+  async updateRole(@ObjectIdParam('id') id: string, @Body() dto: UpdateTeamMemberRoleDto) {
     const member = await this.teamService.updateTeamMemberRole(id, dto);
     return {
       status: 'success',
@@ -89,7 +80,10 @@ export class TeamManagementController {
 
   @Patch(':id/permissions')
   @ApiOperation({ summary: 'Update team member permissions' })
-  async updatePermissions(@Param('id') id: string, @Body() dto: UpdateTeamMemberPermissionsDto) {
+  async updatePermissions(
+    @ObjectIdParam('id') id: string,
+    @Body() dto: UpdateTeamMemberPermissionsDto,
+  ) {
     const member = await this.teamService.updateTeamMemberPermissions(id, dto);
     return {
       status: 'success',
@@ -100,7 +94,7 @@ export class TeamManagementController {
 
   @Delete(':id')
   @ApiOperation({ summary: 'Remove team member (blocks account)' })
-  async removeTeamMember(@Param('id') id: string, @GetUser('userId') adminId: string) {
+  async removeTeamMember(@ObjectIdParam('id') id: string, @GetUser('userId') adminId: string) {
     await this.teamService.removeTeamMember(id, adminId);
     return {
       status: 'success',

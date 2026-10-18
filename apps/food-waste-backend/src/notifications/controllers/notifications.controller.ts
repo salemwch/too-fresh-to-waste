@@ -40,6 +40,7 @@ import {
 import { NotificationPreferencesService } from '../services/notification-preferences.service';
 import { NotificationService } from '../services/notification.service';
 import { NotificationTrigger } from '../types/notification.types';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 type AuthRequest = Request & { user: { userId: string } };
 
@@ -226,7 +227,7 @@ export class NotificationsController {
   @ApiResponse({ status: HttpStatus.OK, description: 'Notification marked as read' })
   async markAsRead(
     @Req() req: AuthRequest,
-    @Param('id') notificationId: string,
+    @ObjectIdParam('id') notificationId: string,
   ): Promise<{ success: boolean }> {
     const userId = req.user.userId;
     await this.notificationService.markAsRead(notificationId, userId);

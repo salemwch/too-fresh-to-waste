@@ -4,7 +4,6 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Param,
   Post,
   Query,
   UseGuards,
@@ -16,6 +15,7 @@ import { AdminOnlyGuard } from '../guards/admin-only.guard';
 import { CreateDriverDto } from '../dto/create-driver.dto';
 import { DriverOrdersQueryDto } from '../dto/driver-orders-query.dto';
 import { DriverManagementService } from '../services/driver-management.service';
+import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
 
 @ApiTags('Admin Drivers')
 @Controller('admin/drivers')
@@ -92,7 +92,7 @@ export class AdminDriversController {
   @ApiParam({ name: 'id', description: 'Driver user id' })
   @ApiResponse({ status: HttpStatus.OK, description: 'Driver retrieved successfully' })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'Driver not found' })
-  async getDriverDetail(@Param('id') id: string) {
+  async getDriverDetail(@ObjectIdParam('id') id: string) {
     const detail = await this.driverManagementService.getDriverDetail(id);
     return {
       status: 'success',
@@ -108,7 +108,7 @@ export class AdminDriversController {
   })
   @ApiParam({ name: 'id', description: 'Driver user id' })
   @ApiResponse({ status: HttpStatus.OK, description: 'Orders retrieved successfully' })
-  async getDriverOrders(@Param('id') id: string, @Query() query: DriverOrdersQueryDto) {
+  async getDriverOrders(@ObjectIdParam('id') id: string, @Query() query: DriverOrdersQueryDto) {
     const result = await this.driverManagementService.getDriverOrders(id, query);
     return {
       status: 'success',

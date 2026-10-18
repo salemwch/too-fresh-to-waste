@@ -2,7 +2,6 @@ import { UserRole } from '@foodwaste/shared';
 import {
   Controller,
   Post,
-  Param,
   UseGuards,
   Request,
   HttpCode,
@@ -28,6 +27,7 @@ import { UsersService } from '../users/user.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { AuthSecurityService } from './services/auth-security.service';
+import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
 interface AuthenticatedRequest extends ExpressRequest {
   user: AuthUser;
@@ -65,7 +65,7 @@ export class AdminAuthController {
   @Post('unlock-account/:userId')
   @HttpCode(HttpStatus.OK)
   async unlockAccount(
-    @Param('userId') userId: string,
+    @ObjectIdParam('userId') userId: string,
     @Body() unlockDto: UnlockAccountDto,
     @Request() req: AuthenticatedRequest,
   ) {
@@ -210,7 +210,7 @@ export class AdminAuthController {
   @ApiResponse({ status: 404, description: 'User not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized - Admin access required' })
   @Get('failed-login-attempts/:userId')
-  async getFailedLoginAttempts(@Param('userId') userId: string) {
+  async getFailedLoginAttempts(@ObjectIdParam('userId') userId: string) {
     const user = await this.usersService.findOne(userId);
     if (user === null || user === undefined) {
       return {
