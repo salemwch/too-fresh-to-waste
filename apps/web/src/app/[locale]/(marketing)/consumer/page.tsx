@@ -286,11 +286,18 @@ export default async function ConsumerPage({ params }: PageProps) {
 
               {/* Right - PickUpToday illustration */}
               <div className='flex justify-center lg:justify-end items-end relative'>
+                {/*
+                  A raster, so the image optimiser can resize it: as an SVG
+                  wrapping two PNGs it shipped 1.2 MB as the LCP image. The
+                  width and height are its real 1:2 ratio; the 520x480 it had
+                  reserved the wrong box, which resized on load (CLS 0.17).
+                */}
                 <Image
-                  src='/images/PickUpToday.svg'
+                  src='/images/pickup-today.webp'
                   alt={t('hero.imageAlt')}
-                  width={520}
-                  height={480}
+                  width={500}
+                  height={1000}
+                  sizes='(max-width: 1024px) 260px, 360px'
                   className='w-full max-w-[260px] lg:max-w-[360px] h-auto object-contain drop-shadow-2xl'
                   priority
                 />
