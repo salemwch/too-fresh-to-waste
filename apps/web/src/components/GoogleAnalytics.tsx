@@ -1,6 +1,6 @@
 'use client';
 
-import { GoogleAnalytics as NextGoogleAnalytics } from '@next/third-parties/google';
+import Script from 'next/script';
 import { useSyncExternalStore } from 'react';
 
 /*
@@ -14,6 +14,13 @@ import { useSyncExternalStore } from 'react';
  * Both take a server snapshot of `false`: nothing loads during SSR, and the
  * real values are read on the client without a hydration mismatch.
  */
+
+declare global {
+  interface Window {
+    /** Legacy DNT location (older Safari / IE); `navigator.doNotTrack` is the standard one. */
+    doNotTrack?: string;
+  }
+}
 
 const CONSENT_DECLINED_EVENT = 'cookie-consent-declined';
 
@@ -41,6 +48,12 @@ const getDntEnabled = (): boolean =>
 
 const noOnServer = (): boolean => false;
 
+/**
+ * A GA4 measurement id. It is written into an inline script below, so anything
+ * else is refused rather than interpolated.
+ */
+const MEASUREMENT_ID = /^G-[A-Z0-9]+$/;
+
 interface GoogleAnalyticsProps {
   measurementId: string;
   /** Whether to respect Do Not Track browser settings. Default: true */
@@ -55,7 +68,7 @@ interface GoogleAnalyticsProps {
  * Features:
  * - Respects Do Not Track (DNT) browser setting
  * - Can be disabled via environment variable or feature flag
- * - Uses official @next/third-parties/google implementation
+ * - Loads after the page has loaded (`lazyOnload`), see below
  * - Only loads in production or when explicitly enabled
  *
  * @example
@@ -73,7 +86,10 @@ export function GoogleAnalytics({
 
   // Derived, not stored: there is no state that can disagree with the browser.
   const shouldLoad = Boolean(
-    enabled && measurementId && !consentDeclined && !(respectDNT && dntEnabled),
+    enabled &&
+    MEASUREMENT_ID.test(measurementId) &&
+    !consentDeclined &&
+    !(respectDNT && dntEnabled),
   );
 
   // Don't render if not enabled
@@ -81,5 +97,30 @@ export function GoogleAnalytics({
     return null;
   }
 
-  return <NextGoogleAnalytics gaId={measurementId} />;
+  /*
+   * The same two scripts @next/third-parties renders, with one change: they
+   * load `lazyOnload` (after the page's load event, at idle) instead of
+   * `afterInteractive`. gtag.js is ~150 KB and took 100-230 ms of main thread
+   * on a throttled phone while the page was still hydrating (2026-10-19,
+   * .claude/work/web-performance.md); the library has no option to defer it.
+   *
+   * Nothing is lost by the wait: the inline script only queues commands on
+   * `dataLayer`, and gtag.js sends what is queued when it arrives. What changes
+   * is that a visitor who leaves before the page has loaded is not counted.
+   */
+  return (
+    <>
+      <Script id='ga-init' strategy='lazyOnload'>
+        {`window.dataLayer = window.dataLayer || [];
+function gtag(){window.dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', '${measurementId}');`}
+      </Script>
+      <Script
+        id='ga'
+        strategy='lazyOnload'
+        src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
+      />
+    </>
+  );
 }
