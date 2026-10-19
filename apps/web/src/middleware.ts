@@ -38,6 +38,7 @@ import { decodeProtectedHeader, importSPKI, jwtVerify, type KeyLike } from 'jose
 import { routing } from './i18n/routing';
 import { defaultLocale, type Locale, isValidLocale } from './i18n/config';
 import { apiProxyRequestHeaders } from './lib/api-proxy-headers';
+import { PROTECTED_PATH_PATTERNS, SESSION_HINT_COOKIE } from './lib/session-hint';
 
 // Cookie name for storing user's locale preference
 const LOCALE_COOKIE_NAME = 'NEXT_LOCALE';
@@ -60,8 +61,34 @@ const REFRESH_TOKEN_COOKIE =
  */
 const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
 
-// Routes that require authentication (checked at middleware level via JWT verification)
-const PROTECTED_PATH_PATTERNS = ['/merchant/', '/admin/'];
+// Routes that require authentication (checked here via JWT verification) come
+// from lib/session-hint.ts, which the AuthProvider reads too.
+
+/**
+ * Keeps the readable session hint (lib/session-hint.ts) in step with the
+ * HttpOnly session cookies this request carries. Either cookie counts: in
+ * development the refresh cookie is scoped to the refresh endpoint, so a page
+ * request only ever carries the access one. Written only when it is wrong, so
+ * an anonymous visitor's page responses gain no Set-Cookie at all.
+ */
+function syncSessionHint(request: NextRequest, response: NextResponse): void {
+  const hasSession =
+    !!request.cookies.get(ACCESS_TOKEN_COOKIE)?.value ||
+    !!request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+  const hinted = request.cookies.get(SESSION_HINT_COOKIE)?.value === '1';
+  if (hasSession && !hinted) {
+    response.cookies.set(SESSION_HINT_COOKIE, '1', {
+      path: '/',
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      // Readable on purpose: the browser reads it to skip a check. It holds no
+      // secret and authorises nothing.
+      httpOnly: false,
+    });
+  } else if (!hasSession && hinted) {
+    response.cookies.delete(SESSION_HINT_COOKIE);
+  }
+}
 
 // Create the next-intl middleware with custom locale detection
 const intlMiddleware = createMiddleware(routing);
@@ -300,6 +327,7 @@ export default async function middleware(request: NextRequest) {
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
     });
+    syncSessionHint(request, response);
   }
 
   return response;
