@@ -730,7 +730,8 @@ function MerchantSignupInner() {
           sizes='(max-width: 1024px) 100vw, 55vw'
           className='object-cover'
           priority
-          quality={85}
+          // Under an 85% overlay, as on login: 50 looks the same as 85.
+          quality={50}
         />
         <div className='absolute inset-0 bg-[hsl(174,72%,17%)] opacity-85' />
 

@@ -104,7 +104,9 @@ function LoginFormInner() {
           sizes='(max-width: 1024px) 100vw, 55vw'
           className='object-cover'
           priority
-          quality={85}
+          // 85% of it is under the overlay below, so 50 is indistinguishable
+          // from 85 and roughly halves the bytes of the page's LCP image.
+          quality={50}
         />
         <div className='absolute inset-0 bg-[hsl(174,72%,17%)] opacity-85' />
 
