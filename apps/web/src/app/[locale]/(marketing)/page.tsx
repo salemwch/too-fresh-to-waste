@@ -124,7 +124,7 @@ const HERO_PHONES = [
     lead: false,
   },
   {
-    src: '/images/ready-to-start.webp',
+    src: '/images/onboarding-ready.webp',
     alt: 'Get Started Screen',
     className: 'w-36 md:w-44 lg:w-52 h-auto',
     sizes: '(max-width: 768px) 144px, (max-width: 1024px) 176px, 208px',
