@@ -3,6 +3,7 @@
 import { useTranslations, useLocale } from 'next-intl';
 import { Link } from '@/i18n/routing';
 import { seoConfig } from '@/config/seo.config';
+import { openConsentPreferences } from '@/lib/analytics-consent';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { cityNav } from '@/content/city-nav';
 
@@ -18,6 +19,8 @@ interface FooterLink {
 interface FooterSection {
   title: string;
   links: FooterLink[];
+  /** Ends the list with a "Cookie settings" button that reopens the consent banner. */
+  cookieSettings?: true;
 }
 
 export default function Footer() {
@@ -47,6 +50,8 @@ export default function Footer() {
     },
     {
       title: t('sections.legal.title'),
+      // Reopens the consent banner, so a choice can be changed or withdrawn.
+      cookieSettings: true,
       links: [
         { label: t('sections.legal.terms'), href: '/terms-and-conditions' },
         { label: t('sections.legal.privacy'), href: '/privacy-policy' },
@@ -206,6 +211,17 @@ export default function Footer() {
                     </Link>
                   </li>
                 ))}
+                {section.cookieSettings && (
+                  <li>
+                    <button
+                      type='button'
+                      onClick={openConsentPreferences}
+                      className='hover:text-white text-white/70 text-xs sm:text-sm font-normal transition-colors inline-flex items-center py-xxs text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-500 rounded-sm'
+                    >
+                      {t('sections.legal.cookieSettings')}
+                    </button>
+                  </li>
+                )}
               </ul>
             </div>
           ))}

@@ -39,9 +39,16 @@ interface LegalDocumentProps {
   /** Namespace under `legal`, e.g. 'cookiePolicy'. */
   document: string;
   contactEmail: string;
+  /** A control rendered at the end of the section with this index (e.g. cookie settings). */
+  sectionAction?: { section: number; node: ReactNode };
 }
 
-export async function LegalDocument({ locale, document, contactEmail }: LegalDocumentProps) {
+export async function LegalDocument({
+  locale,
+  document,
+  contactEmail,
+  sectionAction,
+}: LegalDocumentProps) {
   const t = await getTranslations({ locale, namespace: `legal.${document}` });
   const tLegal = await getTranslations({ locale, namespace: 'legal' });
 
@@ -164,6 +171,7 @@ export async function LegalDocument({ locale, document, contactEmail }: LegalDoc
                     )}
                   </div>
                 ))}
+                {sectionAction?.section === si && <div className='mt-xl'>{sectionAction.node}</div>}
               </section>
             </div>
           ))}

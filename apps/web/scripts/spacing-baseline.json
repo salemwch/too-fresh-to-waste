@@ -3058,9 +3058,10 @@
       "p:32": 1,
       "gap:14": 1,
       "mt:2": 1,
-      "mt:6": 1,
+      "mt:6": 2,
       "gap:10": 1,
-      "mt:14": 1
+      "mt:14": 1,
+      "mt:8": 1
     },
     "B": {
       "size:40": 1
@@ -4969,7 +4970,7 @@
       "gap:24": 3,
       "mb:8": 3,
       "space-y:4": 1,
-      "py:2": 1,
+      "py:2": 2,
       "gap:8": 4,
       "py:8": 2,
       "mt:40": 1,
@@ -5058,6 +5059,12 @@
       "top:56": 1
     }
   },
+  "apps/web/src/components/legal/CookieSettingsButton.tsx": {
+    "A": {
+      "px:32": 1,
+      "py:8": 1
+    }
+  },
   "apps/web/src/components/legal/legal-document.tsx": {
     "A": {
       "py:64": 1,
@@ -5072,7 +5079,7 @@
       "ms:32": 2,
       "space-y:4": 2,
       "mt:16": 2,
-      "mt:32": 1,
+      "mt:32": 2,
       "mb:8": 1,
       "mt:8": 1
     }

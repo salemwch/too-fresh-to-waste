@@ -438,7 +438,8 @@
         "terms": "Terms & Conditions",
         "privacy": "Privacy Policy",
         "cookies": "Cookie Policy",
-        "security": "Security"
+        "security": "Security",
+        "cookieSettings": "Cookie settings"
       },
       "cities": {
         "title": "Cities",
@@ -2762,7 +2763,11 @@
     "message": "We use cookies to keep things fresh - your experience, not your data.",
     "accept": "Accept",
     "decline": "Decline",
-    "learnMore": "Cookie Policy"
+    "learnMore": "Cookie Policy",
+    "title": "Cookie preferences",
+    "statusAccepted": "Analytics cookies are on.",
+    "statusDeclined": "Analytics cookies are off.",
+    "keepChoice": "Keep my choice"
   },
   "subscription": {
     "expired": "Your subscription has expired",
@@ -5212,7 +5217,8 @@
           "heading": "Questions?",
           "paragraphs": ["Reach us at <link>support@toofreshtowaste.com</link>."]
         }
-      ]
+      ],
+      "settingsButton": "Change my cookie choice"
     },
     "accountDeletion": {
       "meta": {

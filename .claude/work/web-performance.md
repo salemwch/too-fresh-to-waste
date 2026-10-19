@@ -129,13 +129,41 @@ edge (`X-Vercel-Cache: HIT`, ~100 ms after TLS). The cost is in the browser.
    the layout list today.
 10. Local production builds reported to Sentry as `production` (fixed).
 
+## Analytics consent (2026-10-19, owner request)
+
+GA is now consent-first (basic/blocking consent): no Google script, request, DNS
+prefetch or dataLayer entry before the visitor presses Accept. A first visit, a
+missing, invalid or unreadable stored value, or Decline all keep it off;
+ignoring the banner records nothing. Choice stays in `localStorage`
+`cookie-consent` (the existing key, so earlier choices hold); a choice that
+cannot be stored holds for that page only. "Cookie settings" (footer, and the
+cookie policy's "How to Manage Cookies" section) reopens the banner; Decline
+there withdraws: `ga-disable-<id>`, `consent update` denied, `_ga*` cookies
+deleted. Consent Mode defaults (ads denied) are queued before `js`/`config`.
+
+Verified: unit/component suites (store, loader, component, banner, messages;
+mutation-checked) and `tests/visual/analytics-consent.spec.ts` in Chromium on a
+production build, recording every Google request (beacons answered locally).
+
+Decisions:
+
+- Own loader (`lib/google-analytics.ts`) rather than `next/script`: a consent
+  withdrawal needs an explicit stop, and idempotence has to hold across consent
+  changes, not only across renders.
+- `window.gtag = function ...` instead of Google's `function gtag(){}`: same
+  behaviour, but a plain property (a declaration is an undeletable global).
+- Rejected: dismiss-to-accept or a close button on a first visit. Close ("Keep
+  my choice") exists only once a choice is on record.
+
+Needs legal review (not claimed compliant): the banner text ("We use cookies to
+keep things fresh...") does not say what Accept turns on; the policy's "All data
+is anonymised" claim; whether consent is required, and for whom (GDPR for EU
+visitors, Tunisian law 2004-63); Vercel Web Analytics and Speed Insights, which
+load without consent (cookieless, first-party).
+
 ## Open questions
 
-- Non-blocking: GA loads unless the visitor clicks Decline (opt-out). That is a
-  consent/legal decision for the owner, not a performance one.
-- Owner: move the Vercel function region to `fra1` (Settings -> Functions), next
-  to the API and Sentry. Not done from `vercel.json`: the project's Root
-  Directory is `apps/web` (af531e04), so whether the repo-root `vercel.json` is
-  read at all is unproven, and a production region change should not rest on a
-  guess.
-- Owner: ship `experimental.inlineCss` or not (numbers above).
+- Owner: ship `experimental.inlineCss` or not (numbers above). Answered
+  2026-10-19: skip.
+- Owner: Vercel function region to `fra1`. Answered 2026-10-19: done by the
+  owner in the dashboard.

@@ -1,18 +1,18 @@
 'use client';
 
-import Script from 'next/script';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+
+import { readConsent, subscribeToConsent, type ConsentState } from '@/lib/analytics-consent';
+import { MEASUREMENT_ID, startGoogleAnalytics, stopGoogleAnalytics } from '@/lib/google-analytics';
 
 /*
- * Consent and Do Not Track live in the browser, not in React: one in
- * localStorage plus a `cookie-consent-declined` event, the other on
- * `navigator`. Reading them through useSyncExternalStore rather than copying
- * them into state with an effect means the decision is derived, not stored -
- * so it cannot drift, and there is no mount render that says "load analytics"
- * before the effect corrects it.
+ * Consent and Do Not Track live in the browser, not in React. Reading them
+ * through useSyncExternalStore means the decision is derived, not copied into
+ * state, so it cannot drift from what is stored.
  *
- * Both take a server snapshot of `false`: nothing loads during SSR, and the
- * real values are read on the client without a hydration mismatch.
+ * Both take a server snapshot that keeps analytics off: nothing is decided
+ * during SSR, and the real values are read on the client without a hydration
+ * mismatch (this component renders nothing either way).
  */
 
 declare global {
@@ -21,21 +21,6 @@ declare global {
     doNotTrack?: string;
   }
 }
-
-const CONSENT_DECLINED_EVENT = 'cookie-consent-declined';
-
-function subscribeToConsent(onChange: () => void): () => void {
-  if (typeof window === 'undefined') return () => {};
-  window.addEventListener(CONSENT_DECLINED_EVENT, onChange);
-  // Another tab writing the cookie decision should count too.
-  window.addEventListener('storage', onChange);
-  return () => {
-    window.removeEventListener(CONSENT_DECLINED_EVENT, onChange);
-    window.removeEventListener('storage', onChange);
-  };
-}
-
-const getConsentDeclined = (): boolean => localStorage.getItem('cookie-consent') === 'declined';
 
 /** DNT is fixed for the life of the document, so there is nothing to subscribe to. */
 const subscribeToDnt = (): (() => void) => () => {};
@@ -47,12 +32,40 @@ const getDntEnabled = (): boolean =>
   navigator.msDoNotTrack === '1';
 
 const noOnServer = (): boolean => false;
+const unsetOnServer = (): ConsentState => 'unset';
 
 /**
- * A GA4 measurement id. It is written into an inline script below, so anything
- * else is refused rather than interpolated.
+ * Runs `task` once the page has loaded and the main thread is idle, so gtag.js
+ * (~150 KB) never competes with hydration (.claude/work/web-performance.md).
+ * Returns a cancel function.
  */
-const MEASUREMENT_ID = /^G-[A-Z0-9]+$/;
+function whenPageIdle(task: () => void): () => void {
+  let cancelled = false;
+  let idleHandle: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const run = () => {
+    if (cancelled) return;
+    if ('requestIdleCallback' in window) {
+      idleHandle = window.requestIdleCallback(() => !cancelled && task(), { timeout: 5000 });
+    } else {
+      // Safari before 18 has no requestIdleCallback.
+      timer = setTimeout(() => !cancelled && task(), 2000);
+    }
+  };
+
+  if (document.readyState === 'complete') run();
+  else window.addEventListener('load', run, { once: true });
+
+  return () => {
+    cancelled = true;
+    window.removeEventListener('load', run);
+    if (idleHandle !== undefined && 'cancelIdleCallback' in window) {
+      window.cancelIdleCallback(idleHandle);
+    }
+    if (timer !== undefined) clearTimeout(timer);
+  };
+}
 
 interface GoogleAnalyticsProps {
   measurementId: string;
@@ -63,64 +76,39 @@ interface GoogleAnalyticsProps {
 }
 
 /**
- * Google Analytics 4 component with privacy controls
+ * Google Analytics 4, behind explicit consent (lib/analytics-consent.ts).
  *
- * Features:
- * - Respects Do Not Track (DNT) browser setting
- * - Can be disabled via environment variable or feature flag
- * - Loads after the page has loaded (`lazyOnload`), see below
- * - Only loads in production or when explicitly enabled
+ * - Starts only once the visitor has pressed Accept. A first visit, no stored
+ *   choice, an unreadable or invalid one, or Decline: no Google script is
+ *   requested and nothing is sent.
+ * - Starts after the page has loaded and gone idle.
+ * - A withdrawal stops it on this page at once and deletes its cookies
+ *   (lib/google-analytics.ts). So does any state that is not consent, which
+ *   also clears `_ga` cookies left by the earlier opt-out behaviour.
+ * - Respects Do Not Track; can be disabled by environment or feature flag.
  *
- * @example
- * ```tsx
- * <GoogleAnalytics measurementId="G-XXXXXXXXXX" />
- * ```
+ * Mounted once, in the root layout, so a client-side navigation never mounts
+ * it again; the loader is idempotent besides.
  */
 export function GoogleAnalytics({
   measurementId,
   respectDNT = true,
   enabled = true,
 }: Readonly<GoogleAnalyticsProps>) {
-  const consentDeclined = useSyncExternalStore(subscribeToConsent, getConsentDeclined, noOnServer);
+  const consent = useSyncExternalStore(subscribeToConsent, readConsent, unsetOnServer);
   const dntEnabled = useSyncExternalStore(subscribeToDnt, getDntEnabled, noOnServer);
 
-  // Derived, not stored: there is no state that can disagree with the browser.
-  const shouldLoad = Boolean(
+  const allowed =
     enabled &&
     MEASUREMENT_ID.test(measurementId) &&
-    !consentDeclined &&
-    !(respectDNT && dntEnabled),
-  );
+    consent === 'accepted' &&
+    !(respectDNT && dntEnabled);
 
-  // Don't render if not enabled
-  if (!shouldLoad) {
-    return null;
-  }
+  useEffect(() => {
+    if (allowed) return whenPageIdle(() => startGoogleAnalytics(measurementId));
+    stopGoogleAnalytics(measurementId);
+    return undefined;
+  }, [allowed, measurementId]);
 
-  /*
-   * The same two scripts @next/third-parties renders, with one change: they
-   * load `lazyOnload` (after the page's load event, at idle) instead of
-   * `afterInteractive`. gtag.js is ~150 KB and took 100-230 ms of main thread
-   * on a throttled phone while the page was still hydrating (2026-10-19,
-   * .claude/work/web-performance.md); the library has no option to defer it.
-   *
-   * Nothing is lost by the wait: the inline script only queues commands on
-   * `dataLayer`, and gtag.js sends what is queued when it arrives. What changes
-   * is that a visitor who leaves before the page has loaded is not counted.
-   */
-  return (
-    <>
-      <Script id='ga-init' strategy='lazyOnload'>
-        {`window.dataLayer = window.dataLayer || [];
-function gtag(){window.dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', '${measurementId}');`}
-      </Script>
-      <Script
-        id='ga'
-        strategy='lazyOnload'
-        src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
-      />
-    </>
-  );
+  return null;
 }

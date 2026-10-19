@@ -265,9 +265,8 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
             fetch to fonts.googleapis.com or fonts.gstatic.com is needed.
             Preconnect hints to those origins were removed to avoid opening
             unnecessary TCP connections. */}
-        {/* DNS prefetch for analytics (non-critical, deferred) */}
-        <link rel='dns-prefetch' href='https://www.google-analytics.com' />
-        <link rel='dns-prefetch' href='https://www.googletagmanager.com' />
+        {/* No DNS prefetch for Google Analytics: nothing contacts Google, not
+            even a lookup, until the visitor accepts (lib/analytics-consent.ts). */}
       </head>
       {/*
         `font-sans` is the single source of truth for the base face. An inline

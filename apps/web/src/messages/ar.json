@@ -438,7 +438,8 @@
         "terms": "الشروط والأحكام",
         "privacy": "سياسة الخصوصية",
         "cookies": "سياسة الكوكيز",
-        "security": "الأمان"
+        "security": "الأمان",
+        "cookieSettings": "إعدادات ملفات تعريف الارتباط"
       },
       "cities": {
         "title": "المدن",
@@ -2755,7 +2756,11 @@
     "message": "نستخدم الكوكيز لتبقى تجربتك طازجة - تجربتك، ليس بياناتك.",
     "accept": "قبول",
     "decline": "رفض",
-    "learnMore": "سياسة الكوكيز"
+    "learnMore": "سياسة الكوكيز",
+    "title": "تفضيلات ملفات تعريف الارتباط",
+    "statusAccepted": "ملفات تعريف الارتباط التحليلية مفعّلة.",
+    "statusDeclined": "ملفات تعريف الارتباط التحليلية معطّلة.",
+    "keepChoice": "الإبقاء على اختياري"
   },
   "subscription": {
     "expired": "انتهى اشتراكك",
@@ -5207,7 +5212,8 @@
           "heading": "أسئلة؟",
           "paragraphs": ["راسلنا على <link>support@toofreshtowaste.com</link>."]
         }
-      ]
+      ],
+      "settingsButton": "تغيير اختياري لملفات تعريف الارتباط"
     },
     "accountDeletion": {
       "meta": {
