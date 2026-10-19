@@ -4,6 +4,7 @@
   "description": "Shared utilities, types, and configurations for Food Waste App",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "sideEffects": false,
   "scripts": {
     "build": "tsc --build tsconfig.build.json",
     "dev": "tsc --build --watch",
