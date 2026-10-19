@@ -113,8 +113,8 @@ export default async function HomePage({ params }: HomePageProps) {
  */
 const HERO_PHONES = [
   {
-    src: '/images/profile.webp',
-    alt: 'Profile Screen',
+    src: '/images/community-impact.webp',
+    alt: 'Community Impact Screen',
     className: 'w-28 md:w-36 lg:w-44 h-auto opacity-90',
     sizes: '(max-width: 768px) 112px, (max-width: 1024px) 144px, 176px',
     transform:
@@ -124,7 +124,7 @@ const HERO_PHONES = [
     lead: false,
   },
   {
-    src: '/images/getstarted.webp',
+    src: '/images/ready-to-start.webp',
     alt: 'Get Started Screen',
     className: 'w-36 md:w-44 lg:w-52 h-auto',
     sizes: '(max-width: 768px) 144px, (max-width: 1024px) 176px, 208px',
@@ -134,8 +134,8 @@ const HERO_PHONES = [
     lead: true,
   },
   {
-    src: '/images/login.webp',
-    alt: 'Login Screen',
+    src: '/images/home-feed.webp',
+    alt: 'Home Screen',
     className: 'w-28 md:w-36 lg:w-44 h-auto opacity-90',
     sizes: '(max-width: 768px) 112px, (max-width: 1024px) 144px, 176px',
     transform: 'perspective(1500px) rotateY(20deg) translateX(40px) translateZ(-100px) scale(0.85)',
