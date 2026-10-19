@@ -5,6 +5,8 @@ import type { Locale } from '@/i18n/config';
 import { setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import ParclessBagClient from './_components/ParclessBagClient';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 // Scoped palette for this page only; see the header comment in the file.
 import './parcless-bag.css';
@@ -29,7 +31,7 @@ export default async function ParclessBagPage({ params }: PageProps) {
   setRequestLocale(locale);
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/parcless-bag']}>
       {/* Scoped keyframes + scroll-reveal helpers for this page only */}
       <style>{`
         @keyframes fadeUp    { from{opacity:0;transform:translateY(28px)} to{opacity:1;transform:none} }
@@ -43,6 +45,6 @@ export default async function ParclessBagPage({ params }: PageProps) {
       `}</style>
       <Header />
       <ParclessBagClient />
-    </>
+    </ClientMessages>
   );
 }

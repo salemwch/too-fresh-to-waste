@@ -126,8 +126,49 @@ edge (`X-Vercel-Cache: HIT`, ~100 ms after TLS). The cost is in the browser.
    foodWasteFacts... on the homepage). Per-page namespaces would cut ~10-15 KB
    gz from every marketing page's HTML. A refactor across ~10 pages whose
    registration guards (heroes-registration.test.tsx, registration-chains) pin
-   the layout list today.
+   the layout list today. Done, measured -20.6 KB: see below.
 10. Local production builds reported to Sentry as `production` (fixed).
+
+## Per-route translations (2026-10-20, owner request)
+
+Every marketing page received all 35 marketing namespaces. A walk of each
+route's client import graph (src/test-support/client-namespaces.ts) showed
+client code reads 1 to 7 of them; the rest (hero, marquee, common, contact,
+foodWasteFacts...) are read only by server components, which translate on the
+server and never needed them in the payload.
+
+Now: the (marketing) layout's provider wraps only its own components (HeroesCta,
+Footer, AppLaunchModal); each route wraps its content in `ClientMessages` with
+its entry in `MARKETING_ROUTE_NAMESPACES`, the three client pages in their
+server layout (with `setRequestLocale`, so they stay static).
+`marketing-messages.test.tsx` re-walks every route and fails on a missing
+namespace, an extra one, a missing wrapper, an orphan entry or a new overlap
+with the layout; mutation-checked (a new `useTranslations` in Header fails 20
+routes).
+
+Measured on production builds, 38 routes (19 fr + 19 ar), before -> after: HTML
+-20.6 KB gz per route on average (-47%; `/fr` 54.5 -> 35.2, `/fr/contact` 37.2
+-> 16.0), translation messages 21.8 -> 1.8-5.5 KB gz, JS -0.3 KB gz. Rendering
+mode of every route unchanged in the build output; 0 MISSING_MESSAGE in the
+build; 60 pages (en/fr/ar) hydrated in Chromium with no raw keys, no i18n or
+hydration console errors, `dir=rtl` on every Arabic page (the scan self-checks
+that its pattern catches fallback text).
+
+Lighthouse (both tasks, vs the run before them): total bytes -170 to -190 KB per
+page, mostly gtag.js no longer loading for a visitor without consent; `/fr` FCP
+-145 ms, LCP -584 ms; other pages' timings within run-to-run noise.
+
+Decisions:
+
+- One provider per subtree, never nested over the same components: next-intl
+  providers replace rather than merge
+  (`messages === undefined ? prevContext.messages : messages`), so a page
+  provider inside the layout's would have to repeat what the layout sends.
+- Accepted overlap: `section2` on `/` only (354 B gz). StoreButtons reads it in
+  both the layout's footer and the homepage's Section2; restructuring the layout
+  around one component is not worth it. Pinned as `KNOWN_OVERLAP`.
+- A computed registry checked by a test, not a generated file: the list stays
+  readable in review, and the test is what keeps it true.
 
 ## Analytics consent (2026-10-19, owner request)
 

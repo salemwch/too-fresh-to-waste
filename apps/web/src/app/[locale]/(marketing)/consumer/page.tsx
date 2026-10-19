@@ -9,6 +9,8 @@ import { SoftwareAppSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -204,7 +206,7 @@ export default async function ConsumerPage({ params }: PageProps) {
   const referralSteps = t.raw('referral.steps') as string[];
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/consumer']}>
       <SoftwareAppSchema
         name='Too Fresh To Waste'
         description={t('schema.appDescription')}
@@ -843,6 +845,6 @@ export default async function ConsumerPage({ params }: PageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

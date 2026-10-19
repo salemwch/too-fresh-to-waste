@@ -8,6 +8,8 @@ import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
 import { MARK_DURATION, marks } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -56,7 +58,7 @@ export default async function HowToCollectPage({ params }: PageProps) {
   const steps = t.raw('steps') as Step[];
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/how-to-collect']}>
       <Header />
 
       <main className='min-h-screen bg-white text-primary-500'>
@@ -199,6 +201,6 @@ export default async function HowToCollectPage({ params }: PageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

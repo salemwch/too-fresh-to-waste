@@ -21,6 +21,8 @@ import { locales, getLocaleConfig } from '@/i18n/config';
 import { OrganizationSchema, WebSiteSchema, FAQSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl, getLocaleSeoMetadata } from '@/config/seo.config';
 import { composePageTitle } from '@/lib/page-title';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;
@@ -70,7 +72,7 @@ export default async function HomePage({ params }: HomePageProps) {
   }));
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/']}>
       <OrganizationSchema locale={locale as Locale} />
       <WebSiteSchema locale={locale as Locale} />
       <FAQSchema items={faqItems} />
@@ -102,7 +104,7 @@ export default async function HomePage({ params }: HomePageProps) {
         {/* Infinite Marquee - Features Ticker */}
         <InfiniteMarquee />
       </main>
-    </>
+    </ClientMessages>
   );
 }
 

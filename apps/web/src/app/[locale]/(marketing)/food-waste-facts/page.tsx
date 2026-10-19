@@ -8,6 +8,8 @@ import { FAQSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface FoodWasteFactsPageProps {
   params: Promise<{ locale: string }>;
@@ -72,7 +74,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
   const faqs = t.raw('faqs') as Faq[];
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/food-waste-facts']}>
       <FAQSchema items={faqs} />
       <BreadcrumbSchema
         items={[
@@ -315,6 +317,6 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
           </p>
         </section>
       </div>
-    </>
+    </ClientMessages>
   );
 }

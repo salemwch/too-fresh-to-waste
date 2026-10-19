@@ -11,6 +11,8 @@ import { CITY_PAGE_COPY, getCityBySlug, getCityStaticParams, t } from '@/content
 import { composePageTitle } from '@/lib/page-title';
 
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface CityPageProps {
   params: Promise<{ locale: string; city: string }>;
@@ -78,7 +80,7 @@ export default async function CityPage({ params }: CityPageProps) {
   }));
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/locations/[city]']}>
       <ServiceAreaSchema city={city} locale={loc} />
       <FAQSchema items={faqItems} />
       <BreadcrumbSchema
@@ -213,6 +215,6 @@ export default async function CityPage({ params }: CityPageProps) {
           </section>
         )}
       </main>
-    </>
+    </ClientMessages>
   );
 }

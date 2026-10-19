@@ -18,7 +18,7 @@ import en from '../../../../../messages/en.json';
 import fr from '../../../../../messages/fr.json';
 import sitemap from '@/app/sitemap';
 import { usePublicHeroes } from '@/hooks/use-public';
-import { MARKETING_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 import { apiClient } from '@/lib/api-client';
 import { pickMessages } from '@/lib/pick-messages';
 import type { PublicHeroWall } from '@/types/public';
@@ -75,8 +75,8 @@ describe('the client fetch', () => {
 });
 
 describe.each(LOCALES)('/heroes registration (%s)', (locale, messages) => {
-  it('is sent its messages by the (marketing) layout, so no key renders raw', () => {
-    expect(MARKETING_NAMESPACES).toContain('heroesWall');
+  it('is sent its messages by its route provider, so no key renders raw', () => {
+    expect(MARKETING_ROUTE_NAMESPACES['/heroes']).toContain('heroesWall');
 
     getMock.mockReturnValue(new Promise(() => undefined));
     const { container } = render(
@@ -89,7 +89,7 @@ describe.each(LOCALES)('/heroes registration (%s)', (locale, messages) => {
             // not match next-intl's declared shape, so it goes through unknown.
             messages={pickMessages(
               messages as unknown as AbstractIntlMessages,
-              MARKETING_NAMESPACES,
+              MARKETING_ROUTE_NAMESPACES['/heroes'],
             )}
             timeZone='Africa/Tunis'
             onError={() => undefined}

@@ -67,6 +67,12 @@ jest.mock('@/components/sections', () => {
   };
 });
 jest.mock('@/components/HashScrollHandler', () => ({ HashScrollHandler: () => null }));
+// An async server component jsdom cannot render. renderPage supplies the
+// messages instead; which namespaces each route sends is pinned by
+// src/__tests__/i18n/marketing-messages.test.tsx.
+jest.mock('@/components/i18n/ClientMessages', () => ({
+  ClientMessages: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 jest.mock('next/navigation', () => ({
   ...jest.requireActual<object>('next/navigation'),

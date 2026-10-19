@@ -6,6 +6,8 @@ import { Header } from '@/components/layout';
 import { WebPageSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface ContactPageProps {
   params: Promise<{ locale: string }>;
@@ -28,7 +30,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
   const t = await getTranslations({ locale, namespace: 'contact' });
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/contact']}>
       <WebPageSchema
         type='ContactPage'
         name='Contact Too Fresh To Waste'
@@ -127,6 +129,6 @@ export default async function ContactPage({ params }: ContactPageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

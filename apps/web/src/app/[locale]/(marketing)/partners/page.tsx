@@ -6,6 +6,8 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
 import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PartnersPageProps {
   params: Promise<{ locale: string }>;
@@ -113,7 +115,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
   }
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/partners']}>
       <Header />
 
       <div className='min-h-screen bg-brand-cream text-brand-deep'>
@@ -447,6 +449,6 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
           <p className='mt-4xl text-xs text-brand-deep/75'>{t('cta.footnote')}</p>
         </section>
       </div>
-    </>
+    </ClientMessages>
   );
 }

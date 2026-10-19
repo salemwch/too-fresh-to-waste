@@ -8,6 +8,8 @@ import { getAllPosts, formatDate, type PostMeta } from '@/lib/blog';
 import { buildLocalizedPageMetadata, type LocalizedMeta } from '@/lib/seo-metadata';
 
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 const PATH = '/blog';
 
@@ -165,7 +167,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
   const [featured, ...rest] = posts;
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/blog']}>
       <Header />
 
       <div className='min-h-screen bg-brand-cream text-brand-deep'>
@@ -272,6 +274,6 @@ export default async function BlogPage({ params }: BlogPageProps) {
           </div>
         )}
       </div>
-    </>
+    </ClientMessages>
   );
 }

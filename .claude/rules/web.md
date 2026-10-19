@@ -45,7 +45,12 @@ these are coding-level decisions only.
     `(admin)`) uses `pickMessages()` with an explicit namespace list. When
     adding a new translation namespace to `messages/*.json`, you **must** also
     add it to the relevant layout's `*_NAMESPACES` array — otherwise keys render
-    as raw `namespace.key` strings on the client.
+    as raw `namespace.key` strings on the client. `(marketing)` is per route
+    instead: each page wraps its content in `<ClientMessages>` with its entry in
+    `MARKETING_ROUTE_NAMESPACES` (`src/i18n/marketing-namespaces.ts`), and the
+    layout's provider covers only its own components. Providers replace, not
+    merge. `marketing-messages.test.tsx` computes each route's list from its
+    client imports and fails until the registry matches.
 12. **User-facing errors**: Never expose technical error messages (status codes,
     stack traces, raw exception names) to users. Catch API errors and display a
     translated, human-friendly message. Use the backend's

@@ -5,6 +5,8 @@ import { buildLocalizedPageMetadata } from '@/lib/seo-metadata';
 import type { Locale } from '@/i18n/config';
 
 import DreamClient from './_components/DreamClient';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -36,7 +38,7 @@ export default async function DreamPage({ params }: PageProps) {
   setRequestLocale(locale);
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/dream']}>
       {/*
        * Scoped to this page. The reveal helper is opt-in per element rather than
        * a global observer, so nothing on the page animates unless it is asked to
@@ -56,6 +58,6 @@ export default async function DreamPage({ params }: PageProps) {
       `}</style>
       <Header />
       <DreamClient />
-    </>
+    </ClientMessages>
   );
 }

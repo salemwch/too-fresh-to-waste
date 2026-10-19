@@ -9,6 +9,8 @@ import { cities, t } from '@/content/locations';
 import { composePageTitle } from '@/lib/page-title';
 
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 const PATH = '/locations';
 
@@ -103,7 +105,7 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
   };
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/locations']}>
       <script
         type='application/ld+json'
         dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
@@ -157,6 +159,6 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

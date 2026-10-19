@@ -8,6 +8,8 @@ import { SoftwareAppSchema, FAQSchema, BreadcrumbSchema } from '@/components/seo
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -217,7 +219,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
   const faqs = t.raw('faqs') as Faq[];
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/marketplace-surprise-bag']}>
       <SoftwareAppSchema
         name={t('schema.appName')}
         description={t('schema.appDescription')}
@@ -695,6 +697,6 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

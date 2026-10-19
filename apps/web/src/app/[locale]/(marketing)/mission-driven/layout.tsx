@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
+import { setRequestLocale } from 'next-intl/server';
 import { buildLocalizedPageMetadata, type LocalizedMeta } from '@/lib/seo-metadata';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 import type { Locale } from '@/i18n/config';
 
@@ -32,6 +35,23 @@ export async function generateMetadata({
   return buildLocalizedPageMetadata(PATH, locale as Locale, COPY);
 }
 
-export default function MissionDrivenLayout({ children }: { children: React.ReactNode }) {
-  return children;
+/**
+ * Also sends the client page its translations (src/i18n/marketing-namespaces.ts):
+ * the page is a client component, so this server layout is where it can be done.
+ */
+export default async function MissionDrivenLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  // Keeps the route static: without it, reading messages here falls back to headers.
+  setRequestLocale(locale);
+  return (
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/mission-driven']}>
+      {children}
+    </ClientMessages>
+  );
 }
