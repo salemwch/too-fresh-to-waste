@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: backend
 gate:
   pnpm --filter @foodwaste/backend check:ts && pnpm --filter @foodwaste/backend
@@ -40,7 +40,7 @@ and move the auto-feature schedule into the cron slot table.
 - [x] Reconciliation's payment-attempt query gets `{ status, createdAt }`;
       explain() proves IXSCAN (COLLSCAN without it).
 - [x] Auto-feature: every 5 minutes in its own slot (`55 1-59/5 * * * *`).
-- [ ] Owner, Render dashboard: delete `AUTO_FEATURE_CRON_SCHEDULE` and
+- [x] Owner, Render dashboard: delete `AUTO_FEATURE_CRON_SCHEDULE` and
       `MONGO_MIN_POOL_SIZE` (keep `MONGO_MAX_POOL_SIZE=20`).
 
 ## Decisions
