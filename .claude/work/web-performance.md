@@ -67,12 +67,24 @@ edge (`X-Vercel-Cache: HIT`, ~100 ms after TLS). The cost is in the browser.
       (home 452 -> 407, login 417 -> 362)
 - [x] Login, verify-email and merchant-signup hero at quality 50
 - [x] Browser Sentry files localhost builds under `local`
-- [ ] The four scroll-reveal home sections render on the server (one page-level
-      observer instead of a hook each); InfiniteMarquee done
-- [ ] Re-measure every page against the local baseline, median of 3
-- [ ] Batch 2, each needing its own decision: skip `/auth/me` for visitors with
-      no session (finding 5), post-deploy cache warming (6),
-      `experimental.inlineCss` (8), per-page translation namespaces
+- [x] ~~The four scroll-reveal home sections render on the server~~ - dropped,
+      see Decisions; InfiniteMarquee converted
+- [x] No session check for a visitor without a session cookie (finding 5):
+      edge-kept `fw_has_session` hint, verified in Chromium on a production
+      build (anonymous: 0 auth requests; session cookie: hint set, check sent)
+- [x] Re-measure every page against the local baseline, median of 3:
+
+      | Route                 | Score   | LCP s       | TBT ms     | Hydration done s |
+      | --------------------- | ------- | ----------- | ---------- | ---------------- |
+      | `/fr`                 | 62 → 68 | 6.34 → 5.97 | 494 → 368  | 7.29 → 5.89      |
+      | `/fr/login`           | 60 → 73 | 6.10 → 5.07 | 698 → 350  | 5.84 → 4.67      |
+      | `/fr/blog`            | 66 → 71 | 5.88 → 4.96 | 462 → 416  | 6.95 → 5.30      |
+      | `/fr/locations/tunis` | 67 → 75 | 4.33 → 4.40 | 720 → 366  |                  |
+      | `/fr/food-waste-facts`| 66 → 71 | 4.56 → 4.61 | 596 → 452  |                  |
+
+- [ ] Owner decisions (see Open questions): function region, `inlineCss`, GA
+      consent model
+- [ ] Next: per-page translation namespaces (finding 9)
 
 ## Decisions
 
@@ -93,8 +105,37 @@ edge (`X-Vercel-Cache: HIT`, ~100 ms after TLS). The cost is in the browser.
 - Replay deferred, not removed: 30 days held only 2 web replays with errors
   (admin settings, merchant dashboard), but the cost is now off the critical
   path, so there is nothing to trade.
+- Dropped: turning the four scroll-reveal home sections into server components.
+  A server component's tree still travels in the RSC payload and React still
+  hydrates every DOM node it produced; only the ~1-2 KB of component code per
+  section would go, against a larger payload. Not worth a global observer and
+  rewritten tests.
+- Cache warming after a deploy (finding 6) rejected as built: a CI runner warms
+  its own (US) edge, not Paris, where Tunisian visitors land. The lever is the
+  origin a MISS fetches from: functions run in `iad1` (Washington) while the API
+  (Render) is in Frankfurt and Sentry ingest is `de.sentry.io`.
+- Not shipped by default: `experimental.inlineCss`. Isolated on the same code:
+  FCP -150 to -305 ms on 4 of 5 pages, LCP -277 to -577 ms on 3, +66/+106 ms on
+  2; cost +55 KB gz of HTML on every page (styles are inlined and duplicated in
+  the RSC payload) and an experimental flag. Owner's call.
+
+## Findings added during the work
+
+9. Translations are 20 KB gz of the home page's 33 KB gz RSC payload: every
+   marketing page carries all 31 marketing namespaces (careers, missionDriven,
+   foodWasteFacts... on the homepage). Per-page namespaces would cut ~10-15 KB
+   gz from every marketing page's HTML. A refactor across ~10 pages whose
+   registration guards (heroes-registration.test.tsx, registration-chains) pin
+   the layout list today.
+10. Local production builds reported to Sentry as `production` (fixed).
 
 ## Open questions
 
 - Non-blocking: GA loads unless the visitor clicks Decline (opt-out). That is a
   consent/legal decision for the owner, not a performance one.
+- Owner: move the Vercel function region to `fra1` (Settings -> Functions), next
+  to the API and Sentry. Not done from `vercel.json`: the project's Root
+  Directory is `apps/web` (af531e04), so whether the repo-root `vercel.json` is
+  read at all is unproven, and a production region change should not rest on a
+  guess.
+- Owner: ship `experimental.inlineCss` or not (numbers above).
