@@ -21,7 +21,7 @@ export const seoConfig = {
       title: 'Too Fresh To Waste - R\u00e9duisez le Gaspillage Alimentaire',
       titleTemplate: '%s | Too Fresh To Waste Tunisie',
       description:
-        "Connectez-vous aux restaurants locaux en Tunisie pour sauver la nourriture en surplus. \u00c9conomisez jusqu'\u00e0 70% tout en luttant contre le gaspillage alimentaire.",
+        "Connectez-vous aux restaurants locaux en Tunisie pour sauver la nourriture en surplus. \u00c9conomisez jusqu'\u00e0 90% tout en luttant contre le gaspillage alimentaire.",
       keywords:
         'gaspillage alimentaire tunisie, nourriture pas cher tunis, resto surplus, anti gaspillage, livraison nourriture tunisie, repas \u00e0 petit prix, \u00e9conomiser nourriture',
       locale: 'fr_TN',
@@ -32,7 +32,7 @@ export const seoConfig = {
         'Too Fresh To Waste - \u0642\u0644\u0644 \u0647\u062f\u0631 \u0627\u0644\u0637\u0639\u0627\u0645',
       titleTemplate: '%s | Too Fresh To Waste \u062a\u0648\u0646\u0633',
       description:
-        '\u062a\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0645\u0637\u0627\u0639\u0645 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0641\u064a \u062a\u0648\u0646\u0633 \u0644\u0625\u0646\u0642\u0627\u0630 \u0627\u0644\u0637\u0639\u0627\u0645 \u0627\u0644\u0641\u0627\u0626\u0636. \u0648\u0641\u0631 \u062d\u062a\u0649 70% \u0648\u0633\u0627\u0647\u0645 \u0641\u064a \u0645\u0643\u0627\u0641\u062d\u0629 \u0647\u062f\u0631 \u0627\u0644\u0637\u0639\u0627\u0645.',
+        '\u062a\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0645\u0637\u0627\u0639\u0645 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0641\u064a \u062a\u0648\u0646\u0633 \u0644\u0625\u0646\u0642\u0627\u0630 \u0627\u0644\u0637\u0639\u0627\u0645 \u0627\u0644\u0641\u0627\u0626\u0636. \u0648\u0641\u0631 \u062d\u062a\u0649 90% \u0648\u0633\u0627\u0647\u0645 \u0641\u064a \u0645\u0643\u0627\u0641\u062d\u0629 \u0647\u062f\u0631 \u0627\u0644\u0637\u0639\u0627\u0645.',
       keywords:
         '\u0647\u062f\u0631 \u0627\u0644\u0637\u0639\u0627\u0645 \u062a\u0648\u0646\u0633, \u0637\u0639\u0627\u0645 \u0631\u062e\u064a\u0635 \u062a\u0648\u0646\u0633, \u062a\u0648\u0635\u064a\u0644 \u0637\u0639\u0627\u0645, \u0648\u062c\u0628\u0627\u062a \u0628\u0623\u0633\u0639\u0627\u0631 \u0645\u0646\u062e\u0641\u0636\u0629, \u062a\u0637\u0628\u064a\u0642 \u0637\u0639\u0627\u0645 \u062a\u0648\u0646\u0633',
       locale: 'ar_TN',
@@ -42,7 +42,7 @@ export const seoConfig = {
       title: 'Too Fresh To Waste - Reduce Food Waste, Save Money',
       titleTemplate: '%s | Too Fresh To Waste Tunisia',
       description:
-        'Connect with local restaurants in Tunisia to rescue surplus food. Save up to 70% while fighting food waste.',
+        'Connect with local restaurants in Tunisia to rescue surplus food. Save up to 90% while fighting food waste.',
       keywords:
         'food waste tunisia, cheap food tunis, surplus food, food delivery tunisia, discount meals, save money on food',
       locale: 'en',
@@ -63,7 +63,7 @@ export const seoConfig = {
   twitterHandle: '@toofreshwaste_tn',
 
   // Contact - Tunisia (set via env vars or override per-environment)
-  email: process.env['NEXT_PUBLIC_CONTACT_EMAIL'] || 'contact@toofreshwaste.com',
+  email: process.env['NEXT_PUBLIC_CONTACT_EMAIL'] || 'contact@toofreshtowaste.com',
   phone: process.env['NEXT_PUBLIC_BUSINESS_PHONE'] || '',
   whatsapp: process.env['NEXT_PUBLIC_BUSINESS_WHATSAPP'] || '',
 
@@ -96,20 +96,21 @@ export const seoConfig = {
     foundingDate: '2024',
     founder: 'Too Fresh To Waste Team',
     description: {
-      fr: "Premi\u00e8re application anti-gaspillage alimentaire en Tunisie. Connectez-vous aux restaurants locaux pour sauver la nourriture et \u00e9conomiser jusqu'\u00e0 70%.",
-      ar: '\u0623\u0648\u0644 \u062a\u0637\u0628\u064a\u0642 \u0644\u0645\u0643\u0627\u0641\u062d\u0629 \u0647\u062f\u0631 \u0627\u0644\u0637\u0639\u0627\u0645 \u0641\u064a \u062a\u0648\u0646\u0633. \u062a\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0645\u0637\u0627\u0639\u0645 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0644\u0625\u0646\u0642\u0627\u0630 \u0627\u0644\u0637\u0639\u0627\u0645 \u0648\u0648\u0641\u0631 \u062d\u062a\u0649 70%.',
-      en: "Tunisia's first anti-food waste app. Connect with local restaurants to save food and save up to 70%.",
+      fr: "Application anti-gaspillage alimentaire con\u00e7ue en Tunisie. Connectez-vous aux restaurants locaux pour sauver la nourriture et \u00e9conomiser jusqu'\u00e0 90%.",
+      ar: '\u062a\u0637\u0628\u064a\u0642 \u0644\u0645\u0643\u0627\u0641\u062d\u0629 \u0647\u062f\u0631 \u0627\u0644\u0637\u0639\u0627\u0645 \u0641\u064a \u062a\u0648\u0646\u0633. \u062a\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0645\u0637\u0627\u0639\u0645 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0644\u0625\u0646\u0642\u0627\u0630 \u0627\u0644\u0637\u0639\u0627\u0645 \u0648\u0648\u0641\u0631 \u062d\u062a\u0649 90%.',
+      en: 'An anti-food-waste app made in Tunisia. Connect with local restaurants to save food and save up to 90%.',
     },
     address: {
-      streetAddress: process.env['NEXT_PUBLIC_BUSINESS_ADDRESS'] || '',
-      addressLocality: 'Tunis',
-      addressRegion: 'Tunis',
-      postalCode: '1000',
+      streetAddress: process.env['NEXT_PUBLIC_BUSINESS_ADDRESS'] || 'Messadine',
+      addressLocality: 'Sousse',
+      addressRegion: 'Sousse',
+      postalCode: '4013',
       addressCountry: 'TN',
     },
+    // The registered address (/contact): Messadine, Sousse 4013.
     geo: {
-      latitude: 36.8065,
-      longitude: 10.1815,
+      latitude: 35.8288,
+      longitude: 10.6405,
     },
     // Service areas in Tunisia
     serviceAreas: [
@@ -152,12 +153,6 @@ export const seoConfig = {
     // Operating hours
     openingHours: 'Mo-Su 08:00-23:00',
     priceRange: 'TND',
-  },
-
-  // App store links (set via env vars — placeholder IDs must be replaced before launch)
-  appLinks: {
-    ios: process.env['NEXT_PUBLIC_APP_STORE_URL'] || '',
-    android: process.env['NEXT_PUBLIC_PLAY_STORE_URL'] || '',
   },
 
   // Verification codes (set via environment variables)

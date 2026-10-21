@@ -3,9 +3,7 @@
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  TrendingUp,
   Store,
-  Rocket,
   ArrowLeft,
   ChevronLeft,
   ChevronDown,
@@ -767,45 +765,6 @@ function MerchantSignupInner() {
             <p className='hidden text-white/75 sm:block sm:text-xs lg:text-base'>
               {t('heroDescription')}
             </p>
-          </div>
-
-          {/* Stats */}
-          <div className='space-y-sm sm:space-y-lg lg:space-y-4xl'>
-            <div className='flex gap-sm sm:gap-md'>
-              {[
-                { value: '34%', label: t('statRevenue'), Icon: TrendingUp },
-                { value: '2+', label: t('statStores'), Icon: Store },
-                { value: '\u221E', label: t('statGrowth'), Icon: Rocket },
-              ].map(stat => (
-                <div
-                  key={stat.label}
-                  className='flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-sm py-sm backdrop-blur-md sm:gap-sm sm:rounded-xl sm:px-md sm:py-md lg:gap-md lg:rounded-2xl lg:px-xl lg:py-lg'
-                >
-                  <stat.Icon className='h-3.5 w-3.5 shrink-0 text-white/70 sm:h-4 sm:w-4 lg:h-5 lg:w-5' />
-                  <div className='min-w-0'>
-                    <div
-                      className='text-sm font-bold leading-tight text-white sm:text-base lg:text-lg'
-                      style={{ fontFamily: 'var(--font-serif)' }}
-                    >
-                      {stat.value}
-                    </div>
-                    <div className='truncate text-xs text-white/75 sm:text-[10px] lg:text-xs'>
-                      {stat.label}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Testimonial */}
-            <div className='border-t border-white/15 pt-sm sm:pt-lg'>
-              <p className='text-[10px] italic leading-relaxed text-white/70 sm:text-xs lg:text-sm'>
-                &ldquo;{t('testimonialQuote')}&rdquo;
-              </p>
-              <p className='mt-xs text-xs font-medium text-white/75 sm:text-[10px] lg:text-xs'>
-                {t('testimonialAuthor')}
-              </p>
-            </div>
           </div>
         </div>
       </div>

@@ -229,6 +229,8 @@ function HeroSection({ locale }: { locale: Locale }) {
               {/*
                 From `sm` the note hangs off the label's end, outside the flow,
                 so it never moves the stat or the line under it (§13.14 Layout).
+                It sits a quarter of its height below centre (owner, 2026-10-21):
+                centred, its words rode above the label's line.
               */}
               <span className='relative text-sm text-white md:text-base'>
                 {t('trust.shareLabel')}
@@ -238,7 +240,7 @@ function HeroSection({ locale }: { locale: Locale }) {
                   arrow='back'
                   play='load'
                   delay={1200}
-                  className='absolute start-full top-1/2 ms-xs hidden -translate-y-1/2 sm:flex'
+                  className='absolute start-full top-1/2 ms-xs hidden -translate-y-1/4 sm:flex'
                 />
               </span>
             </p>
@@ -270,7 +272,13 @@ function HeroSection({ locale }: { locale: Locale }) {
             </ul>
           </div>
 
-          <div className='mt-4xl flex w-full flex-col items-stretch gap-md sm:flex-row sm:justify-center lg:justify-start'>
+          {/*
+            From `sm` the download note hangs under its button outside the flow,
+            so the hero's vertical centring did not count it and it fell below
+            the first screen on a laptop. `pb-3xl` reserves its height, and the
+            gap above the buttons is `2xl`, not `4xl` (owner, 2026-10-21).
+          */}
+          <div className='mt-2xl flex w-full flex-col items-stretch gap-md sm:flex-row sm:justify-center sm:pb-3xl lg:justify-start'>
             <Link
               href='/merchant-signup'
               className='bg-secondary text-secondary-foreground hover:bg-white rounded-full px-3xl py-3.5 text-center text-sm font-bold tracking-wide whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary-500 transition-all duration-300 hover:scale-105 sm:text-base'

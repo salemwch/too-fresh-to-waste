@@ -64,10 +64,15 @@ test.describe('no horizontal overflow on phones', () => {
           // Storage unavailable: the banner shows, which does not change width.
         }
       });
+      // `load` plus fonts, not `networkidle`: width depends on layout and the web
+      // fonts, not on lazy images or prefetches. Waiting for those to go quiet
+      // (Playwright marks `networkidle` DISCOURAGED) timed out at random routes
+      // when three projects shared one server (2026-10-21).
       const response = await page.goto(`/${locale}${path === '/' ? '' : path}`, {
-        waitUntil: 'networkidle',
+        waitUntil: 'load',
       });
       expect(response?.status(), `${path} should serve 200`).toBe(200);
+      await page.evaluate(() => document.fonts.ready);
 
       // On load, before anything below the fold has revealed: the state that broke.
       const onLoad = await overflowReport(page);

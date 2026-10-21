@@ -114,26 +114,22 @@ const config: Config = {
          * next/font's job, through `fallback` and `adjustFontFallback`, which
          * also size-matches the substitute to avoid layout shift.
          */
-        sans: ['var(--font-quicksand)', 'var(--font-noto-arabic)', 'system-ui', 'sans-serif'],
-        heading: ['var(--font-comfortaa)', 'var(--font-noto-arabic)', 'system-ui', 'sans-serif'],
+        // Built per direction in lib/font-stacks.ts and set on <html>.
+        sans: ['var(--font-sans-stack)'],
+        heading: ['var(--font-heading-stack)'],
         /*
          * Hand-drawn annotation only (DESIGN.md §13.13). Not a display face:
          * never headings, body or anything a task depends on.
          */
-        annotation: [
-          'var(--font-caveat)',
-          'var(--font-aref-ruqaa)',
-          'var(--font-noto-arabic)',
-          'cursive',
-        ],
+        annotation: ['var(--font-annotation-stack)'],
 
         /*
          * Kept as aliases so the 58 dashboard usages resolve, and deliberately
          * pointed at the same heading face: the point of this change is that no
          * screen gets a display font of its own.
          */
-        playfair: ['var(--font-comfortaa)', 'var(--font-noto-arabic)', 'sans-serif'],
-        display: ['var(--font-comfortaa)', 'var(--font-noto-arabic)', 'sans-serif'],
+        playfair: ['var(--font-heading-stack)'],
+        display: ['var(--font-heading-stack)'],
         mono: ['monospace'],
       },
       fontSize: {

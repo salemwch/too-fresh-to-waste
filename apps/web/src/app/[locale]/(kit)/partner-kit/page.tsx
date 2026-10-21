@@ -79,7 +79,7 @@ export default async function PartnerKitPage({ params }: PartnerKitPageProps) {
           body { background: white; }
 
           .kit-root {
-            font-family: var(--font-quicksand), system-ui, sans-serif;
+            font-family: var(--font-sans-stack);
             color: #1E4448;
             background: white;
             /* Force background colors to print */

@@ -6,6 +6,9 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useAppLaunchModal } from '@/lib/app-launch-modal.store';
 import { useTranslations } from 'next-intl';
 
+import { AppDownloadButton } from './AppDownloadButton';
+import { STORE_GLYPHS } from './StoreButtons';
+
 export function AppLaunchModal() {
   const { isOpen, close } = useAppLaunchModal();
   const t = useTranslations('appLaunchModal');
@@ -38,16 +41,32 @@ export function AppLaunchModal() {
             />
           </span>
 
-          <h2
-            className='mb-sm text-xl font-bold text-white'
-            style={{ fontFamily: 'var(--font-serif)' }}
-          >
-            {t('heading')}
-          </h2>
+          <h2 className='mb-sm text-xl font-bold text-white font-heading'>{t('heading')}</h2>
           <p className='text-sm text-white/75'>{t('description')}</p>
         </div>
 
-        <div className='bg-white px-2xl py-xl'>
+        {/*
+          Only the App Store buttons open this now (Android is published, see
+          app-store-links.ts), so it says so and hands over the store that is
+          live. Through AppDownloadButton, so the link is the one every other
+          Google Play button uses.
+        */}
+        <div className='flex flex-col items-center gap-md bg-white px-2xl py-xl'>
+          <AppDownloadButton
+            platform='android'
+            onActivate={close}
+            className='inline-flex w-full items-center justify-center gap-sm rounded-full bg-primary-500 px-lg py-md text-sm font-semibold text-white shadow-md transition-colors hover:bg-primary-500/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2'
+          >
+            <svg
+              className='size-5 shrink-0'
+              viewBox='0 0 24 24'
+              fill='currentColor'
+              aria-hidden='true'
+            >
+              <path d={STORE_GLYPHS.android} />
+            </svg>
+            {t('playCta')}
+          </AppDownloadButton>
           <p className='text-center text-xs text-muted-foreground'>{t('platforms')}</p>
         </div>
       </DialogContent>

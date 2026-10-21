@@ -229,7 +229,7 @@
 
   /* Companies page — explicit font stack including Noto Arabic for bilingual support */
   .font-body-arabic {
-    font-family: var(--font-quicksand), var(--font-noto-arabic), sans-serif;
+    font-family: var(--font-sans-stack);
   }
 
   /* Companies page — gradient backgrounds that can't be expressed as a single Tailwind class */
@@ -286,13 +286,10 @@
 
 /*
  * Arabic pages put Noto first so shared glyphs - digits, punctuation, quotes -
- * come from the Arabic face rather than the Latin one. Latin text still falls
- * through to Quicksand per character, so no locale conditional is needed in any
- * component.
+ * come from the Arabic face. That ordering lives in the stacks themselves
+ * (lib/font-stacks.ts, set on <html> per direction), so every element on an
+ * Arabic page gets it, not only those that inherit body's face.
  */
-[dir='rtl'] body {
-  font-family: var(--font-noto-arabic), var(--font-quicksand), system-ui, sans-serif;
-}
 
 /* ===========================================================================
  * Section 3 "Unpack" - components/sections/Section3Animated.tsx
@@ -590,6 +587,50 @@
   inset-inline-start: -0.12em;
   width: calc(100% + 0.24em);
   height: 0.72em;
+}
+
+/*
+ * Ink pieces (§13.16). The strike crosses the x-height, which sits about 0.1em
+ * below the middle of the box in all three faces (the baseline is 0.32-0.375em
+ * below it, measured above), so the two strokes land through the letters, not
+ * over their tops.
+ */
+.hd-svg--strike {
+  top: calc(50% - 0.15em);
+  inset-inline-start: -0.08em;
+  width: calc(100% + 0.16em);
+  height: 0.5em;
+}
+
+/* The Section 4 ticket tape (Section4.module.css), for `TapedPrint`. */
+.hd-tape {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 86px;
+  height: 24px;
+  transform: translateX(-50%) rotate(-3deg);
+  background: hsl(var(--secondary) / 0.6);
+  clip-path: polygon(4% 10%, 96% 0, 99% 30%, 96% 55%, 99% 90%, 4% 100%, 1% 70%, 4% 45%, 0 20%);
+  pointer-events: none;
+}
+
+/* Postmark lettering, in viewBox units: the stamp scales as one piece. */
+.hd-postmark-ring {
+  font-family: theme('fontFamily.sans');
+  font-size: 8.2px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+/* Arabic letters join: tracking would break the joins apart. */
+[dir='rtl'] .hd-postmark-ring {
+  font-size: 9px;
+  letter-spacing: 0;
+}
+.hd-postmark-center {
+  font-family: theme('fontFamily.annotation');
+  font-size: 13px;
+  font-weight: 700;
 }
 
 /*

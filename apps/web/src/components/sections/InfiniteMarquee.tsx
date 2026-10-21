@@ -182,7 +182,7 @@ export default function InfiniteMarquee() {
       ),
     },
     {
-      key: 'onlinePayment',
+      key: 'payOnReceipt',
       icon: (
         <svg
           className='w-full h-full'

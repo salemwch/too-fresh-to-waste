@@ -44,7 +44,7 @@ export const MARKETING_ROUTE_NAMESPACES = {
   '/humanity-mission': ['header'],
   '/locations': ['header'],
   '/locations/[city]': ['header'],
-  '/marketplace-surprise-bag': ['header'],
+  '/marketplace-surprise-bag': ['header', 'revenueCalculator'],
   '/mission-driven': ['header', 'missionDriven'],
   '/parcless-bag': ['header', 'parclessBag'],
   '/partners': ['header'],

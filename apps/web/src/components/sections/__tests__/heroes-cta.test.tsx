@@ -15,6 +15,10 @@ import HeroesCta from '../HeroesCta';
 
 import type { ComponentProps } from 'react';
 
+/** A store listing: Google Play today, the App Store once iOS is published. */
+const STORE_LISTING =
+  /^https:\/\/(play\.google\.com\/store\/apps\/details\?id=|apps\.apple\.com\/)/;
+
 const mockPathname = jest.fn(() => '/');
 
 jest.mock('@/i18n/routing', () => ({
@@ -58,8 +62,12 @@ describe.each(LOCALES)('HeroesCta (%s)', (locale, messages) => {
 
     expect(link).toHaveTextContent(heroesWord ?? '');
     expect(link).toHaveAttribute('href', '/heroes');
-    // The handwritten note is not a link: the word is the only one.
-    expect(screen.getAllByRole('link')).toEqual([link]);
+    // The handwritten note is not a link: besides the word, the only links are
+    // the store buttons. Google Play always has its URL, so there is at least one;
+    // App Store is a link too once it has one, and a modal button until then.
+    const others = screen.getAllByRole('link').filter(a => a !== link);
+    expect(others.length).toBeGreaterThan(0);
+    others.forEach(a => expect(a.getAttribute('href')).toMatch(STORE_LISTING));
     expect(screen.getByText(copy['subtitle'] ?? '')).toBeInTheDocument();
   });
 
@@ -75,7 +83,11 @@ describe.each(LOCALES)('HeroesCta (%s)', (locale, messages) => {
     notes.forEach(note => {
       expect(note.closest('a')).toBeNull();
     });
-    expect(container.querySelectorAll('a')).toHaveLength(1);
+    const links = Array.from(container.querySelectorAll('a'));
+    expect(links.filter(a => a.getAttribute('href') === '/heroes')).toHaveLength(1);
+    const storeLinks = links.filter(a => a.getAttribute('href') !== '/heroes');
+    expect(storeLinks.length).toBeGreaterThan(0);
+    storeLinks.forEach(a => expect(a.getAttribute('href')).toMatch(STORE_LISTING));
   });
 
   it('draws the brush under the linked word, inside the link, dimming with its hover', () => {

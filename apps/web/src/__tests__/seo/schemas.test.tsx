@@ -10,6 +10,7 @@ import { WebPageSchema } from '@/components/seo/schemas/webpage-schema';
 import { EventSchema } from '@/components/seo/schemas/event-schema';
 import { DonateActionSchema } from '@/components/seo/schemas/donate-action-schema';
 import sitemap from '@/app/sitemap';
+import en from '@/messages/en.json';
 
 describe('getCanonicalUrl', () => {
   it('includes locale prefix for default locale (en)', () => {
@@ -116,6 +117,39 @@ describe('SoftwareAppSchema', () => {
     const data = getJsonLd(container);
     expect(data['@type']).toBe('SoftwareApplication');
     expect(data.offers?.['@type']).toBe('Offer');
+  });
+
+  it('names only the store the app is on, and links its listing', () => {
+    // seo.md rule 6: Android is published, iOS is not, so the schema must not
+    // claim iOS, and its download link is the same Play listing the buttons use.
+    const { container } = render(
+      <SoftwareAppSchema name='Too Fresh To Waste' description='Save food.' locale='en' />,
+    );
+    const data = getJsonLd(container);
+    expect(data.operatingSystem).toBe('Android');
+    expect(data.downloadUrl).toBe(
+      'https://play.google.com/store/apps/details?id=com.toofreshtowaste.app',
+    );
+  });
+});
+
+describe('OrganizationSchema address and email', () => {
+  // The registered address is printed on /contact (contact.provider); the
+  // structured data must say the same, or search shows a second address.
+  it('matches the address on the contact page', () => {
+    const provider = (en as { contact: { provider: Record<string, string> } }).contact.provider;
+    const { container } = render(<OrganizationSchema locale='en' />);
+    const address = getJsonLd(container).address;
+
+    expect(address.streetAddress).toBe(provider['address']);
+    expect(address.addressLocality).toBe(provider['city']);
+    expect(address.postalCode).toBe(provider['zip']);
+  });
+
+  it('uses the toofreshtowaste.com domain for email', () => {
+    const { container } = render(<OrganizationSchema locale='en' />);
+    expect(JSON.stringify(getJsonLd(container))).toMatch(/@toofreshtowaste\.com/);
+    expect(JSON.stringify(getJsonLd(container))).not.toMatch(/@toofreshwaste\.com/);
   });
 });
 

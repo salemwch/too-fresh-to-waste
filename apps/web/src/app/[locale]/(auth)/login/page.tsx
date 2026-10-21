@@ -8,18 +8,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { Button, Input } from '@foodwaste/ui';
 import { Link } from '@/i18n/routing';
 import Image from 'next/image';
-import {
-  ChevronLeft,
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  LoaderCircle,
-  TrendingUp,
-  Store,
-  Rocket,
-  CircleAlert,
-} from 'lucide-react';
+import { ChevronLeft, Mail, Lock, Eye, EyeOff, LoaderCircle, CircleAlert } from 'lucide-react';
 import { UserRole } from '@foodwaste/shared';
 import { parseLoginError } from '@/lib/login-error';
 import '../../(merchant-onboarding)/merchant-signup/merchant-signup.css';
@@ -81,12 +70,6 @@ function LoginFormInner() {
     }
   }
 
-  const stats = [
-    { value: '34%', label: tHero('statRevenue'), Icon: TrendingUp },
-    { value: '2+', label: tHero('statStores'), Icon: Store },
-    { value: '∞', label: tHero('statGrowth'), Icon: Rocket },
-  ];
-
   return (
     // Fixed overlay that covers the (auth) layout header/footer entirely
     <div className='merchant-signup-theme fixed inset-0 z-50 flex flex-col overflow-hidden lg:flex-row'>
@@ -142,41 +125,6 @@ function LoginFormInner() {
             <p className='hidden text-white/75 sm:block sm:text-xs lg:text-base'>
               {tHero('heroDescription')}
             </p>
-          </div>
-
-          {/* Stats */}
-          <div className='space-y-sm sm:space-y-lg lg:space-y-4xl'>
-            <div className='flex gap-sm sm:gap-md'>
-              {stats.map(stat => (
-                <div
-                  key={stat.label}
-                  className='flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-sm py-sm backdrop-blur-md sm:gap-sm sm:rounded-xl sm:px-md sm:py-md lg:gap-md lg:rounded-2xl lg:px-xl lg:py-lg'
-                >
-                  <stat.Icon className='h-3.5 w-3.5 shrink-0 text-white/70 sm:h-4 sm:w-4 lg:h-5 lg:w-5' />
-                  <div className='min-w-0'>
-                    <div
-                      className='text-sm font-bold leading-tight text-white sm:text-base lg:text-lg'
-                      style={{ fontFamily: 'var(--font-serif)' }}
-                    >
-                      {stat.value}
-                    </div>
-                    <div className='truncate text-xs text-white/75 sm:text-[10px] lg:text-xs'>
-                      {stat.label}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Testimonial */}
-            <div className='border-t border-white/15 pt-sm sm:pt-lg'>
-              <p className='text-[10px] italic leading-relaxed text-white/70 sm:text-xs lg:text-sm'>
-                &ldquo;{tHero('testimonialQuote')}&rdquo;
-              </p>
-              <p className='mt-xs text-xs font-medium text-white/75 sm:text-[10px] lg:text-xs'>
-                {tHero('testimonialAuthor')}
-              </p>
-            </div>
           </div>
         </div>
       </div>

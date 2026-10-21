@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { RolloutMap } from '@/components/sections';
 import { Link } from '@/i18n/routing';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
 import { usePublicImpact } from '@/hooks/use-public';
 import { useFormat } from '@/lib/use-format';
 
@@ -12,6 +12,14 @@ const PROOF = ['bags', 'meals', 'carbon'] as const;
 
 /** Who wins, in the order a sceptical reader asks about them. */
 const WINNERS = ['merchant', 'customer', 'planet', 'neighbour'] as const;
+
+/** One drawing per party, by owner decision (DESIGN.md §19-E41). */
+const WINNER_ICONS: Record<(typeof WINNERS)[number], InkIconName> = {
+  merchant: 'store',
+  customer: 'basket',
+  planet: 'globe',
+  neighbour: 'house',
+};
 
 function ProofRow() {
   const fmt = useFormat();
@@ -151,6 +159,7 @@ export default function DreamClient() {
           <div className='grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4'>
             {WINNERS.map(key => (
               <article key={key} className='bg-primary-500 flex flex-col gap-md p-2xl'>
+                <InkIcon name={WINNER_ICONS[key]} tone='gold' className='size-10' />
                 <h3 className='font-heading text-lg text-white'>{t(`wins.${key}.who`)}</h3>
                 <p className='text-sm leading-relaxed text-white/75'>{t(`wins.${key}.what`)}</p>
               </article>
@@ -169,7 +178,9 @@ export default function DreamClient() {
       <section className='border-t border-white/10 px-lg py-5xl md:py-28'>
         <div className='mx-auto flex max-w-3xl flex-col items-center gap-3xl text-center'>
           <h2 className='font-heading text-3xl leading-[1.06] text-white md:text-5xl'>
-            {t('close.title')}
+            {/* A fourth mark on this page, by owner decision (DESIGN.md §19-E41).
+                Static: this page has no scroll reveal. */}
+            {t.rich('close.title', { circled: marks.circled('cream') })}
           </h2>
           <p className='max-w-xl text-base leading-relaxed text-white/70'>{t('close.body')}</p>
           <Link

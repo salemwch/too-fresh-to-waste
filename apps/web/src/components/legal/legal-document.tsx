@@ -89,7 +89,13 @@ export async function LegalDocument({
         <div className='max-w-4xl mx-auto text-center'>
           <h1 className='text-3xl md:text-4xl font-bold text-white mb-md'>{t('title')}</h1>
           <p className='text-white/75 text-sm'>
-            {tLegal('dateline', { date: tLegal('lastUpdated') })}
+            {/*
+              A document rewritten on its own carries its own date; the rest
+              share `legal.lastUpdated`, so editing one does not re-date all six.
+            */}
+            {tLegal('dateline', {
+              date: t.has('lastUpdated') ? t('lastUpdated') : tLegal('lastUpdated'),
+            })}
           </p>
         </div>
       </section>

@@ -16,13 +16,19 @@ import fr from '../../../../messages/fr.json';
 
 import UnknownMarketingPath from '../[...rest]/page';
 import CareersPage from '../careers/page';
+import BlogPage from '../blog/page';
 import CompaniesPage from '../companies/page';
+import ContactPage from '../contact/page';
 import ConsumerPage from '../consumer/page';
+import DreamClient from '../dream/_components/DreamClient';
 import EsgPage from '../esg/page';
 import CityPage from '../locations/[city]/page';
 import FoodWasteFactsPage from '../food-waste-facts/page';
+import HowToCollectPage from '../how-to-collect/page';
+import LocationsPage from '../locations/page';
 import MarketplaceBagPage from '../marketplace-surprise-bag/page';
 import MarketingNotFound from '../not-found';
+import PartnersPage from '../partners/page';
 import HomePage, { generateMetadata as generateHomeMetadata } from '../page';
 
 import type { ComponentProps, ReactElement } from 'react';
@@ -64,8 +70,14 @@ jest.mock('@/components/sections', () => {
     InfiniteMarquee: none,
     AudienceSplit: none,
     Rewards: none,
+    RolloutMap: none,
   };
 });
+// /dream's proof row reads live figures; the marks do not depend on them.
+jest.mock('@/hooks/use-public', () => ({
+  ...jest.requireActual<object>('@/hooks/use-public'),
+  usePublicImpact: () => ({ data: undefined }),
+}));
 jest.mock('@/components/HashScrollHandler', () => ({ HashScrollHandler: () => null }));
 // An async server component jsdom cannot render. renderPage supplies the
 // messages instead; which namespaces each route sends is pinned by
@@ -172,7 +184,7 @@ describe.each(['en', 'fr', 'ar'] as const)('page marks (%s)', locale => {
     const circle = card.querySelector('[data-mark="circle"]');
     expect(circle).not.toBeNull();
     // The loop goes round the figure, not the words around it.
-    expect(circle?.closest('.hd-word')?.textContent).toMatch(/70%/);
+    expect(circle?.closest('.hd-word')?.textContent).toMatch(/90%/);
     // The two other stats carry none.
     const others = (m.consumer.quickWins.items.slice(1) ?? []).map(w => w.stat);
     others.forEach(other => {
@@ -293,5 +305,152 @@ describe.each(['en', 'fr', 'ar'] as const)('second round of touches (%s)', local
     expect(Object.keys(alternates?.languages ?? {})).toEqual(
       expect.arrayContaining(['en', 'fr-TN', 'ar-TN', 'x-default']),
     );
+  });
+});
+
+/**
+ * Ink pieces (DESIGN.md §13.16) as each page places them. ink-pieces.test.tsx
+ * covers the primitives and the message data; this covers the markup the page
+ * wraps around them, which a primitive test cannot see.
+ */
+describe.each(['en', 'fr', 'ar'] as const)('ink pieces on the page (%s)', locale => {
+  const m = MESSAGES[locale];
+
+  beforeEach(() => {
+    mockLocale = locale;
+  });
+
+  it('/how-to-collect strikes one price, and a screen reader hears it once, as a sentence', async () => {
+    const { container } = renderPage(locale, await HowToCollectPage(params(locale)));
+    const price = m.howToCollect.steps.find(step => 'price' in step && step.price)?.price;
+    if (!price) throw new Error('no struck price in the messages');
+
+    const strikes = container.querySelectorAll('[data-mark="strike"]');
+    expect(strikes).toHaveLength(1);
+    const block = strikes[0]?.closest('p');
+    expect(within(block as HTMLElement).getByText(price.label)).toHaveClass('sr-only');
+    // Every visible part of the pair is hidden, or the figures are read twice.
+    const visible = Array.from(block?.children ?? []).filter(
+      el => !el.classList.contains('sr-only'),
+    );
+    expect(visible.length).toBe(3);
+    visible.forEach(el => expect(el).toHaveAttribute('aria-hidden', 'true'));
+    expect(visible[0]).toHaveTextContent(price.was);
+    expect(visible[1]).toHaveTextContent(price.now);
+  });
+
+  it('/how-to-collect ticks every bullet, and never draws on: the page has no scroll reveal', async () => {
+    const { container } = renderPage(locale, await HowToCollectPage(params(locale)));
+    const bullets = container.querySelectorAll('li');
+    const ticks = container.querySelectorAll('[data-mark="tick"]');
+
+    expect(ticks.length).toBeGreaterThan(0);
+    expect(ticks).toHaveLength(
+      Array.from(bullets).filter(li => li.querySelector('[data-mark="tick"]')).length,
+    );
+    // A reveal or load trigger would leave the strokes undrawn forever here.
+    [
+      ...Array.from(ticks),
+      ...Array.from(container.querySelectorAll('[data-mark="strike"]')),
+    ].forEach(mark => expect(mark.getAttribute('class')).not.toMatch(/hd-play-(reveal|load)/));
+  });
+
+  it('/contact stamps the registered address, and draws one icon per card', async () => {
+    const { container } = renderPage(locale, await ContactPage(params(locale)));
+    const p = m.contact.provider;
+    const postmarks = container.querySelectorAll('[data-mark="postmark"]');
+
+    expect(postmarks).toHaveLength(1);
+    expect(postmarks[0]).toHaveTextContent(p.city.toLocaleUpperCase(locale));
+    expect(postmarks[0]).toHaveTextContent(p.zip);
+    expect(postmarks[0]).toHaveTextContent(p.address);
+    const icons = Array.from(container.querySelectorAll('[data-icon]')).map(el =>
+      el.getAttribute('data-icon'),
+    );
+    expect(icons).toEqual(['pin', 'envelope', 'chat']);
+  });
+
+  it('/consumer draws its three quick wins and its three referral steps in ink', async () => {
+    const { container } = renderPage(locale, await ConsumerPage(params(locale)));
+    const icons = Array.from(container.querySelectorAll('[data-icon]')).map(el =>
+      el.getAttribute('data-icon'),
+    );
+
+    expect(m.consumer.referral.steps).toHaveLength(3);
+    expect(icons).toEqual(['wallet', 'globe', 'trophy', 'share', 'trophy', 'wallet']);
+  });
+
+  it('/locations rings the country in its hero, on load, and nothing else on the page', async () => {
+    const { container } = renderPage(locale, await LocationsPage(params(locale)));
+    const circles = container.querySelectorAll('[data-mark="circle"]');
+    const word = { en: 'Tunisia', fr: 'Tunisie', ar: 'تونس' }[locale];
+
+    expect(circles).toHaveLength(1);
+    expect(circles[0]?.closest('h1')).not.toBeNull();
+    expect(circles[0]?.parentElement).toHaveTextContent(word);
+    expect(circles[0]?.getAttribute('class')).toMatch(/hd-play-load/);
+  });
+
+  it('/marketplace-surprise-bag draws its four benefits and the urgency strip in ink', async () => {
+    const { container } = renderPage(locale, await MarketplaceBagPage(params(locale)));
+    const icons = Array.from(container.querySelectorAll('[data-icon]')).map(el =>
+      el.getAttribute('data-icon'),
+    );
+
+    expect(m.marketplaceBag.benefits.items).toHaveLength(4);
+    expect(icons).toEqual(['moneybag', 'megaphone', 'people', 'chart', 'bolt']);
+  });
+
+  it('/partners draws its benefits, ticks every reason, and underlines only the first figure', async () => {
+    const { container } = renderPage(locale, await PartnersPage(params(locale)));
+    const icons = Array.from(container.querySelectorAll('[data-icon]')).map(el =>
+      el.getAttribute('data-icon'),
+    );
+    expect(m.partners.benefits.items).toHaveLength(6);
+    expect(icons).toEqual(['moneybag', 'megaphone', 'handshake', 'leaf', 'bin', 'news']);
+
+    expect(container.querySelectorAll('[data-mark="tick"]')).toHaveLength(
+      m.partners.whyUs.points.length,
+    );
+
+    const first = m.partners.whyNow.items[0]?.stat ?? '';
+    const marked = Array.from(container.querySelectorAll('[data-mark="underline"]')).filter(
+      el => el.parentElement?.textContent === first,
+    );
+    expect(marked).toHaveLength(1);
+    // No scroll reveal on this page: a reveal trigger would never fire.
+    expect(marked[0]?.getAttribute('class')).not.toMatch(/hd-play-(reveal|load)/);
+  });
+
+  it('/dream heads each winner with its drawing and rings "Tunisie" in the close', () => {
+    mockLocale = locale;
+    const { container } = renderPage(locale, <DreamClient />);
+    const icons = Array.from(container.querySelectorAll('[data-icon]')).map(el =>
+      el.getAttribute('data-icon'),
+    );
+    expect(icons).toEqual(['store', 'basket', 'globe', 'house']);
+
+    const closing = Array.from(container.querySelectorAll('h2')).at(-1);
+    const ring = closing?.querySelector('[data-mark="circle"]');
+    expect(ring?.parentElement?.textContent).toBe(
+      { en: 'Tunisia', fr: 'Tunisie', ar: 'تونس' }[locale],
+    );
+    expect(ring?.getAttribute('class')).not.toMatch(/hd-play-(reveal|load)/);
+  });
+
+  it('/locations pins every city card, right above its name', async () => {
+    const { container } = renderPage(locale, await LocationsPage(params(locale)));
+    const pins = container.querySelectorAll('[data-icon="pin"]');
+
+    expect(pins.length).toBeGreaterThan(0);
+    pins.forEach(pin => expect(pin.nextElementSibling?.tagName).toBe('H3'));
+  });
+
+  it('/blog tapes the featured photo, and nothing else', async () => {
+    const { container } = renderPage(locale, await BlogPage(params(locale)));
+    const prints = container.querySelectorAll('[data-mark="print"]');
+
+    expect(prints).toHaveLength(1);
+    expect(prints[0]?.querySelector('img')).not.toBeNull();
   });
 });
