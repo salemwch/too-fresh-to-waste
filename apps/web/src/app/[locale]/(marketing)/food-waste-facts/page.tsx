@@ -101,7 +101,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
                 <span className='italic text-brand-green'> {t('hero.headlineEm')} </span>
                 {/* Waits out the column's 0.8s animate-rise before it draws. */}
                 {t.rich('hero.headlineEnd', {
-                  circled: marks.circled('green', {
+                  circled: marks.circled('aqua', {
                     play: 'load',
                     delay: 900,
                     duration: MARK_DURATION.slowest,
@@ -196,7 +196,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
                     an underline in every locale (§19-E37). Not the
                     highlighter: the pull quote already has the page's one.
                   */}
-                  {t.rich(`scale.stats.${i}.value`, { underlined: marks.underlined('green') })}
+                  {t.rich(`scale.stats.${i}.value`, { underlined: marks.underlined('sky') })}
                 </p>
                 <div className='mt-2xl h-px w-12 bg-brand-deep/40' />
                 <p className='mt-2xl text-sm leading-relaxed'>{s.label}</p>

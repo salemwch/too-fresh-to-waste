@@ -164,7 +164,7 @@ export default function CompaniesPage() {
                   already drawn when the heading fades in, which is the right
                   end state, just without the draw. */}
               {t.rich('hero.headline', {
-                circled: marks.circled('green', {
+                circled: marks.circled('aqua', {
                   play: 'load',
                   delay: 900,
                   duration: MARK_DURATION.slowest,
@@ -199,7 +199,7 @@ export default function CompaniesPage() {
                       parsed by Counter, which a tag would break.
                     */}
                     {i === 0 ? (
-                      <MarkerUnderline tone='green'>
+                      <MarkerUnderline tone='sky'>
                         <Counter target={stat.value} />
                       </MarkerUnderline>
                     ) : (
@@ -252,7 +252,7 @@ export default function CompaniesPage() {
               {t('frameworks.eyebrow')}
             </p>
             <h2 className='text-4xl md:text-5xl font-black font-heading text-brand-dark'>
-              {t.rich('frameworks.title', { underlined: marks.underlined('green') })}
+              {t.rich('frameworks.title', { underlined: marks.underlined('sky') })}
             </h2>
           </div>
 

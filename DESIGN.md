@@ -1517,6 +1517,29 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
   1.4.11 sets for non-text marks. The highlighter itself is 1.51 against cream.
   That is fine, because it is a tint behind text and not a graphical object the
   content depends on: the text on it is what must pass, and it does at 6.41.
+- **Ink palette (owner decision 2026-10-21, after Odoo's annotations).** On a
+  light ground, word marks take bright inks instead of `brand-green`, one per
+  mark type so a page reads as one hand:
+
+  | Mark                        | Tone       | Token          | Value     |
+  | --------------------------- | ---------- | -------------- | --------- |
+  | `CircleMark`                | `aqua`     | `ink-aqua`     | `#00D8C6` |
+  | `MarkerUnderline`           | `sky`      | `ink-sky`      | `#1EB4FC` |
+  | `MarkerUnderline dot`       | `blue`     | `ink-blue`     | `#5ABAF6` |
+  | the dot after it            | `sky`      | `ink-sky`      | `#1EB4FC` |
+  | `HighlighterMark` (default) | `marigold` | `ink-marigold` | `#FCB430` |
+
+  Measured on cream / white: aqua 1.64 / 1.80, sky 2.13 / 2.34, blue 1.95 /
+  2.15. Below 3:1, accepted because a word mark is decoration: `aria-hidden`,
+  and it now sits **behind** the letters (circle and underline at `z-index: -1`,
+  like the highlighter), so the word is never covered and nothing depends on the
+  mark being seen; WCAG 1.4.11 covers graphics needed to understand the content.
+  Text on the marigold highlighter is `primary-500` at 5.93. The dark teal
+  ground keeps gold and cream (the inks would pass there, 4.55-5.93, but gold
+  owns that ground, §2.2). Inks are for word marks only: never UI, text, icons
+  or fills. The dotted underline is for a word that ends its sentence, the dot
+  standing in for the full stop (homepage section 2, Heroes "join").
+
 - **Strokes:** round caps and joins, `currentColor`. Pen weight 2 (arrows) and
   marker weight 3.5-5 (circle 4.5, sparks 3.5-4.5), in viewBox units. No
   `vector-effect: non-scaling-stroke`: browsers disagree on how it interacts
@@ -3191,3 +3214,4 @@ deliberate decision from a drift.
 | 2026-10-20 | §3.1: font stacks rebuilt in `lib/font-stacks.ts` and set on `<html>` per direction (owner request: Arabic and first-paint audit). Arabic body text rendered in Segoe UI on Windows, because each face's own `fallback` list put `system-ui` before Noto Sans Arabic; those lists also stopped next/font from emitting its size-matched fallback faces. Web faces now come before every fallback, RTL puts Noto first in every stack (not only on `body`), and hand-written stacks (auth theme, FAQ, partner kit, two undefined variables on marketing) use the shared properties.                                                                                                                         |
 | 2026-10-21 | §13.16 opened: ink pieces, a second hand-drawn family that carries content and does not count toward §13.14's cap (owner pick from a concept page: pieces 1, 2, 3, 4 and 6; the pen route between steps was declined). New: `PenStrike` (/how-to-collect), `InkIcon` (/contact, /consumer quick wins, homepage audience split, /locations), `InkTick` (/how-to-collect lists), `TapedPrint` (/blog featured photo), `Postmark` (/contact).                                                                                                                                                                                                                                                                 |
 | 2026-10-21 | §8.4 added: one scroll reveal for every marketing page, taken from `/parcless-bag` at the owner's request. Each element rises in once 12% of it is in view (700ms, ease-out `cubic-bezier(0.25, 0.46, 0.45, 0.94)`, 36px), instead of a whole section at once. `ScrollRevealObserver` in the marketing layout replaces the page's own observer.                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-10-21 | §13.14 ink palette, owner decision after Odoo's annotations: on light grounds circles are `ink-aqua`, underlines `ink-sky`, a sentence-ending underline `ink-blue` with an `ink-sky` dot for its full stop, and the highlighter `ink-marigold` by default (pink stays available). Circle and underline now sit behind the letters (`z-index: -1`) instead of over them. The inks are below 3:1 on light grounds and accepted as decoration; the dark teal ground keeps gold and cream.                                                                                                                                                                                                                     |

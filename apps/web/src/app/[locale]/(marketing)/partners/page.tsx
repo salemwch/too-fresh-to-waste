@@ -145,7 +145,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
                 <span className='italic text-brand-green'>
                   {' '}
                   {t.rich('hero.titleEm', {
-                    underlined: marks.underlined('green', {
+                    underlined: marks.underlined('sky', {
                       play: 'load',
                       delay: 400,
                       duration: MARK_DURATION.slowest,
@@ -343,7 +343,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
                     {/* The page's argument rests on the first figure (Tunisia's own
                         waste), so it carries the section's one mark. Static: this
                         page has no scroll reveal (DESIGN.md §13.14). */}
-                    {i === 0 ? <MarkerUnderline tone='green'>{w.stat}</MarkerUnderline> : w.stat}
+                    {i === 0 ? <MarkerUnderline tone='sky'>{w.stat}</MarkerUnderline> : w.stat}
                   </p>
                   <div className='mt-xl h-px w-12 bg-brand-deep/30' />
                   <p className='mt-xl leading-relaxed text-brand-deep/75'>{w.label}</p>

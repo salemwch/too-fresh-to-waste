@@ -591,7 +591,7 @@ export default async function ESGPage({ params }: PageProps) {
                 {t('regulations.titleStart')}
                 <br />
                 <span className='text-brand-green italic'>
-                  {t.rich('regulations.titleEm', { underlined: marks.underlined('green') })}
+                  {t.rich('regulations.titleEm', { underlined: marks.underlined('sky') })}
                 </span>
               </h2>
               <p className='text-primary-500/75 text-base lg:text-lg max-w-2xl mx-auto leading-relaxed'>

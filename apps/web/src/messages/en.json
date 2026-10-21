@@ -329,7 +329,7 @@
       "shareValue": "100%",
       "shareLabel": "of the price goes to you",
       "note": "yes, all of it",
-      "marketing": "Visibility included",
+      "marketing": "Free marketing",
       "supplies": "Lower supply costs (soon)"
     },
     "downloadNote": "The app is free!"
@@ -2637,8 +2637,7 @@
       },
       "subtitle": "The Parcless Bag transforms your unsold stock and production surplus into real revenue - while reducing your environmental footprint and feeding Tunisian families.",
       "ctaPartner": "Become a partner",
-      "ctaLearnMore": "Learn more",
-      "scrollHint": "Discover"
+      "ctaLearnMore": "Learn more"
     },
     "marquee": {
       "items": [

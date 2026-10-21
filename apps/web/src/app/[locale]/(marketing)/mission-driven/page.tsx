@@ -374,7 +374,7 @@ export default function MissionDrivenPage() {
                 {t('audience.eyebrow')}
               </p>
               <h2 className='font-heading text-3xl lg:text-5xl font-bold text-primary-500 leading-tight'>
-                {t.rich('audience.title', { underlined: marks.underlined('green') })}
+                {t.rich('audience.title', { underlined: marks.underlined('sky') })}
               </h2>
             </div>
 

@@ -287,7 +287,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                         render as plain text.
                       */}
                       {t.rich(`quickWins.items.${i}.stat`, {
-                        circled: marks.circled('green'),
+                        circled: marks.circled('aqua'),
                       })}
                     </p>
                     <p className='text-xs font-bold uppercase tracking-widest text-brand-green mb-md'>

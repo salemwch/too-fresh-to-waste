@@ -424,7 +424,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
                 <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500 leading-tight mb-2xl'>
                   {t('what.titleStart')}{' '}
                   <span className='text-brand-green italic'>
-                    {t.rich('what.titleEm', { underlined: marks.underlined('green') })}
+                    {t.rich('what.titleEm', { underlined: marks.underlined('sky') })}
                   </span>
                 </h2>
                 <p className='text-primary-500/75 text-base leading-relaxed mb-2xl'>

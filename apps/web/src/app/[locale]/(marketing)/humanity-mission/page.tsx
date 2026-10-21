@@ -247,7 +247,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
                 {t('pillars.eyebrow')}
               </p>
               <h2 className='text-3xl md:text-4xl font-bold text-primary-500 font-heading'>
-                {t.rich('pillars.headline', { circled: marks.circled('green') })}
+                {t.rich('pillars.headline', { circled: marks.circled('aqua') })}
               </h2>
             </div>
 

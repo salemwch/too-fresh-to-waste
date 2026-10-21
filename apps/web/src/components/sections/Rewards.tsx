@@ -76,7 +76,7 @@ export default function Rewards() {
           >
             {t.rich('title', {
               underlined: chunks => (
-                <MarkerUnderline tone='green' play='reveal' delay={500}>
+                <MarkerUnderline tone='sky' play='reveal' delay={500}>
                   {chunks}
                 </MarkerUnderline>
               ),

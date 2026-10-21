@@ -8,7 +8,12 @@
  * those classes into motion lives in globals.css and is exercised in a real
  * browser by tests/visual/handdrawn.spec.ts, which jsdom cannot do.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { render } from '@testing-library/react';
+
+import tailwindConfig from '../../../../tailwind.config';
 
 import {
   CircleMark,
@@ -22,6 +27,7 @@ import {
   SparkBurst,
 } from '..';
 import { PenArrow, type PenArrowVariant } from '../PenArrow';
+import { marks } from '../rich';
 import type { MarkPlay } from '../shared';
 
 import type { ReactElement } from 'react';
@@ -178,13 +184,16 @@ describe('ink', () => {
     expect(container.firstElementChild).toHaveClass('hd-word', 'text-primary-500');
   });
 
-  it('paints the highlighter pink by default, and pink is never a stroke ink', () => {
-    expect(svgOf(<HighlighterMark>x</HighlighterMark>).svg).toHaveClass('text-accent-300');
+  it('paints the highlighter marigold by default, and no highlighter colour is a stroke ink', () => {
+    expect(svgOf(<HighlighterMark>x</HighlighterMark>).svg).toHaveClass('text-ink-marigold');
+    expect(svgOf(<HighlighterMark tone='pink'>x</HighlighterMark>).svg).toHaveClass(
+      'text-accent-300',
+    );
 
     // The pink is not a tone, so it cannot be put on a stroke (DESIGN.md §2.2).
     // @ts-expect-error - 'pink' is not a MarkTone
     render(<CircleMark tone='pink'>x</CircleMark>);
-    // @ts-expect-error - the highlighter's tones are pink and gold, never a stroke ink
+    // @ts-expect-error - the highlighter's tones are marigold, pink and gold, never a stroke ink
     render(<HighlighterMark tone='green'>x</HighlighterMark>);
   });
 
@@ -379,13 +388,13 @@ describe('Heroes Wall additions (DESIGN.md §19-E36)', () => {
     );
   });
 
-  it('keeps the highlighter pink unless gold is asked for, with the word in primary ink either way', () => {
-    const pink = render(<HighlighterMark>x</HighlighterMark>).container;
-    expect(pink.querySelector('svg')).toHaveClass('text-accent-300');
+  it('keeps the highlighter marigold unless gold is asked for, with the word in primary ink either way', () => {
+    const marigold = render(<HighlighterMark>x</HighlighterMark>).container;
+    expect(marigold.querySelector('svg')).toHaveClass('text-ink-marigold');
 
     const gold = render(<HighlighterMark tone='gold'>planet</HighlighterMark>).container;
     expect(gold.querySelector('svg')).toHaveClass('text-secondary');
-    expect(gold.querySelector('svg')).not.toHaveClass('text-accent-300');
+    expect(gold.querySelector('svg')).not.toHaveClass('text-ink-marigold');
     expect(gold.querySelector('.hd-word')).toHaveClass('text-primary-500');
   });
 
@@ -525,5 +534,69 @@ describe('PenArrow direction', () => {
     expect(down.head.y).toBeGreaterThan(down.tail.y);
     expect(curve.head.y).toBeGreaterThan(curve.tail.y);
     expect(curve.head.x).toBeLessThan(curve.tail.x);
+  });
+});
+
+describe('ink palette (DESIGN.md §13.14, owner decision 2026-10-21)', () => {
+  const css = readFileSync(join(__dirname, '../../../app/globals.css'), 'utf8');
+  const rule = (selector: string) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  };
+
+  it('paints each word mark in its ink: aqua circles, sky and blue underlines', () => {
+    expect(svgOf(<CircleMark tone='aqua'>x</CircleMark>).svg).toHaveClass('text-ink-aqua');
+    expect(svgOf(<MarkerUnderline tone='sky'>x</MarkerUnderline>).svg).toHaveClass('text-ink-sky');
+    expect(svgOf(<MarkerUnderline tone='blue'>x</MarkerUnderline>).svg).toHaveClass(
+      'text-ink-blue',
+    );
+  });
+
+  it('defines every ink the marks use, at the values DESIGN.md records', () => {
+    const ink = (tailwindConfig.theme?.extend?.colors as Record<string, Record<string, string>>)
+      .ink;
+    expect(ink).toEqual({
+      aqua: '#00D8C6',
+      sky: '#1EB4FC',
+      blue: '#5ABAF6',
+      marigold: '#FCB430',
+    });
+  });
+
+  it('adds no dot unless asked', () => {
+    const { container } = render(<MarkerUnderline tone='sky'>word</MarkerUnderline>);
+    expect(container.querySelector('[data-mark="underline-dot"]')).toBeNull();
+  });
+
+  it('taps a sky dot after a sentence-ending word, once the line is drawn', () => {
+    const { container } = render(
+      <MarkerUnderline tone='blue' dot play='reveal' delay={300} duration={500}>
+        word
+      </MarkerUnderline>,
+    );
+    const marks = Array.from(container.querySelectorAll('svg')).map(svg =>
+      svg.getAttribute('data-mark'),
+    );
+    expect(marks).toEqual(['underline', 'underline-dot']);
+
+    const dot = container.querySelector('[data-mark="underline-dot"]');
+    expect(dot).toHaveClass('hd-svg--dot', 'hd-fade', 'hd-play-reveal', 'text-ink-sky');
+    expect(dot).toHaveAttribute('aria-hidden', 'true');
+    // The dot waits for the line: the underline's delay plus its duration.
+    expect((dot as SVGElement).style.getPropertyValue('--hd-delay')).toBe('800ms');
+  });
+
+  it('passes the dot through the rich-text helper', () => {
+    const { container } = render(<p>{marks.underlined('blue', { dot: true })('mur')}</p>);
+    expect(container.querySelector('[data-mark="underline-dot"]')).not.toBeNull();
+  });
+
+  it('draws the circle, underline and highlighter behind the letters, the strike over them', () => {
+    ['.hd-svg--circle', '.hd-svg--underline', '.hd-svg--highlight'].forEach(selector => {
+      expect(rule(selector)).toMatch(/z-index:\s*-1/);
+    });
+    expect(rule('.hd-svg--strike')).not.toMatch(/z-index/);
+    // The word isolates its own stacking context, so -1 stays above the section.
+    expect(rule('.hd-word')).toMatch(/isolation:\s*isolate/);
   });
 });

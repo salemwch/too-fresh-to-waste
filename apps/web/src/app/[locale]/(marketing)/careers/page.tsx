@@ -349,7 +349,7 @@ export default function CareersPage() {
               <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
                 {t('vision.titleStart')}{' '}
                 <span className='text-brand-green italic'>
-                  {t.rich('vision.titleEm', { underlined: marks.underlined('green') })}
+                  {t.rich('vision.titleEm', { underlined: marks.underlined('sky') })}
                 </span>
               </h2>
               <p className='text-primary-500/75 text-base lg:text-lg mt-lg max-w-2xl mx-auto leading-relaxed'>
@@ -439,7 +439,7 @@ export default function CareersPage() {
                 aria-hidden='true'
                 className='pointer-events-none absolute -top-lg end-0 hidden -rotate-12 select-none font-annotation text-3xl font-bold text-brand-green md:block lg:end-[8%] rtl:rotate-12'
               >
-                <CircleMark tone='green'>{t('positions.sticker')}</CircleMark>
+                <CircleMark tone='aqua'>{t('positions.sticker')}</CircleMark>
               </span>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('positions.eyebrow')}

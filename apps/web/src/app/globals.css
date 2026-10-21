@@ -629,7 +629,14 @@
  * that indented any line the word happened to open (a stacked or balanced
  * headline) and re-broke headings. Marks take no space.
  */
+/*
+ * Behind the letters (z-index -1 inside the word's isolated context): the
+ * glyphs are written over the loop, the way ink on paper reads, instead of the
+ * loop cutting through them. Same for the underline below; the strike, which
+ * must cross the word, stays on top.
+ */
 .hd-svg--circle {
+  z-index: -1;
   top: calc(50% - 0.66em);
   inset-inline-start: -0.12em;
   width: calc(100% + 0.24em);
@@ -638,10 +645,23 @@
 
 /* Just under the baseline, crossing the descenders the way a marker does. */
 .hd-svg--underline {
+  z-index: -1;
   top: calc(50% + 0.42em);
   inset-inline-start: -0.04em;
   width: calc(100% + 0.08em);
   height: 0.3em;
+}
+
+/*
+ * The dotted underline's full stop: just past the word on the reading-end side
+ * (inset-inline, so it follows the word in Arabic too), centred where a period
+ * sits, a little above the baseline 0.32-0.375em below the middle.
+ */
+.hd-svg--dot {
+  top: calc(50% + 0.17em);
+  inset-inline-start: calc(100% + 0.1em);
+  width: 0.2em;
+  height: 0.2em;
 }
 
 /* Over the whole x-height and a little under the baseline, so ascenders and

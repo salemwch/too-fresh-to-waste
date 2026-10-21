@@ -240,16 +240,6 @@ function HeroSection() {
       <div className='hidden lg:flex items-center justify-center relative z-10'>
         <BagSVG />
       </div>
-
-      {/* Scroll hint */}
-      <div
-        className='absolute bottom-11 left-5xl lg:left-4xl flex items-center gap-md'
-        style={{ opacity: 0, animation: 'fadeUp 1s ease forwards 1.4s' }}
-      >
-        <span className='text-[0.62rem] tracking-[0.22em] uppercase text-[hsl(var(--pb-sage))]'>
-          {t('scrollHint')}
-        </span>
-      </div>
     </section>
   );
 }

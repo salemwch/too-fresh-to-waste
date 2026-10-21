@@ -39,7 +39,7 @@ const LOCALES = [
 /** Each section, the heading that carries its marks, and the marks in order. */
 const SECTIONS = [
   ['AudienceSplit', <AudienceSplit key='a' />, 'audienceSplit.title', ['underline']],
-  ['Section2', <Section2 key='2' />, 'section2.title', ['highlight', 'underline']],
+  ['Section2', <Section2 key='2' />, 'section2.title', ['highlight', 'underline', 'underline-dot']],
   ['Section4', <Section4 key='4' />, 'section4.title', ['circle']],
 ] as const;
 

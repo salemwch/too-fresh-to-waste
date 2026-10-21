@@ -37,7 +37,7 @@ export const HeroCard = memo(function HeroCard({ hero }: HeroCardProps) {
   const fmt = useFormat();
 
   return (
-    <li>
+    <li className='sr-up'>
       <article className='flex h-full flex-col overflow-hidden rounded-md border border-border bg-white shadow-xs'>
         <div className='relative'>
           <HeroPhoto

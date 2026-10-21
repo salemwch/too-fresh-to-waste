@@ -8,12 +8,21 @@ import type { CSSProperties } from 'react';
  * Pink is deliberately absent: it is only ever a highlighter tone, so no stroke
  * can be pink.
  */
-export type MarkTone = 'gold' | 'green' | 'cream';
+export type MarkTone = 'gold' | 'green' | 'cream' | 'aqua' | 'sky' | 'blue';
 
+/**
+ * `aqua`, `sky` and `blue` are the ink palette for word marks on a light ground
+ * (owner decision 2026-10-21, §13.14): circles aqua, underlines sky, a
+ * sentence-ending underline blue with a sky dot. Decoration behind the letters,
+ * so their 1.6-2.3 on cream is accepted; never on icons, text or the teal ground.
+ */
 export const TONE_CLASS: Record<MarkTone, string> = {
   gold: 'text-secondary',
   green: 'text-brand-green',
   cream: 'text-brand-cream',
+  aqua: 'text-ink-aqua',
+  sky: 'text-ink-sky',
+  blue: 'text-ink-blue',
 };
 
 /**

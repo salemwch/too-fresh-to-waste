@@ -181,7 +181,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
               {ui.headingA}{' '}
               <em className='italic text-brand-green'>
                 {/* headingEm is the whole topic word, so it is the mark. */}
-                {marks.underlined('green', {
+                {marks.underlined('sky', {
                   play: 'load',
                   delay: 400,
                   duration: MARK_DURATION.slowest,

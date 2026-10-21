@@ -155,7 +155,7 @@ export default async function CityPage({ params }: CityPageProps) {
                   key={area.en}
                   className='rounded-full border border-border bg-card px-lg py-sm text-sm'
                 >
-                  {i === 0 ? <CircleMark tone='green'>{t(area, loc)}</CircleMark> : t(area, loc)}
+                  {i === 0 ? <CircleMark tone='aqua'>{t(area, loc)}</CircleMark> : t(area, loc)}
                 </li>
               ))}
             </ul>

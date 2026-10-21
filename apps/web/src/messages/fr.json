@@ -329,7 +329,7 @@
       "shareValue": "100%",
       "shareLabel": "du prix vous revient",
       "note": "oui, tout",
-      "marketing": "Visibilité incluse",
+      "marketing": "Marketing gratuit",
       "supplies": "Achats moins chers (bientôt)"
     },
     "downloadNote": "L’appli est gratuite !"
@@ -2637,8 +2637,7 @@
       },
       "subtitle": "Le Parcless Bag transforme vos invendus et surplus de production en revenus réels - tout en réduisant votre empreinte environnementale et en nourrissant des familles tunisiennes.",
       "ctaPartner": "Devenir partenaire",
-      "ctaLearnMore": "En savoir plus",
-      "scrollHint": "Découvrir"
+      "ctaLearnMore": "En savoir plus"
     },
     "marquee": {
       "items": [

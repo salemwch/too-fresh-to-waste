@@ -31,6 +31,16 @@ const config: Config = {
           deep: '#1E4448',
           cream: '#F9F3F0',
         },
+        /*
+         * Hand-drawn word marks on light grounds only (DESIGN.md §13.14 ink
+         * palette): never UI, text, icons or fills.
+         */
+        ink: {
+          aqua: '#00D8C6',
+          sky: '#1EB4FC',
+          blue: '#5ABAF6',
+          marigold: '#FCB430',
+        },
         // Brand colors from mobile design system (landing page uses these)
         primary: {
           50: '#EBF3F4',
