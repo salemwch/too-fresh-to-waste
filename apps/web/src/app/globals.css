@@ -454,70 +454,135 @@
  * blank, and blank to a crawler that does not execute scripts.
  */
 @media (scripting: enabled) {
-  .sr-left,
-  .sr-right,
-  .sr-up,
-  .sr-scale {
+  .sr-left:not([data-revealed='true']),
+  .sr-right:not([data-revealed='true']),
+  .sr-up:not([data-revealed='true']),
+  .sr-scale:not([data-revealed='true']) {
     opacity: 0;
-    /*
-     * 700ms, inside the §8.1 cap for a reveal (slowest, 750ms). It was 2.1s,
-     * which read as lag. The delays each section authors were tuned for that
-     * 2.1s entrance, so they are scaled with it (to a third): the stagger keeps
-     * its rhythm, only faster.
-     */
-    transition:
-      opacity 700ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
-    transition-delay: calc(var(--sr-delay, 0s) / 3);
   }
 
-  .sr-left {
-    transform: translateX(-60px);
+  /*
+   * DESIGN.md §8.4: the /parcless-bag entrance, used site-wide at the owner's
+   * request. Each element carries its own flag (ScrollRevealObserver), so a
+   * piece enters when it reaches the screen, not when its section's top does;
+   * a section's own `data-revealed` (useScrollReveal) only cues its marks.
+   *
+   * 700ms, inside the §8.1 cap for a reveal (slowest, 750ms), on a gentle
+   * ease-out. It was 2.1s, which read as lag. The delays each section authors
+   * were tuned for that 2.1s entrance, so they are scaled with it (to a
+   * third): the stagger keeps its rhythm, only faster.
+   *
+   * An animation of the separate `translate` / `scale` properties, not a
+   * transition of `transform`: it composes with an element's own transform (a
+   * tilted ticket, a hover lift) and leaves its own `transition` (hover
+   * colours) alone, so the class can sit on any card. `backwards` holds the
+   * start state through the delay and lets go at the end.
+   */
+  .sr-left[data-revealed='true'],
+  .sr-right[data-revealed='true'],
+  .sr-up[data-revealed='true'],
+  .sr-scale[data-revealed='true'] {
+    animation-duration: 700ms;
+    animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    animation-delay: calc(var(--sr-delay, 0s) / 3);
+    animation-fill-mode: backwards;
   }
-  .sr-right {
-    transform: translateX(60px);
+  .sr-up[data-revealed='true'] {
+    animation-name: sr-rise;
   }
-  .sr-up {
-    transform: translateY(40px);
+  .sr-left[data-revealed='true'],
+  .sr-right[data-revealed='true'] {
+    animation-name: sr-slide;
   }
-  .sr-scale {
-    transform: scale(0.85);
-  }
-
-  /* the two horizontal entrances follow the reading direction */
-  [dir='rtl'] .sr-left {
-    transform: translateX(60px);
-  }
-  [dir='rtl'] .sr-right {
-    transform: translateX(-60px);
-  }
-
-  [data-revealed='true'] .sr-left,
-  [data-revealed='true'] .sr-right,
-  [data-revealed='true'] .sr-up,
-  [data-revealed='true'] .sr-scale {
-    opacity: 1;
-    transform: translateX(0) translateY(0) scale(1);
+  .sr-scale[data-revealed='true'] {
+    animation-name: sr-grow;
   }
 
   /*
    * Under reduced motion the reveal still runs, as a fade with no movement.
    * The setting suppresses vestibular-triggering motion - translation,
-   * scaling, parallax - not every state change, and a plain opacity
-   * transition is the accepted substitute. Killing the reveal outright
-   * instead painted every section at its final state before it was ever
-   * scrolled to, which is what made this read as broken.
+   * scaling, parallax - not every state change, and a plain opacity fade is
+   * the accepted substitute. Killing the reveal outright instead painted
+   * every section at its final state before it was ever scrolled to, which is
+   * what made this read as broken.
    */
   @media (prefers-reduced-motion: reduce) {
-    .sr-left,
-    .sr-right,
-    .sr-up,
-    .sr-scale {
-      transform: none !important;
-      transition: opacity 350ms ease !important;
-      transition-delay: calc(var(--sr-delay, 0s) / 3) !important;
+    .sr-left[data-revealed='true'],
+    .sr-right[data-revealed='true'],
+    .sr-up[data-revealed='true'],
+    .sr-scale[data-revealed='true'] {
+      animation-name: sr-fade;
+      animation-duration: 350ms;
+      animation-timing-function: ease;
     }
   }
+}
+
+/* A printout has no scrolling: everything the reader never reached prints too. */
+@media print {
+  .sr-left,
+  .sr-right,
+  .sr-up,
+  .sr-scale {
+    opacity: 1 !important;
+    animation: none !important;
+  }
+}
+
+/* The two sideways entrances start on the side the reading direction comes from. */
+.sr-left {
+  --sr-shift: -60px;
+}
+.sr-right {
+  --sr-shift: 60px;
+}
+[dir='rtl'] .sr-left {
+  --sr-shift: 60px;
+}
+[dir='rtl'] .sr-right {
+  --sr-shift: -60px;
+}
+
+@keyframes sr-rise {
+  from {
+    opacity: 0;
+    translate: 0 36px;
+  }
+}
+@keyframes sr-slide {
+  from {
+    opacity: 0;
+    translate: var(--sr-shift) 0;
+  }
+}
+@keyframes sr-grow {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+@keyframes sr-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * Stagger steps for siblings that enter together (DESIGN.md §8.4): 100ms each
+ * once the third above is applied. Outside the scripting gate on purpose: a
+ * custom property alone changes nothing.
+ */
+.sr-d1 {
+  --sr-delay: 0.3s;
+}
+.sr-d2 {
+  --sr-delay: 0.6s;
+}
+.sr-d3 {
+  --sr-delay: 0.9s;
+}
+.sr-d4 {
+  --sr-delay: 1.2s;
 }
 
 /* ── Hand-drawn marks (DESIGN.md §13.14) ── */

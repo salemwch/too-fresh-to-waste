@@ -417,7 +417,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
             <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-start'>
               {/* Left - explanation */}
-              <div>
+              <div className='sr-up'>
                 <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                   {t('what.eyebrow')}
                 </p>
@@ -470,7 +470,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
                   {categories.map((cat, i) => (
                     <div
                       key={cat.type}
-                      className='bg-white rounded-2xl p-lg border border-primary-500/10 hover:border-brand-green/30 hover:shadow-md transition-all duration-300 group'
+                      className={`sr-up sr-d${(i % 3) + 1} bg-white rounded-2xl p-lg border border-primary-500/10 hover:border-brand-green/30 hover:shadow-md transition-all duration-300 group`}
                     >
                       <div className='w-10 h-10 rounded-xl bg-primary-500/10 text-primary-500 flex items-center justify-center mb-md group-hover:bg-brand-green/10 group-hover:text-brand-green transition-colors'>
                         {CATEGORY_ICONS[i] ?? CATEGORY_ICONS[0]}
@@ -488,7 +488,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
         {/* ── HOW IT WORKS ──────────────────────────────────────────── */}
         <section id='how-it-works' className='bg-white py-4xl lg:py-5xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('howItWorks.eyebrow')}
               </p>
@@ -501,7 +501,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
               {steps.map((step, i) => (
                 <div
                   key={i}
-                  className='group bg-cream rounded-3xl p-3xl hover:shadow-md transition-all duration-300 border border-transparent hover:border-brand-green/20'
+                  className={`sr-up sr-d${(i % 3) + 1} group bg-cream rounded-3xl p-3xl hover:shadow-md transition-all duration-300 border border-transparent hover:border-brand-green/20`}
                 >
                   <div
                     className={`w-14 h-14 rounded-2xl ${STEP_COLORS[i] ?? STEP_COLORS[0]} flex items-center justify-center mb-xl shadow-md`}
@@ -519,7 +519,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
         {/* ── REVENUE CALCULATOR ────────────────────────────────────── */}
         <section className='bg-primary-500 py-4xl lg:py-5xl bg-grain'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-6xl'>
+            <div className='sr-up text-center mb-6xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-secondary-light mb-md'>
                 {t('calculator.eyebrow')}
               </p>
@@ -538,7 +538,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
         {/* ── WHY JOIN ──────────────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-5xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('benefits.eyebrow')}
               </p>
@@ -552,7 +552,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
               {benefits.map((b, i) => (
                 <div
                   key={b.title}
-                  className='bg-white rounded-3xl p-2xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300'
+                  className={`sr-up sr-d${(i % 3) + 1} bg-white rounded-3xl p-2xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300`}
                 >
                   <InkIcon
                     name={BENEFIT_ICONS[i] ?? 'moneybag'}
@@ -592,7 +592,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
 
         {/* ── CLOSING CTA ───────────────────────────────────────────── */}
         <section className='bg-brand-green relative overflow-hidden py-5xl lg:py-28'>
-          <div className='relative mx-auto max-w-3xl px-2xl text-center'>
+          <div className='sr-up relative mx-auto max-w-3xl px-2xl text-center'>
             <p className='text-white/75 text-xs font-bold uppercase tracking-[0.3em] mb-lg'>
               {t('closing.eyebrow')}
             </p>

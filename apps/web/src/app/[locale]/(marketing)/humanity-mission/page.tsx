@@ -227,7 +227,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
                 >
                   {t('pledge.percent')}
                 </p>
-                <h2 className='text-2xl md:text-3xl font-bold text-primary-500 mb-lg font-heading'>
+                <h2 className='sr-up text-2xl md:text-3xl font-bold text-primary-500 mb-lg font-heading'>
                   {t('pledge.headline')}
                 </h2>
                 <p className='text-sm md:text-base text-primary-500/70 leading-relaxed max-w-lg mx-auto'>
@@ -242,7 +242,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
         <section className='bg-white px-lg py-5xl'>
           <div className='max-w-5xl mx-auto'>
             {/* Section header */}
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.2em] text-primary-500 mb-sm'>
                 {t('pillars.eyebrow')}
               </p>
@@ -256,7 +256,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
               {pillars.map((pillar, i) => (
                 <div
                   key={i}
-                  className='group bg-cream rounded-2xl p-2xl border border-brand-coral/10 hover:border-brand-coral/30 hover:shadow-md transition-all duration-300'
+                  className={`sr-up sr-d${(i % 3) + 1} group bg-cream rounded-2xl p-2xl border border-brand-coral/10 hover:border-brand-coral/30 hover:shadow-md transition-all duration-300`}
                 >
                   {/* Icon circle */}
                   <div className='w-14 h-14 rounded-full bg-brand-coral/10 flex items-center justify-center mb-lg text-primary-500 group-hover:bg-brand-coral/20 transition-colors duration-300'>
@@ -301,7 +301,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
             </svg>
           </div>
 
-          <div className='relative max-w-3xl mx-auto text-center pt-4xl'>
+          <div className='sr-up relative max-w-3xl mx-auto text-center pt-4xl'>
             <p className='text-xs font-bold uppercase tracking-[0.2em] text-primary-300 mb-md'>
               {t('partner.eyebrow')}
             </p>

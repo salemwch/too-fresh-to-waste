@@ -275,7 +275,7 @@ export default function MissionDrivenPage() {
         <section className='bg-cream py-4xl lg:py-6xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
             <div className='grid lg:grid-cols-[1fr_1.6fr] gap-6xl lg:gap-4xl items-start'>
-              <div className='lg:sticky lg:top-6xl'>
+              <div className='sr-up lg:sticky lg:top-6xl'>
                 <p className='text-xs font-black uppercase tracking-[0.3em] text-brand-green mb-xl'>
                   {t('proof.eyebrow')}
                 </p>
@@ -295,7 +295,7 @@ export default function MissionDrivenPage() {
                 {proofItems.map(item => (
                   <div
                     key={item.n}
-                    className='bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-primary-500/20 hover:shadow-md transition-all duration-300'
+                    className='sr-up bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-primary-500/20 hover:shadow-md transition-all duration-300'
                   >
                     <div className='flex items-start gap-xl'>
                       <span className='font-heading text-2xl font-bold text-primary-500/15 shrink-0 leading-none mt-xxs'>
@@ -318,7 +318,7 @@ export default function MissionDrivenPage() {
         {/* ── THE THREE TENSIONS ───────────────────────────────────────────── */}
         <section className='bg-white py-4xl lg:py-6xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-xl'>
+            <div className='sr-up text-center mb-xl'>
               <p className='text-xs font-black uppercase tracking-[0.3em] text-brand-green mb-lg'>
                 {t('tensions.eyebrow')}
               </p>
@@ -369,7 +369,7 @@ export default function MissionDrivenPage() {
         {/* ── WHO WE'RE FOR / NOT FOR ───────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-6xl relative overflow-hidden'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-black uppercase tracking-[0.3em] text-brand-green mb-lg'>
                 {t('audience.eyebrow')}
               </p>
@@ -380,7 +380,7 @@ export default function MissionDrivenPage() {
 
             <div className='grid lg:grid-cols-2 gap-xl lg:gap-2xl'>
               {/* Built for */}
-              <div className='bg-primary-500 rounded-3xl p-4xl lg:p-6xl'>
+              <div className='sr-up bg-primary-500 rounded-3xl p-4xl lg:p-6xl'>
                 <div className='flex items-center gap-md mb-3xl'>
                   <div className='w-3 h-3 rounded-full bg-secondary-light' aria-hidden='true' />
                   <p className='text-secondary-light text-xs font-black uppercase tracking-[0.3em]'>
@@ -409,7 +409,7 @@ export default function MissionDrivenPage() {
               </div>
 
               {/* Not for */}
-              <div className='bg-white rounded-3xl p-4xl lg:p-6xl border-2 border-primary-500/10'>
+              <div className='sr-up sr-d1 bg-white rounded-3xl p-4xl lg:p-6xl border-2 border-primary-500/10'>
                 <div className='flex items-center gap-md mb-3xl'>
                   <div className='w-3 h-3 rounded-full bg-primary-500/20' aria-hidden='true' />
                   <p className='text-primary-500/75 text-xs font-black uppercase tracking-[0.3em]'>
@@ -449,7 +449,7 @@ export default function MissionDrivenPage() {
 
         {/* ── THE INVITATION - doors ────────────────────────────────────────── */}
         <section className='bg-white py-4xl lg:py-5xl'>
-          <div className='mx-auto max-w-5xl px-2xl lg:px-4xl mb-3xl text-center'>
+          <div className='sr-up mx-auto max-w-5xl px-2xl lg:px-4xl mb-3xl text-center'>
             <p className='text-xs font-black uppercase tracking-[0.3em] text-brand-green mb-lg'>
               {t('invitation.eyebrow')}
             </p>

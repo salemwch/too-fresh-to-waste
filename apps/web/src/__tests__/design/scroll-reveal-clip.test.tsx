@@ -35,6 +35,8 @@ jest.mock('@/i18n/routing', () => ({
 }));
 
 const SRC = join(__dirname, '..', '..');
+/** Names the classes in its selector to watch them; renders none. */
+const DEFINES_ONLY = new Set(['components/motion/ScrollRevealObserver.tsx']);
 const SIDEWAYS_ENTRANCE = /\bsr-(?:left|right)\b/;
 
 function sourceFiles(dir: string): string[] {
@@ -57,6 +59,7 @@ describe('sideways scroll-reveal entrances are clipped', () => {
     const users = sourceFiles(SRC)
       .filter(file => SIDEWAYS_ENTRANCE.test(readFileSync(file, 'utf8')))
       .map(file => relative(SRC, file).replaceAll('\\', '/'))
+      .filter(file => !DEFINES_ONLY.has(file))
       .sort();
 
     // A new user of sr-left / sr-right must be added to RENDERED.

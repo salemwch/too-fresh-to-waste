@@ -342,7 +342,7 @@ export default function CareersPage() {
         {/* ── VISION & EXPANSION ───────────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-6xl relative overflow-hidden'>
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('vision.eyebrow')}
               </p>
@@ -369,7 +369,7 @@ export default function CareersPage() {
                 {stages.map((stage, i) => {
                   const art = EXPANSION_ART[i] ?? EXPANSION_ART[0];
                   return (
-                    <div key={stage.region} className='relative'>
+                    <div key={stage.region} className={`sr-up sr-d${(i % 3) + 1} relative`}>
                       {/* Step dot */}
                       <div
                         className={`hidden lg:flex absolute -top-[3px] left-1/2 -translate-x-1/2 w-6 h-6 rounded-full border-2 border-white items-center justify-center shadow-md z-10 ${art.active ? 'bg-brand-teal' : 'bg-primary-500/25'}`}
@@ -410,7 +410,10 @@ export default function CareersPage() {
               </p>
               <div className='flex flex-wrap justify-center gap-lg lg:gap-4xl'>
                 {countries.map((name, i) => (
-                  <div key={name} className='flex flex-col items-center gap-1.5'>
+                  <div
+                    key={name}
+                    className={`sr-up sr-d${(i % 3) + 1} flex flex-col items-center gap-1.5`}
+                  >
                     <span className='text-3xl leading-none'>{GCC_FLAGS[i]}</span>
                     <span className='text-xs font-bold text-primary-500/75 text-center'>
                       {name}
@@ -441,7 +444,7 @@ export default function CareersPage() {
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('positions.eyebrow')}
               </p>
-              <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
+              <h2 className='sr-up font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
                 {t('positions.titleStart')}{' '}
                 <span className='text-brand-green italic'>{t('positions.titleEm')}</span>
               </h2>
@@ -457,7 +460,7 @@ export default function CareersPage() {
                 return (
                   <div
                     key={meta.id}
-                    className={`group relative bg-cream rounded-3xl p-3xl lg:p-4xl border-2 ${meta.accentBorder} hover:shadow-xl transition-all duration-300 overflow-hidden`}
+                    className={`sr-up sr-d${(i % 3) + 1} group relative bg-cream rounded-3xl p-3xl lg:p-4xl border-2 ${meta.accentBorder} hover:shadow-xl transition-all duration-300 overflow-hidden`}
                   >
                     {/* Background pattern */}
                     <div
@@ -560,7 +563,7 @@ export default function CareersPage() {
             </svg>
           </div>
 
-          <div className='relative mx-auto max-w-5xl px-2xl lg:px-4xl pt-4xl text-center'>
+          <div className='sr-up relative mx-auto max-w-5xl px-2xl lg:px-4xl pt-4xl text-center'>
             <GlobeIcon className='w-10 h-10 text-secondary-light mx-auto mb-2xl' />
             <h2 className='font-heading text-3xl lg:text-5xl font-bold text-white mb-xl leading-tight'>
               {t('culture.titleStart')}
@@ -576,7 +579,7 @@ export default function CareersPage() {
         {/* ── APPLICATION FORM ─────────────────────────────────────────────── */}
         <section id='apply' className='bg-cream py-4xl lg:py-6xl scroll-mt-20'>
           <div className='mx-auto max-w-3xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('form.eyebrow')}
               </p>

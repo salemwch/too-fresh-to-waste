@@ -261,7 +261,7 @@ export default async function ConsumerPage({ params }: PageProps) {
         {/* ── QUICK WINS ───────────────────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-5xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-6xl'>
+            <div className='sr-up text-center mb-6xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-sm'>
                 {t('quickWins.eyebrow')}
               </p>
@@ -276,7 +276,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                 return (
                   <div
                     key={w.label}
-                    className='bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300'
+                    className={`sr-up sr-d${(i % 3) + 1} bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300`}
                   >
                     <InkIcon name={icon} tone='green' className='mb-xl size-14' />
                     <p className='text-xl font-black text-primary-500 mb-xs leading-tight'>
@@ -304,7 +304,7 @@ export default async function ConsumerPage({ params }: PageProps) {
         {/* ── HOW IT WORKS ─────────────────────────────────────────────────── */}
         <section className='bg-white py-4xl lg:py-5xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('howItWorks.eyebrow')}
               </p>
@@ -320,7 +320,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                 return (
                   <div
                     key={step.n}
-                    className='group bg-cream rounded-3xl p-3xl hover:shadow-md transition-all duration-300 border border-transparent hover:border-brand-green/20 relative overflow-hidden'
+                    className={`sr-up sr-d${(i % 3) + 1} group bg-cream rounded-3xl p-3xl hover:shadow-md transition-all duration-300 border border-transparent hover:border-brand-green/20 relative overflow-hidden`}
                   >
                     {/* Step number badge */}
                     <div
@@ -389,7 +389,7 @@ export default async function ConsumerPage({ params }: PageProps) {
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl pt-6xl'>
             <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
               {/* Left - copy */}
-              <div>
+              <div className='sr-up'>
                 <p className='text-xs font-bold uppercase tracking-[0.25em] text-secondary-light mb-lg'>
                   {t('wallet.eyebrow')}
                 </p>
@@ -552,7 +552,7 @@ export default async function ConsumerPage({ params }: PageProps) {
               </div>
 
               {/* Right - copy */}
-              <div>
+              <div className='sr-up'>
                 <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-lg'>
                   {t('planet.eyebrow')}
                 </p>
@@ -611,7 +611,7 @@ export default async function ConsumerPage({ params }: PageProps) {
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
             <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
               {/* Left - copy */}
-              <div>
+              <div className='sr-up'>
                 <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-lg'>
                   {t('referral.eyebrow')}
                 </p>
@@ -709,7 +709,7 @@ export default async function ConsumerPage({ params }: PageProps) {
 
           {/* Decorative glows */}
 
-          <div className='relative mx-auto max-w-3xl px-2xl text-center pt-6xl'>
+          <div className='sr-up relative mx-auto max-w-3xl px-2xl text-center pt-6xl'>
             <p className='text-white/75 text-xs font-bold uppercase tracking-[0.3em] mb-lg'>
               {t('finalCta.eyebrow')}
             </p>

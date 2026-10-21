@@ -116,7 +116,7 @@ export default function DreamClient() {
         aria-labelledby='dream-problem'
       >
         <div className='mx-auto grid max-w-6xl gap-6xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-4xl'>
-          <div className='flex flex-col gap-xl'>
+          <div className='sr-up flex flex-col gap-xl'>
             <p className='text-[11px] font-medium tracking-[0.22em] text-white/75 uppercase'>
               {t('problem.eyebrow')}
             </p>
@@ -144,7 +144,7 @@ export default function DreamClient() {
         aria-labelledby='dream-wins'
       >
         <div className='mx-auto flex max-w-6xl flex-col gap-6xl'>
-          <div className='flex flex-col gap-lg'>
+          <div className='sr-up flex flex-col gap-lg'>
             <p className='text-[11px] font-medium tracking-[0.22em] text-white/75 uppercase'>
               {t('wins.eyebrow')}
             </p>
@@ -158,7 +158,7 @@ export default function DreamClient() {
 
           <div className='grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4'>
             {WINNERS.map(key => (
-              <article key={key} className='bg-primary-500 flex flex-col gap-md p-2xl'>
+              <article key={key} className='sr-up bg-primary-500 flex flex-col gap-md p-2xl'>
                 <InkIcon name={WINNER_ICONS[key]} tone='gold' className='size-10' />
                 <h3 className='font-heading text-lg text-white'>{t(`wins.${key}.who`)}</h3>
                 <p className='text-sm leading-relaxed text-white/75'>{t(`wins.${key}.what`)}</p>
@@ -176,7 +176,7 @@ export default function DreamClient() {
 
       {/* ── Close ────────────────────────────────────────────── */}
       <section className='border-t border-white/10 px-lg py-5xl md:py-28'>
-        <div className='mx-auto flex max-w-3xl flex-col items-center gap-3xl text-center'>
+        <div className='sr-up mx-auto flex max-w-3xl flex-col items-center gap-3xl text-center'>
           <h2 className='font-heading text-3xl leading-[1.06] text-white md:text-5xl'>
             {/* A fourth mark on this page, by owner decision (DESIGN.md §19-E41).
                 Static: this page has no scroll reveal. */}

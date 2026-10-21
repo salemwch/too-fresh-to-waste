@@ -112,7 +112,10 @@ export default async function HowToCollectPage({ params }: PageProps) {
               {steps.map((step, i) => {
                 const screen = STEP_SCREENS[i];
                 return (
-                  <div key={step.n} className='grid lg:grid-cols-2 gap-6xl lg:gap-4xl items-start'>
+                  <div
+                    key={step.n}
+                    className={`sr-up grid lg:grid-cols-2 gap-6xl lg:gap-4xl items-start`}
+                  >
                     {/* LEFT - text */}
                     <div className='order-2 lg:order-1'>
                       <div className='flex items-center gap-md mb-xl'>
@@ -204,7 +207,7 @@ export default async function HowToCollectPage({ params }: PageProps) {
 
         {/* ── CTA ──────────────────────────────────────────────────────── */}
         <section className='bg-primary-500 py-4xl lg:py-5xl'>
-          <div className='mx-auto max-w-2xl px-2xl text-center'>
+          <div className='sr-up mx-auto max-w-2xl px-2xl text-center'>
             <h2 className='font-heading text-3xl lg:text-4xl font-bold text-white mb-lg'>
               {t.rich('cta.title', { underlined: marks.underlined('gold') })}
             </h2>

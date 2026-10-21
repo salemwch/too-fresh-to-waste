@@ -3,9 +3,11 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * Marks an element `data-revealed="true"` the first time it enters the
- * viewport, so descendants carrying `.sr-*` can transition in. One observer
- * per section, disconnected on first hit - the reveal never replays.
+ * Marks a section `data-revealed="true"` the first time it enters the
+ * viewport. Its hand-drawn marks (`play="reveal"`, §13.14) wait for that flag.
+ * The `.sr-*` entrances no longer do: each one is revealed on its own by
+ * `ScrollRevealObserver` (DESIGN.md §8.4). One observer per section,
+ * disconnected on first hit - the reveal never replays.
  *
  * Reduced motion is handled in CSS, not here. Under `prefers-reduced-motion`
  * the `.sr-*` transforms are dropped and only the opacity fade remains, so the

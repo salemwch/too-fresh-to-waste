@@ -272,7 +272,7 @@ export default async function BlogPostPage({ params }: PostPageProps) {
         {/* ── RELATED POSTS ─────────────────────────────────────────── */}
         {related.length > 0 && (
           <section className='border-t border-brand-deep/10 bg-white/30'>
-            <div className='mx-auto w-full max-w-[1400px] px-4xl py-14'>
+            <div className='sr-up mx-auto w-full max-w-[1400px] px-4xl py-14'>
               <p className='text-xs uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {ui.keepReading}
               </p>
@@ -310,7 +310,7 @@ export default async function BlogPostPage({ params }: PostPageProps) {
 
         {/* ── CTA ───────────────────────────────────────────────────── */}
         <section className='bg-brand-deep text-brand-cream py-14'>
-          <div className='mx-auto w-full max-w-[720px] px-4xl text-center'>
+          <div className='sr-up mx-auto w-full max-w-[720px] px-4xl text-center'>
             <p className='text-xs uppercase tracking-[0.25em] text-brand-green mb-lg'>
               {ui.ctaEyebrow}
             </p>

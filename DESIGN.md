@@ -923,6 +923,37 @@ Mobile springs: `gentle` (d15/s120), `standard` (d20/s150), `bouncy` (d10/s120),
    `display: none`, replays then; accepted.) Filled marks still use `transform`.
    Nothing else may animate a paint property.
 
+### 8.4 Scroll reveal (marketing)
+
+One entrance for every marketing page, taken from `/parcless-bag` at the owner's
+request (2026-10-21): content rises into place as each piece scrolls into view,
+rather than a whole section appearing at once.
+
+| Property | Value                                                                                                            |
+| -------- | ---------------------------------------------------------------------------------------------------------------- |
+| Trigger  | each element, once, when 12% of it is in view (or, for one too tall for that, once its top is 12% up the screen) |
+| Duration | 700ms (inside `slowest`)                                                                                         |
+| Easing   | `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (an ease-out)                                                             |
+| Rise     | `sr-up` 36px; `sr-left` / `sr-right` 60px; `sr-scale` 0.85                                                       |
+| Stagger  | `sr-d1` to `sr-d4`: 100ms steps                                                                                  |
+
+- **Opt in with a class, nothing else.** `sr-up` (or a sideways / scale variant)
+  on the element; `sr-d1`-`sr-d4` or an authored `--sr-delay` to stagger
+  siblings that enter together. `ScrollRevealObserver`, mounted once in the
+  marketing layout, finds every one, including ones rendered later.
+- **Never on the hero or anything above the fold.** It would start invisible on
+  load. The hero keeps its own `load` entrance.
+- **Never on a control the user is about to use** (a form field, a filter).
+  Headings, copy blocks, cards and figures only.
+- **A CSS animation of the `translate` / `scale` properties** (the transform
+  family, so §8.3 rule 1 holds), never a transition of `transform`: it composes
+  with an element's own tilt or hover lift and leaves its hover transitions
+  alone, so the class can go straight on a card.
+- Hidden only under `@media (scripting: enabled)`; reduced motion keeps a 350ms
+  fade with no movement (§8.3 rule 3).
+- Sideways entrances need `overflow-x-clip` on their section
+  (`scroll-reveal-clip.test.tsx`).
+
 ---
 
 ## 9. Responsive Behaviour
@@ -3159,3 +3190,4 @@ deliberate decision from a drift.
 | 2026-10-18 | §3.4 and §13.13: hand-drawn notes show on phones, in flow, at `text-xl` below `sm` (owner request). Marketing sections that slide content in from the side clip their own horizontal overflow (`overflow-x-clip`); Android Chrome widened the page around them despite `overflow-x: clip` on `<html>`.                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 2026-10-20 | §3.1: font stacks rebuilt in `lib/font-stacks.ts` and set on `<html>` per direction (owner request: Arabic and first-paint audit). Arabic body text rendered in Segoe UI on Windows, because each face's own `fallback` list put `system-ui` before Noto Sans Arabic; those lists also stopped next/font from emitting its size-matched fallback faces. Web faces now come before every fallback, RTL puts Noto first in every stack (not only on `body`), and hand-written stacks (auth theme, FAQ, partner kit, two undefined variables on marketing) use the shared properties.                                                                                                                         |
 | 2026-10-21 | §13.16 opened: ink pieces, a second hand-drawn family that carries content and does not count toward §13.14's cap (owner pick from a concept page: pieces 1, 2, 3, 4 and 6; the pen route between steps was declined). New: `PenStrike` (/how-to-collect), `InkIcon` (/contact, /consumer quick wins, homepage audience split, /locations), `InkTick` (/how-to-collect lists), `TapedPrint` (/blog featured photo), `Postmark` (/contact).                                                                                                                                                                                                                                                                 |
+| 2026-10-21 | §8.4 added: one scroll reveal for every marketing page, taken from `/parcless-bag` at the owner's request. Each element rises in once 12% of it is in view (700ms, ease-out `cubic-bezier(0.25, 0.46, 0.45, 0.94)`, 36px), instead of a whole section at once. `ScrollRevealObserver` in the marketing layout replaces the page's own observer.                                                                                                                                                                                                                                                                                                                                                            |
