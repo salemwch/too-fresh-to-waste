@@ -2,7 +2,7 @@
   "metadata": {
     "title": "Too Fresh To Waste - Anti-gaspillage alimentaire en Tunisie",
     "titleTemplate": "%s | Too Fresh To Waste Tunisie",
-    "description": "Luttez contre le gaspillage alimentaire en Tunisie : sauvez les invendus des restaurants, boulangeries et supermarchés près de chez vous, jusqu'à -70%.",
+    "description": "Luttez contre le gaspillage alimentaire en Tunisie : sauvez les invendus des restaurants, boulangeries et supermarchés près de chez vous, jusqu'à -90%.",
     "keywords": "gaspillage alimentaire tunisie, nourriture pas cher tunis, resto surplus, anti gaspillage, livraison nourriture tunisie, repas à petit prix"
   },
   "common": {
@@ -170,12 +170,12 @@
     "bagAlt": "Un panier surprise Too Fresh To Waste, rempli de produits frais",
     "benefits": {
       "saveMoney": {
-        "chip": "-50% OU PLUS",
-        "title": "De bons produits à moitié prix ou moins",
+        "chip": "DE -40% À -90%",
+        "title": "De bons produits de -40 % à -90 %",
         "body": "Mêmes produits, même commerce, même jour. Vous arrivez simplement à la fin."
       },
       "yourMoney": {
-        "chip": "À PARTIR DE 5 TND",
+        "chip": "PRIX FIXÉ PAR CHAQUE COMMERCE",
         "title": "Économisez et achetez plus pour moins",
         "body": "Découvrez des paniers surprises remplis de délicieuses nourritures."
       },
@@ -185,7 +185,7 @@
         "body": "5% de ce que nous gagnons aide des familles, des enfants et des personnes âgées."
       },
       "planet": {
-        "chip": "2,5 KG CO₂e · 190 L D'EAU",
+        "chip": "5,25 KG CO₂e · 2 250 L D'EAU",
         "title": "Vous devenez un héros pour la planète",
         "body": "Jusqu'à un dixième des gaz à effet de serre vient du gaspillage. Pas du vôtre."
       }
@@ -234,7 +234,7 @@
       "note": "Totaux en direct de la plateforme. Quand il n’y a rien à annoncer, un tiret s’affiche plutôt qu’un zéro."
     },
     "close": {
-      "title": "La Tunisie d’abord. Puis partout où l’on ferme avec des rayons encore pleins.",
+      "title": "La <circled>Tunisie</circled> d’abord. Puis partout où l’on ferme avec des rayons encore pleins.",
       "body": "Algérie, Maroc, Golfe - le problème y est identique, et la solution aussi. Mais elle ne voyagera que si elle fonctionne ici d’abord, et cela commence par un commerce de plus dans une ville de plus.",
       "cta": "Rejoindre depuis votre ville"
     }
@@ -329,8 +329,8 @@
       "shareValue": "100%",
       "shareLabel": "du prix vous revient",
       "note": "oui, tout",
-      "marketing": "Marketing gratuit",
-      "supplies": "Achats moins chers"
+      "marketing": "Visibilité incluse",
+      "supplies": "Achats moins chers (bientôt)"
     },
     "downloadNote": "L’appli est gratuite !"
   },
@@ -338,7 +338,7 @@
     "title": "Pourquoi choisir Too Fresh To Waste ?",
     "subtitle": "Rejoignez le mouvement contre le gaspillage alimentaire en Tunisie",
     "saveMoney": {
-      "title": "Économisez jusqu'à 70%",
+      "title": "Économisez jusqu'à 90%",
       "description": "Profitez de repas de qualité à prix réduit auprès des meilleurs restaurants de Tunis, Sousse, Sfax et plus encore."
     },
     "saveFood": {
@@ -364,7 +364,7 @@
       },
       "reserve": {
         "title": "Réservez votre repas",
-        "description": "Choisissez et payez en quelques clics."
+        "description": "Choisissez et réservez en quelques clics."
       },
       "pickup": {
         "title": "Récupérez",
@@ -401,7 +401,7 @@
   },
   "testimonials": {
     "title": "Ce que disent nos utilisateurs",
-    "subtitle": "Rejoignez des milliers de Tunisiens satisfaits"
+    "subtitle": "Rejoignez la communauté qui sauve des paniers"
   },
   "download": {
     "title": "Téléchargez l'application",
@@ -410,7 +410,7 @@
     "playStore": "Disponible sur Google Play"
   },
   "footer": {
-    "description": "Too Fresh To Waste est la première marketplace tunisienne qui vous connecte aux restaurants et magasins locaux pour sauver les surplus alimentaires à des prix incroyables.",
+    "description": "Too Fresh To Waste est la marketplace tunisienne qui vous connecte aux restaurants et magasins locaux pour sauver les surplus alimentaires à des prix incroyables.",
     "tagline": "Sauvez la nourriture. Sauvez des vies. Sauvez la planète. Faites la différence.",
     "sections": {
       "about": {
@@ -438,7 +438,8 @@
         "terms": "Termes & Conditions",
         "privacy": "Politique de confidentialité",
         "cookies": "Politique de cookies",
-        "security": "Sécurité"
+        "security": "Sécurité",
+        "cookieSettings": "Paramètres des cookies"
       },
       "cities": {
         "title": "Villes",
@@ -488,10 +489,11 @@
     "stayTuned": "Restez à l'écoute pour les mises à jour. Abonnez-vous à notre newsletter ci-dessous pour être le premier informé."
   },
   "appLaunchModal": {
-    "title": "Application bientôt disponible",
-    "heading": "L'application sera bientôt disponible",
-    "description": "Nous mettons la touche finale à l'application mobile. Elle sera disponible sur l'App Store et Google Play très bientôt.",
-    "platforms": "Disponible sur iOS et Android · Téléchargement gratuit",
+    "title": "Bientôt sur l’App Store",
+    "heading": "Bientôt sur l’App Store",
+    "description": "La version iPhone arrive bientôt. En attendant, l’application est déjà disponible sur Google Play pour les téléphones Android.",
+    "playCta": "Télécharger sur Google Play",
+    "platforms": "Android dès maintenant · iPhone bientôt · Application gratuite",
     "note": "bientôt !"
   },
   "section4": {
@@ -535,7 +537,7 @@
     "faqs": {
       "faq1": {
         "question": "Comment fonctionne Too Fresh To Waste ?",
-        "answer": "Too Fresh To Waste vous connecte aux restaurants, boulangeries, hôtels et épiceries locales qui ont des surplus alimentaires. Parcourez les offres près de chez vous, réservez votre repas, payez en toute sécurité et récupérez-le à l'heure désignée ou choisissez la livraison à domicile. C'est aussi simple que ça !"
+        "answer": "Too Fresh To Waste vous connecte aux restaurants, boulangeries, hôtels et épiceries locales qui ont des surplus alimentaires. Parcourez les offres près de chez vous, réservez votre repas, puis récupérez-le à l'heure désignée et payez sur place, ou choisissez la livraison à domicile et payez à la réception. C'est aussi simple que ça !"
       },
       "faq2": {
         "question": "Quelle est la solution entreprise ?",
@@ -640,7 +642,7 @@
     "food": "Nourriture",
     "surpriseBag": "Sac Surprise",
     "events": "Événements",
-    "onlinePayment": "Paiement en Ligne"
+    "payOnReceipt": "Paiement au retrait ou à la livraison"
   },
   "auth": {
     "login": "Se connecter",
@@ -2351,12 +2353,7 @@
     "heroBadge": "Pour les entreprises engagées",
     "heroTitle": "Transformez vos surplus en revenus.",
     "heroTitleAccent": "Développez votre activité avec un marketing intelligent.",
-    "heroDescription": "Rejoignez plus de 2 000 magasins qui réduisent déjà le gaspillage et augmentent leurs bénéfices.",
-    "statRevenue": "Hausse du CA",
-    "statStores": "Magasins inscrits",
-    "statGrowth": "Croissance stratégique",
-    "testimonialQuote": "Nous avons réduit le gaspillage de 60 % et gagné des centaines de nouveaux clients en seulement 3 mois.",
-    "testimonialAuthor": "- Sarah K., Green Grocers Amsterdam",
+    "heroDescription": "Mettez en ligne vos invendus en moins de 2 minutes et transformez-les en chiffre d’affaires plutôt qu’en déchet.",
     "searchPlaceholder": "Recherchez votre magasin...",
     "termsPrefix": "En continuant, vous acceptez la",
     "privacyPolicy": "Politique de confidentialité",
@@ -2648,9 +2645,9 @@
         "Zéro gaspillage",
         "Revenu supplémentaire",
         "Impact positif",
-        "Première en Tunisie",
+        "Fait en Tunisie",
         "Simple & rapide",
-        "Certifié RSE"
+        "Suivi RSE inclus"
       ]
     },
     "concept": {
@@ -2667,24 +2664,26 @@
         "Conserveries"
       ],
       "badge": "Nouveau en Tunisie",
-      "statLabel": "Impact mensuel moyen · partenaires actifs",
-      "statDesc": "des fabricants partenaires réduisent leur taux de déchets alimentaires de 70 à 80 % en moins de 3 mois.",
+      "statLabel": "Gaspillés par habitant et par an en Tunisie",
+      "statValue": "172",
+      "statUnit": " kg",
+      "statDesc": "Source : PNUE, Food Waste Index Report 2024. Chaque sac vendu en retire une part de la poubelle.",
       "miniStats": [
         {
-          "n": "+42%",
-          "l": "revenus issus des invendus"
+          "n": "40-90%",
+          "l": "de réduction pour vos clients"
         },
         {
-          "n": "2.4k",
-          "l": "utilisateurs actifs au lancement"
+          "n": "60 j",
+          "l": "d’essai pour démarrer"
         },
         {
-          "n": "48h",
-          "l": "délai d'intégration"
+          "n": "24 h",
+          "l": "pour vous répondre"
         },
         {
-          "n": "0 DT",
-          "l": "frais d'installation"
+          "n": "3",
+          "l": "langues : arabe, français, anglais"
         }
       ]
     },
@@ -2698,19 +2697,19 @@
           "n": "01",
           "icon": "📦",
           "title": "Vous préparez le sac",
-          "body": "Chaque soir - ou selon votre fréquence - vos équipes conditionnent les surplus du jour dans un Parcless Bag standardisé. Valeur réelle : 2 à 3× le prix de vente sur l'application."
+          "body": "Chaque soir - ou selon votre fréquence - vos équipes conditionnent les surplus du jour dans un Parcless Bag standardisé, vendu de 40 à 90 % sous sa valeur réelle."
         },
         {
           "n": "02",
           "icon": "📱",
           "title": "Les clients réservent",
-          "body": "Votre offre apparaît sur Too Fresh To Waste. Les consommateurs locaux réservent et paient depuis l'application. Zéro gestion commerciale supplémentaire de votre côté."
+          "body": "Votre offre apparaît sur Too Fresh To Waste. Les consommateurs locaux réservent depuis l'application et paient au retrait. Zéro gestion commerciale supplémentaire de votre côté."
         },
         {
           "n": "03",
           "icon": "💳",
           "title": "Vous êtes payé",
-          "body": "Le paiement est versé directement. Accédez à vos données en temps réel : sacs vendus, revenus générés, CO₂ évité - un dashboard RSE complet inclus."
+          "body": "Le client vous paie directement, au retrait. Accédez à vos données en temps réel : sacs vendus, revenus générés, CO₂ évité - un dashboard RSE complet inclus."
         }
       ]
     },
@@ -2723,51 +2722,54 @@
       "items": [
         {
           "title": "Revenus sur l'invendable",
-          "body": "Transformez chaque unité non vendue en cash. Les invendus que vous jetiez représentent une perte sèche - le Parcless Bag les convertit en source de revenus complémentaire, sans effort commercial supplémentaire.",
-          "big": "+42%"
+          "body": "Transformez chaque unité non vendue en cash. Les invendus que vous jetiez représentent une perte sèche - le Parcless Bag les convertit en source de revenus complémentaire, sans effort commercial supplémentaire."
         },
         {
-          "title": "Label Zéro Gaspillage",
-          "body": "Obtenez une certification RSE reconnue. Affichez votre engagement sur vos emballages, supports de communication et appels d'offres publics."
+          "title": "Des chiffres pour votre RSE",
+          "body": "Suivez dans votre tableau de bord les sacs vendus et le CO₂ évité, à reprendre dans vos rapports RSE et vos appels d’offres."
         },
         {
           "title": "Dashboard temps réel",
           "body": "Visualisez vos performances anti-gaspi, vos revenus par période, et votre bilan carbone économisé - mois par mois."
         },
         {
-          "title": "Intégration en 48 h",
-          "body": "Notre équipe se charge de tout. Onboarding, formation, support dédié. Vous êtes opérationnel en deux jours ouvrés."
+          "title": "Accompagnement au démarrage",
+          "body": "Notre équipe vous accompagne : inscription, prise en main, support dédié."
         },
         {
-          "title": "Avantage fiscal",
-          "body": "Les dons alimentaires bénéficient d'avantages fiscaux en Tunisie. Notre documentation facilite vos déclarations annuelles."
+          "title": "Moins de coûts de traitement",
+          "body": "Moins d’invendus jetés, ce sont des bacs plus petits et des frais de collecte réduits."
         },
         {
           "title": "Visibilité locale",
-          "body": "Soyez visible auprès de milliers de consommateurs engagés - une audience premium, sensible à la qualité et à la durabilité."
+          "body": "Soyez visible auprès de consommateurs engagés - une audience sensible à la qualité et à la durabilité."
         }
       ]
     },
     "quote": {
-      "text": "En Tunisie, 30 % de la production alimentaire finit à la poubelle avant même d'atteindre le consommateur. Ensemble, changeons cette statistique.",
-      "cite": "L'équipe Too Fresh To Waste · Tunis, 2025"
+      "text": "Ce qui ne se vend pas ce soir peut encore nourrir quelqu’un ce soir. Ensemble, changeons les habitudes.",
+      "cite": "L’équipe Too Fresh To Waste · Sousse"
     },
     "cta": {
       "label": "Rejoindre le programme",
       "headline": "Votre première",
       "headlineEm": "démarche anti-gaspi.",
-      "body": "Laissez votre email professionnel. Notre équipe vous contacte sous 24 h pour un appel de découverte gratuit et sans engagement. Nous évaluerons ensemble le potentiel de vos surplus.",
+      "body": "Laissez votre email professionnel. Notre équipe vous contacte sous 24 h pour un appel de découverte, sans engagement. Nous évaluerons ensemble le potentiel de vos surplus.",
       "placeholder": "votre@entreprise.tn",
       "submit": "Démarrer",
       "submitted": "✓ Reçu - à bientôt !",
-      "note": "Aucun engagement. Réponse sous 24 h. 100 % gratuit."
+      "note": "Aucun engagement. Réponse sous 24 h."
     }
   },
   "cookieConsent": {
     "message": "Nous utilisons des cookies pour garder les choses fraîches - votre expérience, pas vos données.",
     "accept": "Accepter",
     "decline": "Refuser",
-    "learnMore": "Politique de cookies"
+    "learnMore": "Politique de cookies",
+    "title": "Préférences de cookies",
+    "statusAccepted": "Les cookies d’analyse sont activés.",
+    "statusDeclined": "Les cookies d’analyse sont désactivés.",
+    "keepChoice": "Garder mon choix"
   },
   "subscription": {
     "expired": "Votre abonnement a expiré",
@@ -3665,7 +3667,7 @@
     },
     "consumer": {
       "label": "Je veux manger moins cher",
-      "body": "Achetez de bons produits près de chez vous à moitié prix ou moins, à récupérer le jour même.",
+      "body": "Achetez de bons produits près de chez vous de -40 % à -90 %, à récupérer le jour même.",
       "cta": "Télécharger l’application"
     }
   },
@@ -3840,7 +3842,7 @@
       },
       {
         "question": "Comment Too Fresh To Waste réduit-il le gaspillage en Tunisie ?",
-        "answer": "Too Fresh To Waste met en relation les consommateurs avec les restaurants et commerces qui ont des invendus, revendus de 35 à 90% moins cher au lieu d’être jetés."
+        "answer": "Too Fresh To Waste met en relation les consommateurs avec les restaurants et commerces qui ont des invendus, revendus de 40 à 90% moins cher au lieu d’être jetés."
       },
       {
         "question": "Qu’est-ce qu’un panier surprise ?",
@@ -3891,12 +3893,18 @@
           "Comparez la valeur initiale et ce que vous payez",
           "Touchez Reserve quand vous êtes prêt - quelques secondes suffisent"
         ],
-        "tip": null
+        "tip": null,
+        "price": {
+          "was": "10,00 TND",
+          "now": "5,00 TND",
+          "caption": "exemple tiré de l’appli",
+          "label": "Exemple tiré de l’appli : valeur initiale 10,00 TND, vous payez 5,00 TND."
+        }
       },
       {
         "n": "03",
         "title": "Choisissez la quantité",
-        "body": "Une fenêtre de réservation s’ouvre et vous demande combien de paniers vous voulez. Choisissez la quantité et confirmez. Le paiement se fait de façon sécurisée dans l’application - aucun espèces au comptoir.",
+        "body": "Une fenêtre de réservation s’ouvre et vous demande combien de paniers vous voulez. Choisissez la quantité et confirmez. Pour l’instant, vous payez sur place au moment du retrait (ou à la livraison) ; le paiement en ligne arrive bientôt.",
         "bullets": [
           "Choisissez 1 panier ou plus selon les disponibilités",
           "Le total se met à jour en temps réel pendant votre sélection",
@@ -3947,7 +3955,7 @@
         "bullets": [
           "Les points sont ajoutés immédiatement après chaque retrait confirmé",
           "Consultez votre rang dans le classement communautaire à tout moment",
-          "Les 3 premiers gagnent un smartphone quand la communauté atteint son objectif",
+          "Les premiers du classement gagnent le grand prix, choisi par vote, quand la communauté atteint son objectif",
           "Tous les autres reçoivent 10% de réduction chez un commerce de leur choix"
         ],
         "tip": "Plus vous sauvez de paniers, plus vous montez. Chaque retrait compte."
@@ -3957,7 +3965,7 @@
   "consumer": {
     "meta": {
       "title": "Économisez, sauvez des repas, gagnez des prix - Too Fresh To Waste",
-      "description": "Sauvez les invendus des restaurants et boulangeries près de chez vous jusqu’à -70%. Gagnez des points, aidez la planète et tentez de gagner un smartphone."
+      "description": "Sauvez les invendus des restaurants et boulangeries près de chez vous jusqu’à -90%. Gagnez des points, aidez la planète et visez le grand prix de la saison, choisi par la communauté."
     },
     "schema": {
       "appDescription": "Jusqu’à -90% sur les invendus des restaurants et commerces près de chez vous. Luttez contre le gaspillage et économisez chaque jour."
@@ -3970,7 +3978,7 @@
       "titleStart": "Bonne cuisine.",
       "titleEm": "<circled>Petit</circled> prix.",
       "titleEnd": "Meilleur monde.",
-      "lede": "Chaque jour, les restaurants et boulangeries de Tunisie ont de délicieux invendus. Vous les récupérez à -50% et plus - et ensemble, nous les empêchons de finir à la poubelle.",
+      "lede": "Chaque jour, les restaurants et boulangeries de Tunisie ont de délicieux invendus. Vous les récupérez de -40% à -90% - et ensemble, nous les empêchons de finir à la poubelle.",
       "imageAlt": "À récupérer aujourd’hui - paniers de nourriture fraîche près de chez vous"
     },
     "common": {
@@ -3978,22 +3986,22 @@
       "googlePlay": "Disponible sur Google Play"
     },
     "ticker": [
-      "Jusqu’à -70%",
+      "Jusqu’à -90%",
       "Gagnez des points",
-      "Gagnez un smartphone",
+      "Prix votés par la communauté",
       "Aidez la planète",
-      "Montres connectées",
+      "Classement de la saison",
       "Disponible en Tunisie",
       "Aidez des familles",
       "Grand prix",
-      "Tirage au sort"
+      "10% pour tous les autres"
     ],
     "quickWins": {
       "eyebrow": "Pourquoi ils adorent",
       "title": "Trois raisons d’ouvrir l’application maintenant.",
       "items": [
         {
-          "stat": "Jusqu’à <circled>-70%</circled>",
+          "stat": "Jusqu’à <circled>-90%</circled>",
           "label": "De la vraie nourriture, de vraies économies",
           "body": "De la nourriture de restaurant et de boulangerie qui vaut 2 à 3 fois ce que vous payez. Chaque jour, partout en Tunisie."
         },
@@ -4005,7 +4013,7 @@
         {
           "stat": "Des points, des prix",
           "label": "Plus vous sauvez, plus vous gagnez",
-          "body": "Chaque panier vous rapporte des points. Atteignez l’objectif communautaire et le Drop se déclenche - des téléphones pour le top 3, une réduction pour tous les autres."
+          "body": "Chaque panier vous rapporte des points. Atteignez l’objectif communautaire et le Drop se déclenche - le grand prix, choisi par vote, pour les premiers du classement, une réduction pour tous les autres."
         }
       ]
     },
@@ -4023,7 +4031,7 @@
         {
           "n": "02",
           "title": "Réservez en quelques secondes",
-          "body": "Touchez pour réserver votre panier. Payez en toute sécurité dans l’application. Recevez votre créneau. Votre panier est bloqué - personne d’autre ne peut le prendre.",
+          "body": "Touchez pour réserver votre panier. Recevez votre créneau. Votre panier est bloqué - personne d’autre ne peut le prendre. Vous payez sur place, au retrait.",
           "iconAlt": "Réservez votre panier"
         },
         {
@@ -4101,7 +4109,7 @@
   "marketplaceBag": {
     "meta": {
       "title": "Vendre ses invendus alimentaires - Panier surprise Too Fresh To Waste",
-      "description": "Transformez vos invendus en revenus. Publiez un panier surprise, touchez des milliers de clients près de chez vous et ne jetez plus rien."
+      "description": "Transformez vos invendus en revenus. Publiez un panier surprise, touchez les clients près de chez vous et ne jetez plus rien."
     },
     "schema": {
       "appName": "Too Fresh To Waste - Marketplace du panier surprise",
@@ -4130,12 +4138,13 @@
       "earnValue": "12 TND",
       "earnNote": "contre 0 TND jeté",
       "badgeLabel": "Éco.",
-      "badgeValue": "67%",
+      "badgeValue": "60%",
       "floating": "🔥 En vente à Tunis"
     },
     "ticker": [
+      "Zéro gaspillage",
       "Revenus supplémentaires",
-      "Marketing gratuit",
+      "Visibilité incluse",
       "Plus de clients",
       "Prix complet sur la plupart des paniers"
     ],
@@ -4147,7 +4156,7 @@
         "Vous décidez du contenu - tout ce qui est invendu et encore bon",
         "Vous fixez le prix, jusqu’à 60% de la valeur initiale - la plateforme impose au moins -40%",
         "Les clients viennent à vous - pas de livraison, pas de logistique, tout simplement",
-        "Nous gérons la visibilité - votre panier apparaît à des milliers d’acheteurs proches"
+        "Nous gérons la visibilité - votre panier apparaît aux acheteurs proches"
       ],
       "cta": "Créer mon premier panier →",
       "categoriesLabel": "Adapté à tous les métiers de bouche",
@@ -4181,6 +4190,7 @@
     },
     "howItWorks": {
       "eyebrow": "Simple comme 1-2-3",
+      "title": "Comment ça marche",
       "steps": [
         {
           "n": "01",
@@ -4190,7 +4200,7 @@
         {
           "n": "02",
           "title": "Nous trouvons votre client",
-          "body": "Notre application alerte des milliers de clients proches à la recherche de bonnes affaires. Ils regardent, ils achètent, ils viennent chez vous. Aucun effort marketing de votre côté."
+          "body": "Notre application montre votre panier aux clients proches à la recherche de bonnes affaires. Ils regardent, ils achètent, ils viennent chez vous. Aucun effort marketing de votre côté."
         },
         {
           "n": "03",
@@ -4211,11 +4221,11 @@
       "items": [
         {
           "title": "Transformez le gaspillage en revenus",
-          "body": "Chaque panier vendu est de l’argent que vous auriez jeté. Aucun coût supplémentaire - du bénéfice récupéré."
+          "body": "Chaque panier vendu est de l’argent que vous auriez jeté. Vous fixez le prix et la quantité."
         },
         {
-          "title": "Marketing gratuit inclus",
-          "body": "Votre commerce est référencé, mis en avant et vu par des milliers de chasseurs de bonnes affaires - sans budget publicitaire."
+          "title": "Votre commerce mis en avant",
+          "body": "Votre commerce est référencé, mis en avant et vu par les chasseurs de bonnes affaires près de chez vous - sans budget publicitaire."
         },
         {
           "title": "Créez une communauté fidèle",
@@ -4228,7 +4238,7 @@
       ]
     },
     "urgency": {
-      "title": "Les 100 premiers commerces sont mis en avant - gratuitement.",
+      "title": "Les 100 premiers commerces sont mis en avant au lancement.",
       "body": "Les premiers inscrits fixent leur propre prix et gardent une visibilité maximale au lancement.",
       "cta": "Réserver ma place →"
     },
@@ -4242,7 +4252,7 @@
     "faqs": [
       {
         "question": "Qu’est-ce qu’un panier surprise ?",
-        "answer": "Un panier surprise est un lot d’invendus vendu par un commerce local avec 35 à 90% de réduction. Le contenu est une surprise - vous économisez tout en évitant le gaspillage."
+        "answer": "Un panier surprise est un lot d’invendus vendu par un commerce local avec 40 à 90% de réduction. Le contenu est une surprise - vous économisez tout en évitant le gaspillage."
       },
       {
         "question": "Comment récupérer mon panier surprise ?",
@@ -4254,7 +4264,7 @@
       },
       {
         "question": "Combien puis-je économiser avec un panier surprise ?",
-        "answer": "Les paniers surprise sont vendus 35 à 90% moins cher que le prix initial. Un panier valant 20 TND peut être proposé à seulement 5 TND."
+        "answer": "Les paniers surprise sont vendus 40 à 90% moins cher que le prix initial. Un panier valant 20 TND est donc proposé entre 2 et 12 TND, selon le commerce."
       }
     ]
   },
@@ -4267,7 +4277,7 @@
       "eyebrow": "Programme partenaire",
       "titleStart": "Transformez vos invendus",
       "titleEm": "en <underlined>ventes</underlined>",
-      "lede": "Too Fresh To Waste met vos invendus du jour en relation avec des milliers de consommateurs engagés - le jour même, dans votre ville. Vous gardez une vraie marge sur ce qui partait à la poubelle.",
+      "lede": "Too Fresh To Waste met vos invendus du jour en relation avec les consommateurs engagés de votre ville - le jour même. Vous gardez une vraie marge sur ce qui partait à la poubelle.",
       "ctaKit": "Télécharger le kit partenaire",
       "ctaContact": "Parler à notre équipe →"
     },
@@ -4320,18 +4330,20 @@
         },
         {
           "n": "02",
-          "title": "Les clients réservent et paient",
-          "body": "Les utilisateurs de l’application voient votre annonce en temps réel et paient en ligne. Vous êtes prévenu immédiatement."
+          "title": "Les clients réservent",
+          "body": "Les utilisateurs de l’application voient votre annonce en temps réel et la réservent. Vous êtes prévenu immédiatement."
         },
         {
           "n": "03",
-          "title": "Ils récupèrent, vous scannez",
-          "body": "Les clients viennent pendant le créneau. Scannez leur code, remettez le panier - terminé. Zéro administratif, zéro relance."
+          "title": "Ils récupèrent, vous donnez le code",
+          "body": "Les clients viennent pendant le créneau. Donnez-leur le code affiché dans votre tableau de bord : ils le saisissent dans l’appli et paient, vous remettez le panier - terminé. Zéro administratif, zéro relance."
         }
       ]
     },
     "benefits": {
       "eyebrow": "Avantages partenaires",
+      "titleStart": "Ce que les partenaires",
+      "titleEm": "y gagnent vraiment",
       "items": [
         {
           "title": "Du revenu sur le gaspillage",
@@ -4339,7 +4351,7 @@
         },
         {
           "title": "Zéro effort marketing",
-          "body": "Vos invendus sont immédiatement visibles par des milliers d’utilisateurs à la recherche de bonnes affaires près de chez eux."
+          "body": "Vos invendus sont immédiatement visibles par les utilisateurs à la recherche de bonnes affaires près de chez eux."
         },
         {
           "title": "De nouveaux clients fidèles",
@@ -4391,12 +4403,12 @@
       "titleStart": "Construit",
       "titleEm": "ici",
       "titleEnd": ", pour ici.",
-      "lede": "Nous n’adaptons pas un modèle européen à la Tunisie. Nous avons construit Too Fresh To Waste depuis zéro pour le marché alimentaire tunisien - ses rythmes, ses langues, sa logistique.",
+      "lede": "Le modèle a fait ses preuves ailleurs ; nous l’avons construit de zéro pour le marché alimentaire tunisien - ses rythmes, ses langues, sa logistique.",
       "cta": "Télécharger notre kit partenaire →",
       "points": [
         {
-          "title": "En ligne en moins de 48 heures",
-          "body": "Un seul appel suffit. Votre première annonce peut être publiée dans la semaine."
+          "title": "Une mise en route simple",
+          "body": "Un seul appel pour vous inscrire. Nous validons votre commerce, puis vous publiez votre premier panier."
         },
         {
           "title": "Support dans les trois langues",
@@ -4407,8 +4419,8 @@
           "body": "Suivez les paniers vendus, les revenus récupérés, le CO₂ évité et les avis clients."
         },
         {
-          "title": "Ni exclusivité, ni engagement",
-          "body": "Vous restez libre d’utiliser tout autre canal. Nous gagnons quand vous gagnez."
+          "title": "Aucune exclusivité",
+          "body": "Vous restez libre d’utiliser tout autre canal."
         },
         {
           "title": "Un interlocuteur dédié",
@@ -4435,7 +4447,7 @@
       "lede": "Chaque soir, des invendus restent sur vos étagères. Chaque matin, ils ont disparu. Nous pouvons changer cela - dès cette semaine.",
       "ctaKit": "Télécharger le kit partenaire",
       "ctaContact": "Parler à notre équipe",
-      "footnote": "Vous êtes en ligne en moins de 48 heures."
+      "footnote": "Un seul appel pour démarrer."
     }
   },
   "missionDriven": {
@@ -4481,7 +4493,7 @@
         {
           "n": "04",
           "title": "Nos prix sont indexés sur une économie réelle.",
-          "body": "Nous appliquons une règle interne : le consommateur doit économiser au minimum 50% par rapport au prix normal de la même nourriture. Si un partenaire augmente ses prix au point de casser cette règle, il est retiré de la plateforme. Ici, la logique de marché ne prime pas sur la mission."
+          "body": "Nous appliquons une règle : le consommateur économise au minimum 40% par rapport au prix normal de la même nourriture. L’application refuse tout panier en dessous de ce seuil. Ici, la logique de marché ne prime pas sur la mission."
         },
         {
           "n": "05",
@@ -4640,7 +4652,7 @@
       "genderFemale": "Femme",
       "items": [
         {
-          "tagline": "L’architecte du moteur qui nourrit des milliers de personnes.",
+          "tagline": "L’architecte du moteur derrière chaque panier sauvé.",
           "skills": [
             "NestJS / Node.js",
             "MongoDB & Redis",
@@ -5003,7 +5015,7 @@
           "body": "Nous parcourons la plateforme, répondons à vos questions et définissons le périmètre d’un pilote."
         },
         {
-          "title": "Mise en route (48 h)",
+          "title": "Mise en route",
           "body": "Nous créons votre profil commerçant, formons votre équipe et publions votre première annonce."
         },
         {
@@ -5088,13 +5100,13 @@
       },
       {
         "n": "02",
-        "title": "Le client réserve et paie",
-        "body": "Les utilisateurs de l’app TFTW réservent et paient en ligne. Vous êtes prévenu immédiatement."
+        "title": "Le client réserve",
+        "body": "Les utilisateurs de l’app TFTW réservent. Vous êtes prévenu immédiatement."
       },
       {
         "n": "03",
-        "title": "Il récupère, vous scannez",
-        "body": "Scannez son code. Panier remis. Terminé. Aucun administratif, aucune relance."
+        "title": "Il récupère, vous donnez le code",
+        "body": "Donnez-lui le code de votre tableau de bord. Il le saisit et paie, panier remis. Terminé. Aucun administratif, aucune relance."
       }
     ],
     "benefits": [
@@ -5104,7 +5116,7 @@
       },
       {
         "title": "Zéro effort marketing",
-        "body": "Vos invendus sont visibles par des milliers d’utilisateurs TFTW qui cherchent près de chez eux - immédiatement."
+        "body": "Vos invendus sont visibles par les utilisateurs TFTW qui cherchent près de chez eux - immédiatement."
       },
       {
         "title": "De nouveaux clients fidèles",
@@ -5125,8 +5137,8 @@
     ],
     "whyUs": [
       {
-        "title": "En ligne en moins de 48 heures",
-        "body": "Un seul appel suffit. Votre première annonce peut être publiée dans la semaine."
+        "title": "Une mise en route simple",
+        "body": "Un seul appel pour vous inscrire. Nous validons votre commerce, puis vous publiez votre premier panier."
       },
       {
         "title": "Support dans les trois langues",
@@ -5137,8 +5149,8 @@
         "body": "Suivez les paniers vendus, les revenus récupérés, le CO₂ évité et les avis clients."
       },
       {
-        "title": "Ni exclusivité, ni engagement",
-        "body": "Vous restez libre d’utiliser tout autre canal. Nous gagnons quand vous gagnez."
+        "title": "Aucune exclusivité",
+        "body": "Vous restez libre d’utiliser tout autre canal."
       },
       {
         "title": "Un interlocuteur dédié",
@@ -5224,7 +5236,8 @@
           "heading": "Des questions ?",
           "paragraphs": ["Écrivez-nous à <link>support@toofreshtowaste.com</link>."]
         }
-      ]
+      ],
+      "settingsButton": "Modifier mon choix de cookies"
     },
     "accountDeletion": {
       "meta": {
@@ -5417,6 +5430,7 @@
         "description": "Comment Too Fresh To Waste collecte, utilise et protège vos données personnelles, conformément aux normes tunisiennes et internationales de protection des données."
       },
       "title": "Politique de confidentialité",
+      "lastUpdated": "21 octobre 2026",
       "intro": [
         "Too Fresh To Waste (« <b>nous</b> ») exploite la place de marché anti-gaspillage Too Fresh To Waste (le « <b>Service</b> »). La présente politique explique quelles données personnelles nous collectons, comment nous les utilisons et quels droits vous avez au titre du droit applicable - notamment la <em>Loi organique n° 2004-63 relative à la protection des données à caractère personnel</em>, appliquée par l’<b>Instance Nationale de Protection des Données Personnelles (INPDP)</b>, ainsi que des standards alignés sur le Règlement général sur la protection des données (RGPD) pour les utilisateurs accédant à notre plateforme depuis l’Union européenne.",
         "En utilisant le Service, vous acceptez la collecte et l’utilisation des données décrites dans cette politique. Si vous n’êtes pas d’accord, merci de ne pas utiliser le Service."
@@ -5506,7 +5520,7 @@
           "items": [
             "<b>Google Analytics 4</b> - mesure d’audience anonyme. Les adresses IP sont anonymisées. Vous pouvez vous y opposer via une extension de navigateur ou vos réglages de cookies.",
             "<b>Prestataire d’envoi d’e-mails</b> - envoie les e-mails transactionnels (vérification, confirmations de commande). Les adresses ne sont partagées qu’aux fins de livraison.",
-            "<b>Prestataire de paiement</b> - gère l’autorisation des paiements. Nous ne stockons aucune donnée de carte brute ; le prestataire est conforme PCI-DSS.",
+            "<b>Prestataire de paiement</b> - traite les paiements en ligne, lorsque ce mode est proposé. Nous ne stockons aucune donnée de carte brute ; le prestataire est conforme PCI-DSS.",
             "<b>Fournisseurs d’infrastructure cloud</b> - hébergent nos serveurs et bases de données dans le cadre d’accords de sous-traitance."
           ]
         },
@@ -5572,6 +5586,7 @@
         "description": "Les conditions régissant votre utilisation de la plateforme Too Fresh To Waste : éligibilité, obligations, paiements, responsabilité et résiliation."
       },
       "title": "Conditions d’utilisation",
+      "lastUpdated": "21 octobre 2026",
       "intro": [
         "Les présentes conditions d’utilisation (les « <b>Conditions</b> ») régissent votre accès à la plateforme Too Fresh To Waste et son utilisation - y compris notre application mobile, notre site web et les services associés (ensemble, le « <b>Service</b> »). En utilisant le Service, vous acceptez d’être lié par ces Conditions. Si vous ne les acceptez pas, n’utilisez pas le Service.",
         "Les présentes Conditions sont régies par le droit tunisien. Tout litige né des présentes relève de la compétence exclusive des tribunaux compétents de Tunisie."
@@ -5637,7 +5652,7 @@
           "heading": "6. Paiements et remboursements",
           "paragraphs": [
             "Tous les prix sont affichés en dinar tunisien (TND) et incluent les taxes applicables, sauf mention contraire.",
-            "Les paiements sont traités par notre prestataire de paiement tiers. En finalisant un achat, vous acceptez les conditions de ce prestataire.",
+            "Aujourd’hui, vous payez au retrait ou à la livraison. Lorsque le paiement en ligne est proposé, il est traité par notre prestataire de paiement tiers ; en l’utilisant, vous acceptez les conditions de ce prestataire.",
             "En raison du caractère périssable et déjà remisé des produits anti-gaspillage, les remboursements ne sont accordés que si : (a) le commerçant annule la commande, (b) la denrée diffère substantiellement de la description de l’annonce, ou (c) un incident de sécurité alimentaire vérifiable survient. Toute contestation doit être soumise dans les 24 heures suivant l’heure de retrait prévue."
           ]
         },
@@ -5698,6 +5713,7 @@
         "description": "L’accord entre vous, Too Fresh To Waste et les commerces chez qui vous achetez : réservations, retrait, livraison, remboursements et responsabilité."
       },
       "title": "Conditions générales",
+      "lastUpdated": "21 octobre 2026",
       "intro": [
         "Nous rêvons d’une Tunisie sans gaspillage alimentaire. Too Fresh To Waste (« <b>TFTW</b> », « <b>nous</b> ») existe pour sauver les invendus qui finiraient à la poubelle. Notre plateforme met en relation des consommateurs comme vous avec des commerces de bouche locaux - restaurants, boulangeries, cafés, supermarchés et autres (chacun un « <b>Commerce</b> »).",
         "Les commerces publient leurs invendus sous forme de <b>panier surprise</b> : ce qu’il leur reste de bon. Vous réservez un panier surprise dans l’application, payez un prix réduit et le récupérez sur place ou vous le faites livrer. Chaque panier sauvé est un repas récupéré.",
@@ -5705,26 +5721,26 @@
       ],
       "sections": [
         {
-          "heading": "2. Ce que couvrent ces Conditions",
+          "heading": "1. Ce que couvrent ces Conditions",
           "paragraphs": [
             "Les présentes conditions générales (les « <b>Conditions</b> ») constituent un accord juridiquement contraignant entre vous et Too Fresh To Waste, régissant votre utilisation de notre site, de notre application mobile et de tous les services associés (ensemble, la « <b>Plateforme</b> »). En utilisant une quelconque partie de la Plateforme, vous acceptez ces Conditions dans leur intégralité. Si vous ne les acceptez pas, n’utilisez pas la Plateforme.",
             "Les présentes Conditions sont régies par le droit tunisien. En les acceptant, vous confirmez avoir également lu et accepté notre politique de confidentialité."
           ]
         },
         {
-          "heading": "3. Utiliser Too Fresh To Waste",
+          "heading": "2. Utiliser Too Fresh To Waste",
           "subsections": [
             {
-              "heading": "3.1 Comment ça marche",
+              "heading": "2.1 Comment ça marche",
               "paragraphs": ["Sauver un repas du gaspillage est simple :"],
               "items": [
                 "Vous parcourez les paniers disponibles sur la Plateforme - près de chez vous ou partout en Tunisie. Les résultats géolocalisés nécessitent votre autorisation de partager votre position.",
-                "Vous réservez et payez un panier à prix réduit.",
-                "Vous récupérez votre panier pendant le créneau du Commerce, ou choisissez la livraison si le Commerce la propose."
+                "Vous réservez un panier à prix réduit et vous le payez au retrait ou à la livraison.",
+                "Vous récupérez votre panier pendant le créneau du Commerce, ou choisissez la livraison là où elle est proposée."
               ]
             },
             {
-              "heading": "3.2 Votre compte",
+              "heading": "2.2 Votre compte",
               "paragraphs": [
                 "Vous devez créer un compte pour utiliser la Plateforme. Gardez vos informations exactes et à jour. Vous êtes responsable de toute activité effectuée depuis votre compte.",
                 "Vous ne devez pas :"
@@ -5737,35 +5753,35 @@
               ]
             },
             {
-              "heading": "3.3 Réservations",
+              "heading": "2.3 Réservations",
               "paragraphs": [
                 "Lorsque vous réservez un panier surprise, vous faites au Commerce une offre d’achat de ce panier. La réservation n’est pas un achat garanti - il arrive rarement qu’un Commerce n’ait pas les invendus prévus. La vente n’est conclue qu’au moment du retrait ou de la livraison confirmée."
               ]
             },
             {
-              "heading": "3.4 Retrait",
+              "heading": "2.4 Retrait",
               "paragraphs": [
-                "Si vous choisissez le retrait, vous devez récupérer votre panier surprise au Commerce pendant le créneau indiqué dans l’application. Présentez votre confirmation de commande au Commerce et validez-la dans l’application pour finaliser la remise. Si vous ne récupérez pas votre panier dans le créneau indiqué, il peut ne plus être disponible et la réservation peut néanmoins vous être facturée."
+                "Si vous choisissez le retrait, vous devez récupérer votre panier surprise au Commerce pendant le créneau indiqué dans l’application. Le Commerce vous donne un code de retrait, que vous saisissez dans l’application pour confirmer la remise. Si vous ne récupérez pas votre panier pendant le créneau, il peut ne plus être disponible ; un panier déjà payé en ligne n’est alors pas remboursé."
               ]
             },
             {
-              "heading": "3.5 Livraison",
+              "heading": "2.5 Livraison",
               "paragraphs": [
-                "Certains Commerces proposent la livraison dans une zone définie. Lorsqu’elle est disponible, elle apparaît comme option au paiement. Les délais et frais de livraison (le cas échéant) sont affichés avant la confirmation de la commande. TFTW n’est pas responsable des retards dus au trafic, à la météo ou à des circonstances indépendantes de sa volonté. En choisissant la livraison, vous confirmez que votre adresse est correcte et qu’une personne sera disponible pour réceptionner la commande."
+                "Certains Commerces proposent la livraison, avec des frais qui dépendent de la distance. Lorsqu’elle est disponible, elle apparaît comme option lors de la commande. Les délais et frais de livraison (le cas échéant) sont affichés avant la confirmation de la commande. TFTW n’est pas responsable des retards dus au trafic, à la météo ou à des circonstances indépendantes de sa volonté. En choisissant la livraison, vous confirmez que votre adresse est correcte et qu’une personne sera disponible pour réceptionner la commande."
               ]
             },
             {
-              "heading": "3.6 Annulations",
+              "heading": "2.6 Annulations",
               "items": [
-                "<b>Par vous :</b> vous pouvez annuler une réservation dans l’application à tout moment avant la fin du créneau de retrait ou avant l’expédition de la livraison. Les annulations postérieures peuvent rester facturées.",
-                "<b>Par le Commerce :</b> un Commerce peut annuler jusqu’à une heure avant le créneau de retrait s’il n’a pas suffisamment d’invendus. Dans des circonstances exceptionnelles, des annulations plus tardives sont possibles. Vous en serez informé et intégralement remboursé.",
-                "<b>Par TFTW :</b> nous pouvons annuler une commande lorsque c’est nécessaire - par exemple en cas de risque de sécurité alimentaire, de litige ou de problème technique - et vous rembourserons en conséquence."
+                "<b>Par vous :</b> vous pouvez annuler une réservation dans l’application jusqu’à une heure avant le début du créneau de retrait, ou avant l’expédition de la livraison.",
+                "<b>Par le Commerce :</b> un Commerce peut annuler jusqu’à une heure avant le créneau de retrait s’il n’a pas suffisamment d’invendus. Dans des circonstances exceptionnelles, des annulations plus tardives sont possibles. Vous en serez informé, et tout montant déjà payé vous sera intégralement remboursé.",
+                "<b>Par TFTW :</b> nous pouvons annuler une commande lorsque c’est nécessaire - par exemple en cas de risque de sécurité alimentaire, de litige ou de problème technique - et rembourserons tout montant déjà payé."
               ]
             }
           ]
         },
         {
-          "heading": "4. Contenu des paniers surprise",
+          "heading": "3. Contenu des paniers surprise",
           "paragraphs": [
             "TFTW n’a aucune visibilité sur le contenu d’un panier surprise. Nous ne fabriquons, ne préparons, ne stockons, n’inspectons ni ne manipulons la nourriture. Le Commerce est seul responsable de la qualité, de la sécurité, des ingrédients, de l’information sur les allergènes et de l’étiquetage des denrées qu’il fournit.",
             "Avant ou au moment du retrait, le Commerce doit vous informer des ingrédients et des allergènes. En cas de doute ou d’allergie, confirmez directement avec le Commerce avant de finaliser la remise. TFTW décline toute responsabilité en cas de réaction indésirable liée au contenu d’un panier surprise.",
@@ -5773,22 +5789,22 @@
           ]
         },
         {
-          "heading": "5. Prix, paiement et remboursements",
+          "heading": "4. Prix, paiement et remboursements",
           "subsections": [
             {
-              "heading": "5.1 Prix",
+              "heading": "4.1 Prix",
               "paragraphs": [
                 "Tous les prix sont affichés en dinar tunisien (TND) et incluent les taxes applicables, sauf mention contraire. Le prix affiché représente une remise réelle par rapport à la valeur de vente initiale de la nourriture."
               ]
             },
             {
-              "heading": "5.2 Paiement",
+              "heading": "4.2 Paiement",
               "paragraphs": [
-                "Le paiement est encaissé par TFTW pour le compte du Commerce au moment de la réservation. Nous acceptons les moyens de paiement listés dans l’application. Vos données de carte sont traitées par notre prestataire de paiement conforme PCI-DSS - TFTW ne stocke aucune donnée de carte brute."
+                "Aujourd’hui, vous payez votre panier au Commerce lors du retrait, ou au livreur lors de la livraison. Lorsque le paiement en ligne sera proposé dans l’application, il sera traité par un prestataire de paiement conforme PCI-DSS, pour le compte du Commerce ; TFTW ne stocke aucune donnée de carte brute."
               ]
             },
             {
-              "heading": "5.3 Remboursements",
+              "heading": "4.3 Remboursements",
               "paragraphs": [
                 "Les remboursements sont accordés dans les cas suivants : le Commerce annule votre commande ; la nourriture reçue diffère substantiellement de l’annonce ; ou un problème de sécurité alimentaire est vérifié. Les demandes de remboursement doivent être soumises via l’application dans les 24 heures suivant l’heure de retrait prévue ou la livraison. Nous n’accordons pas de remboursement pour changement d’avis ni en cas de non-retrait dans le créneau."
               ]
@@ -5796,13 +5812,13 @@
           ]
         },
         {
-          "heading": "6. Réclamations",
+          "heading": "5. Réclamations",
           "paragraphs": [
             "En cas de problème, contactez-nous d’abord via la section Aide de l’application ou à <link>support@toofreshtowaste.com</link>. Nous enquêterons et répondrons rapidement. Les présentes Conditions ne limitent aucun droit dont vous disposez au titre du droit tunisien de la consommation."
           ]
         },
         {
-          "heading": "7. Vos responsabilités",
+          "heading": "6. Vos responsabilités",
           "paragraphs": ["En utilisant la Plateforme, vous vous engagez à :"],
           "items": [
             "Respecter l’ensemble des lois et règlements tunisiens applicables lors de l’utilisation de la Plateforme",
@@ -5820,13 +5836,13 @@
           ]
         },
         {
-          "heading": "8. Confidentialité",
+          "heading": "7. Confidentialité",
           "paragraphs": [
             "Nous prenons votre vie privée au sérieux. Lorsque vous utilisez la Plateforme, nous collectons et traitons des données personnelles vous concernant conformément à notre politique de confidentialité, qui respecte le droit tunisien de la protection des données et les standards internationaux."
           ]
         },
         {
-          "heading": "9. Limitation de responsabilité",
+          "heading": "8. Limitation de responsabilité",
           "paragraphs": ["Dans toute la mesure permise par le droit tunisien :"],
           "items": [
             "La Plateforme est fournie « as is » (en l’état) et « as available » (selon disponibilité). Nous ne garantissons pas qu’elle sera ininterrompue ou exempte d’erreurs.",
@@ -5843,14 +5859,14 @@
           ]
         },
         {
-          "heading": "10. Propriété intellectuelle",
+          "heading": "9. Propriété intellectuelle",
           "paragraphs": [
             "L’ensemble des contenus, du design, du code, des marques et des logos présents sur la Plateforme appartient à TFTW ou à ses concédants. Vous ne pouvez copier, reproduire, modifier ou distribuer aucune partie de la Plateforme sans notre accord écrit préalable.",
             "En publiant du contenu (photos, descriptions, avis), vous nous accordez une licence non exclusive et gratuite d’utiliser ce contenu aux seules fins d’exploitation et de promotion de la Plateforme."
           ]
         },
         {
-          "heading": "11. Suspension et résiliation",
+          "heading": "10. Suspension et résiliation",
           "paragraphs": [
             "Nous pouvons suspendre ou résilier définitivement votre accès à la Plateforme, à notre discrétion et sans préavis, si :"
           ],
@@ -5869,34 +5885,34 @@
           ]
         },
         {
-          "heading": "12. Dispositions générales",
+          "heading": "11. Dispositions générales",
           "subsections": [
             {
-              "heading": "12.1 Modifications des Conditions",
+              "heading": "11.1 Modifications des Conditions",
               "paragraphs": [
                 "Nous pouvons mettre à jour ces Conditions de temps à autre. Les changements substantiels seront notifiés par e-mail ou par notification dans l’application au moins 7 jours avant leur entrée en vigueur. La poursuite de votre utilisation de la Plateforme après cette date vaut acceptation des Conditions mises à jour. Si vous n’êtes pas d’accord, vous pouvez supprimer votre compte."
               ]
             },
             {
-              "heading": "12.2 Liens vers des tiers",
+              "heading": "11.2 Liens vers des tiers",
               "paragraphs": [
                 "La Plateforme peut contenir des liens vers des sites tiers. Nous ne sommes pas responsables du contenu ni des pratiques de ces sites et vous encourageons à lire leurs propres conditions et politiques de confidentialité."
               ]
             },
             {
-              "heading": "12.3 Divisibilité",
+              "heading": "11.3 Divisibilité",
               "paragraphs": [
                 "Si une disposition des présentes Conditions était jugée inapplicable, elle serait modifiée pour refléter l’intention initiale dans toute la mesure permise par la loi. Toutes les autres dispositions demeurent pleinement en vigueur."
               ]
             },
             {
-              "heading": "12.4 Droit applicable et litiges",
+              "heading": "11.4 Droit applicable et litiges",
               "paragraphs": [
                 "Les présentes Conditions sont régies par le droit tunisien. Tout litige né des présentes ou s’y rapportant relève de la compétence exclusive des tribunaux compétents de Tunisie. Nous vous encourageons à nous contacter d’abord - la plupart des problèmes se règlent rapidement et à l’amiable."
               ]
             },
             {
-              "heading": "12.5 Nous contacter",
+              "heading": "11.5 Nous contacter",
               "paragraphs": ["Écrivez-nous à <link>support@toofreshtowaste.com</link>."]
             }
           ]
@@ -6269,5 +6285,29 @@
     "note": "…mais plein de paniers ailleurs",
     "ctaApp": "Trouver un panier dans l’appli",
     "ctaHome": "Retour à l’accueil"
+  },
+  "revenueCalculator": {
+    "eyebrow": "Votre commerce",
+    "title": "Ajustez votre scénario",
+    "bagsPerDay": "Paniers vendus par jour",
+    "productValue": "Valeur d’origine des produits",
+    "discount": "Votre réduction",
+    "daysOpen": "Jours d’ouverture ce mois-ci",
+    "monthly": "Revenu mensuel",
+    "formula": "{bags, plural, one {# panier} other {# paniers}} × {price} TND × {days, plural, one {# jour} other {# jours}}",
+    "perYear": "Par an",
+    "bagsSaved": "Paniers sauvés / an",
+    "co2": "CO₂e évité / an",
+    "water": "Eau économisée / an",
+    "footnote": "* Estimations : environ 1,5 kg de nourriture par panier, soit 5,25 kg de CO₂e et 2 250 L d’eau (méthode ADEME).",
+    "units": {
+      "bags": "{count, plural, one {panier} other {paniers}}",
+      "currency": "TND",
+      "days": "{count, plural, one {jour} other {jours}}",
+      "kg": "kg",
+      "tonnes": "t",
+      "litres": "L",
+      "percent": " %"
+    }
   }
 }

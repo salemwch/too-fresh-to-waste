@@ -31,26 +31,27 @@ reminder.** A rule in this file is something I can forget. A test is not.
 Each row is a thing you might add, everything that must move with it, and the
 command that proves it.
 
-| You add                  | Must also change                                                 | Proof                                                      |
-| ------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------- |
-| Sidebar nav item         | `titleKey` label in `en` / `fr` / `ar`, and the route must exist | `registration-chains.test.ts`                              |
-| A page in a route group  | The group layout's `*_NAMESPACES` array                          | `registration-chains.test.ts`, `.claude/rules/web.md` §11  |
-| An i18n key              | All three locale files, same commit                              | `registration-chains.test.ts`                              |
-| A public marketing route | Sitemap entry + an internal link                                 | `__tests__/seo/sitemap-routes.test.ts`                     |
-| A NestJS service         | Module `providers`, `exports`, and `services/index.ts`           | `check:ts`                                                 |
-| A NestJS controller      | Module `controllers` and `controllers/index.ts`                  | `check:ts`                                                 |
-| A constructor dependency | **Every** `TestingModule` that builds that class                 | `pnpm --filter @foodwaste/backend test`                    |
-| A Mongoose schema field  | Every aggregation that reads the old shape                       | `test:db`                                                  |
-| A schema index           | `verify:indexes:strict`, then `db:create-indexes`                | `verify:indexes:strict`                                    |
-| A backend response type  | The mirrored type in `apps/web/src/types/`                       | nothing - see below                                        |
-| A UI file with spacing   | Regenerate the spacing baseline                                  | `check:design`                                             |
-| A `package.json` edit    | `pnpm fix:lockfile`, same commit                                 | `check:lockfile`                                           |
-| A route or query id      | `@ObjectIdParam` / `@ObjectIdQuery`, or a `nosemgrep` saying why | Semgrep `wfa-route-id-must-be-validated` (CI gate)         |
-| An error code            | `en.ts`, then `fr.ts` / `ar.ts` (typed `Record<ErrorCode, …>`)   | `check:ts`                                                 |
-| A feature flag           | `app-config/feature-flags.ts`, and every server path it gates    | that path's spec (e.g. `create-order-online-payment-flag`) |
-| A frequent `@Cron`       | A slot in `common/constants/cron-schedule.constant.ts`           | `cron-schedule.spec.ts`                                    |
-| A `sr-left` / `sr-right` | `overflow-x-clip` on the section that uses it                    | `scroll-reveal-clip.test.tsx` (+ `no-horizontal-overflow`) |
-| A free-text search       | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch` | `search-registration.spec.ts` (backend only)               |
+| You add                                                | Must also change                                                    | Proof                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Sidebar nav item                                       | `titleKey` label in `en` / `fr` / `ar`, and the route must exist    | `registration-chains.test.ts`                              |
+| A page in a route group                                | The group layout's `*_NAMESPACES` array                             | `registration-chains.test.ts`, `.claude/rules/web.md` §11  |
+| A (marketing) page or a client `useTranslations` there | Its `MARKETING_ROUTE_NAMESPACES` entry + `<ClientMessages>` wrapper | `marketing-messages.test.tsx` (walks the client imports)   |
+| An i18n key                                            | All three locale files, same commit                                 | `registration-chains.test.ts`                              |
+| A public marketing route                               | Sitemap entry + an internal link                                    | `__tests__/seo/sitemap-routes.test.ts`                     |
+| A NestJS service                                       | Module `providers`, `exports`, and `services/index.ts`              | `check:ts`                                                 |
+| A NestJS controller                                    | Module `controllers` and `controllers/index.ts`                     | `check:ts`                                                 |
+| A constructor dependency                               | **Every** `TestingModule` that builds that class                    | `pnpm --filter @foodwaste/backend test`                    |
+| A Mongoose schema field                                | Every aggregation that reads the old shape                          | `test:db`                                                  |
+| A schema index                                         | `verify:indexes:strict`, then `db:create-indexes`                   | `verify:indexes:strict`                                    |
+| A backend response type                                | The mirrored type in `apps/web/src/types/`                          | nothing - see below                                        |
+| A UI file with spacing                                 | Regenerate the spacing baseline                                     | `check:design`                                             |
+| A `package.json` edit                                  | `pnpm fix:lockfile`, same commit                                    | `check:lockfile`                                           |
+| A route or query id                                    | `@ObjectIdParam` / `@ObjectIdQuery`, or a `nosemgrep` saying why    | Semgrep `wfa-route-id-must-be-validated` (CI gate)         |
+| An error code                                          | `en.ts`, then `fr.ts` / `ar.ts` (typed `Record<ErrorCode, …>`)      | `check:ts`                                                 |
+| A feature flag                                         | `app-config/feature-flags.ts`, and every server path it gates       | that path's spec (e.g. `create-order-online-payment-flag`) |
+| A frequent `@Cron`                                     | A slot in `common/constants/cron-schedule.constant.ts`              | `cron-schedule.spec.ts`                                    |
+| A `sr-left` / `sr-right`                               | `overflow-x-clip` on the section that uses it                       | `scroll-reveal-clip.test.tsx` (+ `no-horizontal-overflow`) |
+| A free-text search                                     | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch`    | `search-registration.spec.ts` (backend only)               |
 
 ### The two with no automated proof
 

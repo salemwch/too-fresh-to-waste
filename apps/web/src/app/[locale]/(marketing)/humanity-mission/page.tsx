@@ -7,6 +7,8 @@ import { marks } from '@/components/handdrawn';
 import { OrganizationSchema, DonateActionSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface HumanityMissionPageProps {
   params: Promise<{ locale: string }>;
@@ -105,7 +107,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
   const pillars = t.raw('pillars.items') as Array<{ title: string; body: string }>;
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/humanity-mission']}>
       <OrganizationSchema locale={locale as Locale} />
       <DonateActionSchema />
       <BreadcrumbSchema
@@ -333,6 +335,6 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

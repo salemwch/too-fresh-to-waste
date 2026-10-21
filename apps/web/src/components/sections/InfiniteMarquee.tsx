@@ -1,5 +1,3 @@
-'use client';
-
 import { useTranslations } from 'next-intl';
 
 import styles from './InfiniteMarquee.module.css';
@@ -184,7 +182,7 @@ export default function InfiniteMarquee() {
       ),
     },
     {
-      key: 'onlinePayment',
+      key: 'payOnReceipt',
       icon: (
         <svg
           className='w-full h-full'

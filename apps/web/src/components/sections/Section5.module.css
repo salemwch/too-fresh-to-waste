@@ -16,7 +16,7 @@
  */
 .faq *:not(:global(.font-annotation)) {
   /* The `font-sans` stack, Arabic included, or Arabic fell to system-ui. */
-  font-family: var(--font-quicksand), var(--font-noto-arabic), system-ui, sans-serif;
+  font-family: var(--font-sans-stack);
 }
 
 /* Answer sizing; `.faq .answer` outranks the `text-sm md:text-base` beside it. */

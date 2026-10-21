@@ -21,3 +21,23 @@ export function sentryEnvironment(): string | undefined {
   }
   return process.env.NODE_ENV;
 }
+
+/** Hosts that only ever serve a build running on this machine. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * The browser's environment: `local` for a page served from this machine,
+ * otherwise the same answer as every other runtime.
+ *
+ * A production build run locally (`next start`, Lighthouse, the Playwright
+ * visual suite on 127.0.0.1:3111) has NODE_ENV `production` and no Vercel
+ * environment, so it was filed under `production`: its replays and Web Vitals
+ * sat in the production data next to real visitors' (2026-10-19). The host is
+ * the one thing that tells them apart, and only the browser knows it.
+ */
+export function sentryBrowserEnvironment(hostname: string): string | undefined {
+  if (LOCAL_HOSTS.has(hostname) || hostname.endsWith('.localhost')) {
+    return 'local';
+  }
+  return sentryEnvironment();
+}

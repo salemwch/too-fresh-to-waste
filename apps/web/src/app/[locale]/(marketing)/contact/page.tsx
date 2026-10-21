@@ -6,6 +6,12 @@ import { Header } from '@/components/layout';
 import { WebPageSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { InkIcon, Postmark, type InkIconName } from '@/components/handdrawn';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+
+/** One drawing per contact card, paired by index with `cards` in the messages. */
+const CARD_ICONS: readonly InkIconName[] = ['envelope', 'chat'];
 
 interface ContactPageProps {
   params: Promise<{ locale: string }>;
@@ -28,7 +34,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
   const t = await getTranslations({ locale, namespace: 'contact' });
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/contact']}>
       <WebPageSchema
         type='ContactPage'
         name='Contact Too Fresh To Waste'
@@ -52,7 +58,9 @@ export default async function ContactPage({ params }: ContactPageProps) {
         </section>
 
         {/* Content */}
-        <section className='max-w-5xl mx-auto px-lg py-4xl grid md:grid-cols-2 gap-4xl'>
+        {/* grid-cols-1, not the implicit track: an auto track grows to the
+            unbreakable email address and scrolls a 320px phone sideways. */}
+        <section className='max-w-5xl mx-auto px-lg py-4xl grid grid-cols-1 md:grid-cols-2 gap-4xl'>
           {/* Provider card */}
           <div className='bg-white rounded-2xl shadow-sm border border-gray-100 p-4xl'>
             <p className='text-xs font-bold uppercase tracking-widest text-primary-500/60 mb-lg'>
@@ -61,32 +69,27 @@ export default async function ContactPage({ params }: ContactPageProps) {
             <h2 className='text-2xl font-bold text-gray-900 mb-2xl'>{t('provider.name')}</h2>
             <div className='space-y-sm text-gray-600 text-sm'>
               <div className='flex items-start gap-md'>
-                <svg
-                  className='w-4 h-4 mt-xxs text-primary-500 shrink-0'
-                  fill='none'
-                  stroke='currentColor'
-                  viewBox='0 0 24 24'
-                  aria-hidden='true'
-                >
-                  <path
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                    strokeWidth={2}
-                    d='M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z'
-                  />
-                  <path
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                    strokeWidth={2}
-                    d='M15 11a3 3 0 11-6 0 3 3 0 016 0z'
-                  />
-                </svg>
+                <InkIcon name='pin' tone='green' className='size-6' />
                 <span>
                   {t('provider.address')}, {t('provider.zip')} {t('provider.city')},{' '}
                   {t('provider.country')}
                 </span>
               </div>
             </div>
+            {/*
+              The registered address again, as a stamp (DESIGN.md §13.16). Built
+              from the same keys as the line above, so the two cannot disagree.
+              In flow at the end of the card, so it never covers the address at
+              any width.
+            */}
+            <Postmark
+              ring={`${t('provider.city')} · ${t('provider.zip')} · ${t('provider.country')} ·`.toLocaleUpperCase(
+                locale,
+              )}
+              center={t('provider.address')}
+              tone='green'
+              className='mt-lg ms-auto block size-24'
+            />
           </div>
 
           {/* Contact cards */}
@@ -96,27 +99,16 @@ export default async function ContactPage({ params }: ContactPageProps) {
                 key={i}
                 className='bg-white rounded-2xl shadow-sm border border-gray-100 p-2xl flex items-start gap-lg'
               >
-                <div className='w-10 h-10 rounded-full bg-primary-500/10 flex items-center justify-center shrink-0'>
-                  <svg
-                    className='w-5 h-5 text-primary-500'
-                    fill='none'
-                    stroke='currentColor'
-                    viewBox='0 0 24 24'
-                    aria-hidden='true'
-                  >
-                    <path
-                      strokeLinecap='round'
-                      strokeLinejoin='round'
-                      strokeWidth={2}
-                      d='M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'
-                    />
-                  </svg>
-                </div>
-                <div>
+                <InkIcon
+                  name={CARD_ICONS[Number(i)] ?? 'envelope'}
+                  tone='green'
+                  className='size-10'
+                />
+                <div className='min-w-0'>
                   <p className='font-semibold text-gray-900 mb-xxs'>{t(`cards.${i}.title`)}</p>
                   <a
                     href={`mailto:${t(`cards.${i}.email`)}`}
-                    className='text-primary-500 font-medium text-sm hover:underline'
+                    className='break-words text-primary-500 font-medium text-sm hover:underline'
                   >
                     {t(`cards.${i}.email`)}
                   </a>
@@ -127,6 +119,6 @@ export default async function ContactPage({ params }: ContactPageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

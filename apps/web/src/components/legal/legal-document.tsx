@@ -39,9 +39,16 @@ interface LegalDocumentProps {
   /** Namespace under `legal`, e.g. 'cookiePolicy'. */
   document: string;
   contactEmail: string;
+  /** A control rendered at the end of the section with this index (e.g. cookie settings). */
+  sectionAction?: { section: number; node: ReactNode };
 }
 
-export async function LegalDocument({ locale, document, contactEmail }: LegalDocumentProps) {
+export async function LegalDocument({
+  locale,
+  document,
+  contactEmail,
+  sectionAction,
+}: LegalDocumentProps) {
   const t = await getTranslations({ locale, namespace: `legal.${document}` });
   const tLegal = await getTranslations({ locale, namespace: 'legal' });
 
@@ -82,7 +89,13 @@ export async function LegalDocument({ locale, document, contactEmail }: LegalDoc
         <div className='max-w-4xl mx-auto text-center'>
           <h1 className='text-3xl md:text-4xl font-bold text-white mb-md'>{t('title')}</h1>
           <p className='text-white/75 text-sm'>
-            {tLegal('dateline', { date: tLegal('lastUpdated') })}
+            {/*
+              A document rewritten on its own carries its own date; the rest
+              share `legal.lastUpdated`, so editing one does not re-date all six.
+            */}
+            {tLegal('dateline', {
+              date: t.has('lastUpdated') ? t('lastUpdated') : tLegal('lastUpdated'),
+            })}
           </p>
         </div>
       </section>
@@ -164,6 +177,7 @@ export async function LegalDocument({ locale, document, contactEmail }: LegalDoc
                     )}
                   </div>
                 ))}
+                {sectionAction?.section === si && <div className='mt-xl'>{sectionAction.node}</div>}
               </section>
             </div>
           ))}

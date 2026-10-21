@@ -9,6 +9,9 @@ import { cities, t } from '@/content/locations';
 import { composePageTitle } from '@/lib/page-title';
 
 import type { Locale } from '@/i18n/config';
+import { InkIcon, MARK_DURATION, markWordIn, marks } from '@/components/handdrawn';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 const PATH = '/locations';
 
@@ -24,8 +27,9 @@ const COPY = {
   en: {
     title: 'Where We Operate in Tunisia - Anti-Waste Food by City',
     description:
-      'Too Fresh To Waste rescues surplus food in Tunis, Sousse, Sfax, Monastir, Hammamet, Bizerte and Nabeul. Find surprise bags near you and save up to 70%.',
+      'Too Fresh To Waste rescues surplus food in Tunis, Sousse, Sfax, Monastir, Hammamet, Bizerte and Nabeul. Find surprise bags near you and save up to 90%.',
     heading: 'Cities we serve across Tunisia',
+    headingMark: 'Tunisia',
     intro:
       'Too Fresh To Waste connects you with bakeries, restaurants, hotels and grocers that have good food left at the end of the day. Choose your city to see how food waste works locally and what a surprise bag typically contains.',
     cta: 'View city',
@@ -34,8 +38,9 @@ const COPY = {
   fr: {
     title: 'Où Nous Opérons en Tunisie - Anti-Gaspi par Ville',
     description:
-      "Too Fresh To Waste sauve les invendus à Tunis, Sousse, Sfax, Monastir, Hammamet, Bizerte et Nabeul. Trouvez des paniers surprise près de chez vous jusqu'à -70%.",
+      "Too Fresh To Waste sauve les invendus à Tunis, Sousse, Sfax, Monastir, Hammamet, Bizerte et Nabeul. Trouvez des paniers surprise près de chez vous jusqu'à -90%.",
     heading: 'Les villes que nous couvrons en Tunisie',
+    headingMark: 'Tunisie',
     intro:
       'Too Fresh To Waste vous met en relation avec les boulangeries, restaurants, hôtels et épiceries qui ont de la bonne nourriture invendue en fin de journée. Choisissez votre ville pour découvrir la situation locale et ce que contient généralement un panier surprise.',
     cta: 'Voir la ville',
@@ -46,6 +51,7 @@ const COPY = {
     description:
       'ينقذ Too Fresh To Waste الطعام الفائض في تونس وسوسة وصفاقس والمنستير والحمامات وبنزرت ونابل. اعثر على سلال مفاجأة بالقرب منك.',
     heading: 'المدن التي نخدمها في تونس',
+    headingMark: 'تونس',
     intro:
       'يربطك Too Fresh To Waste بالمخابز والمطاعم والفنادق والبقالات التي لديها طعام جيد غير مباع في نهاية اليوم. اختر مدينتك لمعرفة المزيد.',
     cta: 'عرض المدينة',
@@ -103,7 +109,7 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
   };
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/locations']}>
       <script
         type='application/ld+json'
         dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
@@ -124,7 +130,17 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
         >
           <div className='mx-auto max-w-3xl text-center'>
             <h1 id='locations-heading' className='text-3xl font-bold text-white md:text-5xl'>
-              {copy.heading}
+              {/* The hero's one mark, as on each city page: the copy lives in this
+                  module, so the word is found in the heading rather than tagged. */}
+              {markWordIn(
+                copy.heading,
+                copy.headingMark,
+                marks.circled('gold', {
+                  play: 'load',
+                  delay: 400,
+                  duration: MARK_DURATION.slowest,
+                }),
+              )}
             </h1>
             <p className='mt-2xl text-md leading-relaxed text-white/90 md:text-lg'>{copy.intro}</p>
           </div>
@@ -142,6 +158,7 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
                     href={`/locations/${city.slug}`}
                     className='block h-full rounded border border-border bg-card p-2xl transition-colors hover:border-primary-500'
                   >
+                    <InkIcon name='pin' tone='green' className='mb-md size-8' />
                     <h3 className='text-lg font-semibold'>{t(city.name, loc)}</h3>
                     <p className='mt-xs text-sm text-muted-foreground'>{t(city.region, loc)}</p>
                     <p className='mt-md line-clamp-3 text-sm leading-relaxed text-muted-foreground'>
@@ -157,6 +174,6 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

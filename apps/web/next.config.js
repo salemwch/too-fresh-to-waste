@@ -307,8 +307,14 @@ const sentryOptions = {
   // Keep source maps off the client bundle (security: hides your source)
   hideSourceMaps: true,
 
-  // Tree-shake Sentry logger statements from production bundle.
-  // disableLogger was deprecated in favour of the nested option below.
+  // Tree-shake Sentry logger statements from production bundle - for webpack
+  // builds only. This app builds with Turbopack, where Sentry says tree-shaking
+  // options "are not supported", and it strips nothing: measured 2026-10-19,
+  // 93 `DEBUG_BUILD &&` sites still in the first-load chunks. Defining
+  // `__SENTRY_DEBUG__: false` through `compiler.define` does not help either:
+  // the flag is replaced, but every site reads it off another module's
+  // exports, which Turbopack does not inline, so nothing becomes dead code.
+  // Kept for a webpack build. disableLogger was deprecated in favour of it.
   webpack: {
     treeshake: {
       removeDebugLogging: true,

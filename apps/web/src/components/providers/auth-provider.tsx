@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { useAuthStore } from '@/lib/auth';
 import { performRefreshOnce } from '@/lib/api-client';
 import { onSessionSignal } from '@/lib/session-channel';
+import { hasSessionHint, isProtectedPathname } from '@/lib/session-hint';
 import { authService } from '@/services/auth.service';
 
 const REFRESH_INTERVAL_MS = 13 * 60 * 1000; // 13 minutes — access token TTL is 15 min
@@ -99,6 +100,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const store = useAuthStore.getState();
     const isAuthFlowPage = AUTH_FLOW_PAGES.some(p => pathname.includes(p));
     if (isAuthFlowPage) {
+      store.setLoading(false);
+      return;
+    }
+
+    // A first visit to a public page by a browser with no session cookie has
+    // nothing to check: the answer would be 401, then a refused refresh, then
+    // the signed-out state set here directly (lib/session-hint.ts). Only the
+    // check on mount is skipped; a requested one (another tab signed in, a
+    // retry) always asks, and a protected page always asks.
+    const isFirstCheck = sessionCheckRequest === 0;
+    if (isFirstCheck && !isProtectedPathname(pathname) && !hasSessionHint(document.cookie)) {
       store.setLoading(false);
       return;
     }

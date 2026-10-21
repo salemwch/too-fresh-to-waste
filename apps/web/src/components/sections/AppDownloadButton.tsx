@@ -2,7 +2,12 @@
 
 import type { ReactNode } from 'react';
 import { useAppLaunchModal } from '@/lib/app-launch-modal.store';
-import { getStoreUrl, getPrimaryStoreUrl, type AppPlatform } from '@/lib/app-store-links';
+import {
+  getStoreUrl,
+  getPrimaryStoreUrl,
+  isAppleMobileDevice,
+  type AppPlatform,
+} from '@/lib/app-store-links';
 
 interface AppDownloadButtonProps {
   children: ReactNode;
@@ -28,8 +33,12 @@ interface AppDownloadButtonProps {
 }
 
 /**
- * A download CTA that is a link once the app is published and a launch-modal
- * trigger until then.
+ * A download CTA: a link to the store when that platform is published, the
+ * launch modal ("coming soon on the App Store") when it is not.
+ *
+ * A generic CTA links to Google Play, the only published store. On an iPhone
+ * it opens the App Store listing instead once there is one, and the modal
+ * until then, so an iPhone visitor is never sent to Google Play.
  *
  * Call sites do not choose between the two - that is the whole point. See
  * `@/lib/app-store-links` for why the decision is centralised and how
@@ -50,7 +59,14 @@ export function AppDownloadButton({
     return (
       <a
         href={href}
-        onClick={onActivate}
+        onClick={event => {
+          onActivate?.();
+          if (platform || !isAppleMobileDevice()) return;
+          event.preventDefault();
+          const ios = getStoreUrl('ios');
+          if (ios) window.open(ios, '_blank', 'noopener,noreferrer');
+          else open();
+        }}
         {...(role ? { role } : {})}
         // The store is another origin, so this leaves the site. `noopener`
         // denies the opened page access to `window.opener`; `noreferrer`

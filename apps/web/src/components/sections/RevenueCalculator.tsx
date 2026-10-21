@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { getLocaleConfig, isValidLocale } from '@/i18n/config';
+import { rangeFill } from '@/lib/range-fill';
 import { useFormat } from '@/lib/use-format';
 
 interface SliderRowProps {
@@ -9,11 +12,14 @@ interface SliderRowProps {
   min: number;
   max: number;
   step: number;
-  unit: string;
+  /** The unit after a value, plural-aware: "1 bag", "2 bags", "11 كيسًا". */
+  unit: (count: number) => string;
+  /** Right to left, a range input runs from the right, so its fill must too. */
+  rtl: boolean;
   onChange: (v: number) => void;
 }
 
-function SliderRow({ label, value, min, max, step, unit, onChange }: SliderRowProps) {
+function SliderRow({ label, value, min, max, step, unit, rtl, onChange }: SliderRowProps) {
   const pct = ((value - min) / (max - min)) * 100;
 
   return (
@@ -24,7 +30,7 @@ function SliderRow({ label, value, min, max, step, unit, onChange }: SliderRowPr
           <span className='font-heading text-3xl font-bold text-white tabular-nums leading-none'>
             {value}
           </span>
-          <span className='text-white/75 text-sm font-medium'>{unit}</span>
+          <span className='text-white/75 text-sm font-medium'>{unit(value)}</span>
         </div>
       </div>
       <input
@@ -36,7 +42,7 @@ function SliderRow({ label, value, min, max, step, unit, onChange }: SliderRowPr
         onChange={e => onChange(Number(e.target.value))}
         className='revenue-slider w-full'
         style={{
-          background: `linear-gradient(to right, #FFA000 0%, #FFA000 ${pct}%, rgba(255,255,255,0.14) ${pct}%, rgba(255,255,255,0.14) 100%)`,
+          background: rangeFill(pct, rtl),
         }}
         aria-label={label}
         aria-valuemin={min}
@@ -46,29 +52,29 @@ function SliderRow({ label, value, min, max, step, unit, onChange }: SliderRowPr
       <div className='flex justify-between mt-1.5'>
         <span className='text-white/75 text-[10px]'>
           {min}
-          {unit}
+          {unit(min)}
         </span>
         <span className='text-white/75 text-[10px]'>
           {max}
-          {unit}
+          {unit(max)}
         </span>
       </div>
     </div>
   );
 }
 
-function formatCO2(kg: number) {
-  return kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : Math.round(kg) + ' kg';
-}
-
-function formatWater(l: number) {
-  if (l >= 1_000_000) return (l / 1_000_000).toFixed(1) + 'M L';
-  if (l >= 1_000) return Math.round(l / 1000) + 'K L';
-  return Math.round(l) + ' L';
-}
+// Per bag, the backend's BAG_IMPACT (analytics/constants/sustainability.constants.ts):
+// 1.5 kg of food x 3.5 kg CO2e/kg and x 1,500 L/kg, the factors the dashboard's
+// impact cards use. Its analytics page weighs each item by category instead, so the
+// footnote does not promise the two agree.
+const CO2_KG_PER_BAG = 5.25;
+const WATER_L_PER_BAG = 2250;
 
 export default function RevenueCalculator() {
+  const t = useTranslations('revenueCalculator');
   const fmt = useFormat();
+  const locale = useLocale();
+  const rtl = isValidLocale(locale) && getLocaleConfig(locale).direction === 'rtl';
   const [bags, setBags] = useState(10);
   const [price, setPrice] = useState(20);
   const [discount, setDiscount] = useState(60);
@@ -78,60 +84,66 @@ export default function RevenueCalculator() {
   const revenuePerMonth = bags * bagPrice * days;
   const revenuePerYear = revenuePerMonth * 12;
   const bagsPerYear = bags * days * 12;
-  // Impact: 2 kg CO₂ saved per bag, 300 L water saved per bag (WRAP avg)
-  const co2Saved = bagsPerYear * 2;
-  const waterSaved = bagsPerYear * 300;
+  const co2Saved = bagsPerYear * CO2_KG_PER_BAG;
+  const waterSaved = bagsPerYear * WATER_L_PER_BAG;
+  const co2Label =
+    co2Saved >= 1000
+      ? `${fmt.decimal(co2Saved / 1000, 1)} ${t('units.tonnes')}`
+      : `${fmt.count(Math.round(co2Saved))} ${t('units.kg')}`;
+  const waterLabel = `${fmt.compact(Math.round(waterSaved))} ${t('units.litres')}`;
 
   return (
-    <div className='grid lg:grid-cols-2 gap-2xl lg:gap-3xl items-start'>
+    <div className='grid grid-cols-1 lg:grid-cols-2 gap-2xl lg:gap-3xl items-start'>
       {/* ── LEFT - Sliders ── */}
       <div className='bg-white/5 border border-white/10 rounded-3xl p-lg lg:p-xl space-y-md'>
         <div>
           <p className='text-white/70 text-[10px] font-bold uppercase tracking-[0.2em] mb-xs'>
-            Your business
+            {t('eyebrow')}
           </p>
-          <p className='text-white font-heading text-2xl font-bold leading-snug'>
-            Adjust your scenario
-          </p>
+          <p className='text-white font-heading text-2xl font-bold leading-snug'>{t('title')}</p>
         </div>
 
         <SliderRow
-          label='Bags sold per day'
+          label={t('bagsPerDay')}
           value={bags}
           min={1}
           max={50}
           step={1}
-          unit=' bags'
+          unit={count => ` ${t('units.bags', { count })}`}
+          rtl={rtl}
           onChange={setBags}
         />
 
         <SliderRow
-          label='Original product value'
+          label={t('productValue')}
           value={price}
           min={1}
           max={100}
           step={1}
-          unit=' TND'
+          unit={() => ` ${t('units.currency')}`}
+          rtl={rtl}
           onChange={setPrice}
         />
 
         <SliderRow
-          label='Your discount'
+          label={t('discount')}
           value={discount}
           min={40}
           max={90}
           step={5}
-          unit='%'
+          unit={() => t('units.percent')}
+          rtl={rtl}
           onChange={setDiscount}
         />
 
         <SliderRow
-          label='Days open this month'
+          label={t('daysOpen')}
           value={days}
           min={10}
           max={31}
           step={1}
-          unit=' days'
+          unit={count => ` ${t('units.days', { count })}`}
+          rtl={rtl}
           onChange={setDays}
         />
       </div>
@@ -143,21 +155,22 @@ export default function RevenueCalculator() {
           {/* coral glow */}
 
           <p className='text-white/75 text-[10px] font-bold uppercase tracking-widest mb-sm'>
-            Monthly revenue
+            {t('monthly')}
           </p>
           <div className='flex items-baseline gap-sm mb-sm'>
             <span className='font-heading text-5xl lg:text-6xl font-bold text-white tabular-nums leading-none'>
               {fmt.count(Math.round(revenuePerMonth))}
             </span>
-            <span className='text-white/75 text-xl font-normal'>TND</span>
+            <span className='text-white/75 text-xl font-normal'>{t('units.currency')}</span>
           </div>
           <p className='text-white/75 text-xs'>
-            {bags} bags × {bagPrice % 1 === 0 ? bagPrice : bagPrice.toFixed(1)} TND × {days} days
+            {/* Two decimals are exact: the price is whole and the discount a multiple of 5%. */}
+            {t('formula', { bags, price: fmt.decimal(bagPrice, 2), days })}
           </p>
 
           <div className='mt-xl pt-xl border-t border-white/10 flex items-baseline justify-between gap-lg'>
             <p className='text-white/75 text-[10px] font-bold uppercase tracking-widest shrink-0'>
-              Per year
+              {t('perYear')}
             </p>
             <p className='font-heading text-3xl font-bold text-brand-coral tabular-nums'>
               {fmt.count(Math.round(revenuePerYear))}{' '}
@@ -169,36 +182,33 @@ export default function RevenueCalculator() {
                 coral at 80% measured 2.46. It is a unit label, so it does not
                 need the accent to do its job.
               */}
-              <span className='text-white/75 text-lg font-normal'>TND</span>
+              <span className='text-white/75 text-lg font-normal'>{t('units.currency')}</span>
             </p>
           </div>
         </div>
 
         {/* Impact metrics */}
-        <div className='grid grid-cols-3 gap-md'>
+        {/* Stacked on phones: three padded tiles left about 19px of text at 320px. */}
+        <div className='grid grid-cols-1 sm:grid-cols-3 gap-md'>
           <div className='bg-white/5 border border-white/10 rounded-2xl p-lg text-center'>
             <p className='font-heading text-xl font-bold text-white tabular-nums'>
               {fmt.count(Math.round(bagsPerYear))}
             </p>
-            <p className='text-white/80 text-[10px] mt-xs leading-tight'>Bags saved / year</p>
+            <p className='text-white/80 text-[10px] mt-xs leading-tight'>{t('bagsSaved')}</p>
           </div>
           <div className='bg-white/5 border border-white/10 rounded-2xl p-lg text-center'>
             <p className='font-heading text-xl font-bold text-emerald-400 tabular-nums'>
-              {formatCO2(co2Saved)}
+              {co2Label}
             </p>
-            <p className='text-white/80 text-[10px] mt-xs leading-tight'>CO₂ avoided / year</p>
+            <p className='text-white/80 text-[10px] mt-xs leading-tight'>{t('co2')}</p>
           </div>
           <div className='bg-white/5 border border-white/10 rounded-2xl p-lg text-center'>
-            <p className='font-heading text-xl font-bold text-sky-300 tabular-nums'>
-              {formatWater(waterSaved)}
-            </p>
-            <p className='text-white/80 text-[10px] mt-xs leading-tight'>Water saved / year</p>
+            <p className='font-heading text-xl font-bold text-sky-300 tabular-nums'>{waterLabel}</p>
+            <p className='text-white/80 text-[10px] mt-xs leading-tight'>{t('water')}</p>
           </div>
         </div>
 
-        <p className='text-white/75 text-[10px] text-center leading-relaxed'>
-          * Estimates based on WRAP &amp; WWF food waste data. CO₂ at 2 kg/bag · water at 300 L/bag.
-        </p>
+        <p className='text-white/75 text-[10px] text-center leading-relaxed'>{t('footnote')}</p>
       </div>
     </div>
   );

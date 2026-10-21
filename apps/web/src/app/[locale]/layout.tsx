@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import { locales, type Locale, getLocaleConfig } from '@/i18n/config';
 import { themeInitScript } from '@/lib/theme-script';
+import { buildFontStacks } from '@/lib/font-stacks';
 import { seoConfig, getLocaleSeoMetadata } from '@/config/seo.config';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
@@ -19,9 +20,14 @@ import '../globals.css';
  * headings, Quicksand for everything else. They replace Inter, Playfair and
  * Fraunces, which between them made the site read as three different products.
  *
- * Neither carries Arabic glyphs, so Noto Sans Arabic stays in both Tailwind
- * stacks. The browser falls through per character, which is why no locale
- * conditional is needed anywhere in the components.
+ * Neither carries Arabic glyphs, so Noto Sans Arabic is in every stack. The
+ * stacks are built from these families in lib/font-stacks.ts and set on <html>
+ * (DESIGN.md §3.1): web faces first, their fallbacks after, generics last.
+ *
+ * No `fallback` option on any of them. It replaces the size-matched fallback
+ * face next/font generates (adjustFontFallback): with one, the build emitted no
+ * "Quicksand Fallback" at all, and its system-ui sat in front of Noto Sans
+ * Arabic, so Arabic text rendered in Segoe UI on Windows (2026-10-20).
  */
 
 // Body text.
@@ -31,14 +37,6 @@ const quicksand = Quicksand({
   variable: '--font-quicksand',
   adjustFontFallback: true,
   preload: true,
-  fallback: [
-    'system-ui',
-    '-apple-system',
-    'BlinkMacSystemFont',
-    'Segoe UI',
-    'Roboto',
-    'sans-serif',
-  ],
 });
 
 // Headings.
@@ -48,7 +46,6 @@ const comfortaa = Comfortaa({
   variable: '--font-comfortaa',
   adjustFontFallback: true,
   preload: true,
-  fallback: ['system-ui', 'Segoe UI', 'sans-serif'],
 });
 
 // Arabic font (Noto Sans Arabic) for Arabic locale
@@ -60,7 +57,6 @@ const notoSansArabic = Noto_Sans_Arabic({
   // preload: false - Arabic is only needed on the ar locale; preloading it on
   // every page (en/fr) causes "preloaded resource not used" console warnings.
   preload: false,
-  fallback: ['Tahoma', 'Arial', 'sans-serif'],
 });
 
 // Hand-drawn annotation only (DESIGN.md §3.1, §13.13): Caveat for Latin,
@@ -75,7 +71,6 @@ const caveat = Caveat({
   display: 'swap',
   variable: '--font-caveat',
   preload: false,
-  fallback: ['cursive'],
 });
 
 const arefRuqaa = Aref_Ruqaa({
@@ -84,7 +79,6 @@ const arefRuqaa = Aref_Ruqaa({
   display: 'swap',
   variable: '--font-aref-ruqaa',
   preload: false,
-  fallback: ['cursive'],
 });
 
 // Generate static params for all locales
@@ -230,7 +224,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   /*
    * Every locale gets every font variable, Arabic included.
    *
-   * Both Tailwind stacks name var(--font-noto-arabic), and a var() pointing at
+   * The stacks (lib/font-stacks.ts) are built from these, and a var() pointing at
    * an undefined custom property makes the whole font-family declaration
    * invalid at computed-value time - the browser then falls back to its own
    * default, which is Times New Roman. Defining it only on the ar locale meant
@@ -243,11 +237,25 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
    */
   const fontClass = `${quicksand.variable} ${comfortaa.variable} ${notoSansArabic.variable} ${caveat.variable} ${arefRuqaa.variable}`;
 
+  // The stacks every text style reads (font-sans, font-heading,
+  // font-annotation), ordered for this page's direction (lib/font-stacks.ts).
+  const fontStacks = buildFontStacks(
+    {
+      quicksand: quicksand.style.fontFamily,
+      comfortaa: comfortaa.style.fontFamily,
+      notoArabic: notoSansArabic.style.fontFamily,
+      caveat: caveat.style.fontFamily,
+      arefRuqaa: arefRuqaa.style.fontFamily,
+    },
+    currentLocaleConfig.direction,
+  );
+
   return (
     <html
       lang={locale}
       dir={currentLocaleConfig.direction}
       className={fontClass}
+      style={fontStacks}
       suppressHydrationWarning
       data-scroll-behavior='smooth'
     >
@@ -265,9 +273,8 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
             fetch to fonts.googleapis.com or fonts.gstatic.com is needed.
             Preconnect hints to those origins were removed to avoid opening
             unnecessary TCP connections. */}
-        {/* DNS prefetch for analytics (non-critical, deferred) */}
-        <link rel='dns-prefetch' href='https://www.google-analytics.com' />
-        <link rel='dns-prefetch' href='https://www.googletagmanager.com' />
+        {/* No DNS prefetch for Google Analytics: nothing contacts Google, not
+            even a lookup, until the visitor accepts (lib/analytics-consent.ts). */}
       </head>
       {/*
         `font-sans` is the single source of truth for the base face. An inline

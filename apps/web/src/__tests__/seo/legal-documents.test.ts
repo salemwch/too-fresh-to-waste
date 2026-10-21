@@ -167,3 +167,25 @@ describe('locale parity', () => {
     expect(docOf(fr, name).sections[0]?.heading).not.toBe(english.sections[0]?.heading);
   });
 });
+
+describe.each(LOCALES)('each document is dated by its own last change - %s', (_l, messages) => {
+  // The three rewritten on 2026-10-21 carry their own date; the rest keep the
+  // shared one, so editing one document does not re-date all six.
+  const REWRITTEN = ['termsAndConditions', 'termsOfService', 'privacyPolicy'] as const;
+  const date = (name: string): string =>
+    (docOf(messages, name) as unknown as { lastUpdated?: string }).lastUpdated ??
+    legalOf(messages).lastUpdated;
+
+  it('the rewritten documents carry a date of their own, the same on all three', () => {
+    const dates = new Set(REWRITTEN.map(date));
+    expect(dates.size).toBe(1);
+    expect([...dates][0]).not.toBe(legalOf(messages).lastUpdated);
+  });
+
+  it.each(DOCUMENTS.filter(d => !(REWRITTEN as readonly string[]).includes(d)))(
+    '%s keeps the shared date',
+    name => {
+      expect(date(name)).toBe(legalOf(messages).lastUpdated);
+    },
+  );
+});

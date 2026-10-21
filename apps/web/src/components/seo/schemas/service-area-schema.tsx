@@ -64,14 +64,11 @@ export function ServiceAreaSchema({ city, locale }: ServiceAreaSchemaProps) {
         { '@type': 'Language', name: 'English', alternateName: 'en' },
       ],
     },
+    // No price floor: each shop sets its own price, 40-90% off (seo.md rule 6:
+    // structured data says only what the page says).
     offers: {
       '@type': 'Offer',
       priceCurrency: 'TND',
-      priceSpecification: {
-        '@type': 'PriceSpecification',
-        minPrice: 3,
-        priceCurrency: 'TND',
-      },
       availability: 'https://schema.org/InStock',
     },
   };

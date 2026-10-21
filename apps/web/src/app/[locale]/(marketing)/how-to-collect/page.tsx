@@ -6,8 +6,10 @@ import Image from 'next/image';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { InkTick, MARK_DURATION, PenStrike, marks } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -40,12 +42,26 @@ const STEP_SCREENS = [
   { image: '/images/buy-screen-onoarding/MY-Points.webp', altKey: 'points' },
 ] as const;
 
+/**
+ * A price pair shown under a step's bullets, struck by hand (DESIGN.md
+ * §13.16). Only the offer-details step has one, and its figures are the ones
+ * on that step's own screenshot. `label` is what a screen reader hears, since
+ * no reader announces a strike.
+ */
+interface StepPrice {
+  was: string;
+  now: string;
+  caption: string;
+  label: string;
+}
+
 interface Step {
   n: string;
   title: string;
   body: string;
   bullets: string[];
   tip: string | null;
+  price?: StepPrice;
 }
 
 export default async function HowToCollectPage({ params }: PageProps) {
@@ -56,7 +72,7 @@ export default async function HowToCollectPage({ params }: PageProps) {
   const steps = t.raw('steps') as Step[];
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/how-to-collect']}>
       <Header />
 
       <main className='min-h-screen bg-white text-primary-500'>
@@ -115,16 +131,35 @@ export default async function HowToCollectPage({ params }: PageProps) {
                       </p>
 
                       <ul className='space-y-2.5 mb-xl'>
-                        {step.bullets.map(bullet => (
+                        {step.bullets.map((bullet, b) => (
                           <li
                             key={bullet}
                             className='flex items-start gap-md text-sm text-primary-500/75'
                           >
-                            <span className='mt-1.5 w-1.5 h-1.5 rounded-full bg-brand-green shrink-0' />
+                            {/* Static: this page has no scroll reveal (§13.14 Placement). */}
+                            <InkTick tone='green' index={b} className='mt-xxs size-4' />
                             {bullet}
                           </li>
                         ))}
                       </ul>
+
+                      {step.price && (
+                        <p className='mb-xl inline-flex flex-wrap items-baseline gap-x-md gap-y-xs rounded-xl bg-brand-cream px-lg py-md'>
+                          <span className='sr-only'>{step.price.label}</span>
+                          <span aria-hidden='true' className='text-md text-primary-500/75'>
+                            <PenStrike tone='green'>{step.price.was}</PenStrike>
+                          </span>
+                          <span aria-hidden='true' className='text-2xl font-bold text-brand-green'>
+                            {step.price.now}
+                          </span>
+                          <span
+                            aria-hidden='true'
+                            className='basis-full font-annotation text-lg leading-tight text-brand-green'
+                          >
+                            {step.price.caption}
+                          </span>
+                        </p>
+                      )}
 
                       {step.tip !== null && step.tip !== '' && (
                         <div className='flex items-start gap-md bg-primary-500/5 border border-primary-500/10 rounded-xl px-lg py-md'>
@@ -199,6 +234,6 @@ export default async function HowToCollectPage({ params }: PageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

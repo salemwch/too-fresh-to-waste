@@ -1,13 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
+import {
+  CONSENT_OPEN_EVENT,
+  readConsent,
+  writeConsent,
+  type ConsentChoice,
+  type ConsentState,
+} from '@/lib/analytics-consent';
 import { cn } from '@/lib/utils';
 
-const STORAGE_KEY = 'cookie-consent';
-
-type ConsentValue = 'accepted' | 'declined';
+/** A first visit sees the banner after the page has settled, not over the LCP. */
+const FIRST_VISIT_DELAY_MS = 1500;
+const EXIT_ANIMATION_MS = 300;
 
 function CookieIcon({ className }: { className?: string }) {
   return (
@@ -32,39 +39,66 @@ function CookieIcon({ className }: { className?: string }) {
   );
 }
 
+/**
+ * The analytics consent banner (lib/analytics-consent.ts).
+ *
+ * Shown to anyone with no recorded choice, and again whenever "Cookie
+ * settings" asks for it, so a choice can be changed or withdrawn. Only Accept
+ * turns analytics on; ignoring the banner records nothing, and the Close
+ * button exists only when there is already a choice to keep.
+ */
 export function CookieConsent() {
   const t = useTranslations('cookieConsent');
   const [visible, setVisible] = useState(false);
   const [exiting, setExiting] = useState(false);
+  /** The choice on record when the banner was opened, if any. */
+  const [current, setCurrent] = useState<ConsentState>('unset');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY) as ConsentValue | null;
-    if (!stored) {
-      const timer = setTimeout(() => setVisible(true), 1500);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
+    if (readConsent() !== 'unset') return undefined;
+    const timer = setTimeout(() => setVisible(true), FIRST_VISIT_DELAY_MS);
+    return () => clearTimeout(timer);
   }, []);
 
-  function handleConsent(value: ConsentValue) {
+  useEffect(() => {
+    const open = () => {
+      setCurrent(readConsent());
+      setExiting(false);
+      setVisible(true);
+    };
+    window.addEventListener(CONSENT_OPEN_EVENT, open);
+    return () => window.removeEventListener(CONSENT_OPEN_EVENT, open);
+  }, []);
+
+  // Asked for from a "Cookie settings" control: take keyboard focus with it.
+  useEffect(() => {
+    if (visible && current !== 'unset') dialogRef.current?.focus();
+  }, [visible, current]);
+
+  function close() {
     setExiting(true);
     setTimeout(() => {
-      localStorage.setItem(STORAGE_KEY, value);
       setVisible(false);
       setExiting(false);
+    }, EXIT_ANIMATION_MS);
+  }
 
-      if (value === 'declined') {
-        window.dispatchEvent(new CustomEvent('cookie-consent-declined'));
-      }
-    }, 300);
+  function choose(choice: ConsentChoice) {
+    // Recorded first: leaving the page during the exit animation keeps it.
+    writeConsent(choice);
+    close();
   }
 
   if (!visible) return null;
 
   return (
     <div
+      ref={dialogRef}
       role='dialog'
-      aria-label='Cookie consent'
+      aria-labelledby={titleId}
+      tabIndex={-1}
       className={cn(
         'fixed z-50 bottom-lg start-lg end-lg sm:end-auto sm:max-w-sm',
         'rounded-2xl border border-border/50',
@@ -79,7 +113,15 @@ export function CookieConsent() {
       <div className='flex items-start gap-3.5'>
         <CookieIcon className='size-10 shrink-0 mt-xxs' />
         <div className='flex-1 min-w-0'>
+          <h2 id={titleId} className='sr-only'>
+            {t('title')}
+          </h2>
           <p className='text-sm leading-relaxed text-foreground/90'>{t('message')}</p>
+          {current !== 'unset' && (
+            <p className='mt-1.5 text-xs font-medium text-foreground/80' aria-live='polite'>
+              {current === 'accepted' ? t('statusAccepted') : t('statusDeclined')}
+            </p>
+          )}
 
           <Link
             href='/cookie-policy'
@@ -91,7 +133,7 @@ export function CookieConsent() {
           <div className='flex items-center gap-2.5 mt-3.5'>
             <button
               type='button'
-              onClick={() => handleConsent('accepted')}
+              onClick={() => choose('accepted')}
               className={cn(
                 'flex-1 h-9 rounded-full text-sm font-medium',
                 'bg-primary text-primary-foreground',
@@ -104,7 +146,7 @@ export function CookieConsent() {
             </button>
             <button
               type='button'
-              onClick={() => handleConsent('declined')}
+              onClick={() => choose('declined')}
               className={cn(
                 'flex-1 h-9 rounded-full text-sm font-medium',
                 'border border-border text-foreground/70',
@@ -116,6 +158,19 @@ export function CookieConsent() {
               {t('decline')}
             </button>
           </div>
+          {current !== 'unset' && (
+            <button
+              type='button'
+              onClick={close}
+              className={cn(
+                'mt-sm text-xs text-foreground/70 underline underline-offset-2',
+                'hover:text-foreground transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+              )}
+            >
+              {t('keepChoice')}
+            </button>
+          )}
         </div>
       </div>
     </div>

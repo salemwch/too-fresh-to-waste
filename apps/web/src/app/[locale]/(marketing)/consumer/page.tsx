@@ -3,12 +3,14 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import Image from 'next/image';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { SoftwareAppSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -30,63 +32,6 @@ export async function generateMetadata({
 }
 
 // ── Inline SVG icons ─────────────────────────────────────────────────────────
-
-function WalletIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth={1.8}
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      className={className}
-      aria-hidden='true'
-    >
-      <path d='M20 7H4a2 2 0 00-2 2v9a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z' />
-      <path d='M16 3H8a2 2 0 00-2 2v2h12V5a2 2 0 00-2-2z' />
-      <circle cx='17' cy='13' r='1.5' fill='currentColor' stroke='none' />
-    </svg>
-  );
-}
-
-function GlobeIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth={1.8}
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      className={className}
-      aria-hidden='true'
-    >
-      <circle cx='12' cy='12' r='10' />
-      <path d='M2 12h20M12 2a15.3 15.3 0 010 20M12 2a15.3 15.3 0 000 20' />
-    </svg>
-  );
-}
-
-function TrophyIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth={1.8}
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      className={className}
-      aria-hidden='true'
-    >
-      <path d='M6 9H4a2 2 0 01-2-2V5h4' />
-      <path d='M18 9h2a2 2 0 002-2V5h-4' />
-      <path d='M8 21h8M12 17v4' />
-      <path d='M6 5h12v7a6 6 0 01-12 0V5z' />
-    </svg>
-  );
-}
 
 function DropletIcon({ className }: { className?: string }) {
   return (
@@ -123,26 +68,6 @@ function LeafIcon({ className }: { className?: string }) {
   );
 }
 
-function ShareIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth={1.8}
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      className={className}
-      aria-hidden='true'
-    >
-      <circle cx='18' cy='5' r='3' />
-      <circle cx='6' cy='12' r='3' />
-      <circle cx='18' cy='19' r='3' />
-      <path d='M8.59 13.51l6.83 3.98M15.41 6.51L8.59 10.49' />
-    </svg>
-  );
-}
-
 function CheckIcon({ className }: { className?: string }) {
   return (
     <svg viewBox='0 0 20 20' fill='currentColor' className={className} aria-hidden='true'>
@@ -158,17 +83,13 @@ function CheckIcon({ className }: { className?: string }) {
 // ── Static data ───────────────────────────────────────────────────────────────
 
 /**
- * Icons and their surface colours, paired by index with `quickWins.items` in
+ * Pen drawings (DESIGN.md §13.16), paired by index with `quickWins.items` in
  * the messages. Copy lives there; nothing here is translatable.
  */
-const QUICK_WIN_ICONS = [
-  { Icon: WalletIcon, iconBg: 'bg-brand-green/10', iconColor: 'text-brand-green' },
-  { Icon: GlobeIcon, iconBg: 'bg-primary-500/10', iconColor: 'text-primary-500' },
-  { Icon: TrophyIcon, iconBg: 'bg-brand-teal/10', iconColor: 'text-brand-teal' },
-] as const;
+const QUICK_WIN_ICONS: readonly InkIconName[] = ['wallet', 'globe', 'trophy'];
 
 /** Paired by index with `referral.steps` in the messages. */
-const REFERRAL_ICONS = [ShareIcon, TrophyIcon, WalletIcon] as const;
+const REFERRAL_ICONS: readonly InkIconName[] = ['share', 'trophy', 'wallet'];
 
 interface QuickWin {
   stat: string;
@@ -204,7 +125,7 @@ export default async function ConsumerPage({ params }: PageProps) {
   const referralSteps = t.raw('referral.steps') as string[];
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/consumer']}>
       <SoftwareAppSchema
         name='Too Fresh To Waste'
         description={t('schema.appDescription')}
@@ -286,11 +207,18 @@ export default async function ConsumerPage({ params }: PageProps) {
 
               {/* Right - PickUpToday illustration */}
               <div className='flex justify-center lg:justify-end items-end relative'>
+                {/*
+                  A raster, so the image optimiser can resize it: as an SVG
+                  wrapping two PNGs it shipped 1.2 MB as the LCP image. The
+                  width and height are its real 1:2 ratio; the 520x480 it had
+                  reserved the wrong box, which resized on load (CLS 0.17).
+                */}
                 <Image
-                  src='/images/PickUpToday.svg'
+                  src='/images/pickup-today.webp'
                   alt={t('hero.imageAlt')}
-                  width={520}
-                  height={480}
+                  width={500}
+                  height={1000}
+                  sizes='(max-width: 1024px) 260px, 360px'
                   className='w-full max-w-[260px] lg:max-w-[360px] h-auto object-contain drop-shadow-2xl'
                   priority
                 />
@@ -344,18 +272,13 @@ export default async function ConsumerPage({ params }: PageProps) {
 
             <div className='grid md:grid-cols-3 gap-xl'>
               {quickWins.map((w, i) => {
-                const art = QUICK_WIN_ICONS[i] ?? QUICK_WIN_ICONS[0];
-                const Icon = art.Icon;
+                const icon = QUICK_WIN_ICONS[i] ?? 'wallet';
                 return (
                   <div
                     key={w.label}
-                    className='bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300 group'
+                    className='bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300'
                   >
-                    <div
-                      className={`w-14 h-14 rounded-2xl ${art.iconBg} flex items-center justify-center mb-xl ${art.iconColor} group-hover:scale-110 transition-transform duration-300`}
-                    >
-                      <Icon className='w-7 h-7' />
-                    </div>
+                    <InkIcon name={icon} tone='green' className='mb-xl size-14' />
                     <p className='text-xl font-black text-primary-500 mb-xs leading-tight'>
                       {/*
                         Rich, not the raw string: the saving is the one figure
@@ -702,12 +625,10 @@ export default async function ConsumerPage({ params }: PageProps) {
 
                 <div className='space-y-1.5 mb-4xl'>
                   {referralSteps.map((text, i) => {
-                    const Icon = REFERRAL_ICONS[i] ?? REFERRAL_ICONS[0];
+                    const icon = REFERRAL_ICONS[i] ?? 'share';
                     return (
                       <div key={text} className='flex items-center gap-2.5'>
-                        <div className='w-7 h-7 rounded-lg bg-primary-500/10 text-primary-500 flex items-center justify-center shrink-0'>
-                          <Icon className='w-4 h-4' />
-                        </div>
+                        <InkIcon name={icon} tone='green' className='size-7' />
                         <p className='text-sm text-primary-500/75'>{text}</p>
                       </div>
                     );
@@ -836,6 +757,6 @@ export default async function ConsumerPage({ params }: PageProps) {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

@@ -33,6 +33,8 @@ const EXPECTED = {
   spark: 2,
   note: 8,
   jar: 1,
+  // §13.16 ink pieces: the audience split's two doors.
+  icon: 2,
 } as const;
 
 test.beforeEach(({}, testInfo) => {
@@ -409,31 +411,41 @@ test('marks never take a click or a text selection', async ({ visualPage, locale
  * every marked page, the marks it must render, counted outside the layout's
  * own "Join local heroes" block so the numbers are the page's alone.
  */
-type Counts = Partial<Record<'circle' | 'underline' | 'highlight' | 'note' | 'arrow', number>>;
+// Ink pieces (§13.16) are counted too, so a lost or doubled icon shows up here.
+type Counts = Partial<
+  Record<
+    'circle' | 'underline' | 'highlight' | 'note' | 'arrow' | 'icon' | 'tick' | 'strike' | 'print',
+    number
+  >
+>;
 
 const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts }[] = [
   // The second circle is the saving on the first quick win (§19-E37).
-  { path: '/consumer', marks: { circle: 2, underline: 1, highlight: 1 } },
+  { path: '/consumer', marks: { circle: 2, underline: 1, highlight: 1, icon: 6 } },
   // Round two (§19-E37): an underline on each page's key figure.
   { path: '/companies', marks: { circle: 1, underline: 2, highlight: 1 } },
   { path: '/esg', marks: { circle: 1, underline: 2, highlight: 1 } },
-  { path: '/partners', marks: { underline: 1, highlight: 1 } },
+  // The second underline is the 172 kg in Why now (§19-E41).
+  { path: '/partners', marks: { underline: 2, highlight: 1, icon: 6, tick: 5 } },
   // No circle on the calculator heading: it introduces task UI (§13.14).
   // The note and its arrow: zero commission, above the closing sign-up (§19-E37).
-  { path: '/marketplace-surprise-bag', marks: { underline: 2, note: 1, arrow: 1 } },
-  { path: '/how-to-collect', marks: { circle: 1, underline: 1 } },
+  { path: '/marketplace-surprise-bag', marks: { underline: 2, note: 1, arrow: 1, icon: 5 } },
+  { path: '/how-to-collect', marks: { circle: 1, underline: 1, strike: 1, tick: 27 } },
   { path: '/food-waste-facts', marks: { circle: 1, underline: 1, highlight: 1 } },
   { path: '/humanity-mission', marks: { circle: 1, underline: 1 } },
   { path: '/mission-driven', marks: { circle: 1, underline: 1, highlight: 1 } },
   // The rollout map's note needs live zone data, which this suite does not
   // serve; rollout-map.test.tsx covers it.
-  { path: '/dream', marks: { circle: 1, underline: 1 } },
+  // The second circle is the close's Tunisie, and the icons head the winners (§19-E41).
+  { path: '/dream', marks: { circle: 2, underline: 1, icon: 4 } },
   // The second circle rings the "we're hiring" sticker (§19-E37).
   { path: '/careers', marks: { circle: 2, underline: 1 } },
   { path: '/parcless-bag', marks: { circle: 1 } },
+  // The hero rings the country; each city card carries its pin (§19-E41, §13.16).
+  { path: '/locations', marks: { circle: 1, icon: 7 } },
   // The second circle rings the first neighbourhood (§19-E37).
   { path: '/locations/tunis', marks: { circle: 2 } },
-  { path: '/blog', marks: { underline: 1 } },
+  { path: '/blog', marks: { underline: 1, print: 1 } },
   {
     path: {
       en: '/blog/bakeries-reduce-food-waste',

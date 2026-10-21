@@ -410,25 +410,52 @@ Loaded via `next/font/google` in `app/[locale]/layout.tsx`, self-hosted at build
 time. Two rounded geometric sans faces, so headings and body sit in one family
 of shapes rather than pairing a serif against a sans.
 
-| Class                            | Stack                                                                          | Use                                 |
-| -------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------- |
-| `font-sans`                      | `var(--font-quicksand), var(--font-noto-arabic), system-ui`                    | Body, UI, default                   |
-| `font-heading`                   | `var(--font-comfortaa), var(--font-noto-arabic), system-ui`                    | H1-H3, brand moments                |
-| `font-mono`                      | `monospace`                                                                    | Pickup codes, order IDs             |
-| `font-annotation`                | `var(--font-caveat), var(--font-aref-ruqaa), var(--font-noto-arabic), cursive` | Hand-drawn annotation only (§13.13) |
-| `font-display` / `font-playfair` | **aliases of `font-heading`**                                                  | Legacy. Not for new code            |
+| Class                            | Stack (`<html>` custom property)                      | Use                                 |
+| -------------------------------- | ----------------------------------------------------- | ----------------------------------- |
+| `font-sans`                      | `--font-sans-stack`: Quicksand + Noto Sans Arabic     | Body, UI, default                   |
+| `font-heading`                   | `--font-heading-stack`: Comfortaa + Noto Sans Arabic  | H1-H3, brand moments                |
+| `font-mono`                      | `monospace`                                           | Pickup codes, order IDs             |
+| `font-annotation`                | `--font-annotation-stack`: Caveat + Aref Ruqaa + Noto | Hand-drawn annotation only (§13.13) |
+| `font-display` / `font-playfair` | **aliases of `font-heading`**                         | Legacy. Not for new code            |
 
-Three load-bearing rules:
+The stacks are built once, in `lib/font-stacks.ts`, from the values next/font
+generates, and set on `<html>` for the page's direction:
 
-- **Noto Sans Arabic sits in both stacks**, not behind a locale conditional.
-  Neither Latin face carries Arabic glyphs, so the browser falls through per
-  character and Arabic resolves with no component-level branching.
+```
+LTR  Quicksand, Noto Sans Arabic, Quicksand Fallback, Noto Sans Arabic Fallback, system-ui, sans-serif
+RTL  Noto Sans Arabic, Quicksand, Noto Sans Arabic Fallback, Quicksand Fallback, system-ui, sans-serif
+```
+
+(`font-heading` is the same with Comfortaa. The annotation stack keeps Caveat
+first in both directions: it has no Arabic glyphs, so Arabic falls to Aref
+Ruqaa.)
+
+Load-bearing rules:
+
+- **Both web faces come before any fallback face or generic family.** The
+  browser picks a font per character, top to bottom. `system-ui` (Segoe UI on
+  Windows) and the metric fallbacks (`local(Arial)`) carry Arabic glyphs, so
+  anything listed before Noto Sans Arabic catches Arabic first. Until 2026-10-20
+  each face's own fallback list (`system-ui`, `Tahoma`...) sat between them, and
+  Arabic body text rendered in Segoe UI.
+- **Never write a font stack by hand, and never read `--font-quicksand`,
+  `--font-comfortaa`, `--font-noto-arabic`, `--font-caveat` or
+  `--font-aref-ruqaa` directly.** Each is a face plus its fallback, so
+  `var(--font-quicksand), var(--font-noto-arabic)` puts the Arial fallback
+  before Noto. Use the classes above or the three `--font-*-stack` properties.
+  Enforced by `font-stacks.test.ts`.
+- **No `fallback` option in the next/font calls.** It replaces the automatic,
+  size-matched fallback face (`adjustFontFallback`): with one, the build emits
+  no `Quicksand Fallback` at all (verified 2026-10-20), and the swap from
+  fallback to web font shifts the layout.
+- **On RTL pages Noto comes first** in `font-sans` and `font-heading`, so shared
+  glyphs (digits, punctuation, quotes) come from the Arabic face. Noto Sans
+  Arabic also covers Latin, so Latin words on Arabic pages are set in Noto's
+  Latin, which is drawn to sit with its Arabic. On LTR pages Latin is Quicksand
+  and Arabic falls through to Noto.
 - **Every `var()` in a font stack must be defined on `<html>` for every
   locale.** A `var()` pointing at an undefined property invalidates the whole
-  declaration at computed-value time and the browser drops to Times New Roman.
-  This happened on en/fr while the Arabic variable was applied only on `ar`.
-- **`[dir='rtl'] body` puts Noto first** so shared glyphs (digits, punctuation,
-  quotes) come from the Arabic face.
+  declaration at computed-value time and the text inherits its parent's face.
 
 **The annotation face is not a third display face.** Caveat (Latin, with French
 accents) and Aref Ruqaa (Arabic, the everyday handwritten Ruqaa style) exist
@@ -1585,6 +1612,73 @@ departs from the rest of this document is listed in §19-E36.
 The mockup's hero photo (a taped, tilted print of one hero) was built and then
 removed at the owner's request on 2026-10-15; the hero shows the headline and
 the community totals only.
+
+### 13.16 Ink pieces (marketing)
+
+Hand-drawn pieces that **carry content**, where §13.14's marks carry emphasis: a
+price crossed out by hand, an icon, a list tick, a taped print, a postmark.
+Owner decision 2026-10-21: pages were at the three-mark cap, and more circles
+would have stopped meaning anything, so the second family has its own rules
+instead of raising the cap.
+
+Built from `apps/web/src/components/handdrawn/`, same as the marks. Never redraw
+a path locally.
+
+| Primitive    | What it is                                                               | Play                |
+| ------------ | ------------------------------------------------------------------------ | ------------------- |
+| `PenStrike`  | Two loose pen strokes through an old price                               | draws on, or static |
+| `InkIcon`    | Pen icon from a fixed set (list below)                                   | static              |
+| `InkTick`    | A pen tick as a list marker; two hands, alternated by index              | draws on, or static |
+| `TapedPrint` | A photo with a white border, tilted 1deg, one strip of Section 4's tape  | static              |
+| `Postmark`   | Round stamp: city, postcode, country round the rim, street at the centre | static              |
+
+- **Icon set:** envelope, chat, pin, globe, trophy, wallet, store, basket,
+  share, megaphone, people, chart, bolt, moneybag, handshake, leaf, bin, news,
+  house. A placement that needs another object adds a drawing to `InkIcon`;
+  nothing redraws one locally.
+- **Not counted** toward §13.14's three marks, and allowed where marks are not:
+  sections that list or instruct, and step lists.
+- **Never** on an input, a button, link text, a heading set over a photograph,
+  or in the merchant and admin dashboards. A piece may sit inside a card that is
+  a link (a city card, the featured post) because it is the card's art, not its
+  label.
+- **Caps:** one `PenStrike` per page; one `TapedPrint` per section; one
+  `Postmark` on the whole site (`/contact`, which also lets it use a fixed SVG
+  id). `InkIcon` and `InkTick` only replace an existing icon, emoji or bullet
+  one for one; they never add an icon where the design had none, except the city
+  cards' pin and the `/dream` "Qui y gagne" columns (§19-E41).
+- **Colour:** the §13.14 tones and the same ground rules: `green` on cream or
+  white, `gold` on the teal ground, `cream` where gold would sit on gold or on
+  `brand-green`. One deliberate exception: the homepage audience cards, both on
+  the teal ground, use gold for the merchant door and cream for the shopper
+  door. The stock icons they replaced were gold and `text-white/70`; there is no
+  white tone, cream is the nearest, and keeping gold on one door only keeps the
+  primary door primary. In a dark theme (theme cookie only; the default is
+  light) the `/locations` pin sits on the dark `--card` at about 3.5:1, above
+  the 3:1 bar for non-text marks.
+- **Content:** a struck price shows real figures. The `/how-to-collect` pair
+  (10,00 to 5,00 TND) is the one on that step's own screenshot, captioned as an
+  example from the app.
+- **Size:** `PenStrike` is placed in em on its word (`.hd-svg--strike`, through
+  the x-height), so it scales with the type in every locale. Icons and ticks
+  take a Tailwind `size-*`.
+- **Motion:** `PenStrike` and `InkTick` follow §13.14 Motion (`reveal` inside a
+  `useScrollReveal` section, otherwise `static`). Icons, tape and the postmark
+  never animate: icons repeat across a page, and a dozen drawings moving at once
+  is noise.
+- **RTL:** `PenStrike` mirrors (the hand starts at the right) and so does the
+  print's and the postmark's tilt. Icons and ticks do not: none has a reading
+  direction. Postmark lettering is anchored at the middle of its path, because
+  Arabic lettering anchored at the start is laid out off the path and vanishes.
+- **Accessibility:** every drawn piece is `aria-hidden`. The exception is
+  `TapedPrint`, whose photo is content and keeps its `alt`; only its tape is
+  hidden. A struck price gives screen readers the meaning in words (`sr-only`:
+  "original value 10.00 TND, you pay 5.00 TND"), since no reader announces a
+  strike. The postmark repeats the address printed beside it, built from the
+  same message keys.
+- **Responsive:** nothing is absolutely positioned outside its own word or card.
+  The postmark sits in normal flow at the end of its card, so it cannot cover
+  the address at 320px.
 
 ---
 
@@ -2870,6 +2964,28 @@ Both screens share `AuthHeroLayout`:
   which nearly vanishes on the cream sheet. Thinning it would break Google's
   branding terms.
 
+**E41. Hand-drawn round 3: two placements past §13.14 and §13.16.**
+`ACCEPTED 2026-10-21` The owner picked placements from a drawn preview ("yes for
+all", with one dropped: no "déjà sur Android !" note on `/consumer`). Most of
+them fit the rules as written: ink icons replacing stock icons or emoji one for
+one (the `/consumer` referral steps, the `/marketplace-surprise-bag` benefits
+and urgency strip, the `/partners` benefits), ink ticks replacing the
+`/partners` "Pourquoi TFTW" dots, a gold loop on "Tunisie" in the `/locations`
+hero (that page's only mark), and a green underline on "172 kg" in the
+`/partners` "Why now" section (its third mark, static). Two go past them:
+
+- **A fourth mark on `/dream`**: a cream loop round "Tunisie" in the closing "La
+  Tunisie d'abord" heading, on top of the hero loop, the problem underline and
+  the rollout map's note (§19-E37). Cream, like the hero, because the word is
+  white on the teal ground and gold is kept for the problem underline. Static:
+  the page has no scroll reveal.
+- **Icons where there were none**: gold `store`, `basket`, `globe` and `house`
+  drawings head the four "Qui y gagne" columns on `/dream`, which had text only.
+  Gold on `primary-500` measures 4.38, above the 3:1 for non-text marks.
+
+Neither is a precedent: another page that wants a fourth mark or new icons asks
+again.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -3041,3 +3157,5 @@ deliberate decision from a drift.
 | 2026-10-17 | §19-E40: the Arabic auth headline uses the primary family in bold (Bebas Neue has no Arabic glyphs; the regular fallback read thin).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-10-17 | §19-E40: on sign-up a broken password rule shows as the red field and its chip only; the matching red text under the field is gone.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 2026-10-18 | §3.4 and §13.13: hand-drawn notes show on phones, in flow, at `text-xl` below `sm` (owner request). Marketing sections that slide content in from the side clip their own horizontal overflow (`overflow-x-clip`); Android Chrome widened the page around them despite `overflow-x: clip` on `<html>`.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 2026-10-20 | §3.1: font stacks rebuilt in `lib/font-stacks.ts` and set on `<html>` per direction (owner request: Arabic and first-paint audit). Arabic body text rendered in Segoe UI on Windows, because each face's own `fallback` list put `system-ui` before Noto Sans Arabic; those lists also stopped next/font from emitting its size-matched fallback faces. Web faces now come before every fallback, RTL puts Noto first in every stack (not only on `body`), and hand-written stacks (auth theme, FAQ, partner kit, two undefined variables on marketing) use the shared properties.                                                                                                                         |
+| 2026-10-21 | §13.16 opened: ink pieces, a second hand-drawn family that carries content and does not count toward §13.14's cap (owner pick from a concept page: pieces 1, 2, 3, 4 and 6; the pen route between steps was declined). New: `PenStrike` (/how-to-collect), `InkIcon` (/contact, /consumer quick wins, homepage audience split, /locations), `InkTick` (/how-to-collect lists), `TapedPrint` (/blog featured photo), `Postmark` (/contact).                                                                                                                                                                                                                                                                 |

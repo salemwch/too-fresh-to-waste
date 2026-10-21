@@ -7,7 +7,8 @@ import { useTranslations } from 'next-intl';
 import { MARK_DURATION, marks } from '@/components/handdrawn';
 
 // ── Constants ────────────────────────────────────────────────
-const SERIF: CSSProperties = { fontFamily: 'var(--font-heading)' };
+// --font-heading was never defined, so these headings inherited the body face.
+const SERIF: CSSProperties = { fontFamily: 'var(--font-heading-stack)' };
 
 const ZELLIGE_LIGHT =
   "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none'%3E%3Cg fill='%23C4A35A' fill-opacity='0.045'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")";
@@ -170,7 +171,7 @@ function HeroSection() {
       style={{ backgroundImage: ZELLIGE_LIGHT }}
     >
       {/* Left - headline */}
-      <div className='flex flex-col justify-end px-5xl py-5xl lg:px-4xl lg:py-6xl relative z-10'>
+      <div className='flex flex-col justify-end px-lg py-5xl sm:px-5xl lg:px-4xl lg:py-6xl relative z-10'>
         <p
           className='text-[hsl(var(--pb-gold-text))] text-[0.68rem] font-semibold tracking-[0.22em] uppercase mb-3xl'
           style={{ opacity: 0, animation: 'fadeUp 0.8s ease forwards 0.2s' }}
@@ -227,7 +228,7 @@ function HeroSection() {
         >
           <a
             href='#cta'
-            className='bg-[hsl(var(--pb-gold))] text-[hsl(var(--pb-ink))] font-semibold text-[0.82rem] tracking-[0.09em] uppercase px-5xl py-lg rounded-full flex items-center gap-sm transition-all hover:-translate-y-xxs hover:bg-[hsl(var(--pb-surface))] hover:shadow-[0_14px_42px_rgba(196,163,90,0.38)]'
+            className='bg-[hsl(var(--pb-gold))] text-[hsl(var(--pb-ink))] font-semibold text-[0.82rem] tracking-[0.09em] uppercase px-2xl sm:px-5xl py-lg rounded-full flex items-center gap-sm transition-all hover:-translate-y-xxs hover:bg-[hsl(var(--pb-surface))] hover:shadow-[0_14px_42px_rgba(196,163,90,0.38)]'
           >
             {t('ctaPartner')}
             <svg
@@ -309,7 +310,7 @@ function ConceptSection() {
   return (
     <section
       id='concept'
-      className='bg-[hsl(var(--pb-surface))] px-5xl py-5xl lg:px-5xl lg:py-28 grid grid-cols-1 lg:grid-cols-2 gap-[72px] items-center'
+      className='bg-[hsl(var(--pb-surface))] px-lg sm:px-5xl py-5xl lg:px-5xl lg:py-28 grid grid-cols-1 lg:grid-cols-2 gap-[72px] items-center'
     >
       {/* Left */}
       <div>
@@ -367,7 +368,9 @@ function ConceptSection() {
             className='text-[hsl(var(--pb-surface))] leading-none mb-[6px]'
             style={{ ...SERIF, fontSize: '5.5rem', fontWeight: 300 }}
           >
-            <span className='text-[hsl(var(--pb-gold-text))]'>73</span>%
+            {/* A sourced figure (statDesc names the source), not a partner stat: there is none yet. */}
+            <span className='text-[hsl(var(--pb-gold-text))]'>{t('statValue')}</span>
+            {t('statUnit')}
           </p>
           <p className='text-[hsl(var(--pb-sage))] text-[0.87rem] font-light leading-[1.65] mb-5xl'>
             {t('statDesc')}
@@ -398,7 +401,7 @@ function HowItWorksSection() {
 
   return (
     <section
-      className='bg-[hsl(var(--pb-ground))] px-5xl py-5xl lg:px-5xl lg:py-28 relative overflow-hidden'
+      className='bg-[hsl(var(--pb-ground))] px-lg sm:px-5xl py-5xl lg:px-5xl lg:py-28 relative overflow-hidden'
       style={{ backgroundImage: ZELLIGE_DARK }}
     >
       <div className='text-center mb-[72px] rv'>
@@ -504,10 +507,10 @@ const BENEFIT_LAYOUT: Array<{ type: BenefitType; wide?: boolean; icon: string }>
 
 function BenefitsSection() {
   const t = useTranslations('parclessBag.benefits');
-  const benefitTexts = t.raw('items') as Array<{ title: string; body: string; big?: string }>;
+  const benefitTexts = t.raw('items') as Array<{ title: string; body: string }>;
 
   return (
-    <section className='bg-[hsl(var(--pb-surface))] px-5xl py-5xl lg:px-5xl lg:py-28'>
+    <section className='bg-[hsl(var(--pb-surface))] px-lg sm:px-5xl py-5xl lg:px-5xl lg:py-28'>
       <div className='mb-[52px] rv'>
         <p className='text-[hsl(var(--pb-terracotta))] text-[0.63rem] font-semibold tracking-[0.26em] uppercase mb-[10px]'>
           {t('label')}
@@ -561,14 +564,6 @@ function BenefitsSection() {
                 the same job twice.
               */}
               <p className={`${s.body} text-[0.84rem] font-light leading-[1.72]`}>{text.body}</p>
-              {text.big && (
-                <span
-                  className='block mt-2xl leading-none text-[hsl(var(--pb-gold-text))]'
-                  style={{ ...SERIF, fontSize: '3.8rem', fontWeight: 300 }}
-                >
-                  {text.big}
-                </span>
-              )}
             </div>
           );
         })}
@@ -582,7 +577,7 @@ function QuoteSection() {
   const t = useTranslations('parclessBag.quote');
 
   return (
-    <section className='bg-[hsl(var(--pb-surface))] px-5xl py-6xl lg:px-5xl flex flex-col items-center text-center'>
+    <section className='bg-[hsl(var(--pb-surface))] px-lg sm:px-5xl py-6xl lg:px-5xl flex flex-col items-center text-center'>
       {/*
         Typographic ornament, not content - the quotation is a real
         <blockquote> below and measures 14.74. Gold on cream tops out at 2.04
@@ -632,7 +627,7 @@ function CTASection() {
   return (
     <section
       id='cta'
-      className='bg-[hsl(var(--pb-ground))] px-5xl py-6xl lg:px-5xl relative overflow-hidden'
+      className='bg-[hsl(var(--pb-ground))] px-lg sm:px-5xl py-6xl lg:px-5xl relative overflow-hidden'
     >
       <div className='max-w-[680px] relative z-10'>
         <p className='rv text-[hsl(var(--pb-gold-text))] text-[0.62rem] tracking-[0.26em] uppercase mb-[18px]'>

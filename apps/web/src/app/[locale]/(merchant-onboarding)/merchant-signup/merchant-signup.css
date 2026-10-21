@@ -49,8 +49,8 @@
 
   --radius: 0.75rem;
 
-  --font-serif: var(--font-comfortaa), system-ui, sans-serif;
-  --font-sans: var(--font-quicksand), system-ui, sans-serif;
+  --font-serif: var(--font-heading-stack);
+  --font-sans: var(--font-sans-stack);
 }
 
 /* Hide browser's built-in password reveal icon (Edge/Chrome) */

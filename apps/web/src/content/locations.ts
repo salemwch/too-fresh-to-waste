@@ -62,14 +62,14 @@ export const cities: readonly CityContent[] = [
     coordinates: { lat: 36.8065, lng: 10.1815 },
     serviceRadiusMeters: 20000,
     metaTitle: {
-      en: 'Anti-Waste Food in Tunis - Surprise Bags from 3 TND',
-      fr: 'Anti-Gaspi à Tunis - Paniers Surprise dès 3 TND',
-      ar: 'مكافحة هدر الطعام في تونس - سلال مفاجأة من 3 دينار',
+      en: 'Anti-Waste Food in Tunis - Surprise Bags 40-90% Off',
+      fr: 'Anti-Gaspi à Tunis - Paniers Surprise de -40% à -90%',
+      ar: 'مكافحة هدر الطعام في تونس - سلال مفاجأة بخصم 40-90%',
     },
     metaDescription: {
-      en: 'Rescue unsold food from bakeries, restaurants and grocers across Tunis for up to 70% less. Reserve a surprise bag in the Medina, Lac, Menzah or Marsa and collect it the same day.',
-      fr: "Sauvez les invendus des boulangeries, restaurants et épiceries de Tunis jusqu'à -70%. Réservez un panier surprise à la Médina, au Lac, au Menzah ou à La Marsa et récupérez-le le jour même.",
-      ar: 'أنقذ الطعام غير المباع من المخابز والمطاعم والبقالات في تونس بخصم يصل إلى 70%. احجز سلة مفاجأة واستلمها في نفس اليوم.',
+      en: 'Rescue unsold food from bakeries, restaurants and grocers across Tunis for up to 90% less. Reserve a surprise bag in the Medina, Lac, Menzah or Marsa and collect it the same day.',
+      fr: "Sauvez les invendus des boulangeries, restaurants et épiceries de Tunis jusqu'à -90%. Réservez un panier surprise à la Médina, au Lac, au Menzah ou à La Marsa et récupérez-le le jour même.",
+      ar: 'أنقذ الطعام غير المباع من المخابز والمطاعم والبقالات في تونس بخصم يصل إلى 90%. احجز سلة مفاجأة واستلمها في نفس اليوم.',
     },
     heading: {
       en: 'Fight Food Waste in Tunis',
@@ -77,9 +77,9 @@ export const cities: readonly CityContent[] = [
       ar: 'كافح هدر الطعام في تونس',
     },
     intro: {
-      en: 'Every evening, bakeries along Avenue Habib Bourguiba, restaurants in the Medina and grocers in Lac 1 and Lac 2 close with perfectly good food unsold. Too Fresh To Waste lets you reserve that food as a surprise bag at up to 70% off and collect it before closing time.',
-      fr: "Chaque soir, les boulangeries de l'Avenue Habib Bourguiba, les restaurants de la Médina et les épiceries du Lac 1 et Lac 2 ferment avec des invendus parfaitement consommables. Too Fresh To Waste vous permet de réserver ces produits sous forme de panier surprise jusqu'à -70% et de les récupérer avant la fermeture.",
-      ar: 'كل مساء، تغلق المخابز والمطاعم والبقالات في تونس أبوابها ولديها طعام صالح تمامًا لم يُبع. يتيح لك Too Fresh To Waste حجز هذا الطعام كسلة مفاجأة بخصم يصل إلى 70%.',
+      en: 'Every evening, bakeries along Avenue Habib Bourguiba, restaurants in the Medina and grocers in Lac 1 and Lac 2 close with perfectly good food unsold. Too Fresh To Waste lets you reserve that food as a surprise bag at up to 90% off and collect it before closing time.',
+      fr: "Chaque soir, les boulangeries de l'Avenue Habib Bourguiba, les restaurants de la Médina et les épiceries du Lac 1 et Lac 2 ferment avec des invendus parfaitement consommables. Too Fresh To Waste vous permet de réserver ces produits sous forme de panier surprise jusqu'à -90% et de les récupérer avant la fermeture.",
+      ar: 'كل مساء، تغلق المخابز والمطاعم والبقالات في تونس أبوابها ولديها طعام صالح تمامًا لم يُبع. يتيح لك Too Fresh To Waste حجز هذا الطعام كسلة مفاجأة بخصم يصل إلى 90%.',
     },
     localContext: {
       en: 'As the capital and the densest food-retail market in Tunisia, Greater Tunis generates more surplus per square kilometre than anywhere else in the country. The concentration of bakeries, patisseries and quick-service restaurants between the city centre, Bardo and the northern suburbs means a bag is usually available within a short walk of wherever you are.',
@@ -123,9 +123,9 @@ export const cities: readonly CityContent[] = [
           ar: 'كم تكلفة سلة المفاجأة في تونس؟',
         },
         answer: {
-          en: 'Bags in Tunis typically start at 3 TND and contain food worth at least three times the price you pay. Bakery bags sit at the lower end; restaurant and grocery bags cost more but contain more.',
-          fr: 'À Tunis, les paniers démarrent généralement à 3 TND et contiennent au moins trois fois la valeur payée. Les paniers boulangerie sont les moins chers ; les paniers restaurant et épicerie coûtent plus mais contiennent davantage.',
-          ar: 'تبدأ الأسعار في تونس من 3 دنانير وتحتوي السلة على ما لا يقل عن ثلاثة أضعاف قيمة ما تدفعه.',
+          en: 'Each shop sets its own price, always 40 to 90% below the value of the food inside. Bakery bags sit at the lower end; restaurant and grocery bags cost more but contain more.',
+          fr: 'Chaque commerce fixe son prix, toujours de 40 à 90 % sous la valeur de ce que contient le panier. Les paniers boulangerie sont les moins chers ; les paniers restaurant et épicerie coûtent plus mais contiennent davantage.',
+          ar: 'يحدّد كل متجر سعره، دائمًا بخصم من 40 إلى 90% من قيمة ما تحتويه السلة.',
         },
       },
     ],
@@ -144,8 +144,8 @@ export const cities: readonly CityContent[] = [
       ar: 'مكافحة هدر الطعام في سوسة',
     },
     metaDescription: {
-      en: 'Reserve discounted surprise bags from bakeries, hotels and restaurants across Sousse, Khezama and Port El Kantaoui. Good food saved, up to 70% off.',
-      fr: "Réservez des paniers surprise à prix réduit auprès des boulangeries, hôtels et restaurants de Sousse, Khezama et Port El Kantaoui. Jusqu'à -70%.",
+      en: 'Reserve discounted surprise bags from bakeries, hotels and restaurants across Sousse, Khezama and Port El Kantaoui. Good food saved, up to 90% off.',
+      fr: "Réservez des paniers surprise à prix réduit auprès des boulangeries, hôtels et restaurants de Sousse, Khezama et Port El Kantaoui. Jusqu'à -90%.",
       ar: 'احجز سلال مفاجأة بأسعار مخفضة من المخابز والفنادق والمطاعم في سوسة.',
     },
     heading: {
@@ -205,9 +205,9 @@ export const cities: readonly CityContent[] = [
       ar: 'مكافحة هدر الطعام في صفاقس',
     },
     metaDescription: {
-      en: "Tunisia's second city wastes food at industrial scale. Reserve surprise bags from Sfax bakeries, restaurants and grocers at up to 70% off and collect the same day.",
-      fr: "La deuxième ville de Tunisie gaspille à l'échelle industrielle. Réservez des paniers surprise auprès des boulangeries, restaurants et épiceries de Sfax jusqu'à -70%.",
-      ar: 'احجز سلال مفاجأة من مخابز ومطاعم وبقالات صفاقس بخصم يصل إلى 70%.',
+      en: "Tunisia's second city wastes food at industrial scale. Reserve surprise bags from Sfax bakeries, restaurants and grocers at up to 90% off and collect the same day.",
+      fr: "La deuxième ville de Tunisie gaspille à l'échelle industrielle. Réservez des paniers surprise auprès des boulangeries, restaurants et épiceries de Sfax jusqu'à -90%.",
+      ar: 'احجز سلال مفاجأة من مخابز ومطاعم وبقالات صفاقس بخصم يصل إلى 90%.',
     },
     heading: {
       en: 'Fight Food Waste in Sfax',
@@ -266,8 +266,8 @@ export const cities: readonly CityContent[] = [
       ar: 'مكافحة هدر الطعام في المنستير',
     },
     metaDescription: {
-      en: 'Save unsold food from Monastir bakeries, hotels and restaurants. Reserve a surprise bag near the marina, Skanes or the university district at up to 70% off.',
-      fr: "Sauvez les invendus des boulangeries, hôtels et restaurants de Monastir. Réservez un panier près de la marina, à Skanès ou dans le quartier universitaire jusqu'à -70%.",
+      en: 'Save unsold food from Monastir bakeries, hotels and restaurants. Reserve a surprise bag near the marina, Skanes or the university district at up to 90% off.',
+      fr: "Sauvez les invendus des boulangeries, hôtels et restaurants de Monastir. Réservez un panier près de la marina, à Skanès ou dans le quartier universitaire jusqu'à -90%.",
       ar: 'أنقذ الطعام غير المباع من مخابز وفنادق ومطاعم المنستير.',
     },
     heading: {
@@ -327,8 +327,8 @@ export const cities: readonly CityContent[] = [
       ar: 'مكافحة هدر الطعام في الحمامات',
     },
     metaDescription: {
-      en: "Hammamet's hotels and restaurants produce Tunisia's most seasonal food surplus. Reserve a surprise bag in Yasmine Hammamet or the old town at up to 70% off.",
-      fr: "Les hôtels et restaurants d'Hammamet génèrent les invendus les plus saisonniers de Tunisie. Réservez un panier à Yasmine Hammamet ou en centre-ville jusqu'à -70%.",
+      en: "Hammamet's hotels and restaurants produce Tunisia's most seasonal food surplus. Reserve a surprise bag in Yasmine Hammamet or the old town at up to 90% off.",
+      fr: "Les hôtels et restaurants d'Hammamet génèrent les invendus les plus saisonniers de Tunisie. Réservez un panier à Yasmine Hammamet ou en centre-ville jusqu'à -90%.",
       ar: 'تنتج فنادق ومطاعم الحمامات فائضًا موسميًا كبيرًا.',
     },
     heading: {
@@ -387,9 +387,9 @@ export const cities: readonly CityContent[] = [
       ar: 'مكافحة هدر الطعام في بنزرت',
     },
     metaDescription: {
-      en: "Northern Tunisia's port city throws away good food every day. Reserve surprise bags from Bizerte bakeries, fishmongers and restaurants at up to 70% off.",
-      fr: "La ville portuaire du nord de la Tunisie jette de la bonne nourriture chaque jour. Réservez des paniers auprès des boulangeries, poissonneries et restaurants de Bizerte jusqu'à -70%.",
-      ar: 'احجز سلال مفاجأة من مخابز ومطاعم بنزرت بخصم يصل إلى 70%.',
+      en: "Northern Tunisia's port city throws away good food every day. Reserve surprise bags from Bizerte bakeries, fishmongers and restaurants at up to 90% off.",
+      fr: "La ville portuaire du nord de la Tunisie jette de la bonne nourriture chaque jour. Réservez des paniers auprès des boulangeries, poissonneries et restaurants de Bizerte jusqu'à -90%.",
+      ar: 'احجز سلال مفاجأة من مخابز ومطاعم بنزرت بخصم يصل إلى 90%.',
     },
     heading: {
       en: 'Fight Food Waste in Bizerte',
@@ -447,8 +447,8 @@ export const cities: readonly CityContent[] = [
       ar: 'مكافحة هدر الطعام في نابل',
     },
     metaDescription: {
-      en: "Nabeul sits in Tunisia's richest agricultural region, and produce surplus is a daily fact. Reserve surprise bags from local grocers, bakeries and restaurants at up to 70% off.",
-      fr: "Nabeul est au cœur du Cap Bon, la région agricole la plus riche de Tunisie. Réservez des paniers surprise auprès des épiceries et boulangeries locales jusqu'à -70%.",
+      en: "Nabeul sits in Tunisia's richest agricultural region, and produce surplus is a daily fact. Reserve surprise bags from local grocers, bakeries and restaurants at up to 90% off.",
+      fr: "Nabeul est au cœur du Cap Bon, la région agricole la plus riche de Tunisie. Réservez des paniers surprise auprès des épiceries et boulangeries locales jusqu'à -90%.",
       ar: 'تقع نابل في أغنى منطقة زراعية في تونس، والفائض يومي.',
     },
     heading: {

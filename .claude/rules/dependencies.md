@@ -553,3 +553,17 @@ lockfile, as the issue thread suggests, is not needed.
 Verified: `check:lockfile`, backend `check:ts`, lint (0 errors), format, unit
 suite (201 suites, 3,339 tests). `check:docs` fails on 32 module READMEs that
 predate this and that the change does not touch.
+
+## follow-redirects, launch-editor, sanitize-html (2026-10-21)
+
+The `security` job failed PR #149 on advisories published after the branch was
+cut, none caused by it. All three patched inside the major already in use:
+`follow-redirects@^1` -> `^1.16.1` (GHSA-q3jh-wrc6-jgq8, GHSA-8r9p-f939-6h3c;
+backend production through axios), `launch-editor` -> `^2.14.2`
+(GHSA-587h-7wmj-h5pm and two moderates; mobile build-time, React Native CLI),
+and the backend's direct `sanitize-html` 2.17.7 -> 2.18.0 (three advisories,
+manifest pin, no override needed: the only other copy is `@types`). The resolved
+set changed in those three plus sanitize-html's own dependencies (`launder`
+1.7.2, `is-plain-object` 5.1.0, new `dayjs`). Verified:
+`pnpm audit --audit-level=high` (only the two accepted advisories),
+`check:lockfile`, backend sanitization suites. Supersedes Dependabot #147/#148.

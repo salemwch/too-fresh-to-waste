@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { HandNote, MARK_DURATION, marks } from '@/components/handdrawn';
+import { HandNote, InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
 import RevenueCalculator from '@/components/sections/RevenueCalculator';
 import { SoftwareAppSchema, FAQSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
 import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -140,64 +142,7 @@ interface Category {
 }
 
 /** Paired by index with `benefits.items` in the messages. */
-const BENEFIT_ICONS = [
-  <svg
-    key='benefit-0'
-    viewBox='0 0 24 24'
-    fill='none'
-    className='w-6 h-6'
-    stroke='currentColor'
-    strokeWidth={1.8}
-  >
-    <path
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      d='M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
-    />
-  </svg>,
-  <svg
-    key='benefit-1'
-    viewBox='0 0 24 24'
-    fill='none'
-    className='w-6 h-6'
-    stroke='currentColor'
-    strokeWidth={1.8}
-  >
-    <path
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      d='M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z'
-    />
-  </svg>,
-  <svg
-    key='benefit-2'
-    viewBox='0 0 24 24'
-    fill='none'
-    className='w-6 h-6'
-    stroke='currentColor'
-    strokeWidth={1.8}
-  >
-    <path
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      d='M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'
-    />
-  </svg>,
-  <svg
-    key='benefit-3'
-    viewBox='0 0 24 24'
-    fill='none'
-    className='w-6 h-6'
-    stroke='currentColor'
-    strokeWidth={1.8}
-  >
-    <path
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      d='M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z'
-    />
-  </svg>,
-];
+const BENEFIT_ICONS: readonly InkIconName[] = ['moneybag', 'megaphone', 'people', 'chart'];
 
 interface Benefit {
   title: string;
@@ -217,7 +162,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
   const faqs = t.raw('faqs') as Faq[];
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/marketplace-surprise-bag']}>
       <SoftwareAppSchema
         name={t('schema.appName')}
         description={t('schema.appDescription')}
@@ -243,7 +188,8 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
           {/* Decorative circles */}
 
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl pt-4xl pb-5xl lg:pt-6xl lg:pb-28'>
-            <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
+            {/* grid-cols-1 is minmax(0, 1fr): an implicit column cannot shrink below its widest child, and at 320px that pushed the hero copy past the edge. */}
+            <div className='grid grid-cols-1 lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
               {/* Left - copy */}
               <div>
                 <h1 className='font-heading text-4xl lg:text-5xl xl:text-6xl font-bold text-white leading-tight mb-xl'>
@@ -264,7 +210,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
                 <div className='flex flex-wrap gap-lg'>
                   <Link
                     href='/merchant-signup'
-                    className='inline-flex items-center gap-sm bg-brand-green text-white font-bold px-4xl py-lg rounded-full hover:opacity-90 transition-opacity shadow-lg text-sm tracking-wide'
+                    className='inline-flex items-center gap-sm bg-brand-green text-white font-bold px-2xl sm:px-4xl py-lg rounded-full hover:opacity-90 transition-opacity shadow-lg text-sm tracking-wide'
                   >
                     {t('hero.ctaPrimary')}
                     <svg
@@ -457,12 +403,9 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
                 key={i}
                 className='flex items-center gap-4xl font-bold text-white text-xs uppercase tracking-[0.2em]'
               >
-                <span>Zero Waste</span>
-                <span className='text-white/75'>✦</span>
                 {ticker.map(line => (
                   <span key={line}>{line}</span>
                 ))}
-                <span>No Setup Fee</span>
                 <span className='text-white/75'>✦</span>
               </div>
             ))}
@@ -550,7 +493,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
                 {t('howItWorks.eyebrow')}
               </p>
               <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
-                How it works
+                {t('howItWorks.title')}
               </h2>
             </div>
 
@@ -609,11 +552,13 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
               {benefits.map((b, i) => (
                 <div
                   key={b.title}
-                  className='bg-white rounded-3xl p-2xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300 group'
+                  className='bg-white rounded-3xl p-2xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300'
                 >
-                  <div className='w-12 h-12 rounded-2xl bg-primary-500/10 flex items-center justify-center mb-lg text-primary-500 group-hover:bg-brand-green/10 group-hover:text-brand-green transition-colors'>
-                    {BENEFIT_ICONS[i] ?? BENEFIT_ICONS[0]}
-                  </div>
+                  <InkIcon
+                    name={BENEFIT_ICONS[i] ?? 'moneybag'}
+                    tone='green'
+                    className='mb-lg size-12'
+                  />
                   <h3 className='font-bold text-base text-primary-500 mb-sm leading-snug'>
                     {b.title}
                   </h3>
@@ -629,12 +574,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
             <div className='flex flex-col md:flex-row items-center justify-between gap-2xl'>
               <div className='flex items-center gap-lg'>
-                <div
-                  className='w-12 h-12 rounded-full bg-brand-green/10 flex items-center justify-center shrink-0 text-xl'
-                  aria-hidden='true'
-                >
-                  ⚡
-                </div>
+                <InkIcon name='bolt' tone='green' className='size-12' />
                 <div>
                   <p className='font-bold text-primary-500 text-base'>{t('urgency.title')}</p>
                   <p className='text-sm text-primary-500/75'>{t('urgency.body')}</p>
@@ -674,7 +614,7 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
             <HandNote label={t('closing.note')} tone='cream' arrow='down' className='mb-xs' />
             <Link
               href='/merchant-signup'
-              className='inline-flex items-center gap-md bg-white text-brand-green font-black text-base px-6xl py-xl rounded-full hover:bg-cream transition-colors shadow-xl'
+              className='inline-flex items-center gap-md bg-white text-brand-green font-black text-base px-2xl sm:px-6xl py-xl rounded-full hover:bg-cream transition-colors shadow-xl'
             >
               {t('closing.cta')}
               <svg
@@ -695,6 +635,6 @@ export default async function MarketplaceSurpriseBagPage({ params }: PageProps) 
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

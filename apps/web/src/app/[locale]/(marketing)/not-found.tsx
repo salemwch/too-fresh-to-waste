@@ -4,6 +4,8 @@ import { HandNote, InkBag } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { Link } from '@/i18n/routing';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 /**
  * The 404 for every locale path: unknown URLs (through `[...rest]`) and any
@@ -18,7 +20,7 @@ export default async function MarketingNotFound() {
   const t = await getTranslations('notFoundPage');
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['not-found']}>
       <Header />
       <main className='bg-cream text-primary-500'>
         <section
@@ -62,6 +64,6 @@ export default async function MarketingNotFound() {
           </div>
         </section>
       </main>
-    </>
+    </ClientMessages>
   );
 }

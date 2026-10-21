@@ -3,11 +3,13 @@ import Image from 'next/image';
 import { setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import { MARK_DURATION, TapedPrint, marks } from '@/components/handdrawn';
 import { getAllPosts, formatDate, type PostMeta } from '@/lib/blog';
 import { buildLocalizedPageMetadata, type LocalizedMeta } from '@/lib/seo-metadata';
 
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 const PATH = '/blog';
 
@@ -165,12 +167,12 @@ export default async function BlogPage({ params }: BlogPageProps) {
   const [featured, ...rest] = posts;
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/blog']}>
       <Header />
 
       <div className='min-h-screen bg-brand-cream text-brand-deep'>
         {/* ── HEADER ────────────────────────────────────────────────── */}
-        <section className='mx-auto w-full max-w-[1400px] px-4xl pt-14 pb-6xl md:pt-5xl'>
+        <section className='mx-auto w-full max-w-[1400px] px-lg sm:px-4xl pt-14 pb-6xl md:pt-5xl'>
           <p className='flex items-center gap-md text-xs uppercase tracking-[0.25em] text-brand-deep/60 mb-2xl'>
             {ui.eyebrow}
           </p>
@@ -195,23 +197,25 @@ export default async function BlogPage({ params }: BlogPageProps) {
 
         {/* ── FEATURED POST ─────────────────────────────────────────── */}
         {featured && (
-          <section className='mx-auto w-full max-w-[1400px] px-4xl pb-3xl'>
+          <section className='mx-auto w-full max-w-[1400px] px-lg sm:px-4xl pb-3xl'>
             <Link href={`/blog/${featured.slug}`} className='group block'>
-              <div className='grid gap-0 md:grid-cols-2 overflow-hidden rounded-sm border border-brand-deep/10 hover:border-brand-coral/40 transition-colors'>
+              <div className='grid grid-cols-1 gap-0 md:grid-cols-2 overflow-hidden rounded-sm border border-brand-deep/10 hover:border-brand-coral/40 transition-colors'>
                 {featured.coverImage && (
-                  <div className='relative h-64 md:h-auto overflow-hidden'>
-                    <Image
-                      src={featured.coverImage}
-                      alt={featured.title}
-                      fill
-                      className='object-cover transition-transform duration-700 group-hover:scale-105'
-                      sizes='(max-width: 768px) 100vw, 50vw'
-                      priority
-                    />
-                    <div className='absolute inset-0 bg-gradient-to-r from-transparent to-brand-deep/20' />
+                  // A print taped to the page (DESIGN.md §13.16): the only taped item here.
+                  <div className='p-lg md:p-2xl'>
+                    <TapedPrint className='h-64 md:h-full md:min-h-80'>
+                      <Image
+                        src={featured.coverImage}
+                        alt={featured.title}
+                        fill
+                        className='object-cover transition-transform duration-700 group-hover:scale-105'
+                        sizes='(max-width: 768px) 100vw, 50vw'
+                        priority
+                      />
+                    </TapedPrint>
                   </div>
                 )}
-                <div className='bg-white/60 p-4xl md:p-3xl flex flex-col justify-center'>
+                <div className='bg-white/60 p-xl sm:p-4xl md:p-3xl flex flex-col justify-center'>
                   <p className='text-[10px] uppercase tracking-wider text-brand-green mb-lg'>
                     {ui.latest}
                   </p>
@@ -250,7 +254,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
 
         {/* ── POST GRID ─────────────────────────────────────────────── */}
         {rest.length > 0 && (
-          <section className='mx-auto w-full max-w-[1400px] px-4xl pb-5xl'>
+          <section className='mx-auto w-full max-w-[1400px] px-lg sm:px-4xl pb-5xl'>
             <div className='flex items-center gap-lg mb-4xl'>
               <div className='h-px flex-1 bg-brand-deep/10' />
               <p className='text-[11px] uppercase tracking-[0.2em] text-brand-deep/40'>
@@ -267,11 +271,11 @@ export default async function BlogPage({ params }: BlogPageProps) {
         )}
 
         {posts.length === 0 && (
-          <div className='mx-auto max-w-[1400px] px-4xl pb-5xl text-center py-5xl'>
+          <div className='mx-auto max-w-[1400px] px-lg sm:px-4xl pb-5xl text-center py-5xl'>
             <p className='text-brand-deep/40'>{ui.empty}</p>
           </div>
         )}
       </div>
-    </>
+    </ClientMessages>
   );
 }

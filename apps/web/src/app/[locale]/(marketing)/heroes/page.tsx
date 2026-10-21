@@ -5,6 +5,8 @@ import { buildLocalizedPageMetadata } from '@/lib/seo-metadata';
 import type { Locale } from '@/i18n/config';
 
 import HeroesWallClient from './_components/HeroesWallClient';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -36,9 +38,9 @@ export default async function HeroesPage({ params }: PageProps) {
   setRequestLocale(locale);
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/heroes']}>
       <Header />
       <HeroesWallClient />
-    </>
+    </ClientMessages>
   );
 }

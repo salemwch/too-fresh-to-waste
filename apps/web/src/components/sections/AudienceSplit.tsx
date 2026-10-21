@@ -1,9 +1,9 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { ArrowRight, ShoppingBasket, Store } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
-import { MarkerUnderline } from '@/components/handdrawn';
+import { InkIcon, MarkerUnderline } from '@/components/handdrawn';
 import { Link } from '@/i18n/routing';
 import { useScrollReveal } from '@/hooks/useScrollReveal';
 
@@ -22,14 +22,14 @@ const DOORS = [
   {
     key: 'merchant',
     href: '/merchant-signup',
-    Icon: Store,
+    icon: 'store',
     primary: true,
     reveal: 'sr-left',
   },
   {
     key: 'consumer',
     href: '/consumer',
-    Icon: ShoppingBasket,
+    icon: 'basket',
     primary: false,
     reveal: 'sr-right',
   },
@@ -63,7 +63,7 @@ export default function AudienceSplit() {
         </div>
 
         <div className='grid gap-lg md:grid-cols-2'>
-          {DOORS.map(({ key, href, Icon, primary, reveal }, i) => (
+          {DOORS.map(({ key, href, icon, primary, reveal }, i) => (
             <Link
               key={key}
               href={href}
@@ -74,11 +74,8 @@ export default function AudienceSplit() {
               }
               style={{ '--sr-delay': `${0.3 + i * 0.4}s` } as React.CSSProperties}
             >
-              <Icon
-                className={primary ? 'text-secondary size-7' : 'size-7 text-white/70'}
-                strokeWidth={1.5}
-                aria-hidden='true'
-              />
+              {/* Pen drawings (§13.16): gold for the merchant door, cream for the other. */}
+              <InkIcon name={icon} tone={primary ? 'gold' : 'cream'} className='size-10' />
 
               <h3 className='font-heading text-xl text-white md:text-2xl'>{t(`${key}.label`)}</h3>
 

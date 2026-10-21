@@ -1,7 +1,6 @@
-import { NextIntlClientProvider } from 'next-intl';
-import { getMessages, setRequestLocale } from 'next-intl/server';
-import { MARKETING_NAMESPACES } from '@/i18n/marketing-namespaces';
-import { pickMessages } from '@/lib/pick-messages';
+import { setRequestLocale } from 'next-intl/server';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_LAYOUT_NAMESPACES } from '@/i18n/marketing-namespaces';
 import { Footer } from '@/components/layout';
 import { HeroesCta } from '@/components/sections';
 import { AppLaunchModal } from '@/components/sections/AppLaunchModal';
@@ -19,22 +18,26 @@ interface MarketingLayoutProps {
 export default async function MarketingLayout({ children, params }: MarketingLayoutProps) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const allMessages = await getMessages();
-  const messages = pickMessages(allMessages, MARKETING_NAMESPACES);
 
   return (
-    <NextIntlClientProvider messages={messages}>
-      {/* Main content */}
+    <>
+      {/*
+        Main content. Each page sends its own client components their messages
+        (ClientMessages + MARKETING_ROUTE_NAMESPACES): the layout's provider
+        wraps only the layout's components below, so no namespace is sent twice.
+      */}
       <div id='main-content'>{children}</div>
 
-      {/* Join local heroes (replaced the Brevo newsletter signup) */}
-      <HeroesCta />
+      <ClientMessages namespaces={MARKETING_LAYOUT_NAMESPACES}>
+        {/* Join local heroes (replaced the Brevo newsletter signup) */}
+        <HeroesCta />
 
-      {/* Footer */}
-      <Footer />
+        {/* Footer */}
+        <Footer />
 
-      {/* App launch modal - triggered by all download buttons */}
-      <AppLaunchModal />
-    </NextIntlClientProvider>
+        {/* App launch modal - triggered by all download buttons */}
+        <AppLaunchModal />
+      </ClientMessages>
+    </>
   );
 }

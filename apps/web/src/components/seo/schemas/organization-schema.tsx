@@ -23,6 +23,7 @@ export function OrganizationSchema({ locale }: OrganizationSchemaProps) {
     description: seoConfig.business.description[locale],
     address: {
       '@type': 'PostalAddress',
+      streetAddress: seoConfig.business.address.streetAddress,
       addressLocality: seoConfig.business.address.addressLocality,
       addressCountry: seoConfig.business.address.addressCountry,
       postalCode: seoConfig.business.address.postalCode,

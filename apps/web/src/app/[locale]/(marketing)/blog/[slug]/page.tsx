@@ -21,6 +21,8 @@ import { composePageTitle } from '@/lib/page-title';
 import { getLocaleConfig, defaultLocale } from '@/i18n/config';
 
 import type { Locale } from '@/i18n/config';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PostPageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -175,7 +177,7 @@ export default async function BlogPostPage({ params }: PostPageProps) {
   const canonicalUrl = getCanonicalUrl(`/blog/${slug}`, loc);
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/blog/[slug]']}>
       <Header />
 
       <ArticleStructuredData
@@ -335,6 +337,6 @@ export default async function BlogPostPage({ params }: PostPageProps) {
           </div>
         </section>
       </div>
-    </>
+    </ClientMessages>
   );
 }

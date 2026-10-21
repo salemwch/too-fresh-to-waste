@@ -5,7 +5,16 @@ import type { Locale } from '@/i18n/config';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { MARK_DURATION, marks } from '@/components/handdrawn';
+import {
+  InkIcon,
+  InkTick,
+  MARK_DURATION,
+  MarkerUnderline,
+  marks,
+  type InkIconName,
+} from '@/components/handdrawn';
+import { ClientMessages } from '@/components/i18n/ClientMessages';
+import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
 
 interface PartnersPageProps {
   params: Promise<{ locale: string }>;
@@ -46,7 +55,14 @@ interface Step {
 }
 
 /** Paired by index with `benefits.items` in the messages. */
-const BENEFIT_ICONS = ['💰', '📣', '🤝', '🌿', '🗑️', '📰'] as const;
+const BENEFIT_ICONS: readonly InkIconName[] = [
+  'moneybag',
+  'megaphone',
+  'handshake',
+  'leaf',
+  'bin',
+  'news',
+];
 
 interface Benefit {
   title: string;
@@ -113,7 +129,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
   }
 
   return (
-    <>
+    <ClientMessages namespaces={MARKETING_ROUTE_NAMESPACES['/partners']}>
       <Header />
 
       <div className='min-h-screen bg-brand-cream text-brand-deep'>
@@ -282,7 +298,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
               {t('benefits.eyebrow')}
             </p>
             <h2 className='mt-md font-heading text-5xl font-light md:text-6xl'>
-              What partners <em>actually get</em>.
+              {t('benefits.titleStart')} <em>{t('benefits.titleEm')}</em>.
             </h2>
           </div>
           <div className='grid gap-px bg-brand-deep/15 sm:grid-cols-2 lg:grid-cols-3 overflow-hidden rounded-sm'>
@@ -291,7 +307,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
                 key={i}
                 className='bg-brand-cream p-4xl hover:bg-brand-green/10 transition-colors group'
               >
-                <span className='text-3xl'>{BENEFIT_ICONS[i] ?? BENEFIT_ICONS[0]}</span>
+                <InkIcon name={BENEFIT_ICONS[i] ?? 'moneybag'} tone='green' className='size-12' />
                 <h3 className='mt-xl font-heading text-2xl'>{b.title}</h3>
                 <div className='mt-lg h-px w-10 bg-brand-deep/30 group-hover:bg-brand-deep transition-colors' />
                 <p className='mt-xl text-sm leading-relaxed text-brand-deep/70'>{b.body}</p>
@@ -324,7 +340,10 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
                   className='bg-brand-cream p-4xl hover:bg-brand-green/10 transition-colors'
                 >
                   <p className='font-heading text-5xl font-light text-brand-deep leading-none'>
-                    {w.stat}
+                    {/* The page's argument rests on the first figure (Tunisia's own
+                        waste), so it carries the section's one mark. Static: this
+                        page has no scroll reveal (DESIGN.md §13.14). */}
+                    {i === 0 ? <MarkerUnderline tone='green'>{w.stat}</MarkerUnderline> : w.stat}
                   </p>
                   <div className='mt-xl h-px w-12 bg-brand-deep/30' />
                   <p className='mt-xl leading-relaxed text-brand-deep/75'>{w.label}</p>
@@ -368,12 +387,12 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
             </div>
 
             <div className='md:col-span-6 md:col-start-7 grid gap-lg'>
-              {whyUsPoints.map(item => (
+              {whyUsPoints.map((item, i) => (
                 <div
                   key={item.title}
                   className='flex gap-xl border-b border-brand-deep/10 pb-lg last:border-0'
                 >
-                  <span className='mt-xs size-1.5 shrink-0 rounded-full bg-brand-green' />
+                  <InkTick tone='green' index={i} className='mt-xxs size-4' />
                   <div>
                     <p className='font-semibold text-sm'>{item.title}</p>
                     <p className='text-sm leading-relaxed text-brand-deep/65 mt-xxs'>{item.body}</p>
@@ -447,6 +466,6 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
           <p className='mt-4xl text-xs text-brand-deep/75'>{t('cta.footnote')}</p>
         </section>
       </div>
-    </>
+    </ClientMessages>
   );
 }
