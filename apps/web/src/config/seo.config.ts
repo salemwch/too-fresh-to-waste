@@ -135,6 +135,11 @@ export const seoConfig = {
         coordinates: { lat: 35.7643, lng: 10.8113 },
       },
       {
+        name: 'Mahdia',
+        nameAr: 'المهدية',
+        coordinates: { lat: 35.5047, lng: 11.0622 },
+      },
+      {
         name: 'Hammamet',
         nameAr: '\u0627\u0644\u062d\u0645\u0627\u0645\u0627\u062a',
         coordinates: { lat: 36.4, lng: 10.6167 },

@@ -442,7 +442,7 @@ const PAGES: { path: string | Record<'en' | 'fr' | 'ar', string>; marks: Counts 
   { path: '/careers', marks: { circle: 2, underline: 1 } },
   { path: '/parcless-bag', marks: { circle: 1 } },
   // The hero rings the country; each city card carries its pin (§19-E41, §13.16).
-  { path: '/locations', marks: { circle: 1, icon: 7 } },
+  { path: '/locations', marks: { circle: 1, icon: 8 } },
   // The second circle rings the first neighbourhood (§19-E37).
   { path: '/locations/tunis', marks: { circle: 2 } },
   { path: '/blog', marks: { underline: 1, print: 1 } },

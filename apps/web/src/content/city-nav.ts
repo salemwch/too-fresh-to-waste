@@ -21,6 +21,7 @@ export const cityNav: readonly CityNavItem[] = [
   { slug: 'sousse', label: { en: 'Sousse', fr: 'Sousse', ar: 'سوسة' } },
   { slug: 'sfax', label: { en: 'Sfax', fr: 'Sfax', ar: 'صفاقس' } },
   { slug: 'monastir', label: { en: 'Monastir', fr: 'Monastir', ar: 'المنستير' } },
+  { slug: 'mahdia', label: { en: 'Mahdia', fr: 'Mahdia', ar: 'المهدية' } },
   { slug: 'hammamet', label: { en: 'Hammamet', fr: 'Hammamet', ar: 'الحمامات' } },
   { slug: 'bizerte', label: { en: 'Bizerte', fr: 'Bizerte', ar: 'بنزرت' } },
   { slug: 'nabeul', label: { en: 'Nabeul', fr: 'Nabeul', ar: 'نابل' } },

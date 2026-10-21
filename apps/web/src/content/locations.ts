@@ -251,7 +251,7 @@ export const cities: readonly CityContent[] = [
         },
       },
     ],
-    nearby: ['sousse', 'monastir'],
+    nearby: ['sousse', 'monastir', 'mahdia'],
   },
   {
     slug: 'monastir',
@@ -312,7 +312,67 @@ export const cities: readonly CityContent[] = [
         },
       },
     ],
-    nearby: ['sousse', 'sfax', 'hammamet'],
+    nearby: ['sousse', 'mahdia', 'sfax', 'hammamet'],
+  },
+  {
+    slug: 'mahdia',
+    name: { en: 'Mahdia', fr: 'Mahdia', ar: 'المهدية' },
+    region: { en: 'Mahdia', fr: 'Mahdia', ar: 'المهدية' },
+    postalCode: '5100',
+    coordinates: { lat: 35.5047, lng: 11.0622 },
+    serviceRadiusMeters: 10000,
+    metaTitle: {
+      en: 'Anti-Waste Food in Mahdia - Surprise Bags Near You',
+      fr: 'Anti-Gaspi à Mahdia - Paniers Surprise Près de Chez Vous',
+      ar: 'مكافحة هدر الطعام في المهدية',
+    },
+    metaDescription: {
+      en: 'Save unsold food in Mahdia, from the medina to the hotel zone. Reserve a surprise bag from a partner shop nearby at up to 90% off and collect it the same day.',
+      fr: "Sauvez les invendus de Mahdia, de la médina à la zone touristique. Réservez un panier surprise chez un commerce partenaire près de chez vous jusqu'à -90%.",
+      ar: 'أنقذ الطعام غير المباع في المهدية، من المدينة العتيقة إلى المنطقة السياحية، بخصم يصل إلى 90%.',
+    },
+    heading: {
+      en: 'Fight Food Waste in Mahdia',
+      fr: 'Luttez Contre le Gaspillage Alimentaire à Mahdia',
+      ar: 'كافح هدر الطعام في المهدية',
+    },
+    intro: {
+      en: 'Mahdia lives from the sea and from summer visitors. A fishing port, an old town on its own peninsula and a hotel coast to the north each close the day with good food left over.',
+      fr: "Mahdia vit de la mer et de ses visiteurs d'été. Un port de pêche, une vieille ville sur sa presqu'île et une côte hôtelière au nord finissent chaque journée avec de bons produits invendus.",
+      ar: 'تعيش المهدية من البحر ومن زوّار الصيف. ميناء صيد ومدينة عتيقة على شبه جزيرتها وساحل فندقي في الشمال، وكلها تنهي يومها بطعام جيد لم يُبع.',
+    },
+    localContext: {
+      en: 'The medina is entered through the Skifa el Kahla gate and runs out to Cap Afrique, where the Borj el Kebir fort stands. Bakeries and pastry shops line its streets, while the hotels of the tourist zone carry most of the summer surplus. Mahdia is one of the newest cities on Too Fresh To Waste, and you can already order there.',
+      fr: "On entre dans la médina par la porte de Skifa el Kahla, et elle s'étire jusqu'au Cap Afrique, où se dresse le Borj el Kebir. Boulangeries et pâtisseries bordent ses rues, tandis que les hôtels de la zone touristique portent l'essentiel des invendus d'été. Mahdia est l'une des dernières villes arrivées sur Too Fresh To Waste, et on peut déjà y commander.",
+      ar: 'يُدخل إلى المدينة العتيقة من باب السقيفة الكحلة، وتمتد حتى رأس إفريقيا حيث يقوم البرج الكبير. تصطف المخابز ومحلات الحلويات في أزقّتها، فيما تحمل فنادق المنطقة السياحية معظم فائض الصيف. المهدية من أحدث المدن على Too Fresh To Waste، ويمكنك الطلب فيها منذ الآن.',
+    },
+    neighborhoods: [
+      { en: 'Medina', fr: 'Médina', ar: 'المدينة العتيقة' },
+      { en: 'Port', fr: 'Port de pêche', ar: 'الميناء' },
+      { en: 'Hiboun', fr: 'Hiboun', ar: 'هيبون' },
+      { en: 'Tourist zone', fr: 'Zone touristique', ar: 'المنطقة السياحية' },
+      { en: 'Rejiche', fr: 'Rejiche', ar: 'رجيش' },
+    ],
+    cuisine: {
+      en: 'Expect fresh fish and seafood from the port, bread and pastries from the medina bakeries, and hotel buffet surplus in summer.',
+      fr: "Attendez-vous à du poisson et des fruits de mer frais du port, du pain et des pâtisseries des boulangeries de la médina, et aux invendus des buffets d'hôtel en été.",
+      ar: 'توقّع أسماكًا ومأكولات بحرية طازجة من الميناء، وخبزًا وحلويات من مخابز المدينة العتيقة، وفائض بوفيهات الفنادق صيفًا.',
+    },
+    faqs: [
+      {
+        question: {
+          en: 'Can I already order in Mahdia?',
+          fr: 'Peut-on déjà commander à Mahdia ?',
+          ar: 'هل يمكنني الطلب في المهدية الآن؟',
+        },
+        answer: {
+          en: 'Yes. Open the app and set your location to Mahdia: the partner shops near you show their surprise bags, and you reserve one and collect it the same day.',
+          fr: "Oui. Ouvrez l'application et choisissez Mahdia comme position : les commerces partenaires proches affichent leurs paniers surprise, que vous réservez et récupérez le jour même.",
+          ar: 'نعم. افتح التطبيق واختر المهدية كموقعك: تعرض المتاجر الشريكة القريبة أكياسها المفاجئة، فتحجز كيسًا وتستلمه في اليوم نفسه.',
+        },
+      },
+    ],
+    nearby: ['monastir', 'sousse', 'sfax'],
   },
   {
     slug: 'hammamet',

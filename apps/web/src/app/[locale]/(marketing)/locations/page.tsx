@@ -27,7 +27,7 @@ const COPY = {
   en: {
     title: 'Where We Operate in Tunisia - Anti-Waste Food by City',
     description:
-      'Too Fresh To Waste rescues surplus food in Tunis, Sousse, Sfax, Monastir, Hammamet, Bizerte and Nabeul. Find surprise bags near you and save up to 90%.',
+      'Too Fresh To Waste rescues surplus food in Tunis, Sousse, Sfax, Monastir, Mahdia, Hammamet, Bizerte and Nabeul. Find surprise bags near you and save up to 90%.',
     heading: 'Cities we serve across Tunisia',
     headingMark: 'Tunisia',
     intro:
@@ -38,7 +38,7 @@ const COPY = {
   fr: {
     title: 'Où Nous Opérons en Tunisie - Anti-Gaspi par Ville',
     description:
-      "Too Fresh To Waste sauve les invendus à Tunis, Sousse, Sfax, Monastir, Hammamet, Bizerte et Nabeul. Trouvez des paniers surprise près de chez vous jusqu'à -90%.",
+      "Too Fresh To Waste sauve les invendus à Tunis, Sousse, Sfax, Monastir, Mahdia, Hammamet, Bizerte et Nabeul. Trouvez des paniers surprise près de chez vous jusqu'à -90%.",
     heading: 'Les villes que nous couvrons en Tunisie',
     headingMark: 'Tunisie',
     intro:
@@ -49,7 +49,7 @@ const COPY = {
   ar: {
     title: 'أين نعمل في تونس - مكافحة هدر الطعام حسب المدينة',
     description:
-      'ينقذ Too Fresh To Waste الطعام الفائض في تونس وسوسة وصفاقس والمنستير والحمامات وبنزرت ونابل. اعثر على سلال مفاجأة بالقرب منك.',
+      'ينقذ Too Fresh To Waste الطعام الفائض في تونس وسوسة وصفاقس والمنستير والمهدية والحمامات وبنزرت ونابل. اعثر على سلال مفاجأة بالقرب منك.',
     heading: 'المدن التي نخدمها في تونس',
     headingMark: 'تونس',
     intro:
