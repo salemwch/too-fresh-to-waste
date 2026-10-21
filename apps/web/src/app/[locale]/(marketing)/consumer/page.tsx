@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import Image from 'next/image';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
+import { HandNote, InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { SoftwareAppSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
@@ -721,6 +721,19 @@ export default async function ConsumerPage({ params }: PageProps) {
               {t('finalCta.body')}
             </p>
 
+            {/*
+              The page's one CTA note (DESIGN.md §13.13, owner decision
+              2026-10-21): it names the app, not a merchant offer, and points
+              down at the store buttons. Gold, the dark-ground ink.
+            */}
+            <HandNote
+              label={t('finalCta.note')}
+              tone='gold'
+              arrow='down'
+              play='reveal'
+              delay={400}
+              className='mb-xs'
+            />
             {/* Download buttons */}
             <div className='flex flex-col sm:flex-row gap-lg justify-center mb-2xl'>
               <AppDownloadButton

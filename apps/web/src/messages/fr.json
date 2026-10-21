@@ -4102,7 +4102,8 @@
       "eyebrow": "Votre prochain bon repas vous attend",
       "titleStart": "Mangez bien. Dépensez moins.",
       "titleEm": "Gagnez quelque chose.",
-      "body": "Téléchargez Too Fresh To Waste. Trouvez des paniers surprise près de chez vous. Gagnez des points à chaque sauvetage. Montez au classement - et quand la communauté atteint 30 000 paniers, le Drop commence."
+      "body": "Téléchargez Too Fresh To Waste. Trouvez des paniers surprise près de chez vous. Gagnez des points à chaque sauvetage. Montez au classement - et quand la communauté atteint 30 000 paniers, le Drop commence.",
+      "note": "L’appli est gratuite !"
     }
   },
   "marketplaceBag": {
@@ -4143,7 +4144,7 @@
     "ticker": [
       "Zéro gaspillage",
       "Revenus supplémentaires",
-      "Visibilité incluse",
+      "Marketing gratuit",
       "Plus de clients",
       "Prix complet sur la plupart des paniers"
     ],
@@ -4278,7 +4279,8 @@
       "titleEm": "en <underlined>ventes</underlined>",
       "lede": "Too Fresh To Waste met vos invendus du jour en relation avec les consommateurs engagés de votre ville - le jour même. Vous gardez une vraie marge sur ce qui partait à la poubelle.",
       "ctaKit": "Télécharger le kit partenaire",
-      "ctaContact": "Parler à notre équipe →"
+      "ctaContact": "Parler à notre équipe →",
+      "note": "Marketing gratuit !"
     },
     "ticker": [
       "40% de la nourriture produite est gaspillée",

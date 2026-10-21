@@ -1466,6 +1466,14 @@ section hangs on), the way a person would mark up a printout.
 - **States:** none: the annotation is static text, with no hover or focus state.
   The word carries the link states.
 - **Interaction:** at most one per section; the target word is the only link.
+- **CTA note (owner decision 2026-10-21):** a page may point one note at its
+  main button (a store download or the merchant sign-up), the way the homepage
+  hero points "The app is free!" at its download button. One per page, only on
+  the button the page exists to sell, never on secondary buttons, and it says
+  something true about that button. It does not count toward §13.14's three-mark
+  cap: it is guidance, not emphasis. Shipped on `/consumer` (closing store
+  buttons, "L'appli est gratuite !") and `/partners` (hero kit button,
+  "Marketing gratuit !").
 - **Accessibility:** the target word is the focusable link with the visible
   text. The annotation and the arrow are decorative and `aria-hidden`.
 - **Responsive:** below `sm` a note is never hidden. It moves into normal flow,
@@ -3215,3 +3223,4 @@ deliberate decision from a drift.
 | 2026-10-21 | §13.16 opened: ink pieces, a second hand-drawn family that carries content and does not count toward §13.14's cap (owner pick from a concept page: pieces 1, 2, 3, 4 and 6; the pen route between steps was declined). New: `PenStrike` (/how-to-collect), `InkIcon` (/contact, /consumer quick wins, homepage audience split, /locations), `InkTick` (/how-to-collect lists), `TapedPrint` (/blog featured photo), `Postmark` (/contact).                                                                                                                                                                                                                                                                 |
 | 2026-10-21 | §8.4 added: one scroll reveal for every marketing page, taken from `/parcless-bag` at the owner's request. Each element rises in once 12% of it is in view (700ms, ease-out `cubic-bezier(0.25, 0.46, 0.45, 0.94)`, 36px), instead of a whole section at once. `ScrollRevealObserver` in the marketing layout replaces the page's own observer.                                                                                                                                                                                                                                                                                                                                                            |
 | 2026-10-21 | §13.14 ink palette, owner decision after Odoo's annotations: on light grounds circles are `ink-aqua`, underlines `ink-sky`, a sentence-ending underline `ink-blue` with an `ink-sky` dot for its full stop, and the highlighter `ink-marigold` by default (pink stays available). Circle and underline now sit behind the letters (`z-index: -1`) instead of over them. The inks are below 3:1 on light grounds and accepted as decoration; the dark teal ground keeps gold and cream.                                                                                                                                                                                                                     |
+| 2026-10-21 | §13.13 CTA note, owner decision: one note per page may point at the page's main button and does not count toward the three-mark cap. Added on `/consumer` (closing store buttons) and `/partners` (hero kit button).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

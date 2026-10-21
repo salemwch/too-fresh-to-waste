@@ -4097,7 +4097,8 @@
       "eyebrow": "Your next great meal is waiting",
       "titleStart": "Eat well. Spend less.",
       "titleEm": "Win something.",
-      "body": "Download Too Fresh To Waste. Find surprise bags near you. Earn points with every rescue. Climb the leaderboard - and when the community hits 30,000 bags, the Drop begins."
+      "body": "Download Too Fresh To Waste. Find surprise bags near you. Earn points with every rescue. Climb the leaderboard - and when the community hits 30,000 bags, the Drop begins.",
+      "note": "The app is free!"
     }
   },
   "marketplaceBag": {
@@ -4138,7 +4139,7 @@
     "ticker": [
       "Zero Waste",
       "Extra Revenue",
-      "Visibility Included",
+      "Free Marketing",
       "More Customers",
       "Full Price On Most Bags"
     ],
@@ -4273,7 +4274,8 @@
       "titleEm": "into <underlined>sales</underlined>",
       "lede": "Too Fresh To Waste connects your unsold daily inventory with conscious consumers in your city - same day. You keep real margin on what would otherwise be thrown away.",
       "ctaKit": "Download Partner Kit",
-      "ctaContact": "Talk to our team →"
+      "ctaContact": "Talk to our team →",
+      "note": "Free marketing!"
     },
     "ticker": [
       "40% of food produced is wasted",

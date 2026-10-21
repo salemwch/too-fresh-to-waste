@@ -6,6 +6,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
 import {
+  HandNote,
   InkIcon,
   InkTick,
   MARK_DURATION,
@@ -158,12 +159,28 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
                 {t('hero.lede')}
               </p>
               <div className='mt-6xl flex flex-wrap gap-lg'>
-                <Link
-                  href='/partner-kit'
-                  className='rounded-full bg-brand-deep px-3xl py-3.5 text-sm text-brand-cream hover:bg-brand-green transition-all'
-                >
-                  {t('hero.ctaKit')}
-                </Link>
+                {/*
+                  The page's one CTA note (DESIGN.md §13.13, owner decision
+                  2026-10-21), hung under the kit button and curling up onto
+                  it, the homepage hero's layout. Drawn after the headline's
+                  underline has finished.
+                */}
+                <span className='relative flex flex-col'>
+                  <Link
+                    href='/partner-kit'
+                    className='rounded-full bg-brand-deep px-3xl py-3.5 text-sm text-brand-cream hover:bg-brand-green transition-all'
+                  >
+                    {t('hero.ctaKit')}
+                  </Link>
+                  <HandNote
+                    label={t('hero.note')}
+                    tone='green'
+                    arrow='up'
+                    play='load'
+                    delay={1300}
+                    className='mt-xs self-end sm:absolute sm:end-0 sm:top-full'
+                  />
+                </span>
                 <Link
                   href='/contact'
                   className='rounded-full border border-brand-deep/30 px-3xl py-3.5 text-sm hover:border-brand-green hover:text-brand-green transition-colors'
