@@ -5,6 +5,7 @@ import { CircleMark, MARK_DURATION, marks } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 
 import { ApplicationForm, type CareerPosition } from './_components/ApplicationForm';
+import { SectionWave } from '@/components/sections/SectionWave';
 
 // ── Inline SVG Icons ──────────────────────────────────────────────────────────
 
@@ -252,7 +253,7 @@ export default function CareersPage() {
 
       <main className='min-h-screen bg-white text-primary-500'>
         {/* ── HERO ─────────────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 relative overflow-hidden'>
+        <section className='bg-primary-500 relative overflow-x-clip'>
           {/* Decorative glows */}
 
           {/* Floating decorative numbers */}
@@ -312,16 +313,7 @@ export default function CareersPage() {
           </div>
 
           {/* Wave into white */}
-          <div className='relative' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' fill='white' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-white' placement='flow' />
         </section>
 
         {/* ── THE DREAM ────────────────────────────────────────────────────── */}
@@ -539,29 +531,11 @@ export default function CareersPage() {
         </section>
 
         {/* ── VALUES BANNER ────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 py-14 lg:py-5xl relative overflow-hidden'>
+        <section className='bg-primary-500 py-14 lg:py-5xl relative overflow-x-clip'>
           {/* Top wave */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' fill='white' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
           {/* Bottom wave */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' fill='#f9f3f0' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-cream' />
 
           <div className='sr-up relative mx-auto max-w-5xl px-2xl lg:px-4xl pt-4xl text-center'>
             <GlobeIcon className='w-10 h-10 text-secondary-light mx-auto mb-2xl' />

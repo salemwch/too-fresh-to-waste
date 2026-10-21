@@ -10,6 +10,7 @@ import { InkTick, MARK_DURATION, PenStrike, marks } from '@/components/handdrawn
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { SectionWave } from '@/components/sections/SectionWave';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -99,11 +100,12 @@ export default async function HowToCollectPage({ params }: PageProps) {
         </section>
 
         {/* Wave */}
-        <div className='bg-primary-500' aria-hidden='true'>
-          <svg viewBox='0 0 1440 48' className='block w-full' preserveAspectRatio='none'>
-            <path d='M0,24 C360,48 1080,0 1440,24 L1440,48 L0,48 Z' className='fill-white' />
-          </svg>
-        </div>
+        <SectionWave
+          shape='foot-shallow'
+          fill='fill-white'
+          placement='flow'
+          className='bg-primary-500'
+        />
 
         {/* ── STEPS ────────────────────────────────────────────────────── */}
         <section className='py-4xl lg:py-6xl'>

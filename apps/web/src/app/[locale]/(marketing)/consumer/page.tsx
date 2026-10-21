@@ -11,6 +11,7 @@ import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { SectionWave } from '@/components/sections/SectionWave';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -141,7 +142,7 @@ export default async function ConsumerPage({ params }: PageProps) {
 
       <main className='min-h-screen bg-white text-primary-500'>
         {/* ── HERO ─────────────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 relative overflow-hidden'>
+        <section className='bg-primary-500 relative overflow-x-clip'>
           {/* Decorative radial glows */}
 
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl pt-3xl pb-0 lg:pt-4xl'>
@@ -227,16 +228,7 @@ export default async function ConsumerPage({ params }: PageProps) {
           </div>
 
           {/* Wave into cream */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' className='fill-cream' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-cream' />
         </section>
 
         {/* ── MARQUEE TICKER ───────────────────────────────────────────────── */}
@@ -360,29 +352,11 @@ export default async function ConsumerPage({ params }: PageProps) {
         </section>
 
         {/* ── WALLET STORY ─────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 py-4xl lg:py-6xl relative overflow-hidden'>
+        <section className='bg-primary-500 py-4xl lg:py-6xl relative overflow-x-clip'>
           {/* Top wave from white */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' className='fill-white' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
           {/* Bottom wave to cream */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' className='fill-cream' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-cream' />
 
           {/* Glow */}
 
@@ -506,7 +480,7 @@ export default async function ConsumerPage({ params }: PageProps) {
         </section>
 
         {/* ── PLANET STORY ─────────────────────────────────────────────────── */}
-        <section className='bg-cream py-4xl lg:py-6xl relative overflow-hidden'>
+        <section className='bg-cream py-4xl lg:py-6xl relative overflow-x-clip'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
             <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
               {/* Left - impact numbers */}
@@ -594,16 +568,7 @@ export default async function ConsumerPage({ params }: PageProps) {
           </div>
 
           {/* Wave into white */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' className='fill-white' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-white' />
         </section>
 
         {/* ── REFERRAL ─────────────────────────────────────────────────────── */}
@@ -694,18 +659,9 @@ export default async function ConsumerPage({ params }: PageProps) {
         </section>
 
         {/* ── FINAL CTA ────────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 relative overflow-hidden py-5xl lg:py-28'>
+        <section className='bg-primary-500 relative overflow-x-clip py-5xl lg:py-28'>
           {/* Top wave from white */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' className='fill-white' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
 
           {/* Decorative glows */}
 
