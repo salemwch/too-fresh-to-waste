@@ -598,3 +598,22 @@ The same pass ignored **Node majors for the API image** (Dependabot #145, node
 
 **Remove the Gradle and Kotlin ignores when** React Native's Gradle plugin moves
 to Kotlin 2.4 or later; check its `libs.versions.toml` after each RN upgrade.
+
+## Next.js 16.4.1, react-email's Next 15.5.28, sanitize-html 2.18.1 (2026-10-22)
+
+The `security` job failed #151, a config-only PR, on advisories published after
+the morning's run: GHSA-2464-fhr4-w9xw (critical) and GHSA-p3m5-59mp-jv5r (high)
+in `next` (`>=16.0.0 <=16.4.0`, and `<=15.5.27` on the 15 line), and
+GHSA-c9rx-x947-fp3h (moderate) in `sanitize-html` 2.18.0.
+
+All inside the majors in use. `next` and `eslint-config-next` moved together,
+16.3.8 -> 16.4.1, the lowest patched release (a minor bump, so verified as a
+behaviour change, not assumed safe). The 15.x copy belongs only to `react-email`
+(dev preview server, no production path), held by the existing
+`"react-email>next"` override, now `15.5.28`. The backend's direct
+`sanitize-html` pin moved 2.18.0 -> 2.18.1. The resolved set changed in the Next
+family, `eslint-config-next` and `sanitize-html` only.
+
+Verified: `pnpm audit --audit-level=high` (only the two accepted advisories),
+`check:lockfile`, web type-check, lint (0 errors), tests (3,006) and production
+build (295 pages), backend sanitization suites (77 tests).
