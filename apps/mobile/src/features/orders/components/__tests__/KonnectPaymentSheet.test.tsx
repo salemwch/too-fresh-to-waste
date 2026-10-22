@@ -52,7 +52,7 @@ describe('classifyPaymentRedirect', () => {
     ['toofreshtowaste://order-payment-success?orderId=abc', 'success'],
     ['toofreshtowaste://order-payment-failed?orderId=abc', 'failed'],
     // The scheme is backend configuration: any non-web scheme counts.
-    ['foodwaste://order-payment-success?orderId=abc', 'success'],
+    ['tftw-dev://order-payment-success?orderId=abc', 'success'],
     ['tftw-staging://order-payment-failed', 'failed'],
     ['toofreshtowaste:///order-payment-success', 'success'],
     ['toofreshtowaste://app/order-payment-success/abc', 'success'],
@@ -117,7 +117,7 @@ describe('KonnectPaymentSheet', () => {
   it('recognises the return URL on another scheme', () => {
     const { handler, onResult } = renderSheet();
 
-    expect(handler({ url: 'foodwaste://order-payment-success?orderId=abc123' })).toBe(false);
+    expect(handler({ url: 'tftw-dev://order-payment-success?orderId=abc123' })).toBe(false);
     expect(onResult).toHaveBeenCalledWith('success');
   });
 

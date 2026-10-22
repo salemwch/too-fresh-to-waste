@@ -92,12 +92,10 @@ describe('deep-link config', () => {
     }
   });
 
-  it('accepts the universal-link origin, the app scheme and the old scheme', () => {
+  it('accepts the universal-link origin and the app scheme', () => {
     // A prefix dropped here means email links open the browser, not the app.
-    // toofreshtowaste:// is what the backend (Konnect return) and the web send;
-    // foodwaste:// stays for links and installs from before the switch.
     expect(linkingConfig.prefixes).toEqual(
-      expect.arrayContaining(['toofreshtowaste://', 'foodwaste://', 'https://toofreshtowaste.com']),
+      expect.arrayContaining(['toofreshtowaste://', 'https://toofreshtowaste.com']),
     );
   });
 });
@@ -132,6 +130,52 @@ describe('every custom scheme the app accepts is registered with the OS', () => 
         `<key>CFBundleURLSchemes</key>\\s*<array>(?:(?!</array>)[^])*<string>${scheme}</string>`,
       ),
     );
+  });
+
+  it('declares no custom scheme the app does not accept', () => {
+    // A scheme left in the manifest or Info.plist after it left `prefixes`
+    // opens the app on a link React Navigation then ignores.
+    const android = [...androidManifest.matchAll(/<data android:scheme="([^"]+)"/g)]
+      .map(m => m[1])
+      .filter(scheme => scheme !== 'https');
+    // Google Sign-In's reversed client id is the SDK's own return scheme.
+    const ios = [
+      ...iosInfoPlist.matchAll(/<key>CFBundleURLSchemes<\/key>\s*<array>([^]*?)<\/array>/g),
+    ]
+      .flatMap(m => [...(m[1] ?? '').matchAll(/<string>([^<]+)<\/string>/g)].map(s => s[1]))
+      .filter(scheme => !scheme?.startsWith('com.googleusercontent.apps.'));
+    const expected = [...customSchemes].sort();
+    expect([...new Set(android)].sort()).toEqual(expected);
+    expect([...new Set(ios)].sort()).toEqual(expected);
+  });
+});
+
+describe('the links the web and backend build use a scheme the app accepts', () => {
+  // These are built outside the app, so nothing else compares them with it.
+  const repoRoot = join(__dirname, '../../../../..');
+  const schemeIn = (file: string, pattern: RegExp): string | undefined =>
+    pattern.exec(readFileSync(join(repoRoot, file), 'utf8'))?.[1];
+
+  it.each([
+    [
+      'the web "open the app" links',
+      'apps/web/src/lib/mobile-app-link.ts',
+      /MOBILE_APP_SCHEME = '([^']+)'/,
+    ],
+    [
+      'the backend Konnect return default',
+      'apps/food-waste-backend/src/config/env.validation.ts',
+      /MOBILE_DEEP_LINK: Joi\.string\(\)\.default\('([^']+)'\)/,
+    ],
+    [
+      'the Konnect service fallback',
+      'apps/food-waste-backend/src/payments/services/konnect-order.service.ts',
+      /get<string>\('MOBILE_DEEP_LINK', '([^']+)'\)/,
+    ],
+  ])('%s', (_label, file, pattern) => {
+    const scheme = schemeIn(file, pattern);
+    expect(scheme).toBeDefined();
+    expect(linkingConfig.prefixes).toContain(`${scheme}://`);
   });
 });
 
