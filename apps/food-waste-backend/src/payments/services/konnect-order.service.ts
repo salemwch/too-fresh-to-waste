@@ -13,6 +13,7 @@ import { MerchantWallet } from '../schemas/merchant-wallet.schema';
 import { PaymentAttempt } from '../schemas/payment-attempt.schema';
 import { PlatformTransaction } from '../schemas/platform-transaction.schema';
 import { WalletTransaction } from '../schemas/wallet-transaction.schema';
+import { KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES } from '../constants/payment-timeout.constant';
 import { RefundRequest } from '../schemas/refund-request.schema';
 
 import { appError } from '../../common/errors';
@@ -29,6 +30,13 @@ import { FeatureFlag, isFeatureEnabled } from '../../app-config/feature-flags';
 
 /** The order left PENDING_PAYMENT between the webhook's read and its claim. */
 class OrderClosedBeforePayment extends Error {}
+
+/** What a payment credited to a merchant's pending balance, as the SALE row recorded it. */
+interface SaleCredit {
+  amount: number;
+  establishmentId: Types.ObjectId;
+  merchantId: Types.ObjectId;
+}
 
 /** Attempt states nobody is settling: any webhook may reconcile them. */
 const RECONCILABLE_BY_ANYONE: readonly string[] = ['pending', 'expired', 'failed'];
@@ -63,7 +71,7 @@ export class KonnectOrderService implements OnModuleInit {
   ) {
     this.paymentTimeoutMinutes = this.configService.get<number>(
       'KONNECT_PAYMENT_TIMEOUT_MINUTES',
-      15,
+      KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES,
     );
     this.orderWebhookUrl = this.configService.get<string>(
       'KONNECT_ORDER_WEBHOOK_URL',
@@ -319,6 +327,8 @@ export class KonnectOrderService implements OnModuleInit {
           {
             paymentStatus: PaymentStatus.PAID,
             status: nextStatus,
+            // Starts the consumer's 30-minute cancel window; same write as PAID.
+            paidAt: new Date(),
           },
           { session, projection: { _id: 1 } },
         );
@@ -540,16 +550,18 @@ export class KonnectOrderService implements OnModuleInit {
       );
     }
 
-    const pendingCredit = await this.saleAmountFor(order._id, session);
-    if (pendingCredit === null) {
+    const sale = await this.saleFor(order._id, session);
+    if (sale === null) {
       return;
     }
 
+    // The wallet the sale credited, not order.establishmentId: callers pass the
+    // order plain or populated, and a populated object matches no wallet.
     await this.walletModel.findOneAndUpdate(
-      { establishmentId: order.establishmentId },
+      { establishmentId: sale.establishmentId },
       {
         $inc: {
-          pendingBalance: -pendingCredit,
+          pendingBalance: -sale.amount,
           availableBalance: parseFloat(merchantAmount.toFixed(3)),
         },
       },
@@ -594,17 +606,16 @@ export class KonnectOrderService implements OnModuleInit {
   }
 
   /** What the payment credited to pending for this order, or `null` if nothing. */
-  private async saleAmountFor(
+  private async saleFor(
     orderId: Types.ObjectId,
     session?: ClientSession,
-  ): Promise<number | null> {
+  ): Promise<SaleCredit | null> {
     const sale = await this.walletTxModel
       .findOne({ orderId, type: 'SALE' })
-      .select('amount')
+      .select('amount establishmentId merchantId')
       .session(session ?? null)
-      .lean();
-    const amount = sale ? sale.amount : null;
-    return amount;
+      .lean<SaleCredit>();
+    return sale ?? null;
   }
 
   async processRefundRequest(
@@ -618,12 +629,21 @@ export class KonnectOrderService implements OnModuleInit {
      * which never credited the wallet), not a recomputed share - the SALE row
      * may predate the commission-settlement model.
      */
-    const merchantAmount = (await this.saleAmountFor(order._id, session)) ?? 0;
+    const sale = await this.saleFor(order._id, session);
 
-    // No SALE row (a delivery) means nothing was credited, so nothing to reverse.
-    if (merchantAmount > 0) {
+    /*
+     * The reversal mirrors the SALE row: its amount, its wallet, its merchant.
+     * Not the order's references - OrdersService.cancel passes the order from
+     * its populated findById, where they are objects (the wallet filter matched
+     * nothing and the REFUND row stored whole objects; found by
+     * cancel-window.integration.spec.ts), and a deleted establishment leaves
+     * the field missing. No SALE row (a delivery) means nothing was credited,
+     * so nothing to reverse.
+     */
+    if (sale !== null && sale.amount > 0) {
+      const merchantAmount = sale.amount;
       await this.walletModel.findOneAndUpdate(
-        { establishmentId: order.establishmentId },
+        { establishmentId: sale.establishmentId },
         { $inc: { pendingBalance: -merchantAmount } },
         { session },
       );
@@ -631,8 +651,8 @@ export class KonnectOrderService implements OnModuleInit {
       await this.walletTxModel.create(
         [
           {
-            establishmentId: order.establishmentId,
-            merchantId: order.merchantId,
+            establishmentId: sale.establishmentId,
+            merchantId: sale.merchantId,
             orderId: order._id,
             type: 'REFUND',
             status: 'CREATED',

@@ -14,12 +14,14 @@ export * from './schemas';
 
 // Constants — domain constants shared across apps
 export * from './constants/order.constants';
+export * from './constants/order-issue.constants';
 export * from './constants/websocket.constants';
 export * from './constants/http.constants';
 
 // Utils — pure domain utilities shared across apps
 export * from './utils/deliveryFee';
 export * from './utils/order.utils';
+export * from './utils/order-issue.utils';
 export * from './utils/format.utils';
 export * from './utils/date.utils';
 export * from './utils/api.utils';

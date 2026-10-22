@@ -93,19 +93,41 @@ export class EmailService implements IEmailService {
       subject: emailOptions.subject,
       html: emailOptions.html,
       ...(emailOptions.text ? { text: emailOptions.text } : {}),
+      ...(emailOptions.replyTo ? { reply_to: emailOptions.replyTo } : {}),
       headers: {
         'X-Mailer': 'TooFreshToWaste-Platform',
-        'Idempotency-Key': randomUUID(),
       },
     };
 
+    /*
+     * Resend deduplicates on the `Idempotency-Key` *HTTP request* header, not
+     * on an email header in the payload (that is the SMTP variant,
+     * `Resend-Idempotency-Key`). One key for every retry of this call, so a
+     * retry after a timeout that did deliver is answered from Resend's record
+     * instead of sending again. https://resend.com/docs/dashboard/emails/idempotency-keys
+     */
+    const idempotencyKey = emailOptions.idempotencyKey ?? randomUUID();
+    const requestConfig = { headers: { 'Idempotency-Key': idempotencyKey } };
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        const response = await this.resendClient.post<{ id?: string }>(this.resendApiUrl, payload);
+        const response = await this.resendClient.post<{ id?: string }>(
+          this.resendApiUrl,
+          payload,
+          requestConfig,
+        );
         const messageId = response.data.id ?? 'unknown';
         this.logger.log(`Email sent to ${to.join(', ')}: ${messageId}`);
         return true;
       } catch (error) {
+        if (this.idempotencyConflict(error) === 'already_sent') {
+          // Same key, different payload (a support email re-rendered with a
+          // fresh signed link): Resend already sent an email under this key.
+          this.logger.warn(
+            `Email to ${to.join(', ')} already sent under idempotency key ${idempotencyKey}; not sent again`,
+          );
+          return true;
+        }
         const isLastAttempt = attempt === maxRetries;
         const isRetryable = this.isRetryableError(error);
 
@@ -128,9 +150,32 @@ export class EmailService implements IEmailService {
     return false;
   }
 
+  /**
+   * Resend's two idempotency 409s: `invalid_idempotent_request` (the key was
+   * already used, with another payload, in the last 24 hours) and
+   * `concurrent_idempotent_requests` (the first request with this key is still
+   * in progress; safe to retry).
+   */
+  private idempotencyConflict(error: unknown): 'already_sent' | 'in_progress' | null {
+    if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+      return null;
+    }
+    const data = error.response.data as { name?: unknown } | undefined;
+    if (data?.name === 'invalid_idempotent_request') {
+      return 'already_sent';
+    }
+    if (data?.name === 'concurrent_idempotent_requests') {
+      return 'in_progress';
+    }
+    return null;
+  }
+
   private isRetryableError(error: unknown): boolean {
     if (!axios.isAxiosError(error)) {
       return error instanceof Error;
+    }
+    if (this.idempotencyConflict(error) === 'in_progress') {
+      return true;
     }
 
     const status = error.response?.status;

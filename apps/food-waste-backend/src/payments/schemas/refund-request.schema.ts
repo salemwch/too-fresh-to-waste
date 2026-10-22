@@ -45,6 +45,42 @@ export class RefundRequest {
 
   @Prop({ type: String })
   notes?: string;
+
+  /*
+   * Support outbox (order-issues/support-case-mailer.service.ts). Nothing
+   * refunds a case automatically: a person does it in the Konnect dashboard,
+   * so support must hear about every consumer_cancel and merchant_cancel case.
+   * Sent after the case commits; a 5-minute sweep retries what failed.
+   *
+   * Cases with no `supportEmailAttempts` were written by a version without
+   * the outbox: the sweep mails them only when created from
+   * SUPPORT_OUTBOX_LAUNCH (cases the previous version opened during the
+   * deploy), never older ones.
+   */
+  @Prop({ type: Date, default: null })
+  supportEmailSentAt?: Date | null;
+
+  @Prop({ type: Number, default: 0, min: 0 })
+  supportEmailAttempts?: number;
+
+  /** When the last send was claimed; a claim younger than the sweep's lease is left alone. */
+  @Prop({ type: Date, default: null })
+  supportEmailLastAttemptAt?: Date | null;
+
+  /** Not tried again before this: the claim's lease, then the retry delay. */
+  @Prop({ type: Date, default: null })
+  supportEmailNextAttemptAt?: Date | null;
+
+  /** When the one "still not sent" alert went out (at most once per case). */
+  @Prop({ type: Date, default: null })
+  supportEmailAlertedAt?: Date | null;
+
+  /**
+   * Why this case can never be mailed (its report or order no longer exists).
+   * Set once; the sweep stops trying it and support is alerted once.
+   */
+  @Prop({ type: String, default: null })
+  supportEmailNotSendable?: string | null;
 }
 
 export const RefundRequestSchema = SchemaFactory.createForClass(RefundRequest);
@@ -62,3 +98,5 @@ RefundRequestSchema.index(
 );
 RefundRequestSchema.index({ orderId: 1, createdAt: -1 });
 RefundRequestSchema.index({ status: 1, createdAt: -1 });
+// The support-email sweep: unsent cases, oldest first.
+RefundRequestSchema.index({ supportEmailSentAt: 1, createdAt: 1 });

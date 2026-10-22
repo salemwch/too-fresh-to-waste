@@ -7,6 +7,7 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
 import { PasswordHistoryService } from '../auth/services/password-history.service';
 import { PasswordPolicyService } from '../auth/services/password-policy.service';
 import { Notification, NotificationSchema } from '../notifications/schemas/notification.schema';
+import { OrderIssuesModule } from '../order-issues/order-issues.module';
 
 import { PrivacyController } from './controllers/privacy.controller';
 import { USERS_SERVICE_TOKEN } from './interfaces';
@@ -25,6 +26,7 @@ import { UsersService } from './user.service';
     ]),
     CommonModule,
     NotificationsModule, // Provides SmsNotificationService
+    OrderIssuesModule, // Issue reports in the data export and in erasure
   ],
   controllers: [UsersController, PrivacyController],
   providers: [

@@ -53,6 +53,7 @@ import type {
   MerchantSalesSummary,
 } from '../merchant-sales/merchant-sales.types';
 import { KonnectOrderService } from '../payments/services/konnect-order.service';
+import { UnpaidOrderService } from '../payments/services/unpaid-order.service';
 
 import {
   CreateOrderDto,
@@ -61,6 +62,7 @@ import {
   CancelOrderDto,
   OrderQueryDto,
 } from './DTO/create-order.dto';
+import { CheckPaymentDto } from './DTO/check-payment.dto';
 import { OrderStatsQueryDto } from './DTO/order-stats-query.dto';
 import { ConsumerOrderResponseDto, MerchantOrderResponseDto } from './DTO/order-response.dto';
 import { OrderExceptionFilter } from './filters/order-exception.filter';
@@ -94,6 +96,8 @@ export class OrdersController {
     @Inject(forwardRef(() => KonnectOrderService))
     private readonly konnectOrderService: KonnectOrderService,
     private readonly merchantSalesService: MerchantSalesService,
+    @Inject(forwardRef(() => UnpaidOrderService))
+    private readonly unpaidOrders: UnpaidOrderService,
   ) {}
 
   /**
@@ -633,6 +637,39 @@ export class OrdersController {
       statusCode: HttpStatus.OK,
       message: 'Payment session ready',
       data: { payUrl },
+    };
+  }
+
+  @ApiOperation({
+    summary: "Check an online order's payment with Konnect now",
+    description:
+      'Called by the app the moment Konnect sends the customer back, and while the answer is pending. Asks Konnect live: a completed payment confirms the order before responding (if the webhook is confirming it at that moment, the next check shows it); a completed payment for the wrong amount is set aside for a refund and the order closed; with outcome "failed" and a payment Konnect says is not completed, the order is closed and its food goes back on sale. A slow or unreachable Konnect, or a failed write, changes nothing. Returns the same order as GET /orders/:id.',
+  })
+  @ApiParam({ name: 'id', description: 'MongoDB ObjectId of the order' })
+  @ApiBody({ type: CheckPaymentDto })
+  @ApiResponse({ status: 200, description: 'The order after the check' })
+  @ApiResponse({ status: 403, description: 'Not your order' })
+  @ApiResponse({ status: 404, description: 'Order not found' })
+  @ApiResponse({ status: 429, description: 'Too many checks' })
+  @Post(':id/payment/check')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RolesGuard, UserThrottlerGuard)
+  @Roles(UserRole.CONSUMER)
+  // The app checks at most about once a second right after paying, then every 5 s.
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async checkPayment(
+    @ObjectIdParam('id') id: string,
+    @Body() dto: CheckPaymentDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    await this.unpaidOrders.checkOrderPayment(id, req.user.userId, dto.outcome);
+    const order = await this.ordersService.findById(id, req.user.userId, req.user.role);
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Payment checked',
+      data: plainToInstance(ConsumerOrderResponseDto, toPlain(order), {
+        excludeExtraneousValues: true,
+      }),
     };
   }
 

@@ -767,7 +767,10 @@ export class UserManagementService {
           previousStatus: this.getStatusDisplayName(previousStatus),
           newStatus: this.getStatusDisplayName(status),
           reason: notificationReason,
-          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
+          supportEmail: this.configService.get<string>(
+            'SUPPORT_EMAIL',
+            'support@toofreshtowaste.com',
+          ),
           appName: this.configService.get<string>('APP_NAME', 'Food Waste Management'),
           timestamp: new Date().toLocaleString(),
         },

@@ -372,6 +372,16 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   CODE_EXPIRED: 'انتهت صلاحية رمز الاستلام: انتهت فترة الاستلام.',
   PICKUP_ALREADY_DONE: 'تم تأكيد هذا الاستلام بالفعل.',
   CANCELLATION_WINDOW_CLOSED: 'لا يمكن إلغاء الطلبات في الساعة التي تسبق الاستلام.',
+  CANCEL_WINDOW_CLOSED:
+    'لا يمكن إلغاء الطلب المدفوع عبر الإنترنت إلا خلال 30 دقيقة من الدفع. إذا كانت هناك مشكلة، أبلغ عنها بدلًا من ذلك.',
+  ORDER_ISSUE_NOT_ELIGIBLE: 'لا يمكن الإبلاغ عن هذه المشكلة لهذا الطلب.',
+  ORDER_ISSUE_WINDOW_CLOSED: 'يجب الإبلاغ عن المشاكل خلال 24 ساعة. انتهت هذه المدة لهذا الطلب.',
+  ORDER_ISSUE_ALREADY_REPORTED:
+    'تم الإبلاغ عن مشكلة في هذا الطلب بالفعل. سيرد فريقنا عليك عبر البريد الإلكتروني.',
+  ORDER_ISSUE_PHOTO_REQUIRED: 'أضف صورة للطعام حتى يتمكن فريقنا من التحقق من المشكلة.',
+  ORDER_ISSUE_PHOTO_INVALID:
+    'تعذّرت قراءة هذه الصورة. استخدم صورة JPEG أو PNG أو WebP أصغر من 8 ميغابايت.',
+  ORDER_ISSUE_DESCRIPTION_REQUIRED: 'صف المشكلة في {min} أحرف على الأقل.',
   PAYMENT_METHOD_UNSUPPORTED: 'طريقة الدفع هذه غير متاحة. ادفع نقدًا أو عبر الإنترنت.',
   ONLINE_PAYMENT_UNAVAILABLE: 'الدفع عبر الإنترنت غير متاح حاليًا. يُرجى الدفع نقدًا.',
   ESTABLISHMENT_CREATE_FAILED: 'تعذّر إنشاء المحل. حاول مرة أخرى.',

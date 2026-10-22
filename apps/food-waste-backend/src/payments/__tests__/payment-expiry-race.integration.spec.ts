@@ -30,6 +30,7 @@ import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { PaymentAttemptSchema, type PaymentAttempt } from '../schemas/payment-attempt.schema';
 import { RefundRequestSchema } from '../schemas/refund-request.schema';
 import { KonnectOrderService } from '../services/konnect-order.service';
+import { UnpaidOrderService } from '../services/unpaid-order.service';
 import { PaymentExpiryTask } from '../tasks/payment-expiry.task';
 
 const MONGO_URI = requireMongoTestUri();
@@ -142,12 +143,14 @@ describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replic
 
   /** Run the task with its candidate list fixed to `candidates` (a stale selection). */
   const expireFrom = async (candidates: OrderDocument[]): Promise<void> => {
-    jest.spyOn(orderModel, 'find').mockReturnValueOnce({
+    const selection = {
+      sort: () => selection,
       limit: async () => {
         const selected = await Promise.resolve(candidates);
         return selected;
       },
-    } as never);
+    };
+    jest.spyOn(orderModel, 'find').mockReturnValueOnce(selection as never);
     await task.handlePaymentExpiry();
   };
 
@@ -224,11 +227,21 @@ describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replic
       paymentAttemptModel: attemptModel,
       konnectService,
       konnectOrderService: webhook,
+      // The real close (claim, attempts, stock back on sale).
+      unpaidOrders: new UnpaidOrderService(
+        connection,
+        orderModel as never,
+        offerModel as never,
+        attemptModel as never,
+        konnectService as never,
+        webhook,
+      ),
       cronLock: {
         runExclusive: async (_n: string, _t: number, fn: () => Promise<void>) => {
           await fn();
         },
       },
+      sentry: { captureMessage: jest.fn() },
       logger: noop(),
     });
   }, 60_000);
@@ -304,8 +317,12 @@ describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replic
     it('two concurrent runs release the stock once', async () => {
       const p = await unpaidOrder();
       const stale = await candidate(p);
-      const run = (task as unknown as { expireOrder: (o: OrderDocument) => Promise<void> })
-        .expireOrder;
+      // The expiry step that writes: PaymentExpiryTask hands the stale candidate to it.
+      const run = async function (this: unknown, o: OrderDocument): Promise<void> {
+        void this;
+        const unpaid = (task as unknown as { unpaidOrders: UnpaidOrderService }).unpaidOrders;
+        await unpaid.close(o._id, 'payment_window_ended');
+      };
 
       await Promise.allSettled([run.call(task, stale), run.call(task, stale)]);
 
@@ -367,8 +384,12 @@ describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replic
     it('expiry commits between the webhook claiming the attempt and confirming: no resurrection, payment refunded', async () => {
       const p = await unpaidOrder();
       const stale = await candidate(p);
-      const expire = (task as unknown as { expireOrder: (o: OrderDocument) => Promise<void> })
-        .expireOrder;
+      // The expiry step that writes: PaymentExpiryTask hands the stale candidate to it.
+      const expire = async function (this: unknown, o: OrderDocument): Promise<void> {
+        void this;
+        const unpaid = (task as unknown as { unpaidOrders: UnpaidOrderService }).unpaidOrders;
+        await unpaid.close(o._id, 'payment_window_ended');
+      };
       const startSession = connection.startSession.bind(connection);
       // The webhook opens its transaction right after claiming the attempt:
       // run the expiry to completion at exactly that point.
@@ -423,8 +444,12 @@ describe('Unpaid-order expiry vs payment webhook - against a real MongoDB replic
       const p = await unpaidOrder();
       const stale = await candidate(p);
       konnect.set(p.ref, 'completed');
-      const expire = (task as unknown as { expireOrder: (o: OrderDocument) => Promise<void> })
-        .expireOrder;
+      // The expiry step that writes: PaymentExpiryTask hands the stale candidate to it.
+      const expire = async function (this: unknown, o: OrderDocument): Promise<void> {
+        void this;
+        const unpaid = (task as unknown as { unpaidOrders: UnpaidOrderService }).unpaidOrders;
+        await unpaid.close(o._id, 'payment_window_ended');
+      };
 
       await Promise.allSettled([webhook.handleOrderWebhook(p.ref), expire.call(task, stale)]);
 

@@ -139,6 +139,12 @@ export interface Order {
   };
   paymentExpiresAt?: string;
   paymentAttemptSequence?: number;
+  /** When an online payment succeeded; starts the 30-minute cancel window. */
+  paidAt?: string;
+  /** When the consumer collected the bag (pickup mode). */
+  pickedUpAt?: string;
+  /** When the driver handed the bag over (delivery mode). */
+  deliveredAt?: string;
   completedAt?: string;
   pendingPaymentAt?: string;
   deliveryMode?: 'pickup' | 'delivery';

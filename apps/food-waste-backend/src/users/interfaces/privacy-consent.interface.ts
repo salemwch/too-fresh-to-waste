@@ -157,6 +157,15 @@ export interface IUserDataExport {
       sentAt?: Date;
       isRead: boolean;
     }>;
+    /** Problems the person reported on their orders (order-issues module). */
+    orderIssues: Array<{
+      orderNumber: string | null;
+      reason: string;
+      status: string;
+      description: string | null;
+      hadPhoto: boolean;
+      reportedAt: Date | null;
+    }>;
   };
 
   // Metadata

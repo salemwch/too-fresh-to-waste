@@ -11,3 +11,4 @@ export * from './inventory.enum';
 export * from './payment.enum';
 export * from './voting.enum';
 export { OrganizationStatus, OrganizationRole, InvitationStatus } from './organization.enum';
+export * from './order-issue.enum';

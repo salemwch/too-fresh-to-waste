@@ -37,6 +37,7 @@ describe('OrdersController.getOrderStats — period resolution', () => {
       { log: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() } as any,
       {} as any,
       {} as any,
+      {} as any, // unpaid orders: not used here
     );
   });
 

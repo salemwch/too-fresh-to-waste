@@ -1353,7 +1353,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           ownerName: `${owner.firstName ?? ''} ${owner.lastName ?? ''}`.trim() || 'Owner',
           status: establishment.status,
           reason: approveDto.reason ?? 'Not specified',
-          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
+          supportEmail: this.configService.get<string>(
+            'SUPPORT_EMAIL',
+            'support@toofreshtowaste.com',
+          ),
           dashboardUrl: `${this.configService.get<string>('FRONTEND_URL', 'https://app.foodwaste.com')}/establishment/dashboard`,
         },
       };
@@ -1436,7 +1439,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           newStatus: updateDto.status,
           reason: updateDto.reason ?? 'Not specified',
           reactivationDate: updateDto.reactivationDate?.toLocaleDateString() ?? 'Not specified',
-          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
+          supportEmail: this.configService.get<string>(
+            'SUPPORT_EMAIL',
+            'support@toofreshtowaste.com',
+          ),
           dashboardUrl: `${this.configService.get<string>('FRONTEND_URL', 'https://app.foodwaste.com')}/establishment/dashboard`,
         },
       };

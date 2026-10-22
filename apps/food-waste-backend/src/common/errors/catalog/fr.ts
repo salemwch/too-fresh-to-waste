@@ -413,6 +413,18 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   PICKUP_ALREADY_DONE: 'Ce retrait a déjà été confirmé.',
   CANCELLATION_WINDOW_CLOSED:
     'Les commandes ne peuvent pas être annulées dans l’heure précédant le retrait.',
+  CANCEL_WINDOW_CLOSED:
+    'Une commande payée en ligne ne peut être annulée que dans les 30 minutes suivant le paiement. En cas de problème, signalez-le plutôt.',
+  ORDER_ISSUE_NOT_ELIGIBLE: 'Ce problème ne peut pas être signalé pour cette commande.',
+  ORDER_ISSUE_WINDOW_CLOSED:
+    'Les problèmes doivent être signalés dans les 24 heures. Ce délai est dépassé pour cette commande.',
+  ORDER_ISSUE_ALREADY_REPORTED:
+    'Un problème a déjà été signalé pour cette commande. Notre équipe vous répondra par e-mail.',
+  ORDER_ISSUE_PHOTO_REQUIRED:
+    'Ajoutez une photo des produits pour que notre équipe puisse vérifier le problème.',
+  ORDER_ISSUE_PHOTO_INVALID:
+    'Cette photo est illisible. Utilisez une image JPEG, PNG ou WebP de moins de 8 Mo.',
+  ORDER_ISSUE_DESCRIPTION_REQUIRED: 'Décrivez le problème en au moins {min} caractères.',
   PAYMENT_METHOD_UNSUPPORTED:
     'Ce moyen de paiement n’est pas disponible. Payez en espèces ou en ligne.',
   ONLINE_PAYMENT_UNAVAILABLE:

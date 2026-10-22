@@ -400,6 +400,17 @@ export const EN = {
   CODE_EXPIRED: 'This pickup code has expired: the pickup window has ended.',
   PICKUP_ALREADY_DONE: 'This pickup has already been confirmed.',
   CANCELLATION_WINDOW_CLOSED: 'Orders cannot be cancelled in the hour before pickup.',
+  CANCEL_WINDOW_CLOSED:
+    'An order paid online can only be cancelled in the 30 minutes after payment. If something is wrong with it, report a problem instead.',
+  ORDER_ISSUE_NOT_ELIGIBLE: 'This problem cannot be reported for this order.',
+  ORDER_ISSUE_WINDOW_CLOSED:
+    'Problems must be reported within 24 hours. This order is past that time.',
+  ORDER_ISSUE_ALREADY_REPORTED:
+    'A problem was already reported for this order. Our team will reply by email.',
+  ORDER_ISSUE_PHOTO_REQUIRED: 'Add a photo of the food so our team can check the problem.',
+  ORDER_ISSUE_PHOTO_INVALID:
+    'This photo could not be read. Use a JPEG, PNG or WebP image under 8 MB.',
+  ORDER_ISSUE_DESCRIPTION_REQUIRED: 'Describe the problem in at least {min} characters.',
   PAYMENT_METHOD_UNSUPPORTED: 'This payment method is not available. Please pay in cash or online.',
   ONLINE_PAYMENT_UNAVAILABLE: 'Online payment is not available right now. Please pay in cash.',
   ESTABLISHMENT_CREATE_FAILED: 'Could not create the establishment. Please try again.',

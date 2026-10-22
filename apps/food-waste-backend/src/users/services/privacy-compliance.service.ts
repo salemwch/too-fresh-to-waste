@@ -13,6 +13,7 @@ import {
   USER_CONSENT_RECORDS_MAX,
 } from '../../common/constants/document-limits.constant';
 import { Notification } from '../../notifications/schemas/notification.schema';
+import { OrderIssuesPrivacyService } from '../../order-issues/order-issues-privacy.service';
 import {
   TunisianPrivacyConsentDto,
   InternationalPrivacyConsentDto,
@@ -246,6 +247,7 @@ export class PrivacyComplianceService {
     @InjectConnection() private readonly connection: Connection,
     @InjectModel(Notification.name) private readonly notificationModel: Model<Notification>,
     private readonly configService: ConfigService,
+    private readonly orderIssuesPrivacy: OrderIssuesPrivacyService,
   ) {
     const key = this.configService.get<string>('PRIVACY_ENCRYPTION_KEY');
     if (!key) {
@@ -568,6 +570,10 @@ export class PrivacyComplianceService {
           exportRequest.includeApplicationData === true
             ? await this.getUserNotifications(userId)
             : [],
+        orderIssues:
+          exportRequest.includeApplicationData === true
+            ? await this.orderIssuesPrivacy.exportForConsumer(userId)
+            : [],
       },
       exportMetadata: {
         requestedAt: new Date(),
@@ -609,6 +615,8 @@ export class PrivacyComplianceService {
 
     let result: IAnonymizationResult;
 
+    // Every deletion type removes the issue-report photos and text: they are
+    // personal data the person wrote or photographed, never legal records.
     switch (deletionRequest.deletionType) {
       case 'soft_delete':
         result = await this.softDeleteUser(userId, deletionRequest, requestIp, userAgent);
@@ -617,10 +625,32 @@ export class PrivacyComplianceService {
         result = await this.anonymizeUser(userId, deletionRequest, requestIp, userAgent);
         break;
       case 'complete_deletion':
+        // Erased first, so an erasure that throws refuses the request while
+        // the account still exists. A photo the bucket refuses keeps its path
+        // and is retried by the hourly sweep, which starts from the reports
+        // and so finds it after the account row is gone.
+        await this.orderIssuesPrivacy.eraseForConsumer(userId);
         result = await this.completeDeleteUser(userId, deletionRequest, requestIp, userAgent);
         break;
       default:
         throw new BadRequestException(appError('INVALID_SETTING'));
+    }
+
+    if (deletionRequest.deletionType !== 'complete_deletion') {
+      // After the account write (a refused type erases nothing). The account
+      // is closed whatever happens here: a failure is finished by the hourly
+      // private-upload sweep, which erases report data of any closed or
+      // missing account, instead of answering 500 for a deletion that
+      // succeeded.
+      try {
+        await this.orderIssuesPrivacy.eraseForConsumer(userId);
+      } catch (error) {
+        this.logger.error(
+          `Issue-report erasure for user ${userId} failed, the private-upload sweep finishes it: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
     }
 
     this.logger.log(`✅ Data deletion completed for user ${userId}`);

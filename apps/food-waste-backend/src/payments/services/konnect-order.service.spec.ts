@@ -930,7 +930,15 @@ describe('KonnectOrderService', () => {
     walletTxModel.findOne.mockReturnValue({
       select: jest.fn().mockReturnValue({
         session: jest.fn().mockReturnValue({
-          lean: jest.fn().mockResolvedValue(amount === null ? null : { amount }),
+          // A SALE row records the wallet and merchant it credited, and the
+          // reversal reads them from it rather than from the order.
+          lean: jest
+            .fn()
+            .mockResolvedValue(
+              amount === null
+                ? null
+                : { amount, establishmentId: ESTABLISHMENT_ID, merchantId: MERCHANT_ID },
+            ),
         }),
       }),
     });

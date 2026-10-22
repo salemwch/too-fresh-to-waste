@@ -189,6 +189,11 @@ class BaseOrderResponseDto {
   @Expose() pendingPaymentAt!: string;
   @Expose() deliveryMode!: string;
   @Expose() payUrl?: string;
+  /** Online payment success; starts the 30-minute cancel window. */
+  @Expose() paidAt?: string;
+  /** Anchors of the 24-hour issue-report window. */
+  @Expose() pickedUpAt?: string;
+  @Expose() deliveredAt?: string;
 }
 
 export class ConsumerOrderResponseDto extends BaseOrderResponseDto {

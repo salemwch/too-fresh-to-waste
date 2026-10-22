@@ -93,6 +93,8 @@ export const CronLockName = {
   DELIVERY_TIMEOUT_SWEEP: 'drivers.delivery-timeout-sweep',
   PICKUP_REMINDER_SWEEP: 'orders.pickup-reminder-sweep',
   ESTABLISHMENT_REACTIVATION: 'admin.establishment-reactivation',
+  SUPPORT_EMAIL_SWEEP: 'order-issues.support-email-sweep',
+  PRIVATE_UPLOAD_SWEEP: 'order-issues.private-upload-sweep',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

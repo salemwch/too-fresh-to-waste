@@ -329,8 +329,27 @@ export class Order {
   @Prop({ type: Date })
   paymentExpiresAt?: Date;
 
+  /**
+   * Last time PaymentExpiryTask could not settle this unpaid order (Konnect
+   * unreachable, or a completed payment not confirmed). Orders the task keeps
+   * failing on go to the back of its queue, and the first stamp after
+   * `expiresAt` raises the one alert for the order.
+   */
+  @Prop({ type: Date, default: null })
+  paymentCheckedAt?: Date | null;
+
   @Prop({ type: Number, default: 0 })
   paymentAttemptSequence?: number;
+
+  /**
+   * When the online payment succeeded: written in the same atomic update that
+   * flips the order to PAID (KonnectOrderService.handleOrderWebhook). It starts
+   * the consumer's 30-minute cancel window (`canCancelPaidOrder` in
+   * @foodwaste/shared). No default and no backfill on purpose: an order paid
+   * before this field existed has no window, which is the safe side.
+   */
+  @Prop({ type: Date })
+  paidAt?: Date;
 
   /**
    * The client's Idempotency-Key for the POST that created this order, so a
