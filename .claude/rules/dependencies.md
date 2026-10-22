@@ -567,3 +567,53 @@ set changed in those three plus sanitize-html's own dependencies (`launder`
 1.7.2, `is-plain-object` 5.1.0, new `dayjs`). Verified:
 `pnpm audit --audit-level=high` (only the two accepted advisories),
 `check:lockfile`, backend sanitization suites. Supersedes Dependabot #147/#148.
+
+## Gradle 9.7+ and kotlin-stdlib 2.4 are ignored until React Native moves to Kotlin 2.4 (2026-10-22)
+
+Dependabot #146 (the `gradle-minor-and-patch` group) passed CI, which does not
+build Android. Built locally (`assembleDevDebug`), it failed before compiling
+any app code:
+
+```
+kotlin-stdlib-2.4.10.jar ... The binary version of its metadata is 2.4.0, expected version is 2.2.0.
+ReactSettingsExtension.kt ... the compiler version 2.2.0 can read versions up to 2.3.0.
+```
+
+React Native 0.87's Gradle plugin (`@react-native/gradle-plugin`
+`libs.versions.toml`, `kotlin = "2.2.0"`) and the app (`kotlinVersion` 2.2.0 in
+`android/build.gradle`) compile with Kotlin 2.2.0, which reads metadata up to
+2.3. The Gradle compatibility table
+(https://docs.gradle.org/9.8.1/userguide/compatibility.html) puts the first
+Kotlin 2.4 embed at **Gradle 9.7.0** (9.6 embeds 2.3.21), and the group's
+`kotlin-stdlib` force to 2.4.21 ships 2.4 metadata into the app's compile too.
+
+So `.github/dependabot.yml` ignores `gradle-wrapper >= 9.7.0` and
+`org.jetbrains.kotlin:kotlin-stdlib* >= 2.4.0`. The rest of that group (netty,
+play-services, core-ktx, uiautomator, google-services) comes back without them.
+Build any Gradle update locally before merging it: no CI job will.
+
+The same pass ignored **Node majors for the API image** (Dependabot #145, node
+24 -> 26 alpine): Node moves with `engines` (`24.x` in the root and every app),
+`.nvmrc` and CI's `NODE_VERSION` together, never with the image alone.
+
+**Remove the Gradle and Kotlin ignores when** React Native's Gradle plugin moves
+to Kotlin 2.4 or later; check its `libs.versions.toml` after each RN upgrade.
+
+## Next.js 16.4.1, react-email's Next 15.5.28, sanitize-html 2.18.1 (2026-10-22)
+
+The `security` job failed #151, a config-only PR, on advisories published after
+the morning's run: GHSA-2464-fhr4-w9xw (critical) and GHSA-p3m5-59mp-jv5r (high)
+in `next` (`>=16.0.0 <=16.4.0`, and `<=15.5.27` on the 15 line), and
+GHSA-c9rx-x947-fp3h (moderate) in `sanitize-html` 2.18.0.
+
+All inside the majors in use. `next` and `eslint-config-next` moved together,
+16.3.8 -> 16.4.1, the lowest patched release (a minor bump, so verified as a
+behaviour change, not assumed safe). The 15.x copy belongs only to `react-email`
+(dev preview server, no production path), held by the existing
+`"react-email>next"` override, now `15.5.28`. The backend's direct
+`sanitize-html` pin moved 2.18.0 -> 2.18.1. The resolved set changed in the Next
+family, `eslint-config-next` and `sanitize-html` only.
+
+Verified: `pnpm audit --audit-level=high` (only the two accepted advisories),
+`check:lockfile`, web type-check, lint (0 errors), tests (3,006) and production
+build (295 pages), backend sanitization suites (77 tests).

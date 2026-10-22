@@ -72,6 +72,11 @@ updates:
       prefix: build
       include: scope
     labels: [dependencies]
+    # Node majors move with `engines` ("node": "24.x" in the root and every app),
+    # .nvmrc and CI's NODE_VERSION, never with the image alone (#145).
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
 
   # The Android app's Gradle build.
   - package-ecosystem: gradle
@@ -91,3 +96,14 @@ updates:
     groups:
       gradle-minor-and-patch:
         update-types: [minor, patch]
+    # React Native 0.87's Gradle plugin and the app compile with Kotlin 2.2.0,
+    # which reads metadata up to 2.3. Gradle 9.7+ embeds Kotlin 2.4 and a
+    # kotlin-stdlib 2.4 force ships 2.4 metadata: both fail the build (#146,
+    # "compiler version 2.2.0 can read versions up to 2.3.0"). CI does not
+    # build Android, so nothing else would catch it. Remove when React Native
+    # moves to Kotlin 2.4 (.claude/rules/dependencies.md, 2026-10-22).
+    ignore:
+      - dependency-name: gradle-wrapper
+        versions: [">= 9.7.0"]
+      - dependency-name: "org.jetbrains.kotlin:kotlin-stdlib*"
+        versions: [">= 2.4.0"]
