@@ -46,6 +46,9 @@
  * advisory's input class - hostile percent-encoding - now has to be handled by
  * that code, which the last case pins down.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { getStateFromPath } from '@react-navigation/native';
 
 import { linkingConfig } from '../linking';
@@ -89,10 +92,45 @@ describe('deep-link config', () => {
     }
   });
 
-  it('accepts the production universal-link origin and the dev scheme', () => {
+  it('accepts the universal-link origin, the app scheme and the old scheme', () => {
     // A prefix dropped here means email links open the browser, not the app.
+    // toofreshtowaste:// is what the backend (Konnect return) and the web send;
+    // foodwaste:// stays for links and installs from before the switch.
     expect(linkingConfig.prefixes).toEqual(
-      expect.arrayContaining(['foodwaste://', 'https://toofreshtowaste.com']),
+      expect.arrayContaining(['toofreshtowaste://', 'foodwaste://', 'https://toofreshtowaste.com']),
+    );
+  });
+});
+
+describe('every custom scheme the app accepts is registered with the OS', () => {
+  // React Navigation only sees a link the OS hands to the app. A scheme in
+  // `prefixes` that the manifest or Info.plist does not declare parses in this
+  // suite and never arrives on a phone: the OS has no app to open it with.
+  const appRoot = join(__dirname, '../../..');
+  const androidManifest = readFileSync(
+    join(appRoot, 'android/app/src/main/AndroidManifest.xml'),
+    'utf8',
+  );
+  const iosInfoPlist = readFileSync(join(appRoot, 'ios/FoodWasteApp/Info.plist'), 'utf8');
+
+  const customSchemes = linkingConfig.prefixes
+    .filter(prefix => !prefix.startsWith('https://'))
+    .map(prefix => prefix.replace('://', ''));
+
+  it('has custom schemes to check, so the cases below cannot pass vacuously', () => {
+    expect(customSchemes.length).toBeGreaterThan(0);
+  });
+
+  it.each(customSchemes)('declares %s:// in AndroidManifest.xml', scheme => {
+    expect(androidManifest).toContain(`<data android:scheme="${scheme}" />`);
+  });
+
+  it.each(customSchemes)('declares %s:// in Info.plist CFBundleURLSchemes', scheme => {
+    expect(iosInfoPlist).toMatch(
+      // Inside a CFBundleURLSchemes array: stops at its </array>.
+      new RegExp(
+        `<key>CFBundleURLSchemes</key>\\s*<array>(?:(?!</array>)[^])*<string>${scheme}</string>`,
+      ),
     );
   });
 });
