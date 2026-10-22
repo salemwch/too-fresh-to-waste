@@ -35,6 +35,10 @@ import { SmsNotificationService } from '../notifications/services/sms-notificati
 import { UpdateUserDto } from './DTO/update-user.dto';
 import { CreateUserData, IUsersService } from './interfaces/users-service.interface';
 import { User, UserDocument, UserRole, UserStatus, IAuditLogDetails } from './schemas/user.schema';
+import {
+  ACCOUNT_RESTORE_WINDOW_MS,
+  anonymizedAccountUpdate,
+} from './utils/account-anonymization.util';
 
 import { appError } from '../common/errors';
 import { USER_PASSWORD_HASH_OPTIONS } from '../auth/utils/password-hash';
@@ -1332,18 +1336,18 @@ export class UsersService implements IUsersService {
   }
 
   /**
-   * Single source of truth for soft-deleting a user.
+   * Closes an account: self delete, admin soft delete, privacy `soft_delete`.
+   * A user row is never removed (`account-anonymization.util.ts`): this one
+   * keeps its personal data for ACCOUNT_RESTORE_WINDOW_MS so an admin can
+   * restore it, then `anonymizeClosedAccounts` anonymises it.
    *
-   * Performs an atomic update that:
-   * 1. Sets status to DELETED + timestamps
-   * 2. Invalidates all tokens (bumps tokenRevocationVersion, clears refreshTokens)
-   * 3. Appends an audit log entry
-   * 4. Emits 'admin.user.deleted' so listeners can destroy Redis sessions + cancel orders
+   * One atomic update (DELETED, `deletedAt`, token version bumped so every
+   * session dies, audit entry), then `admin.user.deleted` so the listeners end
+   * sessions, cancel open orders, clear device tokens and erase issue reports.
+   * An account already closed is left as it is (a double-submitted request
+   * succeeds without a second event); an unknown id is 404.
    *
-   * @param id - User ID to soft-delete
-   * @param reason - Human-readable deletion reason (audit)
-   * @param auditData - IP + User-Agent for audit trail
-   * @param adminContext - Optional admin info (omitted for self-deletion / system actions)
+   * @param adminContext - omitted for self-deletion / system actions
    */
   async softDelete(
     id: string,
@@ -1351,78 +1355,265 @@ export class UsersService implements IUsersService {
     auditData: { ipAddress: string; userAgent: string },
     adminContext?: { adminId: string; adminEmail: string },
   ): Promise<void> {
-    const user = await this.userModel.findOne({ _id: id, deletedAt: null });
+    const closed = await this.closeAccountRow(id, reason, auditData, adminContext, 'soft_delete');
+    if (!closed) {
+      const alreadyClosed = await this.userModel.exists({ _id: id, deletedAt: { $ne: null } });
+      if (!alreadyClosed) {
+        throw new NotFoundException(appError('USER_NOT_FOUND'));
+      }
+      return;
+    }
+    await this.emitAccountDeleted(id, reason, adminContext, false);
+
+    this.logger.log(`User soft deleted: ${id}, reason: ${reason}`);
+  }
+
+  /**
+   * Erases an account now: privacy `anonymization` and `complete_deletion`,
+   * admin hard delete. Closed first if still open, then anonymised; the row
+   * stays, so orders, payments, refunds and reviews keep pointing at it.
+   * `admin.user.deleted` goes out with `hardDelete = true` (the orders
+   * listener also clears their delivery addresses), and `erasureNotifiedAt`
+   * records that it was published; if the process dies first, or publishing
+   * throws, the daily task publishes it again. It records publication, not
+   * every listener's success: the in-process bus does not wait for listeners.
+   *
+   * Idempotent: on an anonymised row the update writes the values it already
+   * holds, and every listener of the event tolerates a repeat.
+   */
+  async eraseAccount(
+    id: string,
+    reason: string,
+    auditData: { ipAddress: string; userAgent: string },
+    adminContext?: { adminId: string; adminEmail: string },
+  ): Promise<void> {
+    const user = await this.userModel.findById(id).select('deletedAt').lean();
     if (!user) {
       throw new NotFoundException(appError('USER_NOT_FOUND'));
     }
+    if (!user.deletedAt) {
+      // A concurrent close makes this a no-op; the anonymisation below runs either way.
+      await this.closeAccountRow(id, reason, auditData, adminContext, 'erasure');
+    }
+    // timestamps: false, or Mongoose appends an updatedAt stage and a rerun is no longer a no-op.
+    await this.userModel.updateOne({ _id: id }, anonymizedAccountUpdate(new Date()), {
+      timestamps: false,
+    });
+    await this.notifyErasure(id, reason, adminContext);
 
-    const now = new Date();
+    this.logger.log(`User erased (anonymised, row kept): ${id}, reason: ${reason}`);
+  }
 
-    // Atomic update: status + token invalidation + audit log
-    await this.userModel.findByIdAndUpdate(id, {
+  /**
+   * The daily ClosedAccountAnonymizationTask:
+   * 1. anonymises every account closed more than ACCOUNT_RESTORE_WINDOW_MS ago
+   *    (the write re-checks the state, so an account restored between the read
+   *    and the write is left alone);
+   * 2. publishes `admin.user.deleted` for every anonymised account it was
+   *    never published for (`erasureNotifiedAt` null): a crash or a publish
+   *    failure after the anonymisation, or a row anonymised by the migration.
+   * One account failing is logged and the others carry on; its state in
+   * MongoDB makes the next run pick it up.
+   */
+  async anonymizeClosedAccounts(
+    now: Date = new Date(),
+  ): Promise<{ anonymized: number; notified: number }> {
+    const due = {
       status: UserStatus.DELETED,
-      deletedAt: now,
-      deletionReason: reason,
-      lastTokenInvalidation: now,
-      // Sessions are invalidated by the tokenRevocationVersion bump below —
-      // validateRefreshToken() rejects any token whose `ver` claim is stale.
-      $inc: { tokenRevocationVersion: 1 },
-      $push: {
-        auditLog: {
-          $each: [
-            {
-              action: 'USER_SOFT_DELETED',
-              timestamp: now,
-              ipAddress: auditData.ipAddress,
-              userAgent: auditData.userAgent,
-              details: {
-                reason,
-                method: 'soft_delete',
-                adminId: adminContext?.adminId,
+      deletedAt: { $lte: new Date(now.getTime() - ACCOUNT_RESTORE_WINDOW_MS) },
+    };
+    const closed = await this.userModel.find(due).select('_id').lean();
+
+    let anonymized = 0;
+    for (const { _id } of closed) {
+      try {
+        const result = await this.userModel.updateOne(
+          { _id, ...due },
+          anonymizedAccountUpdate(now),
+          { timestamps: false },
+        );
+        anonymized += result.modifiedCount;
+      } catch (error) {
+        this.logger.error(
+          `Closed account ${String(_id)} not anonymised, retried next run: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+
+    const unnotified = await this.userModel
+      .find({ status: UserStatus.ANONYMIZED, erasureNotifiedAt: null })
+      .select('_id')
+      .lean();
+    let notified = 0;
+    for (const { _id } of unnotified) {
+      try {
+        await this.notifyErasure(String(_id), 'Account anonymised', undefined);
+        notified += 1;
+      } catch (error) {
+        this.logger.error(
+          `Erasure of account ${String(_id)} not published, retried next run: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+
+    const result = { anonymized, notified };
+    return result;
+  }
+
+  /** The close write shared by softDelete and eraseAccount; false when the account was not open. */
+  private async closeAccountRow(
+    id: string,
+    reason: string,
+    auditData: { ipAddress: string; userAgent: string },
+    adminContext: { adminId: string; adminEmail: string } | undefined,
+    method: 'soft_delete' | 'erasure',
+  ): Promise<boolean> {
+    const now = new Date();
+    const result = await this.userModel.updateOne(
+      { _id: id, deletedAt: null },
+      {
+        $set: {
+          status: UserStatus.DELETED,
+          deletedAt: now,
+          deletionReason: reason,
+          lastTokenInvalidation: now,
+        },
+        // validateRefreshToken() rejects any token whose `ver` claim is stale.
+        $inc: { tokenRevocationVersion: 1 },
+        $push: {
+          auditLog: {
+            $each: [
+              {
+                action: 'USER_SOFT_DELETED',
+                timestamp: now,
+                ipAddress: auditData.ipAddress,
+                userAgent: auditData.userAgent,
+                details: { reason, method, adminId: adminContext?.adminId },
               },
-            },
-          ],
-          $slice: -USER_AUDIT_LOG_MAX,
+            ],
+            $slice: -USER_AUDIT_LOG_MAX,
+          },
         },
       },
-    });
+    );
+    const closed = result.modifiedCount === 1;
+    return closed;
+  }
 
-    // Emit event so listeners destroy Redis sessions + cancel pending orders
+  /** Publishes the erasure to the listeners, then records that it was published. */
+  private async notifyErasure(
+    id: string,
+    reason: string,
+    adminContext: { adminId: string; adminEmail: string } | undefined,
+  ): Promise<void> {
+    await this.emitAccountDeleted(id, reason, adminContext, true);
+    await this.userModel.updateOne(
+      { _id: id },
+      { $set: { erasureNotifiedAt: new Date() } },
+      { timestamps: false },
+    );
+  }
+
+  private async emitAccountDeleted(
+    id: string,
+    reason: string,
+    adminContext: { adminId: string; adminEmail: string } | undefined,
+    erased: boolean,
+  ): Promise<void> {
     await this.eventBus.emit(
       'admin.user.deleted',
       new AdminUserDeletedEvent(
         id,
         adminContext?.adminId ?? 'system',
         adminContext?.adminEmail ?? 'system',
-        false, // hardDelete = false (soft-delete)
+        erased,
         reason,
       ),
     );
-
-    this.logger.log(`User soft deleted: ${id}, reason: ${reason}`);
   }
 
+  /**
+   * Reopens an account closed less than ACCOUNT_RESTORE_WINDOW_MS ago.
+   * - anonymised: nothing left to restore (`USER_ANONYMIZED`);
+   * - closed longer ago: its data is due to be erased (`USER_RESTORE_WINDOW_ENDED`),
+   *   even if the daily task has not run yet;
+   * - its email registered again meanwhile: 409 `EMAIL_ALREADY_REGISTERED`.
+   * Any closed account (`deletedAt` set) qualifies whatever its status, as
+   * before: rows closed by older code carry other statuses.
+   */
   async restore(
     id: string,
     auditData: { ipAddress: string; userAgent: string },
     adminContext?: { adminId: string; adminEmail: string },
   ): Promise<User> {
-    const user = await this.userModel.findById(id);
+    const user = await this.userModel.findById(id).select('deletedAt status isAnonymized').lean();
     if (!user) {
       throw new NotFoundException(appError('USER_NOT_FOUND'));
     }
-
+    if (user.status === UserStatus.ANONYMIZED || user.isAnonymized) {
+      throw new BadRequestException(appError('USER_ANONYMIZED'));
+    }
     if (!user.deletedAt) {
       throw new BadRequestException(appError('USER_NOT_DELETED'));
     }
+    const windowStart = new Date(Date.now() - ACCOUNT_RESTORE_WINDOW_MS);
+    if (user.deletedAt <= windowStart) {
+      throw new BadRequestException(appError('USER_RESTORE_WINDOW_ENDED'));
+    }
 
-    const restoredUser = await this.userModel
-      .findByIdAndUpdate(
+    let restoredUser: UserDocument | null;
+    try {
+      restoredUser = await this.restoreRow(id, windowStart, auditData, adminContext);
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) {
+        throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
+      }
+      throw error;
+    }
+
+    if (!restoredUser) {
+      // Changed between the read and the write: say what it is now.
+      const current = await this.userModel.findById(id).select('isAnonymized').lean();
+      throw new BadRequestException(
+        appError(current?.isAnonymized === true ? 'USER_ANONYMIZED' : 'USER_NOT_DELETED'),
+      );
+    }
+    this.logger.log(`User restored: ${id}`);
+
+    await this.eventBus.emit(
+      'admin.user.restored',
+      new AdminUserRestoredEvent(
         id,
+        adminContext?.adminId ?? 'system',
+        adminContext?.adminEmail ?? 'system',
+        'Account restored by admin',
+      ),
+    );
+
+    return restoredUser;
+  }
+
+  private async restoreRow(
+    id: string,
+    windowStart: Date,
+    auditData: { ipAddress: string; userAgent: string },
+    adminContext?: { adminId: string; adminEmail: string },
+  ): Promise<UserDocument | null> {
+    const restored = await this.userModel
+      .findOneAndUpdate(
         {
-          status: UserStatus.ACTIVE,
-          deletedAt: null,
-          deletionReason: undefined,
+          _id: id,
+          deletedAt: { $gt: windowStart },
+          status: { $ne: UserStatus.ANONYMIZED },
+          isAnonymized: { $ne: true },
+        },
+        {
+          $set: { status: UserStatus.ACTIVE, deletedAt: null },
+          $unset: { deletionReason: '' },
           $push: {
             auditLog: {
               $each: [
@@ -1441,33 +1632,7 @@ export class UsersService implements IUsersService {
         { new: true },
       )
       .select('-password -emailVerificationToken -phoneVerificationCode -passwordResetToken');
-
-    this.logger.log(`User restored: ${id}`);
-    if (!restoredUser) {
-      throw new NotFoundException(appError('USER_NOT_FOUND'));
-    }
-
-    await this.eventBus.emit(
-      'admin.user.restored',
-      new AdminUserRestoredEvent(
-        id,
-        adminContext?.adminId ?? 'system',
-        adminContext?.adminEmail ?? 'system',
-        'Account restored by admin',
-      ),
-    );
-
-    return restoredUser;
-  }
-
-  async hardDelete(id: string): Promise<void> {
-    const result = await this.userModel.deleteOne({ _id: id });
-
-    if (result.deletedCount === 0) {
-      throw new NotFoundException(appError('USER_NOT_FOUND'));
-    }
-
-    this.logger.warn(`User PERMANENTLY DELETED: ${id}`);
+    return restored;
   }
 
   /**
@@ -1667,14 +1832,6 @@ export class UsersService implements IUsersService {
       lastConsentUpdate: privacy?.lastConsentRefresh ?? null,
       pendingActions,
     };
-  }
-
-  // Keep the old remove method for backward compatibility but log warning
-  async remove(id: string): Promise<void> {
-    this.logger.warn(
-      `DEPRECATED: Hard delete called for user ${id}. Use softDelete() instead for GDPR compliance.`,
-    );
-    await this.hardDelete(id);
   }
 
   async updateDeviceInfo(

@@ -34,19 +34,19 @@ const REASON_LABEL: Readonly<Record<OrderIssueReason, string>> = {
   [OrderIssueReason.OTHER]: 'Other',
 };
 
-export const REFUND_CASE_LABEL: Readonly<Record<string, string>> = {
+const REFUND_CASE_LABEL: Readonly<Record<string, string>> = {
   consumer_cancel: 'Cancelled by the consumer',
   merchant_cancel: 'Cancelled by the store or the TFTW team',
 };
 
-export function reasonLabel(reason: string): string {
+function reasonLabel(reason: string): string {
   return REASON_LABEL[reason as OrderIssueReason] ?? reason;
 }
 
 type DateLike = Date | string | null | undefined;
 
 /** `2026-10-21 14:05 (Tunis)`, or a dash for a missing or unparseable date. */
-export function formatTunisTime(value: DateLike): string {
+function formatTunisTime(value: DateLike): string {
   if (value === null || value === undefined || value === '') {
     return '-';
   }
@@ -69,7 +69,7 @@ export function formatTunisTime(value: DateLike): string {
 }
 
 /** TND has three decimals (millimes). */
-export function formatTnd(value: number | null | undefined): string {
+function formatTnd(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(3)} TND` : '-';
 }
 

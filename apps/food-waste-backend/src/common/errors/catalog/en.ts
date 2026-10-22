@@ -323,6 +323,11 @@ export const EN = {
     'Phone verification is temporarily unavailable. Please try again later.',
   ACCOUNT_CREATE_FAILED: 'Could not create your account. Please try again.',
   USER_NOT_DELETED: 'This account is not deleted.',
+  USER_ANONYMIZED: 'This account was erased and can no longer be restored.',
+  USER_RESTORE_WINDOW_ENDED:
+    'This account was closed more than 30 days ago and can no longer be restored.',
+  USER_ACCOUNT_CLOSED: 'This account is closed. Restore it before changing its status.',
+  USER_STATUS_USE_DELETE: 'To close or erase an account, use Delete.',
   VERIFICATION_CODE_EXPIRED: 'This code has expired. Request a new one.',
   BALLOT_NOT_OPEN: 'Voting is not open right now.',
   BALLOT_CLOSED: 'Voting has closed.',

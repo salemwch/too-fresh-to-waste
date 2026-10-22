@@ -587,6 +587,7 @@ fix rounds, not copied from the agents' reports.
   sweep; orphan photos are swept through upload intents; the phone clock is no
   longer trusted; `paidAt` opening the window at verification is the owner's
   rule.
-- Blocking, owner decided 2026-10-22, not started: user rows are still removed
-  by `complete_deletion`, admin hard delete and the 30-day archive purge.
-  Replace all three with close-and-anonymise.
+- Resolved 2026-10-22 (was blocking): user rows are no longer removed by
+  `complete_deletion`, admin hard delete or the 30-day archive purge; all three
+  close and anonymise. Tracked in
+  `.claude/work/account-closure-anonymisation.md`.

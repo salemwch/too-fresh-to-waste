@@ -869,7 +869,7 @@
       "a11ySendEmailHint": "Opens your email app to contact {{email}}"
     },
     "deleteAccountTitle": "Delete account?",
-    "deleteAccountBody": "This action is permanent and cannot be undone. All your data will be removed.",
+    "deleteAccountBody": "Your account is closed straight away and you are signed out everywhere. After 30 days your personal details are erased for good. Your order and payment records are kept, no longer linked to your name, as the law requires.",
     "privacyPolicy": "Privacy policy",
     "termsConditions": "Terms & conditions",
     "view": "View",

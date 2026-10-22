@@ -10,7 +10,7 @@
  *   pnpm --filter @foodwaste/backend test:db
  */
 
-import { EstablishmentStatus, OrderStatus, UserRole } from '@foodwaste/shared';
+import { EstablishmentStatus, OrderStatus, UserRole, UserStatus } from '@foodwaste/shared';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { GeozoneSchema, GeozoneStatus } from '../../admin/schemas/geozone.schema';
@@ -169,6 +169,9 @@ describe('PublicService — against a real MongoDB', () => {
       // Merchants and admins are not "people eating better for less".
       { _id: oid(), role: UserRole.MERCHANT },
       { _id: oid(), role: UserRole.ADMIN },
+      // Closed and erased accounts stay as rows (never removed), but nobody uses them.
+      { _id: oid(), role: UserRole.CONSUMER, status: UserStatus.DELETED },
+      { _id: oid(), role: UserRole.CONSUMER, status: UserStatus.ANONYMIZED },
     ]);
 
     const order = (establishmentId: Types.ObjectId, status: OrderStatus, quantity: number) => ({
@@ -291,7 +294,7 @@ describe('PublicService — against a real MongoDB', () => {
       expect((await service.getImpact()).partners).toBe(3);
     });
 
-    it('counts consumers, not every account', async () => {
+    it('counts consumers, not every account, and not closed or erased ones', async () => {
       expect((await service.getImpact()).people).toBe(3);
     });
 

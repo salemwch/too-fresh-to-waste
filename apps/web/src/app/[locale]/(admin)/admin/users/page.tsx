@@ -958,8 +958,8 @@ export default function AdminUsersPage() {
                       <div>
                         <p className='text-xs font-semibold text-destructive'>Danger Zone</p>
                         <p className='mt-xxs text-xs text-muted-foreground'>
-                          Account deletion is permanent and cannot be undone. All associated data
-                          will be removed.
+                          Deleting closes the account. It can be restored for 30 days, then its
+                          personal data is erased. Orders and payments are kept.
                         </p>
                       </div>
                       <Button

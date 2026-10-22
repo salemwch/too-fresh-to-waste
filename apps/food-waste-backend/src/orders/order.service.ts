@@ -2805,8 +2805,15 @@ export class OrdersService {
   }
 
   /**
-   * Anonymize user data in orders for GDPR compliance (hard delete scenario)
-   * Keeps orders for analytics but removes all PII
+   * Erases the personal data an erased customer's orders hold themselves; the
+   * orders stay as transaction records. The customer's name, email and phone
+   * are not on the order: it points at the user row, which the anonymisation
+   * already cleared. What is on it: the delivery address and the free-text
+   * pickup instructions they typed.
+   *
+   * The earlier version also set `customerInfo.*`, `pickupDetails.contact*`
+   * and `anonymized*`, none of which the Order schema declares, so strict mode
+   * dropped them without a word; only `deliveryAddress` was ever written.
    *
    * @param userId - User ID whose order data should be anonymized
    */
@@ -2814,20 +2821,7 @@ export class OrdersService {
     try {
       const result = await this.orderModel.updateMany(
         { customerId: new Types.ObjectId(userId) },
-        {
-          $set: {
-            'customerInfo.firstName': 'Anonymous',
-            'customerInfo.lastName': 'User',
-            'customerInfo.email': `deleted-${userId}@privacy.local`,
-            'customerInfo.phone': null,
-            deliveryAddress: null,
-            'pickupDetails.contactPhone': null,
-            'pickupDetails.contactEmail': `deleted-${userId}@privacy.local`,
-            anonymized: true,
-            anonymizedAt: new Date(),
-            anonymizationReason: 'User account permanently deleted',
-          },
-        },
+        { $set: { deliveryAddress: null }, $unset: { 'pickupDetails.instructions': '' } },
       );
 
       this.appLogger.log(

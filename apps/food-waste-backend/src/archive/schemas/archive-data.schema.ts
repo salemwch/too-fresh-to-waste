@@ -13,6 +13,10 @@ export const ARCHIVABLE_COLLECTIONS = [
   'offers',
   'establishments',
   'userdonations',
+  // No longer written (user rows are anonymised in place, never archived).
+  // Kept so snapshots written before 2026-10-22 still validate: the
+  // 20261022-01 migration turns each into an anonymised row and removes it,
+  // except a snapshot whose user row is live again, which it leaves alone.
   'users',
 ] as const;
 

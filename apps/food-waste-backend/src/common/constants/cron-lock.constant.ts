@@ -87,6 +87,7 @@ export const CronLockName = {
 
   // ── Housekeeping ─────────────────────────────────────────────────────────
   ARCHIVE_DAILY: 'archive.daily',
+  CLOSED_ACCOUNT_ANONYMIZATION: 'users.closed-account-anonymization',
   AUTH_CLEANUP: 'auth.cleanup',
   TRIAL_EXPIRY: 'admin.trial-expiry',
   // Durable deadlines: catch up what a lost delayed job missed

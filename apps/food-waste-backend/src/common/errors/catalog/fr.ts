@@ -330,6 +330,11 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'La vérification du téléphone est temporairement indisponible. Réessayez plus tard.',
   ACCOUNT_CREATE_FAILED: 'Impossible de créer votre compte. Veuillez réessayer.',
   USER_NOT_DELETED: 'Ce compte n’est pas supprimé.',
+  USER_ANONYMIZED: 'Ce compte a été effacé et ne peut plus être restauré.',
+  USER_RESTORE_WINDOW_ENDED:
+    'Ce compte a été fermé il y a plus de 30 jours et ne peut plus être restauré.',
+  USER_ACCOUNT_CLOSED: 'Ce compte est fermé. Restaurez-le avant de changer son statut.',
+  USER_STATUS_USE_DELETE: 'Pour fermer ou effacer un compte, utilisez Supprimer.',
   VERIFICATION_CODE_EXPIRED: 'Ce code a expiré. Demandez-en un nouveau.',
   BALLOT_NOT_OPEN: 'Le vote n’est pas ouvert pour le moment.',
   BALLOT_CLOSED: 'Le vote est terminé.',

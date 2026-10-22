@@ -1,8 +1,6 @@
 // 🇹🇳 Tunisia + 🌍 International Privacy Compliance Service
 // Compliant with Tunisian Law No. 2004-63 and GDPR/CCPA
 
-import * as crypto from 'crypto';
-
 import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
@@ -32,6 +30,7 @@ import {
   ISystemComplianceOverview,
 } from '../interfaces/privacy-consent.interface';
 import { User, UserDocument, UserStatus } from '../schemas/user.schema';
+import { UsersService } from '../user.service';
 
 import { appError } from '../../common/errors';
 // Privacy Export Data Interfaces
@@ -248,6 +247,7 @@ export class PrivacyComplianceService {
     @InjectModel(Notification.name) private readonly notificationModel: Model<Notification>,
     private readonly configService: ConfigService,
     private readonly orderIssuesPrivacy: OrderIssuesPrivacyService,
+    private readonly usersService: UsersService,
   ) {
     const key = this.configService.get<string>('PRIVACY_ENCRYPTION_KEY');
     if (!key) {
@@ -608,49 +608,54 @@ export class PrivacyComplianceService {
       `🗑️ Processing data deletion for user ${userId}, type: ${deletionRequest.deletionType}`,
     );
 
-    const user = await this.userModel.findById(userId);
-    if (!user) {
+    const exists = await this.userModel.exists({ _id: userId });
+    if (!exists) {
       throw new NotFoundException(appError('USER_NOT_FOUND'));
     }
+    const auditData = { ipAddress: requestIp, userAgent };
 
+    // A user row is never removed (orders, payments, refunds and reviews point
+    // at it): every type keeps it, and the two erasing types anonymise it now.
+    // Every type also removes the issue-report photos and text: personal data
+    // the person wrote or photographed, never legal records.
     let result: IAnonymizationResult;
-
-    // Every deletion type removes the issue-report photos and text: they are
-    // personal data the person wrote or photographed, never legal records.
     switch (deletionRequest.deletionType) {
       case 'soft_delete':
-        result = await this.softDeleteUser(userId, deletionRequest, requestIp, userAgent);
+        await this.usersService.softDelete(userId, deletionRequest.reason, auditData);
+        if (deletionRequest.retainLegalData === true) {
+          // As before this change: the request is recorded on the account.
+          // Transaction records are kept whatever this says.
+          await this.userModel.updateOne(
+            { _id: userId },
+            { $set: { 'privacySettings.dataSubjectRights.deletionRequested': true } },
+          );
+        }
+        result = this.closedResult(userId);
+        // After the close (a refused request erases nothing). The account is
+        // closed whatever happens here: a failure is finished by the hourly
+        // private-upload sweep, instead of answering 500 for a closure that
+        // succeeded.
+        try {
+          await this.orderIssuesPrivacy.eraseForConsumer(userId);
+        } catch (error) {
+          this.logger.error(
+            `Issue-report erasure for user ${userId} failed, the private-upload sweep finishes it: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
         break;
       case 'anonymization':
-        result = await this.anonymizeUser(userId, deletionRequest, requestIp, userAgent);
-        break;
       case 'complete_deletion':
         // Erased first, so an erasure that throws refuses the request while
-        // the account still exists. A photo the bucket refuses keeps its path
-        // and is retried by the hourly sweep, which starts from the reports
-        // and so finds it after the account row is gone.
+        // the account is still open. A photo the bucket refuses keeps its path
+        // and is retried by the hourly sweep.
         await this.orderIssuesPrivacy.eraseForConsumer(userId);
-        result = await this.completeDeleteUser(userId, deletionRequest, requestIp, userAgent);
+        await this.usersService.eraseAccount(userId, deletionRequest.reason, auditData);
+        result = this.erasedResult(userId);
         break;
       default:
         throw new BadRequestException(appError('INVALID_SETTING'));
-    }
-
-    if (deletionRequest.deletionType !== 'complete_deletion') {
-      // After the account write (a refused type erases nothing). The account
-      // is closed whatever happens here: a failure is finished by the hourly
-      // private-upload sweep, which erases report data of any closed or
-      // missing account, instead of answering 500 for a deletion that
-      // succeeded.
-      try {
-        await this.orderIssuesPrivacy.eraseForConsumer(userId);
-      } catch (error) {
-        this.logger.error(
-          `Issue-report erasure for user ${userId} failed, the private-upload sweep finishes it: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
     }
 
     this.logger.log(`✅ Data deletion completed for user ${userId}`);
@@ -704,109 +709,31 @@ export class PrivacyComplianceService {
     });
   }
 
-  private async softDeleteUser(
-    userId: string,
-    request: DataDeletionRequestDto,
-    requestIp: string,
-    userAgent: string,
-  ): Promise<IAnonymizationResult> {
-    await this.userModel.findByIdAndUpdate(userId, {
-      $set: {
-        status: UserStatus.DELETED,
-        deletedAt: new Date(),
-        deletionReason: request.reason,
-        // Keep minimal data for legal obligations if requested
-        ...(request.retainLegalData === true && {
-          'privacySettings.dataSubjectRights.deletionRequested': true,
-        }),
-      },
-      $push: {
-        auditLog: {
-          $each: [
-            {
-              action: '🇹🇳🌍 USER_SOFT_DELETED',
-              timestamp: new Date(),
-              ipAddress: requestIp,
-              userAgent,
-              details: request,
-            },
-          ],
-          $slice: -USER_AUDIT_LOG_MAX,
-        },
-      },
-    });
-
+  /** Closed, restorable for 30 days, then anonymised by the daily task. */
+  private closedResult(userId: string): IAnonymizationResult {
     return {
       userId,
       anonymizedAt: new Date(),
-      dataRetained: request.retainLegalData === true ? ['legal_obligations', 'audit_trail'] : [],
+      dataRetained: ['transaction_history', 'legal_compliance', 'personal_identifiers_for_30_days'],
       dataAnonymized: [],
-      dataDeleted: ['active_profile', 'personal_preferences'],
-      legalBasis: '🇹🇳 Tunisia Law No. 2004-63 + 🌍 GDPR Article 17',
+      dataDeleted: ['issue_reports', 'sessions', 'device_tokens'],
+      legalBasis: 'Tunisia Law No. 2004-63 + GDPR Article 17',
+      retentionPeriodReason:
+        'The account can be restored for 30 days; its personal identifiers are then anonymised. Orders and payments are kept as transaction records.',
     };
   }
 
-  private async anonymizeUser(
-    userId: string,
-    _request: DataDeletionRequestDto,
-    _requestIp: string,
-    _userAgent: string,
-  ): Promise<IAnonymizationResult> {
-    const anonymizedData = {
-      email: `anonymized_${crypto.randomUUID()}@deleted.local`,
-      firstName: 'Anonymized',
-      lastName: 'User',
-      phoneNumber: undefined,
-      profileImage: undefined,
-      isAnonymized: true,
-      anonymizedAt: new Date(),
-      status: UserStatus.ANONYMIZED,
-    };
-
-    await this.userModel.findByIdAndUpdate(userId, {
-      $set: anonymizedData,
-      $push: {
-        auditLog: {
-          $each: [
-            {
-              action: '🇹🇳🌍 USER_ANONYMIZED',
-              timestamp: new Date(),
-              ipAddress: _requestIp,
-              userAgent: _userAgent,
-              details: { ..._request, anonymizedFields: Object.keys(anonymizedData) },
-            },
-          ],
-          $slice: -USER_AUDIT_LOG_MAX,
-        },
-      },
-    });
-
+  /** Anonymised now; the row stays as the anonymous owner of past transactions. */
+  private erasedResult(userId: string): IAnonymizationResult {
     return {
       userId,
       anonymizedAt: new Date(),
       dataRetained: ['transaction_history', 'legal_compliance'],
       dataAnonymized: ['personal_identifiers', 'contact_information', 'profile_data'],
-      dataDeleted: ['marketing_data', 'preferences'],
-      legalBasis: '🇹🇳 Tunisia Law + 🌍 GDPR Article 17 - Anonymization',
-    };
-  }
-
-  private async completeDeleteUser(
-    userId: string,
-    _request: DataDeletionRequestDto,
-    _requestIp: string,
-    _userAgent: string,
-  ): Promise<IAnonymizationResult> {
-    // Complete deletion - use with extreme caution
-    await this.userModel.findByIdAndDelete(userId);
-
-    return {
-      userId,
-      anonymizedAt: new Date(),
-      dataRetained: [],
-      dataAnonymized: [],
-      dataDeleted: ['all_user_data'],
-      legalBasis: '🌍 GDPR Article 17 - Complete deletion (irreversible)',
+      dataDeleted: ['credentials', 'location_history', 'security_data', 'issue_reports'],
+      legalBasis: 'Tunisia Law No. 2004-63 + GDPR Article 17 - Anonymization',
+      retentionPeriodReason:
+        'Orders and payments are kept as transaction records, linked to an account that no longer identifies anyone.',
     };
   }
 

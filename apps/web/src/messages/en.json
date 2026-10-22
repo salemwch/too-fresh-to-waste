@@ -786,7 +786,7 @@
         "mfaDisabled": "Disabled",
         "dangerZone": "Danger Zone",
         "deleteAccount": "Delete Account",
-        "deleteWarning": "This action is permanent and cannot be undone. All your data will be deleted.",
+        "deleteWarning": "Your account is closed straight away and you are signed out everywhere. After 30 days your personal details are erased for good. Your order and payment records are kept, no longer linked to your name, as the law requires.",
         "deleteConfirm": "Type DELETE to confirm",
         "deleting": "Deleting...",
         "logoutAll": "Log Out All Devices",
@@ -1437,7 +1437,7 @@
         },
         "confirmDelete": {
           "title": "Delete User",
-          "description": "This will permanently remove the user and all their data. This action cannot be undone.",
+          "description": "The account is closed now and the user is signed out. It can be restored for 30 days; after that their personal details are erased. Orders and payments are kept.",
           "reasonLabel": "Reason",
           "reasonPlaceholder": "Describe why this user is being deleted…"
         },

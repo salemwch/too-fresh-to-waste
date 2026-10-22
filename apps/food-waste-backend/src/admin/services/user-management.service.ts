@@ -15,7 +15,6 @@ import {
   AdminUserActivatedEvent,
   AdminUserSuspendedEvent,
   AdminUserBlockedEvent,
-  AdminUserDeletedEvent,
   AdminBulkUserActionEvent,
 } from '../../common/events/admin-user.events';
 import { IUser } from '../../common/interfaces/user.interface';
@@ -182,6 +181,12 @@ const CRITICAL_STATUS_TRIGGERS: Readonly<Record<UserStatus, NotificationTrigger 
   [UserStatus.DELETED]: null,
   [UserStatus.ANONYMIZED]: null,
 };
+
+/** Statuses only deleteUser / restore may set or leave (`account-anonymization.util.ts`). */
+const CLOSING_STATUSES: ReadonlySet<UserStatus> = new Set([
+  UserStatus.DELETED,
+  UserStatus.ANONYMIZED,
+]);
 
 @Injectable()
 export class UserManagementService {
@@ -418,6 +423,15 @@ export class UserManagementService {
       if (!user) {
         throw new NotFoundException(appError('USER_NOT_FOUND'));
       }
+      // Closing and erasing go through deleteUser: a bare status flip would skip
+      // the token revocation, the 30-day clock and the anonymisation.
+      if (CLOSING_STATUSES.has(updateDto.status)) {
+        throw new BadRequestException(appError('USER_STATUS_USE_DELETE'));
+      }
+      // A closed account is reopened by restore, which enforces the 30-day window.
+      if (user.deletedAt || CLOSING_STATUSES.has(user.status)) {
+        throw new BadRequestException(appError('USER_ACCOUNT_CLOSED'));
+      }
 
       const previousStatus = user.status;
       const previousValue = {
@@ -579,21 +593,34 @@ export class UserManagementService {
         throw new BadRequestException(appError('ADMIN_CONTEXT_MISSING'));
       }
 
-      const user = await this.userModel.findById(userId);
+      // The account's state, never its personal data: this entry outlives the
+      // anonymisation (admin audit TTL 730 days).
+      const user = await this.userModel
+        .findById(userId)
+        .select('role status authProvider isEmailVerified createdAt deletedAt')
+        .lean();
       if (!user) {
         throw new NotFoundException(appError('USER_NOT_FOUND'));
       }
 
-      const previousValue = user.toObject();
+      const previousValue = {
+        role: user.role,
+        status: user.status,
+        authProvider: user.authProvider,
+        isEmailVerified: user.isEmailVerified,
+        createdAt: user.createdAt,
+        deletedAt: user.deletedAt ?? null,
+      };
 
       if (hardDelete) {
-        // Permanently delete user — handled directly here
-        await this.userModel.findByIdAndDelete(userId);
-
-        // Emit deletion event for cascade cleanup (hard-delete path only)
-        await this.eventBus.emit(
-          'admin.user.deleted',
-          new AdminUserDeletedEvent(userId, adminId, adminEmail, true, reason),
+        // Erased, never removed: the row stays (orders, payments, refunds and
+        // reviews point at it) and loses what identifies the person.
+        // eraseAccount emits admin.user.deleted with hardDelete = true.
+        await this.usersService.eraseAccount(
+          userId,
+          reason,
+          { ipAddress, userAgent },
+          { adminId, adminEmail },
         );
       } else {
         // Delegate to UsersService.softDelete() — single source of truth
@@ -620,7 +647,7 @@ export class UserManagementService {
       });
 
       this.logger.log(
-        `User ${userId} ${hardDelete ? 'permanently deleted' : 'soft deleted'} by admin ${adminEmail}. Reason: ${reason}`,
+        `User ${userId} ${hardDelete ? 'erased (anonymised, row kept)' : 'soft deleted'} by admin ${adminEmail}. Reason: ${reason}`,
       );
 
       return true;

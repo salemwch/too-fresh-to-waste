@@ -786,7 +786,7 @@
         "mfaDisabled": "Désactivée",
         "dangerZone": "Zone dangereuse",
         "deleteAccount": "Supprimer le compte",
-        "deleteWarning": "Cette action est permanente et irréversible. Toutes vos données seront supprimées.",
+        "deleteWarning": "Votre compte est fermé immédiatement et vous êtes déconnecté partout. Au bout de 30 jours, vos données personnelles sont effacées définitivement. Vos commandes et paiements sont conservés, sans lien avec votre nom, comme la loi l’exige.",
         "deleteConfirm": "Tapez SUPPRIMER pour confirmer",
         "deleting": "Suppression...",
         "logoutAll": "Déconnecter tous les appareils",
@@ -1437,7 +1437,7 @@
         },
         "confirmDelete": {
           "title": "Supprimer l'utilisateur",
-          "description": "Cette action supprimera définitivement l'utilisateur et toutes ses données. Elle est irréversible.",
+          "description": "Le compte est fermé immédiatement et l’utilisateur est déconnecté. Il peut être restauré pendant 30 jours ; ensuite, ses données personnelles sont effacées. Les commandes et paiements sont conservés.",
           "reasonLabel": "Raison",
           "reasonPlaceholder": "Décrivez pourquoi cet utilisateur est supprimé…"
         },

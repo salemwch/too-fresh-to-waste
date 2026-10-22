@@ -105,16 +105,17 @@ number, reason, status, text, whether a photo was attached; no link). Account
 deletion (`admin.user.deleted`, both transports) and every `processDataDeletion`
 type delete the photos from the private bucket and clear the text; the row
 stays, with `consumerDataErasedAt`. A photo the bucket refuses keeps its path,
-and the hourly sweep retries it, also after the account row is gone.
+and the hourly sweep retries it.
 
-- `complete_deletion` erases **before** the user is deleted, so an erasure that
-  throws refuses the request while the account still exists. The other types
-  erase after the account is closed; a failure there is logged and the hourly
-  sweep finishes it.
-- A report created by an account that is already closed or gone is erased right
-  after it is stored (`eraseIfConsumerClosed`). One stored in the instant
-  between a complete deletion's erasure and the row's removal is erased by the
-  next sweep.
+- A user row is never removed (2026-10-22,
+  `.claude/work/account-closure-anonymisation.md`): closing keeps it, erasing
+  anonymises it.
+- `anonymization` and `complete_deletion` erase the reports **before** the
+  account is anonymised, so an erasure that throws refuses the request while the
+  account is still open. `soft_delete` erases after the account is closed; a
+  failure there is logged and the hourly sweep finishes it.
+- A report created by an account that is already closed is erased right after it
+  is stored (`eraseIfConsumerClosed`).
 
 ## Photo upload intents and the hourly sweep
 
@@ -130,12 +131,13 @@ keeps its intent, since a timeout may still have stored the object.
 1. Intents older than 15 min: a path a report references just drops the intent;
    otherwise the object is deleted, then the intent. A refused delete keeps the
    intent for the next run.
-2. Report data whose author is closed (`DELETED`, `ANONYMIZED`) or no longer in
-   `users` (complete deletion, admin hard delete, the 30-day archive purge) is
-   erased, with no time limit, and a photo the bucket refused after an erasure
-   is retried. It starts from the reports
-   (`{ consumerDataErasedAt: 1, consumerId: 1 }`), not from the users, because
-   an account row can be gone.
+2. Report data whose author is closed (`DELETED`, `ANONYMIZED`) or missing from
+   `users` is erased, with no time limit, and a photo the bucket refused after
+   an erasure is retried. It starts from the reports
+   (`{ consumerDataErasedAt: 1, consumerId: 1 }`), not from the users. Rows are
+   no longer removed, but the code before 2026-10-22 removed some (complete
+   deletion, admin hard delete, the 30-day archive purge) and the migration
+   restores only those the archive kept.
 
 Any failure in a run sends one Sentry message, fingerprint
 `private-upload-sweep-failures`.

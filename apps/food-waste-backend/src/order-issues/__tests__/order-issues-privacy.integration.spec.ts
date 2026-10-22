@@ -22,6 +22,7 @@ import { NotificationSchema } from '../../notifications/schemas/notification.sch
 import { OrderSchema } from '../../orders/schemas/order.schema';
 import { UserSchema } from '../../users/schemas/user.schema';
 import { PrivacyComplianceService } from '../../users/services/privacy-compliance.service';
+import { UsersService } from '../../users/user.service';
 import { OrderIssuesAdminUserEventsListener } from '../listeners/admin-user-events.listener';
 import {
   OrderIssuesPrivacyService,
@@ -148,6 +149,17 @@ describe('Issue reports in deletion and export - against a real MongoDB replica 
       notificationModel as never,
       config as never,
       privacy,
+      // The real close and erasure writes; only the event bus is a stub (the
+      // listeners are covered by their own specs).
+      new UsersService(
+        userModel as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { emit: jest.fn() } as never,
+        {} as never,
+      ),
     );
   }, 60_000);
 
@@ -262,7 +274,7 @@ describe('Issue reports in deletion and export - against a real MongoDB replica 
     });
 
     it.each(['anonymization', 'soft_delete', 'complete_deletion'] as const)(
-      'the privacy route (%s) erases the reports',
+      'the privacy route (%s) erases the reports and keeps the account row',
       async deletionType => {
         const consumer = await user();
         const r = await reportOf(consumer, { photo: true });
@@ -280,6 +292,44 @@ describe('Issue reports in deletion and export - against a real MongoDB replica 
           photoPath: null,
         });
         expect(bucket.has(`${BUCKET}/${String(r.photoPath)}`)).toBe(false);
+        // Never removed (orders point at it): closed, or anonymised now.
+        expect(await userModel.findById(consumer).lean()).toMatchObject(
+          deletionType === 'soft_delete'
+            ? { status: UserStatus.DELETED, email: `u-${consumer.toString()}@test.local` }
+            : {
+                status: UserStatus.ANONYMIZED,
+                email: `deleted-${consumer.toString()}@deleted.invalid`,
+              },
+        );
+      },
+    );
+
+    it.each([
+      [true, true],
+      [false, false],
+      [undefined, false],
+    ])(
+      'soft_delete with retainLegalData %s records deletionRequested %s on the account',
+      async (retainLegalData, recorded) => {
+        const consumer = await user();
+
+        await compliance.processDataDeletion(
+          consumer.toString(),
+          {
+            deletionType: 'soft_delete',
+            reason: 'Please forget me',
+            ...(retainLegalData === undefined ? {} : { retainLegalData }),
+          } as never,
+          '127.0.0.1',
+          'jest',
+        );
+
+        const doc = await connection.collection('users').findOne({ _id: consumer });
+        const rights = (
+          doc?.['privacySettings'] as { dataSubjectRights?: { deletionRequested?: boolean } }
+        )?.dataSubjectRights;
+        expect(rights?.deletionRequested ?? false).toBe(recorded);
+        expect(doc).toMatchObject({ status: UserStatus.DELETED });
       },
     );
 
@@ -311,7 +361,7 @@ describe('Issue reports in deletion and export - against a real MongoDB replica 
       }) as never);
     };
 
-    it.each(['soft_delete', 'anonymization'] as const)(
+    it.each(['soft_delete'] as const)(
       '%s: the account is closed, the request succeeds, and the sweep finishes the erasure',
       async deletionType => {
         const consumer = await user();
@@ -330,9 +380,7 @@ describe('Issue reports in deletion and export - against a real MongoDB replica 
           spy.mockRestore();
         }
         const account = await userModel.findById(consumer).lean();
-        expect(account?.['status']).toBe(
-          deletionType === 'soft_delete' ? UserStatus.DELETED : UserStatus.ANONYMIZED,
-        );
+        expect(account?.['status']).toBe(UserStatus.DELETED);
         expect((await issueModel.findById(r.issueId).lean())?.description).toBe(
           'Mould on the bread',
         );
@@ -342,25 +390,34 @@ describe('Issue reports in deletion and export - against a real MongoDB replica 
       },
     );
 
-    it('complete_deletion: refused before the account is deleted, so it can be retried', async () => {
-      const consumer = await user();
-      const r = await reportOf(consumer, { photo: false });
-      const spy = breakNextErasure();
-      try {
-        await expect(
-          compliance.processDataDeletion(
-            consumer.toString(),
-            { deletionType: 'complete_deletion', reason: 'x' } as never,
-            '127.0.0.1',
-            'jest',
-          ),
-        ).rejects.toThrow('primary stepped down');
-      } finally {
-        spy.mockRestore();
-      }
-      expect(await userModel.findById(consumer).lean()).not.toBeNull();
-      expect((await issueModel.findById(r.issueId).lean())?.description).toBe('Mould on the bread');
-    });
+    it.each(['complete_deletion', 'anonymization'] as const)(
+      '%s: refused while the account is still open, so it can be retried',
+      async deletionType => {
+        const consumer = await user();
+        const r = await reportOf(consumer, { photo: false });
+        const spy = breakNextErasure();
+        try {
+          await expect(
+            compliance.processDataDeletion(
+              consumer.toString(),
+              { deletionType, reason: 'x' } as never,
+              '127.0.0.1',
+              'jest',
+            ),
+          ).rejects.toThrow('primary stepped down');
+        } finally {
+          spy.mockRestore();
+        }
+        const account = await userModel.findById(consumer).lean();
+        expect(account).toMatchObject({
+          status: 'active',
+          email: `u-${consumer.toString()}@test.local`,
+        });
+        expect((await issueModel.findById(r.issueId).lean())?.description).toBe(
+          'Mould on the bread',
+        );
+      },
+    );
   });
 
   describe('the hourly sweep', () => {

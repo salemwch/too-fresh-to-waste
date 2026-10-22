@@ -31,7 +31,7 @@ import type {
  * the 30-minute window after an online payment, and the reason is for the
  * support team's records, never shown to anyone.
  */
-export const CONSUMER_CANCEL_REASON = 'Cancelled by the customer in the app';
+const CONSUMER_CANCEL_REASON = 'Cancelled by the customer in the app';
 
 /** Body `outcome` of POST /orders/:id/payment/check: Konnect's fail page was reached. */
 export type PaymentCheckOutcome = 'failed';

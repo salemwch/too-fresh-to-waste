@@ -167,7 +167,8 @@ export class UserManagementController {
   @Delete(':userId')
   @ApiOperation({
     summary: 'Delete user',
-    description: 'Delete a user (soft delete by default, hard delete with query parameter)',
+    description:
+      'Close a user account (restorable for 30 days, then anonymised), or with hard=true erase it now: anonymised at once. The row is never removed: orders, payments and reviews point at it.',
   })
   @ApiResponse({
     status: HttpStatus.OK,
@@ -182,7 +183,7 @@ export class UserManagementController {
     name: 'hard',
     required: false,
     type: Boolean,
-    description: 'Perform hard delete (permanent)',
+    description: 'Erase now (anonymise at once, cannot be restored)',
   })
   @ApiQuery({ name: 'reason', required: true, type: String, description: 'Reason for deletion' })
   async deleteUser(

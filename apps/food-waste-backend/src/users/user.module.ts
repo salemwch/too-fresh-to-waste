@@ -14,6 +14,7 @@ import { USERS_SERVICE_TOKEN } from './interfaces';
 import { User, UserSchema } from './schemas/user.schema';
 import { MfaService } from './services/mfa.service';
 import { PrivacyComplianceService } from './services/privacy-compliance.service';
+import { ClosedAccountAnonymizationTask } from './tasks/closed-account-anonymization.task';
 import { UserPreferencesService } from './services/user-preferences.service';
 import { UsersController } from './user.controller';
 import { UsersService } from './user.service';
@@ -43,6 +44,7 @@ import { UsersService } from './user.service';
     PasswordPolicyService,
     PasswordHistoryService,
     UserPreferencesService,
+    ClosedAccountAnonymizationTask,
   ],
   exports: [
     MongooseModule, // Export User model for use in other modules (e.g., TenantContextMiddleware)

@@ -1,5 +1,6 @@
 ---
-description: Regulatory compliance specialist for SOC2, GDPR, HIPAA, PCI-DSS, ISO 27001
+description:
+  Regulatory compliance specialist for SOC2, GDPR, HIPAA, PCI-DSS, ISO 27001
 model: sonnet
 ---
 
@@ -68,9 +69,13 @@ PCI-DSS Level 1, ISO 27001, and CCPA.
 
 ### Article 17 - Right to Erasure ("Right to be Forgotten")
 
-- Hard delete user data (not just soft delete)
-- Cascade deletion across all systems
-- Verify third-party deletion (Stripe, Firebase)
+- Erase by anonymising the user row, never by removing it: orders, payments,
+  refunds and reviews point at it, and transaction records are kept. The one
+  update is `users/utils/account-anonymization.util.ts` (owner decision
+  2026-10-22, `.claude/work/account-closure-anonymisation.md`)
+- Personal data held elsewhere (issue-report photos and text, device tokens,
+  delivery addresses) is erased by the `admin.user.deleted` listeners
+- Verify third-party deletion (storage buckets, email provider)
 
 ### Article 20 - Right to Data Portability
 

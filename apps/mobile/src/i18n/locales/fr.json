@@ -869,7 +869,7 @@
       "a11ySendEmailHint": "Ouvre votre application de messagerie pour contacter {{email}}"
     },
     "deleteAccountTitle": "Supprimer le compte ?",
-    "deleteAccountBody": "Cette action est définitive et irréversible. Toutes vos données seront supprimées.",
+    "deleteAccountBody": "Votre compte est fermé immédiatement et vous êtes déconnecté partout. Au bout de 30 jours, vos données personnelles sont effacées définitivement. Vos commandes et paiements sont conservés, sans lien avec votre nom, comme la loi l’exige.",
     "privacyPolicy": "Politique de confidentialité",
     "termsConditions": "Conditions générales",
     "view": "Voir",
