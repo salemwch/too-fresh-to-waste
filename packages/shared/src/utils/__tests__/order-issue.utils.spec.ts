@@ -260,3 +260,42 @@ describe('the error codes clients translate', () => {
     for (const code of ORDER_CANCEL_ERROR_CODES) expect(report).not.toContain(code);
   });
 });
+
+describe('without an explicit time, the rules use the current clock', () => {
+  // The apps call these without `now`; the default has to be the real time,
+  // not a time captured once when the module loaded.
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const pickedUp = (): OrderRuleFacts => ({
+    status: OrderStatus.PICKED_UP,
+    paymentStatus: PaymentStatus.PAID,
+    paymentProvider: 'cash',
+    deliveryMode: 'pickup',
+    pickedUpAt: PAID_AT.toISOString(),
+  });
+
+  it('opens and closes the paid-order cancel window on the clock', () => {
+    jest.useFakeTimers().setSystemTime(at(ONLINE_CANCEL_WINDOW_MS - 1));
+    expect(canCancelPaidOrder(paidOnline())).toBe(true);
+
+    jest.setSystemTime(at(ONLINE_CANCEL_WINDOW_MS));
+    expect(canCancelPaidOrder(paidOnline())).toBe(false);
+  });
+
+  it('opens and closes the issue-report window on the clock', () => {
+    jest.useFakeTimers().setSystemTime(at(ORDER_ISSUE_REPORT_WINDOW_MS - 1));
+    expect(checkOrderIssueEligibility(pickedUp(), OrderIssueReason.FOOD_SAFETY).eligible).toBe(
+      true,
+    );
+    expect(availableOrderIssueReasons(pickedUp())).toContain(OrderIssueReason.FOOD_SAFETY);
+
+    jest.setSystemTime(at(ORDER_ISSUE_REPORT_WINDOW_MS));
+    expect(checkOrderIssueEligibility(pickedUp(), OrderIssueReason.FOOD_SAFETY)).toEqual({
+      eligible: false,
+      code: 'ORDER_ISSUE_WINDOW_CLOSED',
+    });
+    expect(availableOrderIssueReasons(pickedUp())).toEqual([]);
+  });
+});
