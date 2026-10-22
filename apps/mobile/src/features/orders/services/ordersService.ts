@@ -10,6 +10,7 @@ import { Logger } from '@/utils/logger';
 
 import { isPickupError } from '../types/order.types';
 import { IDEMPOTENCY_KEY_HEADER } from '../utils/orderIdempotency';
+import { normalizePhotoMimeType } from '../utils/orderIssueForm';
 
 import type {
   CreateOrderDto,
@@ -18,6 +19,37 @@ import type {
   PaginatedOrdersResponse,
   CursorPaginatedOrdersResponse,
 } from '../types/order.types';
+import type {
+  OrderIssueCreated,
+  OrderIssueSummary,
+  ReportOrderIssueInput,
+} from '../types/orderIssue.types';
+
+/**
+ * What the app sends as the cancel reason. The API requires one (5-500 chars),
+ * the consumer is not asked for it: the only consumer cancel the app offers is
+ * the 30-minute window after an online payment, and the reason is for the
+ * support team's records, never shown to anyone.
+ */
+export const CONSUMER_CANCEL_REASON = 'Cancelled by the customer in the app';
+
+/** Body `outcome` of POST /orders/:id/payment/check: Konnect's fail page was reached. */
+export type PaymentCheckOutcome = 'failed';
+
+/**
+ * How long a problem report may take to upload. The client default
+ * (`API_TIMEOUT`, 10 s by default) is sized for JSON; a photo of up to 8 MB on a slow
+ * mobile connection needs longer, but not forever: past this the screen says
+ * the report was not sent and offers to try again.
+ */
+export const ORDER_ISSUE_UPLOAD_TIMEOUT_MS = 60 * 1000;
+
+/** React Native's FormData file part: a local URI the native layer streams. */
+interface ReactNativeFilePart {
+  uri: string;
+  name: string;
+  type: string;
+}
 
 interface ValidationErrorMessage {
   constraints?: Record<string, string>;
@@ -153,10 +185,18 @@ const handleApiError = (error: unknown): Error => {
     }
 
     // Keep the backend's code (e.g. IDEMPOTENCY_KEY_REUSED, TOO_MANY_REQUESTS)
-    // so callers can branch on it; the message alone is translated text.
+    // so callers can branch on it; the message alone is translated text. No
+    // response at all means a timeout or no connection: marked so a caller
+    // can say "check your connection" and offer a retry, never a refusal.
     return Object.assign(
       new Error(message),
       typeof errorCode === 'string' ? { code: errorCode } : {},
+      axiosError.response === undefined ? { isNetworkFailure: true } : {},
+      // The status backs the code up for answers that carry none (a 413 or a
+      // 429 from a proxy in front of the API).
+      typeof axiosError.response?.status === 'number'
+        ? { httpStatus: axiosError.response.status }
+        : {},
     );
   }
 
@@ -322,15 +362,70 @@ export const ordersService = {
    */
   async cancelOrder(
     orderId: string,
-    reason?: string,
+    reason: string = CONSUMER_CANCEL_REASON,
     signal?: AbortSignal,
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<Order> {
     try {
-      const response = await apiClient.patch<
-        BackendApiResponse<{ success: boolean; message: string }>
-      >(`/orders/${orderId}/cancel`, { reason }, { ...(signal !== undefined && { signal }) });
+      // The API answers with the cancelled order (order.controller `cancel`).
+      const response = await apiClient.patch<BackendApiResponse<Order>>(
+        `/orders/${orderId}/cancel`,
+        { reason },
+        { ...(signal !== undefined && { signal }) },
+      );
 
       return unwrapBackendResponse(response, 'order cancellation');
+    } catch (error) {
+      throw handleApiError(error);
+    }
+  },
+
+  /**
+   * Report a problem with an order: a reason, optional text, and at most one
+   * photo, sent as multipart/form-data. The backend re-checks every rule
+   * (eligibility, window, photo, duplicate) and answers with a coded error.
+   */
+  async reportIssue(orderId: string, input: ReportOrderIssueInput): Promise<OrderIssueCreated> {
+    try {
+      const formData = new FormData();
+      formData.append('reason', input.reason);
+      if (input.description !== undefined && input.description !== '') {
+        formData.append('description', input.description);
+      }
+      if (input.photo) {
+        const part: ReactNativeFilePart = {
+          uri: input.photo.uri,
+          name: input.photo.fileName,
+          // Normalised here as well as at pick time: the part is what the server reads.
+          type: normalizePhotoMimeType(input.photo.type),
+        };
+        formData.append('photo', part as unknown as Blob);
+      }
+
+      const response = await apiClient.post<BackendApiResponse<OrderIssueCreated>>(
+        `/orders/${orderId}/issues`,
+        formData,
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: ORDER_ISSUE_UPLOAD_TIMEOUT_MS,
+        },
+      );
+
+      return unwrapBackendResponse(response, 'order issue report');
+    } catch (error) {
+      throw handleApiError(error);
+    }
+  },
+
+  /** The consumer's report on this order, or null when there is none. */
+  async getIssue(orderId: string, signal?: AbortSignal): Promise<OrderIssueSummary | null> {
+    try {
+      const response = await apiClient.get<BackendApiResponse<OrderIssueSummary | null>>(
+        `/orders/${orderId}/issue`,
+        { ...(signal !== undefined && { signal }) },
+      );
+
+      const issue = unwrapBackendResponse(response, 'order issue');
+      return issue ?? null;
     } catch (error) {
       throw handleApiError(error);
     }
@@ -355,6 +450,35 @@ export const ordersService = {
       );
 
       return unwrapBackendResponse(response, 'retry payment');
+    } catch (error) {
+      throw handleApiError(error);
+    }
+  },
+
+  /**
+   * Ask the server to check this order's online payment with Konnect now.
+   *
+   * POST /orders/:id/payment/check answers with the same order as GET
+   * /orders/:id: confirmed when Konnect says the payment completed, closed
+   * (expired, food back on sale) when `outcome` is 'failed' and Konnect says it
+   * did not, otherwise unchanged. A slow or unreachable Konnect is still a 200
+   * with the order unchanged, so a caller simply keeps checking.
+   *
+   * @param outcome - 'failed' when Konnect sent the customer back on its fail page
+   */
+  async checkPayment(
+    orderId: string,
+    outcome?: PaymentCheckOutcome,
+    signal?: AbortSignal,
+  ): Promise<Order> {
+    try {
+      const response = await apiClient.post<BackendApiResponse<Order>>(
+        `/orders/${orderId}/payment/check`,
+        outcome !== undefined ? { outcome } : {},
+        { ...(signal !== undefined && { signal }) },
+      );
+
+      return unwrapBackendResponse(response, 'payment check');
     } catch (error) {
       throw handleApiError(error);
     }

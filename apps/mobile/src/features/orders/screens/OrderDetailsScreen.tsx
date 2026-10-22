@@ -11,6 +11,9 @@
  *
  *   components/OrderDetailCards    header, items, pricing, pickup details
  *   components/ConfirmPickupSection  code entry + confirmed/expired states
+ *   components/OrderSupportSection   cancel (30-min online window) + report a problem
+ *   components/PaymentStatusCard     online payment: waiting, confirming, not finished, not completed
+ *   hooks/usePaymentConfirmation     checks the payment with the server (Konnect) until it settles
  *   utils/orderStatus              status badges, expiry, pickup errors
  *   hooks/useOncePerOrderFlag      per-order "already shown" persistence
  */
@@ -21,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, ScrollView } from 'react-native';
 
 import { KonnectPaymentSheet } from '../components/KonnectPaymentSheet';
+import { OrderSuccessModal } from '../components/OrderSuccessModal';
 import { ReviewModal } from '../components/ReviewModal';
 
 import { Text, Button, Card, Icon } from '@/design-system/components/atoms';
@@ -36,11 +40,15 @@ import {
   OrderPricingCard,
   PickupDetailsCard,
 } from '../components/OrderDetailCards';
+import { OrderSupportSection } from '../components/OrderSupportSection';
+import { PaymentStatusCard } from '../components/PaymentStatusCard';
 import { SkeletonOrderDetailsScreen } from '../components/SkeletonOrderDetailsScreen';
 import { useOncePerOrderFlag } from '../hooks/useOncePerOrderFlag';
-import { usePaymentPolling } from '../hooks/usePaymentPolling';
+import { usePaymentConfirmation } from '../hooks/usePaymentConfirmation';
 import { ordersService } from '../services/ordersService';
 import { OrderStatus, isPickupError } from '../types/order.types';
+import { orderDetailQueryKey } from '../utils/orderQueryKeys';
+import { isPaymentConfirmed, isUnpaidClosedOrder } from '../utils/paymentConfirmation';
 import {
   canConfirmPickup,
   getEstablishmentId,
@@ -49,7 +57,14 @@ import {
 } from '../utils/orderStatus';
 
 import type { Order, PickupErrorCode } from '../types/order.types';
-import type { OrdersStackParamList } from '@/navigation/types';
+import type {
+  MainStackParamList,
+  OrdersStackParamList,
+  PaymentReturn,
+  TabParamList,
+} from '@/navigation/types';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -64,9 +79,13 @@ type InlinePickupError = PickupErrorCode | 'INVALID_CODE';
 // Navigation types
 // ---------------------------------------------------------------------------
 
-type OrderDetailsScreenNavigationProp = NativeStackNavigationProp<
-  OrdersStackParamList,
-  'OrderDetails'
+// Composite: "Try again" after an unpaid order opens Checkout, in MainStack.
+type OrderDetailsScreenNavigationProp = CompositeNavigationProp<
+  NativeStackNavigationProp<OrdersStackParamList, 'OrderDetails'>,
+  CompositeNavigationProp<
+    BottomTabNavigationProp<TabParamList, 'Orders'>,
+    NativeStackNavigationProp<MainStackParamList>
+  >
 >;
 
 type OrderDetailsScreenRouteProp = RouteProp<OrdersStackParamList, 'OrderDetails'>;
@@ -85,13 +104,13 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   const theme = useTheme();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { orderId } = route.params;
+  const { orderId, paymentReturn } = route.params;
 
   // ---------------------------------------------------------------------------
   // Data
   // ---------------------------------------------------------------------------
 
-  const queryKey = ['orders', 'detail', orderId];
+  const queryKey = useMemo(() => orderDetailQueryKey(orderId), [orderId]);
 
   const {
     data: order,
@@ -100,8 +119,12 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
     refetch: refetchOrder,
   } = useQueryWithFocus<Order>(queryKey, () => ordersService.getOrderById(orderId));
 
-  // Poll for the webhook-driven payment status flip (see hook for full behaviour).
-  const { isPaymentExpired } = usePaymentPolling(order, refetchOrder);
+  // Confirms an online payment with the server until it settles (see the hook).
+  const { session: paymentSession, onReturn: onPaymentReturn } = usePaymentConfirmation({
+    orderId,
+    order,
+    initialReturn: paymentReturn,
+  });
 
   // ---------------------------------------------------------------------------
   // Retry payment
@@ -109,18 +132,69 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
 
   const [isRetryingPayment, setIsRetryingPayment] = useState(false);
   const [retryPayUrl, setRetryPayUrl] = useState<string | null>(null);
+  const [paymentOpenFailed, setPaymentOpenFailed] = useState(false);
 
   const handleRetryPayment = useCallback(async () => {
     setIsRetryingPayment(true);
+    setPaymentOpenFailed(false);
     try {
       const { payUrl } = await ordersService.retryPayment(orderId);
       setRetryPayUrl(payUrl);
     } catch {
-      // Error is handled by the service layer
+      // Offline, or the order moved on (paid meanwhile, closed): say so kindly
+      // and show what the server has now.
+      setPaymentOpenFailed(true);
+      void queryClient.invalidateQueries({ queryKey });
     } finally {
       setIsRetryingPayment(false);
     }
-  }, [orderId]);
+  }, [orderId, queryClient, queryKey]);
+
+  const handleRetryPaymentPress = useCallback(() => {
+    void handleRetryPayment();
+  }, [handleRetryPayment]);
+
+  const handleRetrySheetResult = useCallback(
+    (result: PaymentReturn) => {
+      setRetryPayUrl(null);
+      onPaymentReturn(result);
+    },
+    [onPaymentReturn],
+  );
+
+  // The order is closed unpaid: order the same food again, from Checkout.
+  const retryOffer = useMemo(() => {
+    const item = order?.items[0];
+    if (item === undefined) return null;
+    const offerId = typeof item.offerId === 'string' ? item.offerId : item.offerId._id;
+    return offerId ? { offerId, quantity: item.quantity } : null;
+  }, [order?.items]);
+
+  const handleTryAgain = useCallback(() => {
+    if (retryOffer === null) {
+      navigation.goBack();
+      return;
+    }
+    navigation.navigate('Checkout', retryOffer);
+  }, [navigation, retryOffer]);
+
+  // ---------------------------------------------------------------------------
+  // Payment confirmed - the one success moment
+  // ---------------------------------------------------------------------------
+
+  // Shown when this screen saw the order wait for payment (or was opened from
+  // the payment page) and then saw it confirmed. Once per order, ever: an
+  // order opened later, already paid, never shows it again.
+  const [watchingPayment, setWatchingPayment] = useState(paymentReturn !== undefined);
+  const orderStatus = order?.status;
+  useEffect(() => {
+    if (orderStatus === OrderStatus.PENDING_PAYMENT) setWatchingPayment(true);
+  }, [orderStatus]);
+  const [paymentSuccessShown, markPaymentSuccessShown] = useOncePerOrderFlag(
+    'payment_success_shown_orders',
+    orderId,
+  );
+  const showPaymentSuccess = watchingPayment && isPaymentConfirmed(order) && !paymentSuccessShown;
 
   // ---------------------------------------------------------------------------
   // Confirm-pickup mutation
@@ -176,8 +250,11 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
 
   const orderIsPickedUp = order != null && isPickedUp(order.status);
 
-  // Time-based expiry check: if expiresAt has passed, the pickup code is no longer valid
-  const orderIsExpired = order != null && isOrderExpired(order);
+  // Time-based expiry check: if expiresAt has passed, the pickup code is no longer valid.
+  // An order closed because its payment never completed is not a missed
+  // pickup: PaymentStatusCard says that one, not the pickup-code notice.
+  const orderClosedUnpaid = isUnpaidClosedOrder(order);
+  const orderIsExpired = order != null && !orderClosedUnpaid && isOrderExpired(order);
 
   const canConfirm = order != null && canConfirmPickup(order.status);
   // Show ImpactMoment once per order (MMKV-persisted so it survives navigation/remount)
@@ -191,6 +268,10 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
     const timer = setTimeout(() => setReviewModalVisible(true), 800);
     return () => clearTimeout(timer);
   }, [orderIsPickedUp, showImpactMoment, hasReviewed, reviewModalVisible, order?.donationAmount]);
+
+  const handleReportPress = useCallback(() => {
+    navigation.navigate('ReportProblem', { orderId });
+  }, [navigation, orderId]);
 
   const reviewEstablishmentId = useMemo(
     () => getEstablishmentId(order?.establishmentId as never),
@@ -291,37 +372,15 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
           </Card>
         )}
 
-        {/* Pending payment — retry button, or expired notice once the window closes */}
-        {order.status === OrderStatus.PENDING_PAYMENT && (
-          <Card style={styles.card}>
-            <View style={styles.successRow}>
-              <Icon
-                name={isPaymentExpired ? 'close-circle-outline' : 'time-outline'}
-                family='Ionicons'
-                size={28}
-                color={
-                  isPaymentExpired ? colorTokens.base.error[500] : colorTokens.base.warning[500]
-                }
-              />
-              <Text variant='body' size='md' weight='semibold' style={styles.pendingPaymentText}>
-                {isPaymentExpired ? t('orders.paymentWindowExpired') : t('orders.awaitingPayment')}
-              </Text>
-            </View>
-            {!isPaymentExpired && (
-              <Button
-                variant='primary'
-                size='md'
-                onPress={() => {
-                  void handleRetryPayment();
-                }}
-                loading={isRetryingPayment}
-                style={styles.payNowButton}
-              >
-                {t('orders.payNow')}
-              </Button>
-            )}
-          </Card>
-        )}
+        {/* Online payment: waiting, confirming, not finished, or closed unpaid */}
+        <PaymentStatusCard
+          order={order}
+          session={paymentSession}
+          onPay={handleRetryPaymentPress}
+          isOpeningPayment={isRetryingPayment}
+          openFailed={paymentOpenFailed}
+          onTryAgain={handleTryAgain}
+        />
 
         {/* Rate your bag — shown for picked-up or completed orders that haven't been reviewed */}
         {(order.status === OrderStatus.PICKED_UP || order.status === OrderStatus.COMPLETED) &&
@@ -335,6 +394,9 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
               ⭐ {t('orders.rateBag')}
             </Button>
           )}
+
+        {/* Cancel (online payment, first 30 min) and report a problem - see the component */}
+        <OrderSupportSection order={order} onReportPress={handleReportPress} />
 
         {/* Go back button */}
         <Button
@@ -361,18 +423,15 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
 
       {/* Konnect payment WebView for retry-payment */}
       {retryPayUrl ? (
-        <KonnectPaymentSheet
-          visible={!!retryPayUrl}
-          payUrl={retryPayUrl}
-          onPaymentFailed={() => {
-            setRetryPayUrl(null);
-          }}
-          onDismiss={() => {
-            setRetryPayUrl(null);
-            void refetchOrder();
-          }}
-        />
+        <KonnectPaymentSheet visible payUrl={retryPayUrl} onResult={handleRetrySheetResult} />
       ) : null}
+
+      {/* Payment confirmed while this screen watched: the one success moment */}
+      <OrderSuccessModal
+        visible={showPaymentSuccess}
+        order={order ?? null}
+        onDismiss={markPaymentSuccessShown}
+      />
 
       {/* Review bottom sheet */}
       <ReviewModal
@@ -457,13 +516,6 @@ const styles = StyleSheet.create({
   },
   successText: {
     color: SUCCESS_COLOR,
-  },
-  pendingPaymentText: {
-    marginStart: 8,
-    flex: 1,
-  },
-  payNowButton: {
-    marginTop: sp[3],
   },
 
   // Expired state

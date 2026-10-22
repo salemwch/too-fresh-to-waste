@@ -25,12 +25,14 @@ import LinearGradient from 'react-native-linear-gradient';
 import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
+import { serverNowMs } from '@/services/serverClock';
 import { haptic } from '@/utils/haptics';
 
 import { ordersService } from '../services/ordersService';
 import { isPickupError } from '../types/order.types';
 
 import { getEstablishmentName } from '../types/order.types';
+import { orderDetailQueryKey } from '../utils/orderQueryKeys';
 import { getPickupErrorKey, type InlinePickupError } from '../utils/orderStatus';
 
 import type { Order } from '../types/order.types';
@@ -113,7 +115,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
   const isOrderExpired = useMemo(() => {
     if (!order) return false;
     if (order.expiresAt) {
-      return new Date() > new Date(order.expiresAt);
+      return serverNowMs() > new Date(order.expiresAt).getTime();
     }
     return false;
   }, [order]);
@@ -128,7 +130,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
         code: '',
         pickupError: null,
       }));
-      void queryClient.invalidateQueries({ queryKey: ['orders', 'detail', order?._id] });
+      // The factory, not a literal: the key OrderDetails reads is defined once.
+      if (activeOrderId !== null) {
+        void queryClient.invalidateQueries({ queryKey: orderDetailQueryKey(activeOrderId) });
+      }
     },
     onError: error => {
       const nextError = isPickupError(error) ? error.code : 'INVALID_CODE';

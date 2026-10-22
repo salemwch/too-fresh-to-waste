@@ -36,6 +36,8 @@ import {
   getOfferImage,
 } from '../types/order.types';
 
+import { getStatusBadge } from '../utils/orderStatus';
+
 import type { Order } from '../types/order.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -44,38 +46,34 @@ const { base: sp } = spacingTokens;
 const NO_ITEMS: readonly never[] = Object.freeze([]);
 
 // ---------------------------------------------------------------------------
-// Status config — colours & labels
+// Status config - badge colours (labels are translated: getStatusBadge)
 // ---------------------------------------------------------------------------
 
 interface StatusConfig {
-  label: string;
   bg: string;
   text: string;
 }
 
 const STATUS_CONFIG: Record<string, StatusConfig> = {
-  [OrderStatus.PENDING]: { label: 'Pending', bg: '#FEF3C7', text: '#92400E' },
-  [OrderStatus.RESERVED]: { label: 'Reserved', bg: '#DBEAFE', text: '#1E40AF' },
-  [OrderStatus.CONFIRMED]: { label: 'Confirmed', bg: '#DBEAFE', text: '#1E40AF' },
-  [OrderStatus.READY_FOR_PICKUP]: { label: 'Ready', bg: '#D1FAE5', text: '#065F46' },
-  [OrderStatus.PICKED_UP]: { label: 'Picked Up', bg: '#D1FAE5', text: '#065F46' },
-  [OrderStatus.COMPLETED]: { label: 'Completed', bg: '#D1FAE5', text: '#065F46' },
-  [OrderStatus.PENDING_PAYMENT]: { label: 'Awaiting Payment', bg: '#FEF3C7', text: '#92400E' },
-  [OrderStatus.CANCELLED]: { label: 'Cancelled', bg: '#FEE2E2', text: '#991B1B' },
+  [OrderStatus.PENDING]: { bg: '#FEF3C7', text: '#92400E' },
+  [OrderStatus.RESERVED]: { bg: '#DBEAFE', text: '#1E40AF' },
+  [OrderStatus.CONFIRMED]: { bg: '#DBEAFE', text: '#1E40AF' },
+  [OrderStatus.READY_FOR_PICKUP]: { bg: '#D1FAE5', text: '#065F46' },
+  [OrderStatus.PICKED_UP]: { bg: '#D1FAE5', text: '#065F46' },
+  [OrderStatus.COMPLETED]: { bg: '#D1FAE5', text: '#065F46' },
+  [OrderStatus.PENDING_PAYMENT]: { bg: '#FEF3C7', text: '#92400E' },
+  [OrderStatus.CANCELLED]: { bg: '#FEE2E2', text: '#991B1B' },
   [OrderStatus.EXPIRED]: {
-    label: 'Expired',
     bg: colorTokens.base.neutral[100],
     text: colorTokens.base.neutral[700],
   },
   [OrderStatus.REFUNDED]: {
-    label: 'Refunded',
     bg: colorTokens.base.neutral[100],
     text: colorTokens.base.neutral[700],
   },
 };
 
 const DEFAULT_STATUS: StatusConfig = {
-  label: 'Unknown',
   bg: colorTokens.base.neutral[100],
   text: colorTokens.base.neutral[700],
 };
@@ -212,6 +210,9 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
   const rawPress = useCallback(() => onPress(order), [onPress, order]);
   const { guardedPress: handlePress } = usePressGuard(rawPress, 400);
   const statusConfig = STATUS_CONFIG[order.status] ?? DEFAULT_STATUS;
+  // The label is translated (same keys as the OrderDetails badge); the tints
+  // stay in STATUS_CONFIG (audit M18, see below).
+  const statusLabel = t(getStatusBadge(order.status).labelKey);
   const establishmentName = getEstablishmentName(order);
 
   // Prefer offer image, fall back to establishment image
@@ -258,13 +259,13 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
       accessibilityLabel={t('orders.a11yOrderCard', {
         orderNumber: order.orderNumber,
         title: firstItem?.offerTitle ?? 'Order',
-        status: statusConfig.label,
+        status: statusLabel,
       })}
       accessibilityHint={t('orders.a11yOrderCardHint')}
     >
       {/* ── Status Badge (absolute top-right) ── */}
       <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
-        <Text style={[styles.statusText, { color: statusConfig.text }]}>{statusConfig.label}</Text>
+        <Text style={[styles.statusText, { color: statusConfig.text }]}>{statusLabel}</Text>
       </View>
 
       {/* ── Top Row: Image + Info ── */}

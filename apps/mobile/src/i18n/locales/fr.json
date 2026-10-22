@@ -616,7 +616,108 @@
     "a11yPhoneInputHint": "Saisissez votre numéro de téléphone à {{digits}} chiffres",
     "historyTitle": "Historique des commandes",
     "historyEmpty": "Votre historique de commandes apparaîtra ici",
-    "historyEmptyNote": "Dès que vous passerez une commande, elle apparaîtra dans votre historique."
+    "historyEmptyNote": "Dès que vous passerez une commande, elle apparaîtra dans votre historique.",
+    "cancelWindowTitle": "Vous avez changé d'avis ?",
+    "cancelWindowBody_one": "Vous pouvez encore annuler cette commande pendant {{count}} minute. Votre paiement sera remboursé.",
+    "cancelWindowBody_other": "Vous pouvez encore annuler cette commande pendant {{count}} minutes. Votre paiement sera remboursé.",
+    "cancelOrderButton": "Annuler la commande",
+    "a11yCancelOrderHint": "Vous demande de confirmer avant d'annuler la commande",
+    "cancelConfirmTitle": "Annuler la commande #{{orderNumber}} ?",
+    "cancelConfirmBody": "Votre commande sera annulée et votre paiement remboursé. Cette action est définitive.",
+    "cancelConfirmYes": "Annuler la commande",
+    "cancelConfirmKeep": "Garder ma commande",
+    "cancelSuccessTitle": "Commande annulée",
+    "cancelSuccessBody": "Nous allons vous rembourser votre paiement.",
+    "cancelFailedTitle": "Commande non annulée",
+    "cancelErrorWindowClosed": "Cette commande ne peut plus être annulée : les 30 minutes après le paiement sont passées, ou la commande est déjà en préparation ou en livraison. En cas de souci, vous pourrez signaler un problème.",
+    "cancelErrorNotCancellable": "Cette commande ne peut plus être annulée : elle est déjà en préparation, en livraison ou terminée. En cas de souci, vous pourrez signaler un problème.",
+    "cancelErrorNetwork": "Impossible de joindre nos serveurs. Vérifiez votre connexion, puis regardez le statut de votre commande avant de réessayer.",
+    "cancelErrorGeneric": "Un problème est survenu de notre côté et votre commande n'a pas été annulée. Réessayez dans un instant.",
+    "reportProblemButton": "Signaler un problème",
+    "a11yReportProblemHint": "Ouvre un formulaire pour expliquer le problème à notre équipe",
+    "problemReportedTitle": "Problème signalé",
+    "problemReportedBody": "Notre équipe a bien reçu votre signalement et vous répondra par e-mail."
+  },
+  "orderIssue": {
+    "title": "Que s'est-il passé ?",
+    "subtitle": "Expliquez-nous le problème. Notre équipe d'assistance reçoit votre signalement et vous répond par e-mail.",
+    "reasonsLabel": "Choisissez le problème",
+    "reasons": {
+      "shop_closed": {
+        "label": "Le commerce était fermé",
+        "hint": "Ou il a refusé de me donner mon panier, ou rien n'était prêt."
+      },
+      "not_as_described": {
+        "label": "Le panier ne correspondait pas à l'offre",
+        "hint": "Beaucoup plus petit ou très différent de ce qui était annoncé."
+      },
+      "wrong_or_missing_items": {
+        "label": "Articles erronés ou manquants",
+        "hint": "J'ai reçu la commande de quelqu'un d'autre, ou il manquait des articles."
+      },
+      "food_safety": {
+        "label": "Nourriture avariée ou dangereuse",
+        "hint": "Périmée, un corps étranger, ou un problème d'allergène."
+      },
+      "other": {
+        "label": "Autre chose",
+        "hint": "Expliquez le problème avec vos mots."
+      }
+    },
+    "reasonNoLongerAvailable": "Le problème choisi ne peut plus être signalé pour cette commande. Choisissez-en un autre.",
+    "descriptionLabel": "Dites-nous en plus",
+    "descriptionLabelRequired": "Dites-nous en plus (obligatoire)",
+    "descriptionPlaceholder": "Que s'est-il passé ? Les détails aident notre équipe à agir plus vite.",
+    "descriptionHintOther": "Écrivez au moins {{min}} caractères pour que notre équipe comprenne le problème.",
+    "descriptionCounter": "{{length}} / {{max}}",
+    "photoLabel": "Photo",
+    "photoRequired": "Obligatoire",
+    "photoOptional": "Facultative",
+    "photoRequiredHint": "Ajoutez une photo pour que notre équipe puisse voir le problème.",
+    "photoOptionalHint": "Une photo aide notre équipe à comprendre le problème.",
+    "takePhoto": "Prendre une photo",
+    "chooseFromGallery": "Choisir dans la galerie",
+    "removePhoto": "Retirer la photo",
+    "a11yPhotoPreview": "La photo que vous avez ajoutée",
+    "a11yPhotoPreviewHint": "Cette photo sera envoyée avec votre signalement",
+    "photoErrors": {
+      "camera_unavailable": "Aucun appareil photo n'est disponible sur ce téléphone. Vous pouvez choisir une photo dans votre galerie.",
+      "permission": "L'application n'a pas accès à l'appareil photo. Autorisez-le dans les réglages de votre téléphone, ou choisissez une photo dans votre galerie.",
+      "others": "Nous n'avons pas pu récupérer cette photo. Veuillez réessayer.",
+      "type": "Ce format de photo n'est pas pris en charge. Choisissez une photo JPEG, PNG ou WebP.",
+      "size": "Cette photo est trop lourde. Veuillez en choisir une autre."
+    },
+    "submit": "Envoyer le signalement",
+    "gap": {
+      "reason": "Choisissez un problème pour continuer.",
+      "photo": "Ajoutez une photo pour continuer.",
+      "description": "Écrivez au moins {{min}} caractères pour continuer."
+    },
+    "errorTitle": "Votre signalement n'a pas été envoyé",
+    "errors": {
+      "ORDER_ISSUE_NOT_ELIGIBLE": "Ce problème ne peut pas être signalé pour cette commande.",
+      "ORDER_ISSUE_WINDOW_CLOSED": "Le délai pour signaler un problème sur cette commande est dépassé. Un problème doit être signalé dans les 24 heures.",
+      "ORDER_ISSUE_ALREADY_REPORTED": "Vous avez déjà signalé un problème pour cette commande. Notre équipe vous répondra par e-mail.",
+      "ORDER_ISSUE_PHOTO_REQUIRED": "Ajoutez une photo du problème, puis renvoyez le signalement.",
+      "ORDER_ISSUE_PHOTO_INVALID": "Nous n'avons pas pu lire cette photo. Prenez-en ou choisissez-en une autre.",
+      "ORDER_ISSUE_DESCRIPTION_REQUIRED": "Décrivez le problème en au moins {{min}} caractères.",
+      "photoTooLarge": "Cette photo est trop lourde pour être envoyée. Choisissez-en une autre ou prenez-en une nouvelle.",
+      "tooManyAttempts": "Vous avez essayé d'envoyer un signalement trop de fois. Patientez quelques minutes puis réessayez.",
+      "uploadFailed": "Nous n'avons pas pu enregistrer votre photo : votre signalement n'a pas été envoyé. Veuillez réessayer.",
+      "network": "Votre signalement n'a pas été envoyé : impossible de joindre nos serveurs. Vérifiez votre connexion et réessayez.",
+      "generic": "Un problème est survenu de notre côté et votre signalement n'a pas été envoyé. Réessayez dans un instant."
+    },
+    "successTitle": "Merci, nous avons bien reçu votre signalement",
+    "successBody": "Notre équipe d'assistance va l'examiner et vous répondra par e-mail.",
+    "backToOrder": "Retour à ma commande",
+    "alreadyReportedTitle": "Problème déjà signalé",
+    "alreadyReportedBody": "Notre équipe a bien reçu votre signalement pour cette commande et vous répondra par e-mail. Un seul signalement est possible par commande.",
+    "unavailableTitle": "Cette commande ne peut plus être signalée",
+    "unavailableBody": "Un problème doit être signalé dans les 24 heures : après avoir reçu votre panier, ou après la fin de la commande si vous n'avez pas pu la récupérer.",
+    "loadErrorTitle": "Nous n'avons pas pu charger votre commande",
+    "loadErrorBody": "Vérifiez votre connexion et réessayez.",
+    "lookupFailed": "Nous n'avons pas pu vérifier si vous avez déjà signalé un problème. Vous pouvez quand même envoyer votre signalement.",
+    "a11yLoading": "Chargement de votre commande"
   },
   "checkout": {
     "fulfillmentMethod": "Recevoir la commande",
@@ -651,7 +752,25 @@
   "payment": {
     "securePayment": "Paiement sécurisé",
     "loadingPayment": "Chargement de la page de paiement...",
-    "paymentFailed": "Le paiement n'a pas abouti. Vous pouvez réessayer depuis les détails de votre commande."
+    "confirmingTitle": "Un instant, nous confirmons votre paiement",
+    "checkingMessage1": "Nous confirmons votre paiement",
+    "checkingMessage2": "Nous vérifions auprès du service de paiement",
+    "checkingMessage3": "En attente de la confirmation du paiement",
+    "checkingMessage4": "Presque fini, merci pour votre patience",
+    "checkingBody": "Cela peut prendre un petit moment, et nous continuons de vérifier pour vous. Votre nourriture reste réservée en attendant.",
+    "notFinishedTitle": "Votre paiement n'est pas encore terminé",
+    "notFinishedBody_one": "Votre nourriture reste réservée encore {{count}} minute. Si vous avez déjà payé, nous le confirmerons ici automatiquement.",
+    "notFinishedBody_other": "Votre nourriture reste réservée encore {{count}} minutes. Si vous avez déjà payé, nous le confirmerons ici automatiquement.",
+    "notFinishedBodyNoTime": "Votre nourriture reste réservée encore un petit moment. Si vous avez déjà payé, nous le confirmerons ici automatiquement.",
+    "continuePayment": "Continuer le paiement",
+    "failedTitle": "Votre paiement n'a pas abouti",
+    "failedBody": "La nourriture est de nouveau en vente - vous pouvez réessayer.",
+    "expiredTitle": "Cette commande n'a pas été finalisée",
+    "expiredBody": "Le paiement n'a pas pu être finalisé à temps, la nourriture est donc de nouveau en vente. Vous pouvez réessayer quand vous le souhaitez.",
+    "tryAgain": "Réessayer",
+    "openFailed": "Nous n'avons pas pu ouvrir la page de paiement pour le moment. Vérifiez votre connexion et réessayez.",
+    "a11yContinuePaymentHint": "Ouvre la page de paiement sécurisé",
+    "a11yTryAgainHint": "Ouvre à nouveau la commande pour la même nourriture"
   },
   "profile": {
     "editProfile": "Modifier le profil",
@@ -1075,7 +1194,8 @@
     "leaderboard": "Classement",
     "myPoints": "Mes points",
     "communityImpact": "Impact communautaire",
-    "establishmentDetails": "Détails du magasin"
+    "establishmentDetails": "Détails du magasin",
+    "reportProblem": "Signaler un problème"
   },
   "errors": {
     "generic": "Une erreur s'est produite. Veuillez réessayer.",

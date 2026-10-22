@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -16,9 +16,47 @@ import { colorTokens } from '@/design-system/tokens/colors';
 import { Logger } from '@/utils/logger';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
+import type { PaymentReturn } from '@/navigation/types';
+
 const { base: sp } = spacingTokens;
 
-const DEEP_LINK_SCHEME = 'toofreshtowaste://';
+/** Path tokens of the backend's return URLs (konnect-order.service `successUrl` / `failUrl`). */
+const SUCCESS_TOKEN = 'order-payment-success';
+const FAILED_TOKEN = 'order-payment-failed';
+
+/** Loads the WebView keeps for itself. Anything else with a scheme leaves the page. */
+const IN_PAGE_SCHEME = /^(https?|about|data|blob):/i;
+
+/**
+ * Every URL reaches `onShouldStartLoadWithRequest`. With the default list, a
+ * scheme not on it is handed to the OS before that callback runs, so a return
+ * URL on any scheme but the one listed would never be seen.
+ */
+const ORIGIN_WHITELIST: readonly string[] = Object.freeze(['*']);
+
+/**
+ * What a navigation inside the payment page means.
+ *
+ * - `web`: an ordinary page (Konnect's, the bank's 3-D Secure): load it.
+ * - `success` / `failed`: the backend's return URL. Matched by its path token
+ *   on any non-web scheme, because the scheme is backend configuration
+ *   (`toofreshtowaste://` today). A token in the query string does not count.
+ * - `external`: another app's link (a bank app, `tel:`, `mailto:`): handed to
+ *   the OS, as the WebView does by default.
+ */
+export type PaymentRedirect = 'web' | 'success' | 'failed' | 'external';
+
+export function classifyPaymentRedirect(url: string): PaymentRedirect {
+  if (IN_PAGE_SCHEME.test(url)) return 'web';
+  const schemeEnd = url.indexOf(':');
+  if (schemeEnd <= 0) return 'web';
+  const rest = url.slice(schemeEnd + 1).replace(/^\/+/, '');
+  const path = rest.split(/[?#]/, 1)[0] ?? '';
+  const segments = path.split('/');
+  if (segments.includes(SUCCESS_TOKEN)) return 'success';
+  if (segments.includes(FAILED_TOKEN)) return 'failed';
+  return 'external';
+}
 
 let WebViewComponent: React.ComponentType<Record<string, unknown>> | null = null;
 try {
@@ -33,22 +71,49 @@ try {
 interface KonnectPaymentSheetProps {
   visible: boolean;
   payUrl: string;
-  onDismiss: () => void;
-  onPaymentFailed: () => void;
+  /**
+   * How the customer left the payment page, reported once per page:
+   * - `success`: Konnect's success page
+   * - `failed`: Konnect's fail page
+   * - `closed`: the close button or back, before either page. NOT a failure:
+   *   the bank may still be answering. Also used after handing the payment to
+   *   an external browser, whose result the app cannot see.
+   *
+   * None of these is the payment's result. Only the server knows it, which is
+   * why the caller confirms with it (usePaymentConfirmation).
+   */
+  onResult: (result: PaymentReturn) => void;
 }
 
 export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
   visible,
   payUrl,
-  onDismiss,
-  onPaymentFailed,
+  onResult,
 }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
-  // Fallback: open in external browser when native WebView module is unavailable
+  // One result per payment page: a return URL that loads twice, or a close
+  // tapped while the success redirect is being handled, must not navigate twice.
+  const reported = useRef(false);
+  useEffect(() => {
+    reported.current = false;
+  }, [payUrl]);
+
+  const report = useCallback(
+    (result: PaymentReturn) => {
+      if (reported.current) return;
+      reported.current = true;
+      onResult(result);
+    },
+    [onResult],
+  );
+
+  // Fallback: open in external browser when native WebView module is unavailable.
+  // The app cannot see that page's result, so the caller is told "closed":
+  // it checks with the server, and confirms or offers to finish paying.
   useEffect(() => {
     if (!visible || !payUrl || WebViewComponent) return;
 
@@ -57,34 +122,41 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
     void (async () => {
       try {
         await Linking.openURL(payUrl);
-        if (!cancelled) onDismiss();
       } catch (err) {
         Logger.error('[KonnectPaymentSheet] Failed to open payment URL', {}, err as Error);
-        if (!cancelled) onPaymentFailed();
       }
+      if (!cancelled) report('closed');
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [visible, payUrl, onDismiss, onPaymentFailed]);
+  }, [visible, payUrl, report]);
 
   const handleShouldStartLoad = useCallback(
     (event: { url: string }): boolean => {
-      if (event.url.startsWith(DEEP_LINK_SCHEME)) {
-        if (event.url.includes('order-payment-success')) {
-          Logger.debug('[KonnectPaymentSheet] Payment success redirect detected');
-          onDismiss();
-        } else if (event.url.includes('order-payment-failed')) {
-          Logger.debug('[KonnectPaymentSheet] Payment failure redirect detected');
-          onPaymentFailed();
-        }
-        return false;
+      const redirect = classifyPaymentRedirect(event.url);
+      if (redirect === 'web') return true;
+
+      if (redirect === 'success') {
+        Logger.debug('[KonnectPaymentSheet] Payment success redirect detected');
+        report('success');
+      } else if (redirect === 'failed') {
+        Logger.debug('[KonnectPaymentSheet] Payment failure redirect detected');
+        report('failed');
+      } else {
+        Linking.openURL(event.url).catch((err: unknown) => {
+          Logger.warn('[KonnectPaymentSheet] Could not open external link', {
+            message: err instanceof Error ? err.message : String(err),
+          });
+        });
       }
-      return true;
+      return false;
     },
-    [onDismiss, onPaymentFailed],
+    [report],
   );
+
+  const handleClose = useCallback(() => report('closed'), [report]);
 
   const handleLoadEnd = useCallback(() => {
     setIsLoading(false);
@@ -103,7 +175,7 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
 
   if (!visible || !payUrl) return null;
 
-  // No native WebView — fallback handled by useEffect above
+  // No native WebView - the effect above opened the browser instead
   if (!WebViewComponent) return null;
 
   const WebViewEl = WebViewComponent;
@@ -113,7 +185,7 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
       visible={visible}
       animationType='slide'
       presentationStyle='fullScreen'
-      onRequestClose={onPaymentFailed}
+      onRequestClose={handleClose}
     >
       {/* barStyle only — see App.tsx: colour/translucency props hit deprecated
           Window APIs and do nothing under edge-to-edge. */}
@@ -126,7 +198,7 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
         <View style={styles.header}>
           <Pressable
             style={styles.closeButton}
-            onPress={onPaymentFailed}
+            onPress={handleClose}
             accessibilityLabel={t('orders.a11yClosePayment')}
             accessibilityHint={t('common.a11yCloseModalHint')}
             accessibilityRole='button'
@@ -134,7 +206,9 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
           >
             <Icon name='close' family='Ionicons' size={24} color={TEXT_PRIMARY} />
           </Pressable>
-          <Text style={styles.headerTitle}>Payment</Text>
+          <Text style={styles.headerTitle} accessibilityRole='header'>
+            {t('payment.securePayment')}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
 
@@ -158,7 +232,7 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
             onError={handleError}
             javaScriptEnabled
             domStorageEnabled
-            originWhitelist={['https://*', 'http://*', 'toofreshtowaste://*']}
+            originWhitelist={ORIGIN_WHITELIST}
           />
         )}
 

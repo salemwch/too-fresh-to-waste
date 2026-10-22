@@ -85,9 +85,19 @@ export interface MainStackParamList extends Record<string, object | undefined> {
  * Orders Stack Param List
  * Nested stack inside Orders tab (list → detail flow)
  */
+/**
+ * How the customer came back from the Konnect payment page: its success page,
+ * its fail page, or closed it (close button, back) before either. OrderDetails
+ * confirms the payment with the server from there (usePaymentConfirmation).
+ */
+export type PaymentReturn = 'success' | 'failed' | 'closed';
+
 export interface OrdersStackParamList extends Record<string, object | undefined> {
   OrdersList: undefined;
-  OrderDetails: { orderId: string };
+  /** `paymentReturn` is set only when arriving straight from the payment page. */
+  OrderDetails: { orderId: string; paymentReturn?: PaymentReturn };
+  /** Report a problem with this order (pushed from OrderDetails). */
+  ReportProblem: { orderId: string };
 }
 
 /**

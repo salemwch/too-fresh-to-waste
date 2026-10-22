@@ -616,7 +616,108 @@
     "a11yPhoneInputHint": "Enter your {{digits}}-digit phone number",
     "historyTitle": "Order history",
     "historyEmpty": "Your order history will appear here",
-    "historyEmptyNote": "Once you place an order, it will show up in your history."
+    "historyEmptyNote": "Once you place an order, it will show up in your history.",
+    "cancelWindowTitle": "Changed your mind?",
+    "cancelWindowBody_one": "You can still cancel this order for {{count}} minute. Your payment will be refunded.",
+    "cancelWindowBody_other": "You can still cancel this order for {{count}} minutes. Your payment will be refunded.",
+    "cancelOrderButton": "Cancel order",
+    "a11yCancelOrderHint": "Asks you to confirm before the order is cancelled",
+    "cancelConfirmTitle": "Cancel order #{{orderNumber}}?",
+    "cancelConfirmBody": "Your order will be cancelled and your payment refunded. This cannot be undone.",
+    "cancelConfirmYes": "Cancel order",
+    "cancelConfirmKeep": "Keep my order",
+    "cancelSuccessTitle": "Order cancelled",
+    "cancelSuccessBody": "We will refund your payment.",
+    "cancelFailedTitle": "Order not cancelled",
+    "cancelErrorWindowClosed": "This order can no longer be cancelled: the 30 minutes after payment have passed, or the order is already being prepared or delivered. If something goes wrong, you can report a problem.",
+    "cancelErrorNotCancellable": "This order can no longer be cancelled: it is already being prepared, delivered or finished. If something goes wrong, you can report a problem.",
+    "cancelErrorNetwork": "We could not reach our servers. Check your connection, then check your order's status before trying again.",
+    "cancelErrorGeneric": "Something went wrong on our side and your order was not cancelled. Please try again in a moment.",
+    "reportProblemButton": "Report a problem",
+    "a11yReportProblemHint": "Opens a form to tell our support team what went wrong",
+    "problemReportedTitle": "Problem reported",
+    "problemReportedBody": "Our team has your report and will reply to you by email."
+  },
+  "orderIssue": {
+    "title": "What went wrong?",
+    "subtitle": "Tell us what happened. Our support team receives your report and replies to you by email.",
+    "reasonsLabel": "Choose the problem",
+    "reasons": {
+      "shop_closed": {
+        "label": "The shop was closed",
+        "hint": "Or the shop refused to give me my bag, or had nothing ready."
+      },
+      "not_as_described": {
+        "label": "The bag was not as described",
+        "hint": "Much smaller or very different from the offer."
+      },
+      "wrong_or_missing_items": {
+        "label": "Wrong or missing items",
+        "hint": "I got someone else's order, or items were missing."
+      },
+      "food_safety": {
+        "label": "The food was spoiled or unsafe",
+        "hint": "Gone off, a foreign object, or an allergen problem."
+      },
+      "other": {
+        "label": "Something else",
+        "hint": "Explain the problem in your own words."
+      }
+    },
+    "reasonNoLongerAvailable": "The problem you chose can no longer be reported for this order. Please choose another one.",
+    "descriptionLabel": "Tell us more",
+    "descriptionLabelRequired": "Tell us more (required)",
+    "descriptionPlaceholder": "What happened? Details help our team act faster.",
+    "descriptionHintOther": "Write at least {{min}} characters so our team understands the problem.",
+    "descriptionCounter": "{{length}} / {{max}}",
+    "photoLabel": "Photo",
+    "photoRequired": "Required",
+    "photoOptional": "Optional",
+    "photoRequiredHint": "Please add a photo so our team can see the problem.",
+    "photoOptionalHint": "A photo helps our team understand the problem.",
+    "takePhoto": "Take a photo",
+    "chooseFromGallery": "Choose from gallery",
+    "removePhoto": "Remove photo",
+    "a11yPhotoPreview": "The photo you added",
+    "a11yPhotoPreviewHint": "This photo will be sent with your report",
+    "photoErrors": {
+      "camera_unavailable": "This phone has no camera available. You can choose a photo from your gallery instead.",
+      "permission": "The app is not allowed to use the camera. Allow it in your phone settings, or choose a photo from your gallery.",
+      "others": "We could not get this photo. Please try again.",
+      "type": "This photo format is not supported. Please choose a JPEG, PNG or WebP photo.",
+      "size": "This photo is too large. Please choose another one."
+    },
+    "submit": "Send report",
+    "gap": {
+      "reason": "Choose a problem to continue.",
+      "photo": "Add a photo to continue.",
+      "description": "Write at least {{min}} characters to continue."
+    },
+    "errorTitle": "Your report was not sent",
+    "errors": {
+      "ORDER_ISSUE_NOT_ELIGIBLE": "This problem cannot be reported for this order.",
+      "ORDER_ISSUE_WINDOW_CLOSED": "The time to report a problem with this order has passed. Problems must be reported within 24 hours.",
+      "ORDER_ISSUE_ALREADY_REPORTED": "You have already reported a problem with this order. Our team will reply to you by email.",
+      "ORDER_ISSUE_PHOTO_REQUIRED": "Please add a photo of the problem, then send again.",
+      "ORDER_ISSUE_PHOTO_INVALID": "We could not read this photo. Please take or choose another one.",
+      "ORDER_ISSUE_DESCRIPTION_REQUIRED": "Please describe the problem in at least {{min}} characters.",
+      "photoTooLarge": "This photo is too large to send. Please choose another photo or take a new one.",
+      "tooManyAttempts": "You have tried to send a report too many times. Please wait a few minutes and try again.",
+      "uploadFailed": "We could not save your photo, so your report was not sent. Please try again.",
+      "network": "Your report was not sent because we could not reach our servers. Check your connection and try again.",
+      "generic": "Something went wrong on our side and your report was not sent. Please try again in a moment."
+    },
+    "successTitle": "Thank you, we received your report",
+    "successBody": "Our support team will look into it and reply to you by email.",
+    "backToOrder": "Back to my order",
+    "alreadyReportedTitle": "Problem already reported",
+    "alreadyReportedBody": "Our team has your report for this order and will reply to you by email. Only one report can be sent per order.",
+    "unavailableTitle": "This order can no longer be reported",
+    "unavailableBody": "A problem must be reported within 24 hours: after you received your bag, or after the order ended if you could not collect it.",
+    "loadErrorTitle": "We could not load your order",
+    "loadErrorBody": "Check your connection and try again.",
+    "lookupFailed": "We could not check whether you already reported a problem. You can still send your report.",
+    "a11yLoading": "Loading your order"
   },
   "checkout": {
     "fulfillmentMethod": "Receive Order",
@@ -651,7 +752,25 @@
   "payment": {
     "securePayment": "Secure Payment",
     "loadingPayment": "Loading payment page...",
-    "paymentFailed": "Payment was not completed. You can retry from your order details."
+    "confirmingTitle": "One moment, we are confirming your payment",
+    "checkingMessage1": "We are confirming your payment",
+    "checkingMessage2": "We are checking with the payment service",
+    "checkingMessage3": "Waiting for the payment confirmation",
+    "checkingMessage4": "Almost there, thank you for your patience",
+    "checkingBody": "This can take a little while, and we keep checking for you. Your food stays set aside meanwhile.",
+    "notFinishedTitle": "Your payment is not finished yet",
+    "notFinishedBody_one": "Your food stays set aside for {{count}} more minute. If you already paid, we will confirm it here automatically.",
+    "notFinishedBody_other": "Your food stays set aside for {{count}} more minutes. If you already paid, we will confirm it here automatically.",
+    "notFinishedBodyNoTime": "Your food stays set aside for a little while. If you already paid, we will confirm it here automatically.",
+    "continuePayment": "Continue payment",
+    "failedTitle": "Your payment did not go through",
+    "failedBody": "The food is back on sale - you can try again.",
+    "expiredTitle": "This order was not completed",
+    "expiredBody": "The payment could not be completed in time, so the food is back on sale. You can try again whenever you like.",
+    "tryAgain": "Try again",
+    "openFailed": "We could not open the payment page just now. Please check your connection and try again.",
+    "a11yContinuePaymentHint": "Opens the secure payment page",
+    "a11yTryAgainHint": "Opens checkout for the same food again"
   },
   "profile": {
     "editProfile": "Edit Profile",
@@ -1075,7 +1194,8 @@
     "leaderboard": "Leaderboard",
     "myPoints": "My Points",
     "communityImpact": "Community Impact",
-    "establishmentDetails": "Store Details"
+    "establishmentDetails": "Store Details",
+    "reportProblem": "Report a problem"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",

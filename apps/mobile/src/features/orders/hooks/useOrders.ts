@@ -16,14 +16,12 @@ import { Logger } from '@/utils/logger';
 
 import { ordersService } from '../services/ordersService';
 import { isActiveOrder, isHistoryOrder } from '../types/order.types';
+import { myOrdersQueryKey, orderDetailQueryKey } from '../utils/orderQueryKeys';
 
 import type { Order, CursorPaginatedOrdersResponse } from '../types/order.types';
 
-/** Query key factory — single source of truth */
-const ORDERS_QUERY_KEY = ['orders', 'my-orders'] as const;
-
-/** Order detail query key — kept in sync with OrderDetailsScreen */
-const orderDetailQueryKey = (orderId: string) => ['orders', 'detail', orderId] as const;
+/** Query key factory - single source of truth (utils/orderQueryKeys) */
+const ORDERS_QUERY_KEY = myOrdersQueryKey;
 
 const PAGE_SIZE = 20;
 

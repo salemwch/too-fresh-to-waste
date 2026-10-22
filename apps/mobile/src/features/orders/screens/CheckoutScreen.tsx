@@ -11,6 +11,7 @@ import { Text, Button, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { getCurrentPositionOnce } from '@/services/location/getCurrentPositionOnce';
+import { serverNow } from '@/services/serverClock';
 import { selectAuthUser, selectIsPhoneVerified } from '@/features/auth/store/authSlice';
 import { offersService } from '@/features/offers/services/offersService';
 import { nearbyOffersService } from '@/features/offers/services/nearbyOffersService';
@@ -31,7 +32,7 @@ import { computeCheckoutPricing } from '../utils/checkoutPricing';
 import { createCheckoutStyles, SUCCESS_TEXT } from './CheckoutScreen.styles';
 
 import type { CreateOrderDto, Order } from '../types/order.types';
-import type { MainStackParamList } from '@/navigation/types';
+import type { MainStackParamList, PaymentReturn } from '@/navigation/types';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { calculateDeliveryFee } from '@foodwaste/shared';
@@ -224,7 +225,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     onSuccess: order => {
       // The order is placed the moment the backend accepts it — track it now for
       // both flows. Online payment success/failure is a separate concern handled
-      // by OrderDetailsScreen polling; it is not known at this point.
+      // by OrderDetails, which confirms it with the server; it is not known at this point.
       analytics.trackOrderPlaced(
         order._id,
         order.orderNumber,
@@ -286,7 +287,10 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       return eid._id ?? eid.id ?? '';
     })();
 
-    const now = new Date();
+    // The server's time: it is the server that refuses an ended offer and a
+    // pickupDate in the past, so a phone clock set behind or ahead must not
+    // decide either.
+    const now = serverNow();
     const offerStartTime = new Date(offer.availableFrom);
     const offerEndTime = new Date(offer.availableUntil);
 
@@ -386,48 +390,55 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     }
   }, [closePhoneVerificationModal, handleConfirmOrder, t]);
 
-  const handlePaymentFailed = useCallback(() => {
-    setPaymentSheetVisible(false);
-    setPaymentUrl(null);
-  }, []);
+  /**
+   * The customer left the Konnect page: success page, fail page, or closed it.
+   * None of those is the payment's result - only the server knows it - so
+   * every case goes to OrderDetails, which confirms it with the server and
+   * says what happened (usePaymentConfirmation). Staying here after a close
+   * used to leave the customer on a checkout whose order already existed.
+   */
+  const handlePaymentResult = useCallback(
+    (result: PaymentReturn) => {
+      setPaymentSheetVisible(false);
+      setPaymentUrl(null);
 
-  const handlePaymentDismiss = useCallback(() => {
-    setPaymentSheetVisible(false);
-    setPaymentUrl(null);
+      // Stock is held from the moment the pending-payment order exists, so
+      // refresh it across the app whatever the payment does next.
+      void queryClient.invalidateQueries({ queryKey: ['offer', offerId] });
+      void queryClient.invalidateQueries({ queryKey: ['offers'] });
+      void queryClient.invalidateQueries({ queryKey: ['nearby-offers'] });
+      void queryClient.invalidateQueries({ queryKey: ['featured-offers'] });
 
-    // Inventory is reserved the moment the pending-payment order is created, so
-    // refresh offer stock across the app even though payment isn't confirmed yet.
-    void queryClient.invalidateQueries({ queryKey: ['offer', offerId] });
-    void queryClient.invalidateQueries({ queryKey: ['offers'] });
-    void queryClient.invalidateQueries({ queryKey: ['nearby-offers'] });
-    void queryClient.invalidateQueries({ queryKey: ['featured-offers'] });
-
-    // Navigate to order details so user can retry later
-    if (createdOrder) {
-      const resetAction = CommonActions.reset({
-        index: 0,
-        routes: [
-          {
-            name: 'MainTabs',
-            state: {
-              routes: [
-                {
-                  name: 'Orders',
-                  state: {
-                    routes: [
-                      { name: 'OrdersList' },
-                      { name: 'OrderDetails', params: { orderId: createdOrder._id } },
-                    ],
+      if (createdOrder) {
+        const resetAction = CommonActions.reset({
+          index: 0,
+          routes: [
+            {
+              name: 'MainTabs',
+              state: {
+                routes: [
+                  {
+                    name: 'Orders',
+                    state: {
+                      routes: [
+                        { name: 'OrdersList' },
+                        {
+                          name: 'OrderDetails',
+                          params: { orderId: createdOrder._id, paymentReturn: result },
+                        },
+                      ],
+                    },
                   },
-                },
-              ],
+                ],
+              },
             },
-          },
-        ],
-      });
-      navigation.dispatch(resetAction as Readonly<{ type: string }>);
-    }
-  }, [createdOrder, navigation, offerId, queryClient]);
+          ],
+        });
+        navigation.dispatch(resetAction as Readonly<{ type: string }>);
+      }
+    },
+    [createdOrder, navigation, offerId, queryClient],
+  );
 
   /**
    * Calculate pricing.
@@ -902,8 +913,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
         <KonnectPaymentSheet
           visible={paymentSheetVisible}
           payUrl={paymentUrl}
-          onPaymentFailed={handlePaymentFailed}
-          onDismiss={handlePaymentDismiss}
+          onResult={handlePaymentResult}
         />
       ) : null}
     </View>
