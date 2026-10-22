@@ -35,21 +35,21 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to show nearby food offers</string>
 	<key>NSCameraUsageDescription</key>
-	<string>We need camera access so you can take a profile photo</string>
+	<string>We use the camera so you can take a profile photo or photograph a problem with an order.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>We need photo library access so you can choose a profile photo</string>
+	<string>We use your photos so you can choose a profile photo or attach one to an order problem report.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Use Face ID for secure and convenient login to your Food Waste account</string>
+	<string>Use Face ID for secure and convenient login to your Too Fresh To Waste account</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.foodwaste.app</string>
+			<string>com.toofreshtowaste.app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>foodwaste</string>
+				<string>toofreshtowaste</string>
 			</array>
 		</dict>
 		<dict>
@@ -57,7 +57,8 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<!-- REPLACE with your reversed client ID from GoogleService-Info.plist -->
+				<!-- Google Sign-In return scheme: REVERSED_CLIENT_ID from GoogleService-Info.plist.
+				     setup-ios.sh fills it in; see docs/runbooks/ios-first-build.md. -->
 				<string>com.googleusercontent.apps.YOUR_REVERSED_CLIENT_ID</string>
 			</array>
 		</dict>

@@ -21,6 +21,8 @@ import {
   isPickedUp,
 } from '../orderStatus';
 
+import { recordServerTime, resetServerClock } from '@/services/serverClock';
+
 const ALL_STATUSES = Object.values(OrderStatus);
 
 describe('getStatusBadge', () => {
@@ -214,5 +216,35 @@ describe('getEstablishmentId', () => {
 
   it('returns an empty string rather than "undefined" for an empty populated doc', () => {
     expect(getEstablishmentId({ _id: undefined, id: undefined })).toBe('');
+  });
+});
+
+describe("isOrderExpired - by the server's clock, not the phone's", () => {
+  const HOUR = 3_600_000;
+  const SERVER = Date.parse('2026-10-22T10:00:00.000Z');
+  let wall = SERVER;
+
+  beforeEach(() => {
+    jest.spyOn(performance, 'now').mockReturnValue(1000);
+    jest.spyOn(Date, 'now').mockImplementation(() => wall);
+    recordServerTime({ timestamp: new Date(SERVER).toISOString() });
+  });
+
+  afterEach(() => {
+    resetServerClock();
+    jest.restoreAllMocks();
+    wall = SERVER;
+  });
+
+  it('a phone an hour ahead does not lock a valid pickup code out', () => {
+    wall = SERVER + HOUR;
+    const expiresAt = new Date(SERVER + 30 * 60_000).toISOString();
+    expect(isOrderExpired({ status: OrderStatus.READY_FOR_PICKUP, expiresAt })).toBe(false);
+  });
+
+  it('a phone an hour behind does not keep an expired code usable', () => {
+    wall = SERVER - HOUR;
+    const expiresAt = new Date(SERVER - 60_000).toISOString();
+    expect(isOrderExpired({ status: OrderStatus.READY_FOR_PICKUP, expiresAt })).toBe(true);
   });
 });

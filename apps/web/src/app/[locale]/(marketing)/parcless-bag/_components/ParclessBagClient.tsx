@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslations } from 'next-intl';
 
@@ -15,21 +15,6 @@ const ZELLIGE_LIGHT =
 
 const ZELLIGE_DARK =
   "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none'%3E%3Cg fill='%23C4A35A' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")";
-
-// ── Scroll reveal ────────────────────────────────────────────
-function useScrollReveal() {
-  useEffect(() => {
-    const obs = new IntersectionObserver(
-      entries =>
-        entries.forEach(e => {
-          if (e.isIntersecting) e.target.classList.add('in');
-        }),
-      { threshold: 0.12 },
-    );
-    document.querySelectorAll('.rv').forEach(el => obs.observe(el));
-    return () => obs.disconnect();
-  }, []);
-}
 
 // ── Bag SVG ──────────────────────────────────────────────────
 function BagSVG() {
@@ -255,16 +240,6 @@ function HeroSection() {
       <div className='hidden lg:flex items-center justify-center relative z-10'>
         <BagSVG />
       </div>
-
-      {/* Scroll hint */}
-      <div
-        className='absolute bottom-11 left-5xl lg:left-4xl flex items-center gap-md'
-        style={{ opacity: 0, animation: 'fadeUp 1s ease forwards 1.4s' }}
-      >
-        <span className='text-[0.62rem] tracking-[0.22em] uppercase text-[hsl(var(--pb-sage))]'>
-          {t('scrollHint')}
-        </span>
-      </div>
     </section>
   );
 }
@@ -314,11 +289,11 @@ function ConceptSection() {
     >
       {/* Left */}
       <div>
-        <p className='rv text-[hsl(var(--pb-terracotta))] text-[0.63rem] font-semibold tracking-[0.26em] uppercase mb-[18px]'>
+        <p className='sr-up text-[hsl(var(--pb-terracotta))] text-[0.63rem] font-semibold tracking-[0.26em] uppercase mb-[18px]'>
           {t('label')}
         </p>
         <h2
-          className='rv d1 text-[hsl(var(--pb-ink))] mb-2xl'
+          className='sr-up sr-d1 text-[hsl(var(--pb-ink))] mb-2xl'
           style={{
             ...SERIF,
             fontSize: 'clamp(2.4rem, 3.8vw, 3.6rem)',
@@ -330,13 +305,13 @@ function ConceptSection() {
           <br />
           {t('headlineAfter')}
         </h2>
-        <p className='rv d2 text-[hsl(var(--pb-slate))] text-[0.96rem] font-light leading-[1.82] mb-xl'>
+        <p className='sr-up sr-d2 text-[hsl(var(--pb-slate))] text-[0.96rem] font-light leading-[1.82] mb-xl'>
           {t('body1')}
         </p>
-        <p className='rv d2 text-[hsl(var(--pb-slate))] text-[0.96rem] font-light leading-[1.82]'>
+        <p className='sr-up sr-d2 text-[hsl(var(--pb-slate))] text-[0.96rem] font-light leading-[1.82]'>
           {t('body2')}
         </p>
-        <div className='rv d3 flex flex-wrap gap-[10px] mt-3xl'>
+        <div className='sr-up sr-d3 flex flex-wrap gap-[10px] mt-3xl'>
           {tags.map((tag, i) => (
             <span
               key={tag}
@@ -353,7 +328,7 @@ function ConceptSection() {
       </div>
 
       {/* Right - stat card */}
-      <div className='rv d2 relative'>
+      <div className='sr-up sr-d2 relative'>
         <span
           className='absolute -top-[18px] right-4xl z-10 bg-[hsl(var(--pb-terracotta))] text-white rounded-full px-[22px] py-[10px] text-[0.72rem] font-semibold tracking-[0.08em] uppercase shadow-[0_8px_28px_rgba(171,79,59,0.45)]'
           style={{ animation: 'floatItem 3s ease-in-out infinite' }}
@@ -404,7 +379,7 @@ function HowItWorksSection() {
       className='bg-[hsl(var(--pb-ground))] px-lg sm:px-5xl py-5xl lg:px-5xl lg:py-28 relative overflow-hidden'
       style={{ backgroundImage: ZELLIGE_DARK }}
     >
-      <div className='text-center mb-[72px] rv'>
+      <div className='text-center mb-[72px] sr-up'>
         <p className='text-[hsl(var(--pb-gold-text))] text-[0.63rem] font-semibold tracking-[0.26em] uppercase mb-[14px]'>
           {t('label')}
         </p>
@@ -424,7 +399,7 @@ function HowItWorksSection() {
         {steps.map(({ n, icon, title, body }, i) => (
           <div
             key={n}
-            className={`rv d${i + 1} bg-[rgba(255,255,255,0.04)] border border-[rgba(196,163,90,0.14)] rounded-[20px] p-11 transition-all duration-300 hover:bg-[rgba(196,163,90,0.08)] hover:border-[rgba(196,163,90,0.38)] hover:-translate-y-sm`}
+            className={`sr-up sr-d${i + 1} bg-[rgba(255,255,255,0.04)] border border-[rgba(196,163,90,0.14)] rounded-[20px] p-11 transition-all duration-300 hover:bg-[rgba(196,163,90,0.08)] hover:border-[rgba(196,163,90,0.38)] hover:-translate-y-sm`}
           >
             {/*
               Watermark. At 18% gold on the card it measures 1.29, and even at
@@ -511,7 +486,7 @@ function BenefitsSection() {
 
   return (
     <section className='bg-[hsl(var(--pb-surface))] px-lg sm:px-5xl py-5xl lg:px-5xl lg:py-28'>
-      <div className='mb-[52px] rv'>
+      <div className='mb-[52px] sr-up'>
         <p className='text-[hsl(var(--pb-terracotta))] text-[0.63rem] font-semibold tracking-[0.26em] uppercase mb-[10px]'>
           {t('label')}
         </p>
@@ -535,7 +510,7 @@ function BenefitsSection() {
           return (
             <div
               key={i}
-              className={`rv d${(i % 3) + 1} ${s.bg} ${layout.wide ? 'lg:col-span-2' : ''} rounded-[20px] p-[38px] transition-transform duration-300 hover:-translate-y-1.5`}
+              className={`sr-up sr-d${(i % 3) + 1} ${s.bg} ${layout.wide ? 'lg:col-span-2' : ''} rounded-[20px] p-[38px] transition-transform duration-300 hover:-translate-y-1.5`}
             >
               {/*
                 Decorative pictogram - the card title says the same thing. It is
@@ -585,13 +560,13 @@ function QuoteSection() {
       */}
       <div
         aria-hidden='true'
-        className='rv text-[hsl(var(--pb-gold))] leading-[0.4] mb-4xl'
+        className='sr-up text-[hsl(var(--pb-gold))] leading-[0.4] mb-4xl'
         style={{ ...SERIF, fontSize: '7rem', opacity: 0.38 }}
       >
         &ldquo;
       </div>
       <blockquote
-        className='rv text-[hsl(var(--pb-ink))] max-w-[680px] mb-3xl'
+        className='sr-up text-[hsl(var(--pb-ink))] max-w-[680px] mb-3xl'
         style={{
           ...SERIF,
           fontSize: 'clamp(1.5rem, 2.8vw, 2.2rem)',
@@ -602,7 +577,7 @@ function QuoteSection() {
       >
         {t('text')}
       </blockquote>
-      <cite className='rv text-[hsl(var(--pb-terracotta))] text-[0.74rem] font-semibold tracking-[0.16em] uppercase not-italic'>
+      <cite className='sr-up text-[hsl(var(--pb-terracotta))] text-[0.74rem] font-semibold tracking-[0.16em] uppercase not-italic'>
         {t('cite')}
       </cite>
     </section>
@@ -630,11 +605,11 @@ function CTASection() {
       className='bg-[hsl(var(--pb-ground))] px-lg sm:px-5xl py-6xl lg:px-5xl relative overflow-hidden'
     >
       <div className='max-w-[680px] relative z-10'>
-        <p className='rv text-[hsl(var(--pb-gold-text))] text-[0.62rem] tracking-[0.26em] uppercase mb-[18px]'>
+        <p className='sr-up text-[hsl(var(--pb-gold-text))] text-[0.62rem] tracking-[0.26em] uppercase mb-[18px]'>
           {t('label')}
         </p>
         <h2
-          className='rv text-[hsl(var(--pb-surface))] mb-[18px]'
+          className='sr-up text-[hsl(var(--pb-surface))] mb-[18px]'
           style={{
             ...SERIF,
             fontSize: 'clamp(2.4rem, 3.8vw, 3.6rem)',
@@ -646,12 +621,12 @@ function CTASection() {
           <br />
           <em className='text-[hsl(var(--pb-gold-text))]'>{t('headlineEm')}</em>
         </h2>
-        <p className='rv text-[hsl(var(--pb-sage))] text-[0.96rem] font-light leading-[1.75] mb-5xl'>
+        <p className='sr-up text-[hsl(var(--pb-sage))] text-[0.96rem] font-light leading-[1.75] mb-5xl'>
           {t('body')}
         </p>
 
         <form
-          className='rv flex flex-col sm:flex-row gap-[10px] max-w-[460px]'
+          className='sr-up flex flex-col sm:flex-row gap-[10px] max-w-[460px]'
           onSubmit={handleSubmit}
         >
           <input
@@ -690,7 +665,7 @@ function CTASection() {
           </button>
         </form>
 
-        <p className='rv mt-[13px] text-[0.72rem] text-[hsl(var(--pb-surface)/0.65)]'>
+        <p className='sr-up mt-[13px] text-[0.72rem] text-[hsl(var(--pb-surface)/0.65)]'>
           {t('note')}
         </p>
       </div>
@@ -700,8 +675,6 @@ function CTASection() {
 
 // ── Page composition ─────────────────────────────────────────
 export default function ParclessBagClient() {
-  useScrollReveal();
-
   return (
     /*
      * `parcless-bag-theme` pins this page's palette so it does not invert with

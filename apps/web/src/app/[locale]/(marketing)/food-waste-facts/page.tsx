@@ -101,7 +101,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
                 <span className='italic text-brand-green'> {t('hero.headlineEm')} </span>
                 {/* Waits out the column's 0.8s animate-rise before it draws. */}
                 {t.rich('hero.headlineEnd', {
-                  circled: marks.circled('green', {
+                  circled: marks.circled('aqua', {
                     play: 'load',
                     delay: 900,
                     duration: MARK_DURATION.slowest,
@@ -171,7 +171,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
         {/* ── THE SCALE ─────────────────────────────────────────────── */}
         <section id='scale' className='mx-auto w-full max-w-[1400px] px-4xl py-6xl md:py-14'>
           <div className='mb-4xl grid gap-4xl md:grid-cols-12'>
-            <div className='md:col-span-4'>
+            <div className='sr-up md:col-span-4'>
               <p className='text-xs uppercase tracking-[0.25em] text-brand-green'>
                 {t('scale.chapter')}
               </p>
@@ -186,14 +186,17 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
 
           <div className='grid gap-px bg-brand-deep/15 md:grid-cols-2 lg:grid-cols-4 overflow-hidden rounded-sm'>
             {stats.map((s, i) => (
-              <div key={s.label} className='bg-brand-cream p-4xl transition-colors group'>
+              <div
+                key={s.label}
+                className={`sr-up sr-d${(i % 3) + 1} bg-brand-cream p-4xl transition-colors group`}
+              >
                 <p className='font-heading text-6xl font-light leading-none md:text-7xl'>
                   {/*
                     The 40% is the figure the report hangs on, so it carries
                     an underline in every locale (§19-E37). Not the
                     highlighter: the pull quote already has the page's one.
                   */}
-                  {t.rich(`scale.stats.${i}.value`, { underlined: marks.underlined('green') })}
+                  {t.rich(`scale.stats.${i}.value`, { underlined: marks.underlined('sky') })}
                 </p>
                 <div className='mt-2xl h-px w-12 bg-brand-deep/40' />
                 <p className='mt-2xl text-sm leading-relaxed'>{s.label}</p>
@@ -213,7 +216,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
                 {t('journey.chapter')}
               </p>
               <div className='grid gap-4xl md:grid-cols-12'>
-                <h2 className='md:col-span-5 font-heading text-5xl font-light md:text-6xl'>
+                <h2 className='sr-up md:col-span-5 font-heading text-5xl font-light md:text-6xl'>
                   {t('journey.titleStart')}{' '}
                   <em className='text-secondary-light'>{t('journey.titleEm')}</em>{' '}
                   {t('journey.titleEnd')}
@@ -228,7 +231,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
               {chapters.map((c, i) => (
                 <article
                   key={c.n}
-                  className='grid gap-2xl border-t border-brand-cream/15 py-lg md:grid-cols-12 md:py-xl group'
+                  className={`sr-up sr-d${(i % 3) + 1} grid gap-2xl border-t border-brand-cream/15 py-lg md:grid-cols-12 md:py-xl group`}
                 >
                   <p className='md:col-span-2 font-heading text-5xl font-light text-secondary-light'>
                     {c.n}
@@ -275,7 +278,7 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
           className='mx-auto w-full max-w-[1400px] px-4xl pt-6xl md:pt-14 pb-lg md:pb-2xl'
         >
           <div className='mb-4xl grid gap-4xl md:grid-cols-12'>
-            <div className='md:col-span-5'>
+            <div className='sr-up md:col-span-5'>
               <p className='text-xs uppercase tracking-[0.25em] text-brand-green'>
                 {t('suspects.chapter')}
               </p>
@@ -300,7 +303,10 @@ export default async function FoodWasteFactsPage({ params }: FoodWasteFactsPageP
 
           <div className='grid gap-px bg-brand-deep/15 md:grid-cols-2 lg:grid-cols-3 overflow-hidden rounded-sm'>
             {suspects.map((w, i) => (
-              <article key={w.item} className='bg-brand-cream p-lg transition-colors group'>
+              <article
+                key={w.item}
+                className={`sr-up sr-d${(i % 3) + 1} bg-brand-cream p-lg transition-colors group`}
+              >
                 <p className='font-heading text-5xl font-light text-brand-deep/40'>0{i + 1}</p>
                 <p className='mt-lg text-[11px] uppercase tracking-[0.2em] text-brand-green'>
                   {w.sector}

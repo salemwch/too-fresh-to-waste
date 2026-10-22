@@ -87,12 +87,15 @@ export const CronLockName = {
 
   // ── Housekeeping ─────────────────────────────────────────────────────────
   ARCHIVE_DAILY: 'archive.daily',
+  CLOSED_ACCOUNT_ANONYMIZATION: 'users.closed-account-anonymization',
   AUTH_CLEANUP: 'auth.cleanup',
   TRIAL_EXPIRY: 'admin.trial-expiry',
   // Durable deadlines: catch up what a lost delayed job missed
   DELIVERY_TIMEOUT_SWEEP: 'drivers.delivery-timeout-sweep',
   PICKUP_REMINDER_SWEEP: 'orders.pickup-reminder-sweep',
   ESTABLISHMENT_REACTIVATION: 'admin.establishment-reactivation',
+  SUPPORT_EMAIL_SWEEP: 'order-issues.support-email-sweep',
+  PRIVATE_UPLOAD_SWEEP: 'order-issues.private-upload-sweep',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

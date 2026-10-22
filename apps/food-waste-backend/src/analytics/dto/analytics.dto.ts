@@ -417,10 +417,7 @@ class WidgetVisualizationDto {
     | 'heatmap'
     | undefined;
 
-  @ApiPropertyOptional({
-    description: 'X-axis field',
-    example: 'date',
-  })
+  @ApiPropertyOptional({ type: String, description: 'X-axis field', example: 'date' })
   @IsOptional()
   @IsString()
   xAxis?: string | undefined;
@@ -437,6 +434,7 @@ class WidgetVisualizationDto {
   yAxis?: string | string[] | undefined;
 
   @ApiPropertyOptional({
+    type: [String],
     description: 'Color scheme',
     example: ['#3B82F6', '#EF4444', '#10B981'],
   })
@@ -446,6 +444,7 @@ class WidgetVisualizationDto {
   colorScheme?: string[] | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Field to color by (for scatter plots and other charts)',
     example: 'category',
   })
@@ -454,6 +453,7 @@ class WidgetVisualizationDto {
   colorBy?: string | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Field for pie/donut charts',
     example: 'payment_method',
   })
@@ -462,6 +462,7 @@ class WidgetVisualizationDto {
   field?: string | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Value field for heatmaps',
     example: 'order_count',
   })
@@ -470,6 +471,7 @@ class WidgetVisualizationDto {
   value?: string | undefined;
 
   @ApiPropertyOptional({
+    type: [String],
     description: 'Metrics array for radial bar charts',
     example: ['metric1', 'metric2', 'metric3'],
   })
@@ -479,6 +481,7 @@ class WidgetVisualizationDto {
   metrics?: string[] | undefined;
 
   @ApiPropertyOptional({
+    type: [String],
     description: 'Table columns configuration',
     example: ['name', 'value', 'change'],
   })
@@ -488,6 +491,8 @@ class WidgetVisualizationDto {
   columns?: string[] | undefined;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Sorting configuration for tables',
     example: { column: 'value', direction: 'desc' },
   })
@@ -509,23 +514,18 @@ class WidgetVisualizationDto {
   @IsEnum(['heat', 'marker', 'cluster'])
   mapType?: 'heat' | 'marker' | 'cluster' | undefined;
 
-  @ApiPropertyOptional({
-    description: 'Map center latitude',
-    example: 40.7128,
-  })
+  @ApiPropertyOptional({ type: Number, description: 'Map center latitude', example: 40.7128 })
   @IsOptional()
   @IsNumber()
   centerLat?: number | undefined;
 
-  @ApiPropertyOptional({
-    description: 'Map center longitude',
-    example: -74.006,
-  })
+  @ApiPropertyOptional({ type: Number, description: 'Map center longitude', example: -74.006 })
   @IsOptional()
   @IsNumber()
   centerLng?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Map zoom level',
     example: 10,
     minimum: 1,
@@ -538,6 +538,8 @@ class WidgetVisualizationDto {
   zoom?: number | undefined;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Additional display options',
   })
   @IsOptional()

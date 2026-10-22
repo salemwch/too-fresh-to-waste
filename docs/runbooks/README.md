@@ -12,6 +12,7 @@ domain `api.toofreshtowaste.com`), web on Vercel (Hobby), both deployed from
 | [restore.md](restore.md)                             | Taking a backup; data lost or corrupted   |
 | [credential-compromise.md](credential-compromise.md) | A secret, token or account may be exposed |
 | [android-release.md](android-release.md)             | Shipping a new build to Google Play       |
+| [ios-first-build.md](ios-first-build.md)             | Building the iOS app on a Mac, first time |
 | [access-token-keys.md](access-token-keys.md)         | Moving access tokens to ES256 (F-07)      |
 | [redis-migration.md](redis-migration.md)             | Moving production Redis to Render         |
 

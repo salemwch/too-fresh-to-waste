@@ -299,6 +299,10 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   PHONE_VERIFICATION_UNAVAILABLE: 'التحقق من الهاتف غير متاح مؤقتًا. حاول لاحقًا.',
   ACCOUNT_CREATE_FAILED: 'تعذّر إنشاء حسابك. حاول مرة أخرى.',
   USER_NOT_DELETED: 'هذا الحساب غير محذوف.',
+  USER_ANONYMIZED: 'تمّ مسح هذا الحساب ولم يعد بالإمكان استعادته.',
+  USER_RESTORE_WINDOW_ENDED: 'أُغلق هذا الحساب منذ أكثر من 30 يوماً ولم يعد بالإمكان استعادته.',
+  USER_ACCOUNT_CLOSED: 'هذا الحساب مغلق. استعِده قبل تغيير حالته.',
+  USER_STATUS_USE_DELETE: 'لإغلاق حساب أو مسحه، استخدم الحذف.',
   VERIFICATION_CODE_EXPIRED: 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.',
   BALLOT_NOT_OPEN: 'التصويت غير مفتوح حاليًا.',
   BALLOT_CLOSED: 'انتهى التصويت.',
@@ -372,6 +376,16 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   CODE_EXPIRED: 'انتهت صلاحية رمز الاستلام: انتهت فترة الاستلام.',
   PICKUP_ALREADY_DONE: 'تم تأكيد هذا الاستلام بالفعل.',
   CANCELLATION_WINDOW_CLOSED: 'لا يمكن إلغاء الطلبات في الساعة التي تسبق الاستلام.',
+  CANCEL_WINDOW_CLOSED:
+    'لا يمكن إلغاء الطلب المدفوع عبر الإنترنت إلا خلال 30 دقيقة من الدفع. إذا كانت هناك مشكلة، أبلغ عنها بدلًا من ذلك.',
+  ORDER_ISSUE_NOT_ELIGIBLE: 'لا يمكن الإبلاغ عن هذه المشكلة لهذا الطلب.',
+  ORDER_ISSUE_WINDOW_CLOSED: 'يجب الإبلاغ عن المشاكل خلال 24 ساعة. انتهت هذه المدة لهذا الطلب.',
+  ORDER_ISSUE_ALREADY_REPORTED:
+    'تم الإبلاغ عن مشكلة في هذا الطلب بالفعل. سيرد فريقنا عليك عبر البريد الإلكتروني.',
+  ORDER_ISSUE_PHOTO_REQUIRED: 'أضف صورة للطعام حتى يتمكن فريقنا من التحقق من المشكلة.',
+  ORDER_ISSUE_PHOTO_INVALID:
+    'تعذّرت قراءة هذه الصورة. استخدم صورة JPEG أو PNG أو WebP أصغر من 8 ميغابايت.',
+  ORDER_ISSUE_DESCRIPTION_REQUIRED: 'صف المشكلة في {min} أحرف على الأقل.',
   PAYMENT_METHOD_UNSUPPORTED: 'طريقة الدفع هذه غير متاحة. ادفع نقدًا أو عبر الإنترنت.',
   ONLINE_PAYMENT_UNAVAILABLE: 'الدفع عبر الإنترنت غير متاح حاليًا. يُرجى الدفع نقدًا.',
   ESTABLISHMENT_CREATE_FAILED: 'تعذّر إنشاء المحل. حاول مرة أخرى.',

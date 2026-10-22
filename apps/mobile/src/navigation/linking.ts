@@ -2,7 +2,9 @@
  * Deep Linking Configuration
  *
  * Handles two link types:
- *   1. Custom scheme  — foodwaste://  (development, QR codes)
+ *   1. Custom scheme  — toofreshtowaste://  (Konnect payment return, web
+ *      "open the app" links). Declared in AndroidManifest.xml and Info.plist
+ *      too; the web builds it in apps/web/src/lib/mobile-app-link.ts.
  *   2. Universal Links — https://toofreshtowaste.com  (production email links)
  *
  * Universal Links require:
@@ -33,7 +35,11 @@ import type { LinkingOptions } from '@react-navigation/native';
 let lastProcessedDeepLink: string | null = null;
 
 export const linkingConfig: LinkingOptions<RootNavigatorParamList> = {
-  prefixes: ['foodwaste://', 'https://toofreshtowaste.com', 'https://www.toofreshtowaste.com'],
+  prefixes: [
+    'toofreshtowaste://',
+    'https://toofreshtowaste.com',
+    'https://www.toofreshtowaste.com',
+  ],
 
   config: {
     screens: {

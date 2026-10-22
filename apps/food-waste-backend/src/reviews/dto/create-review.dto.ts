@@ -65,6 +65,7 @@ function parseMetadataTransform({ value }: { value: unknown }): Record<string, u
 
 class DetailedRatingsDto {
   @ApiPropertyOptional({
+    type: Number,
     description: 'Food quality rating',
     minimum: 1,
     maximum: 5,
@@ -77,6 +78,7 @@ class DetailedRatingsDto {
   foodQuality?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Service quality rating',
     minimum: 1,
     maximum: 5,
@@ -89,6 +91,7 @@ class DetailedRatingsDto {
   serviceQuality?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Value for money rating',
     minimum: 1,
     maximum: 5,
@@ -101,6 +104,7 @@ class DetailedRatingsDto {
   valueForMoney?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Packaging quality rating',
     minimum: 1,
     maximum: 5,
@@ -113,6 +117,7 @@ class DetailedRatingsDto {
   packaging?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Pickup experience rating',
     minimum: 1,
     maximum: 5,
@@ -125,6 +130,7 @@ class DetailedRatingsDto {
   pickupExperience?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Sustainability rating',
     minimum: 1,
     maximum: 5,
@@ -147,6 +153,7 @@ export class CreateReviewDto implements CreateReviewInput {
   establishmentId!: string;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'ID of the order (if reviewing based on an order)',
     example: '507f1f77bcf86cd799439012',
   })
@@ -155,6 +162,7 @@ export class CreateReviewDto implements CreateReviewInput {
   orderId?: string | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'ID of the specific offer being reviewed',
     example: '507f1f77bcf86cd799439013',
   })
@@ -205,6 +213,7 @@ export class CreateReviewDto implements CreateReviewInput {
   comment!: string;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Review title/summary',
     minLength: 3,
     maxLength: 100,
@@ -229,6 +238,7 @@ export class CreateReviewDto implements CreateReviewInput {
   images?: string[] | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Location where review was written',
     maxLength: 100,
     example: 'Paris, France',
@@ -260,6 +270,7 @@ export class CreateReviewDto implements CreateReviewInput {
   tags?: string[] | undefined;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Whether the reviewer recommends this establishment',
     default: false,
     example: true,
@@ -270,8 +281,10 @@ export class CreateReviewDto implements CreateReviewInput {
   isRecommended?: boolean | undefined;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Additional metadata for the review',
-    type: Object,
+
     example: { deviceType: 'mobile', browserType: 'chrome' },
   })
   @IsOptional()
@@ -282,6 +295,7 @@ export class CreateReviewDto implements CreateReviewInput {
 
 export class UpdateReviewDto extends PartialType(CreateReviewDto) implements UpdateReviewInput {
   @ApiPropertyOptional({
+    type: String,
     description: 'Reason for updating the review',
     maxLength: 500,
     example: 'Updated after second visit',
@@ -320,6 +334,7 @@ export class ReviewModerationDto implements ReviewModerationInput {
   status!: ReviewStatus;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Reason for moderation action',
     maxLength: 500,
     example: 'Approved - meets community guidelines',
@@ -356,6 +371,7 @@ export class ReviewReportDto implements ReviewReportInput {
   reason!: 'spam' | 'inappropriate' | 'fake' | 'offensive' | 'irrelevant' | 'other';
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Additional details about the report',
     maxLength: 500,
     example: 'This review contains promotional content not related to the actual experience.',
@@ -403,6 +419,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   status?: ReviewStatus | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Filter by minimum rating',
     minimum: 1,
     maximum: 5,
@@ -416,6 +433,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   minRating?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Filter by maximum rating',
     minimum: 1,
     maximum: 5,
@@ -447,6 +465,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   sentiment?: SentimentType | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Search term for filtering reviews',
     maxLength: 100,
     example: 'delicious',
@@ -481,6 +500,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   sortOrder: 'asc' | 'desc' = 'desc';
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Filter by establishment ID',
     example: '507f1f77bcf86cd799439011',
   })
@@ -489,6 +509,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   establishmentId?: string | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Filter by reviewer ID',
     example: '507f1f77bcf86cd799439012',
   })
@@ -497,6 +518,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   reviewerId?: string | undefined;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Filter by verified purchase only',
     default: false,
     example: true,
@@ -507,6 +529,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   verifiedPurchaseOnly?: boolean | undefined;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Filter by recommended reviews only',
     default: false,
     example: true,
@@ -517,6 +540,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   recommendedOnly?: boolean | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Filter reviews from date (ISO string)',
     example: '2024-01-01T00:00:00.000Z',
   })
@@ -528,6 +552,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   fromDate?: string | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Filter reviews to date (ISO string)',
     example: '2024-12-31T23:59:59.999Z',
   })
@@ -539,6 +564,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
   toDate?: string | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Filter by tags (comma-separated)',
     example: 'fresh,healthy,sustainable',
   })
@@ -549,6 +575,7 @@ export class ReviewQueryDto implements ReviewQueryInput {
 
 export class ReviewAnalyticsDto implements ReviewAnalyticsInput {
   @ApiPropertyOptional({
+    type: String,
     description: 'Start date for analytics (ISO string)',
     example: '2024-01-01T00:00:00.000Z',
   })
@@ -560,6 +587,7 @@ export class ReviewAnalyticsDto implements ReviewAnalyticsInput {
   startDate?: string | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'End date for analytics (ISO string)',
     example: '2024-12-31T23:59:59.999Z',
   })
@@ -584,6 +612,7 @@ export class ReviewAnalyticsDto implements ReviewAnalyticsInput {
   groupBy: 'day' | 'week' | 'month' | 'year' = 'month';
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Filter analytics by establishment ID',
     example: '507f1f77bcf86cd799439011',
   })
@@ -626,6 +655,7 @@ export class BulkReviewModerationDto implements BulkReviewModerationInput {
   action!: 'approve' | 'reject' | 'flag' | 'spam';
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Reason for bulk moderation action',
     maxLength: 500,
     example: 'Bulk approval of reviews that meet community guidelines',

@@ -41,6 +41,7 @@ export class CategoryPricingDto implements CategoryPricingInput {
  */
 export class UpdateDonationPoolDto implements UpdateDonationPoolInput {
   @ApiPropertyOptional({
+    type: Number,
     description: 'New target amount for the donation pool',
     example: 5000,
     minimum: 1,
@@ -53,6 +54,7 @@ export class UpdateDonationPoolDto implements UpdateDonationPoolInput {
   targetAmount?: number | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Cause / campaign description',
     example: 'Winter Food Relief 2026',
     minLength: 3,
@@ -74,6 +76,8 @@ export class UpdateDonationPoolDto implements UpdateDonationPoolInput {
   activeGoalCategory?: DonationGoalCategory | undefined;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     description: 'Target date / deadline for the pool (ISO 8601)',
     example: '2026-12-31T23:59:59.000Z',
   })

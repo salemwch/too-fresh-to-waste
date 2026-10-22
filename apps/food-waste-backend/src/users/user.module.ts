@@ -7,12 +7,14 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
 import { PasswordHistoryService } from '../auth/services/password-history.service';
 import { PasswordPolicyService } from '../auth/services/password-policy.service';
 import { Notification, NotificationSchema } from '../notifications/schemas/notification.schema';
+import { OrderIssuesModule } from '../order-issues/order-issues.module';
 
 import { PrivacyController } from './controllers/privacy.controller';
 import { USERS_SERVICE_TOKEN } from './interfaces';
 import { User, UserSchema } from './schemas/user.schema';
 import { MfaService } from './services/mfa.service';
 import { PrivacyComplianceService } from './services/privacy-compliance.service';
+import { ClosedAccountAnonymizationTask } from './tasks/closed-account-anonymization.task';
 import { UserPreferencesService } from './services/user-preferences.service';
 import { UsersController } from './user.controller';
 import { UsersService } from './user.service';
@@ -25,6 +27,7 @@ import { UsersService } from './user.service';
     ]),
     CommonModule,
     NotificationsModule, // Provides SmsNotificationService
+    OrderIssuesModule, // Issue reports in the data export and in erasure
   ],
   controllers: [UsersController, PrivacyController],
   providers: [
@@ -41,6 +44,7 @@ import { UsersService } from './user.service';
     PasswordPolicyService,
     PasswordHistoryService,
     UserPreferencesService,
+    ClosedAccountAnonymizationTask,
   ],
   exports: [
     MongooseModule, // Export User model for use in other modules (e.g., TenantContextMiddleware)

@@ -1,7 +1,14 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────────────
-# iOS Setup Script — Run on macOS only
-# Generates the Xcode project from RN 0.81 template and installs pods
+# iOS Setup Script - run on macOS only.
+#
+# The Xcode project (FoodWasteApp.xcodeproj/project.pbxproj) is committed: it is
+# the official React Native 0.87.1 template project plus this app's bundle id,
+# entitlements and GoogleService-Info.plist resource. This script no longer
+# regenerates it - an earlier version did, from the 0.81 template, and would
+# have overwritten all of that.
+#
+# Full walkthrough: docs/runbooks/ios-first-build.md
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -9,15 +16,15 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MOBILE_DIR="$(dirname "$SCRIPT_DIR")"
 MONOREPO_ROOT="$(dirname "$(dirname "$MOBILE_DIR")")"
 IOS_DIR="$SCRIPT_DIR"
+APP_DIR="$IOS_DIR/FoodWasteApp"
+GOOGLE_PLIST="$APP_DIR/GoogleService-Info.plist"
+INFO_PLIST="$APP_DIR/Info.plist"
+PLACEHOLDER="com.googleusercontent.apps.YOUR_REVERSED_CLIENT_ID"
+BUNDLE_ID="com.toofreshtowaste.app"
 
 echo "──────────────────────────────────────────────────"
-echo "  Too Fresh To Waste — iOS Setup"
+echo "  Too Fresh To Waste - iOS Setup"
 echo "──────────────────────────────────────────────────"
-echo ""
-echo "Monorepo root: $MONOREPO_ROOT"
-echo "Mobile app:    $MOBILE_DIR"
-echo "iOS dir:       $IOS_DIR"
-echo ""
 
 # ── Pre-flight checks ────────────────────────────────────────────────────────
 if [[ "$(uname)" != "Darwin" ]]; then
@@ -26,106 +33,96 @@ if [[ "$(uname)" != "Darwin" ]]; then
 fi
 
 if ! command -v xcodebuild &>/dev/null; then
-  echo "ERROR: Xcode is not installed. Install from the App Store."
+  echo "ERROR: Xcode is not installed. Install it from the App Store."
   exit 1
 fi
 
 if ! command -v pod &>/dev/null; then
-  echo "Installing CocoaPods..."
-  sudo gem install cocoapods
+  echo "ERROR: CocoaPods is not installed. Install it with: brew install cocoapods"
+  exit 1
 fi
 
 if ! command -v node &>/dev/null; then
-  echo "ERROR: Node.js is not installed."
+  echo "ERROR: Node.js is not installed (the repo needs Node 24.x)."
   exit 1
 fi
 
-echo "✓ All prerequisites met"
+if [[ ! -s "$IOS_DIR/FoodWasteApp.xcodeproj/project.pbxproj" ]]; then
+  echo "ERROR: FoodWasteApp.xcodeproj/project.pbxproj is missing or empty."
+  echo "       It is committed; restore it with git, do not regenerate it."
+  exit 1
+fi
+
+# ── Step 1: Firebase config (FirebaseApp.configure() crashes without it) ─────
 echo ""
+echo "Step 1: GoogleService-Info.plist..."
+if [[ ! -f "$GOOGLE_PLIST" ]]; then
+  echo "ERROR: $GOOGLE_PLIST not found."
+  echo "       Firebase console -> Project settings -> Add app -> iOS,"
+  echo "       bundle id $BUNDLE_ID, download GoogleService-Info.plist and put it"
+  echo "       in ios/FoodWasteApp/. It is gitignored; never commit it."
+  exit 1
+fi
 
-# ── Step 1: Generate project.pbxproj from RN template ────────────────────────
-echo "Step 1: Generating Xcode project..."
+PLIST_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :BUNDLE_ID" "$GOOGLE_PLIST" 2>/dev/null || true)
+if [[ "$PLIST_BUNDLE_ID" != "$BUNDLE_ID" ]]; then
+  echo "ERROR: GoogleService-Info.plist is for '$PLIST_BUNDLE_ID', the app is '$BUNDLE_ID'."
+  echo "       Download the plist of the iOS app registered with $BUNDLE_ID."
+  exit 1
+fi
+echo "✓ GoogleService-Info.plist found for $BUNDLE_ID"
 
-TEMP_DIR=$(mktemp -d)
-trap "rm -rf $TEMP_DIR" EXIT
-
-cd "$TEMP_DIR"
-npx --yes @react-native-community/cli init FoodWasteApp \
-  --version 0.81.0 \
-  --skip-install \
-  --skip-git-init \
-  --pm npm
-
-# Copy only the project file (we keep our custom AppDelegate, Info.plist, etc.)
-cp "$TEMP_DIR/FoodWasteApp/ios/FoodWasteApp.xcodeproj/project.pbxproj" \
-   "$IOS_DIR/FoodWasteApp.xcodeproj/project.pbxproj"
-
-echo "✓ project.pbxproj generated"
+# ── Step 2: Google Sign-In return scheme in Info.plist ───────────────────────
 echo ""
+echo "Step 2: Google Sign-In URL scheme..."
+REVERSED_CLIENT_ID=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" "$GOOGLE_PLIST" 2>/dev/null || true)
+if [[ -z "$REVERSED_CLIENT_ID" ]]; then
+  echo "ERROR: GoogleService-Info.plist has no REVERSED_CLIENT_ID."
+  echo "       Enable Google as a sign-in provider in Firebase Authentication,"
+  echo "       then download the plist again."
+  exit 1
+fi
+if grep -q "$PLACEHOLDER" "$INFO_PLIST"; then
+  sed -i '' "s|$PLACEHOLDER|$REVERSED_CLIENT_ID|" "$INFO_PLIST"
+  echo "✓ Info.plist now uses $REVERSED_CLIENT_ID (commit this change)"
+elif grep -q "<string>$REVERSED_CLIENT_ID</string>" "$INFO_PLIST"; then
+  echo "✓ Info.plist already uses $REVERSED_CLIENT_ID"
+else
+  echo "ERROR: Info.plist has a different Google URL scheme than this plist's"
+  echo "       REVERSED_CLIENT_ID ($REVERSED_CLIENT_ID). Check which one is right."
+  exit 1
+fi
 
-# ── Step 2: Create .xcode.env.local (if not exists) ──────────────────────────
-echo "Step 2: Setting up .xcode.env.local..."
-
+# ── Step 3: .xcode.env.local (node path for Xcode build phases) ──────────────
+echo ""
+echo "Step 3: .xcode.env.local..."
 if [[ ! -f "$IOS_DIR/.xcode.env.local" ]]; then
-  NODE_PATH=$(command -v node)
-  echo "export NODE_BINARY=$NODE_PATH" > "$IOS_DIR/.xcode.env.local"
-  echo "✓ Created .xcode.env.local pointing to $NODE_PATH"
+  echo "export NODE_BINARY=$(command -v node)" > "$IOS_DIR/.xcode.env.local"
+  echo "✓ Created .xcode.env.local"
 else
   echo "✓ .xcode.env.local already exists"
 fi
+
+# ── Step 4: Install pods ─────────────────────────────────────────────────────
 echo ""
-
-# ── Step 3: Install pods ─────────────────────────────────────────────────────
-echo "Step 3: Installing CocoaPods dependencies..."
-
-cd "$IOS_DIR"
-
-# Ensure node_modules exist (needed for pod install to resolve RN paths)
+echo "Step 4: CocoaPods..."
 if [[ ! -d "$MONOREPO_ROOT/node_modules/react-native" ]]; then
-  echo "  Running pnpm install first..."
-  cd "$MONOREPO_ROOT"
-  pnpm install
-  cd "$IOS_DIR"
+  (cd "$MONOREPO_ROOT" && pnpm install --frozen-lockfile)
 fi
+(cd "$IOS_DIR" && pod install --repo-update)
 
-bundle install 2>/dev/null || true
-pod install --repo-update
-
-echo ""
-echo "✓ Pods installed successfully"
-echo ""
-
-# ── Step 4: Verify ───────────────────────────────────────────────────────────
-echo "Step 4: Verifying setup..."
-
-if [[ -f "$IOS_DIR/FoodWasteApp.xcworkspace/contents.xcworkspacedata" ]]; then
-  echo "✓ FoodWasteApp.xcworkspace created"
-else
-  echo "ERROR: .xcworkspace was not generated. Check pod install output."
+if [[ ! -f "$IOS_DIR/FoodWasteApp.xcworkspace/contents.xcworkspacedata" ]]; then
+  echo "ERROR: FoodWasteApp.xcworkspace was not generated. Check the pod install output."
   exit 1
 fi
+echo "✓ Pods installed, FoodWasteApp.xcworkspace created"
 
 echo ""
 echo "──────────────────────────────────────────────────"
-echo "  ✓ iOS setup complete!"
+echo "  ✓ iOS setup complete"
 echo "──────────────────────────────────────────────────"
-echo ""
-echo "Next steps:"
-echo "  1. Add GoogleService-Info.plist to ios/FoodWasteApp/"
-echo "     → Download from Firebase Console → Project Settings → iOS app"
-echo ""
-echo "  2. Update the reversed client ID in Info.plist"
-echo "     → Find REVERSED_CLIENT_ID in GoogleService-Info.plist"
-echo "     → Replace 'com.googleusercontent.apps.YOUR_REVERSED_CLIENT_ID'"
-echo ""
-echo "  3. Open in Xcode:"
-echo "     open $IOS_DIR/FoodWasteApp.xcworkspace"
-echo ""
-echo "  4. Configure signing:"
-echo "     → Select FoodWasteApp target → Signing & Capabilities"
-echo "     → Set Team + Bundle Identifier (com.toofreshtowaste.app)"
-echo "     → Add 'Associated Domains' capability"
-echo ""
-echo "  5. Run on simulator:"
-echo "     cd $MOBILE_DIR && pnpm dev:ios"
-echo ""
+echo "Next:"
+echo "  1. open $IOS_DIR/FoodWasteApp.xcworkspace"
+echo "  2. FoodWasteApp target -> Signing & Capabilities -> choose your Team"
+echo "     (bundle id, Associated Domains and Push are already configured)"
+echo "  3. cd $MOBILE_DIR && pnpm dev:ios"

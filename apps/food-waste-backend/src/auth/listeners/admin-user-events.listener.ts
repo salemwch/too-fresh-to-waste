@@ -235,7 +235,7 @@ export class AdminUserEventsListener {
         // Refresh tokens live in their own collection and were revoked above;
         // MFA settings are part of the user document
         this.logger.log(
-          `Hard delete: Authentication data will be purged with user document for ${userId}`,
+          `Erasure: authentication data was removed by the account anonymisation for ${userId}`,
         );
       }
 

@@ -923,6 +923,37 @@ Mobile springs: `gentle` (d15/s120), `standard` (d20/s150), `bouncy` (d10/s120),
    `display: none`, replays then; accepted.) Filled marks still use `transform`.
    Nothing else may animate a paint property.
 
+### 8.4 Scroll reveal (marketing)
+
+One entrance for every marketing page, taken from `/parcless-bag` at the owner's
+request (2026-10-21): content rises into place as each piece scrolls into view,
+rather than a whole section appearing at once.
+
+| Property | Value                                                                                                            |
+| -------- | ---------------------------------------------------------------------------------------------------------------- |
+| Trigger  | each element, once, when 12% of it is in view (or, for one too tall for that, once its top is 12% up the screen) |
+| Duration | 700ms (inside `slowest`)                                                                                         |
+| Easing   | `cubic-bezier(0.25, 0.46, 0.45, 0.94)` (an ease-out)                                                             |
+| Rise     | `sr-up` 36px; `sr-left` / `sr-right` 60px; `sr-scale` 0.85                                                       |
+| Stagger  | `sr-d1` to `sr-d4`: 100ms steps                                                                                  |
+
+- **Opt in with a class, nothing else.** `sr-up` (or a sideways / scale variant)
+  on the element; `sr-d1`-`sr-d4` or an authored `--sr-delay` to stagger
+  siblings that enter together. `ScrollRevealObserver`, mounted once in the
+  marketing layout, finds every one, including ones rendered later.
+- **Never on the hero or anything above the fold.** It would start invisible on
+  load. The hero keeps its own `load` entrance.
+- **Never on a control the user is about to use** (a form field, a filter).
+  Headings, copy blocks, cards and figures only.
+- **A CSS animation of the `translate` / `scale` properties** (the transform
+  family, so §8.3 rule 1 holds), never a transition of `transform`: it composes
+  with an element's own tilt or hover lift and leaves its hover transitions
+  alone, so the class can go straight on a card.
+- Hidden only under `@media (scripting: enabled)`; reduced motion keeps a 350ms
+  fade with no movement (§8.3 rule 3).
+- Sideways entrances need `overflow-x-clip` on their section
+  (`scroll-reveal-clip.test.tsx`).
+
 ---
 
 ## 9. Responsive Behaviour
@@ -1435,6 +1466,14 @@ section hangs on), the way a person would mark up a printout.
 - **States:** none: the annotation is static text, with no hover or focus state.
   The word carries the link states.
 - **Interaction:** at most one per section; the target word is the only link.
+- **CTA note (owner decision 2026-10-21):** a page may point one note at its
+  main button (a store download or the merchant sign-up), the way the homepage
+  hero points "The app is free!" at its download button. One per page, only on
+  the button the page exists to sell, never on secondary buttons, and it says
+  something true about that button. It does not count toward §13.14's three-mark
+  cap: it is guidance, not emphasis. Shipped on `/consumer` (closing store
+  buttons, "L'appli est gratuite !") and `/partners` (hero kit button,
+  "Marketing gratuit !").
 - **Accessibility:** the target word is the focusable link with the visible
   text. The annotation and the arrow are decorative and `aria-hidden`.
 - **Responsive:** below `sm` a note is never hidden. It moves into normal flow,
@@ -1486,6 +1525,29 @@ Built from `apps/web/src/components/handdrawn/`. Never redraw a path locally.
   1.4.11 sets for non-text marks. The highlighter itself is 1.51 against cream.
   That is fine, because it is a tint behind text and not a graphical object the
   content depends on: the text on it is what must pass, and it does at 6.41.
+- **Ink palette (owner decision 2026-10-21, after Odoo's annotations).** On a
+  light ground, word marks take bright inks instead of `brand-green`, one per
+  mark type so a page reads as one hand:
+
+  | Mark                        | Tone       | Token          | Value     |
+  | --------------------------- | ---------- | -------------- | --------- |
+  | `CircleMark`                | `aqua`     | `ink-aqua`     | `#00D8C6` |
+  | `MarkerUnderline`           | `sky`      | `ink-sky`      | `#1EB4FC` |
+  | `MarkerUnderline dot`       | `blue`     | `ink-blue`     | `#5ABAF6` |
+  | the dot after it            | `sky`      | `ink-sky`      | `#1EB4FC` |
+  | `HighlighterMark` (default) | `marigold` | `ink-marigold` | `#FCB430` |
+
+  Measured on cream / white: aqua 1.64 / 1.80, sky 2.13 / 2.34, blue 1.95 /
+  2.15. Below 3:1, accepted because a word mark is decoration: `aria-hidden`,
+  and it now sits **behind** the letters (circle and underline at `z-index: -1`,
+  like the highlighter), so the word is never covered and nothing depends on the
+  mark being seen; WCAG 1.4.11 covers graphics needed to understand the content.
+  Text on the marigold highlighter is `primary-500` at 5.93. The dark teal
+  ground keeps gold and cream (the inks would pass there, 4.55-5.93, but gold
+  owns that ground, §2.2). Inks are for word marks only: never UI, text, icons
+  or fills. The dotted underline is for a word that ends its sentence, the dot
+  standing in for the full stop (homepage section 2, Heroes "join").
+
 - **Strokes:** round caps and joins, `currentColor`. Pen weight 2 (arrows) and
   marker weight 3.5-5 (circle 4.5, sparks 3.5-4.5), in viewBox units. No
   `vector-effect: non-scaling-stroke`: browsers disagree on how it interacts
@@ -3159,3 +3221,7 @@ deliberate decision from a drift.
 | 2026-10-18 | §3.4 and §13.13: hand-drawn notes show on phones, in flow, at `text-xl` below `sm` (owner request). Marketing sections that slide content in from the side clip their own horizontal overflow (`overflow-x-clip`); Android Chrome widened the page around them despite `overflow-x: clip` on `<html>`.                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 2026-10-20 | §3.1: font stacks rebuilt in `lib/font-stacks.ts` and set on `<html>` per direction (owner request: Arabic and first-paint audit). Arabic body text rendered in Segoe UI on Windows, because each face's own `fallback` list put `system-ui` before Noto Sans Arabic; those lists also stopped next/font from emitting its size-matched fallback faces. Web faces now come before every fallback, RTL puts Noto first in every stack (not only on `body`), and hand-written stacks (auth theme, FAQ, partner kit, two undefined variables on marketing) use the shared properties.                                                                                                                         |
 | 2026-10-21 | §13.16 opened: ink pieces, a second hand-drawn family that carries content and does not count toward §13.14's cap (owner pick from a concept page: pieces 1, 2, 3, 4 and 6; the pen route between steps was declined). New: `PenStrike` (/how-to-collect), `InkIcon` (/contact, /consumer quick wins, homepage audience split, /locations), `InkTick` (/how-to-collect lists), `TapedPrint` (/blog featured photo), `Postmark` (/contact).                                                                                                                                                                                                                                                                 |
+| 2026-10-21 | §8.4 added: one scroll reveal for every marketing page, taken from `/parcless-bag` at the owner's request. Each element rises in once 12% of it is in view (700ms, ease-out `cubic-bezier(0.25, 0.46, 0.45, 0.94)`, 36px), instead of a whole section at once. `ScrollRevealObserver` in the marketing layout replaces the page's own observer.                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-10-21 | §13.14 ink palette, owner decision after Odoo's annotations: on light grounds circles are `ink-aqua`, underlines `ink-sky`, a sentence-ending underline `ink-blue` with an `ink-sky` dot for its full stop, and the highlighter `ink-marigold` by default (pink stays available). Circle and underline now sit behind the letters (`z-index: -1`) instead of over them. The inks are below 3:1 on light grounds and accepted as decoration; the dark teal ground keeps gold and cream.                                                                                                                                                                                                                     |
+| 2026-10-21 | §13.13 CTA note, owner decision: one note per page may point at the page's main button and does not count toward the three-mark cap. Added on `/consumer` (closing store buttons) and `/partners` (hero kit button).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-10-21 | Section waves: the 14 inline 1440-wide wave dividers on /careers, /consumer, /esg, /how-to-collect and /humanity-mission are one `SectionWave` component (`components/sections/SectionWave.tsx`). It overhangs the section edge by 1px: the wave height is fractional at most widths, and ending exactly on the edge let a sub-pixel strip of teal show through as a grey line under the wave. Two raw `#f9f3f0` fills became `fill-cream`.                                                                                                                                                                                                                                                                |

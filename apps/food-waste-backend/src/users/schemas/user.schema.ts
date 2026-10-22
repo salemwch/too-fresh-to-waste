@@ -438,6 +438,18 @@ export class User {
   @Prop()
   anonymizedAt?: Date;
 
+  /**
+   * When `admin.user.deleted` (hardDelete) was published for this anonymised
+   * account, for its listeners to erase what lives elsewhere (order delivery
+   * addresses, sessions, device tokens). Null on an anonymised row means not
+   * yet: the daily ClosedAccountAnonymizationTask publishes it until it goes
+   * through (publish failure, crash after the write, rows the migration
+   * anonymised). It records publication; the in-process bus does not wait
+   * for the listeners themselves.
+   */
+  @Prop({ type: Date, default: null })
+  erasureNotifiedAt?: Date | null;
+
   // Security & Audit Fields
   @Prop({
     type: [

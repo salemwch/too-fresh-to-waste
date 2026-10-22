@@ -56,12 +56,17 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
 
-        <!-- Custom URL Scheme: foodwaste:// (development / QR testing) -->
+        <!--
+          Custom URL scheme: toofreshtowaste:// (Konnect payment return, web
+          "open the app" links). Every custom-scheme prefix in
+          src/navigation/linking.ts must be declared here and in Info.plist
+          (linking.test.ts checks it).
+        -->
         <intent-filter>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.DEFAULT" />
             <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="foodwaste" />
+            <data android:scheme="toofreshtowaste" />
         </intent-filter>
 
         <!--

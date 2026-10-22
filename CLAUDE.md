@@ -309,6 +309,21 @@ the 2-hour pickup reminder (`PickupReminderService`, at most once via
 (`metadata.scheduledReactivation`, sweep only). New delayed work follows the
 same rule. See `.claude/work/durable-deadlines.md`.
 
+### A user row is never removed
+
+Orders, payments, refunds, reviews, issue reports and payouts point at the user
+by id. Closing an account (`UsersService.softDelete`) keeps the row and its data
+for 30 days so an admin can restore it; the daily
+`ClosedAccountAnonymizationTask` then anonymises it. Erasing now (privacy
+`anonymization` / `complete_deletion`, admin hard delete) is
+`UsersService.eraseAccount`: anonymised at once. Every anonymisation is the one
+pipeline update in `users/utils/account-anonymization.util.ts`, run with
+`{ timestamps: false }` so a rerun changes nothing - never
+`$set: { field: undefined }` (Mongoose drops it). Closing and erasing go only
+through those two methods: the admin status endpoint refuses DELETED /
+ANONYMIZED. A lost `admin.user.deleted` is republished by the daily task from
+`erasureNotifiedAt`. See `.claude/work/account-closure-anonymisation.md`.
+
 ### Establishment Population
 
 `order.establishmentId` can be `string` OR populated object. Always use
@@ -583,6 +598,12 @@ see `.claude/rules/work-state.md`.
 @Prop({ type: Date })
 expiresAt?: Date | undefined;
 ```
+
+The same applies to `@ApiProperty` / `@ApiPropertyOptional`: without `type:`, a
+union is documented as a bare object and `pnpm generate` turns it into
+`Record<string, never>`. Use `type: Boolean` / `() => SomeDto` / `[String]`, or
+`type: 'object', additionalProperties: true` for a free-form map.
+`common/dto/__tests__/api-property-types.spec.ts` fails on any that is missing.
 
 ### Backend response envelope access
 

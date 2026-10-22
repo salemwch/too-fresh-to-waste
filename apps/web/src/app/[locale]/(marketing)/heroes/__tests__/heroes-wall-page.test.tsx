@@ -368,14 +368,16 @@ describe.each(LOCALES)('Heroes Wall (%s)', (locale, messages) => {
     const count = (kind: string) => marks.filter(m => m.getAttribute('data-mark') === kind).length;
 
     // Hero: eyebrow underline, heart. Wall: thanks underline + heart. Join:
-    // heading underline, then the slogan's highlight, ticks and globe.
+    // heading underline and its full-stop dot (§13.14 ink palette), then the
+    // slogan's highlight, ticks and globe.
     expect(count('underline')).toBe(3);
+    expect(count('underline-dot')).toBe(1);
     expect(count('heart')).toBe(2);
     expect(count('spark')).toBe(1);
     expect(count('highlight')).toBe(1);
     expect(count('globe')).toBe(1);
     // Nothing else: a new kind of mark has to be added here on purpose.
-    expect(marks).toHaveLength(8);
+    expect(marks).toHaveLength(9);
     expect(container.querySelector('main section:nth-of-type(4)')).toBeNull();
     marks.forEach(mark => {
       expect(

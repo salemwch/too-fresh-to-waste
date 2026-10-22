@@ -32,6 +32,7 @@ import { LoyaltyModule } from './loyalty/loyalty.module';
 import { ModerationModule } from './moderation/moderation.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OffersModule } from './offers/offers.module';
+import { OrderIssuesModule } from './order-issues/order-issues.module';
 import { OrdersModule } from './orders/order.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { PaymentModule } from './payments/payments.module';
@@ -123,6 +124,7 @@ import { VotingModule } from './voting/voting.module';
     EstablishmentsModule,
     OffersModule,
     OrdersModule,
+    OrderIssuesModule,
     OrganizationsModule,
     PaymentModule,
     ReviewsModule,

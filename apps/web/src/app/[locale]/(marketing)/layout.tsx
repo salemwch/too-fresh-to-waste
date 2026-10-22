@@ -4,6 +4,7 @@ import { MARKETING_LAYOUT_NAMESPACES } from '@/i18n/marketing-namespaces';
 import { Footer } from '@/components/layout';
 import { HeroesCta } from '@/components/sections';
 import { AppLaunchModal } from '@/components/sections/AppLaunchModal';
+import { ScrollRevealObserver } from '@/components/motion/ScrollRevealObserver';
 
 // Marketing pages are static content — revalidate every 24h (ISR).
 // Vercel serves cached HTML instantly; regenerates in background when stale.
@@ -27,6 +28,9 @@ export default async function MarketingLayout({ children, params }: MarketingLay
         wraps only the layout's components below, so no namespace is sent twice.
       */}
       <div id='main-content'>{children}</div>
+
+      {/* One observer for every `.sr-*` entrance on the page (DESIGN.md §8.4). */}
+      <ScrollRevealObserver />
 
       <ClientMessages namespaces={MARKETING_LAYOUT_NAMESPACES}>
         {/* Join local heroes (replaced the Brevo newsletter signup) */}

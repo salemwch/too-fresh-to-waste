@@ -46,13 +46,7 @@ export function EnterpriseForm() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.6, ease: 'easeOut' }}
-      className='relative rounded-3xl overflow-hidden bg-white border border-brand-teal/15 shadow-teal-form'
-    >
+    <div className='sr-up sr-d2 relative rounded-3xl overflow-hidden bg-white border border-brand-teal/15 shadow-teal-form'>
       <div className='p-4xl md:p-6xl'>
         <p className='text-xs font-bold uppercase tracking-[0.2em] mb-sm text-accent-500'>
           {t('hero.eyebrow')}
@@ -230,6 +224,6 @@ export function EnterpriseForm() {
           )}
         </AnimatePresence>
       </div>
-    </motion.div>
+    </div>
   );
 }

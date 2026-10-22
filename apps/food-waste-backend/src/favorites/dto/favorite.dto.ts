@@ -41,17 +41,17 @@ function parseBooleanQueryValue(value: unknown): unknown {
 }
 
 class FavoritePreferenceDto {
-  @ApiProperty({ required: false, default: true })
+  @ApiProperty({ type: Boolean, required: false, default: true })
   @IsOptional()
   @IsBoolean()
   notifications?: boolean | undefined;
 
-  @ApiProperty({ required: false, default: true })
+  @ApiProperty({ type: Boolean, required: false, default: true })
   @IsOptional()
   @IsBoolean()
   emailAlerts?: boolean | undefined;
 
-  @ApiProperty({ required: false, default: true })
+  @ApiProperty({ type: Boolean, required: false, default: true })
   @IsOptional()
   @IsBoolean()
   pushNotifications?: boolean | undefined;
@@ -68,7 +68,7 @@ class FavoritePreferenceDto {
   @IsNumber({}, { each: true })
   preferredDays?: number[] | undefined;
 
-  @ApiProperty({ required: false, default: 5 })
+  @ApiProperty({ type: Number, required: false, default: 5 })
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -85,12 +85,12 @@ export class AddFavoriteDto implements AddFavoriteInput {
   @IsMongoId()
   itemId!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   itemName?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   itemImage?: string | undefined;
@@ -107,7 +107,7 @@ export class AddFavoriteDto implements AddFavoriteInput {
   @IsString({ each: true })
   tags?: string[] | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   notes?: string | undefined;
@@ -126,12 +126,12 @@ export class UpdateFavoriteDto implements UpdateFavoriteInput {
   @IsString({ each: true })
   tags?: string[] | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   notes?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
   @IsBoolean()
   isActive?: boolean | undefined;
@@ -143,12 +143,12 @@ export class FavoritesFilterDto implements FavoritesFilterInput {
   @IsEnum(FavoriteType)
   type?: FavoriteType | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   tag?: string | undefined;
 
-  @ApiProperty({ required: false, default: true })
+  @ApiProperty({ type: Boolean, required: false, default: true })
   @IsOptional()
   @Transform(({ value }) => parseBooleanQueryValue(value))
   @IsBoolean()
@@ -189,7 +189,7 @@ export class CreateFavoriteListDto implements CreateFavoriteListInput {
   @IsString()
   name!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   description?: string | undefined;
@@ -199,12 +199,12 @@ export class CreateFavoriteListDto implements CreateFavoriteListInput {
   @IsEnum(ListVisibility)
   visibility!: ListVisibility;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   iconEmoji?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   coverImage?: string | undefined;
@@ -217,12 +217,12 @@ export class CreateFavoriteListDto implements CreateFavoriteListInput {
 }
 
 export class UpdateFavoriteListDto implements UpdateFavoriteListInput {
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   name?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   description?: string | undefined;
@@ -232,12 +232,12 @@ export class UpdateFavoriteListDto implements UpdateFavoriteListInput {
   @IsEnum(ListVisibility)
   visibility?: ListVisibility | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   iconEmoji?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   coverImage?: string | undefined;
@@ -248,7 +248,7 @@ export class UpdateFavoriteListDto implements UpdateFavoriteListInput {
   @IsString({ each: true })
   tags?: string[] | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
   @IsBoolean()
   isActive?: boolean | undefined;
@@ -263,12 +263,12 @@ export class AddToListDto implements AddToListInput {
   @IsString()
   type!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   notes?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Number, required: false })
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -281,7 +281,7 @@ export class ShareListDto implements ShareListInput {
   @IsMongoId({ each: true })
   userIds!: string[];
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   message?: string | undefined;
@@ -439,19 +439,19 @@ export class RecommendationFiltersDto implements RecommendationFiltersInput {
   @IsEnum(FavoriteType)
   type?: FavoriteType | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   category?: string | undefined;
 
-  @ApiProperty({ required: false, default: 10 })
+  @ApiProperty({ type: Number, required: false, default: 10 })
   @IsOptional()
   @IsNumber()
   @Min(1)
   @Max(100)
   maxDistance?: number | undefined;
 
-  @ApiProperty({ required: false, default: 0.5 })
+  @ApiProperty({ type: Number, required: false, default: 0.5 })
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -481,12 +481,12 @@ export class TrendsFiltersDto implements TrendsFiltersInput {
   @IsEnum(FavoriteType)
   type?: FavoriteType | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   category?: string | undefined;
 
-  @ApiProperty({ required: false, default: 5 })
+  @ApiProperty({ type: Number, required: false, default: 5 })
   @IsOptional()
   @IsNumber()
   @Min(1)

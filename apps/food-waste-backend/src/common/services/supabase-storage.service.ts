@@ -5,6 +5,7 @@ import {
   Logger,
   BadRequestException,
   InternalServerErrorException,
+  OnApplicationBootstrap,
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -41,7 +42,7 @@ export interface UploadOptions {
 }
 
 @Injectable()
-export class SupabaseStorageService implements OnModuleInit {
+export class SupabaseStorageService implements OnModuleInit, OnApplicationBootstrap {
   private readonly logger = new Logger(SupabaseStorageService.name);
   private supabase!: SupabaseClient;
   private bucketName!: string;
@@ -52,6 +53,11 @@ export class SupabaseStorageService implements OnModuleInit {
 
   onModuleInit(): void {
     this.initializeSupabase();
+  }
+
+  /** Not awaited: a slow or unreachable Supabase must never hold up boot. */
+  onApplicationBootstrap(): void {
+    void this.verifyPrivateBucket();
   }
 
   private initializeSupabase(): void {
@@ -322,6 +328,92 @@ export class SupabaseStorageService implements OnModuleInit {
       this.logger.error(`Failed to generate signed URL for ${fileNameOrUrl}:`, error);
       throw new InternalServerErrorException(appError('FILE_URL_FAILED'));
     }
+  }
+
+  // ── Private bucket ─────────────────────────────────────────────────────────
+  //
+  // Personal data (order issue photos) lives in SUPABASE_PRIVATE_BUCKET, which
+  // has no public URLs: it is read only through short-lived signed URLs. The
+  // caller has already validated and re-encoded the bytes, so these methods
+  // store exactly what they are given at exactly the path given.
+
+  private getPrivateBucketName(): string {
+    return this.configService.get<string>('SUPABASE_PRIVATE_BUCKET', 'private-uploads');
+  }
+
+  /**
+   * Checks at startup that SUPABASE_PRIVATE_BUCKET exists and is private, so a
+   * missing bucket shows up in the boot log, not as the first consumer's
+   * failed report. The owner creates the bucket; this never does. Logs and
+   * returns what it found; never throws, so boot carries on either way.
+   */
+  async verifyPrivateBucket(): Promise<
+    'not-configured' | 'ok' | 'missing' | 'public' | 'unreachable'
+  > {
+    if (!this.initialized || this.supabase === undefined) {
+      // initializeSupabase already warned that Supabase is not configured.
+      return 'not-configured';
+    }
+    const name = this.getPrivateBucketName();
+    try {
+      const { data, error } = await this.supabase.storage.getBucket(name);
+      if (error || !data) {
+        this.logger.error(
+          `Private bucket "${name}" (SUPABASE_PRIVATE_BUCKET) not found or not readable${
+            error ? `: ${error.message}` : ''
+          }. Order issue photos cannot be stored until it is created in Supabase as a private bucket.`,
+        );
+        return 'missing';
+      }
+      if (data.public) {
+        this.logger.error(
+          `Private bucket "${name}" (SUPABASE_PRIVATE_BUCKET) is PUBLIC: order issue photos are personal data. Make it private in Supabase.`,
+        );
+        return 'public';
+      }
+      this.logger.log(`Private bucket "${name}" found and private`);
+      return 'ok';
+    } catch (error) {
+      this.logger.error(
+        `Private bucket "${name}" could not be checked: ${this.getErrorMessage(error)}`,
+      );
+      return 'unreachable';
+    }
+  }
+
+  /** Stores `buffer` at `path` in the private bucket. Never overwrites. */
+  async uploadPrivateObject(path: string, buffer: Buffer, contentType: string): Promise<void> {
+    this.ensureInitialized();
+    const { error } = await this.supabase.storage
+      .from(this.getPrivateBucketName())
+      .upload(path, buffer, { contentType, upsert: false, duplex: 'half' });
+    if (error) {
+      this.logger.error(`Private upload failed for ${path}: ${error.message}`);
+      throw new InternalServerErrorException(appError('FILE_UPLOAD_FAILED'));
+    }
+  }
+
+  /** Removes `path` from the private bucket. */
+  async deletePrivateObject(path: string): Promise<void> {
+    this.ensureInitialized();
+    const { error } = await this.supabase.storage.from(this.getPrivateBucketName()).remove([path]);
+    if (error) {
+      this.logger.error(`Private delete failed for ${path}: ${error.message}`);
+      throw new InternalServerErrorException(appError('FILE_DELETE_FAILED'));
+    }
+  }
+
+  /** A signed URL for `path` in the private bucket, valid `expiresInSeconds`. */
+  async getPrivateSignedUrl(path: string, expiresInSeconds: number): Promise<string> {
+    this.ensureInitialized();
+    const { data, error } = await this.supabase.storage
+      .from(this.getPrivateBucketName())
+      .createSignedUrl(path, expiresInSeconds);
+    if (error) {
+      this.logger.error(`Signed URL failed for ${path}: ${error.message}`);
+      throw new InternalServerErrorException(appError('FILE_URL_FAILED'));
+    }
+    return data.signedUrl;
   }
 
   /**

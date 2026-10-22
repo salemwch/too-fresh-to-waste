@@ -27,7 +27,11 @@ export class NotificationResponseDto {
   @ApiProperty({ description: 'Notification body/message' })
   body!: string;
 
-  @ApiPropertyOptional({ description: 'Additional notification data' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Additional notification data',
+  })
   data?: Record<string, unknown>;
 
   @ApiPropertyOptional({ description: 'Notification image URL' })
@@ -188,7 +192,11 @@ export class SendNotificationResponseDto {
   @ApiPropertyOptional({ description: 'Current delivery status' })
   deliveryStatus?: 'sent' | 'delivered' | 'failed';
 
-  @ApiPropertyOptional({ description: 'Additional metadata from the notification provider' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Additional metadata from the notification provider',
+  })
   metadata?: Record<string, unknown>;
 
   @ApiPropertyOptional({ description: 'Notification ID in our system' })
@@ -246,7 +254,11 @@ export class NotificationPreferencesResponseDto {
   @ApiProperty({ description: 'Global SMS notification setting' })
   globalSmsEnabled!: boolean;
 
-  @ApiPropertyOptional({ description: 'Quiet hours configuration' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Quiet hours configuration',
+  })
   quietHours?: {
     enabled: boolean;
     startTime: string;
@@ -263,7 +275,11 @@ export class NotificationPreferencesResponseDto {
   @ApiPropertyOptional({ description: "User's timezone" })
   timezone?: string;
 
-  @ApiPropertyOptional({ description: 'Location-based notification preferences' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Location-based notification preferences',
+  })
   locationPreferences?: {
     radius: number;
     enableNearbyOffers: boolean;

@@ -7,7 +7,6 @@ import { EstablishmentsModule } from '../establishments/establishments.module';
 import { OffersModule } from '../offers/offers.module';
 import { OrdersModule } from '../orders/order.module';
 import { ReviewsModule } from '../reviews/reviews.module';
-import { UsersModule } from '../users/user.module';
 
 import { ArchiveService } from './archive.service';
 import { ArchiveData, ArchiveDataSchema } from './schemas/archive-data.schema';
@@ -26,7 +25,6 @@ import { ArchiveTask } from './tasks/archive.task';
     OffersModule,
     EstablishmentsModule,
     DonationsModule,
-    UsersModule,
   ],
   providers: [ArchiveService, ArchiveTask],
   exports: [ArchiveService],

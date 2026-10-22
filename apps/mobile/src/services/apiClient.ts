@@ -26,6 +26,7 @@ import {
   releaseTrackedAbortController,
 } from '@/services/requestCancellation';
 import { SecureStorage } from '@/services/SecureStorage';
+import { recordServerTime } from '@/services/serverClock';
 import { getAppDispatch } from '@/store/storeAccessor';
 import { Logger, NetworkLogger } from '@/utils/logger';
 import { decodeEntitiesDeep } from '@/utils/strings';
@@ -269,6 +270,10 @@ const createApiClient = (): AxiosInstance => {
       // ✅ CLEANUP: Remove abort controller from tracking (request completed successfully)
       releaseTrackedAbortController(response.config.signal);
 
+      // The envelope timestamp is the server's clock: order deadlines are
+      // decided against it, never against the phone's (see serverClock.ts).
+      recordServerTime(response.data);
+
       // Decode HTML entities in all string values of the response body.
       // The backend sanitization layer HTML-encodes text for XSS prevention,
       // but React Native <Text> is not a browser and renders entities literally.
@@ -282,6 +287,9 @@ const createApiClient = (): AxiosInstance => {
       // ✅ TYPE SAFETY: Use typed config instead of `any`
       const originalRequest = error.config as RequestConfigWithTiming | undefined;
       releaseTrackedAbortController(originalRequest?.signal);
+
+      // Error envelopes carry the server's timestamp too.
+      recordServerTime(error.response?.data);
 
       // ✅ FIXED: Typo and arithmetic error (was requestStartStartTime, was using Boolean with arithmetic)
       const duration = Date.now() - (originalRequest?.requestStartTime ?? 0);

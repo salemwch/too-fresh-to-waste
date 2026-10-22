@@ -39,6 +39,8 @@ export const CronSchedule = {
   PICKUP_REMINDER_SWEEP: '25 1-59/5 * * * *',
   /** Every 5 minutes from minute 2, at :45. */
   ESTABLISHMENT_REACTIVATION: '45 2-59/5 * * * *',
+  /** Every 5 minutes from minute 2, at :10. */
+  SUPPORT_EMAIL_SWEEP: '10 2-59/5 * * * *',
   /** Every 5 minutes from minute 3, at :25. */
   OFFER_EXPIRY: '25 3-59/5 * * * *',
   /** Every 5 minutes from minute 4, at :45. */
@@ -53,6 +55,8 @@ export const CronSchedule = {
   MODERATION_HOURLY: '40 37 * * * *',
   /** Hourly at :53:40. */
   REVIEW_MODERATION_HOURLY: '40 53 * * * *',
+  /** Hourly at :43:40. */
+  PRIVATE_UPLOAD_SWEEP: '40 43 * * * *',
 } as const;
 
 export type CronScheduleName = keyof typeof CronSchedule;

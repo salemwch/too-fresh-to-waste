@@ -1297,6 +1297,17 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     return toPopulatedOwner(row?.ownerId);
   }
 
+  /**
+   * The email's "View details" button, to the web merchant dashboard where the
+   * owner sees the establishment's status. Same base URL as every other email
+   * link (WEB_FRONTEND_URL); without the locale, which the web adds on arrival.
+   * No button when the web URL is not configured: none beats one to localhost.
+   */
+  private merchantDashboardAction(): { clickAction: string } | Record<string, never> {
+    const base = this.configService.get<string>('WEB_FRONTEND_URL')?.trim().replace(/\/+$/, '');
+    return base ? { clickAction: `${base}/merchant/dashboard` } : {};
+  }
+
   private async sendApprovalNotification(
     establishment: EstablishmentDocument,
     approveDto: ApproveEstablishmentDto,
@@ -1339,6 +1350,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         payload: {
           title: copy.title,
           body: copy.body,
+          ...this.merchantDashboardAction(),
           data: {
             establishmentId: establishment._id.toString(),
             establishmentName: establishment.name,
@@ -1353,8 +1365,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           ownerName: `${owner.firstName ?? ''} ${owner.lastName ?? ''}`.trim() || 'Owner',
           status: establishment.status,
           reason: approveDto.reason ?? 'Not specified',
-          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
-          dashboardUrl: `${this.configService.get<string>('FRONTEND_URL', 'https://app.foodwaste.com')}/establishment/dashboard`,
+          supportEmail: this.configService.get<string>(
+            'SUPPORT_EMAIL',
+            'support@toofreshtowaste.com',
+          ),
         },
       };
 
@@ -1420,6 +1434,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
         payload: {
           title: copy.title,
           body: copy.body,
+          ...this.merchantDashboardAction(),
           data: {
             establishmentId: establishment._id.toString(),
             establishmentName: establishment.name,
@@ -1436,8 +1451,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
           newStatus: updateDto.status,
           reason: updateDto.reason ?? 'Not specified',
           reactivationDate: updateDto.reactivationDate?.toLocaleDateString() ?? 'Not specified',
-          supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@foodwaste.com'),
-          dashboardUrl: `${this.configService.get<string>('FRONTEND_URL', 'https://app.foodwaste.com')}/establishment/dashboard`,
+          supportEmail: this.configService.get<string>(
+            'SUPPORT_EMAIL',
+            'support@toofreshtowaste.com',
+          ),
         },
       };
 

@@ -416,6 +416,102 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
         EstablishmentStatus.SUSPENDED,
       );
     });
+
+    /** The HTML of the one email Resend was asked to send. */
+    const mailedHtml = (): string => {
+      expect(resendPost).toHaveBeenCalledTimes(1);
+      return (resendPost.mock.calls[0]?.[1] as { html: string }).html;
+    };
+
+    const ownerEmailActions: Array<
+      [string, EstablishmentStatus, (id: string) => Promise<unknown>]
+    > = [
+      [
+        'approval',
+        EstablishmentStatus.PENDING,
+        async id => {
+          const result = await establishments.approveEstablishment(
+            id,
+            { approved: true, sendNotification: true } as ApproveEstablishmentDto,
+            ADMIN_ID,
+            ADMIN_EMAIL,
+            '127.0.0.1',
+            'jest',
+          );
+          return result;
+        },
+      ],
+      [
+        'rejection',
+        EstablishmentStatus.PENDING,
+        async id => {
+          const result = await establishments.approveEstablishment(
+            id,
+            {
+              approved: false,
+              reason: 'Missing licence',
+              sendNotification: true,
+            } as ApproveEstablishmentDto,
+            ADMIN_ID,
+            ADMIN_EMAIL,
+            '127.0.0.1',
+            'jest',
+          );
+          return result;
+        },
+      ],
+      [
+        'status change',
+        EstablishmentStatus.ACTIVE,
+        async id => {
+          const result = await establishments.updateEstablishmentStatus(
+            id,
+            {
+              status: EstablishmentStatus.SUSPENDED,
+              reason: 'Hygiene inspection',
+              sendNotification: true,
+            } as UpdateEstablishmentStatusDto,
+            ADMIN_ID,
+            ADMIN_EMAIL,
+            '127.0.0.1',
+            'jest',
+          );
+          return result;
+        },
+      ],
+    ];
+
+    it.each(ownerEmailActions)(
+      'links the %s email to the web merchant dashboard',
+      async (_label, status, act) => {
+        // A trailing slash in the setting must not produce "//merchant".
+        CONFIG['WEB_FRONTEND_URL'] = 'https://toofreshtowaste.com/';
+        try {
+          const ownerId = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
+          await act(await establishment(status, ownerId));
+
+          // The web route is /[locale]/merchant/dashboard; the old link went to
+          // /establishment/dashboard on a domain we do not own, and never
+          // reached the email at all.
+          expect(mailedHtml()).toContain('href="https://toofreshtowaste.com/merchant/dashboard"');
+        } finally {
+          delete CONFIG['WEB_FRONTEND_URL'];
+        }
+      },
+    );
+
+    it.each(ownerEmailActions)(
+      'sends the %s email without a button when the web URL is not configured',
+      async (_label, status, act) => {
+        const ownerId = await user({ email: 'owner@lac.tn', role: UserRole.MERCHANT });
+        await act(await establishment(status, ownerId));
+
+        // Never a localhost link in a real merchant's inbox.
+        const html = mailedHtml();
+        expect(html).not.toContain('class="button"');
+        expect(html).not.toContain('localhost');
+      },
+    );
   });
 
   describe('user status emails', () => {

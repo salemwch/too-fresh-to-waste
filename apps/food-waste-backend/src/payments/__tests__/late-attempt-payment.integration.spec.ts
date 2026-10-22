@@ -34,6 +34,7 @@ import {
 import { PaymentAttemptSchema, type PaymentAttempt } from '../schemas/payment-attempt.schema';
 import { RefundRequestSchema } from '../schemas/refund-request.schema';
 import { KonnectOrderService } from '../services/konnect-order.service';
+import { UnpaidOrderService } from '../services/unpaid-order.service';
 import { PaymentExpiryTask } from '../tasks/payment-expiry.task';
 
 const MONGO_URI = requireMongoTestUri();
@@ -181,8 +182,9 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
       createSaleRecords: async (o: OrderDocument, _a: unknown, session: ClientSession) => {
         await connection.collection('sale_markers').insertOne({ orderId: o._id }, { session });
       },
-      // Wallet reversal is not under test here; the refund case is.
-      saleAmountFor: async () => {
+      // This suite is about refund cases. The wallet reversal has its own
+      // suite, refund-wallet-reversal.integration.spec.ts (real wallets).
+      saleFor: async () => {
         const none = await Promise.resolve(null);
         return none;
       },
@@ -199,11 +201,21 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
       paymentAttemptModel: attemptModel,
       konnectService,
       konnectOrderService: service,
+      // The real close (claim, attempts, stock back on sale).
+      unpaidOrders: new UnpaidOrderService(
+        connection,
+        orderModel as never,
+        offerModel as never,
+        attemptModel as never,
+        konnectService as never,
+        service,
+      ),
       cronLock: {
         runExclusive: async (_n: string, _t: number, fn: () => Promise<void>) => {
           await fn();
         },
       },
+      sentry: { captureMessage: jest.fn() },
       logger: noop(),
     });
   }, 60_000);
@@ -353,8 +365,12 @@ describe('Late and stray captured payments - against a real MongoDB replica set'
       konnect.set(refA, 'completed');
       konnect.set(refB, 'completed');
       const stale = await order(orderId);
-      const expire = (task as unknown as { expireOrder: (o: OrderDocument) => Promise<void> })
-        .expireOrder;
+      // The expiry step that writes: PaymentExpiryTask hands the stale candidate to it.
+      const expire = async function (this: unknown, o: OrderDocument): Promise<void> {
+        void this;
+        const unpaid = (task as unknown as { unpaidOrders: UnpaidOrderService }).unpaidOrders;
+        await unpaid.close(o._id, 'payment_window_ended');
+      };
 
       await Promise.allSettled([
         service.handleOrderWebhook(refA),

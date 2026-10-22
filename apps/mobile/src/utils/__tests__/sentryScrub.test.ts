@@ -21,8 +21,8 @@ describe('redactText', () => {
   it.each([
     [
       'a password-reset deep link',
-      'foodwaste://reset-password?token=8f3a91c2d4e5&lang=fr',
-      'foodwaste://reset-password?token=[redacted]&lang=fr',
+      'toofreshtowaste://reset-password?token=8f3a91c2d4e5&lang=fr',
+      'toofreshtowaste://reset-password?token=[redacted]&lang=fr',
     ],
     [
       'an e-mail verification link',
@@ -88,13 +88,13 @@ describe('scrubBreadcrumb', () => {
   it('redacts sensitive data keys and the text of every other value', () => {
     const crumb = scrubBreadcrumb({
       category: 'navigation',
-      message: 'opened foodwaste://reset-password?token=abc',
+      message: 'opened toofreshtowaste://reset-password?token=abc',
       data: { to: '/verify-email?token=abc', password: 'hunter2', status_code: 200 },
     });
 
     expect(crumb).toEqual({
       category: 'navigation',
-      message: 'opened foodwaste://reset-password?token=[redacted]',
+      message: 'opened toofreshtowaste://reset-password?token=[redacted]',
       data: { to: '/verify-email?token=[redacted]', password: '[redacted]', status_code: 200 },
     });
   });

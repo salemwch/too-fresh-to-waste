@@ -1,4 +1,3 @@
-import { UserStatus } from '@foodwaste/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, FilterQuery, Types } from 'mongoose';
@@ -11,7 +10,6 @@ import {
 import { Offer, OfferDocument } from '../offers/schemas/offer.schema';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { Review, ReviewDocument } from '../reviews/schemas/review.schema';
-import { User, UserDocument } from '../users/schemas/user.schema';
 
 import {
   ArchiveData,
@@ -54,8 +52,6 @@ export class ArchiveService {
     private readonly establishmentModel: Model<EstablishmentDocument>,
     @InjectModel(UserDonation.name)
     private readonly userDonationModel: Model<UserDonationDocument>,
-    @InjectModel(User.name)
-    private readonly userModel: Model<UserDocument>,
   ) {}
 
   // =========================================================================
@@ -63,8 +59,12 @@ export class ArchiveService {
   // =========================================================================
 
   /**
-   * Archive all soft-deleted records across the 6 entities
+   * Archive all soft-deleted records across the 5 entities
    * whose deletion date exceeds the retention window (30 days).
+   *
+   * Users are not archived: a user row is never removed, because orders,
+   * payments, refunds and reviews point at it. A closed account is anonymised
+   * in place after 30 days instead (UsersService.anonymizeClosedAccounts).
    *
    * @returns Array of per-entity archive results.
    */
@@ -87,14 +87,6 @@ export class ArchiveService {
     results.push(
       await this.archiveAndPurge(this.userDonationModel, standardQuery, 'userdonations'),
     );
-
-    // User uses status: 'deleted' instead of isDeleted flag
-    const userQuery = {
-      status: UserStatus.DELETED,
-      deletedAt: { $lte: cutoff },
-    };
-
-    results.push(await this.archiveAndPurge(this.userModel, userQuery, 'users'));
 
     return results;
   }
@@ -154,7 +146,7 @@ export class ArchiveService {
 
     try {
       // Bypass soft-delete middleware via includeDeleted option.
-      // All 6 entity schemas now support this pattern.
+      // All 5 entity schemas support this pattern.
       const docs = await model
         .find(query)
         .setOptions({ includeDeleted: true } as Record<string, unknown>)

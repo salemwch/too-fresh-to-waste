@@ -18,6 +18,7 @@ import {
 import { parseCommissionCutoff } from './commission-cutoff.util';
 import { describeWeakSecret } from './weak-secrets';
 import { parseAccessTokenKeyPair } from '../auth/utils/access-token-keys';
+import { KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES } from '../payments/constants/payment-timeout.constant';
 
 /**
  * A secret that is long enough AND is not a known development literal.
@@ -166,7 +167,7 @@ export const envValidationSchema = Joi.object({
   WEB_FRONTEND_URL: Joi.string().allow('').optional(),
 
   // ── Application Branding ────────────────────────────────────────────
-  SUPPORT_EMAIL: Joi.string().email().default('support@foodwaste.com'),
+  SUPPORT_EMAIL: Joi.string().email().default('support@toofreshtowaste.com'),
   // Inbox that receives job applications from the careers page.
   CAREERS_NOTIFY_EMAIL: Joi.string().email().default('contact@toofreshtowaste.com'),
   // Shared with the web app's API_PROXY_SECRET. When both are set, the visitor
@@ -212,7 +213,11 @@ export const envValidationSchema = Joi.object({
   ),
 
   // ── Konnect Order Payments ──────────────────────────────────────────
-  KONNECT_PAYMENT_TIMEOUT_MINUTES: Joi.number().integer().min(5).max(60).default(15),
+  KONNECT_PAYMENT_TIMEOUT_MINUTES: Joi.number()
+    .integer()
+    .min(5)
+    .max(60)
+    .default(KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES),
   KONNECT_ORDER_WEBHOOK_URL: Joi.when('NODE_ENV', {
     is: 'production',
     then: Joi.string().uri({ scheme: 'https' }).required().messages({
@@ -282,6 +287,12 @@ export const envValidationSchema = Joi.object({
     }),
     otherwise: Joi.string().optional(),
   }),
+  // A PRIVATE bucket (no public URLs): personal data such as order issue
+  // photos. Read only through signed URLs. It must exist in the Supabase
+  // project; the backend never creates buckets.
+  SUPABASE_PRIVATE_BUCKET: Joi.string()
+    .pattern(/^[a-z0-9][a-z0-9-]{1,62}$/)
+    .default('private-uploads'),
 
   // ── SMS master switch ────────────────────────────────────────────────
   // The one flag that decides whether Twilio exists at all. When false the

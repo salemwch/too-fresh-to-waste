@@ -197,6 +197,12 @@ export const ORDER_DETAIL_FIELDS = [
   'donationAmount',
   'deliveryMode',
   'expiresAt',
+  // The cancel window and the issue-report window read these
+  // (`canCancelPaidOrder`, `checkOrderIssueEligibility` in @foodwaste/shared),
+  // in OrdersService.cancel and in the consumer's order view.
+  'paidAt',
+  'pickedUpAt',
+  'deliveredAt',
   'createdAt',
   'updatedAt',
 ].join(' ');

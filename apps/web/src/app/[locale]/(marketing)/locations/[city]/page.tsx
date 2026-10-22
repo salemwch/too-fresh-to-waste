@@ -123,7 +123,7 @@ export default async function CityPage({ params }: CityPageProps) {
         {/* Local context - the unique-value block that keeps this off the
             doorway-page pile */}
         <section className='px-lg py-3xl md:py-4xl' aria-labelledby='context-heading'>
-          <div className='mx-auto max-w-3xl'>
+          <div className='sr-up mx-auto max-w-3xl'>
             <h2 id='context-heading' className='text-2xl font-semibold md:text-3xl'>
               {copy.whyHeading(cityName)}
             </h2>
@@ -140,7 +140,7 @@ export default async function CityPage({ params }: CityPageProps) {
 
         {/* Neighbourhoods - long-tail surface for "anti gaspi [quartier]" */}
         <section className='bg-muted px-lg py-3xl md:py-4xl' aria-labelledby='areas-heading'>
-          <div className='mx-auto max-w-3xl'>
+          <div className='sr-up mx-auto max-w-3xl'>
             <h2 id='areas-heading' className='text-2xl font-semibold md:text-3xl'>
               {copy.areasHeading(cityName)}
             </h2>
@@ -155,7 +155,7 @@ export default async function CityPage({ params }: CityPageProps) {
                   key={area.en}
                   className='rounded-full border border-border bg-card px-lg py-sm text-sm'
                 >
-                  {i === 0 ? <CircleMark tone='green'>{t(area, loc)}</CircleMark> : t(area, loc)}
+                  {i === 0 ? <CircleMark tone='aqua'>{t(area, loc)}</CircleMark> : t(area, loc)}
                 </li>
               ))}
             </ul>
@@ -165,7 +165,7 @@ export default async function CityPage({ params }: CityPageProps) {
         {/* FAQ - rendered visibly so the FAQPage schema describes real content */}
         {faqItems.length > 0 && (
           <section className='px-lg py-3xl md:py-4xl' aria-labelledby='faq-heading'>
-            <div className='mx-auto max-w-3xl'>
+            <div className='sr-up mx-auto max-w-3xl'>
               <h2 id='faq-heading' className='text-2xl font-semibold md:text-3xl'>
                 {copy.faqHeading(cityName)}
               </h2>
@@ -187,7 +187,7 @@ export default async function CityPage({ params }: CityPageProps) {
             instead of letting each page sit orphaned */}
         {nearbyCities.length > 0 && (
           <section className='bg-muted px-lg py-3xl md:py-4xl' aria-labelledby='nearby-heading'>
-            <div className='mx-auto max-w-3xl'>
+            <div className='sr-up mx-auto max-w-3xl'>
               <h2 id='nearby-heading' className='text-2xl font-semibold md:text-3xl'>
                 {copy.nearbyHeading}
               </h2>

@@ -10,7 +10,7 @@ import { useScrollReveal } from '@/hooks/useScrollReveal';
 /** The real order of things: the switch can be on before any bag, but nobody appears until one. */
 const STEPS = ['rescue', 'switchOn', 'photo'] as const;
 
-const underlined = marks.underlined('green', { play: 'reveal' });
+const underlined = marks.underlined('blue', { play: 'reveal', dot: true });
 
 interface JoinTheWallProps {
   id: string;
@@ -36,7 +36,7 @@ export function JoinTheWall({ id }: JoinTheWallProps) {
       className='scroll-mt-14 bg-background px-md py-3xl md:px-lg md:py-4xl lg:px-xl lg:py-5xl'
     >
       <div className='mx-auto grid max-w-7xl gap-2xl lg:grid-cols-12 lg:gap-xl'>
-        <div ref={headingRef} className='lg:col-span-5'>
+        <div ref={headingRef} className='sr-up lg:col-span-5'>
           <h2
             id='join-heading'
             className='font-heading text-3xl font-semibold tracking-tight text-primary-500 md:text-4xl'
@@ -78,7 +78,7 @@ export function JoinTheWall({ id }: JoinTheWallProps) {
         <div className='lg:col-span-6 lg:col-start-7'>
           <ol className='flex flex-col gap-lg'>
             {STEPS.map((step, i) => (
-              <li key={step} className='flex gap-md'>
+              <li key={step} className={`sr-up sr-d${i + 1} flex gap-md`}>
                 <span
                   aria-hidden='true'
                   className='flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-50 font-heading text-lg font-bold text-primary-500'

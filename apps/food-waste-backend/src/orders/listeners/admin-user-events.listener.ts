@@ -207,7 +207,7 @@ export class AdminUserEventsListener {
       // For hard delete, anonymize order history for GDPR compliance
       if (event.hardDelete) {
         await this.orderService.anonymizeUserOrders(event.userId);
-        this.logger.log(`Anonymized order history for hard-deleted user ${event.userId}`);
+        this.logger.log(`Anonymized order history for erased user ${event.userId}`);
       }
 
       this.logger.log(`Successfully handled orders for deleted user ${event.userId}`);

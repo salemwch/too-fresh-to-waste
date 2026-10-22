@@ -1,6 +1,11 @@
 import * as crypto from 'crypto';
 
-import { DEFAULT_CURRENCY, ORDER_GRACE_PERIOD_MS, UserRole } from '@foodwaste/shared';
+import {
+  DEFAULT_CURRENCY,
+  ORDER_GRACE_PERIOD_MS,
+  UserRole,
+  canCancelPaidOrder,
+} from '@foodwaste/shared';
 import { InjectQueue } from '@nestjs/bull';
 import {
   Injectable,
@@ -58,7 +63,15 @@ import { NotificationService } from '../notifications/services/notification.serv
 import { NotificationTrigger } from '../notifications/types/notification.types';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
 import { Payment, PaymentDocument, PaymentStatus } from '../payments/schemas/payment.schema';
+import {
+  KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES,
+  paymentExpiresAtFor,
+} from '../payments/constants/payment-timeout.constant';
 import { KonnectOrderService } from '../payments/services/konnect-order.service';
+import {
+  REFUND_CASE_OPENED,
+  type RefundCaseOpenedEvent,
+} from '../order-issues/order-issues.events';
 import { CommissionService } from '../payments/services/commission.service';
 import { PayoutService } from '../payments/services/payout.service';
 import { RefundService } from '../payments/services/refund.service';
@@ -575,6 +588,8 @@ export class OrdersService {
         );
 
         // 7. Create and save order
+        // Order expires when offer expires + 30min grace period
+        const orderExpiresAt = new Date(earliestOfferExpiry.getTime() + ORDER_GRACE_PERIOD_MS);
         const order = new this.orderModel({
           orderNumber,
           customerId: new Types.ObjectId(customerId),
@@ -607,19 +622,20 @@ export class OrdersService {
           establishmentAddress: establishment.address,
           customerNotes: createOrderDto.customerNotes,
           donationAmount, // Add donation tracking
-          // Order expires when offer expires + 30min grace period
-          expiresAt: new Date(earliestOfferExpiry.getTime() + ORDER_GRACE_PERIOD_MS),
+          expiresAt: orderExpiresAt,
           // Delivery fields — set at creation, never mutated
           deliveryMode: createOrderDto.deliveryMode ?? 'pickup',
           paymentControl,
           ...(createOrderDto.paymentMethod === 'online'
             ? {
                 paymentProvider: 'konnect' as const,
-                paymentExpiresAt: new Date(
-                  Date.now() +
-                    this.configService.get<number>('KONNECT_PAYMENT_TIMEOUT_MINUTES', 15) *
-                      60 *
-                      1000,
+                paymentExpiresAt: paymentExpiresAtFor(
+                  Date.now(),
+                  this.configService.get<number>(
+                    'KONNECT_PAYMENT_TIMEOUT_MINUTES',
+                    KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES,
+                  ),
+                  orderExpiresAt,
                 ),
                 paymentAttemptSequence: 0,
               }
@@ -1279,6 +1295,12 @@ export class OrdersService {
    * STALE_UNDELIVERED on the driver-cash reconciliation instead.
    */
   private static readonly NOT_EXPIRABLE: OrderStatus[] = [
+    // Waiting for its online payment: the general expiry never closes it,
+    // because it cannot ask Konnect. PaymentExpiryTask and the payment check
+    // close it after asking (UnpaidOrderService); the customer's cancel and
+    // an account closure still can. So a slow or unreachable provider never
+    // turns a payment that may have gone through into an expiry.
+    OrderStatus.PENDING_PAYMENT,
     OrderStatus.EXPIRED,
     OrderStatus.PICKED_UP,
     OrderStatus.COMPLETED,
@@ -1670,6 +1692,17 @@ export class OrdersService {
     // After the driver's pickup, only the failed-delivery workflow may end it.
     assertCancellableBeforePickup(order.status);
 
+    // The consumer rules (the 30-minute window, the hour before pickup) follow
+    // the person who placed the order, not the role on their account: a
+    // customer whose account is now a driver or a location manager is still
+    // that order's consumer. Only staff (admin, moderator) cancel as the
+    // platform; a merchant is refused above unless the order is theirs.
+    const actsAsCustomer =
+      cancelCustomerId === userId &&
+      userRole !== UserRole.ADMIN &&
+      userRole !== UserRole.MODERATOR &&
+      userRole !== UserRole.MERCHANT;
+
     // Cancel PENDING_PAYMENT order (not yet paid) — expire attempts, release inventory
     if (order.status === OrderStatus.PENDING_PAYMENT) {
       const session = await this.orderModel.db.startSession();
@@ -1706,6 +1739,13 @@ export class OrdersService {
 
     // Cancel online-paid order (RESERVED/CONFIRMED with paymentStatus PAID)
     if (order.paymentProvider === 'konnect' && order.paymentStatus === OrderPaymentStatus.PAID) {
+      // A consumer may cancel an order paid online only in the 30 minutes after
+      // the payment succeeded (owner decision 2026-10-21, shared rule). Checked
+      // before anything is written. Merchant and admin cancels are unchanged.
+      // An order paid before `paidAt` existed has no window: refused.
+      if (actsAsCustomer && !canCancelPaidOrder(order)) {
+        throw new BadRequestException(appError('CANCEL_WINDOW_CLOSED'));
+      }
       const session = await this.orderModel.db.startSession();
       try {
         let transitions: SoldOutTransition[] = [];
@@ -1723,15 +1763,15 @@ export class OrdersService {
 
           transitions = await releaseReservation(this.offerModel, order.items, session);
 
-          const isConsumer = userRole === UserRole.CONSUMER;
           await this.konnectOrderService.processRefundRequest(
             order,
             new Types.ObjectId(userId),
-            isConsumer ? 'consumer_cancel' : 'merchant_cancel',
+            actsAsCustomer ? 'consumer_cancel' : 'merchant_cancel',
             session,
           );
         });
         this.logSoldOutTransitions(transitions);
+        this.announceRefundCase(orderId);
         void this.invalidateOrderCaches(cancelMerchantId, cancelCustomerId);
         return this.findById(orderId, undefined, undefined, {
           includeCommission: canSeeCommission(userRole),
@@ -1742,7 +1782,7 @@ export class OrdersService {
     }
 
     // TGTG Model: Time-based cancellation for RESERVED orders (consumer cancellation)
-    if (order.status === OrderStatus.RESERVED && userRole === UserRole.CONSUMER) {
+    if (order.status === OrderStatus.RESERVED && actsAsCustomer) {
       // Calculate time until pickup starts
       const pickupStartTime = this.calculatePickupStartTime(order);
       const now = new Date();
@@ -1845,6 +1885,25 @@ export class OrdersService {
     return this.findById(orderId, undefined, undefined, {
       includeCommission: canSeeCommission(userRole),
     });
+  }
+
+  /**
+   * A refund case committed for this order: tell support now
+   * (SupportCaseMailerService). In-process and best-effort on purpose; the
+   * support-email sweep sends anything this misses.
+   */
+  private announceRefundCase(orderId: string): void {
+    try {
+      const event: RefundCaseOpenedEvent = { orderId };
+      this.eventEmitter.emit(REFUND_CASE_OPENED, event);
+    } catch (error) {
+      this.appLogger.warn(
+        `Refund case event for order ${orderId} not emitted, the sweep will send it: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        'OrderService',
+      );
+    }
   }
 
   /** See orders/utils/order-cancellation.util.ts. */
@@ -2668,10 +2727,12 @@ export class OrdersService {
   ): Promise<string | null> {
     const session = await this.orderModel.db.startSession();
     let merchantId: string | null = null;
+    let refundCaseOpened = false;
     let transitions: SoldOutTransition[] = [];
     try {
       await session.withTransaction(async () => {
         merchantId = null;
+        refundCaseOpened = false;
         const before = await this.orderModel.findOneAndUpdate(
           { _id: orderId, status: { $in: OrdersService.ACCOUNT_CLOSURE_CANCELLABLE } },
           {
@@ -2709,6 +2770,7 @@ export class OrdersService {
             'merchant_cancel',
             session,
           );
+          refundCaseOpened = true;
         } else {
           const payment = await this.paymentModel
             .findOne({
@@ -2736,12 +2798,22 @@ export class OrdersService {
       await session.endSession();
     }
     this.logSoldOutTransitions(transitions);
+    if (refundCaseOpened) {
+      this.announceRefundCase(orderId.toString());
+    }
     return merchantId;
   }
 
   /**
-   * Anonymize user data in orders for GDPR compliance (hard delete scenario)
-   * Keeps orders for analytics but removes all PII
+   * Erases the personal data an erased customer's orders hold themselves; the
+   * orders stay as transaction records. The customer's name, email and phone
+   * are not on the order: it points at the user row, which the anonymisation
+   * already cleared. What is on it: the delivery address and the free-text
+   * pickup instructions they typed.
+   *
+   * The earlier version also set `customerInfo.*`, `pickupDetails.contact*`
+   * and `anonymized*`, none of which the Order schema declares, so strict mode
+   * dropped them without a word; only `deliveryAddress` was ever written.
    *
    * @param userId - User ID whose order data should be anonymized
    */
@@ -2749,20 +2821,7 @@ export class OrdersService {
     try {
       const result = await this.orderModel.updateMany(
         { customerId: new Types.ObjectId(userId) },
-        {
-          $set: {
-            'customerInfo.firstName': 'Anonymous',
-            'customerInfo.lastName': 'User',
-            'customerInfo.email': `deleted-${userId}@privacy.local`,
-            'customerInfo.phone': null,
-            deliveryAddress: null,
-            'pickupDetails.contactPhone': null,
-            'pickupDetails.contactEmail': `deleted-${userId}@privacy.local`,
-            anonymized: true,
-            anonymizedAt: new Date(),
-            anonymizationReason: 'User account permanently deleted',
-          },
-        },
+        { $set: { deliveryAddress: null }, $unset: { 'pickupDetails.instructions': '' } },
       );
 
       this.appLogger.log(

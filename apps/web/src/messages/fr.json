@@ -329,7 +329,7 @@
       "shareValue": "100%",
       "shareLabel": "du prix vous revient",
       "note": "oui, tout",
-      "marketing": "Visibilité incluse",
+      "marketing": "Marketing gratuit",
       "supplies": "Achats moins chers (bientôt)"
     },
     "downloadNote": "L’appli est gratuite !"
@@ -786,7 +786,7 @@
         "mfaDisabled": "Désactivée",
         "dangerZone": "Zone dangereuse",
         "deleteAccount": "Supprimer le compte",
-        "deleteWarning": "Cette action est permanente et irréversible. Toutes vos données seront supprimées.",
+        "deleteWarning": "Votre compte est fermé immédiatement et vous êtes déconnecté partout. Au bout de 30 jours, vos données personnelles sont effacées définitivement. Vos commandes et paiements sont conservés, sans lien avec votre nom, comme la loi l’exige.",
         "deleteConfirm": "Tapez SUPPRIMER pour confirmer",
         "deleting": "Suppression...",
         "logoutAll": "Déconnecter tous les appareils",
@@ -1437,7 +1437,7 @@
         },
         "confirmDelete": {
           "title": "Supprimer l'utilisateur",
-          "description": "Cette action supprimera définitivement l'utilisateur et toutes ses données. Elle est irréversible.",
+          "description": "Le compte est fermé immédiatement et l’utilisateur est déconnecté. Il peut être restauré pendant 30 jours ; ensuite, ses données personnelles sont effacées. Les commandes et paiements sont conservés.",
           "reasonLabel": "Raison",
           "reasonPlaceholder": "Décrivez pourquoi cet utilisateur est supprimé…"
         },
@@ -2637,8 +2637,7 @@
       },
       "subtitle": "Le Parcless Bag transforme vos invendus et surplus de production en revenus réels - tout en réduisant votre empreinte environnementale et en nourrissant des familles tunisiennes.",
       "ctaPartner": "Devenir partenaire",
-      "ctaLearnMore": "En savoir plus",
-      "scrollHint": "Découvrir"
+      "ctaLearnMore": "En savoir plus"
     },
     "marquee": {
       "items": [
@@ -4103,7 +4102,8 @@
       "eyebrow": "Votre prochain bon repas vous attend",
       "titleStart": "Mangez bien. Dépensez moins.",
       "titleEm": "Gagnez quelque chose.",
-      "body": "Téléchargez Too Fresh To Waste. Trouvez des paniers surprise près de chez vous. Gagnez des points à chaque sauvetage. Montez au classement - et quand la communauté atteint 30 000 paniers, le Drop commence."
+      "body": "Téléchargez Too Fresh To Waste. Trouvez des paniers surprise près de chez vous. Gagnez des points à chaque sauvetage. Montez au classement - et quand la communauté atteint 30 000 paniers, le Drop commence.",
+      "note": "L’appli est gratuite !"
     }
   },
   "marketplaceBag": {
@@ -4144,7 +4144,7 @@
     "ticker": [
       "Zéro gaspillage",
       "Revenus supplémentaires",
-      "Visibilité incluse",
+      "Marketing gratuit",
       "Plus de clients",
       "Prix complet sur la plupart des paniers"
     ],
@@ -4279,7 +4279,8 @@
       "titleEm": "en <underlined>ventes</underlined>",
       "lede": "Too Fresh To Waste met vos invendus du jour en relation avec les consommateurs engagés de votre ville - le jour même. Vous gardez une vraie marge sur ce qui partait à la poubelle.",
       "ctaKit": "Télécharger le kit partenaire",
-      "ctaContact": "Parler à notre équipe →"
+      "ctaContact": "Parler à notre équipe →",
+      "note": "Marketing gratuit !"
     },
     "ticker": [
       "40% de la nourriture produite est gaspillée",
@@ -5653,7 +5654,7 @@
           "paragraphs": [
             "Tous les prix sont affichés en dinar tunisien (TND) et incluent les taxes applicables, sauf mention contraire.",
             "Aujourd’hui, vous payez au retrait ou à la livraison. Lorsque le paiement en ligne est proposé, il est traité par notre prestataire de paiement tiers ; en l’utilisant, vous acceptez les conditions de ce prestataire.",
-            "En raison du caractère périssable et déjà remisé des produits anti-gaspillage, les remboursements ne sont accordés que si : (a) le commerçant annule la commande, (b) la denrée diffère substantiellement de la description de l’annonce, ou (c) un incident de sécurité alimentaire vérifiable survient. Toute contestation doit être soumise dans les 24 heures suivant l’heure de retrait prévue."
+            "En raison du caractère périssable et déjà remisé des produits anti-gaspillage, un paiement en ligne n’est remboursé que si : (a) vous annulez dans les 30 minutes qui suivent le paiement, (b) le commerçant ou TFTW annule la commande, ou (c) notre équipe support accepte un problème que vous signalez dans l’application dans les 24 heures suivant le retrait ou la livraison, ou, pour une commande que vous n’avez pas pu récupérer, la fin de sa période de retrait (commerce fermé, denrée substantiellement différente de l’annonce, articles erronés ou manquants, ou incident de sécurité alimentaire vérifiable). Les remboursements ne concernent pour l’instant que les paiements en ligne."
           ]
         },
         {
@@ -5773,7 +5774,7 @@
             {
               "heading": "2.6 Annulations",
               "items": [
-                "<b>Par vous :</b> vous pouvez annuler une réservation dans l’application jusqu’à une heure avant le début du créneau de retrait, ou avant l’expédition de la livraison.",
+                "<b>Par vous :</b> si vous avez payé en ligne, vous pouvez annuler la commande dans l’application dans les 30 minutes qui suivent votre paiement, et vous êtes intégralement remboursé. Passé ces 30 minutes, ou une fois la commande préparée par le Commerce ou attribuée à un livreur, elle ne peut plus être annulée. Si vous payez au retrait, vous pouvez annuler une réservation jusqu’à une heure avant le début du créneau de retrait ; si vous payez à la livraison, avant son expédition.",
                 "<b>Par le Commerce :</b> un Commerce peut annuler jusqu’à une heure avant le créneau de retrait s’il n’a pas suffisamment d’invendus. Dans des circonstances exceptionnelles, des annulations plus tardives sont possibles. Vous en serez informé, et tout montant déjà payé vous sera intégralement remboursé.",
                 "<b>Par TFTW :</b> nous pouvons annuler une commande lorsque c’est nécessaire - par exemple en cas de risque de sécurité alimentaire, de litige ou de problème technique - et rembourserons tout montant déjà payé."
               ]
@@ -5806,7 +5807,7 @@
             {
               "heading": "4.3 Remboursements",
               "paragraphs": [
-                "Les remboursements sont accordés dans les cas suivants : le Commerce annule votre commande ; la nourriture reçue diffère substantiellement de l’annonce ; ou un problème de sécurité alimentaire est vérifié. Les demandes de remboursement doivent être soumises via l’application dans les 24 heures suivant l’heure de retrait prévue ou la livraison. Nous n’accordons pas de remboursement pour changement d’avis ni en cas de non-retrait dans le créneau."
+                "Un paiement en ligne est remboursé lorsque : vous annulez dans les 30 minutes qui suivent le paiement ; le Commerce ou TFTW annule votre commande ; ou notre équipe support accepte un problème que vous signalez. Pour signaler un problème - commerce fermé, panier non conforme à l’annonce, articles erronés ou manquants, ou problème de sécurité alimentaire - utilisez « Signaler un problème » sur la commande dans l’application, dans les 24 heures suivant le retrait ou la livraison, ou, si vous n’avez pas pu la récupérer, dans les 24 heures suivant la fin de la période de retrait (le créneau de retrait plus un délai de grâce de 30 minutes). Une photo est obligatoire pour un panier non conforme et pour un problème de sécurité alimentaire. Notre équipe support examine chaque signalement et vous répond par e-mail. Les remboursements ne concernent pour l’instant que les paiements en ligne : pour une commande payée au retrait ou à la livraison, l’équipe examine votre signalement de la même manière. Nous n’accordons pas de remboursement pour changement d’avis ni en cas de non-retrait dans le créneau."
               ]
             }
           ]

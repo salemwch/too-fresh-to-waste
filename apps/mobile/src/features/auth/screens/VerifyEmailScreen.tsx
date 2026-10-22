@@ -83,7 +83,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
   }, [handleAutoVerification, token, verificationStatus]);
 
   // Handle web fallback: user verified in browser and was redirected back
-  // via foodwaste://verify-email?status=success. Email is already verified
+  // via toofreshtowaste://verify-email?status=success. Email is already verified
   // but the app has no tokens — navigate to Login with a success message.
   useEffect(() => {
     if (routeStatus === 'success' && verificationStatus === 'pending') {

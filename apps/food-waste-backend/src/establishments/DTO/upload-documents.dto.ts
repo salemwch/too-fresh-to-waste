@@ -20,6 +20,7 @@ export class VerifyDocumentDto implements VerifyDocumentInput {
   documentType!: DocumentType;
 
   @ApiProperty({
+    type: String,
     description: 'Verification notes',
     example: 'Document verified - valid until 2025',
     maxLength: 500,

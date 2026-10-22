@@ -29,7 +29,12 @@ interface SentPayload {
   subject: string;
   html: string;
   text?: string;
-  headers: { 'Idempotency-Key': string; 'X-Mailer': string };
+  reply_to?: string;
+  headers: Record<string, string>;
+}
+
+interface SentConfig {
+  headers: { 'Idempotency-Key': string };
 }
 
 const user = (overrides: Partial<User> = {}): User =>
@@ -38,7 +43,7 @@ const user = (overrides: Partial<User> = {}): User =>
 /** The HTML without the `<!-- -->` React puts between adjacent text nodes. */
 const prose = (html: string): string => html.replace(/<!-- -->/g, '');
 
-const axiosFailure = (status: number): AxiosError =>
+const axiosFailure = (status: number, data: unknown = {}): AxiosError =>
   new AxiosError(
     `Request failed with status code ${status}`,
     'ERR_BAD_RESPONSE',
@@ -49,7 +54,7 @@ const axiosFailure = (status: number): AxiosError =>
       statusText: '',
       headers: {},
       config: { headers: new AxiosHeaders() },
-      data: {},
+      data,
     },
   );
 
@@ -70,6 +75,15 @@ describe('EmailService', () => {
       throw new Error(`no POST number ${call}`);
     }
     return args[1];
+  };
+
+  /** The Idempotency-Key HTTP header of POST number `call` (axios' third argument). */
+  const keyOf = (call = 0): string => {
+    const args = post.mock.calls[call] as [string, SentPayload, SentConfig] | undefined;
+    if (!args) {
+      throw new Error(`no POST number ${call}`);
+    }
+    return args[2].headers['Idempotency-Key'];
   };
 
   beforeEach(() => {
@@ -253,7 +267,7 @@ describe('EmailService', () => {
       expect(delay.mock.calls).toEqual([[1000], [2000]]);
       // Resend deduplicates on this header, so a retry after a timeout that
       // did deliver must not send a second mail.
-      const keys = new Set([0, 1, 2].map(i => sent(i).headers['Idempotency-Key']));
+      const keys = new Set([0, 1, 2].map(i => keyOf(i)));
       expect(keys.size).toBe(1);
       expect([...keys][0]).toMatch(/^[0-9a-f-]{36}$/);
     });
@@ -283,7 +297,86 @@ describe('EmailService', () => {
       await service.sendPasswordResetEmail(user(), 'tok');
       await service.sendPasswordResetEmail(user(), 'tok');
 
-      expect(sent(0).headers['Idempotency-Key']).not.toBe(sent(1).headers['Idempotency-Key']);
+      expect(keyOf(0)).not.toBe(keyOf(1));
+    });
+
+    it('sends the key as the HTTP Idempotency-Key header, not as an email header', async () => {
+      await build().sendPasswordResetEmail(user(), 'tok');
+
+      expect(keyOf(0)).toMatch(/^[0-9a-f-]{36}$/);
+      // An email header in the payload is not what Resend deduplicates on.
+      expect(sent(0).headers).toEqual({ 'X-Mailer': 'TooFreshToWaste-Platform' });
+    });
+
+    it("uses the caller's idempotency key for every retry, and across calls", async () => {
+      post.mockRejectedValueOnce(axiosFailure(503)).mockResolvedValue({ data: { id: 'm' } });
+      const service = build();
+      const mail = {
+        to: 'support@x.tn',
+        subject: 's',
+        html: 'h',
+        idempotencyKey: 'support-case-a-1',
+      };
+
+      await service.sendEmail(mail);
+      await service.sendEmail(mail);
+
+      expect(post).toHaveBeenCalledTimes(3);
+      expect([0, 1, 2].map(i => keyOf(i))).toEqual([
+        'support-case-a-1',
+        'support-case-a-1',
+        'support-case-a-1',
+      ]);
+    });
+
+    it('treats "key already used with another payload" as already sent, without retrying', async () => {
+      post.mockRejectedValue(axiosFailure(409, { name: 'invalid_idempotent_request' }));
+
+      const ok = await build().sendEmail({
+        to: 'support@x.tn',
+        subject: 's',
+        html: 'h',
+        idempotencyKey: 'support-case-a-2',
+      });
+
+      expect(ok).toBe(true);
+      expect(post).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries while the first request with the same key is still in progress', async () => {
+      post
+        .mockRejectedValueOnce(axiosFailure(409, { name: 'concurrent_idempotent_requests' }))
+        .mockResolvedValueOnce({ data: { id: 'm' } });
+
+      const ok = await build().sendEmail({ to: 'support@x.tn', subject: 's', html: 'h' });
+
+      expect(ok).toBe(true);
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+
+    it('any other 409 is a failure, not a delivery', async () => {
+      post.mockRejectedValue(axiosFailure(409, { name: 'something_else' }));
+
+      const ok = await build().sendEmail({ to: 'support@x.tn', subject: 's', html: 'h' });
+
+      expect(ok).toBe(false);
+      expect(post).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends replyTo to Resend as reply_to, and no reply_to when none is given', async () => {
+      const service = build();
+
+      await service.sendEmail({
+        to: 'support@x.tn',
+        subject: 's',
+        html: 'h',
+        replyTo: 'amel@x.tn',
+      });
+      await service.sendEmail({ to: 'support@x.tn', subject: 's', html: 'h' });
+
+      expect(sent(0).reply_to).toBe('amel@x.tn');
+      expect(sent(1)).not.toHaveProperty('reply_to');
+      expect(sent(1)).not.toHaveProperty('replyTo');
     });
 
     it('sends nothing when there is no recipient', async () => {

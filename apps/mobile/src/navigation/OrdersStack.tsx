@@ -4,7 +4,7 @@
  * Keeps bottom tab bar visible on both screens
  *
  * Architecture:
- *   OrdersList (list view) -> OrderDetails (detail view)
+ *   OrdersList (list view) -> OrderDetails (detail view) -> ReportProblem (form)
  *
  * Headers are now fully provided by this NativeStack (not BottomTab).
  * Uses shared headerConfig for consistent styling.
@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/design-system/providers';
 import { OrderDetailsScreen } from '@/features/orders/screens/OrderDetailsScreen';
 import { OrdersScreen } from '@/features/orders/screens/OrdersScreen';
+import { ReportProblemScreen } from '@/features/orders/screens/ReportProblemScreen';
 
 import { getDefaultScreenOptions, makeHeaderBackButton } from './headerConfig';
 import { ProtectedRoute } from './ProtectedRoute';
@@ -52,6 +53,15 @@ export const OrdersStack: React.FC = () => {
         {props => (
           <ProtectedRoute>
             <OrderDetailsScreen {...props} />
+          </ProtectedRoute>
+        )}
+      </Stack.Screen>
+
+      {/* Report a problem with an order */}
+      <Stack.Screen name='ReportProblem' options={{ title: t('navigation.reportProblem') }}>
+        {props => (
+          <ProtectedRoute>
+            <ReportProblemScreen {...props} />
           </ProtectedRoute>
         )}
       </Stack.Screen>

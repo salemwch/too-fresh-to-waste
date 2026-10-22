@@ -5,6 +5,7 @@ import { CircleMark, MARK_DURATION, marks } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 
 import { ApplicationForm, type CareerPosition } from './_components/ApplicationForm';
+import { SectionWave } from '@/components/sections/SectionWave';
 
 // ── Inline SVG Icons ──────────────────────────────────────────────────────────
 
@@ -252,7 +253,7 @@ export default function CareersPage() {
 
       <main className='min-h-screen bg-white text-primary-500'>
         {/* ── HERO ─────────────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 relative overflow-hidden'>
+        <section className='bg-primary-500 relative overflow-x-clip'>
           {/* Decorative glows */}
 
           {/* Floating decorative numbers */}
@@ -312,16 +313,7 @@ export default function CareersPage() {
           </div>
 
           {/* Wave into white */}
-          <div className='relative' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' fill='white' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-white' placement='flow' />
         </section>
 
         {/* ── THE DREAM ────────────────────────────────────────────────────── */}
@@ -342,14 +334,14 @@ export default function CareersPage() {
         {/* ── VISION & EXPANSION ───────────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-6xl relative overflow-hidden'>
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('vision.eyebrow')}
               </p>
               <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
                 {t('vision.titleStart')}{' '}
                 <span className='text-brand-green italic'>
-                  {t.rich('vision.titleEm', { underlined: marks.underlined('green') })}
+                  {t.rich('vision.titleEm', { underlined: marks.underlined('sky') })}
                 </span>
               </h2>
               <p className='text-primary-500/75 text-base lg:text-lg mt-lg max-w-2xl mx-auto leading-relaxed'>
@@ -369,7 +361,7 @@ export default function CareersPage() {
                 {stages.map((stage, i) => {
                   const art = EXPANSION_ART[i] ?? EXPANSION_ART[0];
                   return (
-                    <div key={stage.region} className='relative'>
+                    <div key={stage.region} className={`sr-up sr-d${(i % 3) + 1} relative`}>
                       {/* Step dot */}
                       <div
                         className={`hidden lg:flex absolute -top-[3px] left-1/2 -translate-x-1/2 w-6 h-6 rounded-full border-2 border-white items-center justify-center shadow-md z-10 ${art.active ? 'bg-brand-teal' : 'bg-primary-500/25'}`}
@@ -410,7 +402,10 @@ export default function CareersPage() {
               </p>
               <div className='flex flex-wrap justify-center gap-lg lg:gap-4xl'>
                 {countries.map((name, i) => (
-                  <div key={name} className='flex flex-col items-center gap-1.5'>
+                  <div
+                    key={name}
+                    className={`sr-up sr-d${(i % 3) + 1} flex flex-col items-center gap-1.5`}
+                  >
                     <span className='text-3xl leading-none'>{GCC_FLAGS[i]}</span>
                     <span className='text-xs font-bold text-primary-500/75 text-center'>
                       {name}
@@ -436,12 +431,12 @@ export default function CareersPage() {
                 aria-hidden='true'
                 className='pointer-events-none absolute -top-lg end-0 hidden -rotate-12 select-none font-annotation text-3xl font-bold text-brand-green md:block lg:end-[8%] rtl:rotate-12'
               >
-                <CircleMark tone='green'>{t('positions.sticker')}</CircleMark>
+                <CircleMark tone='aqua'>{t('positions.sticker')}</CircleMark>
               </span>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('positions.eyebrow')}
               </p>
-              <h2 className='font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
+              <h2 className='sr-up font-heading text-4xl lg:text-5xl font-bold text-primary-500'>
                 {t('positions.titleStart')}{' '}
                 <span className='text-brand-green italic'>{t('positions.titleEm')}</span>
               </h2>
@@ -457,7 +452,7 @@ export default function CareersPage() {
                 return (
                   <div
                     key={meta.id}
-                    className={`group relative bg-cream rounded-3xl p-3xl lg:p-4xl border-2 ${meta.accentBorder} hover:shadow-xl transition-all duration-300 overflow-hidden`}
+                    className={`sr-up sr-d${(i % 3) + 1} group relative bg-cream rounded-3xl p-3xl lg:p-4xl border-2 ${meta.accentBorder} hover:shadow-xl transition-all duration-300 overflow-hidden`}
                   >
                     {/* Background pattern */}
                     <div
@@ -536,31 +531,13 @@ export default function CareersPage() {
         </section>
 
         {/* ── VALUES BANNER ────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 py-14 lg:py-5xl relative overflow-hidden'>
+        <section className='bg-primary-500 py-14 lg:py-5xl relative overflow-x-clip'>
           {/* Top wave */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' fill='white' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
           {/* Bottom wave */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' fill='#f9f3f0' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-cream' />
 
-          <div className='relative mx-auto max-w-5xl px-2xl lg:px-4xl pt-4xl text-center'>
+          <div className='sr-up relative mx-auto max-w-5xl px-2xl lg:px-4xl pt-4xl text-center'>
             <GlobeIcon className='w-10 h-10 text-secondary-light mx-auto mb-2xl' />
             <h2 className='font-heading text-3xl lg:text-5xl font-bold text-white mb-xl leading-tight'>
               {t('culture.titleStart')}
@@ -576,7 +553,7 @@ export default function CareersPage() {
         {/* ── APPLICATION FORM ─────────────────────────────────────────────── */}
         <section id='apply' className='bg-cream py-4xl lg:py-6xl scroll-mt-20'>
           <div className='mx-auto max-w-3xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('form.eyebrow')}
               </p>

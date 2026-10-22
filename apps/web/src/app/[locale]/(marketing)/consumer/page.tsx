@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import Image from 'next/image';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
-import { InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
+import { HandNote, InkIcon, MARK_DURATION, marks, type InkIconName } from '@/components/handdrawn';
 import { AppDownloadButton } from '@/components/sections/AppDownloadButton';
 import { SoftwareAppSchema, BreadcrumbSchema } from '@/components/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo-metadata';
@@ -11,6 +11,7 @@ import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { SectionWave } from '@/components/sections/SectionWave';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -141,7 +142,7 @@ export default async function ConsumerPage({ params }: PageProps) {
 
       <main className='min-h-screen bg-white text-primary-500'>
         {/* ── HERO ─────────────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 relative overflow-hidden'>
+        <section className='bg-primary-500 relative overflow-x-clip'>
           {/* Decorative radial glows */}
 
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl pt-3xl pb-0 lg:pt-4xl'>
@@ -227,16 +228,7 @@ export default async function ConsumerPage({ params }: PageProps) {
           </div>
 
           {/* Wave into cream */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' className='fill-cream' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-cream' />
         </section>
 
         {/* ── MARQUEE TICKER ───────────────────────────────────────────────── */}
@@ -261,7 +253,7 @@ export default async function ConsumerPage({ params }: PageProps) {
         {/* ── QUICK WINS ───────────────────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-5xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-6xl'>
+            <div className='sr-up text-center mb-6xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-sm'>
                 {t('quickWins.eyebrow')}
               </p>
@@ -276,7 +268,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                 return (
                   <div
                     key={w.label}
-                    className='bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300'
+                    className={`sr-up sr-d${(i % 3) + 1} bg-white rounded-3xl p-3xl border border-primary-500/10 hover:border-brand-green/25 hover:shadow-lg transition-all duration-300`}
                   >
                     <InkIcon name={icon} tone='green' className='mb-xl size-14' />
                     <p className='text-xl font-black text-primary-500 mb-xs leading-tight'>
@@ -287,7 +279,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                         render as plain text.
                       */}
                       {t.rich(`quickWins.items.${i}.stat`, {
-                        circled: marks.circled('green'),
+                        circled: marks.circled('aqua'),
                       })}
                     </p>
                     <p className='text-xs font-bold uppercase tracking-widest text-brand-green mb-md'>
@@ -304,7 +296,7 @@ export default async function ConsumerPage({ params }: PageProps) {
         {/* ── HOW IT WORKS ─────────────────────────────────────────────────── */}
         <section className='bg-white py-4xl lg:py-5xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('howItWorks.eyebrow')}
               </p>
@@ -320,7 +312,7 @@ export default async function ConsumerPage({ params }: PageProps) {
                 return (
                   <div
                     key={step.n}
-                    className='group bg-cream rounded-3xl p-3xl hover:shadow-md transition-all duration-300 border border-transparent hover:border-brand-green/20 relative overflow-hidden'
+                    className={`sr-up sr-d${(i % 3) + 1} group bg-cream rounded-3xl p-3xl hover:shadow-md transition-all duration-300 border border-transparent hover:border-brand-green/20 relative overflow-hidden`}
                   >
                     {/* Step number badge */}
                     <div
@@ -360,36 +352,18 @@ export default async function ConsumerPage({ params }: PageProps) {
         </section>
 
         {/* ── WALLET STORY ─────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 py-4xl lg:py-6xl relative overflow-hidden'>
+        <section className='bg-primary-500 py-4xl lg:py-6xl relative overflow-x-clip'>
           {/* Top wave from white */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' className='fill-white' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
           {/* Bottom wave to cream */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' className='fill-cream' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-cream' />
 
           {/* Glow */}
 
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl pt-6xl'>
             <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
               {/* Left - copy */}
-              <div>
+              <div className='sr-up'>
                 <p className='text-xs font-bold uppercase tracking-[0.25em] text-secondary-light mb-lg'>
                   {t('wallet.eyebrow')}
                 </p>
@@ -506,7 +480,7 @@ export default async function ConsumerPage({ params }: PageProps) {
         </section>
 
         {/* ── PLANET STORY ─────────────────────────────────────────────────── */}
-        <section className='bg-cream py-4xl lg:py-6xl relative overflow-hidden'>
+        <section className='bg-cream py-4xl lg:py-6xl relative overflow-x-clip'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
             <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
               {/* Left - impact numbers */}
@@ -552,7 +526,7 @@ export default async function ConsumerPage({ params }: PageProps) {
               </div>
 
               {/* Right - copy */}
-              <div>
+              <div className='sr-up'>
                 <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-lg'>
                   {t('planet.eyebrow')}
                 </p>
@@ -594,16 +568,7 @@ export default async function ConsumerPage({ params }: PageProps) {
           </div>
 
           {/* Wave into white */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' className='fill-white' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-white' />
         </section>
 
         {/* ── REFERRAL ─────────────────────────────────────────────────────── */}
@@ -611,7 +576,7 @@ export default async function ConsumerPage({ params }: PageProps) {
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
             <div className='grid lg:grid-cols-2 gap-3xl lg:gap-4xl items-center'>
               {/* Left - copy */}
-              <div>
+              <div className='sr-up'>
                 <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-lg'>
                   {t('referral.eyebrow')}
                 </p>
@@ -694,22 +659,13 @@ export default async function ConsumerPage({ params }: PageProps) {
         </section>
 
         {/* ── FINAL CTA ────────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 relative overflow-hidden py-5xl lg:py-28'>
+        <section className='bg-primary-500 relative overflow-x-clip py-5xl lg:py-28'>
           {/* Top wave from white */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' className='fill-white' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
 
           {/* Decorative glows */}
 
-          <div className='relative mx-auto max-w-3xl px-2xl text-center pt-6xl'>
+          <div className='sr-up relative mx-auto max-w-3xl px-2xl text-center pt-6xl'>
             <p className='text-white/75 text-xs font-bold uppercase tracking-[0.3em] mb-lg'>
               {t('finalCta.eyebrow')}
             </p>
@@ -721,6 +677,19 @@ export default async function ConsumerPage({ params }: PageProps) {
               {t('finalCta.body')}
             </p>
 
+            {/*
+              The page's one CTA note (DESIGN.md §13.13, owner decision
+              2026-10-21): it names the app, not a merchant offer, and points
+              down at the store buttons. Gold, the dark-ground ink.
+            */}
+            <HandNote
+              label={t('finalCta.note')}
+              tone='gold'
+              arrow='down'
+              play='reveal'
+              delay={400}
+              className='mb-xs'
+            />
             {/* Download buttons */}
             <div className='flex flex-col sm:flex-row gap-lg justify-center mb-2xl'>
               <AppDownloadButton

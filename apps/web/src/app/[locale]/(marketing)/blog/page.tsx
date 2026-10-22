@@ -106,11 +106,11 @@ const UI = {
   },
 } as const;
 
-function PostCard({ post, loc }: { post: PostMeta; loc: Locale }) {
+function PostCard({ post, loc, index }: { post: PostMeta; loc: Locale; index: number }) {
   const tags = TAG_LABELS[loc] ?? TAG_LABELS.en;
   const ui = UI[loc] ?? UI.en;
   return (
-    <Link href={`/blog/${post.slug}`} className='group block'>
+    <Link href={`/blog/${post.slug}`} className={`sr-up sr-d${(index % 3) + 1} group block`}>
       <article className='h-full bg-white/60 border border-brand-deep/10 rounded-sm overflow-hidden hover:border-brand-coral/40 transition-colors'>
         {post.coverImage && (
           <div className='relative h-48 overflow-hidden'>
@@ -181,7 +181,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
               {ui.headingA}{' '}
               <em className='italic text-brand-green'>
                 {/* headingEm is the whole topic word, so it is the mark. */}
-                {marks.underlined('green', {
+                {marks.underlined('sky', {
                   play: 'load',
                   delay: 400,
                   duration: MARK_DURATION.slowest,
@@ -263,8 +263,8 @@ export default async function BlogPage({ params }: BlogPageProps) {
               <div className='h-px flex-1 bg-brand-deep/10' />
             </div>
             <div className='grid gap-2xl sm:grid-cols-2 lg:grid-cols-3'>
-              {rest.map(post => (
-                <PostCard key={post.slug} post={post} loc={loc} />
+              {rest.map((post, i) => (
+                <PostCard key={post.slug} post={post} loc={loc} index={i} />
               ))}
             </div>
           </section>

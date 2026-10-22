@@ -29,6 +29,7 @@ import { CommissionLedger, CommissionLedgerSchema } from './schemas/commission-l
 import { WalletTransaction, WalletTransactionSchema } from './schemas/wallet-transaction.schema';
 import { PaymentWebhook, PaymentWebhookSchema } from './schemas/webhook.schema';
 import { KonnectOrderService } from './services/konnect-order.service';
+import { UnpaidOrderService } from './services/unpaid-order.service';
 import { CommissionService } from './services/commission.service';
 import { MerchantCommissionService } from './services/merchant-commission.service';
 import { PayoutService } from './services/payout.service';
@@ -69,6 +70,7 @@ import { PayoutTask } from './tasks/payout.task';
     MerchantCommissionService,
     RefundService,
     KonnectOrderService,
+    UnpaidOrderService,
     WalletPayoutService,
     PayoutTask,
     PaymentExpiryTask,
@@ -81,6 +83,7 @@ import { PayoutTask } from './tasks/payout.task';
     MerchantCommissionService,
     RefundService,
     KonnectOrderService,
+    UnpaidOrderService,
   ],
 })
 export class PaymentModule {}

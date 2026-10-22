@@ -330,6 +330,11 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'La vérification du téléphone est temporairement indisponible. Réessayez plus tard.',
   ACCOUNT_CREATE_FAILED: 'Impossible de créer votre compte. Veuillez réessayer.',
   USER_NOT_DELETED: 'Ce compte n’est pas supprimé.',
+  USER_ANONYMIZED: 'Ce compte a été effacé et ne peut plus être restauré.',
+  USER_RESTORE_WINDOW_ENDED:
+    'Ce compte a été fermé il y a plus de 30 jours et ne peut plus être restauré.',
+  USER_ACCOUNT_CLOSED: 'Ce compte est fermé. Restaurez-le avant de changer son statut.',
+  USER_STATUS_USE_DELETE: 'Pour fermer ou effacer un compte, utilisez Supprimer.',
   VERIFICATION_CODE_EXPIRED: 'Ce code a expiré. Demandez-en un nouveau.',
   BALLOT_NOT_OPEN: 'Le vote n’est pas ouvert pour le moment.',
   BALLOT_CLOSED: 'Le vote est terminé.',
@@ -413,6 +418,18 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   PICKUP_ALREADY_DONE: 'Ce retrait a déjà été confirmé.',
   CANCELLATION_WINDOW_CLOSED:
     'Les commandes ne peuvent pas être annulées dans l’heure précédant le retrait.',
+  CANCEL_WINDOW_CLOSED:
+    'Une commande payée en ligne ne peut être annulée que dans les 30 minutes suivant le paiement. En cas de problème, signalez-le plutôt.',
+  ORDER_ISSUE_NOT_ELIGIBLE: 'Ce problème ne peut pas être signalé pour cette commande.',
+  ORDER_ISSUE_WINDOW_CLOSED:
+    'Les problèmes doivent être signalés dans les 24 heures. Ce délai est dépassé pour cette commande.',
+  ORDER_ISSUE_ALREADY_REPORTED:
+    'Un problème a déjà été signalé pour cette commande. Notre équipe vous répondra par e-mail.',
+  ORDER_ISSUE_PHOTO_REQUIRED:
+    'Ajoutez une photo des produits pour que notre équipe puisse vérifier le problème.',
+  ORDER_ISSUE_PHOTO_INVALID:
+    'Cette photo est illisible. Utilisez une image JPEG, PNG ou WebP de moins de 8 Mo.',
+  ORDER_ISSUE_DESCRIPTION_REQUIRED: 'Décrivez le problème en au moins {min} caractères.',
   PAYMENT_METHOD_UNSUPPORTED:
     'Ce moyen de paiement n’est pas disponible. Payez en espèces ou en ligne.',
   ONLINE_PAYMENT_UNAVAILABLE:

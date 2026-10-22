@@ -45,8 +45,8 @@ export interface paths {
      *     - `nodejs_*` - Node.js runtime metrics (CPU, memory, GC, etc.)
      *
      *     **Security Note:**
-     *     This endpoint is public but should be restricted at the infrastructure level.
-     *     Configure your firewall/VPC to only allow access from Prometheus servers.
+     *     This endpoint requires authentication (JWT). Configure Prometheus with a service
+     *     account token, or restrict at the infrastructure level (firewall/VPC).
      */
     get: operations['MetricsController_getMetrics_api/v1'];
     put?: never;
@@ -103,7 +103,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Email verification redirect handler */
+    /**
+     * Verify email via link and redirect to frontend
+     * @description Verifies the hashed token server-side, sets HttpOnly auth cookies on success, and 302-redirects to the Next.js /verify-email page.
+     */
     get: operations['AuthRedirectController_verifyEmailRedirect_api/v1'];
     put?: never;
     post: operations['AuthController_verifyEmail_api/v1'];
@@ -165,6 +168,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/google': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Sign in or register with Google ID token */
+    post: operations['AuthController_googleSignIn_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/forgot-password': {
     parameters: {
       query?: never;
@@ -188,8 +208,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Password reset redirect handler */
-    get: operations['AuthRedirectController_resetPasswordRedirect_api/v1'];
+    get?: never;
     put?: never;
     post: operations['AuthController_resetPassword_api/v1'];
     delete?: never;
@@ -216,9 +235,9 @@ export interface paths {
      *     - New token pair is issued with fresh expiry times
      *     - Prevents token replay attacks
      *
-     *     **Rate Limiting:** 10 attempts per hour per IP
+     *     **Rate Limiting:** 120 attempts per hour per IP+userId
      *     - Prevents refresh token abuse
-     *     - Legitimate apps refresh ~4x/hour max (15-min access token)
+     *     - Allows multi-tab usage (~8 tabs × 4 refreshes/hour + reactive retries)
      *
      *     **Mobile Support:**
      *     - Send refresh token in request body: `{ "refreshToken": "..." }`
@@ -373,6 +392,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['AuthController_generateSecurePassword_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/force-password-change': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_forcePasswordChange_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -953,7 +988,7 @@ export interface paths {
     post?: never;
     /**
      * 🗑️ Request Data Deletion
-     * @description Request account deletion or anonymization (GDPR Article 17 - Right to be Forgotten)
+     * @description GDPR Article 17. soft_delete closes the account (restorable for 30 days, then anonymised); anonymization and complete_deletion anonymise it at once. The account record itself is never removed: orders and payments stay linked to an account that no longer identifies anyone.
      */
     delete: operations['PrivacyController_requestDataDeletion_api/v1'];
     options?: never;
@@ -981,146 +1016,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/reviews': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get all reviews with filtering and pagination */
-    get: operations['ReviewsController_findAll_api/v1'];
-    put?: never;
-    /** Create a new review */
-    post: operations['ReviewsController_create_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/my-reviews': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get current user reviews */
-    get: operations['ReviewsController_getMyReviews_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/establishment/{establishmentId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get reviews for a specific establishment */
-    get: operations['ReviewsController_getEstablishmentReviews_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/merchant/reviews': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get reviews for merchant establishments */
-    get: operations['ReviewsController_getMerchantReviews_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/analytics': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get comprehensive review analytics */
-    get: operations['ReviewsController_getAnalytics_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/moderation/pending': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get reviews pending moderation (Admin only) */
-    get: operations['ReviewsController_getPendingReviews_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/moderation/flagged': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get flagged reviews (Admin only) */
-    get: operations['ReviewsController_getFlaggedReviews_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/{id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get a specific review by ID */
-    get: operations['ReviewsController_findOne_api/v1'];
-    put?: never;
-    post?: never;
-    /** Delete a review (soft delete) */
-    delete: operations['ReviewsController_remove_api/v1'];
-    options?: never;
-    head?: never;
-    /** Update a review */
-    patch: operations['ReviewsController_update_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/reviews/{id}/response': {
+  '/api/v1/notifications/send': {
     parameters: {
       query?: never;
       header?: never;
@@ -1129,15 +1025,15 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Add response to a review (Merchant/Admin only) */
-    post: operations['ReviewsController_addResponse_api/v1'];
+    /** Send a notification */
+    post: operations['NotificationsController_sendNotification_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/api/v1/reviews/{id}/interact': {
+  '/api/v1/notifications/send/bulk': {
     parameters: {
       query?: never;
       header?: never;
@@ -1146,15 +1042,15 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Interact with a review (helpful/not helpful) */
-    post: operations['ReviewsController_handleInteraction_api/v1'];
+    /** Send multiple notifications */
+    post: operations['NotificationsController_sendBulkNotifications_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/api/v1/reviews/{id}/report': {
+  '/api/v1/notifications/trigger/{trigger}': {
     parameters: {
       query?: never;
       header?: never;
@@ -1163,15 +1059,49 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Report a review for violations */
-    post: operations['ReviewsController_reportReview_api/v1'];
+    /** Send triggered notification with context */
+    post: operations['NotificationsController_sendTriggeredNotification_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/api/v1/reviews/{id}/moderate': {
+  '/api/v1/notifications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get user notifications */
+    get: operations['NotificationsController_getUserNotifications_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notifications/unread/count': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get unread notification count */
+    get: operations['NotificationsController_getUnreadCount_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notifications/{id}/read': {
     parameters: {
       query?: never;
       header?: never;
@@ -1184,11 +1114,11 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Moderate a review (Admin only) */
-    patch: operations['ReviewsController_moderateReview_api/v1'];
+    /** Mark notification as read */
+    patch: operations['NotificationsController_markAsRead_api/v1'];
     trace?: never;
   };
-  '/api/v1/reviews/bulk/moderate': {
+  '/api/v1/notifications/read/all': {
     parameters: {
       query?: never;
       header?: never;
@@ -1197,66 +1127,33 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Bulk moderate multiple reviews (Admin only) */
-    post: operations['ReviewsController_bulkModerateReviews_api/v1'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Mark all notifications as read */
+    patch: operations['NotificationsController_markAllAsRead_api/v1'];
     trace?: never;
   };
-  '/api/v1/reviews/establishment/{establishmentId}/summary': {
+  '/api/v1/notifications/preferences': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Get review summary for establishment */
-    get: operations['ReviewsController_getEstablishmentReviewSummary_api/v1'];
+    /** Get user notification preferences */
+    get: operations['NotificationsController_getPreferences_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /** Update user notification preferences */
+    patch: operations['NotificationsController_updatePreferences_api/v1'];
     trace?: never;
   };
-  '/api/v1/reviews/user/{userId}/stats': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get user review statistics (Admin only) */
-    get: operations['ReviewsController_getUserReviewStats_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/trending/keywords': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get trending keywords from reviews */
-    get: operations['ReviewsController_getTrendingKeywords_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/reviews/{id}/share': {
+  '/api/v1/notifications/device-token': {
     parameters: {
       query?: never;
       header?: never;
@@ -1265,8 +1162,66 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Share a review (increments share count) */
-    post: operations['ReviewsController_shareReview_api/v1'];
+    /** Add device token for push notifications */
+    post: operations['NotificationsController_addDeviceToken_api/v1'];
+    /** Remove device token */
+    delete: operations['NotificationsController_removeDeviceToken_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notifications/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get notification statistics (Admin only) */
+    get: operations['NotificationsController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{orderId}/issues': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Report a problem with an order
+     * @description multipart/form-data: `reason`, optional `description` (required for "other"), optional `photo` (required for not_as_described and food_safety). One report per order; support is emailed.
+     */
+    post: operations['OrderIssuesController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{orderId}/issue': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * My report on this order
+     * @description The report (reason, status, createdAt) or `data: null` when none exists.
+     */
+    get: operations['OrderIssuesController_findMine_api/v1'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1500,698 +1455,6 @@ export interface paths {
      * @description Delete a legal document from an establishment. Merchants can only delete from their own establishments.
      */
     delete: operations['EstablishmentsController_deleteDocument_api/v1'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get all orders with filters
-     * @description Retrieve paginated and filtered list of orders. Filters available based on user role.
-     */
-    get: operations['OrdersController_findAll_api/v1'];
-    put?: never;
-    /**
-     * Create a new order
-     * @description Consumer endpoint to create an order for a surplus food offer
-     */
-    post: operations['OrdersController_create_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/my-orders': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get my orders as consumer
-     * @description Retrieve paginated list of orders placed by the authenticated consumer
-     */
-    get: operations['OrdersController_getMyOrders_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/merchant-orders': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get my orders as merchant
-     * @description Retrieve paginated list of orders for the authenticated merchant's establishment
-     */
-    get: operations['OrdersController_getMerchantOrders_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/stats': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get order statistics
-     * @description Retrieve order statistics and analytics for admin or merchant
-     */
-    get: operations['OrdersController_getOrderStats_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/merchant-revenue-chart': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get revenue chart data
-     * @description Returns revenue per slot (day / week / month) for the last N slots. Limits: day ≤ 90, week ≤ 52, month ≤ 24.
-     */
-    get: operations['OrdersController_getMerchantRevenueChart_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/merchant-customer-locations': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get customer locations from orders
-     * @description Aggregates customer city distribution from merchant orders
-     */
-    get: operations['OrdersController_getMerchantCustomerLocations_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/admin/pending': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['OrdersController_getPendingOrders_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/{id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get order by ID
-     * @description Retrieve detailed information about a specific order
-     */
-    get: operations['OrdersController_findOne_api/v1'];
-    put?: never;
-    post?: never;
-    delete: operations['OrdersController_remove_api/v1'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/status': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Update order status
-     * @description Update the status of an order (merchant or admin only)
-     */
-    patch: operations['OrdersController_updateStatus_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/confirm-pickup': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Confirm order pickup
-     * @description Merchant confirms order pickup using QR code or pickup code. Rate limited to 5 attempts per minute.
-     */
-    patch: operations['OrdersController_confirmPickup_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/cancel': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Cancel an order
-     * @description Cancel an order with reason (consumer, merchant, or admin)
-     */
-    patch: operations['OrdersController_cancel_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/orders/update-expired': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['OrdersController_updateExpiredOrders_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/receipt': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get order receipt
-     * @description Retrieve detailed receipt information for an order
-     */
-    get: operations['OrdersController_getOrderReceipt_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/qr-code': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get order QR code
-     * @description Retrieve QR code and pickup code for order verification
-     */
-    get: operations['OrdersController_getOrderQRCode_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/extend-pickup': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['OrdersController_extendPickupTime_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/orders/approve-expiration': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['OrdersController_approveExpiration_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/approve-pickup-extension': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['OrdersController_approvePickupExtension_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/orders/{id}/unlock-pickup': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch: operations['OrdersController_unlockPickup_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/payments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Create a payment
-     * @description Initiate a payment for an order using SMT Tunisia payment gateway
-     */
-    post: operations['PaymentController_create_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/all-payments-cursor': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get all payments (Admin only)
-     * @description Retrieve paginated list of all payments using cursor-based pagination
-     */
-    get: operations['PaymentController_findAllCursor_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/my-merchant-payments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get merchant payments
-     * @description Retrieve paginated list of payments for the authenticated merchant
-     */
-    get: operations['PaymentController_getMyPayments_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/my-consumer-payments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get consumer payments
-     * @description Retrieve paginated list of payments made by the authenticated consumer
-     */
-    get: operations['PaymentController_getMyConsumerPayments_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/stats': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get payment statistics
-     * @description Retrieve payment statistics and analytics for the authenticated user
-     */
-    get: operations['PaymentController_getPaymentStats_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/{id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get payment by ID
-     * @description Retrieve detailed information about a specific payment
-     */
-    get: operations['PaymentController_findOne_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/refund': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Process payment refund
-     * @description Admin endpoint to process a refund for a payment
-     */
-    post: operations['PaymentController_processRefund_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/webhook': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Payment webhook endpoint
-     * @description Public endpoint for SMT Tunisia payment gateway webhooks. Verifies signature and processes payment status updates.
-     */
-    post: operations['PaymentController_handleWebhook_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/payments/retry-webhooks': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Retry failed webhooks
-     * @description Admin endpoint to retry processing of failed payment webhooks
-     */
-    post: operations['PaymentController_retryFailedWebhooks_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/notifications/send': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Send a notification */
-    post: operations['NotificationsController_sendNotification_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/notifications/send/bulk': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Send multiple notifications */
-    post: operations['NotificationsController_sendBulkNotifications_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/notifications/trigger/{trigger}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Send triggered notification with context */
-    post: operations['NotificationsController_sendTriggeredNotification_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/notifications': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get user notifications */
-    get: operations['NotificationsController_getUserNotifications_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/notifications/unread/count': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get unread notification count */
-    get: operations['NotificationsController_getUnreadCount_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/notifications/{id}/read': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Mark notification as read */
-    patch: operations['NotificationsController_markAsRead_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/notifications/read/all': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Mark all notifications as read */
-    patch: operations['NotificationsController_markAllAsRead_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/notifications/preferences': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get user notification preferences */
-    get: operations['NotificationsController_getPreferences_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /** Update user notification preferences */
-    patch: operations['NotificationsController_updatePreferences_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/notifications/device-token': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Add device token for push notifications */
-    post: operations['NotificationsController_addDeviceToken_api/v1'];
-    /** Remove device token */
-    delete: operations['NotificationsController_removeDeviceToken_api/v1'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/notifications/stats': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get notification statistics (Admin only) */
-    get: operations['NotificationsController_getStats_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -2507,6 +1770,26 @@ export interface paths {
     patch: operations['OffersController_disableOffer_api/v1'];
     trace?: never;
   };
+  '/api/v1/offers/pricing-suggestions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Smart pricing suggestions for merchant
+     * @description Analyzes the merchant's historical offer performance and zone averages to suggest optimal pricing.
+     */
+    get: operations['OffersController_getPricingSuggestions_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/offers/{id}': {
     parameters: {
       query?: never;
@@ -2562,7 +1845,7 @@ export interface paths {
     head?: never;
     /**
      * Update offer status
-     * @description Merchants: active/draft/cancelled only. Admins: all statuses.
+     * @description Merchants: active/draft/cancelled/sold_out. Admins: all statuses.
      */
     patch: operations['OffersController_updateStatus_api/v1'];
     trace?: never;
@@ -2615,68 +1898,15 @@ export interface paths {
     patch: operations['OffersController_cancelReservation_api/v1'];
     trace?: never;
   };
-  '/api/v1/favorites': {
+  '/api/v1/sustainability/tier': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Get user favorites */
-    get: operations['FavoritesController_getUserFavorites_api/v1'];
-    put?: never;
-    /** Add item to favorites */
-    post: operations['FavoritesController_addFavorite_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/{id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /** Update favorite settings */
-    put: operations['FavoritesController_updateFavorite_api/v1'];
-    post?: never;
-    /** Remove favorite by ID */
-    delete: operations['FavoritesController_removeFavorite_api/v1'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/item/{type}/{itemId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /** Remove favorite by item type and ID */
-    delete: operations['FavoritesController_removeFavoriteByItem_api/v1'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/check/{type}/{itemId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Check if item is favorited */
-    get: operations['FavoritesController_checkIsFavorite_api/v1'];
+    /** Get merchant ESG tier and milestone progress */
+    get: operations['SustainabilityController_getEsgTier_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -2685,7 +1915,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/favorites/ids': {
+  '/api/v1/sustainability/monthly-goal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get merchant monthly bag-saving goal progress */
+    get: operations['SustainabilityController_getMonthlyGoal_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update merchant monthly bag-saving goal */
+    patch: operations['SustainabilityController_updateMonthlyGoal_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/sustainability/carbon-metrics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get ADEME Scope 3 carbon impact metrics */
+    get: operations['SustainabilityController_getCarbonMetrics_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sustainability/social-impact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get social impact (meals distributed, people served) */
+    get: operations['SustainabilityController_getSocialImpact_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sustainability/streak': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get merchant daily listing streak data */
+    get: operations['SustainabilityController_getStreak_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sustainability/fund-ledger': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Community fund contribution generated by this merchant's sales */
+    get: operations['SustainabilityController_getFundLedger_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sustainability/reports/carbon-balance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Download ESG Carbon Balance PDF report (ISO 14001 format) */
+    get: operations['SustainabilityController_downloadCarbonBalanceReport_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders': {
     parameters: {
       query?: never;
       header?: never;
@@ -2693,10 +2026,34 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get user favorite offer IDs (lightweight)
-     * @description Returns only IDs of favorited offers (not full documents). Optimized for frontend Redux hydration and isFavorite computation.
+     * Get all orders with filters
+     * @description Retrieve paginated and filtered list of orders. Filters available based on user role.
      */
-    get: operations['FavoritesController_getUserFavoriteIds_api/v1'];
+    get: operations['OrdersController_findAll_api/v1'];
+    put?: never;
+    /**
+     * Create a new order
+     * @description Consumer endpoint to create an order for a surplus food offer
+     */
+    post: operations['OrdersController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/my-orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get my orders as consumer
+     * @description Retrieve paginated list of orders placed by the authenticated consumer
+     */
+    get: operations['OrdersController_getMyOrders_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -2705,7 +2062,117 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/favorites/toggle': {
+  '/api/v1/orders/merchant-orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get my orders as merchant
+     * @description Retrieve paginated list of orders for the authenticated merchant's establishment
+     */
+    get: operations['OrdersController_getMerchantOrders_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get order statistics
+     * @description Retrieve order statistics and analytics for admin or merchant
+     */
+    get: operations['OrdersController_getOrderStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/merchant-sales-summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Merchant earnings for a period, cash and online together */
+    get: operations['OrdersController_getMerchantSalesSummary_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/merchant-sales-chart': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Merchant earnings per hour, day or month for a period */
+    get: operations['OrdersController_getMerchantSalesChart_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/merchant-customer-locations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get customer locations from orders
+     * @description Aggregates customer city distribution from merchant orders
+     */
+    get: operations['OrdersController_getMerchantCustomerLocations_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/admin/pending': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['OrdersController_getPendingOrders_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{id}/retry-payment': {
     parameters: {
       query?: never;
       header?: never;
@@ -2715,87 +2182,17 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Toggle favorite status (add or remove)
-     * @description Atomic operation that adds or removes favorite with transaction support. Returns new status. Optimized for optimistic UI updates. Rate limited to 10 requests/minute.
+     * Retry payment for a pending-payment order
+     * @description Creates a new Konnect payment session or returns the existing active URL. Rate-limited to 3 requests per 5 minutes.
      */
-    post: operations['FavoritesController_toggleFavorite_api/v1'];
+    post: operations['OrdersController_retryPayment_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/api/v1/favorites/stats': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get user favorites statistics */
-    get: operations['FavoritesController_getFavoriteStats_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/debug/count': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** [DEBUG] Get raw favorites count for current user */
-    get: operations['FavoritesController_debugGetFavoritesCount_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/lists': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get user favorite lists */
-    get: operations['FavoritesController_getUserFavoriteLists_api/v1'];
-    put?: never;
-    /** Create favorite list */
-    post: operations['FavoritesController_createFavoriteList_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/lists/{id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get favorite list by ID */
-    get: operations['FavoritesController_getFavoriteList_api/v1'];
-    /** Update favorite list */
-    put: operations['FavoritesController_updateFavoriteList_api/v1'];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/lists/{id}/items': {
+  '/api/v1/orders/{id}/payment/check': {
     parameters: {
       query?: never;
       header?: never;
@@ -2804,15 +2201,38 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Add item to favorite list */
-    post: operations['FavoritesController_addToFavoriteList_api/v1'];
+    /**
+     * Check an online order's payment with Konnect now
+     * @description Called by the app the moment Konnect sends the customer back, and while the answer is pending. Asks Konnect live: a completed payment confirms the order before responding (if the webhook is confirming it at that moment, the next check shows it); a completed payment for the wrong amount is set aside for a refund and the order closed; with outcome "failed" and a payment Konnect says is not completed, the order is closed and its food goes back on sale. A slow or unreachable Konnect, or a failed write, changes nothing. Returns the same order as GET /orders/:id.
+     */
+    post: operations['OrdersController_checkPayment_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/api/v1/favorites/lists/{id}/items/{itemId}/{type}': {
+  '/api/v1/orders/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get order by ID
+     * @description Retrieve detailed information about a specific order
+     */
+    get: operations['OrdersController_findOne_api/v1'];
+    put?: never;
+    post?: never;
+    delete: operations['OrdersController_remove_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{id}/status': {
     parameters: {
       query?: never;
       header?: never;
@@ -2822,14 +2242,17 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Remove item from favorite list */
-    delete: operations['FavoritesController_removeFromFavoriteList_api/v1'];
+    delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Update order status
+     * @description Update the status of an order (merchant or admin only)
+     */
+    patch: operations['OrdersController_updateStatus_api/v1'];
     trace?: never;
   };
-  '/api/v1/favorites/lists/{id}/share': {
+  '/api/v1/orders/{id}/confirm-pickup': {
     parameters: {
       query?: never;
       header?: never;
@@ -2838,49 +2261,18 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Share favorite list with other users */
-    post: operations['FavoritesController_shareList_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/recommendations/based-on-favorites': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get personalized recommendations based on user favorites */
-    get: operations['FavoritesController_getRecommendationsBasedOnFavorites_api/v1'];
-    put?: never;
     post?: never;
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Confirm order pickup
+     * @description Merchant confirms order pickup using QR code or pickup code. Rate limited to 5 attempts per minute.
+     */
+    patch: operations['OrdersController_confirmPickup_api/v1'];
     trace?: never;
   };
-  '/api/v1/favorites/trends/popular': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get popular favorites trends with growth analysis */
-    get: operations['FavoritesController_getPopularTrends_api/v1'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/favorites/bulk/add': {
+  '/api/v1/orders/{id}/cancel': {
     parameters: {
       query?: never;
       header?: never;
@@ -2889,25 +2281,826 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Bulk add multiple items to favorites */
-    post: operations['FavoritesController_bulkAddFavorites_api/v1'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Cancel an order
+     * @description Cancel an order with reason (consumer, merchant, or admin)
+     */
+    patch: operations['OrdersController_cancel_api/v1'];
     trace?: never;
   };
-  '/api/v1/favorites/export': {
+  '/api/v1/orders/update-expired': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Export user favorites data */
-    get: operations['FavoritesController_exportFavorites_api/v1'];
+    get?: never;
+    put?: never;
+    post: operations['OrdersController_updateExpiredOrders_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{id}/receipt': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get order receipt
+     * @description Retrieve detailed receipt information for an order
+     */
+    get: operations['OrdersController_getOrderReceipt_api/v1'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{id}/qr-code': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get order QR code
+     * @description Retrieve QR code and pickup code for order verification
+     */
+    get: operations['OrdersController_getOrderQRCode_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/{id}/extend-pickup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['OrdersController_extendPickupTime_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/orders/approve-expiration': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['OrdersController_approveExpiration_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/orders/{id}/approve-pickup-extension': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['OrdersController_approvePickupExtension_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/orders/{id}/unlock-pickup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['OrdersController_unlockPickup_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/payments/all-payments-cursor': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get all payments (Admin only)
+     * @description Retrieve paginated list of all payments using cursor-based pagination
+     */
+    get: operations['PaymentController_findAllCursor_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/my-merchant-payments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get merchant payments
+     * @description The exact orders behind a Payments tab (earnings, refunded, being verified) for the authenticated merchant or location manager, from the same calculation as the Dashboard and the stats card. A location manager is pinned to their own assignment, whatever establishmentId they send.
+     */
+    get: operations['PaymentController_getMyPayments_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/my-commission/{establishmentId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your commission statement for the current month
+     * @description Sold, commission and received for the period, plus the outstanding balance. The merchant is credited the full price on most orders; the commission accrues and settles from occasional later orders. The monthly totals reconcile to the flat rate regardless.
+     */
+    get: operations['PaymentController_getMyCommission_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/my-commission': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your commission statement for the current month, across all your establishments
+     * @description The "All locations" view of my-commission/:establishmentId. Sold, commission and received are summed; the outstanding balance is also broken down per establishment in dueByEstablishment, so the total never hides which location carries it.
+     */
+    get: operations['PaymentController_getMyCommissionAllLocations_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/my-wallet': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get my wallet balance
+     * @description Available and pending payout balance for the authenticated merchant, summed across all establishments unless establishmentId is given.
+     */
+    get: operations['PaymentController_getMyWallet_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/my-consumer-payments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get consumer payments
+     * @description Retrieve paginated list of payments made by the authenticated consumer
+     */
+    get: operations['PaymentController_getMyConsumerPayments_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get payment statistics
+     * @description Retrieve payment statistics and analytics for the authenticated user. For a merchant or location manager, this is the same earnings calculation as the Dashboard and the Payments tab, scoped by `period` (default month) and `establishmentId` (a location manager is pinned to their own assignment, whatever they send).
+     */
+    get: operations['PaymentController_getPaymentStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get payment by ID
+     * @description Retrieve detailed information about a specific payment
+     */
+    get: operations['PaymentController_findOne_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/payments/webhook/konnect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Konnect order payment callback (GET) */
+    get: operations['PaymentController_handleKonnectOrderWebhookGet_api/v1'];
+    put?: never;
+    /** Konnect order payment callback (POST, silentWebhook) */
+    post: operations['PaymentController_handleKonnectOrderWebhookPost_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/subscriptions/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get current subscription status for the merchant */
+    get: operations['SubscriptionController_getStatus_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/subscriptions/initiate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Initiate a subscription payment via Konnect */
+    post: operations['SubscriptionController_initiatePayment_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/subscriptions/webhook/konnect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Konnect payment webhook (called by Konnect servers) */
+    post: operations['SubscriptionController_handleKonnectWebhook_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/subscriptions/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Verify a payment after Konnect redirect */
+    get: operations['SubscriptionController_verifyPayment_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/organizations/invitations/verify/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Verify an invitation token (public) */
+    get: operations['OrganizationsController_verifyInvitation_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/organizations/invitations/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept an invitation and create account (public) */
+    post: operations['OrganizationsController_acceptInvitation_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/organizations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List all organizations (admin) */
+    get: operations['OrganizationsController_findAll_api/v1'];
+    put?: never;
+    /** Create a new organization (merchant) */
+    post: operations['OrganizationsController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/organizations/my-organization': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the current user's organization */
+    get: operations['OrganizationsController_getMyOrganization_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/organizations/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get organization by ID */
+    get: operations['OrganizationsController_findOne_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update organization (owner only) */
+    patch: operations['OrganizationsController_update_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/organizations/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Approve or suspend an organization (admin) */
+    patch: operations['OrganizationsController_updateStatus_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/organizations/{id}/establishments/{establishmentId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add an establishment to the organization */
+    post: operations['OrganizationsController_addEstablishment_api/v1'];
+    /** Remove an establishment from the organization */
+    delete: operations['OrganizationsController_removeEstablishment_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/organizations/{id}/invitations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List invitations for an organization (owner only) */
+    get: operations['OrganizationsController_listInvitations_api/v1'];
+    put?: never;
+    /** Invite a location manager to the organization */
+    post: operations['OrganizationsController_invite_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/organizations/invitations/{invitationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke a pending invitation */
+    delete: operations['OrganizationsController_revokeInvitation_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get all reviews with filtering and pagination */
+    get: operations['ReviewsController_findAll_api/v1'];
+    put?: never;
+    /** Create a new review */
+    post: operations['ReviewsController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/my-reviews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get current user reviews */
+    get: operations['ReviewsController_getMyReviews_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/establishment/{establishmentId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get reviews for a specific establishment */
+    get: operations['ReviewsController_getEstablishmentReviews_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/merchant/reviews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get reviews for merchant establishments */
+    get: operations['ReviewsController_getMerchantReviews_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/analytics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get comprehensive review analytics */
+    get: operations['ReviewsController_getAnalytics_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/moderation/pending': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get reviews pending moderation (Admin only) */
+    get: operations['ReviewsController_getPendingReviews_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/moderation/flagged': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get flagged reviews (Admin only) */
+    get: operations['ReviewsController_getFlaggedReviews_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a specific review by ID */
+    get: operations['ReviewsController_findOne_api/v1'];
+    put?: never;
+    post?: never;
+    /** Delete a review (soft delete) */
+    delete: operations['ReviewsController_remove_api/v1'];
+    options?: never;
+    head?: never;
+    /** Update a review */
+    patch: operations['ReviewsController_update_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/reviews/{id}/response': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add response to a review (Merchant/Admin only) */
+    post: operations['ReviewsController_addResponse_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/{id}/interact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Interact with a review (helpful/not helpful) */
+    post: operations['ReviewsController_handleInteraction_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/{id}/report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report a review for violations */
+    post: operations['ReviewsController_reportReview_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/{id}/moderate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Moderate a review (Admin only) */
+    patch: operations['ReviewsController_moderateReview_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/reviews/bulk/moderate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Bulk moderate multiple reviews (Admin only) */
+    post: operations['ReviewsController_bulkModerateReviews_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/establishment/{establishmentId}/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get review summary for establishment */
+    get: operations['ReviewsController_getEstablishmentReviewSummary_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/user/{userId}/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get user review statistics (Admin only) */
+    get: operations['ReviewsController_getUserReviewStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/trending/keywords': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get trending keywords from reviews */
+    get: operations['ReviewsController_getTrendingKeywords_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reviews/{id}/share': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Share a review (increments share count) */
+    post: operations['ReviewsController_shareReview_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2949,7 +3142,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/loyalty/points/add': {
+  '/api/v1/loyalty/points/add/{userId}': {
     parameters: {
       query?: never;
       header?: never;
@@ -3026,6 +3219,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/loyalty/referral-link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get full referral link for sharing
+     * @description Returns the user's referral link URL for sharing with friends and businesses
+     */
+    get: operations['LoyaltyController_getReferralLink_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/loyalty/gamification': {
     parameters: {
       query?: never;
@@ -3066,6 +3279,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/loyalty/leaderboard/neighborhood': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get leaderboard neighborhood
+     * @description Returns ±5 users around the caller on the leaderboard. Useful for users ranked beyond the browsable top 200.
+     */
+    get: operations['LoyaltyController_getNeighborhood_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/loyalty/leaderboard/champion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get current leaderboard champion
+     * @description Returns lightweight data for the #1 ranked user. Cached for 5 minutes.
+     */
+    get: operations['LoyaltyController_getChampion_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/loyalty/leaderboard': {
     parameters: {
       query?: never;
@@ -3078,6 +3331,106 @@ export interface paths {
      * @description Returns top users ranked by total loyalty points. Also returns the calling user's entry when they fall outside the top N.
      */
     get: operations['LoyaltyController_getLeaderboard_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/loyalty/leaderboard-consent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Set leaderboard display preference
+     * @description Save whether the user wants to appear with their real name/photo or as Anonymous. Must be called at least once before the user appears in the leaderboard.
+     */
+    patch: operations['LoyaltyController_updateLeaderboardConsent_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/loyalty/hero-wall': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Set Heroes Wall consent
+     * @description Whether the user appears on the public Heroes Wall (first name, last initial, city, bags saved) and whether their photo is shown. Both off by default; showPhoto is stored as false whenever optedIn is false. Takes effect on the next request to GET /heroes.
+     */
+    patch: operations['LoyaltyController_updateHeroWall_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/loyalty/prize-claim/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get prize claim status
+     * @description Check whether the user is eligible to claim a prize and whether they already have.
+     */
+    get: operations['LoyaltyController_getPrizeClaimStatus_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/loyalty/prize-claim/discount': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Claim discount prize (rank 4+, or everyone if the goal was missed)
+     * @description Rank 4 and below choose a partner business to receive their 10% discount from. If the season missed its community bag target no smartphone is unlocked, so the top 3 claim a discount here too.
+     */
+    post: operations['LoyaltyController_claimDiscount_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/heroes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Public Heroes Wall
+     * @description The top 100 people who chose to appear, by bags saved, and how many there are in total. No ids or contact details. Cached for five minutes as one entry for every visitor; a consent change clears it.
+     */
+    get: operations['HeroWallController_getHeroes_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -3164,6 +3517,334 @@ export interface paths {
     patch: operations['DonationsAdminController_updatePool_api/v1'];
     trace?: never;
   };
+  '/api/v1/admin/donations/pool/reset': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reset (archive) the active pool and create a new one (admin) */
+    post: operations['DonationsAdminController_resetPool_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/donations/pool/start-season': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start a new donation season (admin) */
+    post: operations['DonationsAdminController_startNewSeason_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/donations/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get donation pool history grouped by season (admin) */
+    get: operations['DonationsAdminController_getDonationHistory_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/active': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get active voting cycle with eligibility and vote status */
+    get: operations['VotingController_getActiveCycle_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/vote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cast a vote for a prize */
+    post: operations['VotingController_castVote_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/results': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get voting results (vote-first-to-see during BALLOT_OPEN) */
+    get: operations['VotingController_getResults_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get past completed voting cycles */
+    get: operations['VotingController_getHistory_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/my-prize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Check if the user won the latest completed voting cycle prize */
+    get: operations['VotingController_getMyPrize_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/claim-prize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Claim the grand prize the community voted for
+     * @description Open to the top `recipientCount` of the leaderboard, whoever they voted for. The grand prize is a physical item delivered by an admin, so no establishment is chosen — that applies to the discount every other participant receives.
+     */
+    post: operations['VotingController_claimPrize_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List all voting cycles (paginated) */
+    get: operations['VotingAdminController_listCycles_api/v1'];
+    put?: never;
+    /** Create a new voting cycle */
+    post: operations['VotingAdminController_createCycle_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete a DRAFT voting cycle */
+    delete: operations['VotingAdminController_deleteCycle_api/v1'];
+    options?: never;
+    head?: never;
+    /** Update a voting cycle (field locking enforced) */
+    patch: operations['VotingAdminController_updateCycle_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles/{id}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Activate a DRAFT cycle (DRAFT → ACTIVE) */
+    post: operations['VotingAdminController_activateCycle_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles/{id}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive a COMPLETED or EXPIRED cycle */
+    post: operations['VotingAdminController_archiveCycle_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles/{id}/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get full cycle statistics */
+    get: operations['VotingAdminController_getCycleStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles/{id}/tally': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Manual tally (TALLYING only; no-op if COMPLETED) */
+    post: operations['VotingAdminController_manualTally_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles/{id}/retry-snapshot': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retry snapshot creation (BALLOT_OPEN + snapshotReady=false) */
+    post: operations['VotingAdminController_retrySnapshot_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/cycles/{id}/winners': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List prize winners for a completed cycle */
+    get: operations['VotingAdminController_getCycleWinners_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/prize-claims': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List all prize claims (paginated, filterable) */
+    get: operations['VotingAdminController_listPrizeClaims_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voting/admin/prize-claims/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update prize claim status (verify, deliver, reject) */
+    patch: operations['VotingAdminController_updatePrizeClaim_api/v1'];
+    trace?: never;
+  };
   '/api/v1/community-goal/stats': {
     parameters: {
       query?: never;
@@ -3175,7 +3856,7 @@ export interface paths {
      * Get community bag goal statistics
      * @description Retrieve real-time community bag goal progress. Public endpoint — no authentication required.
      */
-    get: operations['CommunityGoalController_getStats_api/v1'];
+    get: operations['MonthlyBagGoalController_getStats_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -3194,7 +3875,7 @@ export interface paths {
     get?: never;
     put?: never;
     /** Set community goal target (admin) */
-    post: operations['CommunityGoalAdminController_setTarget_api/v1'];
+    post: operations['MonthlyBagGoalAdminController_setTarget_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3211,7 +3892,7 @@ export interface paths {
     get?: never;
     put?: never;
     /** Reset community goal count (admin) */
-    post: operations['CommunityGoalAdminController_reset_api/v1'];
+    post: operations['MonthlyBagGoalAdminController_reset_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3226,13 +3907,64 @@ export interface paths {
       cookie?: never;
     };
     /** Get community goal history (admin) */
-    get: operations['CommunityGoalAdminController_getHistory_api/v1'];
+    get: operations['MonthlyBagGoalAdminController_getHistory_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/leaderboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get top merchants ranked by meals saved */
+    get: operations['LeaderboardController_getLeaderboard_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/leaderboard/my-rank': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get current merchant/establishment rank and score */
+    get: operations['LeaderboardController_getMyRank_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/leaderboard/preference': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Set leaderboard anonymity preference */
+    patch: operations['LeaderboardController_updatePreference_api/v1'];
     trace?: never;
   };
   '/api/v1/geolocation/distance/calculate': {
@@ -3763,8 +4495,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get real-time system metrics
-     * @description Retrieve current system status including active users, today's orders, revenue, and system health
+     * Get real-time system metrics (admin only)
+     * @description Platform-wide status: active users, today's orders, revenue, and system health. Not scoped to the caller, so restricted to administrators.
      */
     get: operations['AnalyticsController_getRealTimeMetrics_api/v1'];
     put?: never;
@@ -4332,6 +5064,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/analytics/anomalies': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get anomaly detection alerts
+     * @description Returns platform anomalies: high cancellation merchants, high expiry rates, cancellation spikes, unusual-hour activity.
+     */
+    get: operations['AdminAnalyticsController_getAnomalies_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/analytics/audit-logs': {
     parameters: {
       query?: never;
@@ -4412,6 +5164,90 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/drivers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get all drivers
+     * @description List every driver with their profile, live availability and lifetime delivery stats
+     */
+    get: operations['AdminDriversController_getDrivers_api/v1'];
+    put?: never;
+    /**
+     * Create driver account
+     * @description Create a new driver user account with associated driver profile
+     */
+    post: operations['AdminDriversController_createDriver_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/drivers/live': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Live driver fleet
+     * @description Every driver with their last known position, what they are currently doing (en_route / idle / stale / offline) and the order they are carrying. Intended for the admin dispatch map; carries no lifetime stats so it is cheap to poll.
+     */
+    get: operations['AdminDriversController_getLiveFleet_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/drivers/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get driver detail
+     * @description Full dossier for one driver: profile, last known position, lifetime stats, earnings buckets and the unassignment trail
+     */
+    get: operations['AdminDriversController_getDriverDetail_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/drivers/{id}/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get driver order history
+     * @description Paginated list of every order this driver has held, newest first
+     */
+    get: operations['AdminDriversController_getDriverOrders_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/users/overview': {
     parameters: {
       query?: never;
@@ -4468,7 +5304,7 @@ export interface paths {
     post?: never;
     /**
      * Delete user
-     * @description Delete a user (soft delete by default, hard delete with query parameter)
+     * @description Close a user account (restorable for 30 days, then anonymised), or with hard=true erase it now: anonymised at once. The row is never removed: orders, payments and reviews point at it.
      */
     delete: operations['UserManagementController_deleteUser_api/v1'];
     options?: never;
@@ -4634,6 +5470,46 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/establishments/{establishmentId}/trial': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Extend establishment free trial
+     * @description Extends the merchant trial. Accepts an absolute trialEndsAt or a relative extendByDays offset. Automatically flips subscriptionStatus back to "trial" and reactivates suspended merchants.
+     */
+    patch: operations['EstablishmentManagementController_extendTrial_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/establishments/{establishmentId}/subscription/mark-as-paid': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Mark establishment as paid
+     * @description Marks the merchant as paid (bypasses the daily trial-expiry scan). Clears trialEndsAt and reactivates the merchant if they were suspended.
+     */
+    patch: operations['EstablishmentManagementController_markAsPaid_api/v1'];
     trace?: never;
   };
   '/api/v1/admin/establishments/{establishmentId}/status': {
@@ -4838,6 +5714,1095 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List all offers (all merchants)
+     * @description Platform-wide offer listing with full filters: status, establishment, merchant, category, discount range, date range, featured flag.
+     */
+    get: operations['OfferManagementController_listOffers_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Platform-wide offer statistics
+     * @description Count by status, total sold bags, revenue saved, avg discount, pickup rate, top categories, featured count.
+     */
+    get: operations['OfferManagementController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/low-pickup-rate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Offers with low pickup rate
+     * @description Returns expired/sold_out offers where soldQuantity/totalQuantity is below the threshold (default 20%). Sorted worst first.
+     */
+    get: operations['OfferManagementController_getLowPickupRate_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/price-violations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Offers below minimum discount threshold
+     * @description Returns active/draft offers whose discount percentage is below the platform minimum (default 30%). Sorted by lowest discount first.
+     */
+    get: operations['OfferManagementController_getPriceViolations_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/deleted': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List soft-deleted offers
+     * @description View all offers that were soft-deleted. Can be filtered by deletion date range or who deleted them. Enables recovery.
+     */
+    get: operations['OfferManagementController_getDeletedOffers_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get a single offer by ID (admin view)
+     * @description Returns full offer detail with populated establishment and merchant info.
+     */
+    get: operations['OfferManagementController_getOfferById_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/bulk-action': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Bulk action on offers
+     * @description Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason.
+     */
+    post: operations['OfferManagementController_bulkAction_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/{id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore a soft-deleted offer
+     * @description Restores a deleted offer back to DRAFT status. The merchant must re-review and re-publish it.
+     */
+    post: operations['OfferManagementController_restoreOffer_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/offers/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export offers (CSV or JSON)
+     * @description Export all offers matching the query filters. Supports same filters as GET /admin/offers. Max 5 000 rows.
+     */
+    get: operations['OfferManagementController_exportOffers_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List all orders (platform-wide)
+     * @description Admin order listing with filters: status, payment status, payment provider, customer/merchant/establishment, date range, search by order number.
+     */
+    get: operations['OrderManagementController_listOrders_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/orders/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Platform-wide order statistics
+     * @description Total orders, active orders, dispute/cancellation rate, total revenue, count by status and payment status, refund totals.
+     */
+    get: operations['OrderManagementController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/orders/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get order detail
+     * @description Full order detail with populated customer, merchant, establishment, items, and refund requests.
+     */
+    get: operations['OrderManagementController_getOrderDetail_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cancel an order (admin)
+     * @description Admin-initiated cancellation. Automatically triggers refund for online-paid orders. Cannot cancel terminal-status orders.
+     */
+    post: operations['OrderManagementController_cancelOrder_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/orders/{id}/refund': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Issue refund for an order (admin)
+     * @description Admin-initiated refund for online-paid orders. Only available for Konnect payments with paid/held status. Checks for existing pending refund requests.
+     */
+    post: operations['OrderManagementController_refundOrder_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/commission/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Platform commission totals and the reconciliation identity
+     * @description sum(accrued) - sum(collected) must equal sum(Establishment.commissionDue). A non-zero delta means the ledger and the running balances disagree.
+     */
+    get: operations['CommissionManagementController_getSummary_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/commission/merchants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Per-merchant commission balances, filterable */
+    get: operations['CommissionManagementController_listMerchants_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/commission/cities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Distinct cities, for the commission filter control */
+    get: operations['CommissionManagementController_getCities_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/commission/merchants/{establishmentId}/ledger': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every commission movement for one establishment */
+    get: operations['CommissionManagementController_getLedger_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/payments/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Platform-wide payment statistics */
+    get: operations['PaymentManagementController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/payments/payouts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Merchant payout summaries (wallets) */
+    get: operations['PaymentManagementController_getPayouts_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Platform notification statistics */
+    get: operations['NotificationManagementController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/broadcast': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send broadcast notification to user segment */
+    post: operations['NotificationManagementController_sendBroadcast_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/leaderboards/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Leaderboard statistics */
+    get: operations['LeaderboardManagementController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/leaderboards/top-users': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Top users by points (admin view) */
+    get: operations['LeaderboardManagementController_getTopUsers_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/leaderboards/top-merchants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Top merchants by bags saved (sponsor day eligibility) */
+    get: operations['LeaderboardManagementController_getTopMerchants_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/team': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List team members (admins & moderators) */
+    get: operations['TeamManagementController_listTeamMembers_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/team/permissions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get available permissions list */
+    get: operations['TeamManagementController_getAvailablePermissions_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/team/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a single team member */
+    get: operations['TeamManagementController_getTeamMember_api/v1'];
+    put?: never;
+    post?: never;
+    /** Remove team member (blocks account) */
+    delete: operations['TeamManagementController_removeTeamMember_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/team/invite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Invite a new admin or moderator */
+    post: operations['TeamManagementController_inviteTeamMember_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/team/{id}/role': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change team member role */
+    patch: operations['TeamManagementController_updateRole_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/team/{id}/permissions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update team member permissions */
+    patch: operations['TeamManagementController_updatePermissions_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/support-tickets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List support tickets with filters */
+    get: operations['SupportTicketController_listTickets_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/support-tickets/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get ticket stats overview */
+    get: operations['SupportTicketController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/support-tickets/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get single ticket with full details */
+    get: operations['SupportTicketController_getTicket_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/support-tickets/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update ticket status */
+    patch: operations['SupportTicketController_updateStatus_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/support-tickets/{id}/assign': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Assign ticket to admin/moderator */
+    patch: operations['SupportTicketController_assignTicket_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/support-tickets/{id}/priority': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change ticket priority */
+    patch: operations['SupportTicketController_updatePriority_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/support-tickets/{id}/reply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add admin reply to ticket */
+    post: operations['SupportTicketController_addReply_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/announcements': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List announcements with filters */
+    get: operations['AnnouncementController_list_api/v1'];
+    put?: never;
+    /** Create announcement */
+    post: operations['AnnouncementController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/announcements/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get single announcement */
+    get: operations['AnnouncementController_getById_api/v1'];
+    put?: never;
+    post?: never;
+    /** Delete announcement */
+    delete: operations['AnnouncementController_remove_api/v1'];
+    options?: never;
+    head?: never;
+    /** Update announcement */
+    patch: operations['AnnouncementController_update_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/admin/announcements/{id}/publish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Publish announcement */
+    post: operations['AnnouncementController_publish_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/announcements/{id}/archive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Archive announcement */
+    post: operations['AnnouncementController_archive_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/geozones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List geozones with filters */
+    get: operations['GeozoneController_list_api/v1'];
+    put?: never;
+    /** Create geozone */
+    post: operations['GeozoneController_create_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/geozones/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get geozone coverage stats */
+    get: operations['GeozoneController_getStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/geozones/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get single geozone */
+    get: operations['GeozoneController_getById_api/v1'];
+    put?: never;
+    post?: never;
+    /** Delete geozone */
+    delete: operations['GeozoneController_remove_api/v1'];
+    options?: never;
+    head?: never;
+    /** Update geozone */
+    patch: operations['GeozoneController_update_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/drivers/me': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DriversController_getProfile_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['DriversController_setOnlineStatus_api/v1'];
+    trace?: never;
+  };
+  '/api/v1/drivers/location': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriversController_updateLocation_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/available': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DriversController_getAvailableOrders_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/active': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DriversController_getActiveOrder_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DriversController_getOrderHistory_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/earnings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DriversController_getEarnings_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/{id}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriversController_acceptOrder_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/{id}/pickup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriversController_markPickedUp_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/{id}/deliver': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriversController_markDelivered_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/{id}/fail': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriversController_failDelivery_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/cash': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DriversController_getCashSummary_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/drivers/orders/{id}/unassign': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriversController_unassignOrder_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/driver-cash/reconciliation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DriverCashAdminController_reconciliation_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/driver-cash/drivers/{driverId}/float': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriverCashAdminController_moveFloat_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/driver-cash/drivers/{driverId}/handovers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DriverCashAdminController_recordHandover_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/driver-cash/orders/{orderId}/recovery': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['DriverCashAdminController_resolveRecovery_api/v1'];
     trace?: never;
   };
   '/api/v1/inventory': {
@@ -5063,6 +7028,305 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/favorites': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get user favorites */
+    get: operations['FavoritesController_getUserFavorites_api/v1'];
+    put?: never;
+    /** Add item to favorites */
+    post: operations['FavoritesController_addFavorite_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Update favorite settings */
+    put: operations['FavoritesController_updateFavorite_api/v1'];
+    post?: never;
+    /** Remove favorite by ID */
+    delete: operations['FavoritesController_removeFavorite_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/item/{type}/{itemId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove favorite by item type and ID */
+    delete: operations['FavoritesController_removeFavoriteByItem_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/check/{type}/{itemId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Check if item is favorited */
+    get: operations['FavoritesController_checkIsFavorite_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/ids': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get user favorite offer IDs (lightweight)
+     * @description Returns only IDs of favorited offers (not full documents). Optimized for frontend Redux hydration and isFavorite computation.
+     */
+    get: operations['FavoritesController_getUserFavoriteIds_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/toggle': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Toggle favorite status (add or remove)
+     * @description Atomic operation that adds or removes favorite with transaction support. Returns new status. Optimized for optimistic UI updates. Rate limited to 10 requests/minute.
+     */
+    post: operations['FavoritesController_toggleFavorite_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get user favorites statistics */
+    get: operations['FavoritesController_getFavoriteStats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/debug/count': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** [DEBUG] Get raw favorites count for current user */
+    get: operations['FavoritesController_debugGetFavoritesCount_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/lists': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get user favorite lists */
+    get: operations['FavoritesController_getUserFavoriteLists_api/v1'];
+    put?: never;
+    /** Create favorite list */
+    post: operations['FavoritesController_createFavoriteList_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/lists/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get favorite list by ID */
+    get: operations['FavoritesController_getFavoriteList_api/v1'];
+    /** Update favorite list */
+    put: operations['FavoritesController_updateFavoriteList_api/v1'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/lists/{id}/items': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add item to favorite list */
+    post: operations['FavoritesController_addToFavoriteList_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/lists/{id}/items/{itemId}/{type}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove item from favorite list */
+    delete: operations['FavoritesController_removeFromFavoriteList_api/v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/lists/{id}/share': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Share favorite list with other users */
+    post: operations['FavoritesController_shareList_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/recommendations/based-on-favorites': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get personalized recommendations based on user favorites */
+    get: operations['FavoritesController_getRecommendationsBasedOnFavorites_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/trends/popular': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get popular favorites trends with growth analysis */
+    get: operations['FavoritesController_getPopularTrends_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/bulk/add': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Bulk add multiple items to favorites */
+    post: operations['FavoritesController_bulkAddFavorites_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/favorites/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Export user favorites data */
+    get: operations['FavoritesController_exportFavorites_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/search/suggestions': {
     parameters: {
       query?: never;
@@ -5070,6 +7334,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /**
+     * Autocomplete suggestions for a partial query
+     * @description Returns text, popular, and (when authenticated) personalised suggestions. Cached in Redis for 5 minutes.
+     */
     get: operations['SearchController_getSuggestions_api/v1'];
     put?: never;
     post?: never;
@@ -5088,6 +7356,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Full-text search — not yet implemented
+     * @description Use GET /offers?search=<query> for offer search in the interim.
+     */
     post: operations['SearchController_search_api/v1'];
     delete?: never;
     options?: never;
@@ -5124,7 +7396,7 @@ export interface paths {
     };
     /**
      * Liveness probe
-     * @description Simple check to verify application is running
+     * @description Verifies application is running and memory is within safe limits
      */
     get: operations['HealthController_liveness'];
     put?: never;
@@ -5147,6 +7419,174 @@ export interface paths {
      * @description Checks if application is ready to accept traffic
      */
     get: operations['HealthController_readiness'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/public/impact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Platform impact totals
+     * @description Bags and meals rescued, active partners, CO₂ avoided, and how many people are on the platform. Cached for five minutes and identical for every caller.
+     */
+    get: operations['PublicController_getImpact_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/public/geozones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Public rollout map
+     * @description Cities we serve or are opening next. Live first, then the city unlocking next, then everything queued ranked by how many people are waiting for it.
+     */
+    get: operations['PublicController_getZones_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/public/season': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Community progress toward the season prize
+     * @description Bags saved this season and the target that unlocks the Big Prize, or null between seasons. Cached for five minutes and identical for every caller.
+     */
+    get: operations['PublicController_getSeason_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/public/waitlist': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Join a city waiting list
+     * @description Adds an address to one city. Signing up again is treated as success rather than an error, so the response never reveals whether an address was already on the list.
+     */
+    post: operations['PublicController_joinWaitlist_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/waitlist/subscribe': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Subscribe to the app launch waitlist */
+    post: operations['WaitlistController_subscribe_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/enterprise/inquiry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Submit an enterprise partnership inquiry */
+    post: operations['EnterpriseController_createInquiry_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/careers/applications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Submit a job application from the careers page */
+    post: operations['CareersController_apply_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/config/app-version': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get app version requirements for update checks */
+    get: operations['AppConfigController_getAppVersion_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/config/features': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Runtime feature flags
+     * @description Lets a shipped client turn a feature off without a store release. Clients must treat an unreachable endpoint as "off" for anything that takes money.
+     */
+    get: operations['AppConfigController_getFeatures_api/v1'];
     put?: never;
     post?: never;
     delete?: never;
@@ -5207,6 +7647,29 @@ export interface components {
        *     ]
        */
       types?: string[];
+      /**
+       * @description Merchant-selected establishment type, overrides Google Places inference
+       * @enum {string}
+       */
+      establishmentType?:
+        | 'restaurant'
+        | 'bakery'
+        | 'pastry_shop'
+        | 'cafe'
+        | 'fast_food'
+        | 'buffet_restaurant'
+        | 'sushi_restaurant'
+        | 'takeaway'
+        | 'grocery_store'
+        | 'supermarket'
+        | 'fruit_vegetables'
+        | 'butcher_shop'
+        | 'beverage_shop'
+        | 'pet_store'
+        | 'flower_plant'
+        | 'hotel'
+        | 'wholesaler'
+        | 'other';
     };
     RegisterDto: {
       /**
@@ -5227,27 +7690,27 @@ export interface components {
        */
       password: string;
       /**
-       * @description User first name
+       * @description User first name (required for consumers, optional for merchants)
        * @example John
        */
-      firstName: string;
+      firstName?: string;
       /**
-       * @description User last name
+       * @description User last name (optional for every role; validated when sent)
        * @example Doe
        */
-      lastName: string;
+      lastName?: string;
       /**
        * @description Phone number in international (+21620123456) or national format (20123456). Optional during registration, required for placing orders.
        * @example +21620123456
        */
       phoneNumber?: string;
       /**
-       * @description User role (defaults to "consumer" if not specified)
+       * @description Self-service role: "consumer" (default) or "merchant". Every other role is granted by an authorised server-side workflow.
        * @default consumer
        * @example consumer
        * @enum {string}
        */
-      role: 'consumer' | 'merchant' | 'admin' | 'moderator';
+      role: 'consumer' | 'merchant';
       /**
        * @description Referral code from an existing user (for friend/business referral rewards)
        * @example JOHN1234
@@ -5282,14 +7745,32 @@ export interface components {
        */
       captchaToken?: string;
     };
+    GoogleAuthDto: {
+      /** @description Referral code from invite link */
+      referralCode?: string;
+    };
     ForgotPasswordDto: Record<string, never>;
     ResetPasswordDto: Record<string, never>;
+    GeneratePasswordDto: {
+      /**
+       * @description Length of the generated password.
+       * @default 16
+       */
+      length: number;
+    };
+    ForcePasswordChangeDto: Record<string, never>;
     CreateUserDto: Record<string, never>;
     UpdateUserDto: Record<string, never>;
+    UpdateProfileDto: Record<string, never>;
     UpdatePasswordDto: {
       /**
-       * @description New password (min 8 chars, must contain uppercase, lowercase, number, special char)
-       * @example NewSecure@123
+       * @description Current password for verification
+       * @example OldSecure@123
+       */
+      currentPassword: string;
+      /**
+       * @description New password (min 12 chars, uppercase, lowercase, number, one of @$!%*?&.)
+       * @example NewSecure@12345
        */
       newPassword: string;
     };
@@ -5472,7 +7953,7 @@ export interface components {
        */
       deletionType: 'soft_delete' | 'anonymization' | 'complete_deletion';
       /**
-       * @description 🇹🇳 Keep minimal data for legal obligations (Tunisia Law)
+       * @description Keep minimal data for legal obligations (Tunisia Law)
        * @default true
        */
       retainLegalData: boolean;
@@ -5482,223 +7963,6 @@ export interface components {
        */
       immediateProcessing: boolean;
     };
-    DetailedRatingsDto: {
-      /**
-       * @description Food quality rating
-       * @example 4
-       */
-      foodQuality?: number;
-      /**
-       * @description Service quality rating
-       * @example 5
-       */
-      serviceQuality?: number;
-      /**
-       * @description Value for money rating
-       * @example 4
-       */
-      valueForMoney?: number;
-      /**
-       * @description Packaging quality rating
-       * @example 3
-       */
-      packaging?: number;
-      /**
-       * @description Pickup experience rating
-       * @example 5
-       */
-      pickupExperience?: number;
-      /**
-       * @description Sustainability rating
-       * @example 5
-       */
-      sustainability?: number;
-    };
-    CreateReviewDto: {
-      /**
-       * @description ID of the establishment being reviewed
-       * @example 507f1f77bcf86cd799439011
-       */
-      establishmentId: string;
-      /**
-       * @description ID of the order (if reviewing based on an order)
-       * @example 507f1f77bcf86cd799439012
-       */
-      orderId?: string;
-      /**
-       * @description ID of the specific offer being reviewed
-       * @example 507f1f77bcf86cd799439013
-       */
-      offerId?: string;
-      /**
-       * @description Type of review
-       * @default establishment
-       * @example establishment
-       * @enum {string}
-       */
-      type: 'order' | 'establishment' | 'offer';
-      /**
-       * @description Overall rating from 1 to 5
-       * @example 4
-       */
-      overallRating: number;
-      /** @description Detailed ratings for different aspects */
-      detailedRatings?: components['schemas']['DetailedRatingsDto'];
-      /**
-       * @description Review comment text
-       * @example Great food, excellent service, and amazing value for money!
-       */
-      comment: string;
-      /**
-       * @description Review title/summary
-       * @example Outstanding experience!
-       */
-      title?: string;
-      /**
-       * @description Array of image URLs or files
-       * @example [
-       *       "https://example.com/image1.jpg",
-       *       "https://example.com/image2.jpg"
-       *     ]
-       */
-      images?: string[];
-      /**
-       * @description Location where review was written
-       * @example Paris, France
-       */
-      reviewerLocation?: string;
-      /**
-       * @description Tags associated with the review
-       * @example [
-       *       "fresh",
-       *       "healthy",
-       *       "sustainable",
-       *       "delicious"
-       *     ]
-       */
-      tags?: string[];
-      /**
-       * @description Whether the reviewer recommends this establishment
-       * @default false
-       * @example true
-       */
-      isRecommended: boolean;
-      /**
-       * @description Additional metadata for the review
-       * @example {
-       *       "deviceType": "mobile",
-       *       "browserType": "chrome"
-       *     }
-       */
-      metadata?: Record<string, never>;
-    };
-    UpdateReviewDto: {
-      /**
-       * @description Reason for updating the review
-       * @example Updated after second visit
-       */
-      updateReason?: string;
-    };
-    ReviewResponseDto: {
-      /**
-       * @description Response text to the review
-       * @example Thank you for your wonderful feedback! We are delighted you enjoyed your experience.
-       */
-      responseText: string;
-    };
-    ReviewInteractionDto: {
-      /**
-       * @description Type of interaction
-       * @example helpful
-       * @enum {string}
-       */
-      interactionType: 'helpful' | 'not_helpful';
-    };
-    ReviewReportDto: {
-      /**
-       * @description Reason for reporting the review
-       * @example spam
-       * @enum {string}
-       */
-      reason: 'spam' | 'inappropriate' | 'fake' | 'offensive' | 'irrelevant' | 'other';
-      /**
-       * @description Additional details about the report
-       * @example This review contains promotional content not related to the actual experience.
-       */
-      additionalDetails?: string;
-    };
-    ReviewModerationDto: {
-      /**
-       * @description New status for the review
-       * @example approved
-       * @enum {string}
-       */
-      status: 'pending' | 'approved' | 'rejected' | 'flagged' | 'spam' | 'hidden';
-      /**
-       * @description Reason for moderation action
-       * @example Approved - meets community guidelines
-       */
-      moderationReason?: string;
-    };
-    BulkReviewModerationDto: {
-      /**
-       * @description Array of review IDs to moderate
-       * @example [
-       *       "507f1f77bcf86cd799439011",
-       *       "507f1f77bcf86cd799439012"
-       *     ]
-       */
-      reviewIds: string[];
-      /**
-       * @description Action to perform on reviews
-       * @example approve
-       * @enum {string}
-       */
-      action: 'approve' | 'reject' | 'flag' | 'spam';
-      /**
-       * @description Reason for bulk moderation action
-       * @example Bulk approval of reviews that meet community guidelines
-       */
-      reason?: string;
-    };
-    CreateEstablishmentDto: {
-      /**
-       * @description Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)
-       * @example [
-       *       "storefront.jpg",
-       *       "interior.jpg",
-       *       "menu.jpg"
-       *     ]
-       */
-      images?: string[];
-    };
-    UpdateEstablishmentDto: Record<string, never>;
-    VerifyDocumentDto: {
-      /**
-       * @description Type of document to verify
-       * @example business_license
-       * @enum {string}
-       */
-      documentType:
-        | 'business_license'
-        | 'food_safety_license'
-        | 'insurance_document'
-        | 'tax_certificate'
-        | 'owner_id_document'
-        | 'additional';
-      /**
-       * @description Verification notes
-       * @example Document verified - valid until 2025
-       */
-      notes?: string;
-    };
-    CreateOrderDto: Record<string, never>;
-    UpdateOrderStatusDto: Record<string, never>;
-    ConfirmPickupDto: Record<string, never>;
-    CancelOrderDto: Record<string, never>;
-    CreatePaymentDto: Record<string, never>;
-    ProcessRefundDto: Record<string, never>;
-    SMTWebhookPayloadDto: Record<string, never>;
     NotificationTargetDto: {
       /** @description Single user ID to target */
       userId?: string;
@@ -5722,7 +7986,9 @@ export interface components {
       /** @description Notification body/message */
       body: string;
       /** @description Additional data to include with notification */
-      data?: Record<string, never>;
+      data?: {
+        [key: string]: unknown;
+      };
       /** @description Image URL for notification */
       image?: string;
       /** @description Sound for notification */
@@ -5767,7 +8033,24 @@ export interface components {
         | 'security_alert'
         | 'establishment_approved'
         | 'establishment_rejected'
-        | 'new_review';
+        | 'establishment_trial_expiring_soon'
+        | 'establishment_trial_expired'
+        | 'establishment_status_changed'
+        | 'user_status_active'
+        | 'user_status_pending'
+        | 'user_status_suspended'
+        | 'user_status_blocked'
+        | 'user_status_suspended_critical'
+        | 'user_status_blocked_critical'
+        | 'admin_broadcast'
+        | 'new_review'
+        | 'prize_claimed'
+        | 'leaderboard_under_attack'
+        | 'leaderboard_dethroned'
+        | 'driver_new_order_nearby'
+        | 'order_driver_assigned'
+        | 'order_picked_up_by_driver'
+        | 'order_delivered';
       /** @description Target recipients */
       target: components['schemas']['NotificationTargetDto'];
       /** @description Notification content */
@@ -5782,9 +8065,13 @@ export interface components {
       /** @description Template ID to use for this notification */
       templateId?: string;
       /** @description Variables for template rendering */
-      templateVariables?: Record<string, never>;
+      templateVariables?: {
+        [key: string]: unknown;
+      };
       /** @description Additional metadata */
-      metadata?: Record<string, never>;
+      metadata?: {
+        [key: string]: unknown;
+      };
     };
     SendNotificationResponseDto: {
       /** @description Whether the notification was sent successfully */
@@ -5796,7 +8083,9 @@ export interface components {
       /** @description Current delivery status */
       deliveryStatus?: string;
       /** @description Additional metadata from the notification provider */
-      metadata?: Record<string, never>;
+      metadata?: {
+        [key: string]: unknown;
+      };
       /** @description Notification ID in our system */
       notificationId?: string;
     };
@@ -5822,7 +8111,14 @@ export interface components {
        * @description Notification channel
        * @enum {string}
        */
-      channel: 'order_updates' | 'marketing' | 'pickup_reminders' | 'security' | 'offers' | 'admin';
+      channel:
+        | 'order_updates'
+        | 'marketing'
+        | 'pickup_reminders'
+        | 'security'
+        | 'offers'
+        | 'admin'
+        | 'leaderboard';
       /**
        * @description What triggered this notification
        * @enum {string}
@@ -5839,13 +8135,32 @@ export interface components {
         | 'security_alert'
         | 'establishment_approved'
         | 'establishment_rejected'
-        | 'new_review';
+        | 'establishment_trial_expiring_soon'
+        | 'establishment_trial_expired'
+        | 'establishment_status_changed'
+        | 'user_status_active'
+        | 'user_status_pending'
+        | 'user_status_suspended'
+        | 'user_status_blocked'
+        | 'user_status_suspended_critical'
+        | 'user_status_blocked_critical'
+        | 'admin_broadcast'
+        | 'new_review'
+        | 'prize_claimed'
+        | 'leaderboard_under_attack'
+        | 'leaderboard_dethroned'
+        | 'driver_new_order_nearby'
+        | 'order_driver_assigned'
+        | 'order_picked_up_by_driver'
+        | 'order_delivered';
       /** @description Notification title */
       title: string;
       /** @description Notification body/message */
       body: string;
       /** @description Additional notification data */
-      data?: Record<string, never>;
+      data?: {
+        [key: string]: unknown;
+      };
       /** @description Notification image URL */
       image?: string;
       /**
@@ -5930,7 +8245,9 @@ export interface components {
       /** @description Global SMS notification setting */
       globalSmsEnabled: boolean;
       /** @description Quiet hours configuration */
-      quietHours?: Record<string, never>;
+      quietHours?: {
+        [key: string]: unknown;
+      };
       /** @description Registered device tokens */
       deviceTokens: string[];
       /** @description User's preferred language */
@@ -5938,7 +8255,9 @@ export interface components {
       /** @description User's timezone */
       timezone?: string;
       /** @description Location-based notification preferences */
-      locationPreferences?: Record<string, never>;
+      locationPreferences?: {
+        [key: string]: unknown;
+      };
       /**
        * Format: date-time
        * @description When preferences were created
@@ -6058,6 +8377,48 @@ export interface components {
         opened?: number;
       }[];
     };
+    OrderIssueResponseDto: {
+      /** @description Report id */
+      id: string;
+      /** @enum {string} */
+      reason:
+        'shop_closed' | 'not_as_described' | 'wrong_or_missing_items' | 'food_safety' | 'other';
+      /** @enum {string} */
+      status: 'open' | 'in_review' | 'resolved' | 'rejected';
+      /** @description ISO 8601 date-time */
+      createdAt: string;
+    };
+    CreateEstablishmentDto: {
+      /**
+       * @description Establishment images (up to 8 images, JPEG/PNG/WebP, max 5MB each)
+       * @example [
+       *       "storefront.jpg",
+       *       "interior.jpg",
+       *       "menu.jpg"
+       *     ]
+       */
+      images?: string[];
+    };
+    UpdateEstablishmentDto: Record<string, never>;
+    VerifyDocumentDto: {
+      /**
+       * @description Type of document to verify
+       * @example business_license
+       * @enum {string}
+       */
+      documentType:
+        | 'business_license'
+        | 'food_safety_license'
+        | 'insurance_document'
+        | 'tax_certificate'
+        | 'owner_id_document'
+        | 'additional';
+      /**
+       * @description Verification notes
+       * @example Document verified - valid until 2025
+       */
+      notes?: string;
+    };
     CreateOfferDto: {
       /**
        * @description Food offer images (up to 5 images, JPEG/PNG/WebP, max 5MB each)
@@ -6087,6 +8448,7 @@ export interface components {
       isPickupTomorrow: boolean;
     };
     ReactivatePickupTimeSlotDto: Record<string, never>;
+    ReactivatePricingDto: Record<string, never>;
     ReactivateOfferDto: {
       /**
        * @description New availability start date (ISO 8601)
@@ -6121,115 +8483,257 @@ export interface components {
        * @default false
        */
       isPickupTomorrow: boolean;
+      /**
+       * @description Updated pricing (optional — keeps original pricing if not provided)
+       * @example {
+       *       "originalPrice": 25,
+       *       "discountedPrice": 9
+       *     }
+       */
+      pricing?: components['schemas']['ReactivatePricingDto'];
     };
     UpdateOfferDto: Record<string, never>;
-    FavoritePreferenceDto: {
-      /** @default true */
-      notifications: boolean;
-      /** @default true */
-      emailAlerts: boolean;
-      /** @default true */
-      pushNotifications: boolean;
-      preferredTimes?: string[];
-      preferredDays?: number[];
-      /** @default 5 */
-      maxDistance: number;
-    };
-    AddFavoriteDto: {
-      /** @enum {string} */
-      type: 'establishment' | 'offer' | 'category';
-      itemId: string;
-      itemName?: string;
-      itemImage?: string;
-      preferences?: components['schemas']['FavoritePreferenceDto'];
-      tags?: string[];
-      notes?: string;
-    };
-    UpdateFavoriteDto: {
-      preferences?: components['schemas']['FavoritePreferenceDto'];
-      tags?: string[];
-      notes?: string;
-      isActive?: boolean;
-    };
-    CreateFavoriteListDto: {
-      name: string;
-      description?: string;
+    UpdateMonthlyGoalDto: Record<string, never>;
+    CreateOrderDto: Record<string, never>;
+    CheckPaymentDto: {
       /**
-       * @default private
+       * @description Set when Konnect sent the customer back on its fail page: if Konnect confirms the payment is not completed, the order is closed and its food goes back on sale. Omit it to only check.
        * @enum {string}
        */
-      visibility: 'private' | 'public' | 'shared';
-      iconEmoji?: string;
-      coverImage?: string;
-      tags?: string[];
+      outcome?: 'failed';
     };
-    UpdateFavoriteListDto: {
+    UpdateOrderStatusDto: Record<string, never>;
+    ConfirmPickupDto: Record<string, never>;
+    CancelOrderDto: Record<string, never>;
+    InitiateSubscriptionDto: {
+      /**
+       * @description Subscription tier
+       * @enum {string}
+       */
+      tier: 'standard' | 'pro';
+      /**
+       * @description Billing cycle
+       * @enum {string}
+       */
+      cycle: 'monthly' | 'yearly';
+      /** @description Establishment ID (required if merchant owns multiple) */
+      establishmentId?: string;
+    };
+    AcceptInvitationDto: {
+      /** @description Invitation token from the email link */
+      token: string;
+      /** @description First name of the new location manager */
+      firstName: string;
+      /** @description Last name of the new location manager */
+      lastName: string;
+      /** @description Password (NIST 800-63B). Must contain uppercase + lowercase + number + special char */
+      password: string;
+      /** @description Phone number */
+      phoneNumber?: string;
+    };
+    CreateOrganizationDto: {
+      /**
+       * @description Organization / brand name
+       * @example Movenpick Tunisia
+       */
+      name: string;
+    };
+    UpdateOrganizationDto: {
+      /** @example Movenpick Hotels & Resorts Tunisia */
       name?: string;
-      description?: string;
-      /** @enum {string} */
-      visibility?: 'private' | 'public' | 'shared';
-      iconEmoji?: string;
-      coverImage?: string;
+    };
+    InviteMemberDto: {
+      /**
+       * @description Email of the person to invite as location manager
+       * @example receptionist@movenpick.tn
+       */
+      email: string;
+      /**
+       * @description Establishment ID to assign the manager to
+       * @example 507f1f77bcf86cd799439011
+       */
+      assignedEstablishmentId: string;
+    };
+    DetailedRatingsDto: {
+      /**
+       * @description Food quality rating
+       * @example 4
+       */
+      foodQuality?: number;
+      /**
+       * @description Service quality rating
+       * @example 5
+       */
+      serviceQuality?: number;
+      /**
+       * @description Value for money rating
+       * @example 4
+       */
+      valueForMoney?: number;
+      /**
+       * @description Packaging quality rating
+       * @example 3
+       */
+      packaging?: number;
+      /**
+       * @description Pickup experience rating
+       * @example 5
+       */
+      pickupExperience?: number;
+      /**
+       * @description Sustainability rating
+       * @example 5
+       */
+      sustainability?: number;
+    };
+    CreateReviewDto: {
+      /**
+       * @description ID of the establishment being reviewed
+       * @example 507f1f77bcf86cd799439011
+       */
+      establishmentId: string;
+      /**
+       * @description ID of the order (if reviewing based on an order)
+       * @example 507f1f77bcf86cd799439012
+       */
+      orderId?: string;
+      /**
+       * @description ID of the specific offer being reviewed
+       * @example 507f1f77bcf86cd799439013
+       */
+      offerId?: string;
+      /**
+       * @description Type of review
+       * @default establishment
+       * @example establishment
+       * @enum {string}
+       */
+      type: 'order' | 'establishment' | 'offer';
+      /**
+       * @description Overall rating from 1 to 5
+       * @example 4
+       */
+      overallRating: number;
+      /** @description Detailed ratings for different aspects */
+      detailedRatings?: components['schemas']['DetailedRatingsDto'];
+      /**
+       * @description Review comment text
+       * @example Great food, excellent service, and amazing value for money!
+       */
+      comment: string;
+      /**
+       * @description Review title/summary
+       * @example Outstanding experience!
+       */
+      title?: string;
+      /**
+       * @description Array of image URLs or files
+       * @example [
+       *       "https://example.com/image1.jpg",
+       *       "https://example.com/image2.jpg"
+       *     ]
+       */
+      images?: string[];
+      /**
+       * @description Location where review was written
+       * @example Paris, France
+       */
+      reviewerLocation?: string;
+      /**
+       * @description Tags associated with the review
+       * @example [
+       *       "fresh",
+       *       "healthy",
+       *       "sustainable",
+       *       "delicious"
+       *     ]
+       */
       tags?: string[];
-      isActive?: boolean;
+      /**
+       * @description Whether the reviewer recommends this establishment
+       * @default false
+       * @example true
+       */
+      isRecommended: boolean;
+      /**
+       * @description Additional metadata for the review
+       * @example {
+       *       "deviceType": "mobile",
+       *       "browserType": "chrome"
+       *     }
+       */
+      metadata?: {
+        [key: string]: unknown;
+      };
     };
-    AddToListDto: {
-      itemId: string;
-      type: string;
-      notes?: string;
-      position?: number;
+    UpdateReviewDto: {
+      /**
+       * @description Reason for updating the review
+       * @example Updated after second visit
+       */
+      updateReason?: string;
     };
-    ShareListDto: {
-      userIds: string[];
-      message?: string;
+    ReviewResponseDto: {
+      /**
+       * @description Response text to the review
+       * @example Thank you for your wonderful feedback! We are delighted you enjoyed your experience.
+       */
+      responseText: string;
     };
-    RecommendationDto: {
-      itemId: string;
-      /** @enum {string} */
-      type: 'establishment' | 'offer' | 'category';
-      itemName: string;
-      itemImage?: string;
-      score: number;
-      reason: string;
-      category: string;
-      tags: string[];
-      rating?: number;
-      distance?: number;
-      price?: number;
-      similarityScore: number;
+    ReviewInteractionDto: {
+      /**
+       * @description Type of interaction
+       * @example helpful
+       * @enum {string}
+       */
+      interactionType: 'helpful' | 'not_helpful';
     };
-    RecommendationsResponseDto: {
-      recommendations: components['schemas']['RecommendationDto'][];
-      totalRecommendations: number;
-      algorithm: string;
-      basedOnFavoritesCount: number;
-      /** Format: date-time */
-      generatedAt: string;
-      confidence: number;
+    ReviewReportDto: {
+      /**
+       * @description Reason for reporting the review
+       * @example spam
+       * @enum {string}
+       */
+      reason: 'spam' | 'inappropriate' | 'fake' | 'offensive' | 'irrelevant' | 'other';
+      /**
+       * @description Additional details about the report
+       * @example This review contains promotional content not related to the actual experience.
+       */
+      additionalDetails?: string;
     };
-    TrendItemDto: {
-      itemId: string;
-      /** @enum {string} */
-      type: 'establishment' | 'offer' | 'category';
-      itemName: string;
-      itemImage?: string;
-      favoriteCount: number;
-      growthRate: number;
-      rank: number;
-      popularTags: string[];
-      averageRating?: number;
-      trendScore: number;
+    ReviewModerationDto: {
+      /**
+       * @description New status for the review
+       * @example approved
+       * @enum {string}
+       */
+      status: 'pending' | 'approved' | 'rejected' | 'flagged' | 'spam' | 'hidden';
+      /**
+       * @description Reason for moderation action
+       * @example Approved - meets community guidelines
+       */
+      moderationReason?: string;
     };
-    TrendsResponseDto: {
-      trends: components['schemas']['TrendItemDto'][];
-      period: string;
-      totalTrends: number;
-      /** Format: date-time */
-      generatedAt: string;
-      /** Format: date-time */
-      periodStartDate: string;
-      /** Format: date-time */
-      periodEndDate: string;
+    BulkReviewModerationDto: {
+      /**
+       * @description Array of review IDs to moderate
+       * @example [
+       *       "507f1f77bcf86cd799439011",
+       *       "507f1f77bcf86cd799439012"
+       *     ]
+       */
+      reviewIds: string[];
+      /**
+       * @description Action to perform on reviews
+       * @example approve
+       * @enum {string}
+       */
+      action: 'approve' | 'reject' | 'flag' | 'spam';
+      /**
+       * @description Reason for bulk moderation action
+       * @example Bulk approval of reviews that meet community guidelines
+       */
+      reason?: string;
     };
     CreateLoyaltyAccountDto: {
       userId: string;
@@ -6240,7 +8744,6 @@ export interface components {
       reason: string;
       orderId?: string;
       offerId?: string;
-      /** Format: date-time */
       expiresAt?: string;
       /** @description Order total amount in TND for tracking totalAmountSpent */
       orderAmount?: number;
@@ -6271,6 +8774,76 @@ export interface components {
       estimatedMeals: number;
       remainingPoints: number;
       message: string;
+    };
+    UpdateLeaderboardConsentDto: {
+      /** @description true = show real name & photo, false = show as Anonymous */
+      showRealName: boolean;
+    };
+    UpdateHeroWallDto: {
+      /** @description true = appear on the public Heroes Wall (first name, last initial, city, bags saved) */
+      optedIn: boolean;
+      /** @description true = also show the profile photo. Stored as false when optedIn is false */
+      showPhoto: boolean;
+    };
+    HeroWallConsentDto: {
+      optedIn: boolean;
+      /** @description Always false while optedIn is false */
+      showPhoto: boolean;
+      /**
+       * Format: date-time
+       * @description When the user last turned the wall on; null while off
+       */
+      optedInAt: string | null;
+    };
+    HeroWallConsentResponseDto: {
+      message: string;
+      data: components['schemas']['HeroWallConsentDto'];
+    };
+    ClaimDiscountDto: {
+      /** @description ID of the partner establishment for the discount */
+      establishmentId: string;
+    };
+    PublicHeroDto: {
+      /** @description 1-based, by bagsSaved desc then heroSince asc */
+      rank: number;
+      /**
+       * @description First name and last initial
+       * @example Yassine B.
+       */
+      displayName: string;
+      /** @description https only; null without photo consent */
+      photoUrl: string | null;
+      /** @description The shop city of most of their fulfilled orders */
+      city: string | null;
+      bagsSaved: number;
+      carbonAvoidedKg: number;
+      /**
+       * @description YYYY-MM-DD (UTC)
+       * @example 2026-10-15
+       */
+      heroSince: string;
+    };
+    HeroWallDto: {
+      /** @description At most 100 */
+      heroes: components['schemas']['PublicHeroDto'][];
+      /** @description Every eligible hero; may exceed heroes.length */
+      total: number;
+    };
+    HeroWallResponseDto: {
+      message: string;
+      data: components['schemas']['HeroWallDto'];
+    };
+    CategoryProgressDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      percent: number;
+      totalItems: number;
+      totalAmount: number;
+      targetAmount: number;
+      /** @description Price per item in TND */
+      itemPrice: number;
+      /** @description Target number of items to purchase */
+      targetCount: number;
     };
     DonationStatsResponseDto: {
       /**
@@ -6303,12 +8876,18 @@ export interface components {
        * @example active
        * @enum {string}
        */
-      status: 'active' | 'funded' | 'distributed' | 'archived';
+      status: 'active' | 'funded' | 'distributed' | 'archived' | 'season_complete';
       /**
        * @description Cause description
        * @example Winter Food Relief 2025
        */
       cause: string;
+      /**
+       * @description Active donation goal category
+       * @example TSHIRTS
+       * @enum {string}
+       */
+      activeGoalCategory: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
       /**
        * @description Currency code
        * @example TND
@@ -6318,7 +8897,26 @@ export interface components {
        * @description Target date for reaching the goal
        * @example 2025-12-31T23:59:59.000Z
        */
-      targetDate?: Record<string, never>;
+      targetDate?: string;
+      /** @description Pre-aggregated category progress snapshots */
+      categoryProgress: components['schemas']['CategoryProgressDto'][];
+      /**
+       * @description Current season number (round of 5 goals)
+       * @example 1
+       */
+      season: number;
+      /**
+       * @description Current goal index in sequence (0-4)
+       * @example 0
+       */
+      goalIndex: number;
+      /**
+       * @description Goals already completed in this season
+       * @example [
+       *       "TSHIRTS"
+       *     ]
+       */
+      completedGoals: ('TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE')[];
     };
     UserDonationStatsResponseDto: {
       /**
@@ -6355,6 +8953,14 @@ export interface components {
        */
       currency: string;
     };
+    CategoryPricingDto: {
+      /** @enum {string} */
+      category: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      /** @description Price per item in TND */
+      itemPrice: number;
+      /** @description Target number of items */
+      targetCount: number;
+    };
     UpdateDonationPoolDto: {
       /**
        * @description New target amount for the donation pool
@@ -6366,8 +8972,78 @@ export interface components {
        * @example Winter Food Relief 2026
        */
       cause?: string;
+      /**
+       * @description Active donation goal category — admin selects from fixed list
+       * @example TSHIRTS
+       * @enum {string}
+       */
+      activeGoalCategory?: 'TSHIRTS' | 'PANTS' | 'SHOES' | 'CHILDREN_STUDIES' | 'MEDICINE';
+      /**
+       * @description Target date / deadline for the pool (ISO 8601)
+       * @example 2026-12-31T23:59:59.000Z
+       */
+      targetDate?: string | null;
+      /** @description Per-category item pricing — admin sets price and count per goal category */
+      categoryPricing?: components['schemas']['CategoryPricingDto'][];
     };
-    CommunityGoalStatsResponseDto: {
+    CastVoteDto: {
+      /** @description The ObjectId of the prize to vote for */
+      prizeId: string;
+    };
+    LocalisedTextDto: {
+      /** @example Dernier smartphone */
+      fr?: string;
+      /** @example أحدث هاتف ذكي */
+      ar?: string;
+    };
+    CreatePrizeOptionDto: {
+      /** @example Latest Smartphone */
+      name: string;
+      nameI18n?: components['schemas']['LocalisedTextDto'];
+      /** @example Brand new flagship phone */
+      description: string;
+      descriptionI18n?: components['schemas']['LocalisedTextDto'];
+      /** @example https://res.cloudinary.com/... */
+      imageUrl?: string;
+      /** @enum {string} */
+      category:
+        | 'PHONE'
+        | 'HOTEL_STAY'
+        | 'SHOPPING_VOUCHER'
+        | 'GYM_MEMBERSHIP'
+        | 'ELECTRIC_SCOOTER'
+        | 'CUSTOM';
+      /** @example 1000 DT */
+      value: string;
+    };
+    CreateCycleDto: {
+      /** @example Summer 2026 */
+      name: string;
+      cycleStartDate: string;
+      cycleEndDate: string;
+      /** @example 30000 */
+      seasonBagTarget: number;
+      /** @example 50 */
+      minimumBags: number;
+      /** @example 5 */
+      recipientCount: number;
+      prizes: components['schemas']['CreatePrizeOptionDto'][];
+    };
+    UpdateCycleDto: {
+      name?: string;
+      cycleStartDate?: string;
+      cycleEndDate?: string;
+      seasonBagTarget?: number;
+      minimumBags?: number;
+      recipientCount?: number;
+      prizes?: components['schemas']['CreatePrizeOptionDto'][];
+    };
+    UpdatePrizeClaimDto: {
+      /** @enum {string} */
+      status: 'verified' | 'delivered' | 'rejected';
+      adminNotes?: string;
+    };
+    MonthlyBagGoalStatsResponseDto: {
       /** @example 1234 */
       currentCount: number;
       /** @example 8000 */
@@ -6385,6 +9061,17 @@ export interface components {
       status: 'active' | 'completed' | 'archived';
       /** @example 2026-02-23T12:00:00.000Z */
       lastUpdatedAt: string;
+      /** @enum {string} */
+      causeType?: 'FOOD' | 'CLOTHING' | 'EDUCATION' | 'MEDICINE';
+      /** @example Feed Families This Ramadan */
+      causeTitle?: string;
+      causeDescription?: string;
+      /** @example June Challenge */
+      seasonName?: string;
+      /** @example 2026-12-31T23:59:59.000Z */
+      endDate?: string;
+      /** @example 42 */
+      participantCount?: number;
     };
     SetGoalTargetDto: {
       /**
@@ -6392,7 +9079,23 @@ export interface components {
        * @example 10000
        */
       targetCount: number;
+      /**
+       * @example FOOD
+       * @enum {string}
+       */
+      causeType?: 'FOOD' | 'CLOTHING' | 'EDUCATION' | 'MEDICINE';
+      /** @example Feed Families This Ramadan */
+      causeTitle?: string;
+      causeDescription?: string;
+      /** @example June Challenge */
+      seasonName?: string;
+      /**
+       * @description Optional deadline — challenge expires if target not reached by this date
+       * @example 2026-12-31T23:59:59.000Z
+       */
+      endDate?: string;
     };
+    UpdateLeaderboardPreferenceDto: Record<string, never>;
     GeoCoordinateDto: {
       /**
        * @description Latitude coordinate
@@ -6508,12 +9211,12 @@ export interface components {
        * @description Maximum number of results
        * @example 20
        */
-      limit?: Record<string, never>;
+      limit?: number;
       /**
        * @description Skip number of results for pagination
        * @example 0
        */
-      skip?: Record<string, never>;
+      skip?: number;
       /**
        * @description Filter by categories
        * @example [
@@ -6820,6 +9523,11 @@ export interface components {
     BusinessMetricsRequestDto: {
       /** @description Analytics filters */
       filters: components['schemas']['AnalyticsFiltersDto'];
+      /**
+       * @description Merchant-facing period; overrides filters.dateRange when present
+       * @enum {string}
+       */
+      period?: 'today' | '7d' | '30d' | 'month' | 'all';
       /** @description Aggregation options */
       options?: components['schemas']['AggregationOptionsDto'];
       /**
@@ -6867,7 +9575,7 @@ export interface components {
        * @description X-axis field
        * @example date
        */
-      xAxis?: Record<string, never>;
+      xAxis?: string;
       /**
        * @description Y-axis field(s) - can be single field or array for multi-axis charts
        * @example revenue
@@ -6881,22 +9589,22 @@ export interface components {
        *       "#10B981"
        *     ]
        */
-      colorScheme?: Record<string, never>;
+      colorScheme?: string[];
       /**
        * @description Field to color by (for scatter plots and other charts)
        * @example category
        */
-      colorBy?: Record<string, never>;
+      colorBy?: string;
       /**
        * @description Field for pie/donut charts
        * @example payment_method
        */
-      field?: Record<string, never>;
+      field?: string;
       /**
        * @description Value field for heatmaps
        * @example order_count
        */
-      value?: Record<string, never>;
+      value?: string;
       /**
        * @description Metrics array for radial bar charts
        * @example [
@@ -6905,7 +9613,7 @@ export interface components {
        *       "metric3"
        *     ]
        */
-      metrics?: Record<string, never>;
+      metrics?: string[];
       /**
        * @description Table columns configuration
        * @example [
@@ -6914,7 +9622,7 @@ export interface components {
        *       "change"
        *     ]
        */
-      columns?: Record<string, never>;
+      columns?: string[];
       /**
        * @description Sorting configuration for tables
        * @example {
@@ -6922,7 +9630,9 @@ export interface components {
        *       "direction": "desc"
        *     }
        */
-      sorting?: Record<string, never>;
+      sorting?: {
+        [key: string]: unknown;
+      };
       /**
        * @description Map type for geographic visualizations
        * @example heat
@@ -6933,19 +9643,21 @@ export interface components {
        * @description Map center latitude
        * @example 40.7128
        */
-      centerLat?: Record<string, never>;
+      centerLat?: number;
       /**
        * @description Map center longitude
        * @example -74.006
        */
-      centerLng?: Record<string, never>;
+      centerLng?: number;
       /**
        * @description Map zoom level
        * @example 10
        */
-      zoom?: Record<string, never>;
+      zoom?: number;
       /** @description Additional display options */
-      displayOptions?: Record<string, never>;
+      displayOptions?: {
+        [key: string]: unknown;
+      };
     };
     WidgetPositionDto: {
       /**
@@ -7227,7 +9939,22 @@ export interface components {
        */
       co2ReductionKg: number;
       /**
-       * @description Estimated value of saved food in cents
+       * @description Litres of water footprint avoided across all merchants (ADEME)
+       * @example 623400
+       */
+      waterLitersSaved: number;
+      /**
+       * @description Surprise bags rescued — the unit all other impact figures derive from
+       * @example 10280
+       */
+      totalBagsSaved: number;
+      /**
+       * @description What customers actually paid for the rescued food, in TND
+       * @example 61680
+       */
+      actualRevenue: number;
+      /**
+       * @description Retail value of the saved food (loss avoided), in TND
        * @example 154205
        */
       estimatedValue: number;
@@ -7365,7 +10092,7 @@ export interface components {
        * @example month
        * @enum {string}
        */
-      periodType: 'day' | 'week' | 'month' | 'quarter' | 'year' | 'custom';
+      periodType: 'day' | 'week' | 'month' | 'quarter' | 'year' | 'all' | 'custom';
     };
     PlatformAnalyticsResponseDto: {
       /** @description User analytics data */
@@ -7502,6 +10229,11 @@ export interface components {
        */
       adminEmail: string;
       /**
+       * @description Admin first name from user record
+       * @example Admin
+       */
+      adminFirstName: string;
+      /**
        * @description Action performed
        * @example user_suspended
        * @enum {string}
@@ -7518,9 +10250,17 @@ export interface components {
         | 'establishment_suspended'
         | 'establishment_reactivated'
         | 'establishment_updated'
+        | 'establishment_trial_extended'
+        | 'establishment_marked_as_paid'
         | 'order_cancelled'
         | 'order_refunded'
         | 'order_updated'
+        | 'offer_featured'
+        | 'offer_unfeatured'
+        | 'offer_disabled'
+        | 'offer_enabled'
+        | 'offer_deleted'
+        | 'offer_restored'
         | 'review_flagged'
         | 'review_approved'
         | 'review_rejected'
@@ -7593,6 +10333,7 @@ export interface components {
        */
       totalRecords: number;
     };
+    CreateDriverDto: Record<string, never>;
     UpdateUserStatusDto: {
       /**
        * @description New user status
@@ -7614,12 +10355,12 @@ export interface components {
        * @description Send notification to user
        * @example true
        */
-      sendNotification?: Record<string, never>;
+      sendNotification?: boolean;
       /**
        * @description Automatic reactivation date (for temporary suspensions)
        * @example 2024-12-31T23:59:59.999Z
        */
-      reactivationDate?: Record<string, never>;
+      reactivationDate?: string;
     };
     BulkUserActionDto: {
       /**
@@ -7645,7 +10386,7 @@ export interface components {
        * @description Send notification to all affected users
        * @example true
        */
-      sendNotification?: Record<string, never>;
+      sendNotification?: boolean;
     };
     ApproveEstablishmentDto: {
       /**
@@ -7665,6 +10406,46 @@ export interface components {
       adminNotes?: string;
       /**
        * @description Send notification to establishment owner
+       * @example true
+       */
+      sendNotification?: boolean;
+    };
+    ExtendTrialDto: {
+      /**
+       * @description New trial end date (ISO string). If omitted, extendByDays must be provided.
+       * @example 2026-06-11T23:59:59.999Z
+       */
+      trialEndsAt?: string;
+      /**
+       * @description Shortcut: extend the current trial by N days. Ignored if trialEndsAt is set.
+       * @example 30
+       */
+      extendByDays?: number;
+      /** @description Internal admin notes for audit log */
+      adminNotes?: string;
+      /**
+       * @description Send notification to merchant owner
+       * @example true
+       */
+      sendNotification?: boolean;
+    };
+    MarkAsPaidDto: {
+      /**
+       * @description Billing period being granted. Monthly is 30 days, yearly is 365. Defaults to monthly — the shorter grant, so an omitted value cannot hand out a free year.
+       * @example monthly
+       * @enum {string}
+       */
+      cycle?: 'monthly' | 'yearly';
+      /**
+       * @description Subscription tier being granted. Defaults to standard.
+       * @example standard
+       * @enum {string}
+       */
+      tier?: 'standard' | 'pro';
+      /** @description Internal admin notes for audit log */
+      adminNotes?: string;
+      /**
+       * @description Send notification to merchant owner
        * @example true
        */
       sendNotification?: boolean;
@@ -7886,6 +10667,208 @@ export interface components {
       /** @description Version of the configuration */
       version: string;
     };
+    BulkOfferActionDto: {
+      /**
+       * @description Action to perform on all selected offers
+       * @enum {string}
+       */
+      action: 'disable' | 'enable' | 'feature' | 'unfeature' | 'delete';
+      /** @description Array of offer IDs (max 100) */
+      offerIds: string[];
+      /** @description Reason for this action (required for delete) */
+      reason?: string;
+    };
+    AdminCancelOrderDto: {
+      /** @description Reason for admin cancellation */
+      reason: string;
+    };
+    AdminRefundOrderDto: {
+      /** @description Reason for admin-initiated refund */
+      reason: string;
+      /** @description Internal admin notes */
+      notes?: string;
+    };
+    AdminBroadcastDto: {
+      title: string;
+      body: string;
+      /** @enum {string} */
+      targetSegment: 'all' | 'consumers' | 'merchants';
+      /** @enum {string} */
+      channel: 'push' | 'in_app' | 'both';
+    };
+    InviteTeamMemberDto: {
+      /**
+       * @description Email of the team member to invite
+       * @example mod@example.com
+       */
+      email: string;
+      /**
+       * @description First name
+       * @example Jane
+       */
+      firstName: string;
+      /**
+       * @description Last name
+       * @example Doe
+       */
+      lastName: string;
+      /**
+       * @description Role to assign
+       * @enum {string}
+       */
+      role: 'admin' | 'moderator';
+      /** @description Specific permissions to assign (defaults based on role if omitted) */
+      permissions?: (
+        | 'users:view'
+        | 'users:edit'
+        | 'users:suspend'
+        | 'users:delete'
+        | 'establishments:view'
+        | 'establishments:approve'
+        | 'establishments:suspend'
+        | 'orders:view'
+        | 'orders:cancel'
+        | 'orders:refund'
+        | 'offers:view'
+        | 'offers:edit'
+        | 'offers:feature'
+        | 'offers:delete'
+        | 'moderation:view'
+        | 'moderation:action'
+        | 'analytics:view'
+        | 'analytics:export'
+        | 'notifications:view'
+        | 'notifications:broadcast'
+        | 'payments:view'
+        | 'payments:refund'
+        | 'voting:view'
+        | 'voting:manage'
+        | 'system:config'
+        | 'team:manage'
+        | 'audit:view'
+      )[];
+    };
+    UpdateTeamMemberRoleDto: {
+      /**
+       * @description New role
+       * @enum {string}
+       */
+      role: 'admin' | 'moderator';
+    };
+    UpdateTeamMemberPermissionsDto: {
+      /** @description Complete set of permissions to assign */
+      permissions: (
+        | 'users:view'
+        | 'users:edit'
+        | 'users:suspend'
+        | 'users:delete'
+        | 'establishments:view'
+        | 'establishments:approve'
+        | 'establishments:suspend'
+        | 'orders:view'
+        | 'orders:cancel'
+        | 'orders:refund'
+        | 'offers:view'
+        | 'offers:edit'
+        | 'offers:feature'
+        | 'offers:delete'
+        | 'moderation:view'
+        | 'moderation:action'
+        | 'analytics:view'
+        | 'analytics:export'
+        | 'notifications:view'
+        | 'notifications:broadcast'
+        | 'payments:view'
+        | 'payments:refund'
+        | 'voting:view'
+        | 'voting:manage'
+        | 'system:config'
+        | 'team:manage'
+        | 'audit:view'
+      )[];
+    };
+    UpdateTicketStatusDto: {
+      /** @enum {string} */
+      status: 'open' | 'in_progress' | 'awaiting_user' | 'resolved' | 'closed';
+      resolutionNote?: string;
+    };
+    AssignTicketDto: {
+      assignedTo: string;
+    };
+    UpdateTicketPriorityDto: {
+      /** @enum {string} */
+      priority: 'low' | 'medium' | 'high' | 'urgent';
+    };
+    ReplyToTicketDto: {
+      message: string;
+    };
+    CreateAnnouncementDto: {
+      title: string;
+      content: string;
+      /** @enum {string} */
+      type: 'banner' | 'maintenance' | 'promotion' | 'update' | 'alert';
+      /** @enum {string} */
+      target?: 'all' | 'consumers' | 'merchants' | 'specific_zone';
+      startsAt?: string;
+      expiresAt?: string;
+      dismissible?: boolean;
+      actionUrl?: string;
+      actionLabel?: string;
+      zoneId?: string;
+      priority?: number;
+    };
+    UpdateAnnouncementDto: {
+      title?: string;
+      content?: string;
+      /** @enum {string} */
+      type?: 'banner' | 'maintenance' | 'promotion' | 'update' | 'alert';
+      /** @enum {string} */
+      target?: 'all' | 'consumers' | 'merchants' | 'specific_zone';
+      /** @enum {string} */
+      status?: 'draft' | 'scheduled' | 'active' | 'expired' | 'archived';
+      startsAt?: string;
+      expiresAt?: string;
+      dismissible?: boolean;
+      actionUrl?: string;
+      actionLabel?: string;
+      zoneId?: string;
+      priority?: number;
+    };
+    CoordinateDto: {
+      latitude: number;
+      longitude: number;
+    };
+    CreateGeozoneDto: {
+      name: string;
+      displayName: string;
+      description?: string;
+      /** @description Polygon coordinates as [[lng, lat], ...] */
+      polygonCoordinates: string[];
+      center: components['schemas']['CoordinateDto'];
+      deliveryFee?: number;
+      minimumOrder?: number;
+      defaultSearchRadius?: number;
+    };
+    UpdateGeozoneDto: {
+      displayName?: string;
+      description?: string;
+      /** @enum {string} */
+      status?: 'active' | 'inactive' | 'coming_soon';
+      /** @description Polygon coordinates as [[lng, lat], ...] */
+      polygonCoordinates?: string[];
+      center?: components['schemas']['CoordinateDto'];
+      deliveryFee?: number;
+      minimumOrder?: number;
+      defaultSearchRadius?: number;
+    };
+    UpdateOnlineStatusDto: Record<string, never>;
+    UpdateDriverLocationDto: Record<string, never>;
+    MarkDeliveredDto: Record<string, never>;
+    FailDeliveryDto: Record<string, never>;
+    UnassignOrderDto: Record<string, never>;
+    MoveFloatDto: Record<string, never>;
+    RecordHandoverDto: Record<string, never>;
+    ResolveRecoveryDto: Record<string, never>;
     CreateInventoryItemDto: {
       offerId: string;
       establishmentId: string;
@@ -7894,7 +10877,6 @@ export interface components {
       initialStock: number;
       /** @default 5 */
       lowStockThreshold: number;
-      /** Format: date-time */
       expiryDate: string;
       batchNumber?: string;
       originalPrice: number;
@@ -7906,7 +10888,6 @@ export interface components {
       /** @default true */
       autoUpdateStatus: boolean;
     };
-    Object: Record<string, never>;
     UpdateInventoryItemDto: {
       name?: string;
       description?: string;
@@ -7914,7 +10895,6 @@ export interface components {
       lowStockThreshold?: number;
       /** @enum {string} */
       status?: 'available' | 'low_stock' | 'out_of_stock' | 'expired' | 'reserved';
-      /** Format: date-time */
       expiryDate?: string;
       batchNumber?: string;
       originalPrice?: number;
@@ -7937,13 +10917,12 @@ export interface components {
         | 'damaged'
         | 'sold_out'
         | 'restocked';
-      notes?: Record<string, never>;
-      orderId?: Record<string, never>;
+      notes?: string;
+      orderId?: string;
     };
     ReserveStockDto: {
       quantity: number;
       orderId: string;
-      /** Format: date-time */
       expiresAt?: string;
     };
     ReleaseStockDto: {
@@ -7976,6 +10955,186 @@ export interface components {
     AcknowledgeAlertDto: {
       alertId: string;
       notes?: string;
+    };
+    FavoritePreferenceDto: {
+      /** @default true */
+      notifications: boolean;
+      /** @default true */
+      emailAlerts: boolean;
+      /** @default true */
+      pushNotifications: boolean;
+      preferredTimes?: string[];
+      preferredDays?: number[];
+      /** @default 5 */
+      maxDistance: number;
+    };
+    AddFavoriteDto: {
+      /** @enum {string} */
+      type: 'establishment' | 'offer' | 'category';
+      itemId: string;
+      itemName?: string;
+      itemImage?: string;
+      preferences?: components['schemas']['FavoritePreferenceDto'];
+      tags?: string[];
+      notes?: string;
+    };
+    UpdateFavoriteDto: {
+      preferences?: components['schemas']['FavoritePreferenceDto'];
+      tags?: string[];
+      notes?: string;
+      isActive?: boolean;
+    };
+    CreateFavoriteListDto: {
+      name: string;
+      description?: string;
+      /**
+       * @default private
+       * @enum {string}
+       */
+      visibility: 'private' | 'public' | 'shared';
+      iconEmoji?: string;
+      coverImage?: string;
+      tags?: string[];
+    };
+    UpdateFavoriteListDto: {
+      name?: string;
+      description?: string;
+      /** @enum {string} */
+      visibility?: 'private' | 'public' | 'shared';
+      iconEmoji?: string;
+      coverImage?: string;
+      tags?: string[];
+      isActive?: boolean;
+    };
+    AddToListDto: {
+      itemId: string;
+      type: string;
+      notes?: string;
+      position?: number;
+    };
+    ShareListDto: {
+      userIds: string[];
+      message?: string;
+    };
+    RecommendationDto: {
+      itemId: string;
+      /** @enum {string} */
+      type: 'establishment' | 'offer' | 'category';
+      itemName: string;
+      itemImage?: string;
+      score: number;
+      reason: string;
+      category: string;
+      tags: string[];
+      rating?: number;
+      distance?: number;
+      price?: number;
+      similarityScore: number;
+    };
+    RecommendationsResponseDto: {
+      recommendations: components['schemas']['RecommendationDto'][];
+      totalRecommendations: number;
+      algorithm: string;
+      basedOnFavoritesCount: number;
+      /** Format: date-time */
+      generatedAt: string;
+      confidence: number;
+    };
+    TrendItemDto: {
+      itemId: string;
+      /** @enum {string} */
+      type: 'establishment' | 'offer' | 'category';
+      itemName: string;
+      itemImage?: string;
+      favoriteCount: number;
+      growthRate: number;
+      rank: number;
+      popularTags: string[];
+      averageRating?: number;
+      trendScore: number;
+    };
+    TrendsResponseDto: {
+      trends: components['schemas']['TrendItemDto'][];
+      period: string;
+      totalTrends: number;
+      /** Format: date-time */
+      generatedAt: string;
+      /** Format: date-time */
+      periodStartDate: string;
+      /** Format: date-time */
+      periodEndDate: string;
+    };
+    LocationDto: {
+      /**
+       * @description Longitude coordinate
+       * @example 2.3522
+       */
+      longitude: number;
+      /**
+       * @description Latitude coordinate
+       * @example 48.8566
+       */
+      latitude: number;
+      /**
+       * @description Search radius in meters
+       * @example 5000
+       */
+      radius?: number;
+      /**
+       * @description Location accuracy in meters
+       * @example 50
+       */
+      accuracy?: number;
+      /**
+       * @description Location source
+       * @enum {string}
+       */
+      source?: 'gps' | 'ip' | 'manual';
+    };
+    JoinWaitlistDto: {
+      /** @example amine@example.tn */
+      email: string;
+      /**
+       * @description Geozone name to wait for.
+       * @example tunis
+       */
+      zone: string;
+      /**
+       * @default consumer
+       * @enum {string}
+       */
+      audience: 'consumer' | 'merchant';
+    };
+    SubscribeWaitlistDto: Record<string, never>;
+    CreateEnterpriseInquiryDto: Record<string, never>;
+    CreateCareerApplicationDto: {
+      /** @example Amira Ben Salah */
+      name: string;
+      /** @example amira@example.com */
+      email: string;
+      /** @example +216 20 123 456 */
+      phone?: string;
+      /** @enum {string} */
+      position: 'backend' | 'growth' | 'brand' | 'frontend' | 'open';
+      /** @example https://www.linkedin.com/in/amira */
+      profileUrl?: string;
+      letter: string;
+      /** @description Consent to processing the application. Must be true. */
+      consent: boolean;
+      /**
+       * @default en
+       * @enum {string}
+       */
+      locale: 'en' | 'fr' | 'ar';
+      /** @description Leave empty. */
+      website?: string;
+    };
+    CareerApplicationReceivedDto: {
+      /**
+       * @example true
+       * @enum {boolean}
+       */
+      received: true;
     };
   };
   responses: never;
@@ -8055,7 +11214,9 @@ export interface operations {
   'AuthController_register_api/v1': {
     parameters: {
       query?: never;
-      header?: never;
+      header: {
+        'accept-language': string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -8098,9 +11259,7 @@ export interface operations {
     parameters: {
       query: {
         /** @description Email verification token */
-        token: string;
-        /** @description User email address */
-        email: string;
+        token: unknown;
       };
       header?: never;
       path?: never;
@@ -8206,6 +11365,27 @@ export interface operations {
       };
     };
   };
+  'AuthController_googleSignIn_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoogleAuthDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'AuthController_forgotPassword_api/v1': {
     parameters: {
       query?: never;
@@ -8218,28 +11398,6 @@ export interface operations {
         'application/json': components['schemas']['ForgotPasswordDto'];
       };
     };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'AuthRedirectController_resetPasswordRedirect_api/v1': {
-    parameters: {
-      query: {
-        /** @description Password reset token */
-        token: string;
-        /** @description User email address */
-        email: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
     responses: {
       200: {
         headers: {
@@ -8483,7 +11641,32 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GeneratePasswordDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AuthController_forcePasswordChange_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ForcePasswordChangeDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -8886,7 +12069,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['UpdateUserDto'];
+        'application/json': components['schemas']['UpdateProfileDto'];
       };
     };
     responses: {
@@ -9488,6 +12671,3161 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Compliance overview retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationsController_sendNotification_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SendNotificationDto'];
+      };
+    };
+    responses: {
+      /** @description Notification sent successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SendNotificationResponseDto'];
+        };
+      };
+      /** @description Invalid notification data */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationsController_sendBulkNotifications_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': string[];
+      };
+    };
+    responses: {
+      /** @description Bulk notifications processed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BulkNotificationResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationsController_sendTriggeredNotification_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        trigger:
+          | 'new_offer_nearby'
+          | 'order_confirmed'
+          | 'pickup_reminder_2h'
+          | 'pickup_ready'
+          | 'order_completed'
+          | 'order_cancelled'
+          | 'weekly_newsletter'
+          | 'personalized_promotion'
+          | 'security_alert'
+          | 'establishment_approved'
+          | 'establishment_rejected'
+          | 'establishment_trial_expiring_soon'
+          | 'establishment_trial_expired'
+          | 'establishment_status_changed'
+          | 'user_status_active'
+          | 'user_status_pending'
+          | 'user_status_suspended'
+          | 'user_status_blocked'
+          | 'user_status_suspended_critical'
+          | 'user_status_blocked_critical'
+          | 'admin_broadcast'
+          | 'new_review'
+          | 'prize_claimed'
+          | 'leaderboard_under_attack'
+          | 'leaderboard_dethroned'
+          | 'driver_new_order_nearby'
+          | 'order_driver_assigned'
+          | 'order_picked_up_by_driver'
+          | 'order_delivered';
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Triggered notifications sent */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BulkNotificationResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationsController_getUserNotifications_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Number of notifications to return */
+        limit?: number;
+        /** @description Number of notifications to skip */
+        offset?: number;
+        /** @description Only return unread notifications */
+        unreadOnly?: boolean;
+        /** @description Filter by notification type */
+        type?: 'push' | 'email' | 'sms' | 'in_app';
+        /** @description Filter by notification channel */
+        channel?:
+          | 'order_updates'
+          | 'marketing'
+          | 'pickup_reminders'
+          | 'security'
+          | 'offers'
+          | 'admin'
+          | 'leaderboard';
+        /** @description Filter by notification status */
+        status?: 'pending' | 'sent' | 'delivered' | 'failed' | 'read';
+        /** @description Filter by notification priority */
+        priority?: 'low' | 'medium' | 'high' | 'critical';
+        /** @description Filter by date from (ISO date string) */
+        dateFrom?: string;
+        /** @description Filter by date to (ISO date string) */
+        dateTo?: string;
+        /** @description Search in notification title and body */
+        search?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description User notifications retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationListResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationsController_getUnreadCount_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Unread count retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            count?: number;
+          };
+        };
+      };
+    };
+  };
+  'NotificationsController_markAsRead_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Notification ID */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Notification marked as read */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationsController_markAllAsRead_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description All notifications marked as read */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationsController_getPreferences_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description User preferences retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationPreferencesResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationsController_updatePreferences_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateNotificationPreferencesDto'];
+      };
+    };
+    responses: {
+      /** @description Preferences updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationPreferencesResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationsController_addDeviceToken_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddDeviceTokenDto'];
+      };
+    };
+    responses: {
+      /** @description Device token added successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationsController_removeDeviceToken_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RemoveDeviceTokenDto'];
+      };
+    };
+    responses: {
+      /** @description Device token removed successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationsController_getStats_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Start date for stats (ISO date string) */
+        startDate?: string;
+        /** @description End date for stats (ISO date string) */
+        endDate?: string;
+        /** @description Group stats by period */
+        groupBy?: 'day' | 'week' | 'month';
+        /** @description Filter stats by notification type */
+        type?: 'push' | 'email' | 'sms' | 'in_app';
+        /** @description Filter stats by notification channel */
+        channel?:
+          | 'order_updates'
+          | 'marketing'
+          | 'pickup_reminders'
+          | 'security'
+          | 'offers'
+          | 'admin'
+          | 'leaderboard';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Notification statistics */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationStatsResponseDto'];
+        };
+      };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrderIssuesController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        orderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** @enum {string} */
+          reason:
+            'shop_closed' | 'not_as_described' | 'wrong_or_missing_items' | 'food_safety' | 'other';
+          description?: string;
+          /** Format: binary */
+          photo?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Report stored */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OrderIssueResponseDto'];
+        };
+      };
+      /** @description ORDER_ISSUE_NOT_ELIGIBLE, ORDER_ISSUE_WINDOW_CLOSED, ORDER_ISSUE_PHOTO_REQUIRED, ORDER_ISSUE_PHOTO_INVALID (also a second file or a file under another field), ORDER_ISSUE_DESCRIPTION_REQUIRED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not your order */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ORDER_ISSUE_ALREADY_REPORTED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description PAYLOAD_TOO_LARGE: photo larger than 8 MB */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many reports */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrderIssuesController_findMine_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        orderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The report, or null */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OrderIssueResponseDto'];
+        };
+      };
+      /** @description Not your order */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_checkPlaceAvailability_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        placeId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Availability result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_findAll_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['CreateEstablishmentDto'];
+      };
+    };
+    responses: {
+      /** @description ✅ Establishment created successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description ❌ Invalid establishment data or image upload failed */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Forbidden - Only merchants can create establishments */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_getMyEstablishment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_findNearby_api/v1': {
+    parameters: {
+      query: {
+        longitude: number;
+        latitude: number;
+        maxDistance: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_getPendingEstablishments_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_findOne_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_remove_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_update_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['UpdateEstablishmentDto'];
+      };
+    };
+    responses: {
+      /** @description ✅ Establishment updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description ❌ Invalid update data */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Not authorized to update this establishment */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Establishment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_updateStatus_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_verifyEstablishment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_rejectEstablishment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_uploadDocument_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ✅ Document uploaded successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description ❌ Invalid document or file type */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Forbidden - Can only upload to own establishment */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Establishment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_verifyDocument_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        documentType: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VerifyDocumentDto'];
+      };
+    };
+    responses: {
+      /** @description ✅ Document verified successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Document not found or invalid type */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Forbidden - Admin only */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentsController_deleteDocument_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        documentType: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ✅ Document deleted successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Forbidden - Can only delete from own establishment */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Establishment or document not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_findAll_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['CreateOfferDto'];
+      };
+    };
+    responses: {
+      /** @description ✅ Offer created successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description ❌ Invalid offer data or image upload failed */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Forbidden - Only merchants can create offers */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getPickupTodayOffers_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+        latitude: number;
+        longitude: number;
+        maxDistance: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ✅ Pickup today offers retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  'OffersController_getPickupTomorrowOffers_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+        latitude: number;
+        longitude: number;
+        maxDistance: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ✅ Pickup tomorrow offers retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  'OffersController_getFeaturedOffers_api/v1': {
+    parameters: {
+      query: {
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getUrgentOffers_api/v1': {
+    parameters: {
+      query: {
+        hoursUntilExpiry: number;
+        limit: number;
+        latitude: number;
+        longitude: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ✅ Urgent offers retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getNearbyOffers_api/v1': {
+    parameters: {
+      query: {
+        longitude: number;
+        latitude: number;
+        maxDistance: number;
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getRecommendedOffers_api/v1': {
+    parameters: {
+      query: {
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ✅ Recommended offers retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description ❌ Unauthorized - Login required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getMyOffers_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+        /** @description Filter by offer status */
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        /** @description Filter by establishment ID (enterprise owners only; ignored for location managers) */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getOffersByEstablishment_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+      };
+      header?: never;
+      path: {
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getExpiringOffers_api/v1': {
+    parameters: {
+      query: {
+        hours: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_updateExpiredOffers_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_markAsFeatured_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Offer manually featured successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Forbidden - Admin role required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_markAsUnfeatured_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Offer manually unfeatured successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Forbidden - Admin role required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_triggerAutoFeaturing_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Auto-featuring triggered successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Forbidden - Admin role required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_reactivateOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReactivateOfferDto'];
+      };
+    };
+    responses: {
+      /** @description Offer reactivated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid dates or offer cannot be reactivated */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authorized to reactivate this offer */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_enableOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Offer enabled successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer is already enabled or cannot be toggled */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_disableOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Offer disabled successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer is already disabled, has reservations, or cannot be toggled */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not authorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_getPricingSuggestions_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Pricing suggestions retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_findOne_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_remove_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_update_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['UpdateOfferDto'];
+      };
+    };
+    responses: {
+      /** @description ✅ Offer updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description ❌ Invalid update data */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Not authorized to update this offer */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_updateImages_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ✅ Images updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description ❌ No images provided or invalid files */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Not authorized to update this offer */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ❌ Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_updateStatus_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Status updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  'OffersController_reserveQuantity_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_confirmSale_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OffersController_cancelReservation_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_getEsgTier_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Filter by establishment */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ESG tier data retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_getMonthlyGoal_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Filter by establishment */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_updateMonthlyGoal_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Filter by establishment */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMonthlyGoalDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_getCarbonMetrics_api/v1': {
+    parameters: {
+      query?: {
+        /** @description ISO date string filter (e.g. 2025-01-01) */
+        since?: string;
+        /** @description Filter by establishment */
+        establishmentId?: string;
+        /** @description Resolved server-side in Africa/Tunis, same clock as the earnings summary/chart. Wins over `since` when both are sent. Default: `since`'s own behaviour (or all-time). */
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_getSocialImpact_api/v1': {
+    parameters: {
+      query?: {
+        /** @description ISO date string filter */
+        since?: string;
+        /** @description Filter by establishment */
+        establishmentId?: string;
+        /** @description Resolved server-side in Africa/Tunis, same clock as the earnings summary/chart. Wins over `since` when both are sent. Default: `since`'s own behaviour (or all-time). */
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_getStreak_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_getFundLedger_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Filter by establishment */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Fund ledger retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Location manager whose assigned establishment does not resolve to an owner */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SustainabilityController_downloadCarbonBalanceReport_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Filter by establishment */
+        establishmentId?: unknown;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description PDF binary stream */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_findAll_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Filter by order status */
+        status?: string;
+        /** @description Results per page (default: 10, max: 50) */
+        limit?: number;
+        /** @description Page number (default: 1) */
+        page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Orders retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header: {
+        'idempotency-key': string;
+        /** @description One value per checkout attempt, reused on every retry of it (16-128 of A-Z a-z 0-9 _ -). A retry returns the order the first attempt created. */
+        'Idempotency-Key'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Order details including offer ID, quantity, and pickup preferences */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Order created, or the earlier order for this Idempotency-Key */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid order data or offer unavailable */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Consumer access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Idempotency-Key already used for a different order */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many order attempts */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getMyOrders_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Page number (default: 1). Ignored when cursor is provided. */
+        page?: number;
+        /** @description Results per page (default: 10, max: 50) */
+        limit?: number;
+        /** @description ISO date cursor for cursor-based pagination. When provided, returns orders created before this timestamp. */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Orders retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Consumer access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getMerchantOrders_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Page number (default: 1) */
+        page?: number;
+        /** @description Results per page (default: 10, max: 50) */
+        limit?: number;
+        /** @description Filter by establishment ID (enterprise owners only; ignored for location managers) */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Merchant orders retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Merchant access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getOrderStats_api/v1': {
+    parameters: {
+      query?: {
+        /** @description ISO 8601 date — filter orders from this date (e.g. 2025-06-01T00:00:00.000Z) */
+        startDate?: string;
+        /** @description Filter stats to a specific establishment (merchants only) */
+        establishmentId?: string;
+        /** @description Resolved server-side in Africa/Tunis, same clock as the earnings summary/chart. Wins over `startDate` when both are sent. Default: `startDate`'s own behaviour (or all-time). */
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Order statistics retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Admin or Merchant access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getMerchantSalesSummary_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Default: month */
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+        /** @description Scope to one establishment (merchants only) */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Earnings summary */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getMerchantSalesChart_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Default: month */
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+        /** @description Scope to one establishment (merchants only) */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Earnings chart */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getMerchantCustomerLocations_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Max locations (default: 5) */
+        limit?: number;
+        /** @description ISO 8601 date — filter orders from this date */
+        startDate?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Customer locations retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Merchant access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getPendingOrders_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_retryPayment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payment URL returned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order is not awaiting payment */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many retry attempts */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_checkPayment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CheckPaymentDto'];
+      };
+    };
+    responses: {
+      /** @description The order after the check */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not your order */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many checks */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_findOne_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Order retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_remove_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_updateStatus_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateOrderStatusDto'];
+      };
+    };
+    responses: {
+      /** @description Order status updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not a merchant or admin */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_confirmPickup_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    /** @description Pickup confirmation details (QR code or pickup code) */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmPickupDto'];
+      };
+    };
+    responses: {
+      /** @description Order pickup confirmed successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid pickup code */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many attempts - rate limit exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_cancel_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CancelOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Order cancelled successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_updateExpiredOrders_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getOrderReceipt_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Order receipt retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_getOrderQRCode_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the order */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description QR code retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_extendPickupTime_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_approveExpiration_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_approvePickupExtension_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrdersController_unlockPickup_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_findAllCursor_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Cursor for pagination */
+        after?: string;
+        /** @description Results per page (max: 10) */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payments retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Admin access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_getMyPayments_api/v1': {
+    parameters: {
+      query?: {
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+        establishmentId?: string;
+        tab?: 'earnings' | 'refunded' | 'verifying';
+        /** @description Cursor for pagination */
+        after?: string;
+        /** @description Results per page (max: 50) */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payments retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Merchant access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_getMyCommission_api/v1': {
+    parameters: {
+      query?: {
+        from?: string;
+        to?: string;
+      };
+      header?: never;
+      path: {
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Commission statement retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not your establishment */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_getMyCommissionAllLocations_api/v1': {
+    parameters: {
+      query?: {
+        from?: string;
+        to?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Commission statement retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_getMyWallet_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Scope to a single establishment */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Wallet balance retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Merchant access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_getMyConsumerPayments_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Cursor for pagination */
+        after?: string;
+        /** @description Results per page (max: 10) */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payments retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized - Consumer access required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_getPaymentStats_api/v1': {
+    parameters: {
+      query?: {
+        period?: 'today' | '7d' | '30d' | 'month' | 'all';
+        /** @description Scope to one establishment (merchants only) */
+        establishmentId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payment statistics retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unable to retrieve statistics */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_findOne_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description MongoDB ObjectId of the payment */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payment retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Payment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_handleKonnectOrderWebhookGet_api/v1': {
+    parameters: {
+      query: {
+        payment_ref: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Webhook acknowledged */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentController_handleKonnectOrderWebhookPost_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Webhook acknowledged */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SubscriptionController_getStatus_api/v1': {
+    parameters: {
+      query: {
+        establishmentId: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SubscriptionController_initiatePayment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InitiateSubscriptionDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SubscriptionController_handleKonnectWebhook_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SubscriptionController_verifyPayment_api/v1': {
+    parameters: {
+      query: {
+        paymentRef: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_verifyInvitation_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Token details returned */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invitation not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_acceptInvitation_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AcceptInvitationDto'];
+      };
+    };
+    responses: {
+      /** @description Account created and invitation accepted */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid or expired token */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_findAll_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+        status: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateOrganizationDto'];
+      };
+    };
+    responses: {
+      /** @description Organization created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Organization already exists for this merchant */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_getMyOrganization_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_findOne_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_update_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateOrganizationDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_updateStatus_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_addEstablishment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_removeEstablishment_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_listInvitations_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_invite_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InviteMemberDto'];
+      };
+    };
+    responses: {
+      /** @description Invitation sent */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Pending invitation already exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrganizationsController_revokeInvitation_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invitationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
       200: {
         headers: {
           [name: string]: unknown;
@@ -10116,2902 +16454,6 @@ export interface operations {
       };
     };
   };
-  'EstablishmentsController_checkPlaceAvailability_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        placeId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Availability result */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_findAll_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_create_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'multipart/form-data': components['schemas']['CreateEstablishmentDto'];
-      };
-    };
-    responses: {
-      /** @description ✅ Establishment created successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description ❌ Invalid establishment data or image upload failed */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Forbidden - Only merchants can create establishments */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_getMyEstablishment_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_findNearby_api/v1': {
-    parameters: {
-      query: {
-        longitude: number;
-        latitude: number;
-        maxDistance: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_getPendingEstablishments_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_findOne_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_remove_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_update_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'multipart/form-data': components['schemas']['UpdateEstablishmentDto'];
-      };
-    };
-    responses: {
-      /** @description ✅ Establishment updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description ❌ Invalid update data */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Not authorized to update this establishment */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Establishment not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_getStats_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_updateStatus_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_verifyEstablishment_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_rejectEstablishment_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_uploadDocument_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description ✅ Document uploaded successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description ❌ Invalid document or file type */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Forbidden - Can only upload to own establishment */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Establishment not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_verifyDocument_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-        documentType: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['VerifyDocumentDto'];
-      };
-    };
-    responses: {
-      /** @description ✅ Document verified successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Document not found or invalid type */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Forbidden - Admin only */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'EstablishmentsController_deleteDocument_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-        documentType: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description ✅ Document deleted successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Forbidden - Can only delete from own establishment */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Establishment or document not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_findAll_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Filter by order status */
-        status?: string;
-        /** @description Results per page (default: 10, max: 50) */
-        limit?: number;
-        /** @description Page number (default: 1) */
-        page?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Orders retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_create_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Order details including offer ID, quantity, and pickup preferences */
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateOrderDto'];
-      };
-    };
-    responses: {
-      /** @description Order created successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid order data or offer unavailable */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Consumer access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getMyOrders_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Page number (default: 1) */
-        page?: number;
-        /** @description Results per page (default: 10, max: 50) */
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Orders retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Consumer access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getMerchantOrders_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Page number (default: 1) */
-        page?: number;
-        /** @description Results per page (default: 10, max: 50) */
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Merchant orders retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Merchant access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getOrderStats_api/v1': {
-    parameters: {
-      query?: {
-        /** @description ISO 8601 date — filter orders from this date (e.g. 2025-06-01T00:00:00.000Z) */
-        startDate?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Order statistics retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Admin or Merchant access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getMerchantRevenueChart_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Number of slots to return (default: 9) */
-        value?: number;
-        /** @description Aggregation granularity (default: month) */
-        granularity?: 'day' | 'week' | 'month';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Revenue chart data retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid granularity or value out of range */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized — merchant or admin access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getMerchantCustomerLocations_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Max locations (default: 5) */
-        limit?: number;
-        /** @description ISO 8601 date — filter orders from this date */
-        startDate?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Customer locations retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Merchant access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getPendingOrders_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_findOne_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description MongoDB ObjectId of the order */
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Order retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Order not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_remove_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_updateStatus_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description MongoDB ObjectId of the order */
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateOrderStatusDto'];
-      };
-    };
-    responses: {
-      /** @description Order status updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Order not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_confirmPickup_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description MongoDB ObjectId of the order */
-        id: string;
-      };
-      cookie?: never;
-    };
-    /** @description Pickup confirmation details (QR code or pickup code) */
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ConfirmPickupDto'];
-      };
-    };
-    responses: {
-      /** @description Order pickup confirmed successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid pickup code */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Too many attempts - rate limit exceeded */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_cancel_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description MongoDB ObjectId of the order */
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CancelOrderDto'];
-      };
-    };
-    responses: {
-      /** @description Order cancelled successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Order not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_updateExpiredOrders_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getOrderReceipt_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description MongoDB ObjectId of the order */
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Order receipt retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Order not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_getOrderQRCode_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description MongoDB ObjectId of the order */
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description QR code retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Order not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_extendPickupTime_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_approveExpiration_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_approvePickupExtension_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OrdersController_unlockPickup_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_create_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Payment details including order ID and payment method */
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreatePaymentDto'];
-      };
-    };
-    responses: {
-      /** @description Payment initiated successfully with redirect URL */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid payment data or order not found */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Consumer access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_findAllCursor_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Cursor for pagination */
-        after?: string;
-        /** @description Results per page (max: 10) */
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Payments retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Admin access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_getMyPayments_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Cursor for pagination */
-        after?: string;
-        /** @description Results per page (max: 10) */
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Payments retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Merchant access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_getMyConsumerPayments_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Cursor for pagination */
-        after?: string;
-        /** @description Results per page (max: 10) */
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Payments retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Consumer access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_getPaymentStats_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Payment statistics retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unable to retrieve statistics */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_findOne_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description MongoDB ObjectId of the payment */
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Payment retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Payment not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_processRefund_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Refund details including payment ID and amount */
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ProcessRefundDto'];
-      };
-    };
-    responses: {
-      /** @description Refund processed successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid refund request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Admin access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_handleWebhook_api/v1': {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Webhook signature for verification */
-        'x-smt-signature': string;
-        /** @description Webhook timestamp */
-        'x-smt-timestamp': string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    /** @description SMT webhook payload */
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SMTWebhookPayloadDto'];
-      };
-    };
-    responses: {
-      /** @description Webhook processed successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Missing required webhook headers or invalid signature */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'PaymentController_retryFailedWebhooks_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Failed webhooks retry completed */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Unauthorized - Admin access required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'NotificationsController_sendNotification_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SendNotificationDto'];
-      };
-    };
-    responses: {
-      /** @description Notification sent successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SendNotificationResponseDto'];
-        };
-      };
-      /** @description Invalid notification data */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'NotificationsController_sendBulkNotifications_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': string[];
-      };
-    };
-    responses: {
-      /** @description Bulk notifications processed */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BulkNotificationResponseDto'];
-        };
-      };
-    };
-  };
-  'NotificationsController_sendTriggeredNotification_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        trigger:
-          | 'new_offer_nearby'
-          | 'order_confirmed'
-          | 'pickup_reminder_2h'
-          | 'pickup_ready'
-          | 'order_completed'
-          | 'order_cancelled'
-          | 'weekly_newsletter'
-          | 'personalized_promotion'
-          | 'security_alert'
-          | 'establishment_approved'
-          | 'establishment_rejected'
-          | 'new_review';
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Triggered notifications sent */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BulkNotificationResponseDto'];
-        };
-      };
-    };
-  };
-  'NotificationsController_getUserNotifications_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Number of notifications to return */
-        limit?: number;
-        /** @description Number of notifications to skip */
-        offset?: number;
-        /** @description Only return unread notifications */
-        unreadOnly?: boolean;
-        /** @description Filter by notification type */
-        type?: 'push' | 'email' | 'sms' | 'in_app';
-        /** @description Filter by notification channel */
-        channel?:
-          'order_updates' | 'marketing' | 'pickup_reminders' | 'security' | 'offers' | 'admin';
-        /** @description Filter by notification status */
-        status?: 'pending' | 'sent' | 'delivered' | 'failed' | 'read';
-        /** @description Filter by notification priority */
-        priority?: 'low' | 'medium' | 'high' | 'critical';
-        /** @description Filter by date from (ISO date string) */
-        dateFrom?: string;
-        /** @description Filter by date to (ISO date string) */
-        dateTo?: string;
-        /** @description Search in notification title and body */
-        search?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description User notifications retrieved */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NotificationListResponseDto'];
-        };
-      };
-    };
-  };
-  'NotificationsController_getUnreadCount_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Unread count retrieved */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': {
-            count?: number;
-          };
-        };
-      };
-    };
-  };
-  'NotificationsController_markAsRead_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Notification ID */
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Notification marked as read */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'NotificationsController_markAllAsRead_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description All notifications marked as read */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'NotificationsController_getPreferences_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description User preferences retrieved */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NotificationPreferencesResponseDto'];
-        };
-      };
-    };
-  };
-  'NotificationsController_updatePreferences_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateNotificationPreferencesDto'];
-      };
-    };
-    responses: {
-      /** @description Preferences updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NotificationPreferencesResponseDto'];
-        };
-      };
-    };
-  };
-  'NotificationsController_addDeviceToken_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AddDeviceTokenDto'];
-      };
-    };
-    responses: {
-      /** @description Device token added successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'NotificationsController_removeDeviceToken_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RemoveDeviceTokenDto'];
-      };
-    };
-    responses: {
-      /** @description Device token removed successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'NotificationsController_getStats_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Start date for stats (ISO date string) */
-        startDate?: string;
-        /** @description End date for stats (ISO date string) */
-        endDate?: string;
-        /** @description Group stats by period */
-        groupBy?: 'day' | 'week' | 'month';
-        /** @description Filter stats by notification type */
-        type?: 'push' | 'email' | 'sms' | 'in_app';
-        /** @description Filter stats by notification channel */
-        channel?:
-          'order_updates' | 'marketing' | 'pickup_reminders' | 'security' | 'offers' | 'admin';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Notification statistics */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NotificationStatsResponseDto'];
-        };
-      };
-      /** @description Admin access required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_findAll_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_create_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'multipart/form-data': components['schemas']['CreateOfferDto'];
-      };
-    };
-    responses: {
-      /** @description ✅ Offer created successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description ❌ Invalid offer data or image upload failed */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Forbidden - Only merchants can create offers */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_getPickupTodayOffers_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-        latitude: number;
-        longitude: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description ✅ Pickup today offers retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-    };
-  };
-  'OffersController_getPickupTomorrowOffers_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-        latitude: number;
-        longitude: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description ✅ Pickup tomorrow offers retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-    };
-  };
-  'OffersController_getFeaturedOffers_api/v1': {
-    parameters: {
-      query: {
-        limit: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_getUrgentOffers_api/v1': {
-    parameters: {
-      query: {
-        hoursUntilExpiry: number;
-        limit: number;
-        latitude: number;
-        longitude: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description ✅ Urgent offers retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_getNearbyOffers_api/v1': {
-    parameters: {
-      query: {
-        longitude: number;
-        latitude: number;
-        maxDistance: number;
-        limit: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_getRecommendedOffers_api/v1': {
-    parameters: {
-      query: {
-        limit: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description ✅ Recommended offers retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description ❌ Unauthorized - Login required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_getMyOffers_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-        /** @description Filter by offer status */
-        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_getOffersByEstablishment_api/v1': {
-    parameters: {
-      query: {
-        page: number;
-        limit: number;
-      };
-      header?: never;
-      path: {
-        establishmentId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_getExpiringOffers_api/v1': {
-    parameters: {
-      query: {
-        hours: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_updateExpiredOffers_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_markAsFeatured_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Offer manually featured successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Forbidden - Admin role required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Offer not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_markAsUnfeatured_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Offer manually unfeatured successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Forbidden - Admin role required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Offer not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_triggerAutoFeaturing_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Auto-featuring triggered successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Forbidden - Admin role required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_reactivateOffer_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ReactivateOfferDto'];
-      };
-    };
-    responses: {
-      /** @description Offer reactivated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid dates or offer cannot be reactivated */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not authorized to reactivate this offer */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Offer not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_enableOffer_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Offer enabled successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Offer is already enabled or cannot be toggled */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not authorized */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Offer not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_disableOffer_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Offer disabled successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Offer is already disabled, has reservations, or cannot be toggled */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not authorized */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Offer not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_findOne_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_remove_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_update_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'multipart/form-data': components['schemas']['UpdateOfferDto'];
-      };
-    };
-    responses: {
-      /** @description ✅ Offer updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description ❌ Invalid update data */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Not authorized to update this offer */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Offer not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_updateImages_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description ✅ Images updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description ❌ No images provided or invalid files */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Not authorized to update this offer */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description ❌ Offer not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_updateStatus_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Status updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-    };
-  };
-  'OffersController_reserveQuantity_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_confirmSale_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'OffersController_cancelReservation_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_getUserFavorites_api/v1': {
-    parameters: {
-      query?: {
-        type?: 'establishment' | 'offer' | 'category';
-        tag?: string;
-        isActive?: boolean;
-        page?: number;
-        limit?: number;
-        sortBy?: string;
-        /** @description Filter by establishment type (e.g., restaurant, bakery) */
-        establishmentType?:
-          | 'restaurant'
-          | 'bakery'
-          | 'grocery_store'
-          | 'cafe'
-          | 'fast_food'
-          | 'supermarket'
-          | 'hotel'
-          | 'other';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorites retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_addFavorite_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AddFavoriteDto'];
-      };
-    };
-    responses: {
-      /** @description Item added to favorites successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Item is already in favorites */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_updateFavorite_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateFavoriteDto'];
-      };
-    };
-    responses: {
-      /** @description Favorite updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_removeFavorite_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorite removed successfully */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_removeFavoriteByItem_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        type: 'establishment' | 'offer' | 'category';
-        itemId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorite removed successfully */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_checkIsFavorite_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        type: 'establishment' | 'offer' | 'category';
-        itemId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorite status checked */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_getUserFavoriteIds_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorite offer IDs retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-    };
-  };
-  'FavoritesController_toggleFavorite_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorite toggled successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description Invalid input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Too many requests (rate limit exceeded) */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_getFavoriteStats_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Statistics retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_debugGetFavoritesCount_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Debug count retrieved */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_getUserFavoriteLists_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorite lists retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_createFavoriteList_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateFavoriteListDto'];
-      };
-    };
-    responses: {
-      /** @description Favorite list created successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description List with this name already exists */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_getFavoriteList_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorite list retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite list not found or access denied */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_updateFavoriteList_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateFavoriteListDto'];
-      };
-    };
-    responses: {
-      /** @description Favorite list updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite list not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_addToFavoriteList_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AddToListDto'];
-      };
-    };
-    responses: {
-      /** @description Item added to list successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite list not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Item is already in this list */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_removeFromFavoriteList_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-        itemId: string;
-        type: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Item removed from list successfully */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite list not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_shareList_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ShareListDto'];
-      };
-    };
-    responses: {
-      /** @description List shared successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Favorite list not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_getRecommendationsBasedOnFavorites_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Number of recommendations (1-50) */
-        limit?: number;
-        /** @description Filter by favorite type */
-        type?: 'establishment' | 'offer' | 'category';
-        /** @description Filter by category */
-        category?: string;
-        /** @description Maximum distance in km */
-        maxDistance?: number;
-        /** @description Minimum confidence score (0-1) */
-        minConfidence?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Recommendations retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['RecommendationsResponseDto'];
-        };
-      };
-    };
-  };
-  'FavoritesController_getPopularTrends_api/v1': {
-    parameters: {
-      query?: {
-        /** @description Time period for trends analysis */
-        period?: 'day' | 'week' | 'month' | 'quarter' | 'year';
-        /** @description Number of trends to return (1-100) */
-        limit?: number;
-        /** @description Filter by favorite type */
-        type?: 'establishment' | 'offer' | 'category';
-        /** @description Filter by category */
-        category?: string;
-        /** @description Minimum favorite count threshold */
-        minFavoriteCount?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Trends retrieved successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TrendsResponseDto'];
-        };
-      };
-    };
-  };
-  'FavoritesController_bulkAddFavorites_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': string[];
-      };
-    };
-    responses: {
-      /** @description Items added to favorites successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'FavoritesController_exportFavorites_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Favorites data exported successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   'LoyaltyController_getAccount_api/v1': {
     parameters: {
       query?: never;
@@ -13196,6 +16638,24 @@ export interface operations {
       };
     };
   };
+  'LoyaltyController_getReferralLink_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Referral link retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'LoyaltyController_getGamificationStats_api/v1': {
     parameters: {
       query?: never;
@@ -13232,6 +16692,49 @@ export interface operations {
       };
     };
   };
+  'LoyaltyController_getNeighborhood_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Neighborhood retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description User not found on leaderboard */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LoyaltyController_getChampion_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Champion retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'LoyaltyController_getLeaderboard_api/v1': {
     parameters: {
       query: {
@@ -13250,6 +16753,147 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  'LoyaltyController_updateLeaderboardConsent_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateLeaderboardConsentDto'];
+      };
+    };
+    responses: {
+      /** @description Leaderboard consent saved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LoyaltyController_updateHeroWall_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateHeroWallDto'];
+      };
+    };
+    responses: {
+      /** @description Heroes Wall consent saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HeroWallConsentResponseDto'];
+        };
+      };
+      /** @description optedIn or showPhoto missing or not a boolean */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Only consumers can appear on the Heroes Wall */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Loyalty account not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LoyaltyController_getPrizeClaimStatus_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Prize claim status retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LoyaltyController_claimDiscount_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ClaimDiscountDto'];
+      };
+    };
+    responses: {
+      /** @description Discount prize claimed */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not eligible or challenge not ended */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Already claimed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'HeroWallController_getHeroes_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Heroes retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HeroWallResponseDto'];
+        };
       };
     };
   };
@@ -13376,7 +17020,475 @@ export interface operations {
       };
     };
   };
-  'CommunityGoalController_getStats_api/v1': {
+  'DonationsAdminController_resetPool_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description New donation pool created */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DonationStatsResponseDto'];
+        };
+      };
+    };
+  };
+  'DonationsAdminController_startNewSeason_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description New season started */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DonationStatsResponseDto'];
+        };
+      };
+    };
+  };
+  'DonationsAdminController_getDonationHistory_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Donation history retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingController_getActiveCycle_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Active cycle data (or null if no active cycle) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingController_castVote_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CastVoteDto'];
+      };
+    };
+    responses: {
+      /** @description Vote cast successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Ballot not open / invalid prize */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not eligible */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Already voted / snapshot not ready */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingController_getResults_api/v1': {
+    parameters: {
+      query: {
+        cycleId: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Voting results */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Must vote first to see results */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingController_getHistory_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Past cycles list */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingController_getMyPrize_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Voting prize status for the current user */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingController_claimPrize_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Grand prize claimed */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not a winner / no completed cycle */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Already claimed */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_listCycles_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Paginated list of voting cycles */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_createCycle_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateCycleDto'];
+      };
+    };
+    responses: {
+      /** @description Voting cycle created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_deleteCycle_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Voting cycle deleted */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_updateCycle_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateCycleDto'];
+      };
+    };
+    responses: {
+      /** @description Voting cycle updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_activateCycle_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Voting cycle activated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_archiveCycle_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Voting cycle archived */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_getCycleStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cycle statistics */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_manualTally_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Tally completed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_retrySnapshot_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Snapshot created */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_getCycleWinners_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Winners list with claim status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_listPrizeClaims_api/v1': {
+    parameters: {
+      query: {
+        page: number;
+        limit: number;
+        status: string;
+        source: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Paginated prize claims */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'VotingAdminController_updatePrizeClaim_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdatePrizeClaimDto'];
+      };
+    };
+    responses: {
+      /** @description Prize claim updated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'MonthlyBagGoalController_getStats_api/v1': {
     parameters: {
       query?: never;
       header?: never;
@@ -13391,12 +17503,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['CommunityGoalStatsResponseDto'];
+          'application/json': components['schemas']['MonthlyBagGoalStatsResponseDto'];
         };
       };
     };
   };
-  'CommunityGoalAdminController_setTarget_api/v1': {
+  'MonthlyBagGoalAdminController_setTarget_api/v1': {
     parameters: {
       query?: never;
       header?: never;
@@ -13415,12 +17527,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['CommunityGoalStatsResponseDto'];
+          'application/json': components['schemas']['MonthlyBagGoalStatsResponseDto'];
         };
       };
     };
   };
-  'CommunityGoalAdminController_reset_api/v1': {
+  'MonthlyBagGoalAdminController_reset_api/v1': {
     parameters: {
       query?: never;
       header?: never;
@@ -13435,12 +17547,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['CommunityGoalStatsResponseDto'];
+          'application/json': components['schemas']['MonthlyBagGoalStatsResponseDto'];
         };
       };
     };
   };
-  'CommunityGoalAdminController_getHistory_api/v1': {
+  'MonthlyBagGoalAdminController_getHistory_api/v1': {
     parameters: {
       query?: {
         page?: number;
@@ -13453,6 +17565,65 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Goal history retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LeaderboardController_getLeaderboard_api/v1': {
+    parameters: {
+      query: {
+        limit: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LeaderboardController_getMyRank_api/v1': {
+    parameters: {
+      query: {
+        establishmentId: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LeaderboardController_updatePreference_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateLeaderboardPreferenceDto'];
+      };
+    };
+    responses: {
       200: {
         headers: {
           [name: string]: unknown;
@@ -14672,7 +18843,7 @@ export interface operations {
         };
         content: {
           'application/json': {
-            totalRevenue?: {
+            totalEarnings?: {
               /** @example 125000.5 */
               value?: number;
               /** @example 118000.25 */
@@ -14698,7 +18869,7 @@ export interface operations {
                */
               trend?: 'up' | 'down' | 'stable';
             };
-            averageOrderValue?: {
+            averageFoodValue?: {
               /** @example 15.25 */
               value?: number;
               /**
@@ -14746,6 +18917,13 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Merchant or location manager access required */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -14878,6 +19056,13 @@ export interface operations {
             lastUpdated?: string;
           };
         };
+      };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -16160,7 +20345,7 @@ export interface operations {
     parameters: {
       query?: {
         /** @description Period type for analytics */
-        period?: 'day' | 'week' | 'month' | 'quarter' | 'year' | 'custom';
+        period?: 'day' | 'week' | 'month' | 'quarter' | 'year' | 'all' | 'custom';
         /** @description Start date for custom period (ISO string) */
         startDate?: string;
         /** @description End date for custom period (ISO string) */
@@ -16194,6 +20379,24 @@ export interface operations {
       };
       /** @description Internal server error occurred while generating analytics */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AdminAnalyticsController_getAnomalies_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Anomalies retrieved successfully */
+      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -16367,6 +20570,113 @@ export interface operations {
       };
     };
   };
+  'AdminDriversController_getDrivers_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Drivers retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AdminDriversController_createDriver_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateDriverDto'];
+      };
+    };
+    responses: {
+      /** @description Driver account created successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AdminDriversController_getLiveFleet_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Live fleet retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AdminDriversController_getDriverDetail_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Driver user id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Driver retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Driver not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AdminDriversController_getDriverOrders_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Driver user id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Orders retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'UserManagementController_getUserOverview_api/v1': {
     parameters: {
       query?: never;
@@ -16465,7 +20775,7 @@ export interface operations {
       query: {
         /** @description Reason for deletion */
         reason: string;
-        /** @description Perform hard delete (permanent) */
+        /** @description Erase now (anonymise at once, cannot be restored) */
         hard?: boolean;
       };
       header?: never;
@@ -16709,6 +21019,70 @@ export interface operations {
       };
       /** @description Only pending establishments can be approved or rejected */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Establishment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentManagementController_extendTrial_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Establishment ID */
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExtendTrialDto'];
+      };
+    };
+    responses: {
+      /** @description Trial extended successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Establishment not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EstablishmentManagementController_markAsPaid_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Establishment ID */
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarkAsPaidDto'];
+      };
+    };
+    responses: {
+      /** @description Establishment marked as paid */
+      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -17018,18 +21392,1572 @@ export interface operations {
       };
     };
   };
+  'OfferManagementController_listOffers_api/v1': {
+    parameters: {
+      query?: {
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+        establishmentId?: string;
+        merchantId?: string;
+        search?: string;
+        /** @description Filter by featured status (manual or auto) */
+        featured?: boolean;
+        minDiscount?: number;
+        maxDiscount?: number;
+        /** @description ISO date string — filter offers created after this date */
+        dateFrom?: string;
+        /** @description ISO date string — filter offers created before this date */
+        dateTo?: string;
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Offers retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Stats retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_getLowPickupRate_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Pickup rate threshold (0.2 = 20%). Offers below this are returned. */
+        threshold?: number;
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Low-performance offers retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_getPriceViolations_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Minimum discount percentage required. Offers below this are returned. */
+        minDiscount?: number;
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Price violation offers retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_getDeletedOffers_api/v1': {
+    parameters: {
+      query?: {
+        dateFrom?: string;
+        dateTo?: string;
+        deletedBy?: string;
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted offers retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_getOfferById_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Offer retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_bulkAction_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BulkOfferActionDto'];
+      };
+    };
+    responses: {
+      /** @description Bulk action result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid action or missing reason for delete */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_restoreOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Offer restored to draft */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Deleted offer not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OfferManagementController_exportOffers_api/v1': {
+    parameters: {
+      query?: {
+        status?: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+        type?: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+        establishmentId?: string;
+        merchantId?: string;
+        search?: string;
+        /** @description Filter by featured status (manual or auto) */
+        featured?: boolean;
+        minDiscount?: number;
+        maxDiscount?: number;
+        /** @description ISO date string — filter offers created after this date */
+        dateFrom?: string;
+        /** @description ISO date string — filter offers created before this date */
+        dateTo?: string;
+        page?: number;
+        limit?: number;
+        format?: 'csv' | 'json';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description File download */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrderManagementController_listOrders_api/v1': {
+    parameters: {
+      query?: {
+        status?:
+          | 'pending'
+          | 'pending_payment'
+          | 'reserved'
+          | 'confirmed'
+          | 'ready_for_pickup'
+          | 'picked_up'
+          | 'completed'
+          | 'driver_assigned'
+          | 'out_for_delivery'
+          | 'delivered'
+          | 'cancelled'
+          | 'expired'
+          | 'refunded';
+        paymentStatus?:
+          | 'pending'
+          | 'held'
+          | 'paid'
+          | 'failed'
+          | 'refund_pending'
+          | 'refunded'
+          | 'partially_refunded';
+        paymentProvider?: 'cash' | 'konnect';
+        customerId?: string;
+        merchantId?: string;
+        establishmentId?: string;
+        /** @description Search by order number, customer name, or merchant name */
+        search?: string;
+        /** @description ISO date — orders created after this date */
+        dateFrom?: string;
+        /** @description ISO date — orders created before this date */
+        dateTo?: string;
+        sortBy?: 'createdAt' | 'pricing.total' | 'status';
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Orders retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrderManagementController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Stats retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrderManagementController_getOrderDetail_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Order detail retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrderManagementController_cancelOrder_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminCancelOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Order cancelled */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order cannot be cancelled */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'OrderManagementController_refundOrder_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminRefundOrderDto'];
+      };
+    };
+    responses: {
+      /** @description Refund initiated */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Cannot refund this order */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Order not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'CommissionManagementController_getSummary_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Commission summary retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'CommissionManagementController_listMerchants_api/v1': {
+    parameters: {
+      query?: {
+        page?: number;
+        limit?: number;
+        search?: string;
+        city?: string;
+        minDue?: number;
+        maxDue?: number;
+        /** @description Only merchants whose effective rate is further than this from 0.19 */
+        rateDriftAbove?: number;
+        neverSettled?: boolean;
+        from?: string;
+        to?: string;
+        sortBy?: string;
+        sortOrder?: 'asc' | 'desc';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Merchant commission rows retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'CommissionManagementController_getCities_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cities retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'CommissionManagementController_getLedger_api/v1': {
+    parameters: {
+      query?: {
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        establishmentId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Commission ledger retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentManagementController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payment stats retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PaymentManagementController_getPayouts_api/v1': {
+    parameters: {
+      query?: {
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Payout summaries retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationManagementController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Notification stats retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'NotificationManagementController_sendBroadcast_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminBroadcastDto'];
+      };
+    };
+    responses: {
+      /** @description Broadcast sent */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LeaderboardManagementController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Leaderboard stats retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LeaderboardManagementController_getTopUsers_api/v1': {
+    parameters: {
+      query?: {
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Top users retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LeaderboardManagementController_getTopMerchants_api/v1': {
+    parameters: {
+      query?: {
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Top merchants retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'TeamManagementController_listTeamMembers_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Search by name or email */
+        search?: string;
+        role?: 'admin' | 'moderator';
+        /** @description Page number */
+        page?: number;
+        /** @description Items per page */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'TeamManagementController_getAvailablePermissions_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'TeamManagementController_getTeamMember_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'TeamManagementController_removeTeamMember_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'TeamManagementController_inviteTeamMember_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InviteTeamMemberDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'TeamManagementController_updateRole_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateTeamMemberRoleDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'TeamManagementController_updatePermissions_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateTeamMemberPermissionsDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SupportTicketController_listTickets_api/v1': {
+    parameters: {
+      query?: {
+        search?: string;
+        status?: 'open' | 'in_progress' | 'awaiting_user' | 'resolved' | 'closed';
+        priority?: 'low' | 'medium' | 'high' | 'urgent';
+        category?:
+          | 'order_issue'
+          | 'payment_dispute'
+          | 'account_problem'
+          | 'establishment_complaint'
+          | 'technical_bug'
+          | 'feature_request'
+          | 'other';
+        assignedTo?: string;
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SupportTicketController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SupportTicketController_getTicket_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SupportTicketController_updateStatus_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateTicketStatusDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SupportTicketController_assignTicket_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssignTicketDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SupportTicketController_updatePriority_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateTicketPriorityDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SupportTicketController_addReply_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReplyToTicketDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AnnouncementController_list_api/v1': {
+    parameters: {
+      query?: {
+        search?: string;
+        type?: 'banner' | 'maintenance' | 'promotion' | 'update' | 'alert';
+        status?: 'draft' | 'scheduled' | 'active' | 'expired' | 'archived';
+        target?: 'all' | 'consumers' | 'merchants' | 'specific_zone';
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AnnouncementController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateAnnouncementDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AnnouncementController_getById_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AnnouncementController_remove_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AnnouncementController_update_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateAnnouncementDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AnnouncementController_publish_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AnnouncementController_archive_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'GeozoneController_list_api/v1': {
+    parameters: {
+      query?: {
+        search?: string;
+        status?: 'active' | 'inactive' | 'coming_soon';
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'GeozoneController_create_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateGeozoneDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'GeozoneController_getStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'GeozoneController_getById_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'GeozoneController_remove_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'GeozoneController_update_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateGeozoneDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_getProfile_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_setOnlineStatus_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateOnlineStatusDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_updateLocation_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateDriverLocationDto'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_getAvailableOrders_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_getActiveOrder_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_getOrderHistory_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_getEarnings_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_acceptOrder_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_markPickedUp_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_markDelivered_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarkDeliveredDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_failDelivery_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FailDeliveryDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_getCashSummary_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriversController_unassignOrder_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UnassignOrderDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriverCashAdminController_reconciliation_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriverCashAdminController_moveFloat_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        driverId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveFloatDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriverCashAdminController_recordHandover_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        driverId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecordHandoverDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'DriverCashAdminController_resolveRecovery_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        orderId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResolveRecoveryDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   'InventoryController_getInventoryItems_api/v1': {
     parameters: {
       query?: {
-        establishmentId?: components['schemas']['Object'];
+        establishmentId?: string;
         status?: 'available' | 'low_stock' | 'out_of_stock' | 'expired' | 'reserved';
-        category?: components['schemas']['Object'];
-        lowStock?: components['schemas']['Object'];
-        expiringSoon?: components['schemas']['Object'];
-        expiringInDays?: components['schemas']['Object'];
-        page?: components['schemas']['Object'];
-        limit?: components['schemas']['Object'];
-        sortBy?: components['schemas']['Object'];
+        category?: string;
+        lowStock?: boolean;
+        expiringSoon?: boolean;
+        expiringInDays?: number;
+        page?: number;
+        limit?: number;
+        sortBy?: string;
       };
       header?: never;
       path?: never;
@@ -17492,10 +23420,35 @@ export interface operations {
       };
     };
   };
-  'SearchController_getSuggestions_api/v1': {
+  'FavoritesController_getUserFavorites_api/v1': {
     parameters: {
-      query: {
-        query: string;
+      query?: {
+        type?: 'establishment' | 'offer' | 'category';
+        tag?: string;
+        isActive?: boolean;
+        page?: number;
+        limit?: number;
+        sortBy?: string;
+        /** @description Filter by establishment type (e.g., restaurant, bakery) */
+        establishmentType?:
+          | 'restaurant'
+          | 'bakery'
+          | 'pastry_shop'
+          | 'cafe'
+          | 'fast_food'
+          | 'buffet_restaurant'
+          | 'sushi_restaurant'
+          | 'takeaway'
+          | 'grocery_store'
+          | 'supermarket'
+          | 'fruit_vegetables'
+          | 'butcher_shop'
+          | 'beverage_shop'
+          | 'pet_store'
+          | 'flower_plant'
+          | 'hotel'
+          | 'wholesaler'
+          | 'other';
       };
       header?: never;
       path?: never;
@@ -17503,6 +23456,569 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Favorites retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_addFavorite_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddFavoriteDto'];
+      };
+    };
+    responses: {
+      /** @description Item added to favorites successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Item is already in favorites */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_updateFavorite_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateFavoriteDto'];
+      };
+    };
+    responses: {
+      /** @description Favorite updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_removeFavorite_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorite removed successfully */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_removeFavoriteByItem_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        type: 'establishment' | 'offer' | 'category';
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorite removed successfully */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_checkIsFavorite_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        type: 'establishment' | 'offer' | 'category';
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorite status checked */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_getUserFavoriteIds_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorite offer IDs retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  'FavoritesController_toggleFavorite_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorite toggled successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Invalid input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many requests (rate limit exceeded) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_getFavoriteStats_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Statistics retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_debugGetFavoritesCount_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Debug count retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_getUserFavoriteLists_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorite lists retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_createFavoriteList_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateFavoriteListDto'];
+      };
+    };
+    responses: {
+      /** @description Favorite list created successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description List with this name already exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_getFavoriteList_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorite list retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite list not found or access denied */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_updateFavoriteList_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateFavoriteListDto'];
+      };
+    };
+    responses: {
+      /** @description Favorite list updated successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite list not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_addToFavoriteList_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddToListDto'];
+      };
+    };
+    responses: {
+      /** @description Item added to list successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite list not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Item is already in this list */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_removeFromFavoriteList_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        itemId: string;
+        type: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Item removed from list successfully */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite list not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_shareList_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ShareListDto'];
+      };
+    };
+    responses: {
+      /** @description List shared successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Favorite list not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_getRecommendationsBasedOnFavorites_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Number of recommendations (1-50) */
+        limit?: number;
+        /** @description Filter by favorite type */
+        type?: 'establishment' | 'offer' | 'category';
+        /** @description Filter by category */
+        category?: string;
+        /** @description Maximum distance in km */
+        maxDistance?: number;
+        /** @description Minimum confidence score (0-1) */
+        minConfidence?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Recommendations retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecommendationsResponseDto'];
+        };
+      };
+    };
+  };
+  'FavoritesController_getPopularTrends_api/v1': {
+    parameters: {
+      query?: {
+        /** @description Time period for trends analysis */
+        period?: 'day' | 'week' | 'month' | 'quarter' | 'year';
+        /** @description Number of trends to return (1-100) */
+        limit?: number;
+        /** @description Filter by favorite type */
+        type?: 'establishment' | 'offer' | 'category';
+        /** @description Filter by category */
+        category?: string;
+        /** @description Minimum favorite count threshold */
+        minFavoriteCount?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Trends retrieved successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrendsResponseDto'];
+        };
+      };
+    };
+  };
+  'FavoritesController_bulkAddFavorites_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': string[];
+      };
+    };
+    responses: {
+      /** @description Items added to favorites successfully */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'FavoritesController_exportFavorites_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Favorites data exported successfully */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SearchController_getSuggestions_api/v1': {
+    parameters: {
+      query: {
+        /** @description Partial query for suggestions */
+        query: string;
+        /** @description Maximum number of suggestions */
+        limit?: number;
+        /** @description Types of suggestions to include */
+        types?: string[];
+        /** @description User location for location-based suggestions */
+        location?: components['schemas']['LocationDto'];
+        /** @description Include trending suggestions */
+        includeTrending?: boolean;
+        /** @description Include personalized suggestions (requires authentication) */
+        includePersonalized?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Suggestions retrieved successfully */
       200: {
         headers: {
           [name: string]: unknown;
@@ -17520,7 +24036,8 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      201: {
+      /** @description Full-text search endpoint is not yet implemented. */
+      501: {
         headers: {
           [name: string]: unknown;
         };
@@ -17537,7 +24054,11 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The Health Check is successful */
+      /**
+       * @description All health checks passed
+       *
+       *     The Health Check is successful
+       */
       200: {
         headers: {
           [name: string]: unknown;
@@ -17585,7 +24106,11 @@ export interface operations {
           };
         };
       };
-      /** @description The Health Check is not successful */
+      /**
+       * @description One or more health checks failed
+       *
+       *     The Health Check is not successful
+       */
       503: {
         headers: {
           [name: string]: unknown;
@@ -17655,25 +24180,11 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Application is alive */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  HealthController_readiness: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The Health Check is successful */
+      /**
+       * @description Application is alive
+       *
+       *     The Health Check is successful
+       */
       200: {
         headers: {
           [name: string]: unknown;
@@ -17721,7 +24232,11 @@ export interface operations {
           };
         };
       };
-      /** @description The Health Check is not successful */
+      /**
+       * @description Application memory exceeded safe thresholds — pod should restart
+       *
+       *     The Health Check is not successful
+       */
       503: {
         headers: {
           [name: string]: unknown;
@@ -17779,6 +24294,324 @@ export interface operations {
             };
           };
         };
+      };
+    };
+  };
+  HealthController_readiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /**
+       * @description Application is ready
+       *
+       *     The Health Check is successful
+       */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example ok */
+            status?: string;
+            /**
+             * @example {
+             *       "database": {
+             *         "status": "up"
+             *       }
+             *     }
+             */
+            info?: {
+              [key: string]: {
+                status: string;
+              } & {
+                [key: string]: unknown;
+              };
+            } | null;
+            /** @example {} */
+            error?: {
+              [key: string]: {
+                status: string;
+              } & {
+                [key: string]: unknown;
+              };
+            } | null;
+            /**
+             * @example {
+             *       "database": {
+             *         "status": "up"
+             *       }
+             *     }
+             */
+            details?: {
+              [key: string]: {
+                status: string;
+              } & {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /**
+       * @description Application is not ready
+       *
+       *     The Health Check is not successful
+       */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @example error */
+            status?: string;
+            /**
+             * @example {
+             *       "database": {
+             *         "status": "up"
+             *       }
+             *     }
+             */
+            info?: {
+              [key: string]: {
+                status: string;
+              } & {
+                [key: string]: unknown;
+              };
+            } | null;
+            /**
+             * @example {
+             *       "redis": {
+             *         "status": "down",
+             *         "message": "Could not connect"
+             *       }
+             *     }
+             */
+            error?: {
+              [key: string]: {
+                status: string;
+              } & {
+                [key: string]: unknown;
+              };
+            } | null;
+            /**
+             * @example {
+             *       "database": {
+             *         "status": "up"
+             *       },
+             *       "redis": {
+             *         "status": "down",
+             *         "message": "Could not connect"
+             *       }
+             *     }
+             */
+            details?: {
+              [key: string]: {
+                status: string;
+              } & {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  'PublicController_getImpact_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Impact totals retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PublicController_getZones_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Rollout map retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PublicController_getSeason_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Season progress retrieved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'PublicController_joinWaitlist_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['JoinWaitlistDto'];
+      };
+    };
+    responses: {
+      /** @description Added to the waiting list */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'WaitlistController_subscribe_api/v1': {
+    parameters: {
+      query?: never;
+      header: {
+        'accept-language': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SubscribeWaitlistDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'EnterpriseController_createInquiry_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateEnterpriseInquiryDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'CareersController_apply_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateCareerApplicationDto'];
+      };
+    };
+    responses: {
+      /** @description Application received */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CareerApplicationReceivedDto'];
+        };
+      };
+      /** @description Validation failed */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many applications from this address */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AppConfigController_getAppVersion_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'AppConfigController_getFeatures_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

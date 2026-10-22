@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { EstablishmentStatus, UserRole } from '@foodwaste/shared';
+import { EstablishmentStatus, UserRole, UserStatus } from '@foodwaste/shared';
 import { Model, PipelineStage, Types } from 'mongoose';
 
 import { Geozone, GeozoneDocument, GeozoneStatus } from '../admin/schemas/geozone.schema';
@@ -122,7 +122,13 @@ export class PublicService {
     const [bagResult, partners, people, citiesLive, peopleWaiting] = await Promise.all([
       this.orderModel.aggregate(bagPipeline).exec(),
       this.establishmentModel.countDocuments({ status: EstablishmentStatus.ACTIVE }).exec(),
-      this.userModel.countDocuments({ role: UserRole.CONSUMER }).exec(),
+      // User rows are never removed: a closed or erased account is no longer a person here.
+      this.userModel
+        .countDocuments({
+          role: UserRole.CONSUMER,
+          status: { $nin: [UserStatus.DELETED, UserStatus.ANONYMIZED] },
+        })
+        .exec(),
       this.geozoneModel.countDocuments({ status: GeozoneStatus.ACTIVE }).exec(),
       this.waitlistService.totalWaiting(),
     ]);

@@ -96,8 +96,9 @@
 }
 
 /*
- * The tilt lives on the ticket, the reveal on its list item: `.sr-up` ends on
- * `transform: none`, which would straighten a ticket that carried both.
+ * The tilt lives on the ticket, the reveal on its list item. The reveal now
+ * animates `translate`, which composes with a tilt, but a list item that only
+ * enters keeps the two concerns apart.
  */
 .s4-ticket {
   --notch: 13px;

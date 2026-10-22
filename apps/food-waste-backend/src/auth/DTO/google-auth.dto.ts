@@ -6,7 +6,7 @@ export class GoogleAuthDto {
   @IsNotEmpty()
   idToken!: string;
 
-  @ApiPropertyOptional({ description: 'Referral code from invite link' })
+  @ApiPropertyOptional({ type: String, description: 'Referral code from invite link' })
   @IsOptional()
   @IsString()
   @MinLength(4, { message: 'Referral code must be at least 4 characters' })

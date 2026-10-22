@@ -6,6 +6,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Header } from '@/components/layout';
 import { Link } from '@/i18n/routing';
 import {
+  HandNote,
   InkIcon,
   InkTick,
   MARK_DURATION,
@@ -145,7 +146,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
                 <span className='italic text-brand-green'>
                   {' '}
                   {t.rich('hero.titleEm', {
-                    underlined: marks.underlined('green', {
+                    underlined: marks.underlined('sky', {
                       play: 'load',
                       delay: 400,
                       duration: MARK_DURATION.slowest,
@@ -158,12 +159,28 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
                 {t('hero.lede')}
               </p>
               <div className='mt-6xl flex flex-wrap gap-lg'>
-                <Link
-                  href='/partner-kit'
-                  className='rounded-full bg-brand-deep px-3xl py-3.5 text-sm text-brand-cream hover:bg-brand-green transition-all'
-                >
-                  {t('hero.ctaKit')}
-                </Link>
+                {/*
+                  The page's one CTA note (DESIGN.md §13.13, owner decision
+                  2026-10-21), hung under the kit button and curling up onto
+                  it, the homepage hero's layout. Drawn after the headline's
+                  underline has finished.
+                */}
+                <span className='relative flex flex-col'>
+                  <Link
+                    href='/partner-kit'
+                    className='rounded-full bg-brand-deep px-3xl py-3.5 text-sm text-brand-cream hover:bg-brand-green transition-all'
+                  >
+                    {t('hero.ctaKit')}
+                  </Link>
+                  <HandNote
+                    label={t('hero.note')}
+                    tone='green'
+                    arrow='up'
+                    play='load'
+                    delay={1300}
+                    className='mt-xs self-end sm:absolute sm:end-0 sm:top-full'
+                  />
+                </span>
                 <Link
                   href='/contact'
                   className='rounded-full border border-brand-deep/30 px-3xl py-3.5 text-sm hover:border-brand-green hover:text-brand-green transition-colors'
@@ -218,7 +235,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
         {/* ── THE PROBLEM ───────────────────────────────────────────── */}
         <section className='mx-auto w-full max-w-[1400px] px-4xl py-3xl md:py-4xl'>
           <div className='grid gap-4xl md:grid-cols-12 mb-6xl'>
-            <div className='md:col-span-4'>
+            <div className='sr-up md:col-span-4'>
               <p className='text-xs uppercase tracking-[0.25em] text-brand-green'>
                 {t('problem.eyebrow')}
               </p>
@@ -256,7 +273,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
         <section className='bg-brand-deep text-brand-cream py-3xl md:py-4xl'>
           <div className='mx-auto w-full max-w-[1400px] px-4xl'>
             <div className='mb-6xl grid gap-4xl md:grid-cols-12'>
-              <div className='md:col-span-5'>
+              <div className='sr-up md:col-span-5'>
                 <p className='text-xs uppercase tracking-[0.25em] text-secondary-light mb-md'>
                   {t('solution.eyebrow')}
                 </p>
@@ -274,7 +291,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
               {howItWorks.map(step => (
                 <article
                   key={step.n}
-                  className='grid gap-2xl border-t border-brand-cream/15 py-xl md:grid-cols-12 group'
+                  className='sr-up grid gap-2xl border-t border-brand-cream/15 py-xl md:grid-cols-12 group'
                 >
                   <p className='md:col-span-2 font-heading text-5xl font-light text-secondary-light'>
                     {step.n}
@@ -293,7 +310,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
 
         {/* ── BENEFITS ──────────────────────────────────────────────── */}
         <section className='mx-auto w-full max-w-[1400px] px-4xl py-3xl md:py-4xl'>
-          <div className='mb-6xl'>
+          <div className='sr-up mb-6xl'>
             <p className='text-xs uppercase tracking-[0.25em] text-brand-green'>
               {t('benefits.eyebrow')}
             </p>
@@ -305,7 +322,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
             {benefits.map((b, i) => (
               <div
                 key={i}
-                className='bg-brand-cream p-4xl hover:bg-brand-green/10 transition-colors group'
+                className={`sr-up sr-d${(i % 3) + 1} bg-brand-cream p-4xl hover:bg-brand-green/10 transition-colors group`}
               >
                 <InkIcon name={BENEFIT_ICONS[i] ?? 'moneybag'} tone='green' className='size-12' />
                 <h3 className='mt-xl font-heading text-2xl'>{b.title}</h3>
@@ -320,7 +337,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
         <section className='bg-white/40 py-3xl md:py-4xl'>
           <div className='mx-auto w-full max-w-[1400px] px-4xl'>
             <div className='mb-6xl grid gap-4xl md:grid-cols-12'>
-              <div className='md:col-span-4'>
+              <div className='sr-up md:col-span-4'>
                 <p className='text-xs uppercase tracking-[0.25em] text-brand-green'>
                   {t('whyNow.eyebrow')}
                 </p>
@@ -337,13 +354,13 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
               {whyNow.map((w, i) => (
                 <div
                   key={w.stat}
-                  className='bg-brand-cream p-4xl hover:bg-brand-green/10 transition-colors'
+                  className={`sr-up sr-d${(i % 3) + 1} bg-brand-cream p-4xl hover:bg-brand-green/10 transition-colors`}
                 >
                   <p className='font-heading text-5xl font-light text-brand-deep leading-none'>
                     {/* The page's argument rests on the first figure (Tunisia's own
                         waste), so it carries the section's one mark. Static: this
                         page has no scroll reveal (DESIGN.md §13.14). */}
-                    {i === 0 ? <MarkerUnderline tone='green'>{w.stat}</MarkerUnderline> : w.stat}
+                    {i === 0 ? <MarkerUnderline tone='sky'>{w.stat}</MarkerUnderline> : w.stat}
                   </p>
                   <div className='mt-xl h-px w-12 bg-brand-deep/30' />
                   <p className='mt-xl leading-relaxed text-brand-deep/75'>{w.label}</p>
@@ -367,7 +384,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
               11 x 96px = 1,056px of gutter alone, which pushed the page to 1,120px
               wide and scrolled it sideways on every screen narrower than that. */}
           <div className='grid gap-y-6xl gap-x-3xl md:grid-cols-12 items-start'>
-            <div className='md:col-span-5'>
+            <div className='sr-up md:col-span-5'>
               <p className='text-xs uppercase tracking-[0.25em] text-brand-green'>
                 {t('whyUs.eyebrow')}
               </p>
@@ -390,7 +407,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
               {whyUsPoints.map((item, i) => (
                 <div
                   key={item.title}
-                  className='flex gap-xl border-b border-brand-deep/10 pb-lg last:border-0'
+                  className={`sr-up sr-d${(i % 3) + 1} flex gap-xl border-b border-brand-deep/10 pb-lg last:border-0`}
                 >
                   <InkTick tone='green' index={i} className='mt-xxs size-4' />
                   <div>
@@ -407,7 +424,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
         <section className='bg-brand-deep text-brand-cream py-3xl md:py-4xl'>
           <div className='mx-auto w-full max-w-[1400px] px-4xl'>
             <div className='mb-6xl grid gap-2xl md:grid-cols-12'>
-              <div className='md:col-span-5'>
+              <div className='sr-up md:col-span-5'>
                 <p className='text-xs uppercase tracking-[0.25em] text-secondary-light mb-md'>
                   {t('founding.eyebrow')}
                 </p>
@@ -423,7 +440,10 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
 
             <div className='grid gap-px bg-brand-cream/15 sm:grid-cols-2 lg:grid-cols-4 overflow-hidden rounded-sm'>
               {FOUNDING_PARTNERS.map((name, i) => (
-                <div key={name} className='p-4xl hover:bg-brand-cream/10 transition-colors'>
+                <div
+                  key={name}
+                  className={`sr-up sr-d${(i % 3) + 1} p-4xl hover:bg-brand-cream/10 transition-colors`}
+                >
                   <div className='size-12 rounded-full bg-secondary-light/20 flex items-center justify-center mb-2xl'>
                     <span className='font-heading text-xl text-secondary-light'>
                       {name.charAt(0)}
@@ -442,7 +462,7 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
           <p className='text-xs uppercase tracking-[0.25em] text-brand-green mb-xl'>
             {t('cta.eyebrow')}
           </p>
-          <h2 className='font-heading text-5xl font-light md:text-7xl text-balance max-w-3xl mx-auto'>
+          <h2 className='sr-up font-heading text-5xl font-light md:text-7xl text-balance max-w-3xl mx-auto'>
             {t('cta.titleStart')}{' '}
             <em>{t.rich('cta.titleEm', { highlighted: marks.highlighted() })}</em>.
           </h2>

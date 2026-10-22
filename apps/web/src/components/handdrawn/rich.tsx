@@ -65,9 +65,9 @@ export const marks = {
       </CircleMark>
     ),
   underlined:
-    (tone: MarkTone, timing: MarkTiming = {}) =>
+    (tone: MarkTone, { dot = false, ...timing }: MarkTiming & { dot?: boolean } = {}) =>
     (chunks: ReactNode) => (
-      <MarkerUnderline tone={tone} {...timing}>
+      <MarkerUnderline tone={tone} dot={dot} {...timing}>
         {chunks}
       </MarkerUnderline>
     ),

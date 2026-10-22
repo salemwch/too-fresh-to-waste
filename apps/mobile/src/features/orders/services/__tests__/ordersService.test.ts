@@ -6,7 +6,8 @@
  * isCancel behave exactly as in production; only the network client is stubbed.
  */
 
-import { ordersService } from '../ordersService';
+import { orderIssueErrorKey } from '../../utils/orderIssueErrors';
+import { ORDER_ISSUE_UPLOAD_TIMEOUT_MS, ordersService } from '../ordersService';
 
 import type { CreateOrderDto } from '../../types/order.types';
 
@@ -183,6 +184,59 @@ describe('ordersService.retryPayment', () => {
   });
 });
 
+describe('ordersService.checkPayment', () => {
+  it('asks the server to check the payment, with no body when there is no outcome', async () => {
+    mockPost.mockResolvedValue(envelope({ _id: 'order-1', status: 'pending_payment' }));
+
+    const order = await ordersService.checkPayment('order-1');
+
+    expect(order).toEqual({ _id: 'order-1', status: 'pending_payment' });
+    expect(mockPost).toHaveBeenCalledWith('/orders/order-1/payment/check', {}, expect.any(Object));
+  });
+
+  it("sends outcome 'failed' after Konnect's fail page", async () => {
+    mockPost.mockResolvedValue(envelope({ _id: 'order-1', status: 'expired' }));
+
+    await ordersService.checkPayment('order-1', 'failed');
+
+    expect(mockPost).toHaveBeenCalledWith(
+      '/orders/order-1/payment/check',
+      { outcome: 'failed' },
+      expect.any(Object),
+    );
+  });
+
+  it('passes the abort signal through', async () => {
+    mockPost.mockResolvedValue(envelope({ _id: 'order-1' }));
+    const controller = new AbortController();
+
+    await ordersService.checkPayment('order-1', undefined, controller.signal);
+
+    expect(mockPost.mock.calls[0]?.[2]).toEqual({ signal: controller.signal });
+  });
+
+  it('keeps the HTTP status on a refusal, so the caller can stop on "not your order"', async () => {
+    mockPost.mockRejectedValue({
+      ...(makeAxiosError({ data: { status: 404, message: 'Order not found' } }) as object),
+      response: { status: 404, data: { status: 404, message: 'Order not found' } },
+    });
+
+    await expect(ordersService.checkPayment('order-1')).rejects.toMatchObject({
+      message: 'Order not found',
+      httpStatus: 404,
+    });
+  });
+
+  it('marks no answer at all as a network failure, never as a refusal', async () => {
+    mockPost.mockRejectedValue(makeAxiosError({ code: 'ECONNABORTED', message: 'timeout' }));
+
+    const error = await ordersService.checkPayment('order-1').catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ isNetworkFailure: true });
+    expect(error).not.toHaveProperty('httpStatus');
+  });
+});
+
 describe('ordersService.confirmPickup', () => {
   it('preserves pickup error codes (PICKUP_ALREADY_DONE) for inline handling', async () => {
     mockPatch.mockRejectedValue(
@@ -192,5 +246,171 @@ describe('ordersService.confirmPickup', () => {
     await expect(
       ordersService.confirmPickup('order-1', { pickupCode: '123456' }),
     ).rejects.toMatchObject({ code: 'PICKUP_ALREADY_DONE' });
+  });
+});
+
+describe('ordersService.cancelOrder', () => {
+  it('sends a reason the API accepts (5-500 chars) when the caller gives none', async () => {
+    mockPatch.mockResolvedValue(envelope({ _id: 'order-1', status: 'cancelled' }));
+
+    await ordersService.cancelOrder('order-1');
+
+    const [url, body] = mockPatch.mock.calls[0] as [string, { reason: string }];
+    expect(url).toBe('/orders/order-1/cancel');
+    expect(body.reason.length).toBeGreaterThanOrEqual(5);
+    expect(body.reason.length).toBeLessThanOrEqual(500);
+  });
+
+  it('keeps the backend code on a refusal so the screen can translate it', async () => {
+    mockPatch.mockRejectedValue(
+      makeAxiosError({ data: { status: 400, code: 'CANCEL_WINDOW_CLOSED', message: 'x' } }),
+    );
+
+    await expect(ordersService.cancelOrder('order-1')).rejects.toMatchObject({
+      code: 'CANCEL_WINDOW_CLOSED',
+    });
+  });
+});
+
+/**
+ * React Native's FormData streams file parts from their URI. Jest runs on
+ * Node, whose FormData would stringify the part, so a recorder stands in.
+ */
+class RecordingFormData {
+  parts: Array<[string, unknown]> = [];
+  append(name: string, value: unknown) {
+    this.parts.push([name, value]);
+  }
+}
+const partsOf = (body: unknown) => (body as RecordingFormData).parts;
+const realFormData = global.FormData;
+beforeAll(() => {
+  global.FormData = RecordingFormData as unknown as typeof FormData;
+});
+afterAll(() => {
+  global.FormData = realFormData;
+});
+
+describe('ordersService.reportIssue', () => {
+  const created = { id: 'i1', reason: 'food_safety', status: 'in_review', createdAt: '2026-10-21' };
+
+  it('posts multipart with the reason, the text and the photo file', async () => {
+    mockPost.mockResolvedValue(envelope(created));
+
+    const result = await ordersService.reportIssue('order-1', {
+      reason: 'food_safety' as never,
+      description: 'Mouldy',
+      photo: { uri: 'file:///p.jpg', type: 'image/jpeg', fileName: 'p.jpg' },
+    });
+
+    expect(result).toEqual(created);
+    const [url, body, config] = mockPost.mock.calls[0] as [
+      string,
+      unknown,
+      { headers: object; timeout: number },
+    ];
+    expect(url).toBe('/orders/order-1/issues');
+    expect(config.headers).toEqual({ 'Content-Type': 'multipart/form-data' });
+    // A photo upload gets a minute, not the 10 s JSON default, and not forever.
+    expect(config.timeout).toBe(60_000);
+    expect(ORDER_ISSUE_UPLOAD_TIMEOUT_MS).toBe(60_000);
+    expect(partsOf(body)).toEqual([
+      ['reason', 'food_safety'],
+      ['description', 'Mouldy'],
+      [
+        'photo',
+        expect.objectContaining({ uri: 'file:///p.jpg', name: 'p.jpg', type: 'image/jpeg' }),
+      ],
+    ]);
+  });
+
+  it('sends an Android "image/jpg" photo as image/jpeg', async () => {
+    mockPost.mockResolvedValue(envelope(created));
+
+    await ordersService.reportIssue('order-1', {
+      reason: 'food_safety' as never,
+      photo: { uri: 'content://media/7', type: 'image/jpg', fileName: 'IMG_7.jpg' },
+    });
+
+    expect(partsOf(mockPost.mock.calls[0]?.[1])).toEqual([
+      ['reason', 'food_safety'],
+      ['photo', expect.objectContaining({ type: 'image/jpeg' })],
+    ]);
+  });
+
+  it.each([
+    ['a timeout', 'ECONNABORTED', 'timeout of 60000ms exceeded'],
+    ['no connection', 'ERR_NETWORK', 'Network Error'],
+  ])('turns %s into the retryable network error', async (_label, code, message) => {
+    mockPost.mockRejectedValue(makeAxiosError({ code, message }));
+
+    const error = await ordersService
+      .reportIssue('order-1', { reason: 'other' as never })
+      .catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ isNetworkFailure: true });
+    expect(orderIssueErrorKey(error)).toBe('orderIssue.errors.network');
+  });
+
+  it('keeps the HTTP status, so a 413 or 429 without a code is still told apart', async () => {
+    mockPost.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: '<html>Too Many Requests</html>' },
+      message: 'Request failed with status code 429',
+      toJSON: () => ({}),
+    });
+
+    const error = await ordersService
+      .reportIssue('order-1', { reason: 'other' as never })
+      .catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ httpStatus: 429 });
+    expect(orderIssueErrorKey(error)).toBe('orderIssue.errors.tooManyAttempts');
+  });
+
+  it('does not mark a refusal with a response as a network failure', async () => {
+    mockPost.mockRejectedValue(makeAxiosError({ data: { status: 500, message: 'boom' } }));
+
+    const error = await ordersService
+      .reportIssue('order-1', { reason: 'other' as never })
+      .catch((e: unknown) => e);
+
+    expect(error).not.toHaveProperty('isNetworkFailure');
+    expect(orderIssueErrorKey(error)).toBe('orderIssue.errors.generic');
+  });
+
+  it('sends only the reason when there is no text and no photo', async () => {
+    mockPost.mockResolvedValue(envelope(created));
+
+    await ordersService.reportIssue('order-1', { reason: 'shop_closed' as never, description: '' });
+
+    expect(partsOf(mockPost.mock.calls[0]?.[1])).toEqual([['reason', 'shop_closed']]);
+  });
+
+  it.each(['ORDER_ISSUE_ALREADY_REPORTED', 'ORDER_ISSUE_PHOTO_INVALID'])(
+    'keeps the %s code on a refusal',
+    async code => {
+      mockPost.mockRejectedValue(makeAxiosError({ data: { status: 409, code, message: 'x' } }));
+
+      await expect(
+        ordersService.reportIssue('order-1', { reason: 'other' as never }),
+      ).rejects.toMatchObject({ code });
+    },
+  );
+});
+
+describe('ordersService.getIssue', () => {
+  it('returns the report', async () => {
+    const issue = { reason: 'other', status: 'in_review', createdAt: '2026-10-21' };
+    mockGet.mockResolvedValue(envelope(issue));
+
+    await expect(ordersService.getIssue('order-1')).resolves.toEqual(issue);
+    expect(mockGet).toHaveBeenCalledWith('/orders/order-1/issue', {});
+  });
+
+  it.each([null, undefined])('returns null when the API answers data: %s', async data => {
+    mockGet.mockResolvedValue(envelope(data));
+
+    await expect(ordersService.getIssue('order-1')).resolves.toBeNull();
   });
 });

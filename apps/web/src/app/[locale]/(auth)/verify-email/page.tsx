@@ -6,6 +6,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import Image from 'next/image';
 import { LoaderCircle, CircleCheck, CircleX, ChevronLeft } from 'lucide-react';
 import { Link } from '@/i18n/routing';
+import { mobileAppLink } from '@/lib/mobile-app-link';
 import { authService } from '@/services/auth.service';
 import { UserRole } from '@foodwaste/shared';
 import '../../(merchant-onboarding)/merchant-signup/merchant-signup.css';
@@ -86,7 +87,7 @@ function VerifyEmailInner() {
     if (!isMobile) return;
 
     appRedirectAttempted.current = true;
-    window.location.href = 'foodwaste://verify-email?status=success';
+    window.location.href = mobileAppLink('verify-email?status=success');
   }, [state]);
 
   return (

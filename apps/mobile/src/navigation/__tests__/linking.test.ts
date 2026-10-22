@@ -46,6 +46,9 @@
  * advisory's input class - hostile percent-encoding - now has to be handled by
  * that code, which the last case pins down.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { getStateFromPath } from '@react-navigation/native';
 
 import { linkingConfig } from '../linking';
@@ -89,11 +92,129 @@ describe('deep-link config', () => {
     }
   });
 
-  it('accepts the production universal-link origin and the dev scheme', () => {
+  it('accepts the universal-link origin and the app scheme', () => {
     // A prefix dropped here means email links open the browser, not the app.
     expect(linkingConfig.prefixes).toEqual(
-      expect.arrayContaining(['foodwaste://', 'https://toofreshtowaste.com']),
+      expect.arrayContaining(['toofreshtowaste://', 'https://toofreshtowaste.com']),
     );
+  });
+});
+
+describe('every custom scheme the app accepts is registered with the OS', () => {
+  // React Navigation only sees a link the OS hands to the app. A scheme in
+  // `prefixes` that the manifest or Info.plist does not declare parses in this
+  // suite and never arrives on a phone: the OS has no app to open it with.
+  const appRoot = join(__dirname, '../../..');
+  const androidManifest = readFileSync(
+    join(appRoot, 'android/app/src/main/AndroidManifest.xml'),
+    'utf8',
+  );
+  const iosInfoPlist = readFileSync(join(appRoot, 'ios/FoodWasteApp/Info.plist'), 'utf8');
+
+  const customSchemes = linkingConfig.prefixes
+    .filter(prefix => !prefix.startsWith('https://'))
+    .map(prefix => prefix.replace('://', ''));
+
+  it('has custom schemes to check, so the cases below cannot pass vacuously', () => {
+    expect(customSchemes.length).toBeGreaterThan(0);
+  });
+
+  it.each(customSchemes)('declares %s:// in AndroidManifest.xml', scheme => {
+    expect(androidManifest).toContain(`<data android:scheme="${scheme}" />`);
+  });
+
+  it.each(customSchemes)('declares %s:// in Info.plist CFBundleURLSchemes', scheme => {
+    expect(iosInfoPlist).toMatch(
+      // Inside a CFBundleURLSchemes array: stops at its </array>.
+      new RegExp(
+        `<key>CFBundleURLSchemes</key>\\s*<array>(?:(?!</array>)[^])*<string>${scheme}</string>`,
+      ),
+    );
+  });
+
+  it('declares no custom scheme the app does not accept', () => {
+    // A scheme left in the manifest or Info.plist after it left `prefixes`
+    // opens the app on a link React Navigation then ignores.
+    const android = [...androidManifest.matchAll(/<data android:scheme="([^"]+)"/g)]
+      .map(m => m[1])
+      .filter(scheme => scheme !== 'https');
+    // Google Sign-In's reversed client id is the SDK's own return scheme.
+    const ios = [
+      ...iosInfoPlist.matchAll(/<key>CFBundleURLSchemes<\/key>\s*<array>([^]*?)<\/array>/g),
+    ]
+      .flatMap(m => [...(m[1] ?? '').matchAll(/<string>([^<]+)<\/string>/g)].map(s => s[1]))
+      .filter(scheme => !scheme?.startsWith('com.googleusercontent.apps.'));
+    const expected = [...customSchemes].sort();
+    expect([...new Set(android)].sort()).toEqual(expected);
+    expect([...new Set(ios)].sort()).toEqual(expected);
+  });
+});
+
+describe('the links the web and backend build use a scheme the app accepts', () => {
+  // These are built outside the app, so nothing else compares them with it.
+  const repoRoot = join(__dirname, '../../../../..');
+  const schemeIn = (file: string, pattern: RegExp): string | undefined =>
+    pattern.exec(readFileSync(join(repoRoot, file), 'utf8'))?.[1];
+
+  it.each([
+    [
+      'the web "open the app" links',
+      'apps/web/src/lib/mobile-app-link.ts',
+      /MOBILE_APP_SCHEME = '([^']+)'/,
+    ],
+    [
+      'the backend Konnect return default',
+      'apps/food-waste-backend/src/config/env.validation.ts',
+      /MOBILE_DEEP_LINK: Joi\.string\(\)\.default\('([^']+)'\)/,
+    ],
+    [
+      'the Konnect service fallback',
+      'apps/food-waste-backend/src/payments/services/konnect-order.service.ts',
+      /get<string>\('MOBILE_DEEP_LINK', '([^']+)'\)/,
+    ],
+  ])('%s', (_label, file, pattern) => {
+    const scheme = schemeIn(file, pattern);
+    expect(scheme).toBeDefined();
+    expect(linkingConfig.prefixes).toContain(`${scheme}://`);
+  });
+});
+
+describe('Android and iOS are the same app to the website', () => {
+  // App Links (assetlinks.json) and Universal Links (apple-app-site-association)
+  // only open the app whose id the website names, on the paths it lists. The
+  // three ids and the two path lists live in three projects; nothing else
+  // compares them.
+  const repoRoot = join(__dirname, '../../../../..');
+  const read = (file: string): string => readFileSync(join(repoRoot, file), 'utf8');
+
+  const androidId = /applicationId "([^"]+)"/.exec(
+    read('apps/mobile/android/app/build.gradle'),
+  )?.[1];
+  const iosIds = [
+    ...read('apps/mobile/ios/FoodWasteApp.xcodeproj/project.pbxproj').matchAll(
+      /PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g,
+    ),
+  ].map(m => m[1]);
+  const aasa = JSON.parse(read('apps/web/public/.well-known/apple-app-site-association')) as {
+    applinks: { details: Array<{ appID: string; paths: string[] }> };
+  };
+  const aasaApp = aasa.applinks.details[0];
+
+  it('uses one bundle id: Android, the iOS project (Debug and Release) and the website', () => {
+    expect(androidId).toBe('com.toofreshtowaste.app');
+    expect(iosIds).toEqual([androidId, androidId]);
+    // appID is "<Apple Team ID>.<bundle id>".
+    expect(aasaApp?.appID.split('.').slice(1).join('.')).toBe(androidId);
+  });
+
+  it('opens on iOS every website path that opens the app on Android', () => {
+    const appLinkPaths = [
+      ...read('apps/mobile/android/app/src/main/AndroidManifest.xml').matchAll(
+        /android:host="toofreshtowaste\.com"\s+android:pathPrefix="([^"]+)"/g,
+      ),
+    ].map(m => `${m[1]}*`);
+    expect(appLinkPaths.length).toBeGreaterThan(0);
+    expect([...(aasaApp?.paths ?? [])].sort()).toEqual(appLinkPaths.sort());
   });
 });
 

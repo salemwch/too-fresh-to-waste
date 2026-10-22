@@ -9,6 +9,7 @@ import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { SectionWave } from '@/components/sections/SectionWave';
 
 interface HumanityMissionPageProps {
   params: Promise<{ locale: string }>;
@@ -121,7 +122,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
       <main className='min-h-screen bg-cream'>
         {/* ── HERO ─────────────────────────────────────────────── */}
         <section
-          className='relative overflow-hidden'
+          className='relative overflow-x-clip'
           style={{
             backgroundImage: "url('/images/hero-impact.jpg')",
             backgroundSize: 'cover',
@@ -196,16 +197,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
           </div>
 
           {/* Wave into cream - fill covers from wave DOWN so no gap band */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' fill='#f9f3f0' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-cream' />
         </section>
 
         {/* ── 5% PLEDGE ────────────────────────────────────────── */}
@@ -227,7 +219,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
                 >
                   {t('pledge.percent')}
                 </p>
-                <h2 className='text-2xl md:text-3xl font-bold text-primary-500 mb-lg font-heading'>
+                <h2 className='sr-up text-2xl md:text-3xl font-bold text-primary-500 mb-lg font-heading'>
                   {t('pledge.headline')}
                 </h2>
                 <p className='text-sm md:text-base text-primary-500/70 leading-relaxed max-w-lg mx-auto'>
@@ -242,12 +234,12 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
         <section className='bg-white px-lg py-5xl'>
           <div className='max-w-5xl mx-auto'>
             {/* Section header */}
-            <div className='text-center mb-3xl'>
+            <div className='sr-up text-center mb-3xl'>
               <p className='text-xs font-bold uppercase tracking-[0.2em] text-primary-500 mb-sm'>
                 {t('pillars.eyebrow')}
               </p>
               <h2 className='text-3xl md:text-4xl font-bold text-primary-500 font-heading'>
-                {t.rich('pillars.headline', { circled: marks.circled('green') })}
+                {t.rich('pillars.headline', { circled: marks.circled('aqua') })}
               </h2>
             </div>
 
@@ -256,7 +248,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
               {pillars.map((pillar, i) => (
                 <div
                   key={i}
-                  className='group bg-cream rounded-2xl p-2xl border border-brand-coral/10 hover:border-brand-coral/30 hover:shadow-md transition-all duration-300'
+                  className={`sr-up sr-d${(i % 3) + 1} group bg-cream rounded-2xl p-2xl border border-brand-coral/10 hover:border-brand-coral/30 hover:shadow-md transition-all duration-300`}
                 >
                   {/* Icon circle */}
                   <div className='w-14 h-14 rounded-full bg-brand-coral/10 flex items-center justify-center mb-lg text-primary-500 group-hover:bg-brand-coral/20 transition-colors duration-300'>
@@ -274,7 +266,7 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
         </section>
 
         {/* ── B2B PARTNER SHOUTOUT ─────────────────────────────── */}
-        <section className='bg-primary-500 px-lg py-5xl relative overflow-hidden'>
+        <section className='bg-primary-500 px-lg py-5xl relative overflow-x-clip'>
           {/* Decorative hearts */}
           <span
             className='absolute top-6xl right-[6%] text-primary-500 opacity-15 text-6xl animate-float-slow select-none pointer-events-none'
@@ -290,18 +282,9 @@ export default async function HumanityMissionPage({ params }: HumanityMissionPag
           </span>
 
           {/* Wave from white pillars section - fill covers from TOP down to wave */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' fill='white' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
 
-          <div className='relative max-w-3xl mx-auto text-center pt-4xl'>
+          <div className='sr-up relative max-w-3xl mx-auto text-center pt-4xl'>
             <p className='text-xs font-bold uppercase tracking-[0.2em] text-primary-300 mb-md'>
               {t('partner.eyebrow')}
             </p>

@@ -36,6 +36,7 @@ function buildController() {
     noop as never,
     {} as never,
     merchantSalesService as never,
+    {} as never, // unpaid orders: not used here
   );
   return { controller, merchantSalesService };
 }

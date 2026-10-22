@@ -50,11 +50,7 @@ interface FrameworkItem {
 function FrameworkCard({ item, index }: { item: FrameworkItem; index: number }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 32 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.5, delay: index * 0.07, ease: 'easeOut' }}
-      className='group relative rounded-2xl p-2xl cursor-default overflow-hidden bg-white border border-brand-teal/[.12]'
+      className={`sr-up sr-d${(index % 4) + 1} group relative rounded-2xl p-2xl cursor-default overflow-hidden bg-white border border-brand-teal/[.12]`}
       whileHover={{
         boxShadow: '0 8px 32px rgba(0,82,80,0.10)',
         borderColor: 'rgba(0,82,80,0.35)',
@@ -168,7 +164,7 @@ export default function CompaniesPage() {
                   already drawn when the heading fades in, which is the right
                   end state, just without the draw. */}
               {t.rich('hero.headline', {
-                circled: marks.circled('green', {
+                circled: marks.circled('aqua', {
                   play: 'load',
                   delay: 900,
                   duration: MARK_DURATION.slowest,
@@ -203,7 +199,7 @@ export default function CompaniesPage() {
                       parsed by Counter, which a tag would break.
                     */}
                     {i === 0 ? (
-                      <MarkerUnderline tone='green'>
+                      <MarkerUnderline tone='sky'>
                         <Counter target={stat.value} />
                       </MarkerUnderline>
                     ) : (
@@ -236,53 +232,29 @@ export default function CompaniesPage() {
         />
 
         <div className='max-w-4xl mx-auto text-center relative z-10'>
-          <motion.p
-            initial={{ opacity: 0, y: 10 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.4 }}
-            className='text-xs font-black tracking-[0.25em] uppercase mb-lg text-cream/55'
-          >
+          <p className='sr-up text-xs font-black tracking-[0.25em] uppercase mb-lg text-cream/55'>
             {t('urgency.eyebrow')}
-          </motion.p>
-          <motion.h2
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className='text-3xl md:text-4xl font-black mb-xl font-heading text-cream'
-          >
+          </p>
+          <h2 className='sr-up text-3xl md:text-4xl font-black mb-xl font-heading text-cream'>
             {t('urgency.title')}
-          </motion.h2>
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.15 }}
-            className='text-base md:text-lg leading-relaxed text-cream/75'
-          >
+          </h2>
+          <p className='sr-up sr-d2 text-base md:text-lg leading-relaxed text-cream/75'>
             {t('urgency.body')}
-          </motion.p>
+          </p>
         </div>
       </section>
 
       {/* ── FRAMEWORKS ────────────────────────────────────────────── */}
       <section className='py-6xl px-2xl bg-white'>
         <div className='max-w-7xl mx-auto'>
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className='mb-14'
-          >
+          <div className='sr-up mb-14'>
             <p className='text-xs font-black tracking-[0.2em] uppercase mb-md text-brand-green'>
               {t('frameworks.eyebrow')}
             </p>
             <h2 className='text-4xl md:text-5xl font-black font-heading text-brand-dark'>
-              {t.rich('frameworks.title', { underlined: marks.underlined('green') })}
+              {t.rich('frameworks.title', { underlined: marks.underlined('sky') })}
             </h2>
-          </motion.div>
+          </div>
 
           <div className='grid sm:grid-cols-2 lg:grid-cols-4 gap-xl'>
             {frameworks.map((item, i) => (
@@ -303,13 +275,7 @@ export default function CompaniesPage() {
         </p>
 
         <div className='max-w-7xl mx-auto relative z-10'>
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-            className='mb-14'
-          >
+          <div className='sr-up mb-14'>
             <p className='text-xs font-black tracking-[0.2em] uppercase mb-md text-brand-teal'>
               {t('employee.eyebrow')}
             </p>
@@ -323,17 +289,13 @@ export default function CompaniesPage() {
             <p className='text-brand-dark/70 mt-xl max-w-2xl text-base leading-relaxed'>
               {t('employee.bridge')}
             </p>
-          </motion.div>
+          </div>
 
           <div className='grid sm:grid-cols-2 gap-2xl'>
             {employeePoints.map((point, i) => (
-              <motion.div
+              <div
                 key={i}
-                initial={{ opacity: 0, x: i % 2 === 0 ? -24 : 24 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: i * 0.1 }}
-                className='flex gap-xl rounded-2xl p-3xl bg-white border border-brand-teal/10 shadow-teal-sm'
+                className={`sr-up sr-d${(i % 2) + 1} flex gap-xl rounded-2xl p-3xl bg-white border border-brand-teal/10 shadow-teal-sm`}
               >
                 <div className='w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-brand-teal/[.08] text-brand-teal'>
                   {employeeIcons[i]}
@@ -344,7 +306,7 @@ export default function CompaniesPage() {
                   </h3>
                   <p className='text-sm leading-relaxed text-brand-dark/60'>{point.body}</p>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -360,12 +322,7 @@ export default function CompaniesPage() {
 
         <div className='max-w-7xl mx-auto grid lg:grid-cols-2 gap-4xl items-start relative z-10'>
           {/* Left: Pitch */}
-          <motion.div
-            initial={{ opacity: 0, x: -32 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.7 }}
-          >
+          <div className='sr-up'>
             <p className='text-xs font-black tracking-[0.2em] uppercase mb-lg text-cream/55'>
               {t('form.ctaEyebrow')}
             </p>
@@ -379,14 +336,7 @@ export default function CompaniesPage() {
             {/* Trust signals */}
             <div className='space-y-md'>
               {trustPoints.map((item, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, x: -16 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.4, delay: 0.1 + i * 0.08 }}
-                  className='flex items-center gap-md'
-                >
+                <div key={i} className='flex items-center gap-md'>
                   <div className='w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-cream/[.12] border border-cream/35'>
                     <svg
                       className='w-3 h-3 text-cream'
@@ -403,10 +353,10 @@ export default function CompaniesPage() {
                     </svg>
                   </div>
                   <span className='text-sm text-cream/80'>{item}</span>
-                </motion.div>
+                </div>
               ))}
             </div>
-          </motion.div>
+          </div>
 
           {/* Right: Form */}
           <EnterpriseForm />

@@ -8,6 +8,16 @@ export interface EmailOptions {
   subject: string;
   html: string;
   text?: string;
+  /** Where a reply goes (Resend `reply_to`), e.g. the consumer behind a support case. */
+  replyTo?: string;
+  /**
+   * Resend's `Idempotency-Key` HTTP header (1-256 characters, kept 24 hours):
+   * a stable key per logical email, e.g. `support-case-order-issues-<id>`, so
+   * a retry after a send that did go out never mails twice. When absent, each
+   * `sendEmail` call gets its own key, which still dedupes its own retries.
+   * https://resend.com/docs/dashboard/emails/idempotency-keys
+   */
+  idempotencyKey?: string;
 }
 
 /**

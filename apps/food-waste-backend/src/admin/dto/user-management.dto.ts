@@ -42,15 +42,13 @@ export class UpdateUserStatusDto {
   @MaxLength(1000)
   adminNotes?: string;
 
-  @ApiPropertyOptional({
-    description: 'Send notification to user',
-    example: true,
-  })
+  @ApiPropertyOptional({ type: Boolean, description: 'Send notification to user', example: true })
   @IsOptional()
   @IsBoolean()
   sendNotification?: boolean | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Automatic reactivation date (for temporary suspensions)',
     example: '2024-12-31T23:59:59.999Z',
   })
@@ -89,6 +87,7 @@ export class BulkUserActionDto {
   reason!: string;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Send notification to all affected users',
     example: true,
   })

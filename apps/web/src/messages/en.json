@@ -329,7 +329,7 @@
       "shareValue": "100%",
       "shareLabel": "of the price goes to you",
       "note": "yes, all of it",
-      "marketing": "Visibility included",
+      "marketing": "Free marketing",
       "supplies": "Lower supply costs (soon)"
     },
     "downloadNote": "The app is free!"
@@ -786,7 +786,7 @@
         "mfaDisabled": "Disabled",
         "dangerZone": "Danger Zone",
         "deleteAccount": "Delete Account",
-        "deleteWarning": "This action is permanent and cannot be undone. All your data will be deleted.",
+        "deleteWarning": "Your account is closed straight away and you are signed out everywhere. After 30 days your personal details are erased for good. Your order and payment records are kept, no longer linked to your name, as the law requires.",
         "deleteConfirm": "Type DELETE to confirm",
         "deleting": "Deleting...",
         "logoutAll": "Log Out All Devices",
@@ -1437,7 +1437,7 @@
         },
         "confirmDelete": {
           "title": "Delete User",
-          "description": "This will permanently remove the user and all their data. This action cannot be undone.",
+          "description": "The account is closed now and the user is signed out. It can be restored for 30 days; after that their personal details are erased. Orders and payments are kept.",
           "reasonLabel": "Reason",
           "reasonPlaceholder": "Describe why this user is being deleted…"
         },
@@ -2637,8 +2637,7 @@
       },
       "subtitle": "The Parcless Bag transforms your unsold stock and production surplus into real revenue - while reducing your environmental footprint and feeding Tunisian families.",
       "ctaPartner": "Become a partner",
-      "ctaLearnMore": "Learn more",
-      "scrollHint": "Discover"
+      "ctaLearnMore": "Learn more"
     },
     "marquee": {
       "items": [
@@ -4098,7 +4097,8 @@
       "eyebrow": "Your next great meal is waiting",
       "titleStart": "Eat well. Spend less.",
       "titleEm": "Win something.",
-      "body": "Download Too Fresh To Waste. Find surprise bags near you. Earn points with every rescue. Climb the leaderboard - and when the community hits 30,000 bags, the Drop begins."
+      "body": "Download Too Fresh To Waste. Find surprise bags near you. Earn points with every rescue. Climb the leaderboard - and when the community hits 30,000 bags, the Drop begins.",
+      "note": "The app is free!"
     }
   },
   "marketplaceBag": {
@@ -4139,7 +4139,7 @@
     "ticker": [
       "Zero Waste",
       "Extra Revenue",
-      "Visibility Included",
+      "Free Marketing",
       "More Customers",
       "Full Price On Most Bags"
     ],
@@ -4274,7 +4274,8 @@
       "titleEm": "into <underlined>sales</underlined>",
       "lede": "Too Fresh To Waste connects your unsold daily inventory with conscious consumers in your city - same day. You keep real margin on what would otherwise be thrown away.",
       "ctaKit": "Download Partner Kit",
-      "ctaContact": "Talk to our team →"
+      "ctaContact": "Talk to our team →",
+      "note": "Free marketing!"
     },
     "ticker": [
       "40% of food produced is wasted",
@@ -5644,7 +5645,7 @@
           "paragraphs": [
             "All prices are displayed in Tunisian Dinar (TND) and are inclusive of applicable taxes unless stated otherwise.",
             "Today, you pay at pickup or on delivery. When online payment is offered, it is processed through our third-party payment provider; by using it you agree to that provider’s terms.",
-            "Due to the perishable and discounted nature of food-rescue items, refunds are only issued in cases where: (a) the merchant cancels the order, (b) the food is materially different from the listing description, or (c) a verifiable food safety incident occurs. Disputes must be submitted within 24 hours of the scheduled pickup time."
+            "Due to the perishable and discounted nature of food-rescue items, an online payment is refunded only when: (a) you cancel within 30 minutes of paying, (b) the merchant or TFTW cancels the order, or (c) our support team accepts a problem you report in the app within 24 hours of the pickup or delivery, or, for an order you could not collect, of the end of its collection period (the shop was closed, the food is materially different from the listing, items were wrong or missing, or a verifiable food safety incident). Refunds currently apply to online payments only."
           ]
         },
         {
@@ -5764,7 +5765,7 @@
             {
               "heading": "2.6 Cancellations",
               "items": [
-                "<b>By you:</b> you may cancel a reservation in the app up to one hour before the pickup window opens, or before a delivery has been dispatched.",
+                "<b>By you:</b> if you paid online, you may cancel the order in the app within 30 minutes of your payment, and you are refunded in full. After those 30 minutes, or once the Store has prepared it or a driver has been assigned to it, the order can no longer be cancelled. If you pay at pickup, you may cancel a reservation up to one hour before the pickup window opens; if you pay on delivery, before it has been dispatched.",
                 "<b>By the Store:</b> a Store may cancel up to one hour before the pickup window if they do not have sufficient surplus food. In exceptional circumstances, later cancellations are possible. You will be notified, and anything you already paid will be refunded in full.",
                 "<b>By TFTW:</b> we may cancel an order when necessary - for example due to a food safety concern, dispute, or technical issue - and will refund anything you already paid."
               ]
@@ -5797,7 +5798,7 @@
             {
               "heading": "4.3 Refunds",
               "paragraphs": [
-                "Refunds are issued in the following circumstances: the Store cancels your order; the food received is materially different from the listing; or a food safety issue is verified. Refund requests must be submitted through the app within 24 hours of the scheduled pickup time or delivery. We do not offer refunds for change of mind or failure to collect within the pickup window."
+                "An online payment is refunded when: you cancel within 30 minutes of paying; the Store or TFTW cancels your order; or our support team accepts a problem you report. To report a problem - the shop was closed, the bag was not as described, items were wrong or missing, or a food safety issue - use \"Report a problem\" on the order in the app within 24 hours of the pickup or delivery, or, if you could not collect it, within 24 hours of the end of the collection period (the pickup window plus a 30-minute grace period). A photo is required for a bag not as described and for a food safety issue. Our support team reviews every report and replies by email. Refunds currently apply to online payments only: for an order paid at pickup or on delivery, the team reviews your report the same way. We do not refund a change of mind or a failure to collect within the pickup window."
               ]
             }
           ]

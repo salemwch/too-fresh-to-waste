@@ -39,9 +39,6 @@ export default async function ParclessBagPage({ params }: PageProps) {
         @keyframes floatItem { 0%,100%{transform:translateY(0) rotate(0deg)} 50%{transform:translateY(-11px) rotate(4deg)} }
         @keyframes marqueeScroll { from{transform:translateX(0)} to{transform:translateX(-50%)} }
         @keyframes slideLight    { from{transform:translateX(-100%)} to{transform:translateX(200%)} }
-        .rv{opacity:0;transform:translateY(36px);transition:opacity .7s cubic-bezier(.25,.46,.45,.94),transform .7s cubic-bezier(.25,.46,.45,.94)}
-        .rv.in{opacity:1;transform:none}
-        .rv.d1{transition-delay:.1s}.rv.d2{transition-delay:.2s}.rv.d3{transition-delay:.3s}.rv.d4{transition-delay:.4s}
       `}</style>
       <Header />
       <ParclessBagClient />

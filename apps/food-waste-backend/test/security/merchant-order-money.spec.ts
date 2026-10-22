@@ -180,6 +180,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.findAll({} as never, reqAs(role));
@@ -196,6 +197,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.getMerchantOrders(reqAs(role), 1, 10);
@@ -213,6 +215,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.findOne('order-1', reqAs(role));
@@ -233,6 +236,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.updateStatus(
@@ -253,6 +257,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.confirmPickup(
@@ -275,6 +280,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.cancel(
@@ -297,6 +303,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.unlockPickup('order-1', reqAs(role));
@@ -313,6 +320,7 @@ const rows: Row[] = [
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       ),
     run: async (controller, role) => {
       const response = await controller.getOrderReceipt('order-1', reqAs(role));
@@ -416,6 +424,7 @@ describe('GET /orders/:id - commission opt-in wiring', () => {
       noop as never,
       {} as never,
       merchantSalesStub,
+      {} as never,
     );
 
     await controller.findOne('order-1', reqAs(role));
@@ -436,6 +445,7 @@ describe('GET /orders/:id - commission opt-in wiring', () => {
         noop as never,
         {} as never,
         merchantSalesStub,
+        {} as never,
       );
       const response = await controller.findOne('order-1', reqAs(role));
       const json = JSON.stringify(response);

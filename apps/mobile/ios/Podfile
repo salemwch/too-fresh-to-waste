@@ -17,23 +17,18 @@ setup_permissions([
   'PhotoLibrary',
 ])
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-end
-
 target 'FoodWasteApp' do
   config = use_native_modules!
+
+  # @react-native-firebase 21 needs static frameworks
+  # (https://github.com/invertase/react-native-firebase/blob/v21.14.0/docs/index.md).
+  use_frameworks! :linkage => :static
+  $RNFirebaseAsStaticFramework = true
 
   use_react_native!(
     :path => config[:reactNativePath],
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
-
-  target 'FoodWasteAppTests' do
-    inherit! :complete
-  end
 
   post_install do |installer|
     react_native_post_install(

@@ -803,7 +803,8 @@ export class AuthController {
    * SELF-DELETE ACCOUNT
    *
    * Allows authenticated users to soft-delete their own account.
-   * - Soft-deletes user (GDPR-compliant, data retained for legal period)
+   * - Closes the account; an admin can restore it for 30 days, then the daily
+   *   task anonymises it (the row is never removed: orders and payments point at it)
    * - Destroys all active sessions
    * - Clears auth cookies
    *

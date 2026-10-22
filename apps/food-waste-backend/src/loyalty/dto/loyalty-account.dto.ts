@@ -21,7 +21,7 @@ export class CreateLoyaltyAccountDto implements CreateLoyaltyAccountInput {
   @IsMongoId()
   userId!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsMongoId()
   referredBy?: string | undefined;
@@ -37,22 +37,23 @@ export class AddPointsDto implements AddPointsInput {
   @IsString()
   reason!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsMongoId()
   orderId?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsMongoId()
   offerId?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsDateString()
   expiresAt?: string | undefined;
 
   @ApiProperty({
+    type: Number,
     required: false,
     description: 'Order total amount in TND for tracking totalAmountSpent',
   })
@@ -62,6 +63,7 @@ export class AddPointsDto implements AddPointsInput {
   orderAmount?: number | undefined;
 
   @ApiProperty({
+    type: Number,
     required: false,
     description: 'Number of bags in the order (for tracking totalBagsSaved)',
   })
@@ -71,6 +73,7 @@ export class AddPointsDto implements AddPointsInput {
   bagCount?: number | undefined;
 
   @ApiProperty({
+    type: Boolean,
     required: false,
     description:
       'When true, skip the tier multiplier and award the exact amount. Use for gamification points (login streak, purchase streak, referrals, reviews).',
@@ -112,7 +115,7 @@ export class LoyaltyStatsDto implements LoyaltyStats {
   @ApiProperty()
   joinedAt!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   lastActivity?: string | undefined;
 }
 
@@ -131,7 +134,11 @@ export class DonatePointsDto implements DonatePointsInput {
   @IsBoolean()
   isAnonymous!: boolean;
 
-  @ApiProperty({ description: 'Optional: Custom message for the donation', required: false })
+  @ApiProperty({
+    type: String,
+    description: 'Optional: Custom message for the donation',
+    required: false,
+  })
   @IsOptional()
   @IsString()
   message?: string | undefined;

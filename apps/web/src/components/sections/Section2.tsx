@@ -43,7 +43,7 @@ export default function Section2() {
               </HighlighterMark>
             ),
             underlined: chunks => (
-              <MarkerUnderline tone='green' play='reveal' delay={1300}>
+              <MarkerUnderline tone='blue' dot play='reveal' delay={1300}>
                 {chunks}
               </MarkerUnderline>
             ),

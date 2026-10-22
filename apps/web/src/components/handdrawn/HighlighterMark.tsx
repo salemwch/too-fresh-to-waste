@@ -4,17 +4,22 @@ import { DECORATIVE, MARK_DURATION, PLAY_CLASS, timingStyle, type MarkTiming } f
 
 import type { ReactNode } from 'react';
 
-/** `gold` exists for one page only: the Heroes Wall slogan (§19-E36). */
-type HighlighterTone = 'pink' | 'gold';
+/**
+ * `marigold` is the default (§13.14 ink palette, 2026-10-21); `pink` is the
+ * earlier `accent-300`; `gold` exists for one page only: the Heroes Wall
+ * slogan (§19-E36).
+ */
+type HighlighterTone = 'marigold' | 'pink' | 'gold';
 
 const HIGHLIGHTER_CLASS: Record<HighlighterTone, string> = {
+  marigold: 'text-ink-marigold',
   pink: 'text-accent-300',
   gold: 'text-secondary',
 };
 
 interface HighlighterMarkProps extends MarkTiming {
   children: ReactNode;
-  /** Pink everywhere, at most once per page; gold only where §19-E36 allows it. */
+  /** Marigold by default, at most once per page; gold only where §19-E36 allows it. */
   tone?: HighlighterTone;
 }
 
@@ -22,22 +27,22 @@ interface HighlighterMarkProps extends MarkTiming {
  * A flat marker block behind a word, a little higher at its end than its
  * start and ragged at both edges, like one pass of a highlighter.
  *
- * `accent-300` behind `primary-500` text (6.41), on a light ground, and at
- * most once per page (DESIGN.md §2.2, §13.14). Its only other tone is gold
- * (`secondary`, 4.38 behind `primary-500`, for large handwritten text only),
- * by owner decision for the Heroes Wall slogan (§19-E36). Neither is a
- * `MarkTone`, so the pink still cannot become a stroke or a text colour.
- * It sits at `z-index: -1` inside the word's own stacking context, under the
- * glyphs and over the section.
+ * `ink-marigold` behind `primary-500` text (5.93), on a light ground, and at
+ * most once per page (DESIGN.md §2.2, §13.14). The earlier `accent-300` pink
+ * (6.41) is still a tone. Gold (`secondary`, 4.38 behind `primary-500`, for
+ * large handwritten text only) is for the Heroes Wall slogan (§19-E36). None
+ * is a `MarkTone`, so a highlighter colour cannot become a stroke or a text
+ * colour. It sits at `z-index: -1` inside the word's own stacking context,
+ * under the glyphs and over the section.
  *
  * The word itself is set in `primary-500`, whatever colour its heading gives
- * it: several headings carry their emphasis in green italic, and green on this
- * pink is 3.08. Forcing the ink here makes the 6.41 structural rather than a
+ * it: several headings carry their emphasis in green italic, which was 3.08 on
+ * the pink. Forcing the ink here makes the contrast structural rather than a
  * thing each page has to remember.
  */
 export function HighlighterMark({
   children,
-  tone = 'pink',
+  tone = 'marigold',
   play = 'static',
   delay = 0,
   duration = MARK_DURATION.slower,

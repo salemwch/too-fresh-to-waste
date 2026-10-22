@@ -14,6 +14,8 @@
 
 import { OrderStatus } from '@foodwaste/shared';
 
+import { serverNowMs } from '@/services/serverClock';
+
 import type { PickupErrorCode } from '@foodwaste/shared';
 
 type BadgeVariant = 'warning' | 'info' | 'success' | 'error' | 'neutral';
@@ -77,7 +79,8 @@ export function isPickedUp(status: string): boolean {
  * Two independent signals: the backend may have already marked the order
  * EXPIRED, or `expiresAt` may simply have passed while the screen is open. The
  * second is what disables the code input client-side without waiting for a
- * refetch.
+ * refetch. "Passed" is by the server's clock: a phone set an hour ahead must
+ * not lock a valid pickup out of its own code.
  */
 export function isOrderExpired(order: {
   status: string;
@@ -91,7 +94,7 @@ export function isOrderExpired(order: {
   // pickup out of its own code.
   if (!Number.isFinite(expiresAt)) return false;
 
-  return Date.now() > expiresAt;
+  return serverNowMs() > expiresAt;
 }
 
 /**
@@ -127,10 +130,7 @@ export function getPickupErrorKey(error: InlinePickupError | null | undefined): 
  */
 export function getEstablishmentId(
   establishmentId:
-    | { _id?: string | undefined; id?: string | undefined }
-    | string
-    | null
-    | undefined,
+    { _id?: string | undefined; id?: string | undefined } | string | null | undefined,
 ): string {
   if (typeof establishmentId === 'string') return establishmentId;
   return establishmentId?._id ?? establishmentId?.id ?? '';

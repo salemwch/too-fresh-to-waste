@@ -152,8 +152,8 @@ export default async function LocationsPage({ params }: LocationsPageProps) {
               {copy.listHeading}
             </h2>
             <ul className='grid gap-lg sm:grid-cols-2 lg:grid-cols-3'>
-              {cities.map(city => (
-                <li key={city.slug}>
+              {cities.map((city, i) => (
+                <li key={city.slug} className={`sr-up sr-d${(i % 3) + 1}`}>
                   <Link
                     href={`/locations/${city.slug}`}
                     className='block h-full rounded border border-border bg-card p-2xl transition-colors hover:border-primary-500'

@@ -17,6 +17,11 @@ interface MarkerUnderlineProps extends MarkTiming {
   tone: MarkTone;
   /** Extra classes on the mark itself, e.g. a hover state from an enclosing link. */
   inkClassName?: string;
+  /**
+   * A sky dot after the word, standing in for its full stop: only for a word
+   * that ends its sentence, with `tone="blue"` (§13.14 ink palette).
+   */
+  dot?: boolean;
 }
 
 /**
@@ -24,7 +29,8 @@ interface MarkerUnderlineProps extends MarkTiming {
  * and tapering at both ends with a slight lift at the end, the way a chisel
  * marker leaves it. Not a uniform line, which reads as a CSS underline.
  *
- * DESIGN.md §13.14. Sweeps in from the reading start; mirrored in RTL.
+ * DESIGN.md §13.14. Sweeps in from the reading start; mirrored in RTL. With
+ * `dot`, a dot follows the word on the reading-end side, after the line.
  */
 export function MarkerUnderline({
   children,
@@ -33,6 +39,7 @@ export function MarkerUnderline({
   delay = 0,
   duration = MARK_DURATION.slower,
   inkClassName,
+  dot = false,
 }: MarkerUnderlineProps) {
   return (
     <span className='hd-word'>
@@ -58,6 +65,18 @@ export function MarkerUnderline({
           />
         </g>
       </svg>
+      {dot ? (
+        <svg
+          data-mark='underline-dot'
+          viewBox='0 0 10 10'
+          className={cn('hd-svg hd-svg--dot hd-fade', PLAY_CLASS[play], TONE_CLASS.sky)}
+          // The pen lifts and taps the dot once the line is down.
+          style={timingStyle(delay + duration, duration)}
+          {...DECORATIVE}
+        >
+          <circle cx='5' cy='5' r='5' fill='currentColor' />
+        </svg>
+      ) : null}
     </span>
   );
 }

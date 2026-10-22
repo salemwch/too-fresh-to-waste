@@ -301,7 +301,7 @@ export class PrivacyController {
   @ApiOperation({
     summary: '🗑️ Request Data Deletion',
     description:
-      'Request account deletion or anonymization (GDPR Article 17 - Right to be Forgotten)',
+      'GDPR Article 17. soft_delete closes the account (restorable for 30 days, then anonymised); anonymization and complete_deletion anonymise it at once. The account record itself is never removed: orders and payments stay linked to an account that no longer identifies anyone.',
   })
   @ApiResponse({ status: 200, description: 'Data deletion request processed successfully' })
   @ApiBody({ type: DataDeletionRequestDto })

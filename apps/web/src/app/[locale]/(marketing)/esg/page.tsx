@@ -9,6 +9,7 @@ import { getCanonicalUrl } from '@/config/seo.config';
 import type { Locale } from '@/i18n/config';
 import { ClientMessages } from '@/components/i18n/ClientMessages';
 import { MARKETING_ROUTE_NAMESPACES } from '@/i18n/marketing-namespaces';
+import { SectionWave } from '@/components/sections/SectionWave';
 
 interface PageProps {
   params: Promise<{ locale: string }>;
@@ -363,7 +364,7 @@ export default async function ESGPage({ params }: PageProps) {
 
       <main className='min-h-screen bg-white text-primary-500'>
         {/* ── HERO ─────────────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 relative overflow-hidden'>
+        <section className='bg-primary-500 relative overflow-x-clip'>
           {/* Decorative acronym ghost */}
           <div
             className='absolute bottom-lg right-lg text-[200px] font-black text-white/[0.025] select-none pointer-events-none leading-none tracking-tighter hidden lg:block'
@@ -438,22 +439,13 @@ export default async function ESGPage({ params }: PageProps) {
           </div>
 
           {/* Wave */}
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' fill='white' />
-            </svg>
-          </div>
+          <SectionWave shape='foot' fill='fill-white' />
         </section>
 
         {/* ── WHAT IS ESG ──────────────────────────────────────────────────── */}
         <section id='what-is-esg' className='bg-white py-4xl lg:py-6xl scroll-mt-20'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('fundamentals.eyebrow')}
               </p>
@@ -472,7 +464,7 @@ export default async function ESGPage({ params }: PageProps) {
                 return (
                   <div
                     key={art.letter}
-                    className={`relative bg-cream rounded-3xl p-4xl border-2 ${art.border} hover:shadow-lg transition-all duration-300 group overflow-hidden`}
+                    className={`sr-up sr-d${(i % 3) + 1} relative bg-cream rounded-3xl p-4xl border-2 ${art.border} hover:shadow-lg transition-all duration-300 group overflow-hidden`}
                   >
                     {/* Large letter bg */}
                     <div
@@ -541,7 +533,7 @@ export default async function ESGPage({ params }: PageProps) {
         {/* ── WHY YOU NEED IT ──────────────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-6xl relative overflow-hidden'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('businessCase.eyebrow')}
               </p>
@@ -559,7 +551,7 @@ export default async function ESGPage({ params }: PageProps) {
                 return (
                   <div
                     key={item.title}
-                    className='bg-white rounded-3xl p-3xl border border-primary-500/10 hover:shadow-md hover:border-primary-500/20 transition-all duration-300 group'
+                    className={`sr-up sr-d${(i % 3) + 1} bg-white rounded-3xl p-3xl border border-primary-500/10 hover:shadow-md hover:border-primary-500/20 transition-all duration-300 group`}
                   >
                     <div className='flex items-start justify-between mb-lg'>
                       <div className='w-12 h-12 rounded-xl bg-primary-500/10 text-primary-500 flex items-center justify-center group-hover:scale-110 transition-transform duration-300'>
@@ -583,7 +575,7 @@ export default async function ESGPage({ params }: PageProps) {
         {/* ── EU REGULATIONS ───────────────────────────────────────────────── */}
         <section id='eu-regulations' className='bg-white py-4xl lg:py-6xl scroll-mt-20'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('regulations.eyebrow')}
               </p>
@@ -591,7 +583,7 @@ export default async function ESGPage({ params }: PageProps) {
                 {t('regulations.titleStart')}
                 <br />
                 <span className='text-brand-green italic'>
-                  {t.rich('regulations.titleEm', { underlined: marks.underlined('green') })}
+                  {t.rich('regulations.titleEm', { underlined: marks.underlined('sky') })}
                 </span>
               </h2>
               <p className='text-primary-500/75 text-base lg:text-lg max-w-2xl mx-auto leading-relaxed'>
@@ -605,7 +597,7 @@ export default async function ESGPage({ params }: PageProps) {
                 return (
                   <div
                     key={reg.code}
-                    className='bg-cream rounded-3xl p-3xl lg:p-4xl border border-primary-500/10 hover:border-primary-500/15 hover:shadow-md transition-all duration-300'
+                    className={`sr-up sr-d${(i % 3) + 1} bg-cream rounded-3xl p-3xl lg:p-4xl border border-primary-500/10 hover:border-primary-500/15 hover:shadow-md transition-all duration-300`}
                   >
                     <div className='flex flex-wrap items-start gap-lg mb-xl'>
                       {/* Code badge */}
@@ -677,31 +669,13 @@ export default async function ESGPage({ params }: PageProps) {
         </section>
 
         {/* ── WHY TUNISIA ──────────────────────────────────────────────────── */}
-        <section className='bg-primary-500 py-4xl lg:py-6xl relative overflow-hidden'>
+        <section className='bg-primary-500 py-4xl lg:py-6xl relative overflow-x-clip'>
           {/* Waves */}
-          <div className='absolute top-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,32 C360,0 1080,64 1440,32 L1440,0 L0,0 Z' fill='white' />
-            </svg>
-          </div>
-          <div className='absolute bottom-0 left-0 right-0' aria-hidden='true'>
-            <svg
-              viewBox='0 0 1440 72'
-              xmlns='http://www.w3.org/2000/svg'
-              className='block w-full'
-              preserveAspectRatio='none'
-            >
-              <path d='M0,40 C360,72 1080,8 1440,40 L1440,72 L0,72 Z' className='fill-cream' />
-            </svg>
-          </div>
+          <SectionWave shape='head' fill='fill-white' />
+          <SectionWave shape='foot' fill='fill-cream' />
 
           <div className='relative mx-auto max-w-7xl px-2xl lg:px-4xl pt-6xl pb-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-secondary-light mb-md'>
                 {t('tunisia.eyebrow')}
               </p>
@@ -720,7 +694,7 @@ export default async function ESGPage({ params }: PageProps) {
                 return (
                   <div
                     key={item.title}
-                    className='bg-white/10 border border-white/15 rounded-3xl p-3xl hover:bg-white/15 hover:border-white/20 transition-all duration-300 group'
+                    className={`sr-up sr-d${(i % 3) + 1} bg-white/10 border border-white/15 rounded-3xl p-3xl hover:bg-white/15 hover:border-white/20 transition-all duration-300 group`}
                   >
                     <div className='w-12 h-12 rounded-xl bg-secondary-light/15 text-secondary-light flex items-center justify-center mb-lg group-hover:scale-110 transition-transform duration-300'>
                       <ReasonIcon className='w-6 h-6' />
@@ -752,7 +726,7 @@ export default async function ESGPage({ params }: PageProps) {
         {/* ── HOW TFTW HELPS YOUR ESG ──────────────────────────────────────── */}
         <section className='bg-cream py-4xl lg:py-6xl'>
           <div className='mx-auto max-w-7xl px-2xl lg:px-4xl'>
-            <div className='text-center mb-14'>
+            <div className='sr-up text-center mb-14'>
               <p className='text-xs font-bold uppercase tracking-[0.25em] text-brand-green mb-md'>
                 {t('contribution.eyebrow')}
               </p>
@@ -769,7 +743,7 @@ export default async function ESGPage({ params }: PageProps) {
               {contributions.map((item, i) => (
                 <div
                   key={item.pillar}
-                  className='bg-white rounded-3xl p-4xl border border-primary-500/10 hover:shadow-lg transition-all duration-300 group relative overflow-hidden'
+                  className={`sr-up sr-d${(i % 3) + 1} bg-white rounded-3xl p-4xl border border-primary-500/10 hover:shadow-lg transition-all duration-300 group relative overflow-hidden`}
                 >
                   <div
                     className='bg-brand-teal absolute -bottom-2xl -right-2xl h-32 w-32 rounded-full opacity-5 pointer-events-none'
@@ -831,7 +805,7 @@ export default async function ESGPage({ params }: PageProps) {
             <div className='bg-primary-500 rounded-3xl px-4xl lg:px-4xl py-14 lg:py-4xl relative overflow-hidden'>
               {/* Glow */}
 
-              <div className='relative'>
+              <div className='sr-up relative'>
                 <p className='text-white/75 text-xs font-bold uppercase tracking-[0.3em] mb-lg'>
                   {t('cta.eyebrow')}
                 </p>

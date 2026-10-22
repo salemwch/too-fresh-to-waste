@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import type { Metadata } from 'next';
 
+import { mobileAppLink } from '@/lib/mobile-app-link';
+
 export const metadata: Metadata = {
   title: 'Join Too Fresh To Waste',
   description: 'Help reduce food waste and earn rewards. Sign up today!',
@@ -14,7 +16,7 @@ interface ReferralPageProps {
 export default async function ReferralPage({ params }: ReferralPageProps) {
   const { code, locale } = await params;
 
-  const consumerAppLink = `foodwaste://register?referralCode=${code}`;
+  const consumerAppLink = mobileAppLink(`register?referralCode=${encodeURIComponent(code)}`);
   const businessSignupLink = `/${locale}/merchant-signup?ref=${code}`;
 
   return (

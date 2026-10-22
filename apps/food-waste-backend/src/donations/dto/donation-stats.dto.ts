@@ -137,6 +137,7 @@ export class DonationStatsResponseDto implements DonationStatsResponse {
   currency!: string;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Target date for reaching the goal',
     example: '2025-12-31T23:59:59.000Z',
   })

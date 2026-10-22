@@ -8,11 +8,13 @@ import { OrderStatus, PaymentStatus } from '@foodwaste/shared';
 import { Order } from '../../orders/schemas/order.schema';
 import { Offer } from '../../offers/schemas/offer.schema';
 import { CronLockService } from '../../common/services/cron-lock.service';
+import { SentryService } from '../../common/services/sentry.service';
 import { KonnectService } from '../../subscription/services/konnect.service';
 import { KonnectOrderService } from '../services/konnect-order.service';
 import { PaymentAttempt } from '../schemas/payment-attempt.schema';
 
 import { PaymentExpiryTask } from './payment-expiry.task';
+import { UnpaidOrderService } from '../services/unpaid-order.service';
 
 import type { TestingModule } from '@nestjs/testing';
 
@@ -42,6 +44,10 @@ const createMockModel = () => ({
   findOneAndUpdate: jest.fn().mockResolvedValue(null),
   findByIdAndUpdate: jest.fn().mockResolvedValue({}),
   updateMany: jest.fn().mockResolvedValue({}),
+  updateOne: jest.fn().mockResolvedValue({}),
+  // settleCompleted re-reads the order and the attempt; null = settled.
+  findById: jest.fn(() => ({ select: () => ({ lean: async () => null }) })),
+  findOne: jest.fn(() => ({ select: () => ({ lean: async () => null }) })),
 });
 
 describe('PaymentExpiryTask', () => {
@@ -85,6 +91,9 @@ describe('PaymentExpiryTask', () => {
         { provide: getModelToken(PaymentAttempt.name), useValue: attemptModel },
         { provide: KonnectService, useValue: konnectService },
         { provide: KonnectOrderService, useValue: konnectOrderService },
+        { provide: SentryService, useValue: { captureMessage: jest.fn() } },
+        // The real close: claim, attempts, stock release (on the mocks above).
+        UnpaidOrderService,
         // Always wins the lock, so the existing assertions still exercise the
         // real job body. Lock behaviour itself is covered in
         // common/services/__tests__/cron-lock.service.spec.ts.
@@ -111,7 +120,10 @@ describe('PaymentExpiryTask', () => {
 
   describe('handlePaymentExpiry', () => {
     it('should do nothing when no expired orders found', async () => {
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([]),
+      });
 
       await task.handlePaymentExpiry();
 
@@ -120,7 +132,10 @@ describe('PaymentExpiryTask', () => {
 
     it('writes nothing when the claim loses (paid, cancelled or expired since selection)', async () => {
       const order = makeExpiredOrder();
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       orderModel.findOneAndUpdate.mockResolvedValue(null);
       konnectService.getPaymentDetails.mockResolvedValue({
         payment: { id: 'p1', amount: 10000, status: 'pending' },
@@ -139,7 +154,10 @@ describe('PaymentExpiryTask', () => {
 
     it('should expire order when Konnect confirms payment is NOT completed', async () => {
       const order = makeExpiredOrder();
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       claimWins(order);
       konnectService.getPaymentDetails.mockResolvedValue({
         payment: { id: 'p1', amount: 10000, status: 'pending' },
@@ -149,7 +167,13 @@ describe('PaymentExpiryTask', () => {
 
       expect(orderModel.findOneAndUpdate).toHaveBeenCalledWith(
         CLAIM(ORDER_A),
-        { status: OrderStatus.EXPIRED, paymentStatus: PaymentStatus.FAILED },
+        // Also records when and why (UnpaidOrderService.close).
+        expect.objectContaining({
+          status: OrderStatus.EXPIRED,
+          paymentStatus: PaymentStatus.FAILED,
+          expiredAt: expect.any(Date),
+          cancellationReason: 'Payment not completed in time',
+        }),
         expect.objectContaining({ session: mockSession }),
       );
       expect(orderModel.findByIdAndUpdate).not.toHaveBeenCalled();
@@ -157,7 +181,10 @@ describe('PaymentExpiryTask', () => {
 
     it('should release inventory on expiry', async () => {
       const order = makeExpiredOrder();
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       claimWins(order);
       konnectService.getPaymentDetails.mockResolvedValue({
         payment: { id: 'p1', amount: 10000, status: 'pending' },
@@ -174,7 +201,10 @@ describe('PaymentExpiryTask', () => {
 
     it('should expire all active payment attempts', async () => {
       const order = makeExpiredOrder();
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       claimWins(order);
       konnectService.getPaymentDetails.mockResolvedValue({
         payment: { id: 'p1', amount: 10000, status: 'pending' },
@@ -184,14 +214,17 @@ describe('PaymentExpiryTask', () => {
 
       expect(attemptModel.updateMany).toHaveBeenCalledWith(
         { orderId: ORDER_A, active: true },
-        { status: 'expired', active: false },
+        { status: 'expired', active: false, failedReason: 'Payment not completed in time' },
         expect.objectContaining({ session: mockSession }),
       );
     });
 
     it('should process webhook instead of expiring when Konnect says completed', async () => {
       const order = makeExpiredOrder();
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       claimWins(order);
       konnectService.getPaymentDetails.mockResolvedValue({
         payment: { id: 'p1', amount: 10000, status: 'completed' },
@@ -205,7 +238,10 @@ describe('PaymentExpiryTask', () => {
 
     it('should skip order (safe) when Konnect is unreachable — no expiry', async () => {
       const order = makeExpiredOrder();
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       claimWins(order);
       konnectService.getPaymentDetails.mockRejectedValue(new Error('Connection timeout'));
 
@@ -217,7 +253,10 @@ describe('PaymentExpiryTask', () => {
 
     it('should expire directly when order has no paymentSession.reference', async () => {
       const order = makeExpiredOrder({ paymentSession: null });
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       claimWins(order);
 
       await task.handlePaymentExpiry();
@@ -238,6 +277,7 @@ describe('PaymentExpiryTask', () => {
         items: [{ offerId: OFFER_ID, quantity: 1 }],
       });
       orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
         limit: jest.fn().mockResolvedValue([orderA, orderB]),
       });
       claimWins(orderA, orderB);
@@ -261,7 +301,10 @@ describe('PaymentExpiryTask', () => {
 
     it('should handle order with empty items array during expiry', async () => {
       const order = makeExpiredOrder({ items: [] });
-      orderModel.find.mockReturnValue({ limit: jest.fn().mockResolvedValue([order]) });
+      orderModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue([order]),
+      });
       claimWins(order);
       konnectService.getPaymentDetails.mockResolvedValue({
         payment: { id: 'p1', amount: 10000, status: 'pending' },
