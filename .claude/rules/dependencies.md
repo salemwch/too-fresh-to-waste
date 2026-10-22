@@ -567,3 +567,34 @@ set changed in those three plus sanitize-html's own dependencies (`launder`
 1.7.2, `is-plain-object` 5.1.0, new `dayjs`). Verified:
 `pnpm audit --audit-level=high` (only the two accepted advisories),
 `check:lockfile`, backend sanitization suites. Supersedes Dependabot #147/#148.
+
+## Gradle 9.7+ and kotlin-stdlib 2.4 are ignored until React Native moves to Kotlin 2.4 (2026-10-22)
+
+Dependabot #146 (the `gradle-minor-and-patch` group) passed CI, which does not
+build Android. Built locally (`assembleDevDebug`), it failed before compiling
+any app code:
+
+```
+kotlin-stdlib-2.4.10.jar ... The binary version of its metadata is 2.4.0, expected version is 2.2.0.
+ReactSettingsExtension.kt ... the compiler version 2.2.0 can read versions up to 2.3.0.
+```
+
+React Native 0.87's Gradle plugin (`@react-native/gradle-plugin`
+`libs.versions.toml`, `kotlin = "2.2.0"`) and the app (`kotlinVersion` 2.2.0 in
+`android/build.gradle`) compile with Kotlin 2.2.0, which reads metadata up to
+2.3. The Gradle compatibility table
+(https://docs.gradle.org/9.8.1/userguide/compatibility.html) puts the first
+Kotlin 2.4 embed at **Gradle 9.7.0** (9.6 embeds 2.3.21), and the group's
+`kotlin-stdlib` force to 2.4.21 ships 2.4 metadata into the app's compile too.
+
+So `.github/dependabot.yml` ignores `gradle-wrapper >= 9.7.0` and
+`org.jetbrains.kotlin:kotlin-stdlib* >= 2.4.0`. The rest of that group (netty,
+play-services, core-ktx, uiautomator, google-services) comes back without them.
+Build any Gradle update locally before merging it: no CI job will.
+
+The same pass ignored **Node majors for the API image** (Dependabot #145, node
+24 -> 26 alpine): Node moves with `engines` (`24.x` in the root and every app),
+`.nvmrc` and CI's `NODE_VERSION` together, never with the image alone.
+
+**Remove the Gradle and Kotlin ignores when** React Native's Gradle plugin moves
+to Kotlin 2.4 or later; check its `libs.versions.toml` after each RN upgrade.
