@@ -45,7 +45,6 @@ jest.mock('@react-navigation/native', () => {
   return {
     ...actual,
     useFocusEffect: (callback: () => undefined | (() => void)) => {
-       
       mockReact.useEffect(() => callback(), []);
     },
   };
@@ -174,7 +173,7 @@ describe('FloatingVoteTab', () => {
     // callback (~220ms), so the text is still mounted on the next tick.
     // Asserting synchronously here is what made this test fail.
     await waitFor(() => {
-      expect(queryByText('Voting Is Live! Vote Now')).toBeNull();
+      expect(queryByText('Voting Is Live! Vote Now')).not.toBeOnTheScreen();
     });
   });
 

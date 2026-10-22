@@ -132,6 +132,17 @@ module.exports = {
         message:
           "textAlign: 'left'/'right' does not flip in Arabic. Use textAlignStart()/textAlignEnd() from @/utils/rtl, or 'auto'.",
       },
+      {
+        // Inside waitFor every failed poll builds the matcher's message, and
+        // toBeNull/toBeFalsy print the received element's whole React fiber
+        // graph. In OrderDetailsScreen.support.test.tsx that took seconds per
+        // poll late in the suite, held the event loop, kept the re-render the
+        // test waited for from running, and failed CI intermittently.
+        selector:
+          "CallExpression[callee.name='waitFor'] CallExpression[callee.property.name=/^(toBeNull|toBeFalsy)$/][callee.object.callee.name='expect'][callee.object.arguments.0.type='CallExpression']",
+        message:
+          "Inside waitFor, use expect(query).not.toBeOnTheScreen(): toBeNull()/toBeFalsy() print the element's whole fiber graph on every failed poll and can starve the render being waited for.",
+      },
     ],
     // RN-specific accessibility rules
     'react-native-a11y/has-accessibility-props': 'error',

@@ -589,7 +589,11 @@ describe('cancelling', () => {
     });
 
     await waitFor(() => expect(mockGetOrderById).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByTestId('order-cancel-button')).toBeNull());
+    // Not `toBeNull()`: inside waitFor every failed poll builds its message, and
+    // toBeNull prints the element's whole React fiber graph. Late in this suite
+    // that took seconds per poll, held the event loop, and kept the re-render
+    // that removes the button from running, so the wait timed out.
+    await waitFor(() => expect(screen.queryByTestId('order-cancel-button')).not.toBeOnTheScreen());
   });
 
   it('names both causes in the window-closed copy', () => {
