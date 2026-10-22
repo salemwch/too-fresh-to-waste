@@ -6,7 +6,8 @@
         "appID": "XXXXXXXXXX.com.toofreshtowaste.app",
         "paths": [
           "/verify-email*",
-          "/reset-password*"
+          "/reset-password*",
+          "/login*"
         ]
       }
     ]

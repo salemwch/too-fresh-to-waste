@@ -179,6 +179,45 @@ describe('the links the web and backend build use a scheme the app accepts', () 
   });
 });
 
+describe('Android and iOS are the same app to the website', () => {
+  // App Links (assetlinks.json) and Universal Links (apple-app-site-association)
+  // only open the app whose id the website names, on the paths it lists. The
+  // three ids and the two path lists live in three projects; nothing else
+  // compares them.
+  const repoRoot = join(__dirname, '../../../../..');
+  const read = (file: string): string => readFileSync(join(repoRoot, file), 'utf8');
+
+  const androidId = /applicationId "([^"]+)"/.exec(
+    read('apps/mobile/android/app/build.gradle'),
+  )?.[1];
+  const iosIds = [
+    ...read('apps/mobile/ios/FoodWasteApp.xcodeproj/project.pbxproj').matchAll(
+      /PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g,
+    ),
+  ].map(m => m[1]);
+  const aasa = JSON.parse(read('apps/web/public/.well-known/apple-app-site-association')) as {
+    applinks: { details: Array<{ appID: string; paths: string[] }> };
+  };
+  const aasaApp = aasa.applinks.details[0];
+
+  it('uses one bundle id: Android, the iOS project (Debug and Release) and the website', () => {
+    expect(androidId).toBe('com.toofreshtowaste.app');
+    expect(iosIds).toEqual([androidId, androidId]);
+    // appID is "<Apple Team ID>.<bundle id>".
+    expect(aasaApp?.appID.split('.').slice(1).join('.')).toBe(androidId);
+  });
+
+  it('opens on iOS every website path that opens the app on Android', () => {
+    const appLinkPaths = [
+      ...read('apps/mobile/android/app/src/main/AndroidManifest.xml').matchAll(
+        /android:host="toofreshtowaste\.com"\s+android:pathPrefix="([^"]+)"/g,
+      ),
+    ].map(m => `${m[1]}*`);
+    expect(appLinkPaths.length).toBeGreaterThan(0);
+    expect([...(aasaApp?.paths ?? [])].sort()).toEqual(appLinkPaths.sort());
+  });
+});
+
 describe('query params reach the screen that needs them', () => {
   it('carries the reset-password token', () => {
     const params = paramsFor(parse('reset-password?token=abc123'), 'ResetPassword');
