@@ -19,6 +19,11 @@
  */
 import fs from 'fs';
 import path from 'path';
+import {
+  ONLINE_CANCEL_WINDOW_MS,
+  ORDER_GRACE_PERIOD_MS,
+  ORDER_ISSUE_REPORT_WINDOW_MS,
+} from '@foodwaste/shared';
 
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
@@ -225,7 +230,100 @@ const LEGAL_FALSE_CLAIMS = [
     claim: 'the customer confirms the handover alone',
     pattern: /swipe it|validez-la|وأكّده في التطبيق/i,
   },
+  {
+    // A paid delivery order stops being cancellable at DRIVER_ASSIGNED
+    // (packages/shared paidCancelDeadline), not when the driver collects it.
+    claim: 'a paid order stays cancellable until a driver takes it',
+    pattern: /a driver has taken it|prise en charge par un livreur|يستلمه سائق/i,
+  },
+  {
+    // An uncollected order is reportable for 24 hours from `expiresAt`, which
+    // is the pickup window plus ORDER_GRACE_PERIOD_MS - not from the window's end.
+    claim: 'an uncollected order is reportable from the end of the pickup window',
+    pattern:
+      /of the end of the pickup window|la fin du créneau de retrait\.|من نهاية فترة الاستلام إن لم/i,
+  },
 ] as const;
+
+/**
+ * The cancel and report rules the terms state, read from the constants the
+ * backend enforces and the app shows (`packages/shared`), so a change to a rule
+ * fails here until the terms say the same.
+ */
+const RULE_NUMBERS = {
+  cancelMinutes: ONLINE_CANCEL_WINDOW_MS / 60_000,
+  reportHours: ORDER_ISSUE_REPORT_WINDOW_MS / 3_600_000,
+  graceMinutes: ORDER_GRACE_PERIOD_MS / 60_000,
+};
+/**
+ * Each rule as the sentence that carries it, per locale, with the number
+ * captured. Every occurrence must state the constant, and there must be at
+ * least one: 4.3 holds two "30 minutes" (cancel window, grace period) and two
+ * "24 hours", so matching one correct copy would pass with the other wrong.
+ */
+const PHRASES = {
+  en: {
+    cancel: /within (\d+) minutes of/g,
+    report: /within (\d+) hours of/g,
+    grace: /plus a (\d+)-minute grace period/g,
+  },
+  fr: {
+    cancel: /dans les (\d+) minutes qui suivent/g,
+    report: /dans les (\d+) heures suivant/g,
+    grace: /délai de grâce de (\d+) minutes/g,
+  },
+  ar: {
+    cancel: /خلال (\d+) دقيقة من الدفع/g,
+    report: /خلال (\d+) ساعة من/g,
+    grace: /مهلة سماح مدتها (\d+) دقيقة/g,
+  },
+} as const;
+
+/** The numbers a rule phrase states, in order of appearance. */
+const statedNumbers = (text: string, pattern: RegExp): number[] =>
+  [...text.matchAll(pattern)].map(match => Number(match[1]));
+
+describe.each(['en', 'fr', 'ar'] as const)(
+  'legal rules match the shared constants (%s)',
+  locale => {
+    const terms = MESSAGES[locale].legal.termsAndConditions.sections;
+    const flat = (node: unknown): string =>
+      strings(node, '', [])
+        .map(([, s]) => s)
+        .join(' ');
+    const cancellation = flat(terms[1]?.subsections?.[5]);
+    const refunds = flat(terms[3]?.subsections?.[2]);
+    // Terms of Service §6 restates the refund rules.
+    const tosRefunds = flat(MESSAGES[locale].legal.termsOfService.sections[5]);
+    const phrase = PHRASES[locale];
+    const expectStates = (text: string, pattern: RegExp, value: number) => {
+      const stated = statedNumbers(text, pattern);
+      expect(stated.length).toBeGreaterThan(0);
+      expect(stated.every(n => n === value)).toBe(true);
+    };
+
+    it('2.6 states the online cancel window', () => {
+      expectStates(cancellation, phrase.cancel, RULE_NUMBERS.cancelMinutes);
+    });
+
+    it('4.3 states the cancel window', () => {
+      expectStates(refunds, phrase.cancel, RULE_NUMBERS.cancelMinutes);
+    });
+
+    it('4.3 states the report window, every time', () => {
+      expectStates(refunds, phrase.report, RULE_NUMBERS.reportHours);
+    });
+
+    it('4.3 states the collection grace period', () => {
+      expectStates(refunds, phrase.grace, RULE_NUMBERS.graceMinutes);
+    });
+
+    it('Terms of Service §6 states the cancel window and the report window', () => {
+      expectStates(tosRefunds, phrase.cancel, RULE_NUMBERS.cancelMinutes);
+      expectStates(tosRefunds, phrase.report, RULE_NUMBERS.reportHours);
+    });
+  },
+);
 
 describe.each(Object.keys(MESSAGES) as Array<keyof typeof MESSAGES>)('legal (%s)', locale => {
   const legal = MESSAGES[locale].legal;
