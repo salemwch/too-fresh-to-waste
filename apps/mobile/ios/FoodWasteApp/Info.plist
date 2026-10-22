@@ -35,9 +35,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to show nearby food offers</string>
 	<key>NSCameraUsageDescription</key>
-	<string>We need camera access so you can take a profile photo</string>
+	<string>We use the camera so you can take a profile photo or photograph a problem with an order.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>We need photo library access so you can choose a profile photo</string>
+	<string>We use your photos so you can choose a profile photo or attach one to an order problem report.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID for secure and convenient login to your Food Waste account</string>
 	<key>CFBundleURLTypes</key>
