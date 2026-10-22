@@ -15,6 +15,7 @@ export const createInputStyles = (
   fullWidth: boolean = false,
   hasLeftIcon: boolean = false,
   hasRightIcon: boolean = false,
+  multiline: boolean = false,
 ) => {
   const { colors, spacing, typography, shadows } = theme;
 
@@ -194,6 +195,17 @@ export const createInputStyles = (
       paddingStart: hasLeftIcon ? spacing.base.sm : sizeStyles[size].paddingHorizontal,
       paddingEnd: hasRightIcon ? spacing.base.sm : sizeStyles[size].paddingHorizontal,
       overflow: 'hidden', // Prevent children from overflowing
+      // A multi-line field is a textarea (DESIGN.md §5.1, §13.2): min 80px and
+      // growing with the text. The fixed one-line height clipped and centred a
+      // taller text box, hiding the first line of what was typed.
+      ...(multiline
+        ? {
+            height: undefined,
+            minHeight: spacing.base['5xl'],
+            alignItems: 'stretch' as const,
+            paddingVertical: spacing.base.xs,
+          }
+        : {}),
     },
     input: {
       ...textStyle,
@@ -202,6 +214,7 @@ export const createInputStyles = (
       margin: 0,
       height: '100%', // Take full height of container
       minWidth: 0, // Allow input to shrink below content width
+      ...(multiline ? { height: undefined, textAlignVertical: 'top' as const } : {}),
     },
     leftIconContainer: {
       marginEnd: spacing.base.sm,
