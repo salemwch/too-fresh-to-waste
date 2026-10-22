@@ -164,7 +164,7 @@ allprojects {
             // it satisfies every consumer rather than just the one that broke.
             force("com.google.android.gms:play-services-base:18.11.0")
             force("com.google.android.gms:play-services-location:21.4.0")
-            force("com.google.android.gms:play-services-maps:19.0.0")
+            force("com.google.android.gms:play-services-maps:20.1.0")
             force("com.google.android.gms:play-services-basement:18.11.0")
             force("com.google.android.gms:play-services-tasks:18.4.1")
 
