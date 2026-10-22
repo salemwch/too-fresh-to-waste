@@ -88,6 +88,7 @@ export class ReactivateOfferDto implements ReactivateOfferInput {
   @Max(1000)
   @Transform(({ value }) => parseIntegerTransformValue(value))
   @ApiProperty({
+    type: Number,
     description: 'New total quantity (optional, keeps original if not provided)',
     example: 10,
     required: false,
@@ -127,6 +128,7 @@ export class ReactivateOfferDto implements ReactivateOfferInput {
   @ValidateNested()
   @Type(() => ReactivatePricingDto)
   @ApiProperty({
+    type: () => ReactivatePricingDto,
     description: 'Updated pricing (optional — keeps original pricing if not provided)',
     required: false,
     example: { originalPrice: 25, discountedPrice: 9 },

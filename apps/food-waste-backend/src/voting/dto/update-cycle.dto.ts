@@ -16,35 +16,35 @@ import {
 import { CreatePrizeOptionDto } from './create-cycle.dto';
 
 export class UpdateCycleDto {
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   name?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsDateString()
   cycleStartDate?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsDateString()
   cycleEndDate?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Number, required: false })
   @IsOptional()
   @IsNumber()
   @Min(1)
   seasonBagTarget?: number | undefined;
 
-  @ApiProperty({ required: false, minimum: 1, maximum: 500 })
+  @ApiProperty({ type: Number, required: false, minimum: 1, maximum: 500 })
   @IsOptional()
   @IsNumber()
   @Min(1)
   @Max(500)
   minimumBags?: number | undefined;
 
-  @ApiProperty({ required: false, minimum: 1, maximum: 50 })
+  @ApiProperty({ type: Number, required: false, minimum: 1, maximum: 50 })
   @IsOptional()
   @IsNumber()
   @Min(1)

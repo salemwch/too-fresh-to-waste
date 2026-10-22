@@ -51,7 +51,11 @@ class NotificationPayloadDto {
   @IsString()
   body!: string;
 
-  @ApiPropertyOptional({ description: 'Additional data to include with notification' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Additional data to include with notification',
+  })
   @IsOptional()
   @IsObject()
   data?: Record<string, unknown>;
@@ -176,12 +180,20 @@ export class SendNotificationDto {
   @IsString()
   templateId?: string;
 
-  @ApiPropertyOptional({ description: 'Variables for template rendering' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Variables for template rendering',
+  })
   @IsOptional()
   @IsObject()
   templateVariables?: Record<string, unknown>;
 
-  @ApiPropertyOptional({ description: 'Additional metadata' })
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Additional metadata',
+  })
   @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;

@@ -108,6 +108,8 @@ export class OptOutRequestDto {
   source?: string;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Additional metadata',
   })
   @IsOptional()
@@ -157,6 +159,8 @@ export class OptInRequestDto {
   source?: string;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Additional metadata',
   })
   @IsOptional()
@@ -356,14 +360,10 @@ export class OptOutStatusResponseDto {
   })
   scope!: OptOutScope;
 
-  @ApiPropertyOptional({
-    description: 'Date when opted out',
-  })
+  @ApiPropertyOptional({ type: Date, description: 'Date when opted out' })
   optedOutAt?: Date | undefined;
 
-  @ApiPropertyOptional({
-    description: 'Date when opted in (if applicable)',
-  })
+  @ApiPropertyOptional({ type: Date, description: 'Date when opted in (if applicable)' })
   optedInAt?: Date | undefined;
 
   @ApiPropertyOptional({
@@ -372,38 +372,35 @@ export class OptOutStatusResponseDto {
   })
   reason?: OptOutReason | undefined;
 
-  @ApiPropertyOptional({
-    description: 'Expiration date of opt-out',
-  })
+  @ApiPropertyOptional({ type: Date, description: 'Expiration date of opt-out' })
   expiresAt?: Date | undefined;
 
-  @ApiPropertyOptional({
-    description: 'Whether the record is expired',
-  })
+  @ApiPropertyOptional({ type: Boolean, description: 'Whether the record is expired' })
   isExpired?: boolean | undefined;
 
-  @ApiPropertyOptional({
-    description: 'User ID if available',
-  })
+  @ApiPropertyOptional({ type: String, description: 'User ID if available' })
   userId?: string | undefined;
 
-  @ApiPropertyOptional({
-    description: 'Source of the opt-out',
-  })
+  @ApiPropertyOptional({ type: String, description: 'Source of the opt-out' })
   source?: string | undefined;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Additional metadata',
   })
   metadata?: IOptOutMetadata | undefined;
 
   @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
     description: 'Audit log entries',
-    type: [Object],
   })
   auditLog?: IOptOutAuditEntry[] | undefined;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Message statistics',
   })
   messageStats?: IMessageStats | undefined;
@@ -467,9 +464,7 @@ export class OptOutListResponseDto {
   })
   data!: OptOutStatusResponseDto[];
 
-  @ApiProperty({
-    description: 'Pagination metadata',
-  })
+  @ApiProperty({ type: 'object', additionalProperties: true, description: 'Pagination metadata' })
   pagination!: {
     page: number;
     limit: number;
@@ -479,9 +474,7 @@ export class OptOutListResponseDto {
     hasPrev: boolean;
   };
 
-  @ApiProperty({
-    description: 'Query metadata',
-  })
+  @ApiProperty({ type: 'object', additionalProperties: true, description: 'Query metadata' })
   query!: {
     filters: Record<string, unknown>;
     sort: { field: string; order: string };
@@ -511,6 +504,8 @@ export class OptOutOperationResponseDto {
   phoneNumber!: string;
 
   @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
     description: 'Operation details',
   })
   details?: {

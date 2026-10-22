@@ -66,6 +66,7 @@ export class ProximitySearchDto {
   radius!: number;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Maximum number of results',
     example: 20,
     minimum: 1,
@@ -78,6 +79,7 @@ export class ProximitySearchDto {
   limit?: number | undefined;
 
   @ApiPropertyOptional({
+    type: Number,
     description: 'Skip number of results for pagination',
     example: 0,
     minimum: 0,

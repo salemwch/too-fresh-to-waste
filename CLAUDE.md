@@ -599,6 +599,12 @@ see `.claude/rules/work-state.md`.
 expiresAt?: Date | undefined;
 ```
 
+The same applies to `@ApiProperty` / `@ApiPropertyOptional`: without `type:`, a
+union is documented as a bare object and `pnpm generate` turns it into
+`Record<string, never>`. Use `type: Boolean` / `() => SomeDto` / `[String]`, or
+`type: 'object', additionalProperties: true` for a free-form map.
+`common/dto/__tests__/api-property-types.spec.ts` fails on any that is missing.
+
 ### Backend response envelope access
 
 - **Mobile**: `unwrapBackendResponse(response)` — never `.data.data`

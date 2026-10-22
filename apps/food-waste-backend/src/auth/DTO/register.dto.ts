@@ -42,25 +42,25 @@ import {
  * Nested DTO for address components from Google Places API
  */
 class AddressComponentsDto {
-  @ApiPropertyOptional({ example: 'Avenue Habib Bourguiba' })
+  @ApiPropertyOptional({ type: String, example: 'Avenue Habib Bourguiba' })
   @IsOptional()
   @IsString()
   @MaxLength(200, { message: 'Street cannot exceed 200 characters' })
   street?: string | undefined;
 
-  @ApiPropertyOptional({ example: 'Tunis' })
+  @ApiPropertyOptional({ type: String, example: 'Tunis' })
   @IsOptional()
   @IsString()
   @MaxLength(100, { message: 'City cannot exceed 100 characters' })
   city?: string | undefined;
 
-  @ApiPropertyOptional({ example: '1000' })
+  @ApiPropertyOptional({ type: String, example: '1000' })
   @IsOptional()
   @IsString()
   @MaxLength(20, { message: 'Postal code cannot exceed 20 characters' })
   postalCode?: string | undefined;
 
-  @ApiPropertyOptional({ example: 'Tunisia' })
+  @ApiPropertyOptional({ type: String, example: 'Tunisia' })
   @IsOptional()
   @IsString()
   @MaxLength(100, { message: 'Country cannot exceed 100 characters' })
@@ -115,13 +115,17 @@ class BusinessInfoDto {
   @MaxLength(500, { message: 'Formatted address cannot exceed 500 characters' })
   formattedAddress!: string;
 
-  @ApiPropertyOptional({ description: 'Parsed address components' })
+  @ApiPropertyOptional({
+    type: () => AddressComponentsDto,
+    description: 'Parsed address components',
+  })
   @IsOptional()
   @ValidateNested()
   @Type(() => AddressComponentsDto)
   addressComponents?: AddressComponentsDto | undefined;
 
   @ApiPropertyOptional({
+    type: [String],
     description: 'Google Place types for mapping to EstablishmentType',
     example: ['restaurant', 'food', 'point_of_interest'],
   })
@@ -223,6 +227,7 @@ export class RegisterDto implements RegisterInput {
    * - National (with default country): (213) 373-4253, 20 123 456
    */
   @ApiPropertyOptional({
+    type: String,
     description:
       'Phone number in international (+21620123456) or national format (20123456). Optional during registration, required for placing orders.',
     example: '+21620123456',
@@ -256,6 +261,7 @@ export class RegisterDto implements RegisterInput {
   role?: PublicRegistrationRole | undefined;
 
   @ApiPropertyOptional({
+    type: String,
     description: 'Referral code from an existing user (for friend/business referral rewards)',
     example: 'JOHN1234',
     minLength: 4,

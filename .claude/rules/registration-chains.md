@@ -52,6 +52,7 @@ command that proves it.
 | A frequent `@Cron`                                     | A slot in `common/constants/cron-schedule.constant.ts`              | `cron-schedule.spec.ts`                                    |
 | A `sr-left` / `sr-right`                               | `overflow-x-clip` on the section that uses it                       | `scroll-reveal-clip.test.tsx` (+ `no-horizontal-overflow`) |
 | A free-text search                                     | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch`    | `search-registration.spec.ts` (backend only)               |
+| An `@ApiProperty` on a union, array or map             | An explicit `type:` (or `additionalProperties` for a map)           | `common/dto/__tests__/api-property-types.spec.ts`          |
 
 ### The two with no automated proof
 

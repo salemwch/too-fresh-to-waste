@@ -24,6 +24,7 @@ export class LoginDto implements LoginInput {
   password!: string;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Keep session active for 30 days (default: 7 days)',
     example: false,
     default: false,
@@ -37,6 +38,7 @@ export class LoginDto implements LoginInput {
    * PRODUCTION-READY IMPROVEMENT
    */
   @ApiPropertyOptional({
+    type: String,
     description: 'CAPTCHA verification token (required after 3 failed login attempts)',
     example: 'captcha_token_abc123xyz',
   })

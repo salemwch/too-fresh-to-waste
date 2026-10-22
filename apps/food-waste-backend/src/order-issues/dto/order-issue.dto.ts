@@ -14,6 +14,7 @@ export class CreateOrderIssueDto {
   reason!: OrderIssueReason;
 
   @ApiPropertyOptional({
+    type: String,
     maxLength: ORDER_ISSUE_DESCRIPTION_MAX,
     description: 'Free text. At least 10 characters when the reason is "other".',
   })

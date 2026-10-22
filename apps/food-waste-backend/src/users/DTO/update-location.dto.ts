@@ -33,6 +33,7 @@ export class UpdateLocationDto implements UpdateLocationInput {
   longitude!: number;
 
   @ApiProperty({
+    type: String,
     description: 'Display name for the location (e.g., "Sousse, Tunisia")',
     example: 'Sousse, Tunisia',
     required: false,

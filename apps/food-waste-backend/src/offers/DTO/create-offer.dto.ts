@@ -288,6 +288,7 @@ export class CreateOfferDto implements CreateOfferInput {
   @IsBoolean()
   @Transform(parseBooleanValue)
   @ApiProperty({
+    type: Boolean,
     description: 'Show offer in "Pickup Today" section on mobile app',
     example: false,
     required: false,
@@ -299,6 +300,7 @@ export class CreateOfferDto implements CreateOfferInput {
   @IsBoolean()
   @Transform(parseBooleanValue)
   @ApiProperty({
+    type: Boolean,
     description: 'Show offer in "Pickup Tomorrow" section on mobile app',
     example: false,
     required: false,

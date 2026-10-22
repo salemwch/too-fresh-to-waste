@@ -38,7 +38,7 @@ export class CreateInventoryItemDto implements CreateInventoryItemInput {
   @IsString()
   name!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   description?: string | undefined;
@@ -48,7 +48,7 @@ export class CreateInventoryItemDto implements CreateInventoryItemInput {
   @Min(0)
   initialStock!: number;
 
-  @ApiProperty({ required: false, default: 5 })
+  @ApiProperty({ type: Number, required: false, default: 5 })
   @IsOptional()
   @IsNumber()
   @Min(1)
@@ -58,7 +58,7 @@ export class CreateInventoryItemDto implements CreateInventoryItemInput {
   @IsDateString()
   expiryDate!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   batchNumber?: string | undefined;
@@ -85,40 +85,40 @@ export class CreateInventoryItemDto implements CreateInventoryItemInput {
   @IsString({ each: true })
   tags?: string[] | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   location?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   storageConditions?: string | undefined;
 
-  @ApiProperty({ required: false, default: true })
+  @ApiProperty({ type: Boolean, required: false, default: true })
   @IsOptional()
   @IsBoolean()
   autoUpdateStatus?: boolean | undefined;
 }
 
 export class UpdateInventoryItemDto implements UpdateInventoryItemInput {
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   name?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   description?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Number, required: false })
   @IsOptional()
   @IsNumber()
   @Min(0)
   currentStock?: number | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Number, required: false })
   @IsOptional()
   @IsNumber()
   @Min(1)
@@ -129,23 +129,23 @@ export class UpdateInventoryItemDto implements UpdateInventoryItemInput {
   @IsEnum(InventoryStatus)
   status?: InventoryStatus | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsDateString()
   expiryDate?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   batchNumber?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Number, required: false })
   @IsOptional()
   @IsNumber()
   @Min(0)
   originalPrice?: number | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Number, required: false })
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -163,22 +163,22 @@ export class UpdateInventoryItemDto implements UpdateInventoryItemInput {
   @IsString({ each: true })
   tags?: string[] | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
   @IsBoolean()
   isActive?: boolean | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
   @IsBoolean()
   autoUpdateStatus?: boolean | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   location?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   storageConditions?: string | undefined;
@@ -193,12 +193,12 @@ export class StockUpdateDto implements StockUpdateInput {
   @IsEnum(StockUpdateReason)
   reason!: StockUpdateReason;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   notes?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsMongoId()
   orderId?: string | undefined;
@@ -214,7 +214,7 @@ export class ReserveStockDto implements ReserveStockInput {
   @IsMongoId()
   orderId!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsDateString()
   expiresAt?: string | undefined;
@@ -230,7 +230,7 @@ export class ReleaseStockDto implements ReleaseStockInput {
   @IsEnum(StockUpdateReason)
   reason!: StockUpdateReason;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   notes?: string | undefined;
@@ -250,14 +250,14 @@ export class BulkUpdateStockDto implements BulkUpdateStockInput {
   @IsEnum(StockUpdateReason)
   reason!: StockUpdateReason;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   notes?: string | undefined;
 }
 
 export class InventoryFiltersDto implements InventoryFiltersInput {
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsMongoId()
   establishmentId?: string | undefined;
@@ -267,24 +267,24 @@ export class InventoryFiltersDto implements InventoryFiltersInput {
   @IsEnum(InventoryStatus)
   status?: InventoryStatus | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   category?: string | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
   @IsBoolean()
   @Transform(({ value }) => value === 'true')
   lowStock?: boolean | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
   @IsBoolean()
   @Transform(({ value }) => value === 'true')
   expiringSoon?: boolean | undefined;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: Number, required: false })
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
@@ -317,7 +317,7 @@ export class AcknowledgeAlertDto implements AcknowledgeAlertInput {
   @IsMongoId()
   alertId!: string;
 
-  @ApiProperty({ required: false })
+  @ApiProperty({ type: String, required: false })
   @IsOptional()
   @IsString()
   notes?: string | undefined;

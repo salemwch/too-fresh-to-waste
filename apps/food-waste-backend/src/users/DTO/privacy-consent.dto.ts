@@ -106,6 +106,7 @@ export class DataExportRequestDto implements DataExportRequestInput {
   format!: 'json' | 'csv' | 'xml';
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Include activity data (location history, login logs)',
     default: true,
   })
@@ -114,6 +115,7 @@ export class DataExportRequestDto implements DataExportRequestInput {
   includeActivityData?: boolean | undefined;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Include application data (orders, favorites, reviews)',
     default: true,
   })
@@ -144,6 +146,7 @@ export class DataDeletionRequestDto implements DataDeletionRequestInput {
   deletionType!: 'soft_delete' | 'anonymization' | 'complete_deletion';
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Keep minimal data for legal obligations (Tunisia Law)',
     default: true,
   })
@@ -152,6 +155,7 @@ export class DataDeletionRequestDto implements DataDeletionRequestInput {
   retainLegalData?: boolean | undefined;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Immediate processing (affects retention periods)',
     default: false,
   })
@@ -179,6 +183,7 @@ export class ConsentWithdrawalDto implements ConsentWithdrawalInput {
   userAgent!: string;
 
   @ApiPropertyOptional({
+    type: Boolean,
     description: 'Stop all related processing immediately',
     default: true,
   })
