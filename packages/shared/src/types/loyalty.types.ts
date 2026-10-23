@@ -16,14 +16,30 @@ export interface Badge {
   iconUrl: string;
 }
 
+/** The numbers in a transaction's reason, for the app to interpolate. */
+export interface PointReasonParams {
+  bags?: number;
+  day?: number;
+  days?: number;
+}
+
 export interface PointTransaction {
   amount: number;
   type: PointTransactionType;
+  /** English text. Rows stored before reason codes existed carry only this. */
   reason: string;
+  /**
+   * What the transaction was for: a `PointReasonCode`. Typed as a string on
+   * purpose: rows stored before codes existed have none, and a newer backend
+   * can send a code this build does not know. Show `reason` in both cases.
+   */
+  reasonCode?: string;
+  reasonParams?: PointReasonParams;
   orderId?: string;
   offerId?: string;
   createdAt: string;
   expiresAt?: string;
+  bagCount?: number;
 }
 
 export interface LoginStreak {

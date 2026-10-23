@@ -1,3 +1,4 @@
+import { PointReasonCode } from '@foodwaste/shared';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -12,6 +13,7 @@ import {
   LoyaltyAccountDocument,
   FriendReferralStatus,
   BusinessReferralStatus,
+  type PointReason,
 } from '../schemas/loyalty-account.schema';
 import { ReferredIdentity, ReferredIdentityDocument } from '../schemas/referred-identity.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
@@ -427,6 +429,7 @@ export class GamificationService {
         referrer.userId.toString(),
         GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
         `Friend referral completed: Friend bought ${referral.friendBagCount} bags`,
+        { code: PointReasonCode.FRIEND_REFERRAL, params: { bags: referral.friendBagCount } },
         `friend ${friendUserId}`,
       );
     }
@@ -580,6 +583,7 @@ export class GamificationService {
         referrer.userId.toString(),
         GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
         `Business referral completed: Business sold ${referral.businessOrderCount} bags`,
+        { code: PointReasonCode.BUSINESS_REFERRAL, params: { bags: referral.businessOrderCount } },
         `business ${businessUserId}`,
       );
     }
@@ -595,14 +599,15 @@ export class GamificationService {
     referrerUserId: string,
     amount: number,
     reason: string,
+    pointReason: PointReason,
     referred: string,
   ): Promise<void> {
     try {
-      await this.loyaltyService.addPoints(referrerUserId, {
-        amount,
-        reason,
-        bypassMultiplier: true,
-      });
+      await this.loyaltyService.addPoints(
+        referrerUserId,
+        { amount, reason, bypassMultiplier: true },
+        pointReason,
+      );
       this.logger.log(`Referral completed! Awarded ${amount} points to ${referrerUserId}`);
     } catch (error) {
       this.logger.error(
@@ -747,11 +752,15 @@ export class GamificationService {
 
     // --- Award points AFTER the atomic guard succeeded ---
     if (pointsAwarded > 0) {
-      await this.loyaltyService.addPoints(userId, {
-        amount: pointsAwarded,
-        reason: `Daily login streak - Day ${newStreak}`,
-        bypassMultiplier: true,
-      });
+      await this.loyaltyService.addPoints(
+        userId,
+        {
+          amount: pointsAwarded,
+          reason: `Daily login streak - Day ${newStreak}`,
+          bypassMultiplier: true,
+        },
+        { code: PointReasonCode.DAILY_LOGIN_STREAK, params: { day: newStreak } },
+      );
 
       this.logger.log(
         `Awarded ${pointsAwarded} login streak points to ${userId} (Day ${newStreak})`,
@@ -828,11 +837,21 @@ export class GamificationService {
       purchaseStreak.totalStreaksCompleted = (purchaseStreak.totalStreaksCompleted || 0) + 1;
       completed = true;
 
-      await this.loyaltyService.addPoints(userId, {
-        amount: pointsAwarded,
-        reason: `Purchase streak completed: ${purchaseStreak.bagsThisPeriod} bags in 15 days`,
-        bypassMultiplier: true,
-      });
+      await this.loyaltyService.addPoints(
+        userId,
+        {
+          amount: pointsAwarded,
+          reason: `Purchase streak completed: ${purchaseStreak.bagsThisPeriod} bags in 15 days`,
+          bypassMultiplier: true,
+        },
+        {
+          code: PointReasonCode.PURCHASE_STREAK,
+          params: {
+            bags: purchaseStreak.bagsThisPeriod,
+            days: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_DAYS,
+          },
+        },
+      );
 
       this.logger.log(`Purchase streak completed! Awarded ${pointsAwarded} points to ${userId}`);
     }
@@ -943,12 +962,16 @@ export class GamificationService {
     }
 
     try {
-      await this.loyaltyService.addPoints(userId, {
-        amount: pointsAwarded,
-        reason: 'Review submitted for order',
-        orderId,
-        bypassMultiplier: true,
-      });
+      await this.loyaltyService.addPoints(
+        userId,
+        {
+          amount: pointsAwarded,
+          reason: 'Review submitted for order',
+          orderId,
+          bypassMultiplier: true,
+        },
+        { code: PointReasonCode.REVIEW_SUBMITTED },
+      );
     } catch (err) {
       /*
        * The claim is already committed, so the user cannot retry for these

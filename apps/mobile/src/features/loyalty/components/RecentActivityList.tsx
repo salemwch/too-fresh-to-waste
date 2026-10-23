@@ -9,7 +9,7 @@ import { View, StyleSheet } from 'react-native';
 
 import { Card, Icon, Text } from '@/design-system/components/atoms';
 
-import type { PointTransaction } from '../types/loyalty.types';
+import { PointReasonCode, type PointTransaction } from '../types/loyalty.types';
 import type { Translate } from '@/i18n/translate';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -57,6 +57,69 @@ export function formatRelativeTime(dateString: string, t: Translate, locale: str
   }
 }
 
+/**
+ * How each reason code reads. `labelKey: null` is free text a person typed (an
+ * admin's note, a donor's message), shown as typed. `param` names the number
+ * the label needs: `bags` is its plural count, `day` is interpolated as is.
+ *
+ * A literal table rather than a key built from the code, so the i18n key check
+ * (usedKeys.test.ts) sees every key. Typed over every code, so a code added to
+ * the shared enum fails the type-check until it is given a label here.
+ */
+interface ReasonLabel {
+  labelKey: string | null;
+  param?: 'bags' | 'day';
+}
+
+const REASON_LABELS: Readonly<Record<PointReasonCode, ReasonLabel>> = {
+  [PointReasonCode.ORDER_PICKUP]: { labelKey: 'loyalty.activity.orderPickup', param: 'bags' },
+  [PointReasonCode.WELCOME_BONUS]: { labelKey: 'loyalty.activity.welcomeBonus' },
+  [PointReasonCode.REFERRAL_BONUS]: { labelKey: 'loyalty.activity.referralBonus' },
+  [PointReasonCode.FRIEND_REFERRAL]: {
+    labelKey: 'loyalty.activity.friendReferral',
+    param: 'bags',
+  },
+  [PointReasonCode.BUSINESS_REFERRAL]: {
+    labelKey: 'loyalty.activity.businessReferral',
+    param: 'bags',
+  },
+  [PointReasonCode.DAILY_LOGIN_STREAK]: {
+    labelKey: 'loyalty.activity.dailyLoginStreak',
+    param: 'day',
+  },
+  [PointReasonCode.PURCHASE_STREAK]: {
+    labelKey: 'loyalty.activity.purchaseStreak',
+    param: 'bags',
+  },
+  [PointReasonCode.REVIEW_SUBMITTED]: { labelKey: 'loyalty.activity.reviewSubmitted' },
+  [PointReasonCode.DONATION]: { labelKey: 'loyalty.activity.donation' },
+  [PointReasonCode.DONATION_MESSAGE]: { labelKey: null },
+  [PointReasonCode.ADMIN_ADJUSTMENT]: { labelKey: null },
+};
+
+const KNOWN_REASON_CODES: ReadonlySet<string> = new Set(Object.keys(REASON_LABELS));
+
+const isKnownReasonCode = (code: unknown): code is PointReasonCode =>
+  typeof code === 'string' && KNOWN_REASON_CODES.has(code);
+
+/**
+ * A transaction's label in the reader's language. The stored `reason` (the
+ * backend's English) is shown instead for a row with no code (stored before
+ * codes existed), a code this build does not know (a newer backend), free
+ * text, or a row missing the number its label needs: English beats a label
+ * with a hole in it.
+ */
+export function activityLabel(tx: PointTransaction, t: Translate): string {
+  if (!isKnownReasonCode(tx.reasonCode)) return tx.reason;
+  const { labelKey, param } = REASON_LABELS[tx.reasonCode];
+  if (labelKey === null) return tx.reason;
+  if (param === undefined) return t(labelKey, {});
+
+  const value = tx.reasonParams?.[param];
+  if (typeof value !== 'number' || !Number.isFinite(value)) return tx.reason;
+  return param === 'bags' ? t(labelKey, { count: value }) : t(labelKey, { day: value });
+}
+
 const TRANSACTION_ICONS: Record<
   string,
   { icon: string; color: string; amountStyle: { color: string } }
@@ -96,7 +159,7 @@ const TransactionRow: React.FC<{ tx: PointTransaction }> = ({ tx }) => {
       <Icon name={config.icon} family='Ionicons' size={24} color={config.color} />
       <View style={styles.txInfo}>
         <Text variant='body' size='sm' weight='medium' numberOfLines={1}>
-          {tx.reason}
+          {activityLabel(tx, t)}
         </Text>
         <Text variant='body' size='xs' color='secondary'>
           {formatRelativeTime(tx.createdAt, t, i18n.language)}

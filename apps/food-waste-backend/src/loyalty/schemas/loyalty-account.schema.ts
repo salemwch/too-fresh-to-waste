@@ -1,4 +1,6 @@
+import { PointReasonCode } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Document, Types } from 'mongoose';
 
 export enum BadgeType {
@@ -34,6 +36,32 @@ export class Badge {
   iconUrl!: string;
 }
 
+/**
+ * The numbers in a transaction's reason (`{ bags: 2 }`, `{ day: 5 }`), which
+ * the app interpolates into its translated label. Fixed optional fields rather
+ * than a free-form map, so each one is validated and documented.
+ */
+@Schema({ _id: false })
+export class PointReasonParams {
+  @ApiPropertyOptional({ type: Number, description: 'Bags picked up, bought or sold' })
+  @Prop({ type: Number })
+  bags?: number;
+
+  @ApiPropertyOptional({ type: Number, description: 'Login streak day reached' })
+  @Prop({ type: Number })
+  day?: number;
+
+  @ApiPropertyOptional({ type: Number, description: 'Length of the purchase streak window' })
+  @Prop({ type: Number })
+  days?: number;
+}
+
+/** What a points award was for: every caller of `LoyaltyService.addPoints` names one. */
+export interface PointReason {
+  code: PointReasonCode;
+  params?: PointReasonParams;
+}
+
 @Schema({ _id: false })
 export class PointTransaction {
   @Prop({ required: true })
@@ -42,8 +70,25 @@ export class PointTransaction {
   @Prop({ required: true, enum: ['earned', 'redeemed', 'expired', 'donated'] })
   type!: string;
 
+  /**
+   * English text. Still written next to `reasonCode` because older app
+   * versions show it, and the only text on rows stored before codes existed.
+   * Free text as typed for `ADMIN_ADJUSTMENT` and `DONATION_MESSAGE`.
+   */
   @Prop({ required: true })
   reason!: string;
+
+  /**
+   * What the transaction was for, so an app can translate it. Optional: rows
+   * stored before it existed have none, and are not backfilled.
+   */
+  @ApiPropertyOptional({ type: String, enum: PointReasonCode, enumName: 'PointReasonCode' })
+  @Prop({ type: String, enum: Object.values(PointReasonCode) })
+  reasonCode?: PointReasonCode | undefined;
+
+  @ApiPropertyOptional({ type: () => PointReasonParams })
+  @Prop({ type: PointReasonParams })
+  reasonParams?: PointReasonParams | undefined;
 
   @Prop({ type: Types.ObjectId, ref: 'Order' })
   orderId?: Types.ObjectId | undefined;

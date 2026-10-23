@@ -1288,7 +1288,26 @@
     "loginStreakDetails": "+2 pts/jour • {{used}}/{{max}} pts ce mois-ci",
     "purchaseStreakDetails_one": "{{count}} jour restant • bonus de 10 pts",
     "purchaseStreakDetails_many": "{{count}} jours restants • bonus de 10 pts",
-    "purchaseStreakDetails_other": "{{count}} jours restants • bonus de 10 pts"
+    "purchaseStreakDetails_other": "{{count}} jours restants • bonus de 10 pts",
+    "activity": {
+      "orderPickup_one": "Retrait effectué - {{count}} sac",
+      "orderPickup_many": "Retrait effectué - {{count}} sacs",
+      "orderPickup_other": "Retrait effectué - {{count}} sacs",
+      "welcomeBonus": "Bonus de bienvenue",
+      "referralBonus": "Bonus de parrainage",
+      "friendReferral_one": "Parrainage d’un ami - {{count}} sac acheté",
+      "friendReferral_many": "Parrainage d’un ami - {{count}} sacs achetés",
+      "friendReferral_other": "Parrainage d’un ami - {{count}} sacs achetés",
+      "businessReferral_one": "Parrainage d’un commerce - {{count}} sac vendu",
+      "businessReferral_many": "Parrainage d’un commerce - {{count}} sacs vendus",
+      "businessReferral_other": "Parrainage d’un commerce - {{count}} sacs vendus",
+      "dailyLoginStreak": "Série de connexions - jour {{day}}",
+      "purchaseStreak_one": "Série d’achats - {{count}} sac",
+      "purchaseStreak_many": "Série d’achats - {{count}} sacs",
+      "purchaseStreak_other": "Série d’achats - {{count}} sacs",
+      "reviewSubmitted": "Avis publié",
+      "donation": "Don pour l’aide alimentaire"
+    }
   },
   "donations": {
     "yourImpact": "Votre impact",

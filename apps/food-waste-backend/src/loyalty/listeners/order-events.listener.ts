@@ -9,6 +9,7 @@
  * @module loyalty/listeners
  */
 
+import { PointReasonCode } from '@foodwaste/shared';
 import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -19,7 +20,9 @@ import { OrderCompletedEvent } from '../../common/events';
 import { MonthlyBagGoalService } from '../../community-goal/community-goal.service';
 import { LeaderboardCacheService } from '../../leaderboard/leaderboard-cache.service';
 import { VotingService } from '../../voting/voting.service';
+import type { AddPointsDto } from '../dto/loyalty-account.dto';
 import { LoyaltyService } from '../loyalty.service';
+import type { PointReason } from '../schemas/loyalty-account.schema';
 import { GamificationService } from '../services/gamification.service';
 
 @Injectable()
@@ -86,6 +89,17 @@ export class OrderEventsListener {
 
       const totalBags = event.metadata?.itemCount ?? 1;
       const pointsToAward = totalBags * this.POINTS_PER_BAG;
+      const pickupPoints: AddPointsDto = {
+        amount: pointsToAward,
+        reason: `Order pickup completed - ${totalBags} bag(s)`,
+        orderId: event.orderId,
+        orderAmount: event.totalAmount,
+        bagCount: totalBags,
+      };
+      const pickupReason: PointReason = {
+        code: PointReasonCode.ORDER_PICKUP,
+        params: { bags: totalBags },
+      };
 
       // SAFETY FALLBACK: Create loyalty account if it doesn't exist (lazy creation)
       // This handles edge cases:
@@ -93,13 +107,7 @@ export class OrderEventsListener {
       // 2. Race conditions during registration
       // 3. Failed registration event processing
       try {
-        await this.loyaltyService.addPoints(event.userId, {
-          amount: pointsToAward,
-          reason: `Order pickup completed - ${totalBags} bag(s)`,
-          orderId: event.orderId,
-          orderAmount: event.totalAmount,
-          bagCount: totalBags,
-        });
+        await this.loyaltyService.addPoints(event.userId, pickupPoints, pickupReason);
 
         this.logger.log(
           `✅ Awarded ${pointsToAward} loyalty points to user ${event.userId} for order ${event.orderId} (${totalBags} bags)`,
@@ -115,13 +123,7 @@ export class OrderEventsListener {
           await this.gamificationService.createLoyaltyAccountForNewUser(event.userId);
 
           // Retry adding points
-          await this.loyaltyService.addPoints(event.userId, {
-            amount: pointsToAward,
-            reason: `Order pickup completed - ${totalBags} bag(s)`,
-            orderId: event.orderId,
-            orderAmount: event.totalAmount,
-            bagCount: totalBags,
-          });
+          await this.loyaltyService.addPoints(event.userId, pickupPoints, pickupReason);
 
           this.logger.log(
             `✅ Created loyalty account and awarded ${pointsToAward} points to user ${event.userId}`,

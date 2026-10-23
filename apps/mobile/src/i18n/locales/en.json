@@ -1255,7 +1255,22 @@
     "streakBags_other": "{{count}} bags",
     "loginStreakDetails": "+2 pts/day • {{used}}/{{max}} pts month",
     "purchaseStreakDetails_one": "{{count}} day left • +10 pts bonus",
-    "purchaseStreakDetails_other": "{{count}} days left • +10 pts bonus"
+    "purchaseStreakDetails_other": "{{count}} days left • +10 pts bonus",
+    "activity": {
+      "orderPickup_one": "Pickup completed - {{count}} bag",
+      "orderPickup_other": "Pickup completed - {{count}} bags",
+      "welcomeBonus": "Welcome bonus",
+      "referralBonus": "Referral bonus",
+      "friendReferral_one": "Friend referral - {{count}} bag bought",
+      "friendReferral_other": "Friend referral - {{count}} bags bought",
+      "businessReferral_one": "Business referral - {{count}} bag sold",
+      "businessReferral_other": "Business referral - {{count}} bags sold",
+      "dailyLoginStreak": "Login streak - day {{day}}",
+      "purchaseStreak_one": "Purchase streak - {{count}} bag",
+      "purchaseStreak_other": "Purchase streak - {{count}} bags",
+      "reviewSubmitted": "Review submitted",
+      "donation": "Donated to community food relief"
+    }
   },
   "donations": {
     "yourImpact": "Your Impact",

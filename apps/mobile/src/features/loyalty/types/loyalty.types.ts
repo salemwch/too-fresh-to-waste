@@ -11,12 +11,13 @@ import type { LoyaltyAccount as SharedLoyaltyAccount } from '@foodwaste/shared';
 // ============================================================================
 // Shared types — re-exported from @foodwaste/shared (single source of truth)
 // ============================================================================
-export { BadgeType } from '@foodwaste/shared';
+export { BadgeType, PointReasonCode } from '@foodwaste/shared';
 
 export type {
   TierName,
   Badge,
   PointTransaction,
+  PointReasonParams,
   GamificationStats,
   LoginStreakResponse,
   ReferralLinkResponse,

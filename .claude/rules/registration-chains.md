@@ -54,6 +54,7 @@ command that proves it.
 | A free-text search                                     | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch`    | `search-registration.spec.ts` (backend only)               |
 | An `@ApiProperty` on a union, array or map             | An explicit `type:` (or `additionalProperties` for a map)           | `common/dto/__tests__/api-property-types.spec.ts`          |
 | A custom URL scheme (mobile `linking.ts` `prefixes`)   | Manifest + `Info.plist`; web `mobile-app-link.ts`; backend default  | mobile `navigation/__tests__/linking.test.ts`              |
+| A points reason code (`PointReasonCode`)               | Mobile `REASON_LABELS` entry, its keys in en / fr / ar              | mobile `type-check`, `usedKeys` + plural tests             |
 
 ### The two with no automated proof
 

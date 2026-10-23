@@ -10,7 +10,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 
 import { DonationsService } from '../donations/donations.service';
-import { DEFAULT_CURRENCY } from '@foodwaste/shared';
+import { DEFAULT_CURRENCY, PointReasonCode } from '@foodwaste/shared';
 
 import { DONATION_CONSTANTS } from '../donations/interfaces/donation.interface';
 import { LeaderboardCacheService } from '../leaderboard/leaderboard-cache.service';
@@ -32,6 +32,7 @@ import {
 import {
   LoyaltyAccountDocument,
   BadgeType,
+  PointReason,
   PointTransaction,
   LoyaltyAccount,
 } from './schemas/loyalty-account.schema';
@@ -142,10 +143,11 @@ export class LoyaltyService {
       }
 
       // Award welcome bonus
-      await this.addPoints(createDto.userId, {
-        amount: 100,
-        reason: 'Welcome bonus',
-      });
+      await this.addPoints(
+        createDto.userId,
+        { amount: 100, reason: 'Welcome bonus' },
+        { code: PointReasonCode.WELCOME_BONUS },
+      );
 
       this.logger.log(`Loyalty account created for user: ${createDto.userId}`);
       return saved;
@@ -246,8 +248,17 @@ export class LoyaltyService {
    * Add points to a user's account
    * Points are multiplied based on current tier
    * Implements idempotency: If orderId provided, checks for duplicate before adding points
+   *
+   * `reason` is what the points were for. It is required, so a new caller
+   * cannot store a transaction the apps can only show in English: the code
+   * and params go on the row next to the English `addPointsDto.reason`, which
+   * older app versions still read.
    */
-  async addPoints(userId: string, addPointsDto: AddPointsDto): Promise<LoyaltyAccountDocument> {
+  async addPoints(
+    userId: string,
+    addPointsDto: AddPointsDto,
+    reason: PointReason,
+  ): Promise<LoyaltyAccountDocument> {
     try {
       const account = await this.getLoyaltyAccount(userId);
 
@@ -263,6 +274,8 @@ export class LoyaltyService {
         amount: multipliedPoints,
         type: 'earned',
         reason: addPointsDto.reason,
+        reasonCode: reason.code,
+        ...(reason.params ? { reasonParams: reason.params } : {}),
         orderId: addPointsDto.orderId ? new Types.ObjectId(addPointsDto.orderId) : undefined,
         offerId: addPointsDto.offerId ? new Types.ObjectId(addPointsDto.offerId) : undefined,
         createdAt: new Date(),
@@ -367,16 +380,17 @@ export class LoyaltyService {
       const donationAmount = donateDto.amount * this.POINTS_TO_TND_RATE;
       const estimatedMeals = Math.floor(donationAmount / DONATION_CONSTANTS.MEAL_COST_ESTIMATE_TND);
 
-      // Create donation transaction in points history
+      // Create donation transaction in points history. A message is the
+      // donor's own text, shown as typed; without one the app translates.
+      const message =
+        typeof donateDto.message === 'string' && donateDto.message.trim().length > 0
+          ? donateDto.message
+          : null;
       const pointTransaction: PointTransaction = {
         amount: -donateDto.amount,
         type: 'donated',
-        reason:
-          donateDto.message !== null &&
-          donateDto.message !== undefined &&
-          donateDto.message.trim().length > 0
-            ? donateDto.message
-            : 'Donated to community food relief',
+        reason: message ?? 'Donated to community food relief',
+        reasonCode: message === null ? PointReasonCode.DONATION : PointReasonCode.DONATION_MESSAGE,
         createdAt: new Date(),
       };
 
@@ -472,10 +486,11 @@ export class LoyaltyService {
    */
   private async handleReferralBonus(referrerId: string, _newUserId: string): Promise<void> {
     await Promise.all([
-      this.addPoints(referrerId, {
-        amount: 200,
-        reason: 'Referral bonus',
-      }),
+      this.addPoints(
+        referrerId,
+        { amount: 200, reason: 'Referral bonus' },
+        { code: PointReasonCode.REFERRAL_BONUS },
+      ),
       this.loyaltyModel.findOneAndUpdate(
         { userId: new Types.ObjectId(referrerId) },
         { $inc: { referralCount: 1 } },

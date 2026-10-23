@@ -1,4 +1,4 @@
-import { UserRole } from '@foodwaste/shared';
+import { PointReasonCode, UserRole } from '@foodwaste/shared';
 import {
   Controller,
   Get,
@@ -90,7 +90,10 @@ export class LoyaltyController {
   @ApiResponse({ status: 200, description: 'Points added successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   async addPoints(@ObjectIdParam('userId') userId: string, @Body() addPointsDto: AddPointsDto) {
-    const result = await this.loyaltyService.addPoints(userId, addPointsDto);
+    // The admin's reason is free text: stored as typed, and shown as typed.
+    const result = await this.loyaltyService.addPoints(userId, addPointsDto, {
+      code: PointReasonCode.ADMIN_ADJUSTMENT,
+    });
     return result;
   }
 

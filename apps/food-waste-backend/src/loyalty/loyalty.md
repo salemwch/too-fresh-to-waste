@@ -99,12 +99,24 @@ iconUrl: string
 ```typescript
 amount: number               // Positive or negative
 type: 'earned' | 'redeemed' | 'expired' | 'donated'
-reason: string
+reason: string               // English text, still written for older apps
+reasonCode?: PointReasonCode // What it was for; the apps translate it
+reasonParams?: { bags?, day?, days? } // The numbers in the label
 orderId?: ObjectId           // Reference if order-related
 offerId?: ObjectId           // Reference if offer-related
 createdAt: Date
 expiresAt?: Date             // Points expiration (default: 1 year)
+bagCount?: number            // Bags in the order (order pickups)
 ```
+
+`reasonCode` (`PointReasonCode`, `packages/shared`) and `reasonParams` were
+added 2026-10-23 as an expand step: every write site sets them **and** still
+writes the English `reason`, because older app versions show it. Rows stored
+before that have only `reason` and are not backfilled; the app shows `reason`
+for them, for a code it does not know, and for the free-text codes
+(`ADMIN_ADJUSTMENT`, `DONATION_MESSAGE`). `LoyaltyService.addPoints` takes the
+reason as a required third argument, so a new caller cannot skip it. Covered by
+`__tests__/point-reason-codes.integration.spec.ts`.
 
 **FriendReferral** (`loyalty-account.schema.ts:86`)
 
@@ -563,12 +575,17 @@ async confirmPickup(orderId: string) {
   // 3. Update purchase streak
   await this.gamificationService.updatePurchaseStreak(userId, order.bagsCount);
 
-  // 4. Award order points (if applicable)
-  await this.loyaltyService.addPoints(userId, {
-    amount: calculateOrderPoints(order.totalAmount),
-    reason: 'Order completed',
-    orderId: order._id.toString(),
-  });
+  // 4. Award order points (if applicable). The third argument is required:
+  // the reason code the apps translate (see PointTransaction above).
+  await this.loyaltyService.addPoints(
+    userId,
+    {
+      amount: calculateOrderPoints(order.totalAmount),
+      reason: 'Order completed',
+      orderId: order._id.toString(),
+    },
+    { code: PointReasonCode.ORDER_PICKUP, params: { bags: order.bagsCount } },
+  );
 }
 ```
 
