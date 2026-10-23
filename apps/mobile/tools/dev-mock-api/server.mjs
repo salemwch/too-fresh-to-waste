@@ -436,6 +436,10 @@ const DRIVER_HISTORY = [driverOrder(3, 'delivered', { deliveredAt: iso(-864e5) }
 /* -------------------------------------------------------------------- routes */
 
 /** [method, RegExp, handler] - first match wins. */
+/* The signed-in user's favourite offer ids. Mutable, so a toggle is visible to
+ * the next check, ids and list request; it resets when the server restarts. */
+const FAVORITE_IDS = new Set([OFFERS[0].id, OFFERS[3].id]);
+
 const routes = [
   ['GET', /^\/auth\/me$/, () => ok(USER)],
   ['POST', /^\/auth\/refresh$/, () =>
@@ -543,8 +547,32 @@ const routes = [
    * `{ ids: string[] }`. Returning the array directly made the unwrap yield
    * undefined, which TanStack Query reports as "data is undefined" and LogBox
    * then renders over the tab bar, swallowing every navigation tap. */
-  ['GET', /^\/favorites\/ids$/, () => ok({ ids: [OFFERS[0].id, OFFERS[3].id] })],
-  ['GET', /^\/favorites\/stats$/, () => ok({ offers: 2, establishments: 1, total: 3 })],
+  ['GET', /^\/favorites\/ids$/, () => ok({ ids: [...FAVORITE_IDS] })],
+  ['GET', /^\/favorites\/stats$/, () =>
+    ok({ offers: FAVORITE_IDS.size, establishments: 1, total: FAVORITE_IDS.size + 1 })],
+  /* A favourite write reads first, toggles only when the server differs, and
+   * checks the toggle's answer (`favoritesService.setFavorite`). Before these
+   * two routes the check fell through to the list below and the toggle to the
+   * unmatched default, so a queued favourite could never land against this
+   * server. They share one set with /favorites/ids, so a write shows up there.
+   *
+   * MOCK_FAIL_FAVORITE_TOGGLE=1 refuses the toggle with a 503 and leaves the
+   * set unchanged, which keeps a write queued while the device is online. */
+  ['GET', /^\/favorites\/check\/[^/]+\/([^/]+)$/, m => ok({ isFavorite: FAVORITE_IDS.has(m[1]) })],
+  ['POST', /^\/favorites\/toggle$/, (m, url, body) => {
+    if (process.env.MOCK_FAIL_FAVORITE_TOGGLE === '1') {
+      return err(503, 'Service temporarily unavailable. Please try again.');
+    }
+    const { itemId } = JSON.parse(body || '{}');
+    const isFavorite = !FAVORITE_IDS.has(itemId);
+    if (isFavorite) FAVORITE_IDS.add(itemId);
+    else FAVORITE_IDS.delete(itemId);
+    console.log(`    favourite ${itemId} -> ${isFavorite}`);
+    return ok({
+      isFavorite,
+      message: isFavorite ? 'Favorite added successfully' : 'Favorite removed successfully',
+    });
+  }],
   /* A populated favourites list.
    *
    * `FavoritesResponse` is an object with its own envelope, not the bare array
@@ -577,7 +605,8 @@ const routes = [
       createdAt: iso(-n * 864e5),
       updatedAt: iso(-n * 864e5),
     });
-    const favorites = [fav(1, OFFERS[0]), fav(2, OFFERS[3]), fav(3, 'dev-offer-deleted')];
+    const live = OFFERS.filter(o => FAVORITE_IDS.has(o.id));
+    const favorites = [...live.map((o, i) => fav(i + 1, o)), fav(live.length + 1, 'dev-offer-deleted')];
     return ok({
       favorites,
       total: favorites.length,
@@ -814,10 +843,11 @@ const server = createServer((req, res) => {
     let payload;
 
     if (hit) {
-      payload = hit[2](path.match(hit[1]), new URL(url.href.replace('/api/v1', '')));
+      payload = hit[2](path.match(hit[1]), new URL(url.href.replace('/api/v1', '')), body);
       // Query string included so a filter that never leaves the client is
       // visible here rather than inferred from the response shape.
-      console.log(`  ${method} ${path}${url.search} -> ok`);
+      // A MOCK_FAIL_* refusal prints its status, so it is not read as a success.
+      console.log(`  ${method} ${path}${url.search} -> ${payload?.__status ?? 'ok'}`);
     } else {
       const key = `${method} ${path}`;
       if (!unmatched.has(key)) {

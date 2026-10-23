@@ -350,6 +350,34 @@ plaintext. Removing it is a later, separate change.
   `js_init` across this release will show the shift; it is not a regression in
   module loading.
 
+- 2026-10-23 - **Device: what the release build could not show, shown on a
+  debuggable build.** A dev pair (origin/master 9482c2d0, then d784e6e3) on
+  BlueStacks against the local mock, files listed from inside the app over JDWP
+  (`run-as` is refused on this image). Before the upgrade: `app`, `cache`,
+  `redux-persist-storage`, each with `.crc`. First new launch: the three `-v2`
+  stores created, legacy `app` and `redux-persist-storage` kept (opened by the
+  copy), legacy `cache` gone. Next launch: only the `-v2` stores and their
+  `.crc`. Arabic, set on the old build, survived the upgrade. A favourite queued
+  on the old build was sent once after the migration and the deletion (see
+  `offline-favourite-intent.md`). This supersedes "legacy deletion is proven by
+  the tests" in the device task above.
+- 2026-10-23 - **The `0xdead0000` crash on the rig is not the legacy deletion.**
+  SIGSEGV at `0xdead0000` on `mqt_v_js`, every frame in `libhoudini.so`, dev
+  builds only. The address is Houdini's own abort: its fatal routine
+  (`0x2f1a40`, 325 callers) writes `'a'` to `0xdead0000`, and the caller in both
+  dumps (`#01 0x1db250`) is the dispatch loop failing its check that the guest
+  PC lies on a page registered as guest code. So ARM64 code on the JS thread
+  jumped to an address Houdini had not registered (`rbx` `0x7816b975e2a0` in one
+  dump, 4-byte aligned, user space). Interleaved cold starts with and without
+  planted legacy files: deleting 2 of 15, non-deleting 1 of 18, and the
+  non-deleting crash logged no `removeStorage` at all. In both dumps with full
+  logs, Chromium's native library had just loaded on the native-modules thread
+  (WebSocket connect -> `CookieManager`), 110-140 ms before the fault. Sentry
+  shows no native crash from any device in 90 days, with native crash capture on
+  (the SDK default). Not run: the same count on an origin/master dev build, so
+  "pre-existing" is inferred from the mechanism and the non-deleting crash, not
+  measured.
+
 ## Open questions
 
 - Non-blocking: iOS needs `pod install` on macOS for the new native module

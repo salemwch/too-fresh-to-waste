@@ -119,7 +119,7 @@ Review findings (four lenses on 45ad79ee + c4c68521, 2026-10-23)
 - [x] L3-8 "17" establishment types in two headers; there are 18
 - [x] L3-9 establishmentTypeLabel says the rail puts an unknown type under
       "Other"; no chip filters for it
-- [ ] L3-1 / L3-6 commit-message claims to correct ("English copy is unchanged",
+- [x] L3-1 / L3-6 commit-message claims to correct ("English copy is unchanged",
       "broken in every language", "Arabic backend message"). The commits are
       pushed, so the corrections go in the PR #156 body
 - [x] L1-6 leaderboard "Anonymous" / "Unknown" are written by the backend.

@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
@@ -51,7 +51,8 @@ heart in, whatever the server held, however many times it is retried.
 - [x] Queue flushes on foreground, not only on a network change
 - [x] Backend `check` reports a database error instead of answering `false`
 - [x] Tests reproduce each defect on the old code; mutation-checked
-- [ ] Device: double tap offline, kill offline, online tap with a queued write
+- [x] Device: double tap offline, kill offline, online tap with a queued write
+      (see "Proof on the device" below)
 
 Adversarial review fixes (2026-10-23):
 
@@ -92,6 +93,32 @@ Adversarial review fixes (2026-10-23):
   replica set, both through the service and the controller. On the committed
   service the ids database-error case fails (it answered `[]`). `check:ts`,
   eslint, prettier clean; 110 related unit tests pass.
+
+## Proof on the device (2026-10-23, BlueStacks, Android 9, Arabic)
+
+- Release AAB vc98 from 3aacd56a, the owner's account, original state restored:
+  two offline taps that cancel out leave the server unchanged; an offline
+  removal survives a force-stop and an offline cold start and lands after
+  reconnecting (the queue sends only once App has set its owner).
+- Debug dev build from d784e6e3 against the local mock (no production contact).
+  The mock now keeps one favourite set behind `/favorites/ids`, `/check` and
+  `/toggle`, and `MOCK_FAIL_FAVORITE_TOGGLE=1` refuses the toggle with a 503:
+  - A toggle queued by the origin/master build (no `ownerId`, no `isFavorite`)
+    survived the upgrade, the store migration and the deletion of the old files,
+    and was sent once when the network validated: `POST /favorites/toggle`,
+    `Item processed`, `remaining: 0`, then the ids refetch. No later cold start
+    flushed anything.
+  - Online with a queued write: an offline removal, then online with toggles
+    refused, stays queued (`Item failed, will retry`, `remaining: 1`) and the
+    heart stays empty. A tap then goes through the queue: the item is replaced
+    with `isFavorite: true`, the read finds the server already `true`, and it is
+    processed with no toggle sent (mock log: check, ids, list; no POST).
+  - The same refused item lands once the server accepts again, on the next
+    foreground (AppState `active` flush): read `true`, toggle, server `false`,
+    processed, ids refetched.
+  - Online refusal with nothing queued: two attempts (the mutation's one retry),
+    then the rollback and the "could not update" toast; the heart returns to
+    filled.
 
 ## Decisions
 
@@ -137,6 +164,16 @@ Each predates this work. Recorded for a scope decision, not built:
 - The backend toggle creates a favourite for a deleted offer.
 
 ## Open questions
+
+- Blocking for `done`: on the device, after an offline tap the card heart's
+  accessibility label kept the old action ("remove from favourites" read by the
+  dump while the heart was drawn empty), and stayed stale through the queued
+  write landing until a cold start. After the cold start, online taps updated it
+  in both directions. `OfferCard` renders the icon and the label from the same
+  `isFavorite` prop (`OfferCard.tsx:583-590`), so the JS render agrees with
+  itself; the native `contentDescription` did not follow. Not investigated:
+  whether it is this change's queued overlay path, React Native, or the
+  `uiautomator` dump on this rig. Needs a TalkBack check before deciding.
 
 - Non-blocking: the toggle's `favorite.added` event carries no `offerId`, so the
   offers listener's increment is a no-op for toggles; the count is right only
