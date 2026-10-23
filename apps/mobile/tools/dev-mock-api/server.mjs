@@ -153,7 +153,16 @@ const loyaltyAccount = () => ({
       // and threw "Cannot read property 'minPoints' of undefined".
       currentTier: 'Silver',
       badges: [],
-      pointsHistory: [],
+      /* Coded rows render a translated label (RecentActivityList). The last two
+       * show the fallbacks: a row stored before reason codes, and admin text
+       * shown as typed. Oldest first, as the backend $pushes them. */
+      pointsHistory: [
+        { amount: 25, type: 'earned', reason: 'Legacy reward', createdAt: iso(-20 * 864e5) },
+        { amount: 15, type: 'earned', reason: 'Goodwill gesture', reasonCode: 'ADMIN_ADJUSTMENT', createdAt: iso(-9 * 864e5) },
+        { amount: 10, type: 'earned', reason: 'Review submitted for order', reasonCode: 'REVIEW_SUBMITTED', createdAt: iso(-5 * 864e5) },
+        { amount: 4, type: 'earned', reason: 'Daily login streak - Day 4', reasonCode: 'DAILY_LOGIN_STREAK', reasonParams: { day: 4 }, createdAt: iso(-864e5) },
+        { amount: 30, type: 'earned', reason: 'Order pickup completed - 3 bag(s)', reasonCode: 'ORDER_PICKUP', reasonParams: { bags: 3 }, createdAt: iso(-36e5) },
+      ],
       referralCount: 2,
       joinedAt: iso(-90 * 864e5),
       lastActivity: iso(-864e5),
