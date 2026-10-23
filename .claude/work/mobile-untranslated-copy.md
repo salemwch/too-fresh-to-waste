@@ -1,15 +1,16 @@
 ---
 status: in-review
-scope: mobile
+scope: cross-app
 gate:
   pnpm --filter @foodwaste/mobile type-check && pnpm --filter @foodwaste/mobile
-  test
+  test && pnpm --filter @foodwaste/backend check:ts && pnpm --filter
+  @foodwaste/backend test && pnpm --filter @foodwaste/backend test:db (orders)
 ---
 
 ## Intent
 
 Testing PR #156 in Arabic on a release build (2026-10-23) showed English to an
-Arabic user: the offline banner and "1 offer" (fixed in 855c4e0d). The four
+Arabic user: the offline banner and "1 offer" (fixed in 4e78b4ad). The four
 review lenses and a scan for the same defect found more: copy in object
 literals, raw enum values on screen, single-word text nodes, hand-made plurals,
 English error messages that `getErrorMessage` shows as is, and an error
@@ -61,7 +62,7 @@ Errors
       English message text (favourites network errors reach the banner; an
       Arabic backend message is still classified)
 - [x] authService TIMEOUT / OFFLINE / UNKNOWN messages from the locale files
-- [x] Remove `AppError.userMessage` (nothing writes it since 855c4e0d)
+- [x] Remove `AppError.userMessage` (nothing writes it since 4e78b4ad)
 - [x] Correct the COPY_KEY and jest.setup.js comments (claims lens)
 
 Checks
@@ -77,6 +78,65 @@ Checks
 - [x] Mutation-checked: classifier by words (11 fail), hand plural on the row
       (8), English timeout message (3), banner emits English (17)
 - [ ] Device: release build in ar, every screen above
+
+Device finding (2026-10-23)
+
+- [x] Home filter sheet: the floating tab bar covered "Apply filters" and took
+      its taps. Now a Modal (4e917a26), footer clears the system bar
+
+Review findings (four lenses on 45ad79ee + c4c68521, 2026-10-23)
+
+- [x] L2-1 authService: ECONNREFUSED / ENOTFOUND / ECONNRESET / EAI_AGAIN
+      reached UNKNOWN with translated copy, so a refresh failure ended the
+      session. Now NETWORK by code; refresh test runs in French
+- [x] L1-1 ordersService wraps the categorized object in `new Error(message)`;
+      the message is now translated, so the word fallback classifies a timeout
+      as NETWORK in en and UNKNOWN in fr/ar. Classification must not depend on
+      the language
+- [x] L1-2 / L3-11 loyalty, leaderboard, prizeClaim, votingPrize, voting turn it
+      into English 'An unexpected error occurred' (UNKNOWN); offers and
+      nearbyOffers into English 'Network error...' (NETWORK even for a 5xx);
+      LeaderboardScreen shows prizeClaim's message in two modals
+- [x] L1-3 ordersService puts the status on `httpStatus`; httpStatusOf reads
+      only `response.status`, so a 404 shows a toast
+- [x] L1-4 one banner copy for every NETWORK cause: a slow server or a backend
+      that is down reads "check your internet connection"
+- [x] L3-2/3/4/5 claims: apiClient rejects the categorized object only for
+      network + 5xx; every 4xx is the raw AxiosError. 15 test cases drive shapes
+      that never arrive. Fix the comments, drive the real shapes
+- [x] L1-5 / L3-7 count keys with one form: `offers.a11yItemsLeft`,
+      `offers.bagsLeft` (and 22 more predating this), and a ternary on 1 in
+      OfferDetailsScreen (`slotLimit` / `slotLimitPlural`). Add the check: every
+      `t(key, { count })` resolves to plural forms
+- [x] L1-9 fr has no `_many`; CLDR has it for fr, so 1000000 falls back to
+      English. Check: every plural key carries each locale's CLDR categories
+- [x] L1-8 ERROR_MESSAGE_KEY lookup without an own-property check
+- [x] L2-4 a tier the app does not know reads "Bronze"; the leaderboard shows
+      the server's name for the same case
+- [x] L2-2 the AST ratchet lost three shapes the regex caught (ternary copy in a
+      variable, template or quoted literal in a prop outside TEXT_PROPS)
+- [x] L2-3 `feedbackTextError` style is dead
+- [x] L3-8 "17" establishment types in two headers; there are 18
+- [x] L3-9 establishmentTypeLabel says the rail puts an unknown type under
+      "Other"; no chip filters for it
+- [ ] L3-1 / L3-6 commit-message claims to correct ("English copy is unchanged",
+      "broken in every language", "Arabic backend message"). The commits are
+      pushed, so the corrections go in the PR #156 body
+- [x] L1-6 leaderboard "Anonymous" / "Unknown" are written by the backend.
+      Backend sends `isAnonymous`; the app shows `leaderboard.anonymousName`
+      (e303d45a)
+- [x] L1-7 pickup date: backend `buildPickupDate` uses the server's zone; check
+      whether a late slot shows one day off. Confirmed and worse: every slot an
+      hour late on the UTC server, and an order placed 00:00-01:00 in Tunis
+      dated the day before. Slots read in Africa/Tunis (d3f0ba97)
+- [x] L2 side note: a 5xx is now captured twice in Sentry as two exceptions.
+      Real for a query rejecting with apiClient's categorized object (plain
+      object, then its AxiosError); the caches and ErrorHandler now report the
+      same Error, which Dedupe collapses (9f1002ac)
+- [ ] Out of scope, found while fixing L1-7: day boundaries built with
+      `setHours(0, 0, 0, 0)` on the UTC server (driver earnings "today" and
+      "this week", favourites "day" stats, moderation daily report, Twilio
+      usage). Each needs its own decision (Twilio counts its days in UTC)
 
 ## Decisions
 
@@ -103,9 +163,36 @@ Checks
   `'water'` is an Ionicons glyph name, and the icon-font scan counts every
   matching literal as a used icon.
 
+- 2026-10-23: the remaining review findings closed in 8eb24e4e (mobile copy and
+  checks), 9f1002ac (Sentry), e303d45a (leaderboard), d3f0ba97 (pickup time).
+- 2026-10-23: developer text is marked with an `i18n-exempt: <reason>` comment
+  on the statement, declaration or member. A marker with no reason does not
+  exempt anything, so each exemption says why. Rejected: a path allowlist, which
+  exempts a whole file, copy included.
+- 2026-10-23: tier names match case-insensitively (the API sent "silver"). A
+  tier the app does not know shows the server's name, as the leaderboard already
+  did, instead of reading "Bronze".
+- 2026-10-23: checkout shows a refusal the backend coded, or a network failure,
+  as sent; anything else gets the generic copy. Safe because the backend no
+  longer sends English per-offer reasons: it throws `ORDER_OFFERS_UNAVAILABLE`,
+  localized by Accept-Language.
+- 2026-10-23: the icon-font scan skips test files. A word in a test ("copy" in
+  the i18n scanner) is not an icon the app can render. The font is not
+  regenerated: it stays a superset.
+- 2026-10-23: HeroWallSettings' fr/ar cases were vacuous: they queried English
+  names, which matched because no fr/ar bundle had loaded. Once errorHandler
+  imported @/i18n they loaded, and the cases now query the translated names.
+- 2026-10-23: leaderboard names. The backend adds `isAnonymous` and keeps the
+  English placeholder in `firstName` for older apps (expand/contract). Rejected:
+  matching the English word in the app (classifying by words again, and wrong
+  for a player really named "Anonymous"); translating on the server by
+  Accept-Language (the champion is cached once as JSON for every viewer).
+- 2026-10-23: pickup slots are read in a fixed Africa/Tunis. Establishments and
+  offers store no zone; the geozone default and offer entry use the same one.
+  Revisit with per-geozone zones if a second country opens.
+
 ## Open questions
 
 - Non-blocking: owner decision on the `PointTransaction.reason` change above.
 - Non-blocking: owner decision on deleting `EstablishmentDetailsScreen`.
-- Non-blocking: server-sent display names ("Anonymous", "Unknown") on the
-  leaderboard are English from the backend.
+- Resolved 2026-10-23: server-sent leaderboard names (see Decisions).
