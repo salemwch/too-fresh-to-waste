@@ -22,7 +22,6 @@ export interface AppError {
   originalError?: Error;
   context?: Record<string, unknown>;
   timestamp: Date;
-  userMessage?: string;
   shouldReport?: boolean;
   shouldShowToUser?: boolean;
   validationErrors?: Record<string, string>;
@@ -68,7 +67,8 @@ export const getErrorMessage = (
 
 /**
  * Where each type's title and message live (`errors.byType.<key>`). A Record,
- * so a new ErrorType does not compile until it has copy in en, fr and ar.
+ * so a new ErrorType does not compile without an entry here; the copy itself
+ * is checked at runtime, in every locale, by errorHandler.messages.test.ts.
  */
 const COPY_KEY: Readonly<Record<ErrorType, string>> = {
   [ErrorType.NETWORK]: 'network',
@@ -81,8 +81,57 @@ const COPY_KEY: Readonly<Record<ErrorType, string>> = {
   [ErrorType.UNKNOWN]: 'unknown',
 };
 
+/** What the banner shows; RootNavigator translates it when it renders. */
+export const NETWORK_BANNER_KEY = `errors.byType.${COPY_KEY[ErrorType.NETWORK]}.message`;
+
 const assertNever = (value: never): never => {
   throw new Error(`Unhandled error type: ${String(value)}`);
+};
+
+/**
+ * What services/apiClient rejects with: `categorizeError`'s plain object, not
+ * an Error. Its message is user copy in the user's language, so it can never
+ * be classified by its words.
+ */
+interface CategorizedApiError {
+  category: string;
+  message: string;
+  originalError?: unknown;
+}
+
+const isCategorizedApiError = (error: unknown): error is CategorizedApiError =>
+  isRecord(error) &&
+  typeof error['category'] === 'string' &&
+  typeof error['message'] === 'string' &&
+  typeof error['shouldShowOfflineBanner'] === 'boolean';
+
+/** The HTTP status of an Axios error, raw or inside a categorized one. */
+const httpStatusOf = (error: unknown): number | undefined => {
+  if (!isRecord(error)) return undefined;
+  const source = isRecord(error['originalError']) ? error['originalError'] : error;
+  const response = source['response'];
+  return isRecord(response) && typeof response['status'] === 'number'
+    ? response['status']
+    : undefined;
+};
+
+const typeForStatus = (status: number): ErrorType => {
+  if (status === 401) return ErrorType.AUTHENTICATION;
+  if (status === 403) return ErrorType.PERMISSION;
+  if (status === 404) return ErrorType.NOT_FOUND;
+  if (status === 422) return ErrorType.VALIDATION;
+  if (status >= 500) return ErrorType.SERVER_ERROR;
+  if (status >= 400) return ErrorType.CLIENT_ERROR;
+  return ErrorType.UNKNOWN;
+};
+
+const typeForCategorized = (error: CategorizedApiError, status: number | undefined): ErrorType => {
+  // categorizeError files 5xx under NETWORK_ERROR so the session survives, but
+  // "check your internet connection" is the wrong thing to tell the user.
+  if (status !== undefined && status >= 500) return ErrorType.SERVER_ERROR;
+  if (error.category === 'NETWORK_ERROR') return ErrorType.NETWORK;
+  if (error.category === 'AUTH_FAILURE') return ErrorType.AUTHENTICATION;
+  return status !== undefined ? typeForStatus(status) : ErrorType.UNKNOWN;
 };
 
 export class ErrorHandler {
@@ -131,13 +180,22 @@ export class ErrorHandler {
       };
     }
 
-    // Convert regular Error to AppError
-    const errorType = this.determineErrorType(error);
+    // A status or a category says what happened in any language; the message
+    // text is the last resort, for errors that carry neither.
+    const raw: unknown = error;
+    const status = httpStatusOf(raw);
+    const errorType = isCategorizedApiError(raw)
+      ? typeForCategorized(raw, status)
+      : status !== undefined
+        ? typeForStatus(status)
+        : this.determineErrorType(error);
 
-    // No userMessage here: it is translated when shown, in the language the
-    // user has then, and the logs keep the English technical message.
-    return this.createError(errorType, error.message, {
-      originalError: error,
+    // The copy shown is chosen by type when shown, in the user's language then;
+    // the logs keep the technical message of the error underneath.
+    const original = isCategorizedApiError(raw) ? raw.originalError : raw;
+    const originalError = original instanceof Error ? original : undefined;
+    return this.createError(errorType, originalError?.message ?? error.message, {
+      ...(originalError ? { originalError } : {}),
       ...(context ? { context } : {}),
     });
   }
@@ -185,7 +243,6 @@ export class ErrorHandler {
       type: error.type,
       code: error.code,
       context: error.context,
-      userMessage: error.userMessage,
     };
 
     // ✅ OFFLINE-FIRST: Use appropriate log levels
@@ -241,13 +298,10 @@ export class ErrorHandler {
   }
 
   private static showErrorToUser(error: AppError): void {
-    const title = this.getErrorTitle(error.type);
-    // Always prefer the user-friendly message; never expose raw backend messages
-    const message = error.userMessage ?? this.getUserFriendlyMessage(error.type);
-
-    // NETWORK errors → non-intrusive top banner (not Alert or Toast)
+    // NETWORK errors → non-intrusive top banner (not Alert or Toast). It gets
+    // the key, so a language switch while it is up changes it too.
     if (error.type === ErrorType.NETWORK) {
-      networkErrorBus.emit(message);
+      networkErrorBus.emit(NETWORK_BANNER_KEY);
       return;
     }
 
@@ -263,8 +317,9 @@ export class ErrorHandler {
       return;
     }
 
-    // All other errors → non-intrusive Toast (production-safe)
-    showErrorToast(title, message);
+    // All other errors → non-intrusive Toast (production-safe). Never the raw
+    // message: it can be technical, or the backend's.
+    showErrorToast(this.getErrorTitle(error.type), this.getUserFriendlyMessage(error.type));
   }
 
   private static getErrorTitle(type: ErrorType): string {

@@ -62,7 +62,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.NETWORK_ERROR,
         originalError: error,
-        message: 'Network timeout. Trying to reconnect…',
+        message: i18n.t('errors.categorized.timeout'),
         shouldLogout: false,
         shouldShowOfflineBanner: true,
         shouldRetry: true,
@@ -75,7 +75,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.NETWORK_ERROR,
         originalError: error,
-        message: "You're offline. Trying to reconnect…",
+        message: i18n.t('errors.categorized.offline'),
         shouldLogout: false,
         shouldShowOfflineBanner: true,
         shouldRetry: true,
@@ -88,7 +88,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.NETWORK_ERROR,
         originalError: error,
-        message: 'Cannot reach server. Trying to reconnect…',
+        message: i18n.t('errors.categorized.unreachable'),
         shouldLogout: false,
         shouldShowOfflineBanner: true,
         shouldRetry: true,
@@ -101,7 +101,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.NETWORK_ERROR,
         originalError: error,
-        message: "You're offline. Trying to reconnect…",
+        message: i18n.t('errors.categorized.offline'),
         shouldLogout: false,
         shouldShowOfflineBanner: true,
         shouldRetry: true,
@@ -123,7 +123,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.NETWORK_ERROR,
         originalError: error,
-        message: 'Server error. Trying again…',
+        message: i18n.t('errors.categorized.serverRetrying'),
         shouldLogout: false,
         shouldShowOfflineBanner: true,
         shouldRetry: true,
@@ -136,7 +136,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.NETWORK_ERROR,
         originalError: error,
-        message: 'Service temporarily unavailable. Trying to reconnect…',
+        message: i18n.t('errors.categorized.unavailable'),
         shouldLogout: false,
         shouldShowOfflineBanner: true,
         shouldRetry: true,
@@ -149,7 +149,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.AUTH_FAILURE,
         originalError: error,
-        message: 'Session expired',
+        message: i18n.t('errors.categorized.sessionExpired'),
         shouldLogout: true,
         shouldShowOfflineBanner: false,
         shouldRetry: false,
@@ -177,7 +177,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
       return {
         category: ErrorCategory.AUTH_FAILURE,
         originalError: error,
-        message: 'Session expired',
+        message: i18n.t('errors.categorized.sessionExpired'),
         shouldLogout: true,
         shouldShowOfflineBanner: false,
         shouldRetry: false,
@@ -204,7 +204,7 @@ export function categorizeError(error: AxiosError | Error): CategorizedError {
   return {
     category: ErrorCategory.UNKNOWN,
     originalError: error,
-    message: 'Something went wrong. Please try again.',
+    message: i18n.t('errors.generic'),
     shouldLogout: false,
     shouldShowOfflineBanner: false,
     shouldRetry: false,
@@ -260,19 +260,20 @@ function extractErrorMessage(error: AxiosError): string {
   return sanitizeErrorMessage(raw);
 }
 
-const ERROR_MESSAGE_MAP: Record<string, string> = {
-  'user not found': 'Your session has expired. Please log in again.',
-  'user not found or inactive': 'Your session has expired. Please log in again.',
-  unauthorized: 'Please log in to continue.',
-  forbidden: "You don't have permission for this action.",
-  'internal server error': 'Something went wrong on our end. Please try again later.',
-  'too many requests': 'Too many attempts. Please wait a moment and try again.',
+/** Framework default messages, by what they mean to the user (`errors.categorized.*`). */
+const ERROR_MESSAGE_KEY: Readonly<Record<string, string>> = {
+  'user not found': 'errors.categorized.sessionExpiredLogin',
+  'user not found or inactive': 'errors.categorized.sessionExpiredLogin',
+  unauthorized: 'errors.categorized.loginToContinue',
+  forbidden: 'errors.categorized.forbidden',
+  'internal server error': 'errors.categorized.internal',
+  'too many requests': 'errors.categorized.tooManyRequests',
 };
 
 function sanitizeErrorMessage(raw: string): string {
   const lower = raw.toLowerCase().trim();
-  const mapped = ERROR_MESSAGE_MAP[lower];
-  if (mapped) return mapped;
+  const key = ERROR_MESSAGE_KEY[lower];
+  if (key !== undefined) return i18n.t(key);
 
   // Block any message that looks like an internal/technical error
   if (
@@ -287,7 +288,7 @@ function sanitizeErrorMessage(raw: string): string {
     lower.includes('econnrefused') ||
     lower.includes('timeout')
   ) {
-    return 'Something went wrong. Please try again.';
+    return i18n.t('errors.generic');
   }
 
   return raw;

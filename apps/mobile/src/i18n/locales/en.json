@@ -1247,6 +1247,19 @@
         "title": "Error",
         "message": "An unexpected error occurred. Please try again."
       }
+    },
+    "categorized": {
+      "timeout": "Network timeout. Trying to reconnect…",
+      "offline": "You're offline. Trying to reconnect…",
+      "unreachable": "Cannot reach server. Trying to reconnect…",
+      "serverRetrying": "Server error. Trying again…",
+      "unavailable": "Service temporarily unavailable. Trying to reconnect…",
+      "sessionExpired": "Session expired",
+      "sessionExpiredLogin": "Your session has expired. Please log in again.",
+      "loginToContinue": "Please log in to continue.",
+      "forbidden": "You don't have permission for this action.",
+      "internal": "Something went wrong on our end. Please try again later.",
+      "tooManyRequests": "Too many attempts. Please wait a moment and try again."
     }
   },
   "driver": {

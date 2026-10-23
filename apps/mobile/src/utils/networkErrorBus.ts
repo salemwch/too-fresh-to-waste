@@ -6,16 +6,19 @@
  *
  * Replaces Alert.alert() for network errors with a non-intrusive banner.
  *
+ * It carries an i18n key, not text: the subscriber translates when it renders,
+ * so a language switch while the banner is up changes it too.
+ *
  * @usage
  * // Publisher (ErrorHandler):
- * networkErrorBus.emit('Network request failed');
+ * networkErrorBus.emit(NETWORK_BANNER_KEY);
  *
  * // Subscriber (RootNavigator):
- * const unsub = networkErrorBus.subscribe((msg) => setMessage(msg));
+ * const unsub = networkErrorBus.subscribe((key) => setMessageKey(key));
  * return () => unsub();
  */
 
-type NetworkErrorListener = (message: string) => void;
+type NetworkErrorListener = (messageKey: string) => void;
 
 class NetworkErrorBus {
   private listeners = new Set<NetworkErrorListener>();
@@ -28,11 +31,11 @@ class NetworkErrorBus {
     };
   }
 
-  /** Emit a network error message to all subscribers */
-  emit(message: string): void {
+  /** Emit a network error, as the i18n key of its message, to all subscribers */
+  emit(messageKey: string): void {
     this.listeners.forEach(listener => {
       try {
-        listener(message);
+        listener(messageKey);
       } catch {
         // Swallow listener errors to prevent cascading failures
       }

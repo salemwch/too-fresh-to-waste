@@ -1247,6 +1247,19 @@
         "title": "Erreur",
         "message": "Une erreur inattendue s'est produite. Veuillez réessayer."
       }
+    },
+    "categorized": {
+      "timeout": "Délai d'attente dépassé. Nouvelle tentative de connexion…",
+      "offline": "Vous êtes hors ligne. Nouvelle tentative de connexion…",
+      "unreachable": "Impossible de joindre le serveur. Nouvelle tentative de connexion…",
+      "serverRetrying": "Erreur du serveur. Nouvel essai…",
+      "unavailable": "Service temporairement indisponible. Nouvelle tentative de connexion…",
+      "sessionExpired": "Session expirée",
+      "sessionExpiredLogin": "Votre session a expiré. Veuillez vous reconnecter.",
+      "loginToContinue": "Veuillez vous connecter pour continuer.",
+      "forbidden": "Vous n'avez pas l'autorisation d'effectuer cette action.",
+      "internal": "Un problème est survenu de notre côté. Veuillez réessayer plus tard.",
+      "tooManyRequests": "Trop de tentatives. Veuillez patienter un moment et réessayer."
     }
   },
   "driver": {

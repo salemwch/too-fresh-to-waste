@@ -1,6 +1,10 @@
 import axios from 'axios';
 
-import { ErrorType } from '@/utils/errorHandler';
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
+import fr from '@/i18n/locales/fr.json';
+import { ErrorType, getErrorMessage } from '@/utils/errorHandler';
 
 import { authService } from '../authService';
 
@@ -149,5 +153,62 @@ describe('errors that do carry an HTTP response still reach the HTTP handler', (
     );
 
     expect((await loginAndCaptureError())['type']).toBe(ErrorType.VALIDATION);
+  });
+});
+
+/**
+ * What the person reads. LoginScreen's resend, VerifyPhone and ResetPassword
+ * show this message as is (getErrorMessage), so a failure with no backend
+ * message must come out in the app's language, never as axios's English
+ * ("timeout of 15000ms exceeded", "Network Error").
+ */
+describe('the message shown for a failure, in each language', () => {
+  const LOCALES = { en, fr, ar } as const;
+
+  const FAILURES: ReadonlyArray<[string, () => unknown, (m: typeof en) => string]> = [
+    [
+      'a timeout',
+      () => axiosErrorWithoutResponse('ECONNABORTED', 'timeout of 15000ms exceeded'),
+      m => m.auth.errorServerSlow,
+    ],
+    [
+      'no connection',
+      () => axiosErrorWithoutResponse('ERR_NETWORK', 'Network Error'),
+      m => m.auth.errorNoConnection,
+    ],
+    [
+      'an unexpected failure',
+      () => new TypeError('Cannot read properties of undefined'),
+      m => m.errors.generic,
+    ],
+    ['a 502 with no body', () => axiosErrorWithResponse(502, ''), m => m.errors.serverError],
+    ['a 400 with no message', () => axiosErrorWithResponse(400, {}), m => m.errors.generic],
+  ];
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  describe.each(Object.entries(LOCALES))('in %s', (locale, messages) => {
+    it.each(FAILURES)('%s', async (_case, failure, expected) => {
+      await i18n.changeLanguage(locale);
+      (mockedAxios as unknown as jest.Mock).mockRejectedValueOnce(failure());
+
+      let caught: unknown;
+      try {
+        await authService.resendVerificationEmail('a@b.com');
+      } catch (error) {
+        caught = error;
+      }
+
+      // What LoginScreen renders: the fallback is only for an error with no message.
+      expect(getErrorMessage(caught, 'FALLBACK')).toBe(expected(messages));
+    });
+  });
+
+  it('the copy differs by language, so the cases above are not vacuous', () => {
+    for (const [, , expected] of FAILURES) {
+      expect(new Set(Object.values(LOCALES).map(expected)).size).toBe(3);
+    }
   });
 });
