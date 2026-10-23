@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+
 import { Logger } from './logger';
 import { networkErrorBus } from './networkErrorBus';
 import { showErrorToast } from './toast';
@@ -64,6 +66,21 @@ export const getErrorMessage = (
   return fallback;
 };
 
+/**
+ * Where each type's title and message live (`errors.byType.<key>`). A Record,
+ * so a new ErrorType does not compile until it has copy in en, fr and ar.
+ */
+const COPY_KEY: Readonly<Record<ErrorType, string>> = {
+  [ErrorType.NETWORK]: 'network',
+  [ErrorType.AUTHENTICATION]: 'authentication',
+  [ErrorType.VALIDATION]: 'validation',
+  [ErrorType.PERMISSION]: 'permission',
+  [ErrorType.NOT_FOUND]: 'notFound',
+  [ErrorType.SERVER_ERROR]: 'serverError',
+  [ErrorType.CLIENT_ERROR]: 'clientError',
+  [ErrorType.UNKNOWN]: 'unknown',
+};
+
 const assertNever = (value: never): never => {
   throw new Error(`Unhandled error type: ${String(value)}`);
 };
@@ -117,10 +134,11 @@ export class ErrorHandler {
     // Convert regular Error to AppError
     const errorType = this.determineErrorType(error);
 
+    // No userMessage here: it is translated when shown, in the language the
+    // user has then, and the logs keep the English technical message.
     return this.createError(errorType, error.message, {
       originalError: error,
       ...(context ? { context } : {}),
-      userMessage: this.getUserFriendlyMessage(errorType),
     });
   }
 
@@ -159,26 +177,7 @@ export class ErrorHandler {
   }
 
   private static getUserFriendlyMessage(type: ErrorType): string {
-    switch (type) {
-      case ErrorType.NETWORK:
-        return 'Please check your internet connection and try again.';
-      case ErrorType.AUTHENTICATION:
-        return 'Please log in again to continue.';
-      case ErrorType.VALIDATION:
-        return 'Please check your input and try again.';
-      case ErrorType.PERMISSION:
-        return "You don't have permission to perform this action.";
-      case ErrorType.NOT_FOUND:
-        return 'The requested resource was not found.';
-      case ErrorType.SERVER_ERROR:
-        return 'Server is currently unavailable. Please try again later.';
-      case ErrorType.CLIENT_ERROR:
-        return 'There was a problem with your request.';
-      case ErrorType.UNKNOWN:
-        return 'An unexpected error occurred. Please try again.';
-      default:
-        return assertNever(type);
-    }
+    return i18n.t(`errors.byType.${COPY_KEY[type]}.message`);
   }
 
   private static logError(error: AppError): void {
@@ -269,26 +268,7 @@ export class ErrorHandler {
   }
 
   private static getErrorTitle(type: ErrorType): string {
-    switch (type) {
-      case ErrorType.NETWORK:
-        return 'Connection Error';
-      case ErrorType.AUTHENTICATION:
-        return 'Authentication Required';
-      case ErrorType.VALIDATION:
-        return 'Invalid Input';
-      case ErrorType.PERMISSION:
-        return 'Access Denied';
-      case ErrorType.NOT_FOUND:
-        return 'Not Found';
-      case ErrorType.SERVER_ERROR:
-        return 'Server Error';
-      case ErrorType.CLIENT_ERROR:
-        return 'Request Error';
-      case ErrorType.UNKNOWN:
-        return 'Error';
-      default:
-        return assertNever(type);
-    }
+    return i18n.t(`errors.byType.${COPY_KEY[type]}.title`);
   }
 
   private static async handleSpecificErrorType(error: AppError): Promise<void> {

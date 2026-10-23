@@ -315,13 +315,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
         setResendSuccess(false);
       }, 5000);
     } catch (err: unknown) {
-      const errorMessage = getErrorMessage(err, 'Failed to send verification email');
+      const errorMessage = getErrorMessage(err, t('verifyEmail.failedToResend'));
       setResendError(errorMessage);
       setResendSuccess(false);
     } finally {
       setResendingEmail(false);
     }
-  }, [email, resendingEmail]);
+  }, [email, resendingEmail, t]);
 
   /**
    * Handle resend verification from modal

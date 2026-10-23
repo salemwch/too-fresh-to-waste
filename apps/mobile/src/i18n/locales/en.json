@@ -525,7 +525,9 @@
       "meal_deal": "Meal Deal",
       "parcels_bag": "Parcels Bag"
     },
-    "startsAt": "Starts at {{time}}"
+    "startsAt": "Starts at {{time}}",
+    "offerCount_one": "{{count}} offer",
+    "offerCount_other": "{{count}} offers"
   },
   "orders": {
     "active": "Active",
@@ -1211,7 +1213,41 @@
     "a11ySendSupportEmail": "Send email to support",
     "unexpectedErrorRestart": "The app encountered an unexpected error. Please restart.",
     "queryBoundaryMessage": "Please try again or contact support if the problem persists.",
-    "referralLinkFailed": "Failed to load referral link. Pull to refresh and try again."
+    "referralLinkFailed": "Failed to load referral link. Pull to refresh and try again.",
+    "byType": {
+      "network": {
+        "title": "Connection Error",
+        "message": "Please check your internet connection and try again."
+      },
+      "authentication": {
+        "title": "Authentication Required",
+        "message": "Please log in again to continue."
+      },
+      "validation": {
+        "title": "Invalid Input",
+        "message": "Please check your input and try again."
+      },
+      "permission": {
+        "title": "Access Denied",
+        "message": "You don't have permission to perform this action."
+      },
+      "notFound": {
+        "title": "Not Found",
+        "message": "The requested resource was not found."
+      },
+      "serverError": {
+        "title": "Server Error",
+        "message": "Server is currently unavailable. Please try again later."
+      },
+      "clientError": {
+        "title": "Request Error",
+        "message": "There was a problem with your request."
+      },
+      "unknown": {
+        "title": "Error",
+        "message": "An unexpected error occurred. Please try again."
+      }
+    }
   },
   "driver": {
     "activeDelivery": "Active Delivery",

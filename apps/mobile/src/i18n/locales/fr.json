@@ -525,7 +525,9 @@
       "meal_deal": "Offre repas",
       "parcels_bag": "Panier colis"
     },
-    "startsAt": "Commence à {{time}}"
+    "startsAt": "Commence à {{time}}",
+    "offerCount_one": "{{count}} offre",
+    "offerCount_other": "{{count}} offres"
   },
   "orders": {
     "active": "En cours",
@@ -1211,7 +1213,41 @@
     "a11ySendSupportEmail": "Envoyer un e-mail au support",
     "unexpectedErrorRestart": "L’application a rencontré une erreur inattendue. Veuillez la redémarrer.",
     "queryBoundaryMessage": "Veuillez réessayer ou contacter le support si le problème persiste.",
-    "referralLinkFailed": "Impossible de charger le lien de parrainage. Tirez pour actualiser et réessayez."
+    "referralLinkFailed": "Impossible de charger le lien de parrainage. Tirez pour actualiser et réessayez.",
+    "byType": {
+      "network": {
+        "title": "Erreur de connexion",
+        "message": "Vérifiez votre connexion internet et réessayez."
+      },
+      "authentication": {
+        "title": "Connexion requise",
+        "message": "Veuillez vous reconnecter pour continuer."
+      },
+      "validation": {
+        "title": "Saisie invalide",
+        "message": "Vérifiez les informations saisies et réessayez."
+      },
+      "permission": {
+        "title": "Accès refusé",
+        "message": "Vous n'avez pas l'autorisation d'effectuer cette action."
+      },
+      "notFound": {
+        "title": "Introuvable",
+        "message": "L'élément demandé est introuvable."
+      },
+      "serverError": {
+        "title": "Erreur du serveur",
+        "message": "Le serveur est momentanément indisponible. Réessayez plus tard."
+      },
+      "clientError": {
+        "title": "Erreur de requête",
+        "message": "Un problème est survenu avec votre demande."
+      },
+      "unknown": {
+        "title": "Erreur",
+        "message": "Une erreur inattendue s'est produite. Veuillez réessayer."
+      }
+    }
   },
   "driver": {
     "activeDelivery": "Livraison en cours",

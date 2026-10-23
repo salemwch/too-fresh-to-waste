@@ -10,6 +10,7 @@
  */
 
 import React, { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FlatList, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
@@ -59,6 +60,7 @@ export interface EstablishmentOfferRowProps {
 
 export const EstablishmentOfferRow = React.memo(
   ({ group, onOfferPress }: EstablishmentOfferRowProps) => {
+    const { t } = useTranslation();
     const renderOffer = useCallback(
       ({ item }: { item: ProximitySearchResult<NearbyOffer> }) => (
         <FavoriteOfferCard
@@ -80,7 +82,7 @@ export const EstablishmentOfferRow = React.memo(
             {group.establishmentName}
           </Text>
           <Text variant='body' size='sm' color='secondary'>
-            {group.offers.length} {group.offers.length === 1 ? 'offer' : 'offers'}
+            {t('offers.offerCount', { count: group.offers.length })}
           </Text>
         </View>
         <FlatList

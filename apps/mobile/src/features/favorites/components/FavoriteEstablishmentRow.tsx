@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FlatList, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
@@ -67,6 +68,7 @@ const styles = StyleSheet.create({
 
 export const FavoriteEstablishmentRow = React.memo(
   ({ group, onOfferPress, onRemoveDeleted }: FavoriteEstablishmentRowProps) => {
+    const { t } = useTranslation();
     const offerCount = group.items.filter(i => !i.isDeleted).length;
 
     const renderItem = useCallback(
@@ -101,7 +103,7 @@ export const FavoriteEstablishmentRow = React.memo(
             {group.establishmentName}
           </Text>
           <Text variant='body' size='sm' style={styles.countText}>
-            {offerCount} {offerCount === 1 ? 'offer' : 'offers'}
+            {t('offers.offerCount', { count: offerCount })}
           </Text>
         </View>
         <FlatList

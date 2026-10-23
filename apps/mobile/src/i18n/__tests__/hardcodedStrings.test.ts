@@ -41,13 +41,18 @@
  * would be switched off, and a ratchet nobody trusts ratchets nothing. It used
  * to see only a single-line text node between two JSX lines, which hid the
  * multi-line strings and every string sharing a line with its tag. It now
- * recognises five shapes, each pinned by the fixture below:
+ * recognises six shapes, each pinned by the fixture below:
  *
  *   1. a text node, on one line or several          <Text>\n  Two words\n</Text>
  *   2. text on the same line as its tag              <Text>Two words</Text>
  *   3. a quoted string as a JSX child or branch      {'Two words'}   ? 'Two words'
  *   4. a literal title passed to an alert or toast   Alert.alert('Two words', ...)
  *   5. a template literal as a JSX child or prop     label={`Starts at ${time}`}
+ *   6. a plural made by hand                         {n === 1 ? 'offer' : 'offers'}
+ *
+ * Shape 6 is lowercase and one word, so 1-5 never saw it. It is always wrong:
+ * Arabic has six plural forms, and French counts 0 as singular. Two of them
+ * reached the favourites and search rows (found on a device, 2026-10-23).
  *
  * Still invisible: copy in object literals (label: 'Words'), constants, and
  * service error messages. Those need review, not a regex.
@@ -98,6 +103,7 @@ const INLINE_TEXT = />([A-Za-z][A-Za-z',.!?()\- ]* [A-Za-z][A-Za-z',.!?()\- ]*)<
 const QUOTED_CHILD = /(?:^[?:]\s*|\{\s*)'([A-Z][a-z]+(?: [A-Za-z',.!?()-]+)+)'/gu;
 const ALERT_TITLE = /(?:Alert\.alert|showAlert|show[A-Z][a-z]*Toast)\(\s*(['`])([A-Z][^'`]*)\1/gu;
 const TEMPLATE_COPY = /\{`([A-Z][a-z]+ [^`]*)`\}/gu;
+const HAND_PLURAL = /(?:===)\s*1\s*\?\s*'[a-z][^']*'\s*:\s*'[a-z][^']*'/gu;
 
 /** Number of hardcoded user-facing strings in one file's source. */
 function countHardcoded(source: string): number {
@@ -126,6 +132,7 @@ function countHardcoded(source: string): number {
     count += [...line.matchAll(QUOTED_CHILD)].length;
     count += [...line.matchAll(ALERT_TITLE)].length;
     count += [...line.matchAll(TEMPLATE_COPY)].length;
+    count += [...line.matchAll(HAND_PLURAL)].length;
   }
   return count;
 }
@@ -166,6 +173,7 @@ describe('the detector', () => {
     ['toast title', `showSuccessToast('Profile updated');`],
     ['template child', `<Text>{\`Your vote carries \${n} pts\`}</Text>`],
     ['template prop', `<Badge label={\`Starts at \${time}\`} />`],
+    ['hand-made plural', `<Text>\n  {n} {n === 1 ? 'offer' : 'offers'}\n</Text>`],
   ];
 
   it.each(SHOULD_COUNT)('sees a %s', (_shape, source) => {
@@ -184,6 +192,8 @@ describe('the detector', () => {
     ['a comment', `// Shows the Save changes button\n<View />`],
     ['a translated alert', `Alert.alert(t('voting.voteFailedTitle'), body);`],
     ['a translated template', `<Text>{t('offers.startsAt', { time })}</Text>`],
+    ['a translated plural', `<Text>{t('offers.offerCount', { count: n })}</Text>`],
+    ['a style ternary', `flexDirection: isRTL ? 'row-reverse' : 'row',`],
   ];
 
   it.each(SHOULD_NOT_COUNT)('ignores %s', (_shape, source) => {

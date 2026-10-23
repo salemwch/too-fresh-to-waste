@@ -537,7 +537,13 @@
       "meal_deal": "عرض وجبة",
       "parcels_bag": "حقيبة طرود"
     },
-    "startsAt": "يبدأ على الساعة {{time}}"
+    "startsAt": "يبدأ على الساعة {{time}}",
+    "offerCount_zero": "لا توجد عروض",
+    "offerCount_one": "عرض واحد",
+    "offerCount_two": "عرضان",
+    "offerCount_few": "{{count}} عروض",
+    "offerCount_many": "{{count}} عرضًا",
+    "offerCount_other": "{{count}} عرض"
   },
   "orders": {
     "active": "نشطة",
@@ -1263,7 +1269,41 @@
     "a11ySendSupportEmail": "إرسال بريد إلكتروني للدعم",
     "unexpectedErrorRestart": "واجه التطبيق خطأً غير متوقع. يرجى إعادة تشغيله.",
     "queryBoundaryMessage": "يرجى المحاولة مرة أخرى أو التواصل مع الدعم إذا استمرت المشكلة.",
-    "referralLinkFailed": "تعذّر تحميل رابط الإحالة. اسحب للتحديث وحاول مرة أخرى."
+    "referralLinkFailed": "تعذّر تحميل رابط الإحالة. اسحب للتحديث وحاول مرة أخرى.",
+    "byType": {
+      "network": {
+        "title": "خطأ في الاتصال",
+        "message": "يرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
+      },
+      "authentication": {
+        "title": "يلزم تسجيل الدخول",
+        "message": "يرجى تسجيل الدخول مرة أخرى للمتابعة."
+      },
+      "validation": {
+        "title": "إدخال غير صالح",
+        "message": "يرجى التحقق من البيانات المدخلة والمحاولة مرة أخرى."
+      },
+      "permission": {
+        "title": "تم رفض الوصول",
+        "message": "ليس لديك إذن لتنفيذ هذا الإجراء."
+      },
+      "notFound": {
+        "title": "غير موجود",
+        "message": "العنصر المطلوب غير موجود."
+      },
+      "serverError": {
+        "title": "خطأ في الخادم",
+        "message": "الخادم غير متاح حاليًا. يرجى المحاولة لاحقًا."
+      },
+      "clientError": {
+        "title": "خطأ في الطلب",
+        "message": "حدثت مشكلة في طلبك."
+      },
+      "unknown": {
+        "title": "خطأ",
+        "message": "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
+      }
+    }
   },
   "driver": {
     "activeDelivery": "التوصيل الجاري",
