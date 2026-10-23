@@ -75,8 +75,40 @@ Profile with a Startup Profile (DEX layout).
   production app was attached.
 - 2026-10-05: `@LargeTest` dropped (androidx.test:runner not on the classpath);
   the plugin selects tests by `enabledRules`, not by size annotation.
+- 2026-10-22: Correction to the first 2026-10-05 decision. "Decode memory is
+  already bounded" was wrong for react-native-image-picker 7.2.3:
+  `Utils.resizeImage` decoded the full-size photo before scaling it, on every
+  pick, because both screens pass `quality: 0.8` with a size limit. Measured on
+  the API 36 emulator: Report Problem peaked at 58.7 MB native for 12 MP and 196
+  MB for 48 MP; Edit Profile at 49.1 / 186.5 MB. Upstream main and 8.3.1 still
+  decode at full size, so a version bump does not fix it. Upstream PR #2417
+  (open, unreviewed) adds the sampling but keeps returning the full-size
+  original when the resize fails.
+- 2026-10-22: Fixed with `patches/react-native-image-picker@7.2.3.patch`. It
+  decodes with `inSampleSize`, recycles both bitmaps, and turns a failed resize
+  into `errorCode: 'others'` instead of the full-size original. It also clamps a
+  0-pixel target edge and treats a null mime type as JPEG. Peak native is now
+  18.8 MB at 1600 px and about 3-5 MB at 800 px for both 12 and 48 MP sources,
+  which is the sampled and scaled bitmaps together, not the sampled one alone.
+  Output size, EXIF orientation and JPEG quantisation tables are unchanged. The
+  sampler was calibrated against a known 45.8 MB allocation. Rejected: Glide or
+  another picker (larger change, same result), and server-side resizing (10 MB+
+  uploads on mobile data). Accepted behaviour change: a format the device cannot
+  decode (HEIC below API 28) now gets the generic photo error instead of Report
+  Problem's "type" message. Play's versionCode for the notice is still
+  unconfirmed; both inspected AABs (2026-10-07 and 2026-10-22) carry the same
+  mapping, so the frames (`nb1.D`, `nb1.y`, `xf3.t`, `aw0.b`) match either.
+- 2026-10-22: The patch's native tests run on no CI job, because CI has no
+  Android build. Run them by hand after any change to the patch or to
+  react-native-image-picker, on an API 26+ emulator (the memory test reads the
+  native heap, where bitmap pixels live from API 26):
+  `cd apps/mobile/android && ANDROID_SERIAL=emulator-5554 ENVFILE=.env.development ./gradlew :react-native-image-picker:testDebugUnitTest :react-native-image-picker:connectedDebugAndroidTest`
 
 ## Open questions
+
+- Non-blocking: an Android CI job would run the image-picker patch's native
+  tests on every change. It costs CI minutes (CLAUDE.md budget), so it is the
+  owner's call.
 
 - Non-blocking: if Supabase moves to Pro, flip
   `SUPABASE_IMAGE_TRANSFORMS_ENABLED` and run a real device pass on avatars and

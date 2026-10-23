@@ -525,9 +525,7 @@ export const ReportProblemScreen: React.FC<ReportProblemScreenProps> = ({ naviga
             onChangeText={setDescription}
             maxLength={ORDER_ISSUE_DESCRIPTION_MAX}
             multiline
-            textAlignVertical='top'
             editable={!isSending}
-            inputStyle={styles.textArea}
             {...(descriptionRequired
               ? {
                   helperText: t('orderIssue.descriptionHintOther', {
@@ -659,9 +657,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     reasons: {
       gap: sp.sm,
-    },
-    textArea: {
-      minHeight: sp['5xl'],
     },
     counter: {
       alignSelf: 'flex-end',

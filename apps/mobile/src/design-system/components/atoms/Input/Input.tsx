@@ -60,6 +60,7 @@ export const Input = forwardRef<TextInputInstance, InputProps>(
       accessibilityHint,
       accessibilityRole: _accessibilityRole,
       accessible: _accessible,
+      multiline = false,
       ...rest
     },
     ref,
@@ -92,6 +93,7 @@ export const Input = forwardRef<TextInputInstance, InputProps>(
       fullWidth,
       hasRenderableNode(leftIcon),
       hasRenderableNode(rightIcon),
+      multiline,
     );
 
     // Handle focus events
@@ -202,6 +204,7 @@ export const Input = forwardRef<TextInputInstance, InputProps>(
             placeholderTextColor={theme.colors.onSurfaceVariant}
             selectionColor={theme.colors.primary}
             testID={testID}
+            multiline={multiline}
             accessibilityLabel={
               accessibilityLabel ?? (typeof label === 'string' ? label : undefined)
             }

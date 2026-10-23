@@ -362,16 +362,42 @@ describe('photo picking', () => {
     );
   });
 
-  it('asks the gallery for a single photo', async () => {
+  it('asks the gallery for a single shrunken photo', async () => {
     await renderForm();
     mockLaunchImageLibrary.mockResolvedValue({ assets: [PHOTO_ASSET] });
     await act(async () => {
       fireEvent.press(screen.getByTestId('order-issue-choose-photo'));
     });
+    // The gallery is where 12-48 MP originals come from: the native side only
+    // shrinks them when these limits are passed
     expect(mockLaunchImageLibrary).toHaveBeenCalledWith(
-      expect.objectContaining({ mediaType: 'photo', selectionLimit: 1, includeBase64: false }),
+      expect.objectContaining({
+        mediaType: 'photo',
+        maxWidth: ORDER_ISSUE_PHOTO_MAX_EDGE_PX,
+        maxHeight: ORDER_ISSUE_PHOTO_MAX_EDGE_PX,
+        quality: 0.8,
+        selectionLimit: 1,
+        includeBase64: false,
+      }),
     );
     expect(screen.getByTestId('order-issue-photo-preview')).toBeTruthy();
+  });
+
+  it('explains a gallery photo the phone could not shrink', async () => {
+    // A failed native resize answers errorCode 'others', never the full-size original
+    await renderForm();
+    mockLaunchImageLibrary.mockResolvedValue({
+      errorCode: 'others',
+      errorMessage: 'Could not resize image: java.io.IOException: Could not decode image',
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('order-issue-choose-photo'));
+    });
+    expect(screen.getByTestId('order-issue-photo-problem').props['children']).toBe(
+      en.orderIssue.photoErrors.others,
+    );
+    expect(screen.queryByText(/Could not resize image/)).toBeNull();
+    expect(screen.queryByTestId('order-issue-photo-preview')).toBeNull();
   });
 
   it('does nothing when the user backs out of the camera', async () => {
