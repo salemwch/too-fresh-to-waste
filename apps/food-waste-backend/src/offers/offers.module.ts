@@ -7,7 +7,6 @@ import { EstablishmentsModule } from '../establishments/establishments.module';
 import { SustainabilityModule } from '../sustainability/sustainability.module';
 
 import { AdminEstablishmentEventsListener } from './listeners/admin-establishment-events.listener';
-import { FavoriteEventsListener } from './listeners/favorite-events.listener';
 import { OffersController } from './offers.controller';
 import { OffersService } from './offers.service';
 import { Offer, OfferSchema } from './schemas/offer.schema';
@@ -39,7 +38,6 @@ import { Offer, OfferSchema } from './schemas/offer.schema';
   controllers: [OffersController],
   providers: [
     OffersService,
-    FavoriteEventsListener, // Event listener for favorite-related events
     AdminEstablishmentEventsListener, // Event listener for admin establishment events
   ],
   exports: [OffersService, MongooseModule],

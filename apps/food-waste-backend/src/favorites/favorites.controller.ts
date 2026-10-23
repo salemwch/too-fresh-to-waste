@@ -53,6 +53,11 @@ export class FavoritesController {
   @ApiOperation({ summary: 'Add item to favorites' })
   @ApiResponse({ status: 201, description: 'Item added to favorites successfully' })
   @ApiResponse({ status: 409, description: 'Item is already in favorites' })
+  @ApiResponse({
+    status: 404,
+    description:
+      'OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: the item does not exist or was deleted',
+  })
   async addFavorite(@GetUser('id') userId: string, @Body() addFavoriteDto: AddFavoriteDto) {
     const result = await this.favoritesService.addFavorite(userId, addFavoriteDto);
     return result;
@@ -163,6 +168,12 @@ export class FavoritesController {
     },
   })
   @ApiResponse({ status: 400, description: 'Invalid input' })
+  @ApiResponse({
+    status: 404,
+    description:
+      'OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: adding an item that does not exist or was ' +
+      'deleted. Removing is never refused.',
+  })
   @ApiResponse({ status: 429, description: 'Too many requests (rate limit exceeded)' })
   async toggleFavorite(
     @GetUser('id') userId: string,

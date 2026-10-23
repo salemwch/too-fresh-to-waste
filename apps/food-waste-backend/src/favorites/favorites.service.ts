@@ -1,10 +1,17 @@
-import { Injectable, NotFoundException, Logger, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  Logger,
+  ConflictException,
+  HttpException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types, PipelineStage, FlattenMaps } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types, PipelineStage, FlattenMaps } from 'mongoose';
 
 import { FavoriteAddedEvent, FavoriteRemovedEvent } from '../common/events';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
+import { TimezoneUtil } from '../common/utils/timezone.util';
 import { EstablishmentDocument } from '../establishments/schemas/establishment.schema';
 import { OfferPresenter } from '../offers/presenters/offer.presenter';
 import { OfferDocument } from '../offers/schemas/offer.schema';
@@ -56,184 +63,347 @@ export class FavoritesService {
     private readonly eventBus: EventBusService,
   ) {}
 
+  /**
+   * Adds an item, or brings back one the user removed. Refused for an offer or
+   * establishment that does not exist or was deleted. The favourite and
+   * `favoriteCount` change in one transaction, and `favorite.added` follows
+   * the commit.
+   */
   async addFavorite(userId: string, addFavoriteDto: AddFavoriteDto): Promise<FavoriteDocument> {
     try {
-      const existingFavorite = await this.favoriteModel.findOne({
-        userId: new Types.ObjectId(userId),
-        type: addFavoriteDto.type,
-        itemId: new Types.ObjectId(addFavoriteDto.itemId),
-      });
+      const { type } = addFavoriteDto;
+      const owner = new Types.ObjectId(userId);
+      const item = new Types.ObjectId(addFavoriteDto.itemId);
 
-      if (existingFavorite) {
-        if (existingFavorite.isActive) {
+      const { favorite, created } = await this.inTransaction(async session => {
+        const existing = await this.favoriteModel.findOne(
+          { userId: owner, type, itemId: item },
+          null,
+          { session },
+        );
+        if (existing?.isActive) {
           throw new ConflictException(appError('FAVORITE_ALREADY_ADDED'));
         }
-        // Reactivate existing favorite
-        existingFavorite.isActive = true;
-        existingFavorite.addedAt = new Date();
-        if (addFavoriteDto.preferences) {
-          existingFavorite.preferences = {
-            notifications: addFavoriteDto.preferences.notifications ?? true,
-            emailAlerts: addFavoriteDto.preferences.emailAlerts ?? true,
-            pushNotifications: addFavoriteDto.preferences.pushNotifications ?? true,
-            preferredTimes: addFavoriteDto.preferences.preferredTimes ?? [],
-            preferredDays: addFavoriteDto.preferences.preferredDays ?? [],
-            maxDistance: addFavoriteDto.preferences.maxDistance ?? 5,
-          };
-        }
-        return existingFavorite.save();
-      }
+        await this.assertCanBeFavorited(type, item, session);
 
-      const favorite = new this.favoriteModel({
-        userId: new Types.ObjectId(userId),
-        type: addFavoriteDto.type,
-        itemId: new Types.ObjectId(addFavoriteDto.itemId),
-        itemName: addFavoriteDto.itemName,
-        itemImage: addFavoriteDto.itemImage,
-        preferences: addFavoriteDto.preferences
-          ? {
+        let saved: FavoriteDocument;
+        if (existing) {
+          // Reactivate existing favorite
+          existing.isActive = true;
+          existing.addedAt = new Date();
+          if (addFavoriteDto.preferences) {
+            existing.preferences = {
               notifications: addFavoriteDto.preferences.notifications ?? true,
               emailAlerts: addFavoriteDto.preferences.emailAlerts ?? true,
               pushNotifications: addFavoriteDto.preferences.pushNotifications ?? true,
               preferredTimes: addFavoriteDto.preferences.preferredTimes ?? [],
               preferredDays: addFavoriteDto.preferences.preferredDays ?? [],
               maxDistance: addFavoriteDto.preferences.maxDistance ?? 5,
-            }
-          : {
-              notifications: true,
-              emailAlerts: true,
-              pushNotifications: true,
-              preferredTimes: [],
-              preferredDays: [],
-              maxDistance: 5,
-            },
-        tags: addFavoriteDto.tags ?? [],
-        notes: addFavoriteDto.notes,
+            };
+          }
+          saved = await existing.save({ session });
+        } else {
+          saved = await new this.favoriteModel({
+            userId: owner,
+            type,
+            itemId: item,
+            itemName: addFavoriteDto.itemName,
+            itemImage: addFavoriteDto.itemImage,
+            preferences: addFavoriteDto.preferences
+              ? {
+                  notifications: addFavoriteDto.preferences.notifications ?? true,
+                  emailAlerts: addFavoriteDto.preferences.emailAlerts ?? true,
+                  pushNotifications: addFavoriteDto.preferences.pushNotifications ?? true,
+                  preferredTimes: addFavoriteDto.preferences.preferredTimes ?? [],
+                  preferredDays: addFavoriteDto.preferences.preferredDays ?? [],
+                  maxDistance: addFavoriteDto.preferences.maxDistance ?? 5,
+                }
+              : {
+                  notifications: true,
+                  emailAlerts: true,
+                  pushNotifications: true,
+                  preferredTimes: [],
+                  preferredDays: [],
+                  maxDistance: 5,
+                },
+            tags: addFavoriteDto.tags ?? [],
+            notes: addFavoriteDto.notes,
+          }).save({ session });
+        }
+
+        await this.adjustFavoriteCount(type, item, 1, session);
+        return { favorite: saved, created: existing === null };
       });
 
-      const saved = await favorite.save();
-      await this.updateInteractionCount(saved._id.toString());
-
-      // Emit event for offers module to update favorite count
-      try {
-        await this.eventBus.emit(
-          'favorite.added',
-          new FavoriteAddedEvent(saved._id.toString(), userId, addFavoriteDto.itemId, new Date()),
-        );
-      } catch (eventError) {
-        this.logger.error(
-          `Failed to emit favorite.added event: ${eventError instanceof Error ? eventError.message : 'Unknown error'}`,
-        );
+      if (created) {
+        await this.updateInteractionCount(favorite._id.toString());
       }
+      await this.publish(
+        'favorite.added',
+        new FavoriteAddedEvent(
+          favorite._id.toString(),
+          userId,
+          type,
+          addFavoriteDto.itemId,
+          favorite.addedAt,
+        ),
+      );
 
       this.logger.log(
         `Favorite added: ${addFavoriteDto.type} ${addFavoriteDto.itemId} for user ${userId}`,
       );
-      return saved;
+      return favorite;
     } catch (error) {
-      this.logger.error(
-        `Error adding favorite: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error.stack : undefined,
-      );
+      this.logFailure('Error adding favorite', error);
       throw error;
     }
   }
 
+  /**
+   * Removes a favourite. Removing one that is already removed succeeds and
+   * changes nothing, so a retried request does not count twice.
+   */
   async removeFavorite(userId: string, favoriteId: string): Promise<void> {
     try {
-      const result = await this.favoriteModel.findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(favoriteId),
-          userId: new Types.ObjectId(userId),
-        },
-        { isActive: false },
-      );
-
-      if (!result) {
-        throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
-      }
-
-      // Emit event for offers module to update favorite count
-      try {
-        await this.eventBus.emit(
-          'favorite.removed',
-          new FavoriteRemovedEvent(favoriteId, userId, result.itemId.toString(), new Date()),
-        );
-      } catch (eventError) {
-        this.logger.error(
-          `Failed to emit favorite.removed event: ${eventError instanceof Error ? eventError.message : 'Unknown error'}`,
-        );
+      const removed = await this.deactivate({
+        _id: new Types.ObjectId(favoriteId),
+        userId: new Types.ObjectId(userId),
+      });
+      if (removed) {
+        await this.publishRemoved(removed, userId);
       }
 
       this.logger.log(`Favorite removed: ${favoriteId} for user ${userId}`);
     } catch (error) {
-      this.logger.error(
-        `Error removing favorite: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error.stack : undefined,
-      );
+      this.logFailure('Error removing favorite', error);
       throw error;
     }
   }
 
   async removeFavoriteByItem(userId: string, type: FavoriteType, itemId: string): Promise<void> {
     try {
-      const result = await this.favoriteModel.findOneAndUpdate(
-        {
-          userId: new Types.ObjectId(userId),
-          type,
-          itemId: new Types.ObjectId(itemId),
-        },
-        { isActive: false },
-      );
-
-      if (!result) {
-        throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
+      const removed = await this.deactivate({
+        userId: new Types.ObjectId(userId),
+        type,
+        itemId: new Types.ObjectId(itemId),
+      });
+      if (removed) {
+        await this.publishRemoved(removed, userId);
       }
 
       this.logger.log(`Favorite removed: ${type} ${itemId} for user ${userId}`);
     } catch (error) {
-      this.logger.error(
-        `Error removing favorite by item: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error.stack : undefined,
-      );
+      this.logFailure('Error removing favorite by item', error);
       throw error;
     }
   }
 
+  /**
+   * Updates a favourite's settings. An `isActive` that changes the state is an
+   * add or a removal like any other: refused for a deleted item when it turns
+   * the favourite on, and counted once either way.
+   */
   async updateFavorite(
     userId: string,
     favoriteId: string,
     updateDto: UpdateFavoriteDto,
   ): Promise<FavoriteDocument> {
     try {
-      const favorite = await this.favoriteModel.findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(favoriteId),
-          userId: new Types.ObjectId(userId),
-        },
-        {
-          $set: {
-            ...updateDto,
-            lastInteraction: new Date(),
-          },
-          $inc: { interactionCount: 1 },
-        },
-        { new: true },
-      );
+      const { isActive, ...settings } = updateDto;
+      const filter = { _id: new Types.ObjectId(favoriteId), userId: new Types.ObjectId(userId) };
 
-      if (!favorite) {
-        throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
+      const { favorite, turnedTo } = await this.inTransaction(async session => {
+        const before = await this.favoriteModel
+          .findOne(filter, { type: 1, itemId: 1, isActive: 1 }, { session })
+          .lean();
+        if (!before) {
+          throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
+        }
+
+        const flips = isActive !== undefined && isActive !== before.isActive;
+        if (flips && isActive) {
+          await this.assertCanBeFavorited(before.type, before.itemId, session);
+        }
+
+        const now = new Date();
+        const updated = await this.favoriteModel.findOneAndUpdate(
+          filter,
+          {
+            $set: {
+              ...settings,
+              ...(isActive !== undefined ? { isActive } : {}),
+              ...(flips && isActive ? { addedAt: now } : {}),
+              lastInteraction: now,
+            },
+            $inc: { interactionCount: 1 },
+          },
+          { new: true, session },
+        );
+        if (!updated) {
+          throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
+        }
+
+        if (flips) {
+          await this.adjustFavoriteCount(before.type, before.itemId, isActive ? 1 : -1, session);
+        }
+        return { favorite: updated, turnedTo: flips ? isActive : undefined };
+      });
+
+      if (turnedTo === true) {
+        await this.publish(
+          'favorite.added',
+          new FavoriteAddedEvent(
+            favorite._id.toString(),
+            userId,
+            favorite.type,
+            favorite.itemId.toString(),
+            favorite.addedAt,
+          ),
+        );
+      } else if (turnedTo === false) {
+        await this.publishRemoved(favorite, userId);
       }
 
       this.logger.log(`Favorite updated: ${favoriteId} for user ${userId}`);
       return favorite;
     } catch (error) {
-      this.logger.error(
-        `Error updating favorite: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error.stack : undefined,
-      );
+      this.logFailure('Error updating favorite', error);
       throw error;
     }
+  }
+
+  // ─── Favourite state: the one place that adds, removes and counts ───────
+
+  /**
+   * Refuses to favourite an offer or establishment that does not exist or was
+   * deleted (soft delete, `isDeleted`), with the code the rest of the API uses
+   * for a missing one. A category has no collection to look in. Removing is
+   * never gated: a user must be able to clear a favourite whose item is gone.
+   */
+  private async assertCanBeFavorited(
+    type: FavoriteType,
+    itemId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<void> {
+    const live = { _id: itemId, isDeleted: { $ne: true } };
+    if (type === FavoriteType.OFFER) {
+      const offer = await this.offerModel.exists(live).session(session);
+      if (offer === null) {
+        throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+      }
+    } else if (type === FavoriteType.ESTABLISHMENT) {
+      const establishment = await this.establishmentModel.exists(live).session(session);
+      if (establishment === null) {
+        throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+      }
+    }
+  }
+
+  /**
+   * Moves `offer.favoriteCount` with the favourite's own change, in the same
+   * transaction, so it moves exactly once per add or removal whichever path
+   * made it. This is its only writer: the offers module no longer counts from
+   * `favorite.added` / `favorite.removed`.
+   *
+   * `updateOne` also reaches a deleted offer (the soft-delete filter is on
+   * finds), so removing the favourite of a deleted offer still leaves a right
+   * count should the offer be restored. A count never goes below 0: `$inc`
+   * skips the schema's `min`, and counts kept before this fix can be short.
+   *
+   * Establishments carry no favoriteCount.
+   */
+  private async adjustFavoriteCount(
+    type: FavoriteType,
+    itemId: Types.ObjectId,
+    delta: 1 | -1,
+    session: ClientSession,
+  ): Promise<void> {
+    if (type !== FavoriteType.OFFER) {
+      return;
+    }
+    const filter = delta < 0 ? { _id: itemId, favoriteCount: { $gt: 0 } } : { _id: itemId };
+    await this.offerModel.updateOne(filter, { $inc: { favoriteCount: delta } }, { session });
+  }
+
+  /**
+   * Turns one favourite off. Returns it when it was on, null when it was
+   * already off; throws FAVORITE_NOT_FOUND when there is no such favourite.
+   */
+  private async deactivate(
+    filter: FilterQuery<FavoriteDocument>,
+  ): Promise<FavoriteDocument | null> {
+    const removed = await this.inTransaction(async session => {
+      const turnedOff = await this.favoriteModel.findOneAndUpdate(
+        { ...filter, isActive: true },
+        { $set: { isActive: false } },
+        { new: true, session },
+      );
+      if (turnedOff) {
+        await this.adjustFavoriteCount(turnedOff.type, turnedOff.itemId, -1, session);
+        return turnedOff;
+      }
+      const exists = await this.favoriteModel.exists(filter).session(session);
+      if (exists === null) {
+        throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
+      }
+      return null;
+    });
+    return removed;
+  }
+
+  /**
+   * Runs `work` in a transaction, retried by the driver on a transient error
+   * (two writes to the same favourite at once). Anything published from
+   * inside would be published once per attempt, so events go after it.
+   */
+  private async inTransaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = await this.favoriteModel.db.startSession();
+    try {
+      // Driver 6 resolves withTransaction with the callback's value.
+      const result = await session.withTransaction(async () => {
+        const value = await work(session);
+        return value;
+      });
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private async publishRemoved(favorite: FavoriteDocument, userId: string): Promise<void> {
+    await this.publish(
+      'favorite.removed',
+      new FavoriteRemovedEvent(
+        favorite._id.toString(),
+        userId,
+        favorite.type,
+        favorite.itemId.toString(),
+        new Date(),
+      ),
+    );
+  }
+
+  /** After the commit: the change stands whether or not a listener hears of it. */
+  private async publish(
+    name: 'favorite.added' | 'favorite.removed',
+    event: FavoriteAddedEvent | FavoriteRemovedEvent,
+  ): Promise<void> {
+    try {
+      await this.eventBus.emit(name, event);
+    } catch (error) {
+      this.logFailure(`Failed to emit ${name} event`, error);
+    }
+  }
+
+  /** A refusal (404, 409) is an answer, not a failure: only the rest is logged. */
+  private logFailure(context: string, error: unknown): void {
+    if (error instanceof HttpException) {
+      return;
+    }
+    this.logger.error(
+      `${context}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      error instanceof Error ? error.stack : undefined,
+    );
   }
 
   async getUserFavorites(
@@ -1346,10 +1516,11 @@ export class FavoritesService {
 
     switch (period) {
       case 'day':
-        startDate = new Date(now);
-        startDate.setHours(0, 0, 0, 0);
-        endDate.setHours(23, 59, 59, 999);
-        break;
+        // Today in Tunis, not the server's day (UTC in production).
+        return {
+          startDate: TimezoneUtil.getStartOfDay(now),
+          endDate: TimezoneUtil.getEndOfDay(now),
+        };
       case 'week':
         startDate = new Date(now);
         startDate.setDate(now.getDate() - 7);
@@ -1384,11 +1555,13 @@ export class FavoritesService {
     let startDate: Date;
 
     switch (period) {
-      case 'day':
-        startDate = new Date(currentStartDate);
-        startDate.setDate(currentStartDate.getDate() - 1);
-        endDate.setDate(currentStartDate.getDate() - 1);
-        break;
+      case 'day': {
+        // The whole of yesterday in Tunis. This used to move the end back a day
+        // too, so the window started and ended at the same instant and every
+        // item read as +100%.
+        const yesterday = TimezoneUtil.addDays(currentStartDate, -1);
+        return { startDate: yesterday, endDate: TimezoneUtil.getEndOfDay(yesterday) };
+      }
       case 'week':
         startDate = new Date(currentStartDate);
         startDate.setDate(currentStartDate.getDate() - 7);
@@ -1568,9 +1741,12 @@ export class FavoritesService {
    *
    * Features:
    * - Atomic update of both favorites collection and offer.favoriteCount
-   * - Transaction rollback on error
+   * - Transaction retried on a transient error, rolled back on any other
    * - Upsert to handle race conditions
    * - Prevents duplicate favorites (unique index)
+   * - Adding is refused for an offer or establishment that does not exist or
+   *   was deleted; removing never is
+   * - `favorite.added` / `favorite.removed` follow the commit, once
    *
    * @param userId - User ID
    * @param type - Favorite type
@@ -1586,130 +1762,59 @@ export class FavoritesService {
     itemName?: string,
     itemImage?: string,
   ): Promise<boolean> {
-    this.logger.log(
-      `🔄 [toggleFavorite] START | userId: ${userId} | type: ${type} | itemId: ${itemId}`,
-    );
-
-    // Start MongoDB session for transaction
-    const session = await this.favoriteModel.db.startSession();
-    session.startTransaction();
-
     try {
-      // Check if favorite exists
-      const existing = await this.favoriteModel.findOne(
-        {
-          userId: new Types.ObjectId(userId),
-          itemId: new Types.ObjectId(itemId),
-          type,
-        },
-        null,
-        { session },
-      );
+      const owner = new Types.ObjectId(userId);
+      const item = new Types.ObjectId(itemId);
+      const key = { userId: owner, itemId: item, type };
 
-      this.logger.log(
-        `🔍 [toggleFavorite] Existing favorite check | found: ${!!existing} | isActive: ${existing?.isActive}`,
-      );
+      const { added, favorite } = await this.inTransaction(async session => {
+        const existing = await this.favoriteModel.findOne(key, null, { session });
 
-      if (existing?.isActive) {
-        // REMOVE favorite (soft delete)
-        existing.isActive = false;
-        await existing.save({ session });
-
-        // Atomically decrement favoriteCount on offer
-        if (type === FavoriteType.OFFER) {
-          await this.offerModel.findByIdAndUpdate(
-            itemId,
-            { $inc: { favoriteCount: -1 } },
-            { session },
-          );
-        } else if (type === FavoriteType.ESTABLISHMENT) {
-          await this.establishmentModel.findByIdAndUpdate(
-            itemId,
-            { $inc: { favoriteCount: -1 } },
-            { session },
-          );
+        if (existing?.isActive) {
+          // REMOVE favorite (soft delete)
+          existing.isActive = false;
+          await existing.save({ session });
+          await this.adjustFavoriteCount(type, item, -1, session);
+          return { added: false, favorite: existing };
         }
 
-        // Emit event
-        await this.eventBus.emit('favorite.removed', {
-          favoriteId: existing._id.toString(),
-          userId,
-          itemId,
-          type,
-          removedAt: new Date(),
-        });
-
-        await session.commitTransaction();
-        this.logger.log(
-          `✅ [toggleFavorite] REMOVED | userId: ${userId} | itemId: ${itemId} | committed: true`,
-        );
-        return false;
-      }
-      // ADD favorite (upsert to handle race conditions)
-      const favorite = await this.favoriteModel.findOneAndUpdate(
-        { userId: new Types.ObjectId(userId), itemId: new Types.ObjectId(itemId), type },
-        {
-          $set: {
-            userId: new Types.ObjectId(userId),
-            itemId: new Types.ObjectId(itemId),
-            type,
-            itemName,
-            itemImage,
-            isActive: true,
-            addedAt: new Date(),
+        // ADD favorite (upsert to handle race conditions)
+        await this.assertCanBeFavorited(type, item, session);
+        const upserted = await this.favoriteModel.findOneAndUpdate(
+          key,
+          {
+            $set: {
+              userId: owner,
+              itemId: item,
+              type,
+              itemName,
+              itemImage,
+              isActive: true,
+              addedAt: new Date(),
+            },
           },
-        },
-        { upsert: true, new: true, session },
-      );
+          { upsert: true, new: true, session },
+        );
+        await this.adjustFavoriteCount(type, item, 1, session);
+        return { added: true, favorite: upserted };
+      });
 
-      // Atomically increment favoriteCount on offer
-      if (type === FavoriteType.OFFER) {
-        await this.offerModel.findByIdAndUpdate(
-          itemId,
-          { $inc: { favoriteCount: 1 } },
-          { session },
+      if (added) {
+        await this.publish(
+          'favorite.added',
+          new FavoriteAddedEvent(favorite._id.toString(), userId, type, itemId, favorite.addedAt),
         );
-      } else if (type === FavoriteType.ESTABLISHMENT) {
-        await this.establishmentModel.findByIdAndUpdate(
-          itemId,
-          { $inc: { favoriteCount: 1 } },
-          { session },
-        );
+      } else {
+        await this.publishRemoved(favorite, userId);
       }
 
-      // Emit event
-      await this.eventBus.emit('favorite.added', {
-        favoriteId: favorite._id.toString(),
-        userId,
-        itemId,
-        type,
-        addedAt: new Date(),
-      });
-
-      await session.commitTransaction();
       this.logger.log(
-        `✅ [toggleFavorite] ADDED | userId: ${userId} | itemId: ${itemId} | favoriteId: ${favorite._id} | committed: true`,
+        `[toggleFavorite] ${added ? 'ADDED' : 'REMOVED'} | userId: ${userId} | type: ${type} | itemId: ${itemId}`,
       );
-
-      // ✅ DIAGNOSTIC: Verify favorite was actually saved
-      const verification = await this.favoriteModel.findById(favorite._id);
-      this.logger.log(
-        `🔍 [toggleFavorite] Post-commit verification | found: ${!!verification} | isActive: ${verification?.isActive}`,
-      );
-
-      return true;
+      return added;
     } catch (error) {
-      // Rollback on error
-      await session.abortTransaction();
-      this.logger.error('Failed to toggle favorite (transaction rolled back)', {
-        userId,
-        type,
-        itemId,
-        error,
-      });
+      this.logFailure(`Failed to toggle favorite ${type} ${itemId} for user ${userId}`, error);
       throw error;
-    } finally {
-      void session.endSession();
     }
   }
 }

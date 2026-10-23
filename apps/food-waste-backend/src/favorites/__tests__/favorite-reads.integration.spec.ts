@@ -72,6 +72,20 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
 
   const newId = (): string => new Types.ObjectId().toString();
 
+  /** The toggle refuses an item that does not exist, so each case adds a real one. */
+  async function live(collection: 'offers' | 'establishments', id = newId()): Promise<string> {
+    await connection.collection(collection).insertOne({
+      _id: new Types.ObjectId(id),
+      isDeleted: false,
+      ...(collection === 'offers' ? { favoriteCount: 0 } : {}),
+    });
+    return id;
+  }
+  async function liveOffer(): Promise<string> {
+    const id = await live('offers');
+    return id;
+  }
+
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
       dbName: `favorite_reads_${Date.now()}`,
@@ -100,7 +114,7 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
     });
 
     it('answers true once the toggle has added it', async () => {
-      const [user, offer] = [newId(), newId()];
+      const [user, offer] = [newId(), await liveOffer()];
 
       expect(await favorites.toggleFavorite(user, FavoriteType.OFFER, offer)).toBe(true);
 
@@ -108,7 +122,7 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
     });
 
     it('answers false once the toggle has removed it, although the row is kept', async () => {
-      const [user, offer] = [newId(), newId()];
+      const [user, offer] = [newId(), await liveOffer()];
       await favorites.toggleFavorite(user, FavoriteType.OFFER, offer);
 
       expect(await favorites.toggleFavorite(user, FavoriteType.OFFER, offer)).toBe(false);
@@ -122,7 +136,7 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
     });
 
     it('answers true again when a removed favourite is added back', async () => {
-      const [user, offer] = [newId(), newId()];
+      const [user, offer] = [newId(), await liveOffer()];
       await favorites.toggleFavorite(user, FavoriteType.OFFER, offer);
       await favorites.toggleFavorite(user, FavoriteType.OFFER, offer);
 
@@ -132,14 +146,14 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
     });
 
     it("does not answer for someone else's favourite", async () => {
-      const [owner, other, offer] = [newId(), newId(), newId()];
+      const [owner, other, offer] = [newId(), newId(), await liveOffer()];
       await favorites.toggleFavorite(owner, FavoriteType.OFFER, offer);
 
       expect(await favorites.checkIsFavorite(other, FavoriteType.OFFER, offer)).toBe(false);
     });
 
     it('does not take a favourite of one type for another with the same id', async () => {
-      const [user, id] = [newId(), newId()];
+      const [user, id] = [newId(), await live('establishments')];
       await favorites.toggleFavorite(user, FavoriteType.ESTABLISHMENT, id);
 
       expect(await favorites.checkIsFavorite(user, FavoriteType.OFFER, id)).toBe(false);
@@ -147,7 +161,7 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
     });
 
     it('answers the app as { isFavorite }, the field it reads', async () => {
-      const [user, offer] = [newId(), newId()];
+      const [user, offer] = [newId(), await liveOffer()];
       await favorites.toggleFavorite(user, FavoriteType.OFFER, offer);
 
       const controller = new FavoritesController(favorites);
@@ -169,7 +183,12 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
   describe('the ids', () => {
     it("lists the user's active offer favourites only", async () => {
       const [user, other] = [newId(), newId()];
-      const [kept, removed, shop, othersOffer] = [newId(), newId(), newId(), newId()];
+      const [kept, removed, othersOffer] = [
+        await liveOffer(),
+        await liveOffer(),
+        await liveOffer(),
+      ];
+      const shop = await live('establishments');
       await favorites.toggleFavorite(user, FavoriteType.OFFER, kept);
       await favorites.toggleFavorite(user, FavoriteType.OFFER, removed);
       await favorites.toggleFavorite(user, FavoriteType.OFFER, removed);
@@ -184,7 +203,7 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
     });
 
     it('answers the app with the ids under data.ids, the field it reads', async () => {
-      const [user, offer] = [newId(), newId()];
+      const [user, offer] = [newId(), await liveOffer()];
       await favorites.toggleFavorite(user, FavoriteType.OFFER, offer);
 
       const controller = new FavoritesController(favorites);
