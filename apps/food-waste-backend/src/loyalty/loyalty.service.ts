@@ -72,6 +72,13 @@ export interface LeaderboardEntry {
   currentTier: string;
   totalPoints: number;
   isCurrentUser: boolean;
+  /**
+   * No name to show: hidden by the user's leaderboard consent, or the account
+   * has none. The app renders its own word for it in the user's language;
+   * `firstName` still carries the English "Anonymous" / "Unknown" for app
+   * versions that predate this field.
+   */
+  isAnonymous: boolean;
   percentile?: number;
 }
 
@@ -792,6 +799,7 @@ export class LoyaltyService {
     const badges = doc.badges ?? [];
     const mostRecentBadge = badges.length > 0 ? badges[badges.length - 1] : null;
     const showReal = doc.leaderboardConsent?.showRealName ?? true;
+    const hasName = [user.firstName, user.lastName].some(part => (part ?? '').trim() !== '');
 
     return {
       rank,
@@ -804,6 +812,7 @@ export class LoyaltyService {
       currentTier: doc.currentTier ?? 'Bronze',
       totalPoints: doc.totalPoints ?? 0,
       isCurrentUser: doc.userId.equals(currentUserObjectId),
+      isAnonymous: !showReal || !hasName,
     };
   }
 

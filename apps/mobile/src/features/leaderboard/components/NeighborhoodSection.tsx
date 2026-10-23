@@ -7,6 +7,7 @@ import { getBadgeTitleKey } from '@/features/loyalty/constants/badges';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
 
 import type { LeaderboardNeighborhoodEntry } from '../types/leaderboard.types';
+import { leaderboardName } from '../utils/leaderboardName';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -32,7 +33,8 @@ const NeighborhoodRow: React.FC<{ entry: LeaderboardNeighborhoodEntry }> = ({ en
   // Same rule as LeaderboardRow: translate a known badge type, else show the server's name.
   const badgeTitleKey = getBadgeTitleKey(entry.currentBadgeType);
   const isAnchor = entry.isAnchor;
-  const initials = `${entry.firstName?.[0] ?? '?'}${entry.lastName?.[0] ?? ''}`.toUpperCase();
+  const name = leaderboardName(entry, t);
+  const initials = `${name.firstName[0] ?? '?'}${name.lastName[0] ?? ''}`.toUpperCase();
   const optimizedUri =
     entry.profileImage != null
       ? (getOptimizedImageUrl(entry.profileImage, IMAGE_PRESETS.avatar) ?? entry.profileImage)
@@ -57,7 +59,7 @@ const NeighborhoodRow: React.FC<{ entry: LeaderboardNeighborhoodEntry }> = ({ en
 
       <View style={styles.nameCol}>
         <Text style={[styles.name, isAnchor && styles.nameAnchor]} numberOfLines={1}>
-          {entry.firstName} {entry.lastName}
+          {name.firstName} {name.lastName}
         </Text>
         {entry.currentBadge != null && (
           <Text style={styles.badge} numberOfLines={1}>

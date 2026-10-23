@@ -12,6 +12,12 @@ export interface LeaderboardEntry {
   currentTier: string;
   totalPoints: number;
   isCurrentUser: boolean;
+  /**
+   * No name to show: hidden by the player's consent, or the account has none.
+   * Show the app's own word for it; `firstName` then holds the English
+   * placeholder kept for older apps. Absent from a server that predates it.
+   */
+  isAnonymous?: boolean;
   percentile?: number;
 }
 

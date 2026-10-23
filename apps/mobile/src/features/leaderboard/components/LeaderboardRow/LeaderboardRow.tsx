@@ -36,6 +36,7 @@ import {
   TEXT_PRIMARY,
   TEXT_TERTIARY,
 } from '../../constants/palette';
+import { leaderboardName } from '../../utils/leaderboardName';
 import { DEFAULT_PRIZE_RANKS } from '../../utils/prizeTiers';
 
 import type { LeaderboardEntry } from '../../types/leaderboard.types';
@@ -113,6 +114,7 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
   // styling, because it marks position, not a prize entitlement — the tier
   // cards are what state what is actually won.
   const medal = entry.rank <= prizeRanks ? MEDAL[entry.rank] : undefined;
+  const name = leaderboardName(entry, t);
 
   return (
     <View
@@ -128,14 +130,14 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
 
       <UserAvatar
         uri={entry.profileImage}
-        firstName={entry.firstName}
-        lastName={entry.lastName}
+        firstName={name.firstName}
+        lastName={name.lastName}
         size={AVATAR_SIZE}
       />
 
       <View style={styles.nameCol}>
         <Text style={[styles.fullName, entry.isCurrentUser && styles.fullNameMe]} numberOfLines={1}>
-          {entry.firstName} {entry.lastName}
+          {name.firstName} {name.lastName}
         </Text>
         {entry.currentBadge != null && (
           <Text style={styles.badgeLabel} numberOfLines={1}>

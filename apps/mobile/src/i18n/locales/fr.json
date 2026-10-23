@@ -1778,7 +1778,8 @@
     "pointsCompact_other": "{{formatted}} pts",
     "topPercentile": "Top {{percentile}} %",
     "consentBody": "Vos points de fidélité sont comptabilisés. Voulez-vous apparaître dans le classement de la communauté avec votre nom et votre photo, ou rester anonyme ?",
-    "showNameAndPhoto": "Afficher mon nom et ma photo"
+    "showNameAndPhoto": "Afficher mon nom et ma photo",
+    "anonymousName": "Anonyme"
   },
   "voting": {
     "a11ySelectPrizeHint": "Sélectionne ce prix comme votre choix de vote",

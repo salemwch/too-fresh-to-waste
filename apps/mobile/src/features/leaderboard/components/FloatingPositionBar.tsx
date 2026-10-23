@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
 
 import type { LeaderboardEntry } from '../types/leaderboard.types';
+import { leaderboardName } from '../utils/leaderboardName';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 const PRIMARY_DARK = colorTokens.base.primary[500];
@@ -36,7 +37,8 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
     }).start();
   }, [visible, translateY]);
 
-  const initials = `${entry.firstName[0] ?? '?'}${entry.lastName[0] ?? ''}`.toUpperCase();
+  const name = leaderboardName(entry, t);
+  const initials = `${name.firstName[0] ?? '?'}${name.lastName[0] ?? ''}`.toUpperCase();
   const optimizedUri =
     entry.profileImage != null
       ? (getOptimizedImageUrl(entry.profileImage, IMAGE_PRESETS.avatar) ?? entry.profileImage)
@@ -71,7 +73,7 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
         {/* Name + rank */}
         <View style={styles.info}>
           <Text style={styles.name} numberOfLines={1}>
-            {entry.firstName} {entry.lastName}
+            {name.firstName} {name.lastName}
           </Text>
           <Text style={styles.points}>
             {t('leaderboard.points', {

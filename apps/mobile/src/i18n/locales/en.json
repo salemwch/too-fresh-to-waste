@@ -1732,7 +1732,8 @@
     "pointsCompact_other": "{{formatted}} pt",
     "topPercentile": "Top {{percentile}}%",
     "consentBody": "Your loyalty points are being tracked. Do you want to appear on the community leaderboard with your name and photo, or stay anonymous?",
-    "showNameAndPhoto": "Show my name & photo"
+    "showNameAndPhoto": "Show my name & photo",
+    "anonymousName": "Anonymous"
   },
   "voting": {
     "a11ySelectPrizeHint": "Selects this prize as your vote choice",

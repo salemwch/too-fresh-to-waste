@@ -1916,7 +1916,8 @@
     "pointsCompact_other": "{{formatted}} نقطة",
     "topPercentile": "أفضل {{percentile}}٪",
     "consentBody": "يتم احتساب نقاط الولاء الخاصة بك. هل تريد الظهور في لوحة صدارة المجتمع باسمك وصورتك، أم تفضّل البقاء مجهولاً؟",
-    "showNameAndPhoto": "إظهار اسمي وصورتي"
+    "showNameAndPhoto": "إظهار اسمي وصورتي",
+    "anonymousName": "مجهول"
   },
   "voting": {
     "a11ySelectPrizeHint": "يحدد هذه الجائزة كخيارك في التصويت",

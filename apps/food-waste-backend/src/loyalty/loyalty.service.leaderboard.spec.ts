@@ -263,4 +263,62 @@ describe('LoyaltyService — Leaderboard', () => {
       expect(result!.profileImage).toBeNull();
     });
   });
+
+  // ─── isAnonymous ────────────────────────────────────────────────────────────
+
+  // The app shows its own word for "no name" in the user's language, so the
+  // flag must be set wherever the English placeholder would have been shown.
+  describe('isAnonymous', () => {
+    const named = { firstName: 'Sara', lastName: 'Ben Ali', profileImage: null, avatar: null };
+
+    const rankOne = async (
+      userInfo: typeof named | undefined,
+      leaderboardConsent: { given: boolean; showRealName: boolean } | undefined,
+    ) => {
+      mocks.leaderboardCache.getTopLoyalty.mockResolvedValue([
+        { userId: USER_B, totalPoints: 5000 },
+      ]);
+      mocks.leaderboardCache.getLoyaltyTotal.mockResolvedValue(1);
+      mocks.loyaltyModel.find.mockReturnValue({
+        lean: jest.fn().mockReturnValue({
+          exec: jest
+            .fn()
+            .mockResolvedValue([
+              { ...makeAccount({ userId: new Types.ObjectId(USER_B) }), leaderboardConsent },
+            ]),
+        }),
+      });
+      mocks.loyaltyModel.aggregate.mockResolvedValue([
+        { userId: new Types.ObjectId(USER_B), ...(userInfo ? { userInfo } : {}) },
+      ]);
+      const {
+        entries: [entry],
+      } = await service.getLeaderboard(USER_A, 50, 0);
+      if (entry === undefined) {
+        throw new Error('the player was not ranked');
+      }
+      return entry;
+    };
+
+    it.each([
+      ['a named user who shows their name', named, true, false, 'Sara'],
+      ['a named user who hides their name', named, false, true, 'Anonymous'],
+      ['a user with only a last name', { ...named, firstName: '' }, true, false, ''],
+      ['a user whose name is blank', { ...named, firstName: ' ', lastName: '' }, true, true, ' '],
+      ['a loyalty account with no user row', undefined, true, true, 'Unknown'],
+    ])('%s', async (_case, userInfo, showRealName, isAnonymous, oldFirstName) => {
+      const entry = await rankOne(userInfo, { given: true, showRealName });
+
+      expect(entry.isAnonymous).toBe(isAnonymous);
+      // Unchanged for app versions that predate the flag.
+      expect(entry.firstName).toBe(oldFirstName);
+    });
+
+    it('shows the name of an account that never answered the consent prompt', async () => {
+      const entry = await rankOne(named, undefined);
+
+      expect(entry.firstName).toBe('Sara');
+      expect(entry.isAnonymous).toBe(false);
+    });
+  });
 });
