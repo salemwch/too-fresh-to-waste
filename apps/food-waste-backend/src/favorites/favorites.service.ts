@@ -1541,26 +1541,25 @@ export class FavoritesService {
    * Performance: Uses index { userId: 1, type: 1, isActive: 1 }
    * Returns: Array of offer IDs (e.g., ["507f1f77bcf86cd799439011", ...])
    *
+   * A failure is thrown, never answered as `[]`: the app keeps the ids it has
+   * when a fetch fails, but takes `[]` as "no favourites" and shows every heart
+   * empty for as long as it keeps the ids (mobile `useFavoriteIds`).
+   *
    * @param userId - User ID
    * @returns Array of offer IDs
    */
   async getUserFavoriteOfferIds(userId: string): Promise<string[]> {
-    try {
-      const favorites = await this.favoriteModel
-        .find({
-          userId: new Types.ObjectId(userId),
-          type: FavoriteType.OFFER,
-          isActive: true,
-        })
-        .select('itemId') // Only fetch itemId field (very lightweight)
-        .lean()
-        .exec();
+    const favorites = await this.favoriteModel
+      .find({
+        userId: new Types.ObjectId(userId),
+        type: FavoriteType.OFFER,
+        isActive: true,
+      })
+      .select('itemId') // Only fetch itemId field (very lightweight)
+      .lean()
+      .exec();
 
-      return favorites.map(fav => fav.itemId.toString());
-    } catch (error) {
-      this.logger.error('Failed to get user favorite offer IDs', { userId, error });
-      return []; // Graceful degradation: return empty array on error
-    }
+    return favorites.map(fav => fav.itemId.toString());
   }
 
   /**
