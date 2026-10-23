@@ -2,14 +2,14 @@
  * Filter Bottom Sheet
  *
  * Beautiful, modern filter UI with:
- * - Animated bottom sheet
+ * - Bottom sheet in its own window (a Modal), above the floating tab bar
  * - Flag chips for cuisines
  * - Category pills
  * - Price range slider
  * - Live result count
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   View,
@@ -18,7 +18,9 @@ import {
   Pressable,
   Dimensions,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
@@ -35,6 +37,8 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const WHITE = '#FFFFFF';
 const OVERLAY = 'rgba(0, 0, 0, 0.5)';
 const SHEET_SHADOW = '#000';
+/** Space under the apply button, on top of the system navigation bar. */
+const FOOTER_BOTTOM_PADDING = 24;
 
 // ============================================================================
 // Props
@@ -69,6 +73,16 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
   const accentTextStyle = { color: colors.accent };
   const onSurfaceTextStyle = { color: colors.onSurface };
   const primaryTextStyle = { color: colors.primary };
+  const insets = useSafeAreaInsets();
+  // The Modal draws edge to edge (RN forces it when edge-to-edge is on), so
+  // the footer clears the system navigation bar itself.
+  const footerStyle = useMemo(
+    () => ({
+      borderTopColor: colors.outlineVariant,
+      paddingBottom: FOOTER_BOTTOM_PADDING + insets.bottom,
+    }),
+    [colors.outlineVariant, insets.bottom],
+  );
 
   // Sync local state when initial filters change
   useEffect(() => {
@@ -120,142 +134,146 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
 
   if (!visible) return null;
 
+  // A Modal, like every other sheet with a backdrop: drawn inside the screen,
+  // the floating tab bar sat over the apply button and took its taps.
   return (
-    <View style={styles.overlay}>
-      <Pressable accessibilityRole='button' style={styles.backdrop} onPress={onClose} />
+    <Modal visible transparent animationType='none' onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable accessibilityRole='button' style={styles.backdrop} onPress={onClose} />
 
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        {/* Header */}
-        <View style={[styles.header, { borderBottomColor: colors.outlineVariant }]}>
-          <Pressable
-            accessibilityRole='button'
-            accessibilityLabel={t('search.a11yCloseFilters')}
-            accessibilityHint={t('common.a11yCloseModalHint')}
-            onPress={onClose}
-            style={styles.closeButton}
-            // 32x32 box + 6px each side = the 44x44 minimum touch target.
-            hitSlop={6}
-          >
-            <Icon name='close' size={24} color={colors.onSurface} />
-          </Pressable>
-          <Text variant='headline' style={styles.headerTitle}>
-            {t('search.filters')}
-          </Text>
-          <Pressable accessibilityRole='button' onPress={handleClear}>
-            <Text variant='body' style={accentTextStyle}>
-              {t('search.clear')}
+        <View style={[styles.container, { backgroundColor: colors.background }]}>
+          {/* Header */}
+          <View style={[styles.header, { borderBottomColor: colors.outlineVariant }]}>
+            <Pressable
+              accessibilityRole='button'
+              accessibilityLabel={t('search.a11yCloseFilters')}
+              accessibilityHint={t('common.a11yCloseModalHint')}
+              onPress={onClose}
+              style={styles.closeButton}
+              // 32x32 box + 6px each side = the 44x44 minimum touch target.
+              hitSlop={6}
+            >
+              <Icon name='close' size={24} color={colors.onSurface} />
+            </Pressable>
+            <Text variant='headline' style={styles.headerTitle}>
+              {t('search.filters')}
             </Text>
-          </Pressable>
-        </View>
-
-        {/* Scrollable Content */}
-        <ScrollView
-          style={styles.scrollView}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
-          {/* Offer Type Section */}
-          <View style={styles.section}>
-            <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
-              🎁 {t('search.offerTypeTitle')}
-            </Text>
-            <View style={styles.radioGroup}>
-              {OFFER_TYPE_OPTIONS.map(option => {
-                const isSelected = localFilters.offerType === option.value;
-                return (
-                  <Pressable
-                    accessibilityRole='button'
-                    key={option.value ?? 'all'}
-                    style={[
-                      styles.radioChip,
-                      {
-                        backgroundColor: isSelected ? colors.accent : colors.surface,
-                        borderColor: isSelected ? colors.accent : colors.outline,
-                      },
-                    ]}
-                    onPress={() => toggleOfferType(option.value)}
-                  >
-                    <Text style={styles.offerTypeIcon}>{option.icon}</Text>
-                    <Text
-                      variant='body'
-                      style={[
-                        styles.optionLabel,
-                        isSelected ? styles.selectedText : onSurfaceTextStyle,
-                      ]}
-                    >
-                      {t(option.labelKey)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Pressable accessibilityRole='button' onPress={handleClear}>
+              <Text variant='body' style={accentTextStyle}>
+                {t('search.clear')}
+              </Text>
+            </Pressable>
           </View>
 
-          {/* Food Categories Section */}
-          <View style={styles.section}>
-            <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
-              🍕 {t('search.foodCategoriesTitle')}
-            </Text>
-            <View style={styles.chipWrap}>
-              {CATEGORY_OPTIONS.map(option => {
-                const isSelected = localFilters.categories.includes(option.value);
-                return (
-                  <Pressable
-                    accessibilityRole='button'
-                    key={option.value}
-                    style={[
-                      styles.categoryPill,
-                      {
-                        backgroundColor: isSelected ? colors.accent : colors.surface,
-                        borderColor: isSelected ? colors.accent : colors.outline,
-                      },
-                    ]}
-                    onPress={() => toggleCategory(option.value)}
-                  >
-                    {option.icon && <Text style={styles.categoryIcon}>{option.icon}</Text>}
-                    <Text
-                      variant='caption'
-                      style={[
-                        styles.optionLabel,
-                        isSelected ? styles.selectedText : onSurfaceTextStyle,
-                      ]}
-                    >
-                      {t(option.labelKey)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </ScrollView>
-
-        {/* Apply Button */}
-        <View style={[styles.footer, { borderTopColor: colors.outlineVariant }]}>
-          <Pressable
-            accessibilityRole='button'
-            style={[styles.applyButton, { backgroundColor: colors.primary }]}
-            onPress={handleApply}
+          {/* Scrollable Content */}
+          <ScrollView
+            style={styles.scrollView}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
           >
-            {isLoading ? (
-              <ActivityIndicator color='#FFFFFF' />
-            ) : (
-              <>
-                <Text variant='label' weight='semibold' style={styles.applyButtonText}>
-                  {t('search.applyFilters')}
-                </Text>
-                {resultCount !== undefined && (
-                  <View style={styles.resultBadge}>
-                    <Text variant='caption' style={[styles.resultBadgeText, primaryTextStyle]}>
-                      {resultCount}
-                    </Text>
-                  </View>
-                )}
-              </>
-            )}
-          </Pressable>
+            {/* Offer Type Section */}
+            <View style={styles.section}>
+              <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
+                🎁 {t('search.offerTypeTitle')}
+              </Text>
+              <View style={styles.radioGroup}>
+                {OFFER_TYPE_OPTIONS.map(option => {
+                  const isSelected = localFilters.offerType === option.value;
+                  return (
+                    <Pressable
+                      accessibilityRole='button'
+                      key={option.value ?? 'all'}
+                      style={[
+                        styles.radioChip,
+                        {
+                          backgroundColor: isSelected ? colors.accent : colors.surface,
+                          borderColor: isSelected ? colors.accent : colors.outline,
+                        },
+                      ]}
+                      onPress={() => toggleOfferType(option.value)}
+                    >
+                      <Text style={styles.offerTypeIcon}>{option.icon}</Text>
+                      <Text
+                        variant='body'
+                        style={[
+                          styles.optionLabel,
+                          isSelected ? styles.selectedText : onSurfaceTextStyle,
+                        ]}
+                      >
+                        {t(option.labelKey)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Food Categories Section */}
+            <View style={styles.section}>
+              <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
+                🍕 {t('search.foodCategoriesTitle')}
+              </Text>
+              <View style={styles.chipWrap}>
+                {CATEGORY_OPTIONS.map(option => {
+                  const isSelected = localFilters.categories.includes(option.value);
+                  return (
+                    <Pressable
+                      accessibilityRole='button'
+                      key={option.value}
+                      style={[
+                        styles.categoryPill,
+                        {
+                          backgroundColor: isSelected ? colors.accent : colors.surface,
+                          borderColor: isSelected ? colors.accent : colors.outline,
+                        },
+                      ]}
+                      onPress={() => toggleCategory(option.value)}
+                    >
+                      {option.icon && <Text style={styles.categoryIcon}>{option.icon}</Text>}
+                      <Text
+                        variant='caption'
+                        style={[
+                          styles.optionLabel,
+                          isSelected ? styles.selectedText : onSurfaceTextStyle,
+                        ]}
+                      >
+                        {t(option.labelKey)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </ScrollView>
+
+          {/* Apply Button */}
+          <View testID='filter-sheet-footer' style={[styles.footer, footerStyle]}>
+            <Pressable
+              accessibilityRole='button'
+              style={[styles.applyButton, { backgroundColor: colors.primary }]}
+              onPress={handleApply}
+            >
+              {isLoading ? (
+                <ActivityIndicator color='#FFFFFF' />
+              ) : (
+                <>
+                  <Text variant='label' weight='semibold' style={styles.applyButtonText}>
+                    {t('search.applyFilters')}
+                  </Text>
+                  {resultCount !== undefined && (
+                    <View style={styles.resultBadge}>
+                      <Text variant='caption' style={[styles.resultBadgeText, primaryTextStyle]}>
+                        {resultCount}
+                      </Text>
+                    </View>
+                  )}
+                </>
+              )}
+            </Pressable>
+          </View>
         </View>
       </View>
-    </View>
+    </Modal>
   );
 };
 
@@ -378,7 +396,6 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: sp[5],
     paddingTop: 16,
-    paddingBottom: 24,
     borderTopWidth: 1,
   },
   applyButton: {
