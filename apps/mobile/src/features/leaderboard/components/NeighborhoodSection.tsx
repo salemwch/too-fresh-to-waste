@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { View, Text, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import FastImage from 'react-native-fast-image';
 
+import { getBadgeTitleKey } from '@/features/loyalty/constants/badges';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
 
 import type { LeaderboardNeighborhoodEntry } from '../types/leaderboard.types';
@@ -26,6 +27,10 @@ interface NeighborhoodSectionProps {
 }
 
 const NeighborhoodRow: React.FC<{ entry: LeaderboardNeighborhoodEntry }> = ({ entry }) => {
+  const { t, i18n } = useTranslation();
+  const totalPoints = entry.totalPoints ?? 0;
+  // Same rule as LeaderboardRow: translate a known badge type, else show the server's name.
+  const badgeTitleKey = getBadgeTitleKey(entry.currentBadgeType);
   const isAnchor = entry.isAnchor;
   const initials = `${entry.firstName?.[0] ?? '?'}${entry.lastName?.[0] ?? ''}`.toUpperCase();
   const optimizedUri =
@@ -56,14 +61,17 @@ const NeighborhoodRow: React.FC<{ entry: LeaderboardNeighborhoodEntry }> = ({ en
         </Text>
         {entry.currentBadge != null && (
           <Text style={styles.badge} numberOfLines={1}>
-            {entry.currentBadge}
+            {badgeTitleKey != null ? t(badgeTitleKey) : entry.currentBadge}
           </Text>
         )}
       </View>
 
       <View style={[styles.ptsPill, isAnchor && styles.ptsPillAnchor]}>
         <Text style={[styles.ptsText, isAnchor && styles.ptsTextAnchor]}>
-          {(entry.totalPoints ?? 0).toLocaleString()} pt
+          {t('leaderboard.pointsCompact', {
+            count: totalPoints,
+            formatted: totalPoints.toLocaleString(i18n.language),
+          })}
         </Text>
       </View>
     </View>

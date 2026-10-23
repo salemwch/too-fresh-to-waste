@@ -11,10 +11,15 @@ import ar from './locales/ar.json';
 
 const STORAGE_KEY = 'app-language';
 
+/**
+ * `nativeLabel` is the language's own name and never changes. `labelKey` names
+ * it in the user's current language (screen readers); translate it where it is
+ * read, never here, since this runs before any language switch.
+ */
 export const SUPPORTED_LANGUAGES = {
-  en: { label: 'English', nativeLabel: 'English', dir: 'ltr' },
-  fr: { label: 'French', nativeLabel: 'Français', dir: 'ltr' },
-  ar: { label: 'Arabic', nativeLabel: 'العربية', dir: 'rtl' },
+  en: { labelKey: 'settings.languageName.en', nativeLabel: 'English', dir: 'ltr' },
+  fr: { labelKey: 'settings.languageName.fr', nativeLabel: 'Français', dir: 'ltr' },
+  ar: { labelKey: 'settings.languageName.ar', nativeLabel: 'العربية', dir: 'rtl' },
 } as const;
 
 export type AppLanguage = keyof typeof SUPPORTED_LANGUAGES;

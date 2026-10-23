@@ -244,8 +244,11 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
           >
             <Text variant='body' size='md' weight='semibold' style={styles.castButtonText}>
               {voteMutation.isPending
-                ? 'Casting…'
-                : `Cast My Final Vote (${pointsSnapshot.toLocaleString()} pts)`}
+                ? t('voting.casting')
+                : t('voting.castFinalVote', {
+                    count: pointsSnapshot,
+                    formatted: pointsSnapshot.toLocaleString(i18n.language),
+                  })}
             </Text>
           </TouchableOpacity>
         </TouchableOpacity>

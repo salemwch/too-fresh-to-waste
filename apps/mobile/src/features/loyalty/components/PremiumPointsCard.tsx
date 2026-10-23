@@ -147,7 +147,7 @@ const PremiumPointsCardComponent: React.FC<PremiumPointsCardProps> = ({
         <View style={[styles.tierBadge, tierBadgeStyle]}>
           <Icon name={tierConfig.icon} family='Ionicons' size={16} color={INVERSE_TEXT} />
           <Text variant='body' size='sm' weight='bold' style={styles.tierBadgeText}>
-            {currentTier}
+            {t(tierConfig.labelKey)}
           </Text>
           {votingLive && (
             <Animated.Text

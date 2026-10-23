@@ -29,6 +29,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 
 import { Icon } from '@/design-system/components/atoms';
+import {
+  CATEGORY_BY_TYPE,
+  ESTABLISHMENT_CATEGORIES,
+  type EstablishmentCategoryId,
+} from '@/features/offers/constants/establishmentCategories';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { Freshness } from '@/lib/react-query/freshness';
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
@@ -58,6 +63,25 @@ const DELIVERED_BG = '#EFF6FF';
 const DELIVERED_TEXT = '#1E40AF';
 
 const PAGE_SIZE = 5;
+
+// ─── Establishment type -> translated category label ─────────────────────────
+// `est.type` is a raw EstablishmentType ('fast_food'); the reader sees the
+// category label instead. Maps, not object lookups, so a wire value such as
+// 'toString' cannot reach an Object.prototype member.
+const OTHER_CATEGORY_LABEL_KEY = 'establishmentCategories.other';
+const CATEGORY_ID_BY_TYPE: ReadonlyMap<string, EstablishmentCategoryId> = new Map(
+  Object.entries(CATEGORY_BY_TYPE),
+);
+const LABEL_KEY_BY_CATEGORY: ReadonlyMap<EstablishmentCategoryId, string> = new Map(
+  ESTABLISHMENT_CATEGORIES.map(category => [category.id, category.labelKey]),
+);
+
+/** The category label key for a type off the wire; an unknown type reads as "Other". */
+function categoryLabelKey(type: string): string {
+  const categoryId = CATEGORY_ID_BY_TYPE.get(type);
+  if (categoryId === undefined) return OTHER_CATEGORY_LABEL_KEY;
+  return LABEL_KEY_BY_CATEGORY.get(categoryId) ?? OTHER_CATEGORY_LABEL_KEY;
+}
 
 // ─── Local type for establishment list items ────────────────────────────────
 interface EstablishmentItem {
@@ -344,7 +368,9 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                         </Text>
                         <View style={styles.estMetaRow}>
                           <View style={styles.typeBadge}>
-                            <Text style={styles.typeBadgeText}>{est.type}</Text>
+                            <Text style={styles.typeBadgeText}>
+                              {t(categoryLabelKey(est.type))}
+                            </Text>
                           </View>
                           {est.address?.city != null && (
                             <Text style={styles.estCity} numberOfLines={1}>
@@ -567,7 +593,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: PRIMARY,
-    textTransform: 'capitalize',
   },
   estCity: {
     fontSize: 12,

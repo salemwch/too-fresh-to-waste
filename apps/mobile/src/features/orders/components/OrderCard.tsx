@@ -39,6 +39,7 @@ import {
 import { getStatusBadge } from '../utils/orderStatus';
 
 import type { Order } from '../types/order.types';
+import type { Translate } from '@/i18n/translate';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 const { base: sp } = spacingTokens;
@@ -132,8 +133,16 @@ export function isWithinPickupWindow(order: Order): boolean {
   }
 }
 
-/** Format pickup date label */
-export function formatPickupDate(scheduledDate: string | undefined): string {
+/**
+ * Pickup date label: "Today", "Tomorrow", or a short date in the viewer's
+ * locale. Takes `t` and the locale rather than hardcoding English, so the
+ * pickup row reads "Retrait Aujourd'hui" in French, not "Retrait Today".
+ */
+export function formatPickupDate(
+  scheduledDate: string | undefined,
+  t: Translate,
+  locale: string,
+): string {
   if (!scheduledDate) return '';
   try {
     const date = new Date(scheduledDate);
@@ -152,10 +161,10 @@ export function formatPickupDate(scheduledDate: string | undefined): string {
       date.getMonth() === tomorrow.getMonth() &&
       date.getDate() === tomorrow.getDate();
 
-    if (isToday) return 'Today';
-    if (isTomorrow) return 'Tomorrow';
+    if (isToday) return t('orders.pickupDayToday', {});
+    if (isTomorrow) return t('orders.pickupDayTomorrow', {});
 
-    return date.toLocaleDateString('en-US', {
+    return date.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
       year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
@@ -206,7 +215,7 @@ interface OrderCardProps {
 
 export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => {
   const styles = useStyles();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const rawPress = useCallback(() => onPress(order), [onPress, order]);
   const { guardedPress: handlePress } = usePressGuard(rawPress, 400);
   const statusConfig = STATUS_CONFIG[order.status] ?? DEFAULT_STATUS;
@@ -241,8 +250,8 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
 
   const withinPickupWindow = useMemo(() => isWithinPickupWindow(order), [order]);
   const pickupDateLabel = useMemo(
-    () => formatPickupDate(pickupDetails?.scheduledDate),
-    [pickupDetails?.scheduledDate],
+    () => formatPickupDate(pickupDetails?.scheduledDate, t, i18n.language),
+    [pickupDetails?.scheduledDate, t, i18n.language],
   );
 
   // Original price (before discount) for strikethrough
@@ -258,7 +267,7 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
       accessibilityRole='button'
       accessibilityLabel={t('orders.a11yOrderCard', {
         orderNumber: order.orderNumber,
-        title: firstItem?.offerTitle ?? 'Order',
+        title: firstItem?.offerTitle ?? t('orders.order'),
         status: statusLabel,
       })}
       accessibilityHint={t('orders.a11yOrderCardHint')}
@@ -296,7 +305,7 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
         {/* Info */}
         <View style={styles.infoColumn}>
           <Text style={styles.offerTitle} numberOfLines={1}>
-            {firstItem?.offerTitle ?? 'Surprise Bag'}
+            {firstItem?.offerTitle ?? t('offers.types.surprise_bag')}
           </Text>
           <Text style={styles.establishmentName} numberOfLines={1}>
             {establishmentName}
@@ -315,7 +324,11 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
             color={colorTokens.base.neutral[700]}
           />
           <Text style={styles.pickupText}>
-            Pickup {pickupDateLabel}: {startTime} - {endTime}
+            {t('orders.pickupWindow', {
+              date: pickupDateLabel,
+              start: startTime,
+              end: endTime,
+            })}
           </Text>
           {withinPickupWindow && (
             <View style={styles.goNowContainer}>
@@ -341,9 +354,7 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
 
       {/* ── Bottom Row: Quantity + Pricing ── */}
       <View style={styles.bottomRow}>
-        <Text style={styles.quantityText}>
-          {totalQuantity}x {totalQuantity === 1 ? 'Bag' : 'Bags'}
-        </Text>
+        <Text style={styles.quantityText}>{t('orders.bagQuantity', { count: totalQuantity })}</Text>
 
         <View style={styles.priceContainer}>
           {hasDiscount && <Text style={styles.originalPrice}>{originalTotal.toFixed(2)}</Text>}

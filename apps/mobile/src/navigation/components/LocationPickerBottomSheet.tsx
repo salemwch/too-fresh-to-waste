@@ -174,8 +174,9 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
   );
 
   const getPrimaryLocationLabel = useCallback(
-    (location: LocationItem) => location.city ?? location.name?.split(',')[0] ?? 'Location',
-    [],
+    (location: LocationItem) =>
+      location.city ?? location.name?.split(',')[0] ?? t('location.locationFallback'),
+    [t],
   );
 
   const getSecondaryLocationLabel = useCallback(
@@ -335,6 +336,7 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
             {/* ðŸ†• Search Results Section */}
             {searchQuery.length > 0 && (
               <View style={styles.recentSection}>
+                {/* Sentence-case copy, upper-cased by `sectionHeader` as Recent Locations is. */}
                 <Text
                   style={[
                     styles.sectionHeader,
@@ -344,7 +346,7 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                     },
                   ]}
                 >
-                  {isSearching ? 'SEARCHING...' : 'SEARCH RESULTS'}
+                  {isSearching ? t('search.searching') : t('location.searchResults')}
                 </Text>
 
                 {isSearching ? (

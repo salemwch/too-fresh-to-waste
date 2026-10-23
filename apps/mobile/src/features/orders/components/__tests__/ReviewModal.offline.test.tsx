@@ -7,6 +7,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import i18next from 'i18next';
 import React from 'react';
 
 import { ThemeProvider } from '@/design-system/providers';
@@ -52,7 +53,9 @@ function renderModal() {
 }
 
 function rateAndSubmit(): void {
-  fireEvent.press(screen.getByLabelText(en.orders.a11yRateStarPlural.replace('{{count}}', '5')));
+  // Through i18next, not the bundle: the label is a plural key, so the form
+  // for 5 is picked by count rather than read off one fixed entry.
+  fireEvent.press(screen.getByLabelText(i18next.t('orders.a11yRateStar', { count: 5 })));
   fireEvent.press(screen.getByText(en.reviews.submit));
 }
 

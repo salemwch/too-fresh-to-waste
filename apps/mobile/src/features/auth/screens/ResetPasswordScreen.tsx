@@ -373,7 +373,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
               style={[styles.errorBanner, { backgroundColor: theme.colors.errorContainer }]}
               accessible
               accessibilityRole='alert'
-              accessibilityLabel={`Error: ${error}`}
+              accessibilityLabel={t('resetPassword.a11yError', { message: error })}
               accessibilityHint={t('auth.a11yErrorMessage')}
             >
               <Icon

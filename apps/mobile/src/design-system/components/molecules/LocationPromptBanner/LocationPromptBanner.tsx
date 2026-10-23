@@ -59,7 +59,11 @@ export const LocationPromptBanner = memo<LocationPromptBannerProps>(
             accessibilityLabel={t('location.a11yEnableLocation')}
             accessibilityHint={t('location.a11yRequestPermissionHint')}
           >
-            {isLoading ? <ActivityIndicator size='small' color={theme.colors.primary} /> : 'Enable'}
+            {isLoading ? (
+              <ActivityIndicator size='small' color={theme.colors.primary} />
+            ) : (
+              t('location.enable')
+            )}
           </Button>
           <Pressable
             onPress={onDismiss}

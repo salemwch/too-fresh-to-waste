@@ -7,6 +7,7 @@
 import { Platform } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 
+import i18n from '@/i18n';
 import { Logger } from '@/utils/logger';
 
 /**
@@ -176,7 +177,9 @@ export class BiometricAuth {
    * Authenticate user with biometric
    */
   static async authenticate(
-    reason: string = 'Authenticate to access your account',
+    // Evaluated per call, not at module load, so the system prompt follows the
+    // language the user has now.
+    reason: string = i18n.t('biometric.defaultReason'),
   ): Promise<BiometricAuthResult> {
     try {
       // Check if biometric is supported first
@@ -185,18 +188,20 @@ export class BiometricAuth {
         return supportCheck;
       }
 
+      const descriptionKey =
+        Platform.select({
+          ios: 'biometric.promptDescriptionIos',
+          android: 'biometric.promptDescriptionAndroid',
+        }) ?? 'biometric.promptDescription';
+
       // Try to retrieve the verification key using biometric
       const credentials = await Keychain.getGenericPassword({
         service: BIOMETRIC_AUTH_SERVICE,
         authenticationPrompt: {
-          title: 'Authentication Required',
+          title: i18n.t('biometric.promptTitle'),
           subtitle: reason,
-          description:
-            Platform.select({
-              ios: 'Use Face ID or Touch ID to authenticate',
-              android: 'Use your fingerprint or face to authenticate',
-            }) ?? 'Use biometric authentication',
-          cancel: 'Cancel',
+          description: i18n.t(descriptionKey),
+          cancel: i18n.t('common.cancel'),
         },
       });
 
@@ -219,9 +224,9 @@ export class BiometricAuth {
         const retryCredentials = await Keychain.getGenericPassword({
           service: BIOMETRIC_AUTH_SERVICE,
           authenticationPrompt: {
-            title: 'Authentication Required',
+            title: i18n.t('biometric.promptTitle'),
             subtitle: reason,
-            cancel: 'Cancel',
+            cancel: i18n.t('common.cancel'),
           },
         });
 

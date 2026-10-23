@@ -333,7 +333,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
                   onPress={() => handleLanguageChange(code)}
                   accessibilityRole='radio'
                   accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={`${lang.label} (${lang.nativeLabel})`}
+                  accessibilityLabel={`${t(lang.labelKey)} (${lang.nativeLabel})`}
                   accessibilityHint={t('settings.a11ySwitchLanguageHint')}
                 >
                   <Text

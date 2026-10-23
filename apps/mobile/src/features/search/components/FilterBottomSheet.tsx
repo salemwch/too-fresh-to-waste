@@ -139,11 +139,11 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
             <Icon name='close' size={24} color={colors.onSurface} />
           </Pressable>
           <Text variant='headline' style={styles.headerTitle}>
-            Filters
+            {t('search.filters')}
           </Text>
           <Pressable accessibilityRole='button' onPress={handleClear}>
             <Text variant='body' style={accentTextStyle}>
-              Clear
+              {t('search.clear')}
             </Text>
           </Pressable>
         </View>
@@ -157,7 +157,7 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
           {/* Offer Type Section */}
           <View style={styles.section}>
             <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
-              🎁 Offer Type
+              🎁 {t('search.offerTypeTitle')}
             </Text>
             <View style={styles.radioGroup}>
               {OFFER_TYPE_OPTIONS.map(option => {
@@ -165,7 +165,7 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
                 return (
                   <Pressable
                     accessibilityRole='button'
-                    key={option.label}
+                    key={option.value ?? 'all'}
                     style={[
                       styles.radioChip,
                       {
@@ -183,7 +183,7 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
                         isSelected ? styles.selectedText : onSurfaceTextStyle,
                       ]}
                     >
-                      {option.label}
+                      {t(option.labelKey)}
                     </Text>
                   </Pressable>
                 );
@@ -194,7 +194,7 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
           {/* Food Categories Section */}
           <View style={styles.section}>
             <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
-              🍕 Food Categories
+              🍕 {t('search.foodCategoriesTitle')}
             </Text>
             <View style={styles.chipWrap}>
               {CATEGORY_OPTIONS.map(option => {
@@ -220,7 +220,7 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
                         isSelected ? styles.selectedText : onSurfaceTextStyle,
                       ]}
                     >
-                      {option.label}
+                      {t(option.labelKey)}
                     </Text>
                   </Pressable>
                 );

@@ -120,7 +120,7 @@ export const FloatingVoteTab: React.FC<FloatingVoteTabProps> = ({ forceVisible }
             {expanded && (
               <Animated.View style={[styles.expandedContent, { opacity: textOpacity }]}>
                 <Text variant='body' size='sm' weight='bold' style={styles.label}>
-                  {'Voting Is Live!\nVote Now'}
+                  {t('voting.tabLabel')}
                 </Text>
 
                 <Pressable

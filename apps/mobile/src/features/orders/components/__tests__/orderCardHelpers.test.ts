@@ -123,7 +123,14 @@ describe('isWithinPickupWindow', () => {
 // ---------------------------------------------------------------------------
 
 describe('formatPickupDate', () => {
+  /*
+   * Echoes the key, so these cases pin which label is chosen without depending
+   * on the copy. The copy itself is held in step by the locale parity test.
+   */
+  const t = jest.fn((key: string) => key);
+
   beforeEach(() => {
+    t.mockClear();
     jest.useFakeTimers().setSystemTime(NOW);
   });
 
@@ -131,29 +138,36 @@ describe('formatPickupDate', () => {
     jest.useRealTimers();
   });
 
-  it('returns "Today" for today\'s date', () => {
-    expect(formatPickupDate('2026-08-01T00:00:00.000Z')).toBe('Today');
+  it('uses the translated "Today" label for today\'s date', () => {
+    expect(formatPickupDate('2026-08-01T00:00:00.000Z', t, 'en')).toBe('orders.pickupDayToday');
   });
 
-  it('returns "Tomorrow" for tomorrow\'s date', () => {
-    expect(formatPickupDate('2026-08-02T00:00:00.000Z')).toBe('Tomorrow');
+  it('uses the translated "Tomorrow" label for tomorrow\'s date', () => {
+    expect(formatPickupDate('2026-08-02T00:00:00.000Z', t, 'en')).toBe('orders.pickupDayTomorrow');
   });
 
   it('returns a formatted date for a later date in the same year', () => {
-    const result = formatPickupDate('2026-08-15T00:00:00.000Z');
+    const result = formatPickupDate('2026-08-15T00:00:00.000Z', t, 'en');
     expect(result).toMatch(/Aug\s+15/);
+    expect(t).not.toHaveBeenCalled();
+  });
+
+  it("formats a later date in the viewer's locale, not in English", () => {
+    const result = formatPickupDate('2026-08-15T00:00:00.000Z', t, 'fr');
+    expect(result).toMatch(/15\s+août/);
+    expect(result).not.toMatch(/Aug/);
   });
 
   it('includes the year for a date in a different year', () => {
-    const result = formatPickupDate('2027-01-10T00:00:00.000Z');
+    const result = formatPickupDate('2027-01-10T00:00:00.000Z', t, 'en');
     expect(result).toMatch(/2027/);
   });
 
   it('returns empty string for undefined', () => {
-    expect(formatPickupDate(undefined)).toBe('');
+    expect(formatPickupDate(undefined, t, 'en')).toBe('');
   });
 
   it('returns the raw string for a garbage date', () => {
-    expect(formatPickupDate('garbage')).toBe('garbage');
+    expect(formatPickupDate('garbage', t, 'en')).toBe('garbage');
   });
 });

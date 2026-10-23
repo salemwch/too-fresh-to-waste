@@ -189,10 +189,7 @@ export const ReviewModal: React.FC<Props> = ({
                   key={star}
                   onPress={() => setRating(star)}
                   accessibilityRole='button'
-                  accessibilityLabel={t(
-                    star > 1 ? 'orders.a11yRateStarPlural' : 'orders.a11yRateStar',
-                    { count: star },
-                  )}
+                  accessibilityLabel={t('orders.a11yRateStar', { count: star })}
                   accessibilityHint={t('orders.a11yRateStarHint', { count: star })}
                 >
                   <IoniconsIcon

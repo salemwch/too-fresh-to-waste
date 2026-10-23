@@ -108,13 +108,13 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Card style={styles.card}>
           <Text variant='headline' size='lg' weight='bold' style={styles.title}>
-            {'Privacy & Data'}
+            {t('navigation.privacyData')}
           </Text>
 
           {/* ── Legal Documents ── */}
           <View style={styles.section}>
             <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
-              Legal
+              {t('profile.legal')}
             </Text>
             <Pressable
               style={[styles.settingRow, { borderColor: BORDER }]}

@@ -11,6 +11,8 @@ import { colorTokens } from '@/design-system/tokens/colors';
 
 interface TierConfig {
   name: TierName;
+  /** i18n key of the tier's display name. `name` is the wire value, never shown. */
+  labelKey: string;
   gradientStart: string;
   gradientEnd: string;
   textColor: string;
@@ -28,6 +30,7 @@ interface TierConfig {
 const TIER_CONFIGS: Record<TierName, TierConfig> = {
   Bronze: {
     name: 'Bronze',
+    labelKey: 'loyalty.tiers.bronze',
     gradientStart: '#B87333',
     gradientEnd: '#CD7F32',
     textColor: '#FFFFFF',
@@ -37,6 +40,7 @@ const TIER_CONFIGS: Record<TierName, TierConfig> = {
   },
   Silver: {
     name: 'Silver',
+    labelKey: 'loyalty.tiers.silver',
     gradientStart: '#C0C0C0',
     gradientEnd: '#E8E8E8',
     textColor: colorTokens.base.neutral[900],
@@ -46,6 +50,7 @@ const TIER_CONFIGS: Record<TierName, TierConfig> = {
   },
   Gold: {
     name: 'Gold',
+    labelKey: 'loyalty.tiers.gold',
     gradientStart: '#FFD700',
     gradientEnd: '#DAA520',
     textColor: colorTokens.base.neutral[900],
@@ -55,6 +60,7 @@ const TIER_CONFIGS: Record<TierName, TierConfig> = {
   },
   Platinum: {
     name: 'Platinum',
+    labelKey: 'loyalty.tiers.platinum',
     gradientStart: '#1A1A2E',
     gradientEnd: '#16213E',
     textColor: '#FFFFFF',

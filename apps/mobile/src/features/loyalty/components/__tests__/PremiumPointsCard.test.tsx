@@ -46,6 +46,7 @@ jest.mock('@/features/auth/hooks/useCurrentUser', () => ({
 jest.mock('../../constants/tiers', () => ({
   getTierConfig: () => ({
     name: 'Silver',
+    labelKey: 'loyalty.tiers.silver',
     gradientStart: '#C0C0C0',
     gradientEnd: '#E0E0E0',
     textColor: '#333',

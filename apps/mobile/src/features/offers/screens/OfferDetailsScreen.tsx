@@ -32,6 +32,7 @@ import { ReviewSummarySection } from '../components/ReviewSummarySection';
 import { SkeletonOfferDetails } from '../components/SkeletonOfferDetails';
 import { useOffer } from '../hooks/useOffers';
 import { isOfferActive, OfferStatus } from '../types/offer.types';
+import { offerTypeKey } from '../utils/offerTypeLabel';
 
 import type { Offer } from '../types/offer.types';
 import type { MainStackParamList } from '@/navigation/types';
@@ -143,7 +144,7 @@ const ReserveBottomSheet: React.FC<ReserveBottomSheetProps> = ({
   const total = (discountedPrice * quantity).toFixed(2);
 
   // Get establishment name
-  const establishmentName = establishment?.name ?? 'Establishment';
+  const establishmentName = establishment?.name ?? t('offers.establishmentFallback');
 
   // Get pickup time slot
   const pickupSlot = offer.pickupTimeSlots?.[0];
@@ -181,7 +182,7 @@ const ReserveBottomSheet: React.FC<ReserveBottomSheetProps> = ({
             {establishmentName}
           </Text>
           <Text size='sm' style={styles.modalHeaderSubtitle}>
-            {offer.type.replace('_', ' ')}
+            {t(offerTypeKey(offer.type))}
           </Text>
           <View style={styles.modalTimeRow}>
             <IoniconsIcon name='time' color={WHITE} size={16} />
@@ -517,7 +518,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
 
           <View style={styles.headerTextContainer}>
             <Text weight='bold' style={styles.headerTitleText} size='xl' numberOfLines={1}>
-              {establishment?.name ?? 'Establishment'}
+              {establishment?.name ?? t('offers.establishmentFallback')}
             </Text>
             <Text style={styles.headerSubtitleText} numberOfLines={1}>
               {offer.categories?.join(' • ')}
@@ -531,7 +532,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
             <View style={styles.itemTitleRow}>
               <IoniconsIcon name='bag' color={theme.colors.secondary} size={20} />
               <Text weight='semibold' size='md' style={styles.offerTypeText}>
-                {offer.type.replace('_', ' ')}
+                {t(offerTypeKey(offer.type))}
               </Text>
             </View>
             <View style={styles.priceContainer}>

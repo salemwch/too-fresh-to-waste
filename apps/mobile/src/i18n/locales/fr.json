@@ -54,7 +54,8 @@
     "a11yOpenLinkHint": "Ouvre ce lien",
     "offlineFeaturesLimited": "Certaines fonctionnalités peuvent être limitées",
     "backOnline": "De nouveau en ligne",
-    "connectionRestored": "Connexion rétablie"
+    "connectionRestored": "Connexion rétablie",
+    "a11yLabelLoading": "{{label}}, chargement en cours"
   },
   "update": {
     "forceTitle": "Mise à jour requise",
@@ -222,7 +223,6 @@
     "heroSignUpLine1": "LA BONNE NOURRITURE",
     "heroSignUpLine2": "MÉRITE MIEUX.",
     "orWithEmail": "ou avec l'e-mail",
-    "passwordRulesProgress": "{{count}} exigences sur 5 remplies",
     "a11yRuleMet": "{{rule}} : rempli",
     "a11yRuleUnmet": "{{rule}} : pas encore rempli",
     "passwordRule": {
@@ -235,7 +235,34 @@
       "noPersonalInfo": "Ni votre nom ni votre e-mail"
     },
     "a11yPasswordRulesHint": "Se remplit à mesure que votre mot de passe remplit les exigences",
-    "a11yPasswordRuleHint": "Affiche une coche quand votre mot de passe remplit cette exigence"
+    "a11yPasswordRuleHint": "Affiche une coche quand votre mot de passe remplit cette exigence",
+    "passwordRulesProgress_one": "{{count}} exigence sur 5 remplie",
+    "passwordRulesProgress_other": "{{count}} exigences sur 5 remplies",
+    "passwordStrengthLevel": {
+      "veryWeak": "Très faible",
+      "weak": "Faible",
+      "fair": "Moyenne",
+      "good": "Bonne",
+      "excellent": "Excellente"
+    },
+    "passwordStrengthRule": {
+      "minLength_one": "Au moins {{count}} caractère",
+      "minLength_other": "Au moins {{count}} caractères",
+      "hasUppercase": "Lettre majuscule (A-Z)",
+      "hasLowercase": "Lettre minuscule (a-z)",
+      "hasNumber": "Chiffre (0-9)",
+      "hasSpecial": "Caractère spécial (!@#$%...)",
+      "noRepeating": "Pas de répétitions excessives",
+      "noPersonalInfo": "Aucune information personnelle"
+    },
+    "passwordStrengthRuleHint": {
+      "hasSpecial": "Au moins un caractère spécial",
+      "noRepeating_one": "Pas plus de {{count}} caractère identique à la suite",
+      "noRepeating_other": "Pas plus de {{count}} caractères identiques à la suite",
+      "noPersonalInfo": "Ne doit contenir ni votre nom, ni votre e-mail, ni votre numéro de téléphone"
+    },
+    "passwordStrengthStartTyping": "Commencez à saisir pour voir la force du mot de passe",
+    "passwordTooWeakBanner": "Mot de passe trop faible. Le serveur exige une force d’au moins « {{level}} »."
   },
   "register": {
     "firstNameLabel": "Prénom",
@@ -286,7 +313,8 @@
     "passwordReused": "Vous avez déjà utilisé ce mot de passe, veuillez en choisir un nouveau",
     "networkError": "Erreur réseau. Veuillez vérifier votre connexion et réessayer.",
     "failed": "Impossible de réinitialiser votre mot de passe. Veuillez réessayer.",
-    "weakPassword": "Ce mot de passe ne respecte pas les exigences de sécurité. Veuillez en choisir un plus robuste."
+    "weakPassword": "Ce mot de passe ne respecte pas les exigences de sécurité. Veuillez en choisir un plus robuste.",
+    "a11yError": "Erreur : {{message}}"
   },
   "verifyEmail": {
     "title": "Vérifiez votre e-mail",
@@ -434,7 +462,6 @@
     "a11yRefreshing": "Actualisation des offres",
     "a11yPullRefresh": "Tirer pour actualiser",
     "a11yPullRefreshHint": "Tirez vers le bas pour actualiser la liste des offres",
-    "a11yFilterCount": "Filtres ({{count}} actifs)",
     "a11yFilters": "Filtres",
     "a11yOfferCarousel": "Carrousel {{title}}",
     "a11yHomeContent": "Contenu de l’écran d’accueil",
@@ -449,7 +476,9 @@
     "a11yClearSearch": "Effacer la recherche",
     "a11yClearSearchHint": "Efface le texte de recherche actuel",
     "charityMoreBags_one": "{{count}} sac de plus avant que la prochaine cause soit entièrement financée",
-    "charityMoreBags_other": "{{count}} sacs de plus avant que la prochaine cause soit entièrement financée"
+    "charityMoreBags_other": "{{count}} sacs de plus avant que la prochaine cause soit entièrement financée",
+    "a11yFilterCount_one": "Filtres ({{count}} actif)",
+    "a11yFilterCount_other": "Filtres ({{count}} actifs)"
   },
   "establishmentCategories": {
     "railLabel": "Parcourir par catégorie",
@@ -523,11 +552,19 @@
       "surprise_bag": "Panier surprise",
       "specific_items": "Articles spécifiques",
       "meal_deal": "Offre repas",
-      "parcels_bag": "Panier colis"
+      "parcels_bag": "Panier colis",
+      "other": "Offre"
     },
     "startsAt": "Commence à {{time}}",
     "offerCount_one": "{{count}} offre",
-    "offerCount_other": "{{count}} offres"
+    "offerCount_other": "{{count}} offres",
+    "establishmentFallback": "Commerce",
+    "a11yViewOfferDetailsHint": "Appuyez deux fois pour voir les détails de l'offre",
+    "a11yOfferCardSummary": "{{title}} chez {{establishment}}, prix {{price}} {{currency}}",
+    "a11yOfferCardDiscount": ", {{percent}} % de réduction",
+    "a11yOfferCardDistance": ", à {{distance}}",
+    "a11yOfferCardStartsAt": ", commence à {{time}}",
+    "a11yUnknownEstablishment": "un commerce inconnu"
   },
   "orders": {
     "active": "En cours",
@@ -596,8 +633,6 @@
     "loadingPayment": "Chargement du paiement...",
     "a11yOrderCardHint": "Appuyez pour voir les détails de la commande",
     "a11yOrderCard": "Commande {{orderNumber}}, {{title}}, statut {{status}}",
-    "a11yRateStar": "Noter {{count}} étoile",
-    "a11yRateStarPlural": "Noter {{count}} étoiles",
     "a11yRateStarHint": "Définit votre note à {{count}} sur 5",
     "goNow": "Allez-y !",
     "pickupTimePending": "Heure de retrait en attente",
@@ -638,7 +673,14 @@
     "reportProblemButton": "Signaler un problème",
     "a11yReportProblemHint": "Ouvre un formulaire pour expliquer le problème à notre équipe",
     "problemReportedTitle": "Problème signalé",
-    "problemReportedBody": "Notre équipe a bien reçu votre signalement et vous répondra par e-mail."
+    "problemReportedBody": "Notre équipe a bien reçu votre signalement et vous répondra par e-mail.",
+    "pickupWindow": "Retrait {{date}} : {{start}} - {{end}}",
+    "pickupDayToday": "aujourd'hui",
+    "pickupDayTomorrow": "demain",
+    "bagQuantity_one": "{{count}}x Sac",
+    "bagQuantity_other": "{{count}}x Sacs",
+    "a11yRateStar_one": "Noter {{count}} étoile",
+    "a11yRateStar_other": "Noter {{count}} étoiles"
   },
   "orderIssue": {
     "title": "Que s'est-il passé ?",
@@ -924,7 +966,21 @@
     "heroWallConfirmJoin": "Rejoindre le mur",
     "heroWallSaveError": "Votre choix n'a pas pu être enregistré. Vérifiez votre connexion et réessayez.",
     "heroWallLoadError": "Ce réglage n'a pas pu être chargé. Vérifiez votre connexion et réessayez.",
-    "heroWallA11yRetryHint": "Tente de charger à nouveau ce réglage"
+    "heroWallA11yRetryHint": "Tente de charger à nouveau ce réglage",
+    "followUs": "Suivez-nous",
+    "securityScreen": {
+      "title": "Changer le mot de passe",
+      "subtitle": "Saisissez votre mot de passe actuel, puis choisissez-en un nouveau.",
+      "oauthSubtitle": "Votre compte se connecte avec {{provider}}, il n'a donc pas de mot de passe ici.",
+      "oauthSignedIn": "Connecté avec {{provider}}",
+      "oauthDescription": "Pour modifier votre connexion, gérez votre mot de passe dans votre compte {{provider}}.",
+      "notAvailableFor": "Indisponible pour les comptes {{provider}}",
+      "currentPlaceholder": "Saisissez votre mot de passe actuel",
+      "newPlaceholder": "Saisissez un nouveau mot de passe",
+      "confirmPlaceholder": "Saisissez à nouveau le nouveau mot de passe",
+      "updateFailed": "Impossible de mettre à jour votre mot de passe. Veuillez réessayer."
+    },
+    "legal": "Informations légales"
   },
   "settings": {
     "notifications": "Notifications",
@@ -948,7 +1004,12 @@
     "themeAuto": "Automatique",
     "a11ySwitchThemeHint": "Bascule l’application dans cette apparence",
     "a11ySwitchLanguageHint": "Bascule l’application dans cette langue",
-    "a11yOpenGeoapifyHint": "Ouvre le site Geoapify dans votre navigateur"
+    "a11yOpenGeoapifyHint": "Ouvre le site Geoapify dans votre navigateur",
+    "languageName": {
+      "en": "Anglais",
+      "fr": "Français",
+      "ar": "Arabe"
+    }
   },
   "favorites": {
     "all": "Tous",
@@ -1024,7 +1085,34 @@
     "withinRadius": "Dans un rayon de {{radius}} km",
     "withinRadiusOfPlace": "Dans un rayon de {{radius}} km autour de {{place}}",
     "noOffersFound": "Aucune offre trouvée",
-    "noOffersFoundHint": "Essayez d'élargir le rayon de recherche ou cherchez un lieu."
+    "noOffersFoundHint": "Essayez d'élargir le rayon de recherche ou cherchez un lieu.",
+    "clear": "Effacer",
+    "offerTypeTitle": "Type d'offre",
+    "foodCategoriesTitle": "Catégories de plats",
+    "allTypes": "Tous les types",
+    "cuisines": {
+      "tunisian": "Tunisienne",
+      "italian": "Italienne",
+      "asian": "Asiatique",
+      "french": "Française",
+      "shami": "Levantine",
+      "vegetarian": "Végétarienne",
+      "mediterranean": "Méditerranéenne"
+    },
+    "foodCategories": {
+      "pizza": "Pizza",
+      "bakery": "Boulangerie",
+      "pasta": "Pâtes",
+      "dessert": "Dessert",
+      "breakfast": "Petit-déjeuner",
+      "lunch": "Déjeuner",
+      "dinner": "Dîner",
+      "sandwich": "Sandwich",
+      "salad": "Salade",
+      "soup": "Soupe",
+      "sushi": "Sushi",
+      "burger": "Burger"
+    }
   },
   "loyalty": {
     "myPoints": "Mes points",
@@ -1066,7 +1154,92 @@
     "loadFailed": "Impossible de charger vos points",
     "referralShareMessage": "Rejoins Too Fresh To Waste et aide à réduire le gaspillage alimentaire ! Inscris-toi avec mon lien : {{link}}",
     "whatsappMissingTitle": "WhatsApp introuvable",
-    "whatsappMissingBody": "Installez WhatsApp pour partager avec cette option."
+    "whatsappMissingBody": "Installez WhatsApp pour partager avec cette option.",
+    "badges": {
+      "header": "Badges",
+      "newcomer": {
+        "title": "Nouveau venu",
+        "description": "Bienvenue dans la communauté !"
+      },
+      "ecoWarrior": {
+        "title": "Éco-guerrier",
+        "description": "Au moins 50 sacs sauvés du gaspillage"
+      },
+      "frequentSaver": {
+        "title": "Sauveur régulier",
+        "description": "Au moins 25 sacs surprise commandés"
+      },
+      "earlyBird": {
+        "title": "Lève-tôt",
+        "description": "Retrait avant 10 h"
+      },
+      "nightOwl": {
+        "title": "Oiseau de nuit",
+        "description": "Retrait après 20 h"
+      },
+      "loyalCustomer": {
+        "title": "Client fidèle",
+        "description": "Actif depuis au moins 6 mois"
+      },
+      "superSaver": {
+        "title": "Super économe",
+        "description": "Au moins 100 TND économisés sur vos commandes"
+      },
+      "communityChampion": {
+        "title": "Champion de la communauté",
+        "description": "Points donnés à la communauté"
+      },
+      "streakMaster": {
+        "title": "Maître des séries",
+        "description": "Série de 10 jours tenue"
+      },
+      "referralChampion": {
+        "title": "Champion du parrainage",
+        "description": "Au moins 5 amis parrainés"
+      },
+      "businessRecruiter": {
+        "title": "Recruteur de commerces",
+        "description": "Un commerce partenaire parrainé"
+      },
+      "reviewer": {
+        "title": "Critique",
+        "description": "Au moins 5 avis de qualité rédigés"
+      }
+    },
+    "tiers": {
+      "bronze": "Bronze",
+      "silver": "Argent",
+      "gold": "Or",
+      "platinum": "Platine"
+    },
+    "impact": {
+      "header": "Impact",
+      "bags_one": "Sac",
+      "bags_other": "Sacs",
+      "bagsSaved_one": "Sauvé",
+      "bagsSaved_other": "Sauvés",
+      "co2Unit": "kg de CO₂",
+      "co2Saved": "Évités",
+      "liters_one": "Litre",
+      "liters_other": "Litres",
+      "water": "Eau"
+    },
+    "referEarnTitle": "Parrainez et gagnez",
+    "referEarnBody": "Partagez votre lien avec vos amis ou des commerces. Gagnez 50 points quand ils se lancent !",
+    "a11yLinkCopied": "Lien copié",
+    "a11yCopyReferralLink": "Copier le lien de parrainage",
+    "copied": "Copié !",
+    "copy": "Copier",
+    "share": "Partager",
+    "referralFriendRule": "Un ami achète 2 sacs le premier mois = +50 pts",
+    "referralBusinessRule": "Un commerce vend 14 sacs le premier mois = +50 pts",
+    "streakDays_one": "{{count}} jour",
+    "streakDays_other": "{{count}} jours",
+    "streakBags_one": "{{count}} sac",
+    "streakBags_other": "{{count}} sacs",
+    "loginStreakDetails": "+2 pts/jour • {{used}}/{{max}} pts ce mois-ci",
+    "purchaseStreakDetails_one": "{{count}} jour restant • bonus de 10 pts",
+    "purchaseStreakDetails_other": "{{count}} jours restants • bonus de 10 pts"
   },
   "donations": {
     "yourImpact": "Votre impact",
@@ -1179,7 +1352,12 @@
       "timeout": "Signal GPS introuvable. Réessayez ou recherchez votre ville.",
       "unknown": "Une erreur de localisation inattendue s'est produite. Réessayez ou recherchez votre ville.",
       "requestFailed": "Impossible d'obtenir votre position. Veuillez essayer une autre option."
-    }
+    },
+    "enable": "Activer",
+    "sourceGps": "Utilisation du GPS",
+    "sourceOff": "Localisation désactivée",
+    "searchResults": "Résultats de recherche",
+    "locationFallback": "Lieu"
   },
   "navigation": {
     "searchOffers": "Rechercher des offres",
@@ -1199,7 +1377,13 @@
     "myPoints": "Mes points",
     "communityImpact": "Impact communautaire",
     "establishmentDetails": "Détails du magasin",
-    "reportProblem": "Signaler un problème"
+    "reportProblem": "Signaler un problème",
+    "welcome": "Bienvenue",
+    "login": "Connexion",
+    "register": "Inscription",
+    "resetPassword": "Réinitialiser le mot de passe",
+    "verifyEmail": "Vérifier l’e-mail",
+    "verifyPhone": "Vérifier le numéro de téléphone"
   },
   "errors": {
     "generic": "Une erreur s'est produite. Veuillez réessayer.",
@@ -1424,7 +1608,10 @@
     "a11yCloseSheetHint": "Ferme sans enregistrer",
     "a11yCashFieldHint": "Saisissez les espèces remises par le client",
     "a11yChoiceHint": "Sélectionne cette réponse",
-    "mayHaveBeenTaken": "Cette commande a peut-être été acceptée par un autre livreur."
+    "mayHaveBeenTaken": "Cette commande a peut-être été acceptée par un autre livreur.",
+    "serverWakingUp": "Le serveur est peut-être en train de démarrer - cela peut prendre jusqu’à une minute.",
+    "noOrdersAvailable": "Aucune commande disponible",
+    "liveOrdersNearYou": "Commandes en direct près de vous"
   },
   "leaderboard": {
     "a11yCloseDiscount": "Fermer la fenêtre de réduction",
@@ -1515,7 +1702,14 @@
     "claimAt": "Obtenir 10 % de réduction chez {{name}}",
     "selectBusinessFirst": "Choisissez d’abord un commerce",
     "selectBusiness": "Choisir un commerce",
-    "a11yYourPosition": "Votre position : rang {{rank}}"
+    "a11yYourPosition": "Votre position : rang {{rank}}",
+    "points_one": "{{formatted}} pt",
+    "points_other": "{{formatted}} pts",
+    "pointsCompact_one": "{{formatted}} pt",
+    "pointsCompact_other": "{{formatted}} pts",
+    "topPercentile": "Top {{percentile}} %",
+    "consentBody": "Vos points de fidélité sont comptabilisés. Voulez-vous apparaître dans le classement de la communauté avec votre nom et votre photo, ou rester anonyme ?",
+    "showNameAndPhoto": "Afficher mon nom et ma photo"
   },
   "voting": {
     "a11ySelectPrizeHint": "Sélectionne ce prix comme votre choix de vote",
@@ -1561,7 +1755,11 @@
     "voteFailedBody": "Une erreur est survenue. Veuillez réessayer.",
     "a11yCasting": "Envoi de votre vote...",
     "a11yCastFinal_one": "Valider mon vote final ({{count}} pt)",
-    "a11yCastFinal_other": "Valider mon vote final ({{count}} pts)"
+    "a11yCastFinal_other": "Valider mon vote final ({{count}} pts)",
+    "tabLabel": "Vote ouvert !\nVotez",
+    "casting": "Envoi…",
+    "castFinalVote_one": "Valider mon vote final ({{formatted}} pt)",
+    "castFinalVote_other": "Valider mon vote final ({{formatted}} pts)"
   },
   "reviews": {
     "rateYourExperience": "Comment s’est passée votre expérience ?",
@@ -1620,7 +1818,12 @@
     "fingerprint": "Empreinte digitale",
     "faceUnlock": "Reconnaissance faciale",
     "iris": "Scanner de l’iris",
-    "generic": "Biométrie"
+    "generic": "Biométrie",
+    "promptTitle": "Authentification requise",
+    "promptDescriptionIos": "Utilisez Face ID ou Touch ID pour vous authentifier",
+    "promptDescriptionAndroid": "Utilisez votre empreinte digitale ou votre visage pour vous authentifier",
+    "promptDescription": "Utilisez l’authentification biométrique",
+    "defaultReason": "Authentifiez-vous pour accéder à votre compte"
   },
   "storageRecovery": {
     "title": "Vos données enregistrées sont verrouillées",

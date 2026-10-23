@@ -54,7 +54,8 @@
     "a11yOpenLinkHint": "Opens this link",
     "offlineFeaturesLimited": "Some features may be limited",
     "backOnline": "Back online",
-    "connectionRestored": "Connection restored"
+    "connectionRestored": "Connection restored",
+    "a11yLabelLoading": "{{label}}, loading"
   },
   "update": {
     "forceTitle": "Update Required",
@@ -222,7 +223,6 @@
     "heroSignUpLine1": "GOOD FOOD",
     "heroSignUpLine2": "DESERVES BETTER.",
     "orWithEmail": "or with email",
-    "passwordRulesProgress": "{{count}} of 5 requirements met",
     "a11yRuleMet": "{{rule}}: met",
     "a11yRuleUnmet": "{{rule}}: not met yet",
     "passwordRule": {
@@ -235,7 +235,34 @@
       "noPersonalInfo": "Not your name or email"
     },
     "a11yPasswordRulesHint": "Fills as your password meets more requirements",
-    "a11yPasswordRuleHint": "Shows a tick once your password meets this requirement"
+    "a11yPasswordRuleHint": "Shows a tick once your password meets this requirement",
+    "passwordRulesProgress_one": "{{count}} of 5 requirements met",
+    "passwordRulesProgress_other": "{{count}} of 5 requirements met",
+    "passwordStrengthLevel": {
+      "veryWeak": "Very Weak",
+      "weak": "Weak",
+      "fair": "Fair",
+      "good": "Good",
+      "excellent": "Excellent"
+    },
+    "passwordStrengthRule": {
+      "minLength_one": "At least {{count}} character",
+      "minLength_other": "At least {{count}} characters",
+      "hasUppercase": "Uppercase letter (A-Z)",
+      "hasLowercase": "Lowercase letter (a-z)",
+      "hasNumber": "Number (0-9)",
+      "hasSpecial": "Special character (!@#$%...)",
+      "noRepeating": "No excessive repeating",
+      "noPersonalInfo": "No personal information"
+    },
+    "passwordStrengthRuleHint": {
+      "hasSpecial": "At least one special character",
+      "noRepeating_one": "Max {{count}} consecutive same character",
+      "noRepeating_other": "Max {{count}} consecutive same characters",
+      "noPersonalInfo": "Must not contain your name, email or phone number"
+    },
+    "passwordStrengthStartTyping": "Start typing to see password strength",
+    "passwordTooWeakBanner": "Password is too weak. Backend requires at least “{{level}}” strength."
   },
   "register": {
     "firstNameLabel": "First name",
@@ -286,7 +313,8 @@
     "passwordReused": "You have used this password before, please enter a new password",
     "networkError": "Network error. Please check your connection and try again.",
     "failed": "Could not reset your password. Please try again.",
-    "weakPassword": "This password does not meet the security requirements. Please choose a stronger one."
+    "weakPassword": "This password does not meet the security requirements. Please choose a stronger one.",
+    "a11yError": "Error: {{message}}"
   },
   "verifyEmail": {
     "title": "Verify Your Email",
@@ -434,7 +462,6 @@
     "a11yRefreshing": "Refreshing offers",
     "a11yPullRefresh": "Pull to refresh",
     "a11yPullRefreshHint": "Pull down to refresh the offers list",
-    "a11yFilterCount": "Filters ({{count}} active)",
     "a11yFilters": "Filters",
     "a11yOfferCarousel": "{{title}} carousel",
     "a11yHomeContent": "Home screen content",
@@ -449,7 +476,9 @@
     "a11yClearSearch": "Clear search",
     "a11yClearSearchHint": "Clears the current search text",
     "charityMoreBags_one": "{{count}} more bag until the next cause is fully funded",
-    "charityMoreBags_other": "{{count}} more bags until the next cause is fully funded"
+    "charityMoreBags_other": "{{count}} more bags until the next cause is fully funded",
+    "a11yFilterCount_one": "Filters ({{count}} active)",
+    "a11yFilterCount_other": "Filters ({{count}} active)"
   },
   "establishmentCategories": {
     "railLabel": "Browse by category",
@@ -523,11 +552,19 @@
       "surprise_bag": "Surprise Bag",
       "specific_items": "Specific Items",
       "meal_deal": "Meal Deal",
-      "parcels_bag": "Parcels Bag"
+      "parcels_bag": "Parcels Bag",
+      "other": "Offer"
     },
     "startsAt": "Starts at {{time}}",
     "offerCount_one": "{{count}} offer",
-    "offerCount_other": "{{count}} offers"
+    "offerCount_other": "{{count}} offers",
+    "establishmentFallback": "Establishment",
+    "a11yViewOfferDetailsHint": "Double tap to view offer details",
+    "a11yOfferCardSummary": "{{title}} from {{establishment}}, Price {{price}} {{currency}}",
+    "a11yOfferCardDiscount": ", {{percent}}% off",
+    "a11yOfferCardDistance": ", {{distance}} away",
+    "a11yOfferCardStartsAt": ", starts at {{time}}",
+    "a11yUnknownEstablishment": "Unknown"
   },
   "orders": {
     "active": "Active",
@@ -596,8 +633,6 @@
     "loadingPayment": "Loading payment...",
     "a11yOrderCardHint": "Tap to view order details",
     "a11yOrderCard": "Order {{orderNumber}}, {{title}}, status {{status}}",
-    "a11yRateStar": "Rate {{count}} star",
-    "a11yRateStarPlural": "Rate {{count}} stars",
     "a11yRateStarHint": "Sets your rating to {{count}} out of 5",
     "goNow": "Go now!",
     "pickupTimePending": "Pickup time pending",
@@ -638,7 +673,14 @@
     "reportProblemButton": "Report a problem",
     "a11yReportProblemHint": "Opens a form to tell our support team what went wrong",
     "problemReportedTitle": "Problem reported",
-    "problemReportedBody": "Our team has your report and will reply to you by email."
+    "problemReportedBody": "Our team has your report and will reply to you by email.",
+    "pickupWindow": "Pickup {{date}}: {{start}} - {{end}}",
+    "pickupDayToday": "Today",
+    "pickupDayTomorrow": "Tomorrow",
+    "bagQuantity_one": "{{count}}x Bag",
+    "bagQuantity_other": "{{count}}x Bags",
+    "a11yRateStar_one": "Rate {{count}} star",
+    "a11yRateStar_other": "Rate {{count}} stars"
   },
   "orderIssue": {
     "title": "What went wrong?",
@@ -924,7 +966,21 @@
     "heroWallConfirmJoin": "Join the wall",
     "heroWallSaveError": "We couldn't save your choice. Check your connection and try again.",
     "heroWallLoadError": "We couldn't load this setting. Check your connection and try again.",
-    "heroWallA11yRetryHint": "Tries to load this setting again"
+    "heroWallA11yRetryHint": "Tries to load this setting again",
+    "followUs": "Follow us",
+    "securityScreen": {
+      "title": "Change password",
+      "subtitle": "Enter your current password, then choose a new one.",
+      "oauthSubtitle": "Your account uses {{provider}} to sign in, so it has no password here.",
+      "oauthSignedIn": "Signed in with {{provider}}",
+      "oauthDescription": "To change how you sign in, manage your password in your {{provider}} account.",
+      "notAvailableFor": "Not available for {{provider}} accounts",
+      "currentPlaceholder": "Enter your current password",
+      "newPlaceholder": "Enter a new password",
+      "confirmPlaceholder": "Enter the new password again",
+      "updateFailed": "We couldn't update your password. Please try again."
+    },
+    "legal": "Legal"
   },
   "settings": {
     "notifications": "Notifications",
@@ -948,7 +1004,12 @@
     "themeAuto": "Automatic",
     "a11ySwitchThemeHint": "Switches the app to this appearance",
     "a11ySwitchLanguageHint": "Switches the app to this language",
-    "a11yOpenGeoapifyHint": "Opens the Geoapify website in your browser"
+    "a11yOpenGeoapifyHint": "Opens the Geoapify website in your browser",
+    "languageName": {
+      "en": "English",
+      "fr": "French",
+      "ar": "Arabic"
+    }
   },
   "favorites": {
     "all": "All",
@@ -1024,7 +1085,34 @@
     "withinRadius": "Within {{radius}} km",
     "withinRadiusOfPlace": "Within {{radius}} km of {{place}}",
     "noOffersFound": "No offers found",
-    "noOffersFoundHint": "Try expanding your search radius or search for a place."
+    "noOffersFoundHint": "Try expanding your search radius or search for a place.",
+    "clear": "Clear",
+    "offerTypeTitle": "Offer Type",
+    "foodCategoriesTitle": "Food Categories",
+    "allTypes": "All Types",
+    "cuisines": {
+      "tunisian": "Tunisian",
+      "italian": "Italian",
+      "asian": "Asian",
+      "french": "French",
+      "shami": "Shami",
+      "vegetarian": "Vegetarian",
+      "mediterranean": "Mediterranean"
+    },
+    "foodCategories": {
+      "pizza": "Pizza",
+      "bakery": "Bakery",
+      "pasta": "Pasta",
+      "dessert": "Dessert",
+      "breakfast": "Breakfast",
+      "lunch": "Lunch",
+      "dinner": "Dinner",
+      "sandwich": "Sandwich",
+      "salad": "Salad",
+      "soup": "Soup",
+      "sushi": "Sushi",
+      "burger": "Burger"
+    }
   },
   "loyalty": {
     "myPoints": "My Points",
@@ -1066,7 +1154,92 @@
     "loadFailed": "Could not load your points",
     "referralShareMessage": "Join Too Fresh To Waste and help reduce food waste! Sign up with my link: {{link}}",
     "whatsappMissingTitle": "WhatsApp not found",
-    "whatsappMissingBody": "Please install WhatsApp to share via this option."
+    "whatsappMissingBody": "Please install WhatsApp to share via this option.",
+    "badges": {
+      "header": "Badges",
+      "newcomer": {
+        "title": "Newcomer",
+        "description": "Welcome to the community!"
+      },
+      "ecoWarrior": {
+        "title": "Eco Warrior",
+        "description": "Saved 50+ bags from waste"
+      },
+      "frequentSaver": {
+        "title": "Frequent Saver",
+        "description": "Ordered 25+ surprise bags"
+      },
+      "earlyBird": {
+        "title": "Early Bird",
+        "description": "Picked up before 10 AM"
+      },
+      "nightOwl": {
+        "title": "Night Owl",
+        "description": "Picked up after 8 PM"
+      },
+      "loyalCustomer": {
+        "title": "Loyal Customer",
+        "description": "Active for 6+ months"
+      },
+      "superSaver": {
+        "title": "Super Saver",
+        "description": "Saved 100+ TND on orders"
+      },
+      "communityChampion": {
+        "title": "Community Champion",
+        "description": "Donated points to community"
+      },
+      "streakMaster": {
+        "title": "Streak Master",
+        "description": "Maintained a 10-day streak"
+      },
+      "referralChampion": {
+        "title": "Referral Champion",
+        "description": "Referred 5+ friends"
+      },
+      "businessRecruiter": {
+        "title": "Business Recruiter",
+        "description": "Referred a business partner"
+      },
+      "reviewer": {
+        "title": "Reviewer",
+        "description": "Wrote 5+ quality reviews"
+      }
+    },
+    "tiers": {
+      "bronze": "Bronze",
+      "silver": "Silver",
+      "gold": "Gold",
+      "platinum": "Platinum"
+    },
+    "impact": {
+      "header": "Impact",
+      "bags_one": "Bag",
+      "bags_other": "Bags",
+      "bagsSaved_one": "Saved",
+      "bagsSaved_other": "Saved",
+      "co2Unit": "kg CO₂",
+      "co2Saved": "Saved",
+      "liters_one": "Liter",
+      "liters_other": "Liters",
+      "water": "Water"
+    },
+    "referEarnTitle": "Refer & Earn",
+    "referEarnBody": "Share your link with friends or businesses. Earn 50 points when they get started!",
+    "a11yLinkCopied": "Link copied",
+    "a11yCopyReferralLink": "Copy referral link",
+    "copied": "Copied!",
+    "copy": "Copy",
+    "share": "Share",
+    "referralFriendRule": "Friend buys 2 bags in first month = +50 pts",
+    "referralBusinessRule": "Business sells 14 bags in first month = +50 pts",
+    "streakDays_one": "{{count}} day",
+    "streakDays_other": "{{count}} days",
+    "streakBags_one": "{{count}} bag",
+    "streakBags_other": "{{count}} bags",
+    "loginStreakDetails": "+2 pts/day • {{used}}/{{max}} pts month",
+    "purchaseStreakDetails_one": "{{count}} day left • +10 pts bonus",
+    "purchaseStreakDetails_other": "{{count}} days left • +10 pts bonus"
   },
   "donations": {
     "yourImpact": "Your Impact",
@@ -1179,7 +1352,12 @@
       "timeout": "GPS signal not found. Please try again or search for your city.",
       "unknown": "An unexpected location error occurred. Please try again or search for your city.",
       "requestFailed": "Failed to get your location. Please try another option."
-    }
+    },
+    "enable": "Enable",
+    "sourceGps": "Using GPS",
+    "sourceOff": "Location off",
+    "searchResults": "Search Results",
+    "locationFallback": "Location"
   },
   "navigation": {
     "searchOffers": "Search Offers",
@@ -1199,7 +1377,13 @@
     "myPoints": "My Points",
     "communityImpact": "Community Impact",
     "establishmentDetails": "Store Details",
-    "reportProblem": "Report a problem"
+    "reportProblem": "Report a problem",
+    "welcome": "Welcome",
+    "login": "Login",
+    "register": "Register",
+    "resetPassword": "Reset Password",
+    "verifyEmail": "Verify Email",
+    "verifyPhone": "Verify Phone Number"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -1424,7 +1608,10 @@
     "a11yCloseSheetHint": "Closes without saving",
     "a11yCashFieldHint": "Enter the cash the customer gave you",
     "a11yChoiceHint": "Selects this answer",
-    "mayHaveBeenTaken": "This order may have been accepted by another driver."
+    "mayHaveBeenTaken": "This order may have been accepted by another driver.",
+    "serverWakingUp": "The server may be waking up - this can take up to a minute.",
+    "noOrdersAvailable": "No orders available",
+    "liveOrdersNearYou": "Live orders near you"
   },
   "leaderboard": {
     "a11yCloseDiscount": "Close discount modal",
@@ -1515,7 +1702,14 @@
     "claimAt": "Claim 10% discount at {{name}}",
     "selectBusinessFirst": "Select a business first",
     "selectBusiness": "Select a business",
-    "a11yYourPosition": "Your position: rank {{rank}}"
+    "a11yYourPosition": "Your position: rank {{rank}}",
+    "points_one": "{{formatted}} pt",
+    "points_other": "{{formatted}} pts",
+    "pointsCompact_one": "{{formatted}} pt",
+    "pointsCompact_other": "{{formatted}} pt",
+    "topPercentile": "Top {{percentile}}%",
+    "consentBody": "Your loyalty points are being tracked. Do you want to appear on the community leaderboard with your name and photo, or stay anonymous?",
+    "showNameAndPhoto": "Show my name & photo"
   },
   "voting": {
     "a11ySelectPrizeHint": "Selects this prize as your vote choice",
@@ -1561,7 +1755,11 @@
     "voteFailedBody": "Something went wrong. Please try again.",
     "a11yCasting": "Casting your vote...",
     "a11yCastFinal_one": "Cast my final vote ({{count}} pt)",
-    "a11yCastFinal_other": "Cast my final vote ({{count}} pts)"
+    "a11yCastFinal_other": "Cast my final vote ({{count}} pts)",
+    "tabLabel": "Voting Is Live!\nVote Now",
+    "casting": "Casting…",
+    "castFinalVote_one": "Cast My Final Vote ({{formatted}} pt)",
+    "castFinalVote_other": "Cast My Final Vote ({{formatted}} pts)"
   },
   "reviews": {
     "rateYourExperience": "How was your experience?",
@@ -1620,7 +1818,12 @@
     "fingerprint": "Fingerprint",
     "faceUnlock": "Face unlock",
     "iris": "Iris scanner",
-    "generic": "Biometric"
+    "generic": "Biometric",
+    "promptTitle": "Authentication Required",
+    "promptDescriptionIos": "Use Face ID or Touch ID to authenticate",
+    "promptDescriptionAndroid": "Use your fingerprint or face to authenticate",
+    "promptDescription": "Use biometric authentication",
+    "defaultReason": "Authenticate to access your account"
   },
   "storageRecovery": {
     "title": "Your saved data is locked",

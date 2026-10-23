@@ -12,7 +12,10 @@
  */
 
 import React, { memo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
+
+import { getBadgeTitleKey } from '@/features/loyalty/constants/badges';
 
 import { UserAvatar } from '../UserAvatar';
 
@@ -102,6 +105,10 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
   entry,
   prizeRanks = DEFAULT_PRIZE_RANKS,
 }) => {
+  const { t, i18n } = useTranslation();
+  // A known badge type is shown in the reader's language; an unknown one (added
+  // server-side first) falls back to the name the server sent.
+  const badgeTitleKey = getBadgeTitleKey(entry.currentBadgeType);
   // Rank-based only: after a season that fell short the top ranks keep this
   // styling, because it marks position, not a prize entitlement — the tier
   // cards are what state what is actually won.
@@ -132,13 +139,16 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
         </Text>
         {entry.currentBadge != null && (
           <Text style={styles.badgeLabel} numberOfLines={1}>
-            {entry.currentBadge}
+            {badgeTitleKey != null ? t(badgeTitleKey) : entry.currentBadge}
           </Text>
         )}
       </View>
 
       <Text style={[styles.ptsText, entry.rank === 1 && styles.ptsTextChampion]}>
-        {entry.totalPoints.toLocaleString()} pt
+        {t('leaderboard.pointsCompact', {
+          count: entry.totalPoints,
+          formatted: entry.totalPoints.toLocaleString(i18n.language),
+        })}
       </Text>
     </View>
   );

@@ -352,17 +352,26 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
     if (accessibilityLabel !== undefined && accessibilityLabel.length > 0) {
       return accessibilityLabel;
     }
-    let label = `${offer.title} from ${offer.establishment?.name ?? 'Unknown'}`;
-    label += `, Price ${offer.pricing.discountedPrice} ${offer.pricing.currency}`;
+    // Read aloud by TalkBack/VoiceOver, so it is translated like visible text.
+    // The clauses after the first carry their own leading separator (", " or
+    // "، "), as offers.a11yItemsLeft already does.
+    let label = t('offers.a11yOfferCardSummary', {
+      title: offer.title,
+      establishment: offer.establishment?.name ?? t('offers.a11yUnknownEstablishment'),
+      price: offer.pricing.discountedPrice,
+      currency: offer.pricing.currency,
+    });
 
     if (offer.pricing.discountPercentage > 0) {
-      label += `, ${offer.pricing.discountPercentage}% off`;
+      label += t('offers.a11yOfferCardDiscount', {
+        percent: offer.pricing.discountPercentage,
+      });
     }
     if (distanceText !== null && distanceText.length > 0) {
-      label += `, ${distanceText} away`;
+      label += t('offers.a11yOfferCardDistance', { distance: distanceText });
     }
     if (isNotStarted && startTimeText !== null) {
-      label += `, starts at ${startTimeText}`;
+      label += t('offers.a11yOfferCardStartsAt', { time: startTimeText });
     } else if (itemsLeft > 0) {
       label += t('offers.a11yItemsLeft', { count: itemsLeft });
     } else {
@@ -692,7 +701,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
       style={[styles.card, style]}
       testID={testID}
       accessibilityLabel={accessibilityLabelText}
-      accessibilityHint={accessibilityHint ?? 'Double tap to view offer details'}
+      accessibilityHint={accessibilityHint ?? t('offers.a11yViewOfferDetailsHint')}
       accessibilityRole='button'
     >
       {renderImage()}

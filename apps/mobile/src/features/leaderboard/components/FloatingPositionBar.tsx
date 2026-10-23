@@ -23,7 +23,7 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
   visible,
   onPress,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(100)).current;
 
@@ -73,7 +73,12 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
           <Text style={styles.name} numberOfLines={1}>
             {entry.firstName} {entry.lastName}
           </Text>
-          <Text style={styles.points}>{entry.totalPoints.toLocaleString()} pts</Text>
+          <Text style={styles.points}>
+            {t('leaderboard.points', {
+              count: entry.totalPoints,
+              formatted: entry.totalPoints.toLocaleString(i18n.language),
+            })}
+          </Text>
         </View>
 
         {/* Rank badge */}
@@ -85,7 +90,9 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
         {/* Percentile pill */}
         {entry.percentile != null && (
           <View style={styles.percentilePill}>
-            <Text style={styles.percentileTxt}>Top {entry.percentile}%</Text>
+            <Text style={styles.percentileTxt}>
+              {t('leaderboard.topPercentile', { percentile: entry.percentile })}
+            </Text>
           </View>
         )}
       </Pressable>

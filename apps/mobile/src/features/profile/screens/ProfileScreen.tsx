@@ -436,7 +436,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
                     >
                       <Icon name={tierConfig.icon} family='Ionicons' size={12} color='#FFFFFF' />
                       <Text variant='body' size='xs' weight='bold' style={styles.tierBadgeText}>
-                        {currentTier}
+                        {t(tierConfig.labelKey)}
                       </Text>
                     </View>
                   </View>
@@ -620,7 +620,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
         {/* Follow Us */}
         <Card style={styles.menuCard}>
           <Text variant='title' size='md' weight='semibold' style={styles.menuTitle}>
-            {t('profile.followUs', { defaultValue: 'Follow Us' })}
+            {t('profile.followUs')}
           </Text>
           <View style={styles.socialRow}>
             {SOCIAL_LINKS.map(link => (
