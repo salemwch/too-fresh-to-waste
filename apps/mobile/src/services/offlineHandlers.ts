@@ -18,15 +18,39 @@
  * asked for (`.claude/work/offline-favourite-intent.md`).
  */
 
+import Toast from 'react-native-toast-message';
+
 import { offlineWriteQueue } from './OfflineWriteQueue';
 
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
 import { favoritesService } from '@/features/favorites/services';
 import { reviewsService } from '@/features/offers/services/reviewsService';
+import i18n from '@/i18n';
 import { queryClient } from '@/lib/react-query/queryClient';
 import { Logger } from '@/utils/logger';
 
+import type { QueueItem } from './OfflineWriteQueue';
+
 let registered = false;
+
+/**
+ * The server refused queued writes for good (offlineReplayOutcome), so what
+ * the user did is lost: say so, once for the whole flush. A favourite's heart
+ * showed the queued intent; refetch so it shows what the server holds.
+ */
+function tellRefused(items: readonly QueueItem[]): void {
+  if (items.some(i => i.type === 'FAVORITE_TOGGLE')) {
+    void queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
+  }
+  Toast.show({
+    type: 'error',
+    text1: i18n.t('offlineQueue.notSaved', { count: items.length }),
+    text2: i18n.t('offlineQueue.notSavedHint'),
+    // Unprompted, like a foreground push (App.tsx), so it uses that toast's
+    // 5000 rather than the 4000 of a toast answering a tap.
+    visibilityTime: 5000,
+  });
+}
 
 /**
  * Register every queue handler and start listening for connectivity.
@@ -59,9 +83,17 @@ export function registerOfflineHandlers(): void {
     void queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
   });
 
-  offlineWriteQueue.registerHandler('REVIEW_SUBMIT', async item => {
-    await reviewsService.createReview(item.payload);
-  });
+  offlineWriteQueue.registerHandler(
+    'REVIEW_SUBMIT',
+    async item => {
+      await reviewsService.createReview(item.payload);
+    },
+    // The order already has the review: a retry whose first reply was lost
+    // (the backend allows one review per order).
+    { alreadyDone: ['REVIEW_ALREADY_EXISTS'] },
+  );
+
+  offlineWriteQueue.onRefused(tellRefused);
 
   offlineWriteQueue.startListening();
   Logger.info('[OfflineHandlers] Registered', { operations: ['FAVORITE_TOGGLE', 'REVIEW_SUBMIT'] });

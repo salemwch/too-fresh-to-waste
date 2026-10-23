@@ -1863,6 +1863,13 @@
     "promptDescription": "Use biometric authentication",
     "defaultReason": "Authenticate to access your account"
   },
+  "offlineQueue": {
+    "notSaved_one": "A change you made offline could not be saved",
+    "notSaved_other": "{{count}} changes you made offline could not be saved",
+    "notSavedHint": "Sending was refused. Check your favorites and reviews.",
+    "full": "Too many changes are waiting to be sent",
+    "fullHint": "Wait until they are sent, then try again."
+  },
   "storageRecovery": {
     "title": "Your saved data is locked",
     "body": "This device could not unlock the data the app saved on it, such as offline favorites and reviews. The app still works, but changes are not kept after you close it.",

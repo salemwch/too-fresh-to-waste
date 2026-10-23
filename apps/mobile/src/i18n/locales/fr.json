@@ -1920,6 +1920,14 @@
     "promptDescription": "Utilisez l’authentification biométrique",
     "defaultReason": "Authentifiez-vous pour accéder à votre compte"
   },
+  "offlineQueue": {
+    "notSaved_one": "Une modification faite hors ligne n’a pas pu être enregistrée",
+    "notSaved_many": "{{count}} modifications faites hors ligne n’ont pas pu être enregistrées",
+    "notSaved_other": "{{count}} modifications faites hors ligne n’ont pas pu être enregistrées",
+    "notSavedHint": "L’envoi a été refusé. Vérifiez vos favoris et vos avis.",
+    "full": "Trop de modifications attendent d’être envoyées",
+    "fullHint": "Attendez qu’elles soient envoyées, puis réessayez."
+  },
   "storageRecovery": {
     "title": "Vos données enregistrées sont verrouillées",
     "body": "Cet appareil n’a pas pu déverrouiller les données que l’application y a enregistrées, comme les favoris et avis hors ligne. L’application fonctionne, mais vos modifications ne seront pas conservées après sa fermeture.",

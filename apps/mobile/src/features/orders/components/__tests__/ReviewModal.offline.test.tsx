@@ -1,6 +1,6 @@
 /**
  * ReviewModal offline: a review is queued and the modal closes, unless the
- * queue refuses it (storage in recovery, or a failed write). Then the modal
+ * queue refuses it (full, signed out, or a failed write). Then the modal
  * stays open with the review in it and the user is told it was not saved, so
  * nothing they wrote is lost behind a "saved" message.
  */
@@ -15,7 +15,7 @@ import en from '@/i18n/locales/en.json';
 
 import { ReviewModal } from '../ReviewModal';
 
-const mockEnqueue = jest.fn((..._args: unknown[]) => true);
+const mockEnqueue = jest.fn((..._args: unknown[]): string => 'queued');
 jest.mock('@/services/OfflineWriteQueue', () => ({
   offlineWriteQueue: { enqueue: (...args: unknown[]) => mockEnqueue(...args) },
 }));
@@ -61,7 +61,7 @@ function rateAndSubmit(): void {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockEnqueue.mockReturnValue(true);
+  mockEnqueue.mockReturnValue('queued');
 });
 
 describe('ReviewModal while offline', () => {
@@ -78,8 +78,20 @@ describe('ReviewModal while offline', () => {
     expect(mockCreateReview).not.toHaveBeenCalled();
   });
 
+  it('stays open and says the queue is full when 100 writes already wait', () => {
+    mockEnqueue.mockReturnValue('full');
+    const { onSuccess } = renderModal();
+
+    rateAndSubmit();
+
+    expect(mockShowError).toHaveBeenCalledWith(en.offlineQueue.full, en.offlineQueue.fullHint);
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(screen.getByText(en.reviews.submit)).toBeOnTheScreen();
+  });
+
   it('stays open and says it was not saved when the queue refuses the review', () => {
-    mockEnqueue.mockReturnValue(false);
+    mockEnqueue.mockReturnValue('not-saved');
     const { onSuccess } = renderModal();
 
     rateAndSubmit();

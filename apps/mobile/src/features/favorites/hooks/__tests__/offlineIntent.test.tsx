@@ -29,7 +29,12 @@ import { apiClient } from '@/services/apiClient';
 import { registerOfflineHandlers } from '@/services/offlineHandlers';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { createMemoryStore } from '@/storage/keyValueStore';
-import { installTestStorage, memoryStores, READY_HEALTH } from '@/test-utils/storageFixtures';
+import {
+  installTestStorage,
+  memoryStores,
+  READY_HEALTH,
+  recoveryHealth,
+} from '@/test-utils/storageFixtures';
 
 import { favoriteKeys } from '../favoriteKeys';
 import { useFavoriteToggle } from '../useFavoriteToggle';
@@ -783,5 +788,78 @@ describe('writes queued by another account', () => {
 
     expect(server.requests).toEqual([]);
     expect(offlineWriteQueue.peek()).toHaveLength(1);
+  });
+});
+
+describe('while storage is locked (recovery)', () => {
+  /** Queued in an earlier session, on the encrypted store, and never sent. */
+  function queuedEarlier(
+    intents: readonly (readonly [string, boolean])[],
+  ): ReturnType<typeof createMemoryStore> {
+    const disk = createMemoryStore();
+    installTestStorage(READY_HEALTH, memoryStores({ app: disk }));
+    for (const [offerId, isFavorite] of intents) {
+      offlineWriteQueue.enqueue({
+        id: `FAVORITE_TOGGLE:${offerId}`,
+        type: 'FAVORITE_TOGGLE',
+        payload: { favoriteType: 'offer', offerId, isFavorite },
+      });
+    }
+    return disk;
+  }
+
+  /** This launch cannot open the encrypted store: the session runs on memory. */
+  const lock = () =>
+    installTestStorage(recoveryHealth('secure-storage-unavailable'), memoryStores());
+
+  /** Try again (or the foreground retry) opens it. */
+  const unlock = (disk: ReturnType<typeof createMemoryStore>) =>
+    installTestStorage(READY_HEALTH, memoryStores({ app: disk }));
+
+  it('online taps while locked are not undone by the older intent once storage opens', async () => {
+    const server = createServer([OFFER]);
+    const disk = queuedEarlier([[OFFER, false]]); // removed offline earlier, never sent
+    lock();
+
+    const view = renderHeart();
+    await heartLoaded(view, true); // the locked queue cannot be read: the server's state
+    await tap(view); // remove, online
+    await tap(view); // add back, online
+    await act(async () => {
+      await offlineWriteQueue.flush();
+    });
+    expect(server.favourites.has(OFFER)).toBe(true);
+
+    unlock(disk);
+    await reconnect();
+
+    expect(server.favourites.has(OFFER)).toBe(true);
+    expect(offlineWriteQueue.peek()).toEqual([]);
+    await heartLoaded(view, true);
+  });
+
+  it('an offline tap while locked is kept, and sent after unlock in place of the older one', async () => {
+    const server = createServer([OFFER]);
+    // Removed and added offline earlier, never sent.
+    const disk = queuedEarlier([
+      [OFFER, false],
+      [OTHER_OFFER, true],
+    ]);
+    lock();
+
+    const view = renderHeart();
+    await heartLoaded(view, true);
+    mockOffline = true;
+    await tap(view); // remove
+    await tap(view); // add back: the user's latest word on this offer
+
+    unlock(disk);
+    await reconnect();
+
+    expect(server.favourites.has(OFFER)).toBe(true);
+    expect(server.favourites.has(OTHER_OFFER)).toBe(true); // the other side, kept
+    expect(server.toggles).toBe(1); // OTHER_OFFER's only
+    expect(offlineWriteQueue.peek()).toEqual([]);
+    await heartLoaded(view, true);
   });
 });

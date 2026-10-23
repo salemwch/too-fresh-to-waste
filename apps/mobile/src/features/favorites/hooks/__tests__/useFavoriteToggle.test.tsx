@@ -39,14 +39,14 @@ jest.mock('../../services', () => ({
   },
 }));
 
-// enqueue reports whether the item reached the encrypted store.
-const mockEnqueue = jest.fn((..._args: unknown[]) => true);
-const mockIsQueued = jest.fn((_id: string) => false);
+// enqueue says whether the item was kept, and when not, why (the queue is full).
+const mockEnqueue = jest.fn((..._args: unknown[]): string => 'queued');
+const mockMustQueue = jest.fn((_id: string) => false);
 const mockFlush = jest.fn(() => Promise.resolve());
 jest.mock('@/services/OfflineWriteQueue', () => ({
   offlineWriteQueue: {
     enqueue: (...a: unknown[]) => mockEnqueue(...a),
-    isQueued: (id: string) => mockIsQueued(id),
+    mustQueue: (id: string) => mockMustQueue(id),
     flush: () => mockFlush(),
     pending: () => [],
   },
@@ -101,7 +101,7 @@ describe('useFavoriteToggle', () => {
     jest.clearAllMocks();
     mockIsOffline.mockReturnValue(false);
     mockSetFavorite.mockResolvedValue(undefined);
-    mockIsQueued.mockReturnValue(false);
+    mockMustQueue.mockReturnValue(false);
     mockGetFavoriteIds.mockResolvedValue({ ids: [] });
   });
 
@@ -245,10 +245,10 @@ describe('useFavoriteToggle', () => {
     });
 
     it('leaves the heart alone and says so when the queue refuses the write', async () => {
-      // Storage in recovery (or a failed write): the intent was not saved, so
+      // Signed out, or a failed write: the intent was not saved, so
       // showing it as saved would be a change that never reaches the server.
       mockIsOffline.mockReturnValue(true);
-      mockEnqueue.mockReturnValueOnce(false);
+      mockEnqueue.mockReturnValueOnce('not-saved');
       const { result, queryClient } = setup([]);
 
       await act(async () => {
@@ -265,6 +265,34 @@ describe('useFavoriteToggle', () => {
         }),
       );
       expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'info' }));
+    });
+
+    it.each([
+      ['offline', true],
+      ['online, with this offer queued', false],
+    ])('%s, leaves the heart alone and says the queue is full', async (_case, offline) => {
+      // 100 writes already waiting: the queue refuses a new one rather than
+      // dropping the oldest, and the user must hear it did not take.
+      mockIsOffline.mockReturnValue(offline);
+      mockMustQueue.mockReturnValue(true);
+      mockEnqueue.mockReturnValueOnce('full');
+      const { result, queryClient } = setup([]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(idsIn(queryClient)).not.toContain(OFFER);
+      expect(mockSetFavorite).not.toHaveBeenCalled();
+      expect(mockFlush).not.toHaveBeenCalled();
+      expect(Toast.show).toHaveBeenCalledTimes(1);
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text1: en.offlineQueue.full,
+          text2: en.offlineQueue.fullHint,
+        }),
+      );
     });
   });
 
@@ -295,7 +323,7 @@ describe('useFavoriteToggle', () => {
     });
 
     it('says an addition was saved when it goes through the queue online', async () => {
-      mockIsQueued.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+      mockMustQueue.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
       const { result } = setup([]);
 
       await act(async () => {
@@ -306,8 +334,8 @@ describe('useFavoriteToggle', () => {
     });
 
     it('online, says the update failed, not "offline", when the queue refuses it', async () => {
-      mockIsQueued.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
-      mockEnqueue.mockReturnValueOnce(false);
+      mockMustQueue.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+      mockEnqueue.mockReturnValueOnce('not-saved');
       const { result, queryClient } = setup([]);
 
       await act(async () => {
@@ -357,7 +385,7 @@ describe('useFavoriteToggle', () => {
     // A direct request now would race the queued one, which could land after
     // it and undo it. The queue replaces its item and sends it.
     it('hands the write to the queue and sends it, not a request of its own', async () => {
-      mockIsQueued.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+      mockMustQueue.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
       const { result, queryClient } = setup([]);
 
       await act(async () => {
@@ -375,7 +403,7 @@ describe('useFavoriteToggle', () => {
     });
 
     it('sends nothing directly for another offer queued, only for this one', async () => {
-      mockIsQueued.mockImplementation(id => id === 'FAVORITE_TOGGLE:other-offer');
+      mockMustQueue.mockImplementation(id => id === 'FAVORITE_TOGGLE:other-offer');
       const { result } = setup([]);
 
       await act(async () => {

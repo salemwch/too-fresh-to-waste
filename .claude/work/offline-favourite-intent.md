@@ -149,6 +149,40 @@ Adversarial review fixes (2026-10-23):
   write that landed meanwhile.
 - 2026-10-23 (review): the backend `ids` read lets a database error reach the
   caller. The app reads `[]` as "no favourites" and would clear every heart.
+- 2026-10-23 (owner-approved follow-up): a failed replay is classified
+  (`services/offlineReplayOutcome.ts`, statuses read with the extracted
+  `utils/errorChain.ts`, the same helper ErrorHandler uses). Kept: no reply,
+  5xx, 408, 429, and 401. Delivered: a code the operation declares "already
+  done" at registration (REVIEW_SUBMIT: `REVIEW_ALREADY_EXISTS`). Refused (any
+  other 4xx): removed, one Sentry event per item (type, status, code; never the
+  payload or id), one counted toast per flush, and favourites refetched so the
+  heart drops the refused intent. 401 is kept although the brief listed "any
+  other 4xx" as permanent: it is the session failing, not the write, and the
+  owner-scoped queue holds it for that account; dropping it would discard data
+  over a token. Rejected: classifying inside each handler (the table would be
+  split across files).
+- 2026-10-23 (owner-approved follow-up): past 100 items a new item is refused
+  (`enqueue` returns `'full'`), never made room for by evicting the oldest. The
+  caller tells the user at the tap (`offlineQueue.full`), so the toast is one
+  per tap and cannot loop; Sentry hears once per fill, reset when a new item
+  fits. Replacing a queued item is always accepted. Rejected: evicting with a
+  toast and an event (still loses something the user was told was saved, and the
+  toast arrives detached from what was lost). `enqueue` now returns
+  `'queued' | 'full' | 'not-saved'` instead of a boolean, so each refusal can be
+  explained.
+- 2026-10-23 (owner-approved follow-up, reverses "refuses new items" in
+  `storage-key-per-install.md`): while storage is in recovery the queue holds
+  items in memory (never the session store, never plaintext), and every
+  favourite write goes through the queue (`mustQueue`), since one may wait in
+  the locked queue on disk. On unlock the two are merged and written at once:
+  both sides kept, except that the locked session's version of an item (id and
+  account), waiting or already sent, replaces the one on disk, so an older
+  intent never replays over a newer tap. Recency is decided by session, not by
+  `enqueuedAt`: anything queued while locked is newer than the locked file,
+  whatever the clock says. A merge may exceed 100 items; nothing is dropped and
+  new items wait until it drains. Rejected: comparing stamps (a clock moved back
+  would let the older intent win); routing only offline taps through the queue
+  (an online tap while locked would still be undone).
 
 ## Not fixed here (found by the review, outside this change)
 
@@ -162,6 +196,12 @@ Each predates this work. Recorded for a scope decision, not built:
 - While storage is in recovery the queue reads as empty; after unlock an older
   queued intent replays over taps made meanwhile.
 - The backend toggle creates a favourite for a deleted offer.
+
+The first, second and fourth were fixed on 2026-10-23 with the owner's approval
+(see the follow-up entries under Decisions). Proof: new suites
+`OfflineWriteQueue.outcomes`, `.cap`, `offlineReplayOutcome`, the rewritten
+`.recovery`, and two recovery cases in `offlineIntent.test.tsx`, each run
+against the unpatched code first; not yet tried on a device.
 
 ## Open questions
 

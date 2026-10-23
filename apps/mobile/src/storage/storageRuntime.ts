@@ -55,6 +55,12 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/**
+ * Called after every install (a reopen from recovery) and health change; the
+ * offline queue sends what waited while storage was locked.
+ */
+export const subscribeStorage = subscribe;
+
 export function useStorageHealth(): StorageHealth {
   return useSyncExternalStore(subscribe, getStorageHealth);
 }

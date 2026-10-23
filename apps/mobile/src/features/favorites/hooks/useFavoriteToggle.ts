@@ -17,9 +17,10 @@
  * the server: the server may not hold what the heart showed (changed on another
  * device, a write still queued), and a toggle would then do the opposite.
  * While an offer has a write in the offline queue, the queue stays its only
- * writer, or that older write would land after this one and undo it. On that
- * path a tap replaces the queued write, and a failure leaves it queued for the
- * next flush instead of going back.
+ * writer, or that older write would land after this one and undo it; while
+ * storage is locked in recovery that holds for every offer, as the queue on
+ * disk cannot be read. On that path a tap replaces the queued write, and a
+ * failure leaves it queued for the next flush instead of going back.
  */
 
 import { useNavigation } from '@react-navigation/native';
@@ -130,12 +131,13 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
       });
     };
 
-    // Offline, or this offer already has a write waiting: hand this one to the
-    // queue, which replaces the waiting one, then patch the cache so the UI is
-    // truthful about the user's intent. The mutation is deliberately not used
-    // on this path: a direct request would race the queued write.
-    if (isOffline || offlineWriteQueue.isQueued(favoriteQueueId(offerId))) {
-      const queued = offlineWriteQueue.enqueue({
+    // Offline, or this offer has a write waiting (or may have, while storage is
+    // locked in recovery): hand this one to the queue, which replaces the
+    // waiting one, then patch the cache so the UI is truthful about the user's
+    // intent. The mutation is deliberately not used on this path: a direct
+    // request would race the queued write, or be undone by it later.
+    if (isOffline || offlineWriteQueue.mustQueue(favoriteQueueId(offerId))) {
+      const result = offlineWriteQueue.enqueue({
         id: favoriteQueueId(offerId),
         type: 'FAVORITE_TOGGLE',
         payload: {
@@ -147,9 +149,19 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
         },
       });
 
-      // Not saved (storage in recovery, or the write failed): leave the heart
-      // as it was rather than show a change that will never reach the server.
-      if (!queued) {
+      // Not kept (the queue is full, no account, or the write failed): leave
+      // the heart as it was rather than show a change that will never reach
+      // the server.
+      if (result === 'full') {
+        Toast.show({
+          type: 'error',
+          text1: t('offlineQueue.full'),
+          text2: t('offlineQueue.fullHint'),
+          visibilityTime: 4000,
+        });
+        return;
+      }
+      if (result === 'not-saved') {
         Toast.show(
           isOffline
             ? {

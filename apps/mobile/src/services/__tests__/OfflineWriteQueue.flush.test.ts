@@ -301,12 +301,31 @@ describe('whose items the queue sends', () => {
     ]);
   });
 
+  it("removes only the sent account's version when two accounts' items share an id and a stamp", async () => {
+    // Possible after a merge from storage recovery: a held item is stamped
+    // from the clock alone, beside another account's item read from disk.
+    const item = (ownerId: string) => ({
+      id: 'FAVORITE_TOGGLE:a',
+      type: 'FAVORITE_TOGGLE',
+      payload: { favoriteType: 'offer', offerId: 'a', isFavorite: true },
+      ownerId,
+      enqueuedAt: 5,
+    });
+    disk.set(QUEUE_KEY, JSON.stringify([item('user-2'), item('user-1')]));
+    const handler = recordingHandler();
+
+    await offlineWriteQueue.flush();
+
+    expect(handler.sent.map(i => i.ownerId)).toEqual(['user-1']);
+    expect(offlineWriteQueue.peek().map(i => i.ownerId)).toEqual(['user-2']);
+  });
+
   it('signed out, refuses new items and sends or shows none', async () => {
     const handler = recordingHandler();
     offlineWriteQueue.enqueue(favorite('a', true));
     offlineWriteQueue.setOwner(null);
 
-    expect(offlineWriteQueue.enqueue(favorite('b', true))).toBe(false);
+    expect(offlineWriteQueue.enqueue(favorite('b', true))).toBe('not-saved');
     expect(offlineWriteQueue.pending('FAVORITE_TOGGLE')).toEqual([]);
     expect(offlineWriteQueue.hasPending()).toBe(false);
     await offlineWriteQueue.flush();

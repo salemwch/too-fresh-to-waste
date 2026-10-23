@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 
+import { errorChain, httpStatusIn } from './errorChain';
 import { Logger } from './logger';
 import { networkErrorBus } from './networkErrorBus';
 import { showErrorToast } from './toast';
@@ -106,31 +107,6 @@ const isCategorizedApiError = (error: unknown): error is CategorizedApiError =>
   typeof error['category'] === 'string' &&
   typeof error['message'] === 'string' &&
   typeof error['shouldShowOfflineBanner'] === 'boolean';
-
-/**
- * The error and what it wraps, outermost first: a service's Error keeps what
- * apiClient rejected as `cause` (toServiceError), and categorizeError's object
- * keeps the AxiosError as `originalError`. Bounded, and a cycle stops it.
- */
-const errorChain = (error: unknown): Record<string, unknown>[] => {
-  const chain: Record<string, unknown>[] = [];
-  let current: unknown = error;
-  while (isRecord(current) && chain.length < 5 && !chain.includes(current)) {
-    chain.push(current);
-    current = current['cause'] ?? current['originalError'];
-  }
-  return chain;
-};
-
-/** The HTTP status anywhere in the chain: an Axios response, or a service's `httpStatus`. */
-const httpStatusIn = (chain: readonly Record<string, unknown>[]): number | undefined => {
-  for (const link of chain) {
-    const response = link['response'];
-    if (isRecord(response) && typeof response['status'] === 'number') return response['status'];
-    if (typeof link['httpStatus'] === 'number') return link['httpStatus'];
-  }
-  return undefined;
-};
 
 const firstErrorIn = (chain: readonly unknown[]): Error | undefined => {
   for (const link of chain) {

@@ -198,7 +198,8 @@ recovery:
 - The query cache runs in memory.
 - The offline queue refuses new items (`enqueue` returns `false`); the favourite
   and review flows tell the user it could not be saved offline. The encrypted
-  queue on disk is not touched.
+  queue on disk is not touched. (Superseded 2026-10-23: new items are held in
+  memory and merged on unlock; see Decisions.)
 - A banner says the saved data is locked and offers **Try again** and **Reset
   saved data**. Try again also runs on its own when the app returns to the
   foreground with reason `secure-storage-unavailable`, and a dismissed banner
@@ -377,6 +378,17 @@ plaintext. Removing it is a later, separate change.
   (the SDK default). Not run: the same count on an origin/master dev build, so
   "pre-existing" is inferred from the mechanism and the non-deleting crash, not
   measured.
+- 2026-10-23 - **Reversed: the offline queue no longer refuses items during
+  recovery.** Refusing meant an offline tap was lost, and an online tap made
+  while locked was undone at unlock by the older intent still on disk. Now the
+  queue holds new items in a private in-memory array (never the session store,
+  never plaintext) and, once a durable store is installed, merges them with the
+  disk queue and writes the result at once: the locked session's version of an
+  item replaces the one on disk, everything else is kept. `enqueue` returns
+  `'queued' | 'full' | 'not-saved'`. Held items are lost if the app is closed
+  before unlock, which the recovery banner already says of everything written in
+  recovery. Design and proof: `offline-favourite-intent.md` (Decisions,
+  2026-10-23 follow-up).
 
 ## Open questions
 

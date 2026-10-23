@@ -131,14 +131,18 @@ export const ReviewModal: React.FC<Props> = ({
    */
   const handleSubmit = useCallback(() => {
     if (offlineManager.isOffline()) {
-      const queued = offlineWriteQueue.enqueue({
+      const result = offlineWriteQueue.enqueue({
         id: `REVIEW_SUBMIT:${orderId}`,
         type: 'REVIEW_SUBMIT',
         payload: buildRequest(),
       });
-      // Not saved: keep the modal open with the review in it, so nothing the
+      // Not kept: keep the modal open with the review in it, so nothing the
       // user wrote is lost and they can send it once they are back online.
-      if (!queued) {
+      if (result === 'full') {
+        showErrorToast(t('offlineQueue.full'), t('offlineQueue.fullHint'));
+        return;
+      }
+      if (result === 'not-saved') {
         showErrorToast(t('reviews.offlineNotSaved'), t('reviews.offlineNotSavedHint'));
         return;
       }
