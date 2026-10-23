@@ -52,7 +52,7 @@ export const isAppError = (error: unknown): error is AppError =>
 
 export const getErrorMessage = (
   error: unknown,
-  fallback = 'An unexpected error occurred',
+  fallback = i18n.t('errors.byType.unknown.message'),
 ): string => {
   if (typeof error === 'string' && error !== '') {
     return error;
@@ -89,8 +89,10 @@ const assertNever = (value: never): never => {
 };
 
 /**
- * What services/apiClient rejects with: `categorizeError`'s plain object, not
- * an Error. Its message is user copy in the user's language, so it can never
+ * What services/apiClient rejects with for a request the server never answered
+ * (no connection, a timeout, refused) or answered with a 5xx: `categorizeError`'s
+ * plain object, not an Error. Every other failure (4xx, 401) is the raw
+ * AxiosError. Its message is user copy in the user's language, so it can never
  * be classified by its words.
  */
 interface CategorizedApiError {
@@ -105,14 +107,43 @@ const isCategorizedApiError = (error: unknown): error is CategorizedApiError =>
   typeof error['message'] === 'string' &&
   typeof error['shouldShowOfflineBanner'] === 'boolean';
 
-/** The HTTP status of an Axios error, raw or inside a categorized one. */
-const httpStatusOf = (error: unknown): number | undefined => {
-  if (!isRecord(error)) return undefined;
-  const source = isRecord(error['originalError']) ? error['originalError'] : error;
-  const response = source['response'];
-  return isRecord(response) && typeof response['status'] === 'number'
-    ? response['status']
-    : undefined;
+/**
+ * The error and what it wraps, outermost first: a service's Error keeps what
+ * apiClient rejected as `cause` (toServiceError), and categorizeError's object
+ * keeps the AxiosError as `originalError`. Bounded, and a cycle stops it.
+ */
+const errorChain = (error: unknown): Record<string, unknown>[] => {
+  const chain: Record<string, unknown>[] = [];
+  let current: unknown = error;
+  while (isRecord(current) && chain.length < 5 && !chain.includes(current)) {
+    chain.push(current);
+    current = current['cause'] ?? current['originalError'];
+  }
+  return chain;
+};
+
+/** The HTTP status anywhere in the chain: an Axios response, or a service's `httpStatus`. */
+const httpStatusIn = (chain: readonly Record<string, unknown>[]): number | undefined => {
+  for (const link of chain) {
+    const response = link['response'];
+    if (isRecord(response) && typeof response['status'] === 'number') return response['status'];
+    if (typeof link['httpStatus'] === 'number') return link['httpStatus'];
+  }
+  return undefined;
+};
+
+const firstErrorIn = (chain: readonly unknown[]): Error | undefined => {
+  for (const link of chain) {
+    if (link instanceof Error) return link;
+  }
+  return undefined;
+};
+
+/** The transport code (ECONNABORTED, ERR_NETWORK...) of the AxiosError in the chain. */
+const transportCodeIn = (chain: readonly Record<string, unknown>[]): string | undefined => {
+  const axiosError = chain.find(link => link['isAxiosError'] === true);
+  const code = axiosError?.['code'];
+  return typeof code === 'string' ? code : undefined;
 };
 
 const typeForStatus = (status: number): ErrorType => {
@@ -132,6 +163,74 @@ const typeForCategorized = (error: CategorizedApiError, status: number | undefin
   if (error.category === 'NETWORK_ERROR') return ErrorType.NETWORK;
   if (error.category === 'AUTH_FAILURE') return ErrorType.AUTHENTICATION;
   return status !== undefined ? typeForStatus(status) : ErrorType.UNKNOWN;
+};
+
+/** Only for an error with no status and no category: an Error thrown in the app. */
+const typeForWords = (text: string): ErrorType => {
+  const message = text.toLowerCase();
+
+  if (message.includes('network') || message.includes('fetch')) {
+    return ErrorType.NETWORK;
+  }
+
+  if (message.includes('unauthorized') || message.includes('401')) {
+    return ErrorType.AUTHENTICATION;
+  }
+
+  if (message.includes('validation') || message.includes('invalid')) {
+    return ErrorType.VALIDATION;
+  }
+
+  if (message.includes('permission') || message.includes('403')) {
+    return ErrorType.PERMISSION;
+  }
+
+  if (message.includes('not found') || message.includes('404')) {
+    return ErrorType.NOT_FOUND;
+  }
+
+  if (message.includes('500') || message.includes('server error')) {
+    return ErrorType.SERVER_ERROR;
+  }
+
+  if (message.includes('400') || message.includes('bad request')) {
+    return ErrorType.CLIENT_ERROR;
+  }
+
+  return ErrorType.UNKNOWN;
+};
+
+/**
+ * What kind of failure this is, in any language: categorizeError's category,
+ * then the HTTP status, wherever they sit in the chain. The words of the
+ * message are the last resort, for an error that carries neither.
+ */
+export const classifyError = (error: unknown): ErrorType => {
+  if (isAppError(error)) return error.type;
+  const chain = errorChain(error);
+  const status = httpStatusIn(chain);
+  for (const link of chain) {
+    if (isCategorizedApiError(link)) return typeForCategorized(link, status);
+  }
+  if (status !== undefined) return typeForStatus(status);
+  return isErrorWithMessage(error) ? typeForWords(error.message) : ErrorType.UNKNOWN;
+};
+
+/** The translated message shown for a type of failure. */
+export const userMessageFor = (type: ErrorType): string =>
+  i18n.t(`errors.byType.${COPY_KEY[type]}.message`);
+
+const TIMEOUT_CODES: ReadonlySet<string> = new Set(['ECONNABORTED', 'ETIMEDOUT', 'TIMEOUT']);
+
+/**
+ * The banner copy for a network failure, by cause: a server that is slow or
+ * down is not the user's connection, so neither is told to check it.
+ */
+export const networkBannerKeyFor = (error: Pick<AppError, 'code' | 'errorCode'>): string => {
+  const code = error.errorCode ?? (typeof error.code === 'string' ? error.code : undefined);
+  if (code !== undefined && TIMEOUT_CODES.has(code)) return 'errors.categorized.timeout';
+  if (code === 'ECONNREFUSED') return 'errors.categorized.unreachable';
+  return NETWORK_BANNER_KEY;
 };
 
 export class ErrorHandler {
@@ -183,59 +282,20 @@ export class ErrorHandler {
     // A status or a category says what happened in any language; the message
     // text is the last resort, for errors that carry neither.
     const raw: unknown = error;
-    const status = httpStatusOf(raw);
-    const errorType = isCategorizedApiError(raw)
-      ? typeForCategorized(raw, status)
-      : status !== undefined
-        ? typeForStatus(status)
-        : this.determineErrorType(error);
+    const chain = errorChain(raw);
+    const transportCode = transportCodeIn(chain);
 
-    // The copy shown is chosen by type when shown, in the user's language then;
-    // the logs keep the technical message of the error underneath.
-    const original = isCategorizedApiError(raw) ? raw.originalError : raw;
-    const originalError = original instanceof Error ? original : undefined;
-    return this.createError(errorType, originalError?.message ?? error.message, {
+    // The copy shown is chosen by type when shown, in the user's language then.
+    // The error handed in is what gets logged when it is an Error: the query
+    // cache reports that same object first, so Sentry's dedupe drops the
+    // repeat, and a service Error carries the AxiosError as its `cause`.
+    // categorizeError's object is not an Error; its AxiosError is logged.
+    const originalError = raw instanceof Error ? raw : firstErrorIn(chain);
+    return this.createError(classifyError(raw), originalError?.message ?? error.message, {
       ...(originalError ? { originalError } : {}),
+      ...(transportCode ? { code: transportCode } : {}),
       ...(context ? { context } : {}),
     });
-  }
-
-  private static determineErrorType(error: Error): ErrorType {
-    const message = error.message.toLowerCase();
-
-    if (message.includes('network') || message.includes('fetch')) {
-      return ErrorType.NETWORK;
-    }
-
-    if (message.includes('unauthorized') || message.includes('401')) {
-      return ErrorType.AUTHENTICATION;
-    }
-
-    if (message.includes('validation') || message.includes('invalid')) {
-      return ErrorType.VALIDATION;
-    }
-
-    if (message.includes('permission') || message.includes('403')) {
-      return ErrorType.PERMISSION;
-    }
-
-    if (message.includes('not found') || message.includes('404')) {
-      return ErrorType.NOT_FOUND;
-    }
-
-    if (message.includes('500') || message.includes('server error')) {
-      return ErrorType.SERVER_ERROR;
-    }
-
-    if (message.includes('400') || message.includes('bad request')) {
-      return ErrorType.CLIENT_ERROR;
-    }
-
-    return ErrorType.UNKNOWN;
-  }
-
-  private static getUserFriendlyMessage(type: ErrorType): string {
-    return i18n.t(`errors.byType.${COPY_KEY[type]}.message`);
   }
 
   private static logError(error: AppError): void {
@@ -301,7 +361,7 @@ export class ErrorHandler {
     // NETWORK errors → non-intrusive top banner (not Alert or Toast). It gets
     // the key, so a language switch while it is up changes it too.
     if (error.type === ErrorType.NETWORK) {
-      networkErrorBus.emit(NETWORK_BANNER_KEY);
+      networkErrorBus.emit(networkBannerKeyFor(error));
       return;
     }
 
@@ -319,7 +379,7 @@ export class ErrorHandler {
 
     // All other errors → non-intrusive Toast (production-safe). Never the raw
     // message: it can be technical, or the backend's.
-    showErrorToast(this.getErrorTitle(error.type), this.getUserFriendlyMessage(error.type));
+    showErrorToast(this.getErrorTitle(error.type), userMessageFor(error.type));
   }
 
   private static getErrorTitle(type: ErrorType): string {

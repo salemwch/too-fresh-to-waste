@@ -44,6 +44,7 @@ interface SettingsScreenProps {
 // Geoapify's free tier permits commercial use only while this attribution stays
 // visible, and requires this exact wording — do not translate the brand string.
 const GEOAPIFY_URL = 'https://www.geoapify.com/';
+// i18n-exempt: Geoapify's required attribution wording.
 const GEOAPIFY_ATTRIBUTION = 'Powered by Geoapify';
 
 /**

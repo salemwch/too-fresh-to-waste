@@ -150,7 +150,7 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
       Toast.show({
         type: 'success',
         text1: t('favorites.addedToFavorites'),
-        text2: t('favorites.savedTapToView', { name: offerName ?? 'Offer' }),
+        text2: t('favorites.savedTapToView', { name: offerName ?? t('favorites.offerFallback') }),
         visibilityTime: 4000,
         onPress: () => {
           Toast.hide();

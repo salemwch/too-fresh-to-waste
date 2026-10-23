@@ -28,6 +28,7 @@ import {
 import { SecureStorage } from '@/services/SecureStorage';
 import { recordServerTime } from '@/services/serverClock';
 import { getAppDispatch } from '@/store/storeAccessor';
+import { categorizeError } from '@/utils/errorCategorization';
 import { Logger, NetworkLogger } from '@/utils/logger';
 import { decodeEntitiesDeep } from '@/utils/strings';
 
@@ -298,7 +299,6 @@ const createApiClient = (): AxiosInstance => {
       // ──────────────────────────────────────────────────────────────────────────
       // ERROR CATEGORIZATION: Distinguish auth failures from network errors
       // ──────────────────────────────────────────────────────────────────────────
-      const { categorizeError } = await import('@/utils/errorCategorization');
       const categorizedError = categorizeError(error);
 
       // NETWORK/SERVER ERRORS: Log but do NOT set global offline state.

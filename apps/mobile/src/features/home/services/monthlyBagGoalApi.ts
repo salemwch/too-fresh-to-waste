@@ -5,30 +5,10 @@
  * Pattern: mirrors donationsApi.ts exactly
  */
 
-import axios, { type AxiosError } from 'axios';
-
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 
 import type { MonthlyBagGoalStats } from '@foodwaste/shared';
-
-const handleApiError = (error: unknown): Error => {
-  if (axios.isAxiosError(error)) {
-    const axiosError = error as AxiosError<{ message?: string }>;
-
-    if (
-      axios.isCancel(error) ||
-      axiosError.code === 'ERR_CANCELED' ||
-      axiosError.message === 'canceled'
-    ) {
-      throw error;
-    }
-
-    const message =
-      axiosError.response?.data?.message ?? axiosError.message ?? 'An unexpected error occurred';
-    return new Error(message);
-  }
-  return error as Error;
-};
+import { toServiceError } from '@/utils/serviceError';
 
 export const monthlyBagGoalApi = {
   /**
@@ -43,7 +23,7 @@ export const monthlyBagGoalApi = {
       );
       return unwrapBackendResponse({ data: response.data }, 'community goal stats');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 };

@@ -27,6 +27,10 @@ jest.mock('../usePlaceSearch', () => ({
 
 import { useSearchPlaceSelection } from '../useSearchPlaceSelection';
 
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
+
 const CENTER = { latitude: 35.82, longitude: 10.63 };
 
 const animateTo = jest.fn();
@@ -234,7 +238,22 @@ describe('useSearchPlaceSelection', () => {
         result.current.handleGooglePlacePress(googlePlace({ name: '' }));
       });
 
-      expect(result.current.selectedPlace?.name).toBe('Unknown');
+      expect(result.current.selectedPlace?.name).toBe(en.location.unknownLocation);
+    });
+
+    it('names that placeholder in the reader language', async () => {
+      await i18n.changeLanguage('ar');
+      try {
+        const { result } = setup();
+
+        await act(async () => {
+          result.current.handleGooglePlacePress(googlePlace({ name: '' }));
+        });
+
+        expect(result.current.selectedPlace?.name).toBe(ar.location.unknownLocation);
+      } finally {
+        await i18n.changeLanguage('en');
+      }
     });
   });
 

@@ -635,9 +635,15 @@ describe('Heroes Wall - "See the wall"', () => {
     });
     serveAccount(accountWith());
     renderSettings();
-    await waitForReady();
+    // Named in the reader's language: the real bundles are loaded here, so an
+    // English name would only be found in English.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('switch', { name: i18next.t('profile.heroWallShowMe') }),
+      ).toBeEnabled(),
+    );
 
-    fireEvent.press(screen.getByRole('link', { name: 'See the wall' }));
+    fireEvent.press(screen.getByRole('link', { name: i18next.t('profile.heroWallSeeWall') }));
 
     expect(openURLSpy).toHaveBeenCalledWith(`https://toofreshtowaste.com/${siteLocale}/heroes`);
   });

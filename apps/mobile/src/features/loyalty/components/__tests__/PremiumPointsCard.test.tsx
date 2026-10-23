@@ -56,6 +56,9 @@ jest.mock('../../constants/tiers', () => ({
   }),
   getTierProgress: () => 0.6,
   getPointsToNextTier: () => 200,
+  // The real one: the badge text is what these tests read.
+  tierLabel:
+    jest.requireActual<typeof import('../../constants/tiers')>('../../constants/tiers').tierLabel,
 }));
 
 jest.mock('../AnimatedCounter', () => {
@@ -88,6 +91,15 @@ describe('PremiumPointsCard', () => {
     expect(getByTestId('animated-counter')).toBeTruthy();
     expect(getByText('Available points')).toBeTruthy();
     expect(getByText('Silver')).toBeTruthy();
+  });
+
+  it('names a tier this build does not know by the name the server sent, not Bronze', () => {
+    const { getByText, queryByText } = render(
+      <PremiumPointsCard {...defaultProps} currentTier={'Diamond' as 'Silver'} />,
+    );
+
+    expect(getByText('Diamond')).toBeTruthy();
+    expect(queryByText('Bronze')).toBeNull();
   });
 
   it('renders user name from the current-user hook', () => {

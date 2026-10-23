@@ -1,24 +1,7 @@
-import axios from 'axios';
-
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 
 import type { PrizeClaimResponse, PrizeClaimStatusResponse } from '@foodwaste/shared';
-
-const handleApiError = (error: unknown): Error => {
-  if (axios.isAxiosError(error)) {
-    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') throw error;
-    const apiMessage = error.response?.data?.message;
-    const msg =
-      typeof apiMessage === 'string' && apiMessage.trim() !== ''
-        ? apiMessage
-        : error.message.trim() !== ''
-          ? error.message
-          : 'An unexpected error occurred';
-    return new Error(msg);
-  }
-  if (error instanceof Error) return error;
-  return new Error(typeof error === 'string' ? error : 'An unexpected error occurred');
-};
+import { toServiceError } from '@/utils/serviceError';
 
 export const prizeClaimService = {
   async getClaimStatus(signal?: AbortSignal): Promise<PrizeClaimStatusResponse> {
@@ -29,7 +12,7 @@ export const prizeClaimService = {
       );
       return unwrapBackendResponse(response, 'prizeClaimStatus');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -41,7 +24,7 @@ export const prizeClaimService = {
       );
       return unwrapBackendResponse(response, 'prizeClaimDiscount');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 };

@@ -3,12 +3,13 @@
  *
  * The badge used to render `item.type` as is ("pastry_shop", "fast_food"), in
  * every language. There is no translation per `EstablishmentType`; there is one
- * per category, and `CATEGORY_BY_TYPE` already maps all 17 types onto the 9
+ * per category, and `CATEGORY_BY_TYPE` already maps all 18 types onto the 9
  * categories the home rail shows. Reusing it means the sheet names a business
  * the way the rail that found it does.
  *
  * An unknown value - a type the backend added before this build knew about -
- * lands on "Other", which is where the rail puts it too.
+ * is named "Other". Only named: the rail's Other chip filters on the `other`
+ * type, so no chip selects a type this build does not know.
  */
 
 import { CATEGORY_BY_TYPE } from '@/features/offers/constants/establishmentCategories';

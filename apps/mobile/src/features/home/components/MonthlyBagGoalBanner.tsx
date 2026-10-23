@@ -83,7 +83,7 @@ export interface MonthlyBagGoalBannerProps {
 }
 
 const MonthlyBagGoalBannerComponent: React.FC<MonthlyBagGoalBannerProps> = ({ onPress }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { data: stats, isLoading, isError } = useMonthlyBagGoal();
 
   const handlePress = useCallback(() => {
@@ -137,10 +137,10 @@ const MonthlyBagGoalBannerComponent: React.FC<MonthlyBagGoalBannerProps> = ({ on
           </Text>
 
           <Text style={styles.progressText} numberOfLines={1}>
-            <Text style={styles.progressCount}>{currentCount.toLocaleString()}</Text>
+            <Text style={styles.progressCount}>{currentCount.toLocaleString(i18n.language)}</Text>
             <Text style={styles.progressTotal}>
               {' '}
-              / {targetCount.toLocaleString()} {t('common.bags')}
+              / {targetCount.toLocaleString(i18n.language)} {t('common.bags')}
             </Text>
           </Text>
 

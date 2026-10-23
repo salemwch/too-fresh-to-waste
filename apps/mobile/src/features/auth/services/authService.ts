@@ -72,6 +72,22 @@ function errorTypeFor(status: number | undefined, code: string | undefined): Err
   return ErrorType.CLIENT_ERROR;
 }
 
+/**
+ * A request that never reached the server: no connection (ERR_NETWORK, what
+ * React Native's XHR adapter reports), DNS failure, refused or reset. The same
+ * codes categorizeError treats as a network failure, plus ECONNRESET. They are
+ * NETWORK so a token refresh keeps the session: classifyRefreshFailure reads
+ * the type, and the message is translated copy it cannot read.
+ */
+const UNREACHED_CODES: ReadonlySet<string> = new Set([
+  'ERR_NETWORK',
+  'NETWORK_ERROR',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+
 class AuthService {
   private readonly baseURL: string;
   private readonly timeout: number;
@@ -222,7 +238,7 @@ class AuthService {
     // define - `!undefined` is always true, so this branch swallowed every
     // error that reached it regardless of cause, including the UNKNOWN case
     // below. Match on the code alone.
-    if (errorCode === 'ERR_NETWORK' || errorCode === 'NETWORK_ERROR') {
+    if (errorCode !== undefined && UNREACHED_CODES.has(errorCode)) {
       throw ErrorHandler.createError(ErrorType.NETWORK, i18n.t('auth.errorNoConnection'), {
         errorCode: 'OFFLINE',
         ...(error instanceof Error ? { originalError: error } : {}),

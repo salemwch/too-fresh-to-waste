@@ -30,7 +30,7 @@ import { useTheme } from '@/design-system/providers';
 import { logoutAsync } from '@/features/auth/store/authSlice';
 import { DonationImpactCard } from '@/features/donations';
 import { useLeaderboardConsent } from '@/features/leaderboard/hooks/useLeaderboardConsent';
-import { getTierConfig } from '@/features/loyalty/constants/tiers';
+import { getTierConfig, tierLabel } from '@/features/loyalty/constants/tiers';
 import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
 import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
 import { useAppDispatch } from '@/hooks/redux';
@@ -203,7 +203,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
   // pad itself or its last row can never be scrolled clear of the shape.
   const tabBarInset = useFloatingTabBarContentInset(styles.scrollContent);
   const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
   const { user, avatarUri, initials } = useUserProfile();
 
@@ -218,6 +218,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
   // Loyalty points preview — shares TanStack Query cache with LoyaltyScreen
   const { account: loyaltyAccount } = useLoyalty();
   const availablePoints = loyaltyAccount?.availablePoints ?? null;
+  // i18n-exempt: a TierName value; tierLabel names it.
   const currentTier: TierName = loyaltyAccount?.currentTier ?? 'Bronze';
 
   // Leaderboard real-name consent
@@ -428,7 +429,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
                 <View style={styles.loyaltyCardLeft}>
                   <Text style={styles.loyaltyCardLabel}>{t('profile.myPoints')}</Text>
                   <Text style={styles.loyaltyCardTitle}>
-                    {availablePoints !== null ? availablePoints.toLocaleString() : '--'}
+                    {availablePoints !== null
+                      ? availablePoints.toLocaleString(i18n.language)
+                      : '--'}
                   </Text>
                   <View style={styles.loyaltyCardSubRow}>
                     <View
@@ -436,7 +439,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
                     >
                       <Icon name={tierConfig.icon} family='Ionicons' size={12} color='#FFFFFF' />
                       <Text variant='body' size='xs' weight='bold' style={styles.tierBadgeText}>
-                        {t(tierConfig.labelKey)}
+                        {tierLabel(currentTier, t)}
                       </Text>
                     </View>
                   </View>

@@ -134,8 +134,9 @@ const authSlice = createSlice({
     builder.addCase(loginAsync.rejected, (state, action) => {
       state.isLoading = false;
       const payload = action.payload as { message?: string } | undefined;
+      // A key when the failure carried no message: resolveAuthError translates it.
       state.error =
-        payload?.message != null && payload.message !== '' ? payload.message : 'Login failed';
+        payload?.message != null && payload.message !== '' ? payload.message : 'errors.generic';
       state.isAuthenticated = false;
       state.user = null;
       state.flowState = AuthFlowState.UNAUTHENTICATED;
@@ -246,9 +247,7 @@ const authSlice = createSlice({
       state.isLoading = false;
       const payload = action.payload as { message?: string } | undefined;
       state.error =
-        payload?.message != null && payload.message !== ''
-          ? payload.message
-          : 'Email verification failed';
+        payload?.message != null && payload.message !== '' ? payload.message : 'errors.generic';
       // Keep current flowState so user can retry or request new link
     });
 
@@ -316,7 +315,7 @@ const authSlice = createSlice({
         // ACCOUNT SUSPENDED: Admin action — show specific screen, not login.
         state.user = null;
         state.isAuthenticated = false;
-        state.error = 'Your account has been suspended. Please contact support.';
+        state.error = 'auth.errorAccountSuspended';
         state.flowState = AuthFlowState.ACCOUNT_SUSPENDED;
 
         Logger.info('[STATE-DRIVEN NAV] Account suspended', {
@@ -326,7 +325,7 @@ const authSlice = createSlice({
         // AUTH ERROR (401/invalid token): Session truly expired.
         state.user = null;
         state.isAuthenticated = false;
-        state.error = 'Session expired. Please login again.';
+        state.error = 'errors.unauthorized';
         state.flowState = AuthFlowState.SESSION_EXPIRED;
 
         Logger.info('[STATE-DRIVEN NAV] Session expired', {
@@ -385,9 +384,7 @@ const authSlice = createSlice({
       state.isLoading = false;
       const payload = action.payload as { message?: string } | undefined;
       state.error =
-        payload?.message != null && payload.message !== ''
-          ? payload.message
-          : 'Failed to delete account';
+        payload?.message != null && payload.message !== '' ? payload.message : 'errors.generic';
     });
 
     // Load Stored Auth
@@ -420,8 +417,7 @@ const authSlice = createSlice({
           state.user = null;
           state.isAuthenticated = false;
           state.flowState = AuthFlowState.UNAUTHENTICATED;
-          state.error =
-            'This account cannot be used on the mobile app. Please use the web dashboard.';
+          state.error = 'auth.errorMobileRoleBlocked';
           Logger.warn('[AUTH] Blocked rehydration for non-mobile role', {
             role: action.payload.user.role,
           });
@@ -461,8 +457,7 @@ const authSlice = createSlice({
         state.user = null;
         state.isAuthenticated = false;
         state.flowState = AuthFlowState.UNAUTHENTICATED;
-        state.error =
-          'This account cannot be used on the mobile app. Please use the web dashboard.';
+        state.error = 'auth.errorMobileRoleBlocked';
         Logger.warn('[AUTH] Role changed to non-mobile role — forcing logout', {
           role: action.payload.role,
         });
@@ -507,7 +502,7 @@ const authSlice = createSlice({
       state.error =
         payload?.message != null && payload.message !== ''
           ? payload.message
-          : 'Failed to update profile';
+          : 'profile.updateFailed';
 
       Logger.error('[Profile] Profile update failed', {}, new Error(state.error));
     });

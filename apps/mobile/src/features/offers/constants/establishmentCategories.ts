@@ -14,8 +14,8 @@
  *      (`isCategoryActive` / `toggleCategoryTypes`)
  *
  * ── Why a mapping at all ────────────────────────────────────────────────────
- * Merchants can register as any of **17** `EstablishmentType` values, but 17
- * chips is not a rail, it is a second filter sheet. So the 17 collapse onto 9
+ * Merchants can register as any of **18** `EstablishmentType` values, but 18
+ * chips is not a rail, it is a second filter sheet. So the 18 collapse onto 9
  * categories. The mapping is exhaustive by construction: `CATEGORY_BY_TYPE` is
  * typed as a total `Record<EstablishmentType, EstablishmentCategoryId>`, so
  * adding a member to the enum without mapping it is a **compile error**, not a

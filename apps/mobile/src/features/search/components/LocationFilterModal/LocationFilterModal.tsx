@@ -152,7 +152,8 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
 
   const handleLocationSelect = useCallback(
     (result: GeocodeResult) => {
-      const cityName = result.address?.city ?? result.displayName.split(',')[0] ?? 'Unknown';
+      const cityName =
+        result.address?.city ?? result.displayName.split(',')[0] ?? t('location.unknownLocation');
       onLocationSelect({
         coordinates: result.coordinates,
         name: cityName,
@@ -161,7 +162,7 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
       setShowSearchResults(false);
       onClose();
     },
-    [onLocationSelect, onClose],
+    [onLocationSelect, onClose, t],
   );
 
   const handleUseMyLocation = useCallback(() => {

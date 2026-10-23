@@ -21,8 +21,13 @@ import authReducer, {
   loginAsync,
   refreshTokenAsync,
   logoutAsync,
+  syncCurrentUserAsync,
 } from '../authSlice';
 import { AuthFlowState } from '../../types';
+import { resolveAuthError } from '../../utils/resolveAuthError';
+
+import i18n from '@/i18n';
+import fr from '@/i18n/locales/fr.json';
 
 import type { AuthState, User } from '../../types';
 
@@ -48,6 +53,14 @@ const authenticated: AuthState = {
   isAuthenticated: true,
   flowState: AuthFlowState.AUTHENTICATED,
 };
+
+/**
+ * What LoginScreen shows for `state.auth.error`, read in French. The slice
+ * stores a key when the server sent no sentence; this proves the key resolves
+ * to translated copy rather than reaching the screen as a path.
+ */
+const shownInFrench = (error: string | undefined): string | null =>
+  resolveAuthError((key, options) => i18n.t(key, { ...options, lng: 'fr' }), error);
 
 describe('authSlice reducers', () => {
   describe('simple state setters', () => {
@@ -184,7 +197,8 @@ describe('authSlice reducers', () => {
         initial,
         loginAsync.rejected(null, '', {} as never, undefined as never),
       );
-      expect(next.error).toBe('Login failed');
+      expect(next.error).toBe('errors.generic');
+      expect(shownInFrench(next.error)).toBe(fr.errors.generic);
     });
   });
 
@@ -212,7 +226,8 @@ describe('authSlice reducers', () => {
       expect(next.flowState).toBe(AuthFlowState.ACCOUNT_SUSPENDED);
       expect(next.isAuthenticated).toBe(false);
       expect(next.user).toBeNull();
-      expect(next.error).toMatch(/suspended/i);
+      expect(next.error).toBe('auth.errorAccountSuspended');
+      expect(shownInFrench(next.error)).toBe(fr.auth.errorAccountSuspended);
     });
 
     it('expires the session on a genuine auth failure', () => {
@@ -221,7 +236,8 @@ describe('authSlice reducers', () => {
       expect(next.flowState).toBe(AuthFlowState.SESSION_EXPIRED);
       expect(next.isAuthenticated).toBe(false);
       expect(next.user).toBeNull();
-      expect(next.error).toBe('Session expired. Please login again.');
+      expect(next.error).toBe('errors.unauthorized');
+      expect(shownInFrench(next.error)).toBe(fr.errors.unauthorized);
     });
 
     // No payload at all (e.g. the thunk threw) is ambiguous. Expiring the
@@ -245,6 +261,20 @@ describe('authSlice reducers', () => {
       expect(next.flowState).toBe(AuthFlowState.AUTHENTICATED);
       expect(next.isAuthenticated).toBe(true);
       expect(Date.parse(next.sessionExpiresAt as string)).toBeGreaterThan(Date.now());
+    });
+  });
+
+  describe('syncCurrentUserAsync.fulfilled', () => {
+    it('signs out a role the app does not serve, with copy in the reader language', () => {
+      const merchant = { ...user, role: 'merchant' } as User;
+      const next = authReducer(
+        authenticated,
+        syncCurrentUserAsync.fulfilled(merchant, '', undefined as never),
+      );
+
+      expect(next.isAuthenticated).toBe(false);
+      expect(next.error).toBe('auth.errorMobileRoleBlocked');
+      expect(shownInFrench(next.error)).toBe(fr.auth.errorMobileRoleBlocked);
     });
   });
 

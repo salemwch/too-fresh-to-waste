@@ -272,7 +272,10 @@ const ERROR_MESSAGE_KEY: Readonly<Record<string, string>> = {
 
 function sanitizeErrorMessage(raw: string): string {
   const lower = raw.toLowerCase().trim();
-  const key = ERROR_MESSAGE_KEY[lower];
+  // Own keys only: a message reading "constructor" must not find Object's.
+  const key = Object.prototype.hasOwnProperty.call(ERROR_MESSAGE_KEY, lower)
+    ? ERROR_MESSAGE_KEY[lower]
+    : undefined;
   if (key !== undefined) return i18n.t(key);
 
   // Block any message that looks like an internal/technical error

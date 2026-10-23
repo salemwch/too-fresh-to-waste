@@ -1,0 +1,101 @@
+/**
+ * ImpactStatsRow - bags saved, CO2 avoided and water saved.
+ *
+ * The unit under each number is a plural of that number: "bags" and "saved"
+ * agree with the bag count, "liters" with the litres. Arabic has separate forms
+ * for two, 3-10 and 11-99, so a count that never reaches `t()` (or the wrong
+ * count) shows the wrong word under the right number. Each case picks a count
+ * whose Arabic form differs from its neighbours.
+ *
+ * Litres are bags x 810, so their plural follows n % 100 of that product:
+ * 1 bag -> 810 L (few), 3 bags -> 2430 L (many).
+ */
+import { render } from '@testing-library/react-native';
+import React from 'react';
+
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import fr from '@/i18n/locales/fr.json';
+
+import { ImpactStatsRow } from '../ImpactStatsRow';
+
+jest.mock('@/design-system/components/atoms', () => {
+  const mockReact = jest.requireActual<typeof import('react')>('react');
+  const mockRN = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    Text: ({ children }: { children?: unknown }) =>
+      mockReact.createElement(mockRN.Text, null, children as React.ReactNode),
+  };
+});
+
+const I = ar.loyalty.impact;
+const RAW_KEY = /^loyalty\.[A-Za-z_.]+$/u;
+
+afterEach(async () => {
+  await i18n.changeLanguage('en');
+});
+
+describe('in ar, the bags card', () => {
+  it.each([
+    [2, I.bags_two, I.bagsSaved_two],
+    [3, I.bags_few, I.bagsSaved_few],
+    [11, I.bags_many, I.bagsSaved_many],
+  ])('labels %i bags in their own form', async (bags, label, sublabel) => {
+    await i18n.changeLanguage('ar');
+
+    const { getByText, queryByText } = render(<ImpactStatsRow totalBagsSaved={bags} />);
+
+    expect(getByText(String(bags))).toBeTruthy();
+    expect(getByText(label)).toBeTruthy();
+    expect(getByText(sublabel)).toBeTruthy();
+    expect(queryByText(RAW_KEY)).toBeNull();
+  });
+});
+
+describe('in ar, the water card', () => {
+  it.each([
+    [1, 810, I.liters_few],
+    [3, 2430, I.liters_many],
+  ])('labels the litres from %i bags (%i L) in their own form', async (bags, _litres, label) => {
+    await i18n.changeLanguage('ar');
+
+    const { getByText, queryByText } = render(<ImpactStatsRow totalBagsSaved={bags} />);
+
+    expect(getByText(label)).toBeTruthy();
+    expect(getByText(I.water)).toBeTruthy();
+    expect(queryByText(RAW_KEY)).toBeNull();
+  });
+});
+
+// Written out rather than computed with Intl, which is what the card uses.
+describe('the water figure', () => {
+  it.each([
+    ['en', '2.4K'],
+    ['fr', '2,4 k'],
+    ['ar', '2.4 ألف'],
+  ])('is written the %s way', async (language, figure) => {
+    await i18n.changeLanguage(language);
+
+    const { getByText } = render(<ImpactStatsRow totalBagsSaved={3} />);
+
+    expect(getByText(figure)).toBeTruthy();
+  });
+
+  it('stays a plain number under a thousand', () => {
+    const { getByText } = render(<ImpactStatsRow totalBagsSaved={1} />);
+
+    expect(getByText('810')).toBeTruthy();
+  });
+});
+
+// One bag is singular in French and every other count plural; the bag count
+// and the litre count (810) fall on different sides of that line.
+it('in fr, agrees each unit with its own number', async () => {
+  await i18n.changeLanguage('fr');
+
+  const { getByText } = render(<ImpactStatsRow totalBagsSaved={1} />);
+
+  expect(getByText(fr.loyalty.impact.bags_one)).toBeTruthy();
+  expect(getByText(fr.loyalty.impact.bagsSaved_one)).toBeTruthy();
+  expect(getByText(fr.loyalty.impact.liters_other)).toBeTruthy();
+});

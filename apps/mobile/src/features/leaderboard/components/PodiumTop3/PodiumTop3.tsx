@@ -15,6 +15,7 @@
  */
 
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../UserAvatar';
@@ -120,6 +121,7 @@ export interface PodiumTop3Props {
 }
 
 export const PodiumTop3: React.FC<PodiumTop3Props> = ({ entries }) => {
+  const { i18n } = useTranslation();
   if (entries.length < MIN_ENTRIES) return null;
 
   return (
@@ -157,7 +159,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({ entries }) => {
               {entry.firstName}
             </Text>
             <Text style={isChampion ? styles.ptsChampion : styles.pts}>
-              {(entry.totalPoints ?? 0).toLocaleString()}
+              {(entry.totalPoints ?? 0).toLocaleString(i18n.language)}
             </Text>
 
             <View style={[styles.block3, isChampion && styles.blockChampion]} />

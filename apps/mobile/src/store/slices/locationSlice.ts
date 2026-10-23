@@ -578,6 +578,7 @@ export const reverseGeocodeAsync = createAsyncThunk<
       return { city: '', country: 'Tunisia' };
     }
 
+    // i18n-exempt: reverseGeocodeAsync.rejected only logs it.
     const errorMessage = error instanceof Error ? error.message : 'Failed to resolve location name';
     Logger.warn('Reverse geocoding failed', { error: errorMessage });
     return rejectWithValue(errorMessage);

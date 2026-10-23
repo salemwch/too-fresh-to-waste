@@ -12,7 +12,7 @@ import LinearGradient from 'react-native-linear-gradient';
 
 import { Avatar, Icon, Text } from '@/design-system/components/atoms';
 
-import { getTierConfig, getTierProgress, getPointsToNextTier } from '../constants/tiers';
+import { getTierConfig, getTierProgress, getPointsToNextTier, tierLabel } from '../constants/tiers';
 
 import { AnimatedCounter } from './AnimatedCounter';
 
@@ -147,7 +147,7 @@ const PremiumPointsCardComponent: React.FC<PremiumPointsCardProps> = ({
         <View style={[styles.tierBadge, tierBadgeStyle]}>
           <Icon name={tierConfig.icon} family='Ionicons' size={16} color={INVERSE_TEXT} />
           <Text variant='body' size='sm' weight='bold' style={styles.tierBadgeText}>
-            {t(tierConfig.labelKey)}
+            {tierLabel(currentTier, t)}
           </Text>
           {votingLive && (
             <Animated.Text

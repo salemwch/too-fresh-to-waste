@@ -260,7 +260,7 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
   // Render order details
   // ---------------------------------------------------------------------------
 
-  const pickupCity = order.establishmentAddress?.city ?? 'Unknown';
+  const pickupCity = order.establishmentAddress?.city ?? t('driver.unknownLocation');
   const pickupStreet = order.establishmentAddress?.street;
   const deliveryLatLng = extractLatLng(order.deliveryAddress?.coordinates);
   const earnings = order.driverEarnings != null ? `${order.driverEarnings.toFixed(3)} TND` : '–';
@@ -339,7 +339,7 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
         ) : null}
 
         {/* ── Items ── */}
-        <SectionCard title={t('driver.itemsCount', { count: order.items.length })}>
+        <SectionCard title={t('driver.itemsCount', { total: order.items.length })}>
           {order.items.map((item, idx) => (
             <View key={`${item.offerId}-${idx}`} style={styles.itemRow}>
               <Text style={styles.itemTitle} numberOfLines={1}>

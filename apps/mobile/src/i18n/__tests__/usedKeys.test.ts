@@ -9,9 +9,17 @@
  * Reads the source with the TypeScript parser and collects each literal key:
  * `t('a.b')`, `i18n.t('a.b')`, `` t(`a.b`) ``, `<Trans i18nKey='a.b' />`, and
  * the tables screens translate later (`labelKey: 'a.b'`, `titleKey`, any
- * property named `...Key`), which `t(meta.titleKey)` hides from a call scan.
+ * property named `...Key`), which `t(meta.titleKey)` hides from a call scan,
+ * `copy('a.b')` (usePasswordRules' key-and-values helper), and constants named
+ * `...Key` / `..._KEY` (`OTHER_CATEGORY_LABEL_KEY`, a `Platform.select` of
+ * keys). Only values shaped like a key are read from those, so storage keys
+ * ('@foodwaste/theme', 'persist:root') are not mistaken for translations.
  * A key built at runtime (`t(\`orders.status.${s}\`)`) cannot be read here;
  * those are covered by the tests of the tables that build them.
+ *
+ * A key called with a `count` must be a plural (`_one` / `_other`...): a
+ * single string reads "1 items left" in English and gives Arabic one noun
+ * form for every number.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -70,9 +78,74 @@ const isKeyTableProperty = (node: ts.PropertyAssignment): boolean => {
   return name.endsWith('Key') && !NOT_TRANSLATION_KEYS.has(name);
 };
 
+/** Functions whose first argument is a translation key. */
+const KEY_FUNCTIONS = new Set(['t', 'copy']);
+
 const isTranslateCall = (callee: ts.Expression): boolean =>
-  (ts.isIdentifier(callee) && callee.text === 't') ||
+  (ts.isIdentifier(callee) && KEY_FUNCTIONS.has(callee.text)) ||
   (ts.isPropertyAccessExpression(callee) && callee.name.text === 't');
+
+/** 'a.b', 'errors.byType.network.message': a dotted lower-camel path. */
+const KEY_SHAPE = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9_]+)+$/u;
+
+/** A constant that holds a key: `OTHER_CATEGORY_LABEL_KEY`, `descriptionKey`. */
+const isKeyVariable = (node: ts.VariableDeclaration): boolean =>
+  ts.isIdentifier(node.name) &&
+  /(?:Key|_KEY)$/u.test(node.name.text) &&
+  !NOT_TRANSLATION_KEYS.has(node.name.text);
+
+/** Every key-shaped literal an initializer can produce, through ?? / || / ?: and Platform.select. */
+function keyShapedLiterals(node: ts.Node, out: string[] = []): string[] {
+  const text = literalText(node as ts.Expression);
+  if (text !== undefined) {
+    if (KEY_SHAPE.test(text)) out.push(text);
+    return out;
+  }
+  if (
+    ts.isParenthesizedExpression(node) ||
+    ts.isConditionalExpression(node) ||
+    ts.isBinaryExpression(node) ||
+    ts.isObjectLiteralExpression(node) ||
+    ts.isPropertyAssignment(node) ||
+    (ts.isCallExpression(node) && node.expression.getText() === 'Platform.select')
+  ) {
+    ts.forEachChild(node, child => {
+      keyShapedLiterals(child, out);
+    });
+  }
+  return out;
+}
+
+/** `{ count }` or `{ count: n }` among the options of a t() call. */
+const passesCount = (options: ts.Expression | undefined): boolean =>
+  options !== undefined &&
+  ts.isObjectLiteralExpression(options) &&
+  options.properties.some(
+    property =>
+      (ts.isShorthandPropertyAssignment(property) || ts.isPropertyAssignment(property)) &&
+      ts.isIdentifier(property.name) &&
+      property.name.text === 'count',
+  );
+
+/** Literal keys a t() call passes a `count` to: each must be a plural. */
+export function countKeys(fileName: string, source: string): string[] {
+  const kind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const tree = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
+  const keys: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      isTranslateCall(node.expression) &&
+      passesCount(node.arguments[1])
+    ) {
+      const key = literalText(node.arguments[0]);
+      if (key !== undefined) keys.push(key);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return keys;
+}
 
 /** Literal translation keys in one file. */
 export function literalKeys(fileName: string, source: string): string[] {
@@ -95,6 +168,12 @@ export function literalKeys(fileName: string, source: string): string[] {
     } else if (ts.isPropertyAssignment(node) && isKeyTableProperty(node)) {
       const key = literalText(node.initializer);
       if (key !== undefined) keys.push(key);
+    } else if (
+      ts.isVariableDeclaration(node) &&
+      isKeyVariable(node) &&
+      node.initializer !== undefined
+    ) {
+      keys.push(...keyShapedLiterals(node.initializer));
     }
     ts.forEachChild(node, visit);
   };
@@ -106,6 +185,7 @@ export function literalKeys(fileName: string, source: string): string[] {
 const EN = leafPaths(en);
 const exists = (key: string): boolean =>
   EN.has(key) || PLURAL_SUFFIXES.some(suffix => EN.has(`${key}${suffix}`));
+const isPlural = (key: string): boolean => EN.has(`${key}_one`) && EN.has(`${key}_other`);
 
 function usedKeys(): Map<string, string[]> {
   const used = new Map<string, string[]>();
@@ -126,8 +206,23 @@ it.each([
   ['a Trans key in braces', `const x = <Trans i18nKey={'a.b'} />;`, 'a.b'],
   ['a table entry', `const tiers = { bronze: { labelKey: 'a.b', color: 'x' } };`, 'a.b'],
   ['a quoted table entry', `const x = { 'titleKey': 'a.b' };`, 'a.b'],
+  ['a copy() helper', `const label = copy('a.b', { count: 8 });`, 'a.b'],
+  ['a key constant', `const OTHER_LABEL_KEY = 'a.b';`, 'a.b'],
+  ['a key variable with a fallback', `const titleKey = custom ?? 'a.b';`, 'a.b'],
 ])('reads %s', (_shape, source, key) => {
   expect(literalKeys('file.tsx', source)).toEqual([key]);
+});
+
+it('reads every key a Platform.select can pick', () => {
+  const source = `const descriptionKey = Platform.select({ ios: 'a.ios', android: 'a.android' }) ?? 'a.b';`;
+
+  expect(literalKeys('file.ts', source)).toEqual(['a.ios', 'a.android', 'a.b']);
+});
+
+it('leaves storage keys alone, even in a ..._KEY constant', () => {
+  const source = `const STORAGE_KEY = '@foodwaste/theme'; const REDUX_KEY = 'persist:root'; const CACHE_KEY = 'TFTW_CACHE';`;
+
+  expect(literalKeys('file.ts', source)).toEqual([]);
 });
 
 it('leaves keys built at runtime to the tables that build them', () => {
@@ -157,4 +252,26 @@ it('finds every literal key in en.json', () => {
     .sort();
 
   expect(missing).toEqual([]);
+});
+
+it.each([
+  ['a shorthand count', "t('a.b', { count })", ['a.b']],
+  ['a named count', "i18n.t('a.b', { count: items.length, name })", ['a.b']],
+  ['no count', "t('a.b', { name })", []],
+  ['a count spread in', "t('a.b', { ...rest })", []],
+  ['a count of another call', "f('a.b', { count })", []],
+])('reads %s', (_shape, source, keys) => {
+  expect(countKeys('file.ts', source)).toEqual(keys);
+});
+
+it('every key called with a count has plural forms in en.json', () => {
+  const single: string[] = [];
+  for (const file of sourceFiles(SRC)) {
+    const relative = file.slice(SRC.length + 1).replace(/\\/gu, '/');
+    for (const key of countKeys(file, readFileSync(file, 'utf8'))) {
+      if (!isPlural(key)) single.push(`${key}  <-  ${relative}`);
+    }
+  }
+
+  expect([...new Set(single)].sort()).toEqual([]);
 });

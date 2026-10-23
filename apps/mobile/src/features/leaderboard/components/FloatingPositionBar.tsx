@@ -84,7 +84,7 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
         {/* Rank badge */}
         <View style={styles.rankBadge}>
           <Text style={styles.rankHash}>#</Text>
-          <Text style={styles.rankNum}>{entry.rank.toLocaleString()}</Text>
+          <Text style={styles.rankNum}>{entry.rank.toLocaleString(i18n.language)}</Text>
         </View>
 
         {/* Percentile pill */}

@@ -73,7 +73,8 @@ export const verifyEmailAsync = createAsyncThunk(
       Logger.error('Email verification failed', { email: request.email }, error as Error);
 
       // Extract message from AppError or Error
-      let errorMessage = 'Email verification failed';
+      // A key until a message is found: resolveAuthError translates it.
+      let errorMessage = 'errors.generic';
       if (error !== null && error !== undefined && typeof error === 'object') {
         const errObj = error as Record<string, unknown>;
         if (typeof errObj['message'] === 'string') {

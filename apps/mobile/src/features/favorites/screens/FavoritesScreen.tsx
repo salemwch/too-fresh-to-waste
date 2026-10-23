@@ -174,7 +174,10 @@ const isOfferDocument = (value: unknown): value is Offer =>
 const getOfferNavigationId = (offer: Offer | OfferListItem): string | undefined =>
   offer.id !== '' ? offer.id : offer._id;
 
-const toOfferListItem = (offer: Offer | OfferListItem): OfferListItem => {
+const toOfferListItem = (
+  offer: Offer | OfferListItem,
+  establishmentFallback: string,
+): OfferListItem => {
   if (isOfferListItem(offer)) {
     return offer;
   }
@@ -216,7 +219,7 @@ const toOfferListItem = (offer: Offer | OfferListItem): OfferListItem => {
       endTime: slot.endTime,
     })),
     establishment: {
-      name: establishment?.name ?? 'Establishment',
+      name: establishment?.name ?? establishmentFallback,
       ...(establishment?.averageRating !== undefined && {
         averageRating: establishment.averageRating,
       }),
@@ -256,16 +259,17 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
 
   const groupedFavorites = useMemo((): FavoriteEstablishmentGroupData[] => {
     const map = new Map<string, FavoriteEstablishmentGroupData>();
+    const establishmentFallback = t('offers.establishmentFallback');
 
     for (const fav of favorites) {
       if (fav.type !== FavoriteType.OFFER) continue;
 
-      let establishmentName = 'Unknown';
+      let establishmentName = establishmentFallback;
       let offer: OfferListItem | null = null;
       let isDeleted = false;
 
       if (isOfferListItem(fav.itemId) || isOfferDocument(fav.itemId)) {
-        offer = toOfferListItem(fav.itemId);
+        offer = toOfferListItem(fav.itemId, establishmentFallback);
         establishmentName = offer.establishment.name;
       } else {
         isDeleted = true;
@@ -286,7 +290,7 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
     }
 
     return Array.from(map.values());
-  }, [favorites]);
+  }, [favorites, t]);
 
   useFocusEffect(
     useCallback(() => {

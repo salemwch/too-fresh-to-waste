@@ -167,9 +167,6 @@ export const createPasswordStrengthIndicatorStyles = (
       color: theme.colors.primary,
       fontWeight: '500',
     },
-    feedbackTextError: {
-      color: theme.colors.error,
-    },
     feedbackTextWarning: {
       color: theme.colors.error, // Use error color as warning
     },

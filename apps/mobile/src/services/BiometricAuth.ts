@@ -260,6 +260,7 @@ export class BiometricAuth {
 
   /**
    * Handle biometric errors and map to our error types
+   * i18n-exempt: errorMessage is written for logs; screens show their own copy.
    */
   private static handleBiometricError(error: unknown): BiometricAuthResult {
     const { code, name, message } = extractBiometricErrorShape(error);
@@ -326,7 +327,8 @@ export class BiometricAuth {
   }
 
   /**
-   * Get user-friendly error messages
+   * The message logged for each error.
+   * i18n-exempt: written for logs; ProfileScreen and RootNavigator show their own copy.
    */
   private static getErrorMessage(error: BiometricError, originalMessage: string): string {
     switch (error) {
@@ -412,6 +414,7 @@ export class BiometricAuth {
 
   /**
    * Get biometric type display name
+   * i18n-exempt: English names; services/biometricName.ts translates the generic ones.
    */
   static getBiometricTypeName(type: BiometricType): string {
     switch (type) {

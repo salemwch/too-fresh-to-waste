@@ -578,9 +578,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
             <View style={styles.slotLimitRow}>
               <IoniconsIcon name='people' color={colorTokens.light.onSurfaceVariant} size={16} />
               <Text style={styles.slotLimitText}>
-                {offer.pickupTimeSlots[0].maxOrders === 1
-                  ? t('offers.slotLimit', { count: offer.pickupTimeSlots[0].maxOrders })
-                  : t('offers.slotLimitPlural', { count: offer.pickupTimeSlots[0].maxOrders })}
+                {t('offers.slotLimit', { count: offer.pickupTimeSlots[0].maxOrders })}
               </Text>
             </View>
           )}

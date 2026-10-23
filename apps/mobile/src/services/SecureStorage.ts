@@ -49,6 +49,7 @@ const RETRY_CONFIG = {
  *       hasn't been satisfied yet.
  */
 export class KeychainLockedError extends Error {
+  // i18n-exempt: an Error message, logged; never shown.
   constructor(message = 'Keychain inaccessible: device is locked') {
     super(message);
     this.name = 'KeychainLockedError';

@@ -2,11 +2,14 @@
  * useCreateOrder — Unit Tests
  *
  * Covers the "intercept & retry" phone-verification flow, online vs cash
- * routing, and the user-facing error sanitisation that keeps raw backend text
- * off the screen.
+ * routing, and what the checkout says when the API refuses an order: its own
+ * coded text, in the viewer's language, or the generic copy - never English
+ * picked by matching words.
  */
 
 import { renderHook, act } from '@testing-library/react-native';
+
+import i18n from '@/i18n';
 
 import { useCreateOrder } from '../useCreateOrder';
 
@@ -140,32 +143,78 @@ describe('useCreateOrder — phone verification interception', () => {
   });
 });
 
-describe('useCreateOrder — error sanitisation (no raw backend text on screen)', () => {
-  it('maps a known backend phrase to friendly copy and calls onError, then rethrows', async () => {
-    mockCreateOrder.mockRejectedValue(new Error('insufficient stock'));
-    const onError = jest.fn();
-
-    const { result } = renderHook(() => useCreateOrder({ onError }));
-
-    await act(async () => {
-      await expect(result.current.createOrder(DTO)).rejects.toThrow('insufficient stock');
-    });
-
-    expect(result.current.error).toBe(
-      'Sorry, this item is no longer available in the requested quantity.',
-    );
-    expect(onError).toHaveBeenCalled();
+describe('useCreateOrder - what the checkout says when the order is refused', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
   });
 
-  it('replaces technical error text (internal/exception/null) with a generic message', async () => {
-    mockCreateOrder.mockRejectedValue(new Error('Internal server error: cannot read null'));
+  it.each(['en', 'fr', 'ar'])(
+    'shows a refusal the API sent with its code as sent (%s), calls onError, then rethrows',
+    async locale => {
+      await i18n.changeLanguage(locale);
+      // The API answers in the request's language; this stands for its catalog text.
+      const refusal = Object.assign(new Error(`refusal in ${locale}`), {
+        code: 'ORDER_OFFERS_UNAVAILABLE',
+        httpStatus: 400,
+      });
+      mockCreateOrder.mockRejectedValue(refusal);
+      const onError = jest.fn();
+
+      const { result } = renderHook(() => useCreateOrder({ onError }));
+      await act(async () => {
+        await expect(result.current.createOrder(DTO)).rejects.toBe(refusal);
+      });
+
+      expect(result.current.error).toBe(`refusal in ${locale}`);
+      expect(onError).toHaveBeenCalledWith(refusal);
+    },
+  );
+
+  it('shows the connection copy ordersService gave a request the server never answered', async () => {
+    await i18n.changeLanguage('ar');
+    const unanswered = Object.assign(new Error('تعذّر الاتصال'), { isNetworkFailure: true });
+    mockCreateOrder.mockRejectedValue(unanswered);
 
     const { result } = renderHook(() => useCreateOrder());
     await act(async () => {
-      await expect(result.current.createOrder(DTO)).rejects.toBeInstanceOf(Error);
+      await expect(result.current.createOrder(DTO)).rejects.toBe(unanswered);
     });
 
-    expect(result.current.error).toBe('Something went wrong. Please try again.');
+    expect(result.current.error).toBe('تعذّر الاتصال');
+  });
+
+  const NOT_FROM_THE_API: Array<[string, unknown]> = [
+    [
+      'a reply with no code',
+      Object.assign(new Error('Internal server error: cannot read null'), { httpStatus: 500 }),
+    ],
+    ['an error thrown in the app', new Error('Cannot read properties of undefined')],
+    ['a code with no message', Object.assign(new Error(''), { code: 'ORDER_OFFERS_UNAVAILABLE' })],
+    ['a rejection that is not an Error', 'boom'],
+  ];
+
+  describe.each(['en', 'fr', 'ar'])('in %s', locale => {
+    it.each(NOT_FROM_THE_API)('replaces %s with the generic copy', async (_shape, rejection) => {
+      await i18n.changeLanguage(locale);
+      mockCreateOrder.mockRejectedValue(rejection);
+
+      const { result } = renderHook(() => useCreateOrder());
+      await act(async () => {
+        await result.current.createOrder(DTO).catch(() => undefined);
+      });
+
+      expect(result.current.error).toBe(i18n.t('errors.generic'));
+    });
+  });
+
+  it('gives each language its own generic copy, so the checks above cannot pass on English', async () => {
+    const generic = new Set<string>();
+    for (const locale of ['en', 'fr', 'ar']) {
+      await i18n.changeLanguage(locale);
+      generic.add(i18n.t('errors.generic'));
+    }
+
+    expect(generic.size).toBe(3);
   });
 });
 

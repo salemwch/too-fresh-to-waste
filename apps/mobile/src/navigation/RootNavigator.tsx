@@ -46,6 +46,7 @@ import DriverStack from './DriverStack';
 import { linkingConfig } from './linking';
 import { MainStack } from './MainStack';
 import { navigationRef } from './navigationRef';
+import { networkBannerMessage } from './networkBannerMessage';
 
 import type { RootNavigatorParamList } from './types';
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -147,12 +148,7 @@ export const RootNavigator: React.FC = () => {
 
   // Determine banner visibility and message
   const showBanner = isDeviceOffline || networkErrorKey !== null;
-  // Both translated here, at render, in the language the user has now.
-  const bannerMessage = isDeviceOffline
-    ? t('common.noInternetConnection')
-    : networkErrorKey !== null
-      ? t(networkErrorKey)
-      : '';
+  const bannerMessage = networkBannerMessage(isDeviceOffline, networkErrorKey, t);
 
   /**
    * PRODUCTION: Restore Navigation State on App Launch

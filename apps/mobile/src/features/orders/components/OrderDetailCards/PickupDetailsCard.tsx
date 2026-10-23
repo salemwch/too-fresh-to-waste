@@ -28,31 +28,31 @@ const styles = StyleSheet.create({
 });
 
 /**
- * Long-form date in the device locale. Falls back to the raw value if the date
- * cannot be parsed — showing what the backend sent beats showing
- * "Invalid Date", and this is display-only.
+ * Long-form date in the app's language (not the phone's). Falls back to the
+ * raw value if the date cannot be parsed — showing what the backend sent beats
+ * showing "Invalid Date", and this is display-only.
  */
-const useFormattedDate = (scheduledDate: string): string =>
+const useFormattedDate = (scheduledDate: string, language: string): string =>
   useMemo(() => {
     const parsed = new Date(scheduledDate);
     if (!Number.isFinite(parsed.getTime())) return scheduledDate;
 
-    return parsed.toLocaleDateString(undefined, {
+    return parsed.toLocaleDateString(language, {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
       day: 'numeric',
     });
-  }, [scheduledDate]);
+  }, [scheduledDate, language]);
 
 export interface PickupDetailsCardProps {
   order: Order;
 }
 
 const PickupDetailsCardComponent: React.FC<PickupDetailsCardProps> = ({ order }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { pickupDetails } = order;
-  const formattedDate = useFormattedDate(pickupDetails.scheduledDate);
+  const formattedDate = useFormattedDate(pickupDetails.scheduledDate, i18n.language);
 
   return (
     <Card style={cardStyles.card}>

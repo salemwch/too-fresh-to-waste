@@ -12,7 +12,7 @@
  * - POST /geolocation/reverse-geocode - Coordinates to address (public)
  */
 
-import axios, { type AxiosError, type AxiosResponse } from 'axios';
+import axios, { type AxiosResponse } from 'axios';
 
 import { environment } from '@/config/environment';
 import { getCurrentLanguage } from '@/i18n';
@@ -29,6 +29,7 @@ import type {
   AddressInfo,
   GeocodeResult,
 } from '@foodwaste/shared';
+import { toServiceError } from '@/utils/serviceError';
 
 // ============================================================================
 // Shared geo types — re-exported from @foodwaste/shared (single source of truth)
@@ -134,21 +135,23 @@ class NearbyOffersService {
 
   private handleError(error: unknown, url: string, duration: number): void {
     if (axios.isAxiosError(error)) {
-      const axiosError = error as AxiosError<{ message?: string }>;
-      NetworkLogger.logResponse(url, axiosError.response?.status ?? 0, duration);
-
-      const message = axiosError.response?.data?.message ?? axiosError.message;
-      Logger.error(
-        'Nearby offers API error',
-        { url, status: axiosError.response?.status },
-        new Error(message),
-      );
-
-      throw new Error(message || 'Failed to fetch nearby offers');
+      NetworkLogger.logResponse(url, error.response?.status ?? 0, duration);
     }
 
-    Logger.error('Network error in nearby offers service', { url }, error as Error);
-    throw new Error('Network error. Please check your connection.');
+    // A cancelled request is rethrown as is (TanStack Query has to see it).
+    // Otherwise: the backend's message or the translated copy, never English,
+    // with the status kept so the screen classifies it in any language.
+    const serviceError = toServiceError(error);
+    if (serviceError.isNetworkFailure === true) {
+      Logger.info('Nearby offers request got no reply', { url });
+    } else {
+      Logger.error(
+        'Nearby offers API error',
+        { url, status: serviceError.httpStatus },
+        serviceError,
+      );
+    }
+    throw serviceError;
   }
 
   // ─────────────────────────────────────────────────────────────────────────

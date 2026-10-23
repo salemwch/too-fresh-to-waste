@@ -42,6 +42,15 @@ describe('categorizeError message', () => {
     expect(result.message).toBe(i18n.t('errors.generic'));
   });
 
+  // The known-message table is an object: a message named after something on
+  // Object.prototype used to look up a function and hand it to i18n.t.
+  it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+    'reads a message %p as text, not as an entry of the known-message table',
+    message => {
+      expect(categorizeError(httpError(400, { message })).message).toBe(message);
+    },
+  );
+
   it('a non-JSON body (proxy page) is never shown', () => {
     expect(categorizeError(httpError(400, '<html>Bad Request</html>')).message).toBe(
       i18n.t('errors.generic'),

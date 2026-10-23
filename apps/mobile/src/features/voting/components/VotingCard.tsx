@@ -212,7 +212,7 @@ const ConfettiParticle: React.FC<{ emoji: string; delay: number; left: Dimension
 // ── Main Component ──
 
 export const VotingCard: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { cycle, eligibility, myVote, isLoading } = useActiveVotingCycle();
   const [showVoteSheet, setShowVoteSheet] = useState(false);
   const [showPrizeModal, setShowPrizeModal] = useState(false);
@@ -551,8 +551,8 @@ export const VotingCard: React.FC = () => {
         </View>
         <Text variant='body' size='xs' style={styles.subtleText}>
           {t('voting.challengeProgress', {
-            progress: progress.toLocaleString(),
-            target: target.toLocaleString(),
+            progress: progress.toLocaleString(i18n.language),
+            target: target.toLocaleString(i18n.language),
             pct,
           })}
         </Text>

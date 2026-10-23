@@ -6,6 +6,7 @@ import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 import { ErrorType, getErrorMessage } from '@/utils/errorHandler';
 
+import { classifyRefreshFailure } from '../../store/thunks/refreshFailure';
 import { authService } from '../authService';
 
 /**
@@ -103,6 +104,70 @@ describe('errors with no HTTP response', () => {
     const offline = await loginAndCaptureError();
 
     expect(timedOut['errorCode']).not.toBe(offline['errorCode']);
+  });
+});
+
+/*
+ * A connection that never reached the server. On a phone axios reports most of
+ * these as ERR_NETWORK; these are the codes it uses when it can name the cause,
+ * and they are the same failure. They reached UNKNOWN, and once its message
+ * became translated copy, classifyRefreshFailure (which matched "econnrefused"
+ * in the old English text) no longer saw a network error and ended the session.
+ */
+const UNREACHED = ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN'] as const;
+
+describe('a request that never reached the server', () => {
+  it.each(UNREACHED)('classifies %s as OFFLINE', async code => {
+    (mockedAxios as unknown as jest.Mock).mockRejectedValueOnce(
+      axiosErrorWithoutResponse(code, `connect ${code} 10.0.2.2:3000`),
+    );
+
+    const error = await loginAndCaptureError();
+
+    expect(error['type']).toBe(ErrorType.NETWORK);
+    expect(error['errorCode']).toBe('OFFLINE');
+  });
+
+  it('leaves a cancelled request UNKNOWN: it is not a connectivity failure', async () => {
+    (mockedAxios as unknown as jest.Mock).mockRejectedValueOnce(
+      axiosErrorWithoutResponse('ERR_CANCELED', 'canceled'),
+    );
+
+    expect((await loginAndCaptureError())['type']).toBe(ErrorType.UNKNOWN);
+  });
+});
+
+describe('a token refresh keeps the session when the server was not reached', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  async function refreshFailure(rejection: unknown) {
+    (mockedAxios as unknown as jest.Mock).mockRejectedValueOnce(rejection);
+    try {
+      await authService.refreshToken({ refreshToken: 'r' });
+    } catch (error) {
+      return classifyRefreshFailure(error);
+    }
+    throw new Error('refresh resolved, but the test needs it to reject');
+  }
+
+  // In French, so no English word in a message can carry the classification.
+  it.each(['ERR_NETWORK', 'ECONNABORTED', ...UNREACHED])('%s', async code => {
+    await i18n.changeLanguage('fr');
+
+    const failure = await refreshFailure(axiosErrorWithoutResponse(code, `connect ${code}`));
+
+    expect(failure.isNetworkError).toBe(true);
+    expect(failure.isTokenRejected).toBe(false);
+  });
+
+  it('a 401 from the server is not a network error', async () => {
+    const failure = await refreshFailure(
+      axiosErrorWithResponse(401, { message: 'Invalid refresh token', code: 'INVALID_TOKEN' }),
+    );
+
+    expect(failure.isNetworkError).toBe(false);
   });
 });
 

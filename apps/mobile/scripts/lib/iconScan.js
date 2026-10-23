@@ -21,6 +21,10 @@
  * whose values are literals, and rtlMirror.ts declares both directions of
  * every mirror pair as literals, so the scan covers RTL-produced names too.
  *
+ * Tests and mocks are not read: they never ship, and a word in a test ('copy'
+ * in an i18n scanner) is not an icon the app can render. The font may still
+ * carry a glyph only a test named; over-collection only costs bytes.
+ *
  * THE ONE RESIDUAL HOLE
  * ---------------------
  * A glyph name constructed by string concatenation whose final form appears
@@ -34,9 +38,8 @@ const fs = require('fs');
 const path = require('path');
 
 const SRC_DIR = path.resolve(__dirname, '../../src');
-const GLYPHMAP_PATH = require.resolve(
-  '@react-native-vector-icons/ionicons/glyphmaps/Ionicons.json',
-);
+const GLYPHMAP_PATH =
+  require.resolve('@react-native-vector-icons/ionicons/glyphmaps/Ionicons.json');
 
 /** name -> codepoint (number) for the full upstream font */
 function loadGlyphMap() {
@@ -58,10 +61,10 @@ function scanUsedIconNames() {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        walk(full);
+        if (entry.name !== '__tests__' && entry.name !== '__mocks__') walk(full);
         continue;
       }
-      if (!/\.(ts|tsx)$/.test(entry.name)) continue;
+      if (!/\.(ts|tsx)$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) continue;
       const content = fs.readFileSync(full, 'utf8');
       let match;
       LITERAL_RE.lastIndex = 0;
