@@ -109,7 +109,7 @@ const isKnownReasonCode = (code: unknown): code is PointReasonCode =>
  * text, or a row missing the number its label needs: English beats a label
  * with a hole in it.
  */
-export function activityLabel(tx: PointTransaction, t: Translate): string {
+function activityLabel(tx: PointTransaction, t: Translate): string {
   if (!isKnownReasonCode(tx.reasonCode)) return tx.reason;
   const { labelKey, param } = REASON_LABELS[tx.reasonCode];
   if (labelKey === null) return tx.reason;

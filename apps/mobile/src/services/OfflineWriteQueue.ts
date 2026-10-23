@@ -145,7 +145,7 @@ export interface QueueItem<T extends QueueItemType = QueueItemType> {
  *   full       refused: 100 items already wait, and none is dropped for it
  *   not-saved  refused: no account is signed in, or the write to disk failed
  */
-export type EnqueueResult = 'queued' | 'full' | 'not-saved';
+type EnqueueResult = 'queued' | 'full' | 'not-saved';
 
 interface HandlerOptions {
   /**
