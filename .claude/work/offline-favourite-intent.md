@@ -165,15 +165,24 @@ Each predates this work. Recorded for a scope decision, not built:
 
 ## Open questions
 
-- Blocking for `done`: on the device, after an offline tap the card heart's
-  accessibility label kept the old action ("remove from favourites" read by the
-  dump while the heart was drawn empty), and stayed stale through the queued
-  write landing until a cold start. After the cold start, online taps updated it
-  in both directions. `OfferCard` renders the icon and the label from the same
-  `isFavorite` prop (`OfferCard.tsx:583-590`), so the JS render agrees with
-  itself; the native `contentDescription` did not follow. Not investigated:
-  whether it is this change's queued overlay path, React Native, or the
-  `uiautomator` dump on this rig. Needs a TalkBack check before deciding.
+- Resolved 2026-10-23, not an app bug: the "stale heart label". The dump read
+  "remove from favourites" while the heart was drawn empty after an offline tap.
+  The label came from an old file. While a card image loads, its shimmer
+  (`useShimmerAnimation`, a native-driver loop) posts a
+  `TYPE_WINDOW_CONTENT_CHANGED` every 100 ms, so `uiautomator dump` never got an
+  idle state and wrote nothing ("ERROR: could not get idle state."). The rig's
+  helper then read the file left by an earlier dump. Read instead over JDWP with
+  the DDM ViewDebug dump (the app's own `getContentDescription()`, plus the
+  Ionicons glyph, U+F36A filled / U+F377 outline): label and icon agreed at
+  every step, in both directions, through offline taps, the queued write landing
+  and tab round trips. With the shimmer briefly forced off, uiautomator dumps
+  succeeded and matched the JDWP reads. Evidence in `.tmp/device/s0-s11`
+  (local). The helper now deletes the old dump and fails loudly.
+- Found on the way, fixed: pressing the Profile tab from another tab, with the
+  Profile stack at its root, sent a `popToTop` no navigator handles (the
+  development "POP_TO_TOP was not handled" warning; dropped in release). It is
+  now sent only when there is a screen to pop (`navigation/profileTabPress.ts`,
+  proven against the real `StackRouter`).
 
 - Non-blocking: the toggle's `favorite.added` event carries no `offerId`, so the
   offers listener's increment is a no-op for toggles; the count is right only

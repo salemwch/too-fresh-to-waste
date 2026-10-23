@@ -31,6 +31,7 @@ import { OrdersStack } from './OrdersStack';
 import { ProfileStack } from './ProfileStack';
 import { SearchStack } from './SearchStack';
 import { FloatingTabBar } from './components/FloatingTabBar';
+import { planProfileTabPress } from './profileTabPress';
 
 import type { TabParamList } from './types';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -80,33 +81,15 @@ const TabNavigatorComponent: React.FC = () => {
         options={{ title: t('tabs.profile') }}
         listeners={({ navigation }) => ({
           tabPress: event => {
-            const state = navigation.getState();
-            const profileIndex = state.routes.findIndex(route => route.name === 'Profile');
-
-            if (profileIndex < 0) {
-              return;
-            }
-
-            const profileRoute = state.routes[profileIndex];
-            if (profileRoute === undefined) return;
-            const isProfileActive = state.index === profileIndex;
-            const profileStackDepth = profileRoute.state?.index ?? 0;
-
-            if (isProfileActive && profileStackDepth === 0) {
-              return;
-            }
+            const plan = planProfileTabPress(navigation.getState());
+            if (plan.kind === 'default') return;
 
             event.preventDefault();
 
-            const profileStateKey =
-              profileRoute.state && 'key' in profileRoute.state
-                ? profileRoute.state.key
-                : undefined;
-
-            if (typeof profileStateKey === 'string') {
+            if (plan.popToTopTarget !== undefined) {
               navigation.dispatch({
                 ...StackActions.popToTop(),
-                target: profileStateKey,
+                target: plan.popToTopTarget,
               });
             }
 
