@@ -139,6 +139,20 @@ const firstErrorIn = (chain: readonly unknown[]): Error | undefined => {
   return undefined;
 };
 
+/**
+ * The Error a failure is logged as: the one handed in, or the first Error in
+ * its chain (categorizeError's object, which apiClient rejects with for no
+ * reply or a 5xx, is not an Error; its AxiosError is).
+ *
+ * The query and mutation caches log a failure, then hand it to ErrorHandler,
+ * which logs it again. Both go through this, so both reports carry the same
+ * object and Sentry's Dedupe integration keeps one event. A query that rejected
+ * with the categorized object was two events: the plain object, then its
+ * AxiosError.
+ */
+export const reportableError = (error: unknown): Error | undefined =>
+  error instanceof Error ? error : firstErrorIn(errorChain(error));
+
 /** The transport code (ECONNABORTED, ERR_NETWORK...) of the AxiosError in the chain. */
 const transportCodeIn = (chain: readonly Record<string, unknown>[]): string | undefined => {
   const axiosError = chain.find(link => link['isAxiosError'] === true);
@@ -290,7 +304,7 @@ export class ErrorHandler {
     // cache reports that same object first, so Sentry's dedupe drops the
     // repeat, and a service Error carries the AxiosError as its `cause`.
     // categorizeError's object is not an Error; its AxiosError is logged.
-    const originalError = raw instanceof Error ? raw : firstErrorIn(chain);
+    const originalError = reportableError(raw);
     return this.createError(classifyError(raw), originalError?.message ?? error.message, {
       ...(originalError ? { originalError } : {}),
       ...(transportCode ? { code: transportCode } : {}),
