@@ -11,6 +11,12 @@
  *   2. it rolls back if the request fails             → onError + snapshot
  *   3. a second toggle cannot race the first          → isPending
  *   4. offline toggles are queued, not sent           → offline branch below
+ *
+ * Every write sets the state the heart now shows, never a toggle relative to
+ * the server: the server may not hold what the heart showed (changed on another
+ * device, a write still queued), and a toggle would then do the opposite.
+ * While an offer has a write in the offline queue, the queue stays its only
+ * writer, or that older write would land after this one and undo it.
  */
 
 import { useNavigation } from '@react-navigation/native';
@@ -27,17 +33,10 @@ import { favoritesService } from '../services';
 import { FavoriteType } from '../types';
 
 import { favoriteKeys } from './favoriteKeys';
+import { favoriteQueueId, withFavorite } from './queuedFavorites';
 import { useIsFavorite } from './useFavoriteIds';
 
-/**
- * Applies a toggle to the cached id list, returning a new array (never
- * mutating). An array rather than a Set because this value is persisted to disk
- * as JSON — see useFavoriteIds.
- */
-function patchIds(current: readonly string[] | undefined, itemId: string): string[] {
-  const ids = current ?? [];
-  return ids.includes(itemId) ? ids.filter(id => id !== itemId) : [...ids, itemId];
-}
+const NO_IDS: readonly string[] = [];
 
 export const useFavoriteToggle = (offerId: string, offerName?: string, offerImage?: string) => {
   const queryClient = useQueryClient();
@@ -47,17 +46,23 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
   const isFavorite = useIsFavorite(offerId);
 
   const mutation = useMutation({
-    mutationFn: async () => {
-      await favoritesService.toggleFavorite(FavoriteType.OFFER, offerId, offerName, offerImage);
+    mutationFn: async (isFavoriteNext: boolean) => {
+      await favoritesService.setFavorite(
+        FavoriteType.OFFER,
+        offerId,
+        isFavoriteNext,
+        offerName,
+        offerImage,
+      );
     },
 
-    onMutate: async () => {
+    onMutate: async (isFavoriteNext: boolean) => {
       // Stop an in-flight refetch from landing after the patch and undoing it.
       await queryClient.cancelQueries({ queryKey: favoriteKeys.ids() });
 
       const previous = queryClient.getQueryData<readonly string[]>(favoriteKeys.ids());
       queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), current =>
-        patchIds(current, offerId),
+        withFavorite(current ?? NO_IDS, offerId, isFavoriteNext),
       );
 
       return { previous };
@@ -94,19 +99,39 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
     }
 
     const wasFavorite = isFavorite;
+    const isFavoriteNext = !wasFavorite;
+    const isOffline = offlineManager.isOffline();
 
-    // Offline: hand the write to the queue, then patch the cache so the UI is
-    // truthful about the user's intent. The request is never attempted, so the
-    // mutation is deliberately not used on this path.
-    if (offlineManager.isOffline()) {
+    const showSaved = (): void => {
+      Toast.show({
+        type: 'success',
+        text1: t('favorites.addedToFavorites'),
+        text2: t('favorites.savedTapToView', { name: offerName ?? t('favorites.offerFallback') }),
+        visibilityTime: 4000,
+        onPress: () => {
+          Toast.hide();
+          navigation.dispatch({
+            type: 'NAVIGATE' as const,
+            payload: { name: 'MainTabs', params: { screen: 'Favorites' } },
+          });
+        },
+      });
+    };
+
+    // Offline, or this offer already has a write waiting: hand this one to the
+    // queue, which replaces the waiting one, then patch the cache so the UI is
+    // truthful about the user's intent. The mutation is deliberately not used
+    // on this path: a direct request would race the queued write.
+    if (isOffline || offlineWriteQueue.isQueued(favoriteQueueId(offerId))) {
       const queued = offlineWriteQueue.enqueue({
-        id: `FAVORITE_TOGGLE:${offerId}`,
+        id: favoriteQueueId(offerId),
         type: 'FAVORITE_TOGGLE',
         payload: {
           favoriteType: FavoriteType.OFFER,
           offerId,
           ...(offerName ? { offerName } : {}),
           ...(offerImage ? { offerImage } : {}),
+          isFavorite: isFavoriteNext,
         },
       });
 
@@ -123,8 +148,15 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
       }
 
       queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), current =>
-        patchIds(current, offerId),
+        withFavorite(current ?? NO_IDS, offerId, isFavoriteNext),
       );
+
+      if (!isOffline) {
+        // Online: send it now. A failure leaves it queued for the next flush.
+        void offlineWriteQueue.flush();
+        if (isFavoriteNext) showSaved();
+        return;
+      }
 
       Logger.info('Favorite queued for offline sync', { offerId });
 
@@ -139,28 +171,14 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
     }
 
     try {
-      await mutateAsync();
+      await mutateAsync(isFavoriteNext);
     } catch {
       // onError has already rolled back and told the user; mutateAsync rethrows
       // by design and there is nothing further for the caller to do.
       return;
     }
 
-    if (!wasFavorite) {
-      Toast.show({
-        type: 'success',
-        text1: t('favorites.addedToFavorites'),
-        text2: t('favorites.savedTapToView', { name: offerName ?? t('favorites.offerFallback') }),
-        visibilityTime: 4000,
-        onPress: () => {
-          Toast.hide();
-          navigation.dispatch({
-            type: 'NAVIGATE' as const,
-            payload: { name: 'MainTabs', params: { screen: 'Favorites' } },
-          });
-        },
-      });
-    }
+    if (isFavoriteNext) showSaved();
   }, [
     isPending,
     mutateAsync,

@@ -118,6 +118,35 @@ export const favoritesService = {
     );
   },
 
+  /**
+   * Make the server hold `isFavorite` for this item, whatever it holds now.
+   *
+   * The toggle is the one write that keeps the offer's favourite count right,
+   * but a toggle sent against a state the app did not expect does the opposite
+   * of what the user asked: a heart gone stale (changed on another device), a
+   * retry whose first reply was lost, two offline taps that cancel out. So this
+   * reads first, toggles only when the server differs, and checks the answer.
+   *
+   * @throws when the toggle's answer is not `isFavorite`: the item changed
+   *   between the read and the toggle. The caller retries; the next read sees
+   *   the new state.
+   */
+  async setFavorite(
+    type: FavoriteType,
+    itemId: string,
+    isFavorite: boolean,
+    itemName?: string,
+    itemImage?: string,
+  ): Promise<void> {
+    if ((await favoritesService.checkIsFavorite(type, itemId)) === isFavorite) return;
+
+    const result = await favoritesService.toggleFavorite(type, itemId, itemName, itemImage);
+    if (result.isFavorite !== isFavorite) {
+      // i18n-exempt: never shown; the queue retries it and the mutation shows its own copy.
+      throw new Error(`Favourite changed during the write (${type} ${itemId})`);
+    }
+  },
+
   async removeFavorite(favoriteId: string): Promise<void> {
     await apiClient.delete(`${FAVORITES_BASE_URL}/${favoriteId}`);
   },

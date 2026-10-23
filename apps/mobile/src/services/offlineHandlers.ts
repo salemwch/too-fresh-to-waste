@@ -9,13 +9,21 @@
  * Adding an operation is two edits — an entry in `QueueOperations` and a handler
  * here — and TypeScript enforces that the handler matches its payload.
  *
- * Imports are lazy on purpose: this module is pulled in during app startup, and
- * eagerly importing feature services would drag their dependency graphs into the
- * initial bundle evaluation for code that may never run.
+ * Imports are static. They used to be `await import()` to keep the feature
+ * services out of startup, but App.tsx already requires this module lazily,
+ * after the first frame, and both services are thin apiClient wrappers the
+ * screens load anyway. What the dynamic import did cost was every test: Jest
+ * does not transform it here, so no test could run a real handler, and the
+ * favourite replay shipped toggling instead of setting the state the user
+ * asked for (`.claude/work/offline-favourite-intent.md`).
  */
 
 import { offlineWriteQueue } from './OfflineWriteQueue';
 
+import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
+import { favoritesService } from '@/features/favorites/services';
+import { reviewsService } from '@/features/offers/services/reviewsService';
+import { queryClient } from '@/lib/react-query/queryClient';
 import { Logger } from '@/utils/logger';
 
 let registered = false;
@@ -31,19 +39,24 @@ export function registerOfflineHandlers(): void {
   registered = true;
 
   offlineWriteQueue.registerHandler('FAVORITE_TOGGLE', async item => {
-    const { favoritesService } = await import('@/features/favorites/services');
-    const { favoriteType, offerId, offerName, offerImage } = item.payload;
+    const { favoriteType, offerId, offerName, offerImage, isFavorite } = item.payload;
+    const type = favoriteType as Parameters<typeof favoritesService.toggleFavorite>[0];
 
-    await favoritesService.toggleFavorite(
-      favoriteType as Parameters<typeof favoritesService.toggleFavorite>[0],
-      offerId,
-      offerName,
-      offerImage,
-    );
+    if (isFavorite === undefined) {
+      // Queued by a build that did not record the intent: replay the toggle it
+      // meant, as that build would have.
+      await favoritesService.toggleFavorite(type, offerId, offerName, offerImage);
+    } else {
+      await favoritesService.setFavorite(type, offerId, isFavorite, offerName, offerImage);
+    }
+
+    // The ids on screen may be a snapshot from before this write (a refetch on
+    // reconnect), and they are kept for a long time. This also cancels a
+    // refetch still in flight, which could carry that older snapshot.
+    void queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
   });
 
   offlineWriteQueue.registerHandler('REVIEW_SUBMIT', async item => {
-    const { reviewsService } = await import('@/features/offers/services/reviewsService');
     await reviewsService.createReview(item.payload);
   });
 

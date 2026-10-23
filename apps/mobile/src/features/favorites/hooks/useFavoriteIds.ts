@@ -27,11 +27,13 @@ import { useMemo } from 'react';
 
 import { useAppSelector } from '@/hooks/redux';
 import { Freshness } from '@/lib/react-query/freshness';
+import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { isAuthReadyForApiCalls } from '@/utils/tokenValidator';
 
 import { favoritesService } from '../services';
 
 import { favoriteKeys } from './favoriteKeys';
+import { withQueuedFavorites } from './queuedFavorites';
 
 const NO_IDS: readonly string[] = [];
 
@@ -69,9 +71,13 @@ function useFavoriteIds(): UseQueryResult<readonly string[]> {
 
   return useQuery({
     queryKey: favoriteKeys.ids(),
+    // A write still in the offline queue is newer than any server answer: a
+    // refetch at startup or on reconnect must not put back the heart the user
+    // just changed. The queue is read after the reply, so an item delivered
+    // meanwhile is no longer applied; the delivery refetches (offlineHandlers).
     queryFn: async (): Promise<readonly string[]> => {
       const { ids } = await favoritesService.getFavoriteIds();
-      return ids;
+      return withQueuedFavorites(ids, offlineWriteQueue.pending('FAVORITE_TOGGLE'));
     },
     enabled: isReady,
     // Favourites change only through this device's own toggles, which patch the

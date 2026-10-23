@@ -85,8 +85,9 @@ export function shouldPersistQuery(query: Query): boolean {
 export const queryPersister: Persister = createSyncStoragePersister({
   key: CACHE_KEY,
   // The DISPOSABLE store, deliberately not the durable `app` one: this cache
-  // must be safe to drop wholesale, and the offline write queue (real orders
-  // the user placed) lives in `app` where a cache clear cannot reach it.
+  // must be safe to drop wholesale, and the offline write queue (favourites and
+  // reviews the user made offline; orders are never queued) lives in `app`
+  // where a cache clear cannot reach it.
   storage: {
     getItem: (key: string): string | null => cacheStorage.getString(key) ?? null,
     setItem: (key: string, value: string): void => cacheStorage.set(key, value),
