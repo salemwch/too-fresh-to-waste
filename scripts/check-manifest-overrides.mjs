@@ -36,6 +36,10 @@
  *    one (shown with a two-package experiment on 2026-10-13), while
  *    `pnpm config get` still prints the yaml list. Until 2026-10-13 both
  *    existed and disagreed, and the visible copy was the dead one (audit F-14).
+ * 5. One Node version everywhere: CI's `NODE_VERSION` and every
+ *    `FROM node:<version>` in an app Dockerfile match `.nvmrc`. Dependabot bumps
+ *    the Dockerfile alone (#152), which would have CI test a different Node from
+ *    the one production runs.
  *
  *   node scripts/check-manifest-overrides.mjs
  */
@@ -133,6 +137,36 @@ const shadowedBuildSettings = BUILD_SETTINGS.filter(key => root.pnpm?.[key] !== 
   key => `package.json  pnpm.${key}`,
 );
 
+const nodeVersionDrift = [];
+let nodePinCount = 0;
+const nvmrcPath = join(ROOT, '.nvmrc');
+const expectedNode = existsSync(nvmrcPath)
+  ? readFileSync(nvmrcPath, 'utf8').trim().replace(/^v/, '')
+  : null;
+if (expectedNode !== null) {
+  const expected = expectedNode;
+  const pinned = [];
+  const ciPath = join(ROOT, '.github', 'workflows', 'ci.yml');
+  if (existsSync(ciPath)) {
+    const match = readFileSync(ciPath, 'utf8').match(/^\s*NODE_VERSION:\s*["']?([\d.]+)["']?/m);
+    if (match) pinned.push(['.github/workflows/ci.yml  NODE_VERSION', match[1]]);
+  }
+  const appsDir = join(ROOT, 'apps');
+  for (const name of existsSync(appsDir) ? readdirSync(appsDir) : []) {
+    const dockerfile = join(appsDir, name, 'Dockerfile');
+    if (!existsSync(dockerfile)) continue;
+    for (const [, version] of readFileSync(dockerfile, 'utf8').matchAll(
+      /^FROM\s+node:([\d.]+)/gm,
+    )) {
+      pinned.push([`apps/${name}/Dockerfile  FROM node:${version}`, version]);
+    }
+  }
+  nodePinCount = pinned.length;
+  for (const [where, version] of pinned) {
+    if (version !== expected) nodeVersionDrift.push(`${where}  (.nvmrc says ${expected})`);
+  }
+}
+
 let failed = false;
 
 if (findings.length > 0) {
@@ -178,11 +212,23 @@ if (shadowedBuildSettings.length > 0) {
   );
 }
 
+if (nodeVersionDrift.length > 0) {
+  failed = true;
+  console.error('Node versions that disagree with .nvmrc:\n');
+  for (const f of nodeVersionDrift) console.error(`  ${f}`);
+  console.error(
+    '\nMove .nvmrc, CI NODE_VERSION and the Dockerfile FROM lines together, so CI\n' +
+      'tests the Node that production runs.\n',
+  );
+}
+
 if (failed) process.exit(1);
 
+const nodeSummary =
+  expectedNode === null ? '' : `; Node ${expectedNode} in .nvmrc and all ${nodePinCount} pins`;
 console.log(
   `manifest/override agreement: no workspace under-declares any of the ` +
     `${Object.keys(overrides).filter(k => !k.includes('>') && !k.includes('@')).length} ` +
     `plain-name overrides; all ${Object.keys(overrides).length} override ranges are bounded; ` +
-    `no test:ci passes on zero tests; build-script settings only in pnpm-workspace.yaml`,
+    `no test:ci passes on zero tests; build-script settings only in pnpm-workspace.yaml${nodeSummary}`,
 );

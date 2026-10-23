@@ -106,6 +106,57 @@ describe('check-manifest-overrides', () => {
     assert.equal(status, 1, output);
     assert.match(output, /root overrides have to rescue/);
   });
+
+  describe('one Node version everywhere', () => {
+    const dockerfile = version =>
+      `FROM node:${version}-alpine@sha256:${'a'.repeat(64)} AS deps\n` +
+      `RUN echo build\n` +
+      `FROM node:${version}-alpine@sha256:${'a'.repeat(64)} AS runner\n`;
+    const ci = version => `env:\n  NODE_VERSION: "${version}"\n`;
+    const tree = ({ nvmrc, ciVersion, dockerVersion }) =>
+      fixture({
+        'package.json': { pnpm: { overrides: {} } },
+        'apps/a/package.json': app,
+        '.nvmrc': nvmrc,
+        '.github/workflows/ci.yml': ci(ciVersion),
+        'apps/a/Dockerfile': dockerfile(dockerVersion),
+      });
+
+    it('passes when .nvmrc, CI and every Dockerfile stage agree', () => {
+      const root = tree({ nvmrc: '24.22.1', ciVersion: '24.22.1', dockerVersion: '24.22.1' });
+
+      const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+      assert.equal(status, 0, output);
+    });
+
+    it('fails a Dockerfile bumped alone (the Dependabot case)', () => {
+      const root = tree({ nvmrc: '24.11.1', ciVersion: '24.11.1', dockerVersion: '24.22.0' });
+
+      const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+      assert.equal(status, 1, output);
+      assert.match(output, /disagree with \.nvmrc/);
+      assert.match(output, /apps\/a\/Dockerfile {2}FROM node:24\.22\.0/);
+    });
+
+    it('fails a CI NODE_VERSION that differs from .nvmrc', () => {
+      const root = tree({ nvmrc: '24.22.1', ciVersion: '24.11.1', dockerVersion: '24.22.1' });
+
+      const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+      assert.equal(status, 1, output);
+      assert.match(output, /ci\.yml {2}NODE_VERSION/);
+    });
+
+    it('accepts a v-prefixed .nvmrc with a trailing newline', () => {
+      const root = tree({ nvmrc: 'v24.22.1\n', ciVersion: '24.22.1', dockerVersion: '24.22.1' });
+
+      const { status, output } = run('check-manifest-overrides.mjs', { MANIFEST_CHECK_ROOT: root });
+
+      assert.equal(status, 0, output);
+    });
+  });
 });
 
 describe('check-jest-floors', () => {
