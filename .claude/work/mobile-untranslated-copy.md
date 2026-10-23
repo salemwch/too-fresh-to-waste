@@ -133,10 +133,14 @@ Review findings (four lenses on 45ad79ee + c4c68521, 2026-10-23)
       Real for a query rejecting with apiClient's categorized object (plain
       object, then its AxiosError); the caches and ErrorHandler now report the
       same Error, which Dedupe collapses (9f1002ac)
-- [ ] Out of scope, found while fixing L1-7: day boundaries built with
-      `setHours(0, 0, 0, 0)` on the UTC server (driver earnings "today" and
-      "this week", favourites "day" stats, moderation daily report, Twilio
-      usage). Each needs its own decision (Twilio counts its days in UTC)
+- [x] Found while fixing L1-7: day boundaries built with `setHours(0, 0, 0, 0)`
+      on the UTC server. Owner's decision applied (d14f38e4, c2cd99b1): driver
+      earnings (today, week, month), favourites day stats and the moderation
+      daily report count Tunis days; Twilio usage is explicitly UTC
+- [ ] Found by that pass, owner decision needed: more day boundaries in the
+      server's zone (admin analytics, analytics controller and service,
+      sustainability, the merchant commission period) and `$dateToString` /
+      `$hour` groupings with no timezone across analytics, reviews and offers
 
 ## Decisions
 

@@ -203,6 +203,12 @@ The first, second and fourth were fixed on 2026-10-23 with the owner's approval
 `.recovery`, and two recovery cases in `offlineIntent.test.tsx`, each run
 against the unpatched code first; not yet tried on a device.
 
+The fifth was fixed on 2026-10-23 in c2cd99b1: adding a favourite for a missing
+or deleted offer or establishment answers `OFFER_NOT_FOUND` /
+`ESTABLISHMENT_NOT_FOUND`, and removing one is never blocked. The app's queue
+treats that 404 as refused for good (`offlineReplayOutcome`), so a queued heart
+for an offer deleted meanwhile is dropped with the counted toast, not retried.
+
 ## Open questions
 
 - Resolved 2026-10-23, not an app bug: the "stale heart label". The dump read
@@ -224,6 +230,11 @@ against the unpatched code first; not yet tried on a device.
   now sent only when there is a screen to pop (`navigation/profileTabPress.ts`,
   proven against the real `StackRouter`).
 
-- Non-blocking: the toggle's `favorite.added` event carries no `offerId`, so the
-  offers listener's increment is a no-op for toggles; the count is right only
-  because the toggle increments it in its own transaction. Not changed.
+- Resolved 2026-10-23 (c2cd99b1): the toggle's `favorite.added` event carried no
+  `offerId`, so the offers listener's increment was a no-op for toggles. There
+  were two counters. Now every add and remove path changes `favoriteCount` once,
+  in the favourite's own transaction (never below 0); the listener is deleted,
+  and events carry `favoriteId, userId, type, itemId, at` after the commit.
+  Deploy note: if production routes `favorite.*` through RabbitMQ
+  (`RABBITMQ_ENABLED_EVENTS`), the durable queues
+  `foodwaste.offers.favorite-added` / `-removed` no longer have a consumer.
