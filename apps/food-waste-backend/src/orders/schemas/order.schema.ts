@@ -8,6 +8,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Query, Types } from 'mongoose';
 
 import { applySoftDeleteFilter } from '../../common/utils/soft-delete-aggregate.util';
+import { pickupSlotInstant } from '../utils/pickup-time.util';
 
 export type OrderDocument = Order & Document;
 
@@ -850,9 +851,10 @@ OrderSchema.pre('save', function (next) {
     (this.status === OrderStatus.RESERVED || this.status === OrderStatus.CONFIRMED) &&
     !this.expiresAt
   ) {
-    const pickupDate = new Date(this.pickupDetails.scheduledDate);
-    const [endHour = '0', endMinute = '0'] = this.pickupDetails.timeSlot.endTime.split(':');
-    pickupDate.setHours(parseInt(endHour, 10), parseInt(endMinute, 10), 0, 0);
+    const pickupDate = pickupSlotInstant(
+      this.pickupDetails.scheduledDate,
+      this.pickupDetails.timeSlot.endTime,
+    );
     this.expiresAt = new Date(pickupDate.getTime() + 30 * 60 * 1000); // +30 minutes fallback
   }
 

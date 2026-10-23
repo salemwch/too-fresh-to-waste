@@ -41,6 +41,7 @@ import {
 import { releaseReservation, type SoldOutTransition } from './utils/offer-inventory.util';
 import { assertCancellableBeforePickup, claimCancellation } from './utils/order-cancellation.util';
 import { isDuplicateIdempotencyKey, orderRequestFingerprint } from './utils/order-idempotency.util';
+import { pickupSlotInstant } from './utils/pickup-time.util';
 import {
   assertPaymentMatchesFulfilment,
   resolvePaymentControl,
@@ -582,7 +583,7 @@ export class OrdersService {
         const orderNumber = this.generateOrderNumber();
         const qrCode = this.generateQRCode();
         const pickupCode = this.generatePickupCode();
-        const pickupDate = this.buildPickupDate(
+        const pickupDate = pickupSlotInstant(
           createOrderDto.pickupDate,
           createOrderDto.pickupTimeSlot.startTime,
         );
@@ -1374,9 +1375,10 @@ export class OrdersService {
       if (order.expiresAt) {
         codeExpiresAt = new Date(order.expiresAt);
       } else {
-        const pickupEnd = new Date(order.pickupDetails.scheduledDate);
-        const [h, m] = order.pickupDetails.timeSlot.endTime.split(':').map(Number);
-        pickupEnd.setHours(h ?? 0, m ?? 0, 0, 0);
+        const pickupEnd = pickupSlotInstant(
+          order.pickupDetails.scheduledDate,
+          order.pickupDetails.timeSlot.endTime,
+        );
         codeExpiresAt = new Date(pickupEnd.getTime() + ORDER_GRACE_PERIOD_MS);
       }
 
@@ -1920,10 +1922,10 @@ export class OrdersService {
    * Uses scheduledDate + timeSlot.startTime
    */
   private calculatePickupStartTime(order: OrderDocument): Date {
-    const pickupDate = new Date(order.pickupDetails.scheduledDate);
-    const [startHour = '0', startMinute = '0'] = order.pickupDetails.timeSlot.startTime.split(':');
-    pickupDate.setHours(parseInt(startHour, 10), parseInt(startMinute, 10), 0, 0);
-    return pickupDate;
+    return pickupSlotInstant(
+      order.pickupDetails.scheduledDate,
+      order.pickupDetails.timeSlot.startTime,
+    );
   }
   async softDeleteOrder(orderId: string, adminId: string): Promise<Order> {
     const order = await this.orderModel.findById(orderId);
@@ -2471,12 +2473,6 @@ export class OrdersService {
     }
 
     return { orderItems, subtotal, totalDiscountAmount, updates, earliestOfferExpiry };
-  }
-  private buildPickupDate(date: string, startTime: string): Date {
-    const pickupDate = new Date(date);
-    const [startHour, startMinute] = startTime.split(':').map(Number);
-    pickupDate.setHours(startHour ?? 0, startMinute ?? 0, 0, 0);
-    return pickupDate;
   }
   async approveOrdersForExpiration(orderIds: string[], merchantId: string) {
     const result = await this.orderModel.updateMany(
