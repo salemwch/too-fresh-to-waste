@@ -14,10 +14,6 @@ import en from '@/i18n/locales/en.json';
 
 import { ReviewModal } from '../ReviewModal';
 
-// The real logger loads Sentry, whose cleanup interval keeps the worker alive.
-jest.mock('@/utils/logger', () => ({
-  Logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
-}));
 const mockEnqueue = jest.fn((..._args: unknown[]) => true);
 jest.mock('@/services/OfflineWriteQueue', () => ({
   offlineWriteQueue: { enqueue: (...args: unknown[]) => mockEnqueue(...args) },

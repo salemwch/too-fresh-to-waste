@@ -204,6 +204,29 @@ jest.mock('@/storage/storageRuntime', () => {
 // turns it into a `var`).
 jest.mock('react-native-get-random-values', () => ({}));
 
+// @sentry/react-native — stubbed for every suite.
+// Importing the real SDK builds an AsyncExpiringMap at module scope
+// (tracing/timeToDisplayFallback, v8.25.0) whose constructor starts a 5 s
+// setInterval that is not unref'd. It clears itself on its first tick when the
+// map is empty, but a worker that finished its last suite inside those 5 s,
+// which is most of them through utils/logger, outlived Jest's exit grace and
+// was force-exited: "A worker process has failed to exit gracefully". Its
+// native calls are no-ops in Jest anyway. A suite that asserts on Sentry mocks
+// it itself, and that jest.mock replaces this one. `sentryStub.test.ts` fails
+// when the stub stops being used, or src/ uses a name the stub lacks.
+jest.mock('@sentry/react-native', () => ({
+  init: jest.fn(),
+  wrap: jest.fn(component => component),
+  captureException: jest.fn(),
+  captureMessage: jest.fn(),
+  addBreadcrumb: jest.fn(),
+  setUser: jest.fn(),
+  setContext: jest.fn(),
+  startInactiveSpan: jest.fn(() => ({ end: jest.fn() })),
+  getClient: jest.fn(() => undefined),
+  mobileReplayIntegration: jest.fn(() => ({ name: 'MobileReplay' })),
+}));
+
 // react-native-config — stub with empty config for tests
 jest.mock('react-native-config', () => ({ Config: {} }));
 
