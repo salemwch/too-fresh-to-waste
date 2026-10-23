@@ -157,6 +157,13 @@ function scanProgram(program: ts.Program, root: string, files: string[]): KeySca
   return scan;
 }
 
+/**
+ * A parameter typed as a bare translate function, `(key: string, ...) =>
+ * string`, rather than as next-intl's translator. It is one all the same, and
+ * its namespace comes from whoever passes it in, often from another file.
+ */
+const STRUCTURAL_TRANSLATOR = /^\(\s*\w+\??\s*:\s*string\b.*\)\s*=>\s*string$/;
+
 /** Strips wrappers that do not change a value: parentheses, `!`, `await`, `satisfies`. */
 function unwrapValue(expression: ts.Expression): ts.Expression {
   let current = expression;
@@ -213,7 +220,9 @@ class FileScanner {
         if (symbol) this.factorySymbols.add(symbol);
       }
     }
-    if (this.factorySymbols.size > 0) this.visit(this.sourceFile);
+    // Every file, not only those importing next-intl: a helper handed `t` as a
+    // bare function (lib/, a component taking it as a prop) imports nothing.
+    this.visit(this.sourceFile);
   }
 
   // ─── Reporting ─────────────────────────────────────────────────────────────
@@ -363,9 +372,10 @@ class FileScanner {
       parameter = declaration;
     }
 
-    const declaredAsTranslator = /\b(useTranslations|getTranslations)\b/.test(
-      this.declaredTypeText(parameter, property),
-    );
+    const declaredType = this.declaredTypeText(parameter, property).replace(/\s+/g, ' ').trim();
+    const declaredAsTranslator =
+      /\b(useTranslations|getTranslations)\b/.test(declaredType) ||
+      STRUCTURAL_TRANSLATOR.test(declaredType);
     const unknown: Translator | null = declaredAsTranslator
       ? { kind: 'unresolved', origin: declaration }
       : null;
@@ -431,7 +441,9 @@ class FileScanner {
     const member = members?.find(
       m => m.name !== undefined && ts.isIdentifier(m.name) && m.name.text === property,
     );
-    return (member ?? typeNode).getText(this.sourceFile);
+    // The member's type alone (`(key: string) => string`), not `t: ...;`.
+    const memberType = member && ts.isPropertySignature(member) ? member.type : undefined;
+    return (memberType ?? member ?? typeNode).getText(this.sourceFile);
   }
 
   // ─── Calls ─────────────────────────────────────────────────────────────────

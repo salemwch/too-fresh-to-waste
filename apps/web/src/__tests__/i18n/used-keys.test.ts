@@ -10,7 +10,8 @@
  * `registration-chains.test.ts` proves the locales agree with each other and
  * that nav entries, links and route-group namespaces resolve. Nothing proved
  * that a `t('key')` in a component resolves at all. The merchant loyalty page
- * shipped 17 keys that exist in no locale, so every label on it rendered as a
+ * shipped 21 keys that exist in no locale (17 literal, and 4 tier names built
+ * from a template), so every label on it rendered as a
  * raw `dashboard.loyalty.stats.nextTier` path, and `tsc`, the build and the
  * locale-parity check all stayed green: three locales that agree on a missing
  * key agree perfectly.
@@ -171,6 +172,34 @@ describe('the key scanner', () => {
     });
     expect(scan.uses).toEqual([]);
     expect(scan.unresolvedTranslators.map(u => u.line)).toEqual([4, 6]);
+  });
+
+  it('treats a parameter typed as a bare (key: string) => string as a translator too', () => {
+    const scan = scanSources({
+      // Exported, so its callers in other files cannot be seen: reported.
+      'lib/a.ts': `export function message(e: unknown, t: (key: string) => string) {
+        return e ? t('networkError') : t('loginError');
+      }`,
+      // A prop declared on an interface, followed to its member type.
+      'b.tsx': `interface Props { t: (key: string, values?: Record<string, number>) => string }
+        export function Modal({ t }: Props) { return t('edit.title'); }`,
+      // Same file, so the namespace its caller passes is known: checked.
+      'c.tsx': `${CLIENT}
+        function Row({ t }: { t: (key: string) => string }) { return t('row'); }
+        export function C() { const t = useTranslations('n'); return <Row t={t} />; }`,
+    });
+    expect(scan.unresolvedTranslators.map(u => u.file).sort()).toEqual(['b.tsx', 'lib/a.ts']);
+    expect(pathsOf(scan)).toEqual(['n.row']);
+  });
+
+  it('does not take a function with another shape for a translator', () => {
+    const scan = scanSources({
+      'a.ts': `export function f(get: (id: number) => string, has: (key: string) => boolean) {
+        return [get(1), has('x')];
+      }`,
+    });
+    expect(scan.unresolvedTranslators).toEqual([]);
+    expect(scan.uses).toEqual([]);
   });
 
   it('a key resolves for t() only as a string; t.raw and t.has accept any value', () => {

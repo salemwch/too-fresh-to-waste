@@ -1,4 +1,9 @@
 import { render, screen } from '@testing-library/react';
+import { NextIntlClientProvider, type IntlError } from 'next-intl';
+
+import ar from '@/messages/ar.json';
+import en from '@/messages/en.json';
+import fr from '@/messages/fr.json';
 
 import { OrderDetailContent, OrderCard } from '@/components/dashboard/merchant/orders/orders-page';
 import type { MerchantOrder } from '@/types/dashboard';
@@ -7,63 +12,32 @@ import type { MerchantOrder } from '@/types/dashboard';
  * A merchant never sees or receives delivery money: no delivery fee, no
  * customer total, under any label. See `.claude/work/merchant-earnings.md`
  * (Decisions) and `orders/utils/merchant-order-view.ts` on the backend.
- *
- * `t` is passed to these components directly (not via `useTranslations`), so
- * no next-intl provider/mock is needed - just a lookup table per locale.
  */
 
-const LABELS = {
-  en: {
-    pricing: 'Pricing',
-    originalValue: 'Original value',
-    discount: 'Discount',
-    foodPrice: 'Food price',
-    yourEarnings: 'Your earnings',
-    yourEarningsVerifying: 'Being verified',
-    customer: 'Customer',
-    items: 'Items',
-    paymentStatus: 'Payment',
-    cancelOrder: 'Cancel Order',
-    paymentMethodCash: 'Cash at pickup',
-    paymentMethodOnline: 'Online payment',
-    paymentMethodDelivery: 'Pay on delivery',
-    confirmedPickup: 'Picked up successfully',
-  },
-  fr: {
-    pricing: 'Tarification',
-    originalValue: "Valeur d'origine",
-    discount: 'Remise',
-    foodPrice: 'Prix de la nourriture',
-    yourEarnings: 'Vos gains',
-    customer: 'Client',
-    items: 'Articles',
-    paymentStatus: 'Paiement',
-    cancelOrder: 'Annuler la commande',
-    paymentMethodCash: 'Especes au retrait',
-    paymentMethodOnline: 'Paiement en ligne',
-    paymentMethodDelivery: 'Paiement a la livraison',
-    confirmedPickup: 'Retrait confirme',
-  },
-  ar: {
-    pricing: 'التسعير',
-    originalValue: 'القيمة الأصلية',
-    discount: 'الخصم',
-    foodPrice: 'سعر الطعام',
-    yourEarnings: 'أرباحك',
-    customer: 'العميل',
-    items: 'العناصر',
-    paymentStatus: 'الدفع',
-    cancelOrder: 'إلغاء الطلب',
-    paymentMethodCash: 'نقداً عند الاستلام',
-    paymentMethodOnline: 'دفع إلكتروني',
-    paymentMethodDelivery: 'الدفع عند التسليم',
-    confirmedPickup: 'تم الاستلام بنجاح',
-  },
-} as const;
+const MESSAGES = { en, fr, ar } as const;
+type Locale = keyof typeof MESSAGES;
 
-function makeT(locale: keyof typeof LABELS) {
-  const table: Record<string, string> = LABELS[locale];
-  return (key: string) => table[key] ?? key;
+let intlErrors: IntlError[] = [];
+beforeEach(() => {
+  intlErrors = [];
+});
+afterEach(() => {
+  // A missing message or value renders a key path and reports here; none may.
+  expect(intlErrors.map(e => e.message)).toEqual([]);
+});
+
+/** Rendered with the real messages, as the merchant layout provides them. */
+function renderIn(locale: Locale, ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={MESSAGES[locale]}
+      timeZone='Africa/Tunis'
+      onError={error => intlErrors.push(error)}
+    >
+      {ui}
+    </NextIntlClientProvider>,
+  );
 }
 
 function baseOrder(overrides: Partial<MerchantOrder> = {}): MerchantOrder {
@@ -106,7 +80,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
     const order = baseOrder({
       pricing: { subtotal: 10, discountAmount: 10, taxAmount: 0, currency: 'TND' },
     });
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.getByText('Original value')).toBeInTheDocument();
     expect(screen.getByText('TND 20.000')).toBeInTheDocument(); // subtotal + discountAmount
@@ -122,7 +96,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
 
   it('shows no money block and no invented 0.000 when pricing is absent', () => {
     const order = baseOrder({ pricing: undefined as unknown as MerchantOrder['pricing'] });
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.queryByText('Pricing')).not.toBeInTheDocument();
     expect(screen.queryByText(/0\.000/)).not.toBeInTheDocument();
@@ -132,7 +106,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
     const order = baseOrder({
       pricing: { subtotal: 10, discountAmount: 0, taxAmount: 0, currency: 'TND' },
     });
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.queryByText('Discount')).not.toBeInTheDocument();
     // Original value (subtotal + 0) and Food price (subtotal) are both 10 here.
@@ -141,7 +115,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
 
   it('does not show "Your earnings" when earnings is absent (order not yet completed)', () => {
     const order = baseOrder();
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.queryByText('Your earnings')).not.toBeInTheDocument();
   });
@@ -152,7 +126,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
   // owed". A stray `commission` with no `earnings` must render nothing.
   it('does not show "Your earnings" from a stray `commission` field with no `earnings`', () => {
     const order = baseOrder({ commission: { merchantAmount: 4 } });
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.queryByText('Your earnings')).not.toBeInTheDocument();
     expect(screen.queryByText('TND 4.000')).not.toBeInTheDocument();
@@ -163,7 +137,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
       pricing: { subtotal: 10, discountAmount: 5, taxAmount: 0, currency: 'TND' },
       earnings: { amount: 4, verifying: false },
     });
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.getByText('Your earnings')).toBeInTheDocument();
     expect(screen.getByText('TND 4.000')).toBeInTheDocument();
@@ -173,7 +147,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
 
   it('shows a "being verified" note, not a figure, when earnings.verifying is true', () => {
     const order = baseOrder({ earnings: { amount: null, verifying: true } });
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.getByText('Your earnings')).toBeInTheDocument();
     expect(screen.getByText('Being verified')).toBeInTheDocument();
@@ -181,14 +155,14 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
 
   it('shows nothing for a refunded order (earnings.amount null, not verifying)', () => {
     const order = baseOrder({ status: 'refunded', earnings: { amount: null, verifying: false } });
-    render(<OrderDetailContent order={order} t={makeT('en')} onCancel={jest.fn()} />);
+    renderIn('en', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.queryByText('Your earnings')).not.toBeInTheDocument();
   });
 
   it('renders the French labels', () => {
     const order = baseOrder({ earnings: { amount: 4, verifying: false } });
-    render(<OrderDetailContent order={order} t={makeT('fr')} onCancel={jest.fn()} />);
+    renderIn('fr', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.getByText("Valeur d'origine")).toBeInTheDocument();
     expect(screen.getByText('Prix de la nourriture')).toBeInTheDocument();
@@ -197,7 +171,7 @@ describe('OrderDetailContent - a merchant never sees delivery money', () => {
 
   it('renders the Arabic labels', () => {
     const order = baseOrder({ earnings: { amount: 4, verifying: false } });
-    render(<OrderDetailContent order={order} t={makeT('ar')} onCancel={jest.fn()} />);
+    renderIn('ar', <OrderDetailContent order={order} onCancel={jest.fn()} />);
 
     expect(screen.getByText('القيمة الأصلية')).toBeInTheDocument();
     expect(screen.getByText('سعر الطعام')).toBeInTheDocument();
@@ -210,7 +184,7 @@ describe('OrderCard (list row) - shows the food price, never the customer total'
     const order = baseOrder({
       pricing: { subtotal: 10, discountAmount: 0, taxAmount: 0, currency: 'TND' },
     });
-    render(<OrderCard order={order} onClick={jest.fn()} t={makeT('en')} />);
+    renderIn('en', <OrderCard order={order} onClick={jest.fn()} />);
 
     expect(screen.getByText('TND 10.000')).toBeInTheDocument();
   });
@@ -220,7 +194,7 @@ describe('OrderCard (list row) - shows the food price, never the customer total'
       paymentDetails: { method: 'cash', currency: 'TND' },
       pricing: { subtotal: 15, discountAmount: 0, taxAmount: 0, currency: 'TND' },
     });
-    render(<OrderCard order={order} onClick={jest.fn()} t={makeT('en')} />);
+    renderIn('en', <OrderCard order={order} onClick={jest.fn()} />);
 
     expect(screen.getByText('TND 15.000')).toBeInTheDocument();
   });

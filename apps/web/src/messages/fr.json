@@ -2075,6 +2075,7 @@
       "cancelDismiss": "Conserver",
       "cancelSuccess": "Commande annulée avec succès",
       "cancelError": "Échec de l'annulation de la commande",
+      "orderNotFound": "Commande introuvable",
       "expiresAt": "Expire {time}",
       "placedAt": "Passée {time}",
       "noPickupCode": "Aucun code assigné",

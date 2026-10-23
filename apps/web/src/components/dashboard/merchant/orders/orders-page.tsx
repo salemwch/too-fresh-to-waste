@@ -199,10 +199,10 @@ function PaymentIndicator({ order, t }: { order: MerchantOrder; t: (key: string)
 interface OrderCardProps {
   order: MerchantOrder;
   onClick: () => void;
-  t: (key: string, values?: Record<string, string | number>) => string;
 }
 
-export function OrderCard({ order, onClick, t }: OrderCardProps) {
+export function OrderCard({ order, onClick }: OrderCardProps) {
+  const t = useTranslations('dashboard.merchantOrders');
   // Food price only - a merchant never sees delivery money, and pickup-cash
   // merchants collect exactly this amount in store.
   const foodPrice = order.pricing?.subtotal ?? 0;
@@ -347,12 +347,7 @@ function OrderColumn({
             {activeOrders.length > 0 && (
               <div className='space-y-2.5'>
                 {activeOrders.map(order => (
-                  <OrderCard
-                    key={order._id}
-                    order={order}
-                    onClick={() => onSelectOrder(order)}
-                    t={t}
-                  />
+                  <OrderCard key={order._id} order={order} onClick={() => onSelectOrder(order)} />
                 ))}
               </div>
             )}
@@ -372,12 +367,7 @@ function OrderColumn({
                 {/* Paginated history cards */}
                 <div className='space-y-2.5'>
                   {paginatedHistory.map(order => (
-                    <OrderCard
-                      key={order._id}
-                      order={order}
-                      onClick={() => onSelectOrder(order)}
-                      t={t}
-                    />
+                    <OrderCard key={order._id} order={order} onClick={() => onSelectOrder(order)} />
                   ))}
                 </div>
 
@@ -586,11 +576,11 @@ function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
               <div className='flex items-center justify-center h-48 p-4xl text-center'>
                 <div>
                   <CircleAlert className='h-8 w-8 text-muted-foreground mx-auto mb-sm' />
-                  <p className='text-sm text-muted-foreground'>Order not found</p>
+                  <p className='text-sm text-muted-foreground'>{t('orderNotFound')}</p>
                 </div>
               </div>
             ) : (
-              <OrderDetailContent order={order} t={t} onCancel={() => setShowCancelDialog(true)} />
+              <OrderDetailContent order={order} onCancel={() => setShowCancelDialog(true)} />
             )}
           </div>
 
@@ -614,13 +604,12 @@ function OrderDrawer({ orderId, open, onClose, t }: OrderDrawerProps) {
 
 export function OrderDetailContent({
   order,
-  t,
   onCancel,
 }: {
   order: MerchantOrder;
-  t: (key: string, values?: Record<string, string | number>) => string;
   onCancel: () => void;
 }) {
+  const t = useTranslations('dashboard.merchantOrders');
   const customer = order.customerId;
   const isActive = !isHistoryOrder(order.status);
   const pickupCode = order.pickupDetails?.pickupCode;

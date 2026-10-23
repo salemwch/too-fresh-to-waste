@@ -8,8 +8,9 @@
  *
  * Both sections were written against shapes the API never sent. Donation rows
  * are raw `pointsHistory` entries (`{ amount: -50, reason, reasonCode?,
- * createdAt }`, no id, no meals, no anonymity flag), so every row read
- * "undefined pts", shared the React key `undefined` and never showed a
+ * createdAt }`, no id, no meals, no anonymity flag), so every row read " pts"
+ * (React renders the missing amount as nothing), shared the React key
+ * `undefined` and never showed a
  * message. The progress cards read `loginStreak.current` and
  * `reviewTracking.count` from a response that has `currentStreak` and
  * `reviews`, so the section crashed the page as soon as it loaded.
@@ -144,13 +145,32 @@ describe.each(LOCALES)('DonationSection (%s)', locale => {
     expect(item.textContent).not.toContain(DEFAULT_REASON);
   });
 
-  it('never shows the reason of a row stored before reason codes existed', async () => {
+  it('never shows the default text of a row stored before reason codes existed', async () => {
     mockHistory.mockReturnValue(envelope([row({ amount: -120 })]));
     renderSection(<DonationSection />, locale);
 
     const item = await screen.findByRole('listitem');
     expect(within(item).getByText(t('points', { count: 120 }))).toBeInTheDocument();
     expect(item.textContent).not.toContain(DEFAULT_REASON);
+  });
+
+  it("shows the donor's own words kept in a row stored before reason codes existed", async () => {
+    // Before codes, a donation with a message stored the message as `reason`.
+    mockHistory.mockReturnValue(envelope([row({ amount: -40, reason: ' Pour Sfax ' })]));
+    renderSection(<DonationSection />, locale);
+
+    const item = await screen.findByRole('listitem');
+    expect(within(item).getByText(t('quote', { message: 'Pour Sfax' }))).toBeInTheDocument();
+  });
+
+  it('shows no message for a coded row of a kind that never carries one', async () => {
+    mockHistory.mockReturnValue(
+      envelope([row({ reason: 'Admin note', reasonCode: 'ADMIN_ADJUSTMENT' })]),
+    );
+    renderSection(<DonationSection />, locale);
+
+    const item = await screen.findByRole('listitem');
+    expect(item.textContent).not.toContain('Admin note');
   });
 
   it('lists the five most recent donations, newest first, each with its own key', async () => {
@@ -227,7 +247,7 @@ describe.each(LOCALES)('DonationSection (%s)', locale => {
 const GAMIFICATION: GamificationStats = {
   referralCode: 'ABC123',
   friendReferrals: { pending: 1, completed: 2, pointsReward: 50, pendingDetails: [] },
-  businessReferrals: { pending: 0, completed: 1, pointsReward: 100, pendingDetails: [] },
+  businessReferrals: { pending: 2, completed: 4, pointsReward: 100, pendingDetails: [] },
   loginStreak: {
     currentStreak: 4,
     pointsEarnedThisMonth: 10,
@@ -243,12 +263,19 @@ const GAMIFICATION: GamificationStats = {
     totalStreaksCompleted: 0,
   },
   reviews: {
-    totalReviews: 3,
-    totalPointsFromReviews: 30,
+    totalReviews: 5,
+    totalPointsFromReviews: 50,
     pointsPerReview: 10,
     minWordsRequired: 10,
   },
 };
+
+/** A progress card, from its label: the label sits in the card's header row. */
+const cardOf = (label: HTMLElement): HTMLElement => label.parentElement!.parentElement!;
+
+/** A count as the page formats it (`useFormat().count`). */
+const count = (locale: Locale, value: number): string =>
+  new Intl.NumberFormat(locale).format(value);
 
 describe.each(LOCALES)('GamificationSection (%s)', locale => {
   const t = tr(locale, 'dashboard.loyalty');
@@ -264,8 +291,17 @@ describe.each(LOCALES)('GamificationSection (%s)', locale => {
       screen.getByText(t('gamification.bagsProgress', { current: 6, target: 15 })),
     ).toBeInTheDocument();
     expect(screen.getByText(t('gamification.daysLeft', { count: 12 }))).toBeInTheDocument();
-    expect(screen.getByText(t('gamification.pending', { count: 1 }))).toBeInTheDocument();
-    expect(screen.getByText(t('gamification.pointsEarned', { count: 30 }))).toBeInTheDocument();
+    // Friend and business referrals add up: 2 + 4 completed, 1 + 2 pending.
+    const referrals = cardOf(screen.getByText(t('stats.referrals')));
+    expect(within(referrals).getByText(count(locale, 6))).toBeInTheDocument();
+    expect(
+      within(referrals).getByText(t('gamification.pending', { count: 3 })),
+    ).toBeInTheDocument();
+    const reviews = cardOf(screen.getByText(t('gamification.reviewsWritten')));
+    expect(within(reviews).getByText(count(locale, 5))).toBeInTheDocument();
+    expect(
+      within(reviews).getByText(t('gamification.pointsEarned', { count: 50 })),
+    ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/undefined|NaN|\bpts\b/);
   });
 

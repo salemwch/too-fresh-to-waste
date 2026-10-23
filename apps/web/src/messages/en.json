@@ -2075,6 +2075,7 @@
       "cancelDismiss": "Keep Order",
       "cancelSuccess": "Order cancelled successfully",
       "cancelError": "Failed to cancel order",
+      "orderNotFound": "Order not found",
       "expiresAt": "Expires {time}",
       "placedAt": "Placed {time}",
       "noPickupCode": "No code assigned yet",

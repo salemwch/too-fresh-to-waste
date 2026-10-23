@@ -10,7 +10,7 @@ import { Link } from '@/i18n/routing';
 import Image from 'next/image';
 import { ChevronLeft, Mail, Lock, Eye, EyeOff, LoaderCircle, CircleAlert } from 'lucide-react';
 import { UserRole } from '@foodwaste/shared';
-import { parseLoginError } from '@/lib/login-error';
+import { loginErrorMessage } from '@/lib/login-error';
 import '../../(merchant-onboarding)/merchant-signup/merchant-signup.css';
 import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 
@@ -64,7 +64,8 @@ function LoginFormInner() {
       }
       window.location.href = destination;
     } catch (error: unknown) {
-      setLoginError(parseLoginError(error, t));
+      const failure = loginErrorMessage(error);
+      setLoginError('text' in failure ? failure.text : t(failure.key));
     } finally {
       setIsSubmitting(false);
     }

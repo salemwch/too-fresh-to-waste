@@ -2075,6 +2075,7 @@
       "cancelDismiss": "الاحتفاظ بالطلب",
       "cancelSuccess": "تم إلغاء الطلب بنجاح",
       "cancelError": "فشل إلغاء الطلب",
+      "orderNotFound": "الطلب غير موجود",
       "expiresAt": "تنتهي {time}",
       "placedAt": "طُلب {time}",
       "noPickupCode": "لم يُعيَّن رمز بعد",

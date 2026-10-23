@@ -61,9 +61,11 @@ export const TIER_CONFIG: Record<
 };
 
 /**
- * The tier the API sent, matched case-insensitively (it has sent "silver"), or
- * null for a name this build does not know. `TIER_CONFIG[...]` on anything
- * else is undefined and crashes the page.
+ * The tier the API sent, or null for a name this build does not know.
+ * `TIER_CONFIG[...]` on anything else is undefined and crashes the page. The
+ * backend writes these capitalised; the match ignores case anyway, because the
+ * mobile dev mock and older fixtures send "silver", and a crash is the cost of
+ * being wrong.
  */
 export const toLoyaltyTier = (value: unknown): LoyaltyTier | null => {
   if (typeof value !== 'string') return null;

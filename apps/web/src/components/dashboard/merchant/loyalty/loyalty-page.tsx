@@ -119,27 +119,27 @@ function TierProgress({
   totalPoints: number;
 }) {
   const t = useTranslations('dashboard.loyalty');
+  const labelId = useId();
   const currentIdx = TIER_ORDER.indexOf(currentTier);
   const nextTier = currentIdx < TIER_ORDER.length - 1 ? TIER_ORDER[currentIdx + 1] : null;
   const nextThreshold = nextTier
     ? TIER_CONFIG[nextTier].threshold
     : TIER_CONFIG[currentTier].threshold;
   const currentThreshold = TIER_CONFIG[currentTier].threshold;
-  const progress = nextTier
-    ? Math.max(
-        0,
-        Math.min(
-          100,
-          ((totalPoints - currentThreshold) / (nextThreshold - currentThreshold)) * 100,
-        ),
-      )
-    : 100;
+  const share = ((totalPoints - currentThreshold) / (nextThreshold - currentThreshold)) * 100;
+  // Clamped both ways: points below the tier's threshold (a tier kept after
+  // points were spent) read 0, never a negative width, and a missing total
+  // reads 0, never NaN.
+  const clamped = Number.isFinite(share) ? Math.max(0, Math.min(100, share)) : 0;
+  const progress = nextTier ? clamped : 100;
 
   return (
     <div className='glass rounded-2xl p-[24px] shadow-soft'>
       <div className='flex items-center justify-between mb-lg'>
         <div>
-          <h3 className='font-semibold text-sm'>{t('stats.currentTier')}</h3>
+          <h3 id={labelId} className='font-semibold text-sm'>
+            {t('stats.currentTier')}
+          </h3>
           <div className='flex items-center gap-sm mt-xs'>
             <div
               className='size-6 rounded-full flex items-center justify-center'
@@ -166,7 +166,14 @@ function TierProgress({
       </div>
 
       {/* Progress bar */}
-      <div className='w-full h-3 rounded-full bg-muted overflow-hidden'>
+      <div
+        className='w-full h-3 rounded-full bg-muted overflow-hidden'
+        role='progressbar'
+        aria-labelledby={labelId}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress)}
+      >
         <motion.div
           initial={{ width: 0 }}
           animate={{ width: `${progress}%` }}
@@ -417,15 +424,25 @@ function donatedAt(row: PointTransaction): number {
 }
 
 /**
- * What the donor wrote, or null. Only a `DONATION_MESSAGE` row carries the
- * donor's words in `reason`. A `DONATION` row, and a row stored before reason
- * codes existed, hold the backend's English default text there instead, which
- * is not a message and must not be shown as one.
+ * What the backend has stored in `reason` for a donation with no message,
+ * unchanged since the first release.
+ */
+const DONATION_DEFAULT_REASON = 'Donated to community food relief';
+
+/**
+ * What the donor wrote, or null. A `DONATION_MESSAGE` row carries the donor's
+ * words in `reason`; a `DONATION` row holds the English default there, which
+ * is not a message. A row stored before reason codes existed holds either one,
+ * so it is the donor's words unless it is that default.
  */
 function donationMessage(row: PointTransaction): string | null {
-  if (row.reasonCode !== PointReasonCode.DONATION_MESSAGE) return null;
-  const message = typeof row.reason === 'string' ? row.reason.trim() : '';
-  return message === '' ? null : message;
+  const text = typeof row.reason === 'string' ? row.reason.trim() : '';
+  if (text === '') return null;
+  if (row.reasonCode === PointReasonCode.DONATION_MESSAGE) return text;
+  if (row.reasonCode === undefined || row.reasonCode === null) {
+    return text === DONATION_DEFAULT_REASON ? null : text;
+  }
+  return null;
 }
 
 function DonationRow({ donation }: { donation: PointTransaction }) {

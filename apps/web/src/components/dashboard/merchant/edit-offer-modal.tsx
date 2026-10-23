@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Pencil } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -44,10 +45,10 @@ export interface EditOfferModalProps {
   isPending: boolean;
   onClose: () => void;
   onConfirm: (payload: UpdateOfferPayload) => void;
-  t: (key: string, values?: Record<string, string | number | Date>) => string;
 }
 
-export function EditOfferModal({ offer, isPending, onClose, onConfirm, t }: EditOfferModalProps) {
+export function EditOfferModal({ offer, isPending, onClose, onConfirm }: EditOfferModalProps) {
+  const t = useTranslations('dashboard');
   const [title, setTitle] = useState(offer.title);
   const [quantity, setQuantity] = useState(offer.totalQuantity ?? 1);
   // Kept as the raw string so a half-typed "12." does not snap back to 12 mid-edit.
