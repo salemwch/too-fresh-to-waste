@@ -430,23 +430,22 @@ export class FavoritesService {
     }
   }
 
+  /**
+   * Whether the user's favourite for this item is active.
+   *
+   * A failure is thrown, never answered as `false`: the app reads this before
+   * replaying a queued favourite, and a false "not a favourite" would make it
+   * drop a queued removal as already done (mobile `favoritesService.setFavorite`).
+   */
   async checkIsFavorite(userId: string, type: FavoriteType, itemId: string): Promise<boolean> {
-    try {
-      const favorite = await this.favoriteModel.findOne({
-        userId: new Types.ObjectId(userId),
-        type,
-        itemId: new Types.ObjectId(itemId),
-        isActive: true,
-      });
+    const favorite = await this.favoriteModel.exists({
+      userId: new Types.ObjectId(userId),
+      type,
+      itemId: new Types.ObjectId(itemId),
+      isActive: true,
+    });
 
-      return !!favorite;
-    } catch (error) {
-      this.logger.error(
-        `Error checking favorite status: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      return false;
-    }
+    return favorite !== null;
   }
 
   async createFavoriteList(
