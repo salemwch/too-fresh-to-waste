@@ -16,6 +16,7 @@ import {
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiParam,
   ApiQuery,
 } from '@nestjs/swagger';
@@ -37,8 +38,11 @@ import {
   TrendsFiltersDto,
   RecommendationsResponseDto,
   TrendsResponseDto,
+  ToggleFavoriteDto,
+  BULK_ADD_FAVORITES_MAX,
 } from './dto/favorite.dto';
 import { FavoritesService } from './favorites.service';
+import { BulkAddFavoritesPipe } from './pipes/bulk-add-favorites.pipe';
 import { FavoriteType } from './schemas/favorite.schema';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 
@@ -167,7 +171,10 @@ export class FavoritesController {
       },
     },
   })
-  @ApiResponse({ status: 400, description: 'Invalid input' })
+  @ApiResponse({
+    status: 400,
+    description: 'VALIDATION_FAILED: unknown type, itemId not an ObjectId, or an unknown field',
+  })
   @ApiResponse({
     status: 404,
     description:
@@ -175,16 +182,7 @@ export class FavoritesController {
       'deleted. Removing is never refused.',
   })
   @ApiResponse({ status: 429, description: 'Too many requests (rate limit exceeded)' })
-  async toggleFavorite(
-    @GetUser('id') userId: string,
-    @Body()
-    dto: {
-      type: FavoriteType;
-      itemId: string;
-      itemName?: string;
-      itemImage?: string;
-    },
-  ) {
+  async toggleFavorite(@GetUser('id') userId: string, @Body() dto: ToggleFavoriteDto) {
     const isFavorite = await this.favoritesService.toggleFavorite(
       userId,
       dto.type,
@@ -400,8 +398,16 @@ export class FavoritesController {
 
   @Post('bulk/add')
   @ApiOperation({ summary: 'Bulk add multiple items to favorites' })
+  @ApiBody({ type: [AddFavoriteDto], description: `At most ${BULK_ADD_FAVORITES_MAX} items` })
   @ApiResponse({ status: 201, description: 'Items added to favorites successfully' })
-  async bulkAddFavorites(@GetUser('id') userId: string, @Body() items: AddFavoriteDto[]) {
+  @ApiResponse({
+    status: 400,
+    description: `VALIDATION_FAILED: not an array, more than ${BULK_ADD_FAVORITES_MAX} items, or an invalid item`,
+  })
+  async bulkAddFavorites(
+    @GetUser('id') userId: string,
+    @Body(new BulkAddFavoritesPipe()) items: AddFavoriteDto[],
+  ) {
     const results = [];
 
     for (const item of items) {

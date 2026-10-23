@@ -9,9 +9,10 @@ import type {
   RecommendationFiltersInput,
   TrendsFiltersInput,
 } from '@foodwaste/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PickType } from '@nestjs/swagger';
 import { Type, Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsOptional,
   IsString,
   IsBoolean,
@@ -111,6 +112,44 @@ export class AddFavoriteDto implements AddFavoriteInput {
   @IsOptional()
   @IsString()
   notes?: string | undefined;
+}
+
+/**
+ * `POST /favorites/toggle`. The four fields the mobile app sends
+ * (`favoritesService.toggleFavorite`, also replayed by its offline queue),
+ * validated as `POST /favorites` validates them; `itemName` and `itemImage`
+ * are often absent, or null. Anything else is refused by the global pipe
+ * (`forbidNonWhitelisted`).
+ */
+export class ToggleFavoriteDto extends PickType(AddFavoriteDto, [
+  'type',
+  'itemId',
+  'itemName',
+  'itemImage',
+] as const) {}
+
+/**
+ * The most favourites one `POST /favorites/bulk/add` may carry. Each item is
+ * its own transaction (a read, an existence check, the write, the offer's
+ * count, the event), run one after another: 50 bounds a request to about 250
+ * round trips, a couple of seconds on the API's 0.15 CPU, where an uncapped
+ * array was as long as the JSON body limit allowed. No app calls the route
+ * today; a client with more sends several requests.
+ */
+export const BULK_ADD_FAVORITES_MAX = 50;
+
+/**
+ * `POST /favorites/bulk/add`. The body on the wire is the array itself, as
+ * it always was; `BulkAddFavoritesPipe` validates it as `{ items }`, so a
+ * field error reads `items.1.type`.
+ */
+export class BulkAddFavoritesDto {
+  @ApiProperty({ type: [AddFavoriteDto], maxItems: BULK_ADD_FAVORITES_MAX })
+  @IsArray()
+  @ArrayMaxSize(BULK_ADD_FAVORITES_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => AddFavoriteDto)
+  items!: AddFavoriteDto[];
 }
 
 export class UpdateFavoriteDto implements UpdateFavoriteInput {
@@ -419,10 +458,14 @@ export class TrendsResponseDto {
   @ApiProperty()
   generatedAt!: Date;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'First instant of the period (inclusive)' })
   periodStartDate!: Date;
 
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'First instant after the period (exclusive): the next Tunis midnight for `day`, ' +
+      'the time of the request otherwise',
+  })
   periodEndDate!: Date;
 }
 

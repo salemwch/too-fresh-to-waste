@@ -64,55 +64,70 @@ export class ModerationLogService {
   ) {}
 
   /**
-   * Log a moderation event with comprehensive audit information
+   * Log a moderation event alongside the moderation work that caused it. Best
+   * effort: a failure to save is logged as an error and never undoes or fails
+   * that work. A caller whose job is the entry itself uses
+   * `recordModerationEvent`, which throws.
    */
   async logModerationEvent(options: LogModerationEventOptions): Promise<void> {
     try {
-      const logEntry = new this.moderationLogModel({
-        level: options.level,
-        category: options.category,
-        action: options.action,
-        description: options.description,
-        performedBy: new Types.ObjectId(options.performedBy),
-        targetId: options.targetId ? new Types.ObjectId(options.targetId) : undefined,
-        targetType: options.targetType,
-        relatedReportId: options.relatedReportId
-          ? new Types.ObjectId(options.relatedReportId)
-          : undefined,
-        relatedActionId: options.relatedActionId
-          ? new Types.ObjectId(options.relatedActionId)
-          : undefined,
-        requestContext: options.requestContext,
-        beforeState: options.beforeState ?? {},
-        afterState: options.afterState ?? {},
-        metadata: options.metadata ?? {},
-        isAutomated: options.isAutomated ?? false,
-        automationRule: options.automationRule,
-        tags: options.tags ?? [],
-      });
-
-      await logEntry.save();
-
-      // Also log to application logger for immediate visibility
-      const logMessage = `[${options.category}] ${options.action}: ${options.description} (by: ${options.performedBy})`;
-
-      switch (options.level) {
-        case LogLevel.CRITICAL:
-          this.logger.error(logMessage);
-          break;
-        case LogLevel.ERROR:
-          this.logger.error(logMessage);
-          break;
-        case LogLevel.WARNING:
-          this.logger.warn(logMessage);
-          break;
-        case LogLevel.INFO:
-          this.logger.log(logMessage);
-          break;
-      }
+      await this.recordModerationEvent(options);
     } catch (error) {
-      this.logger.error('Failed to log moderation event', error);
-      // Don't throw error to avoid disrupting the main operation
+      this.logger.error(
+        `Moderation event ${options.action} not saved: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
+  /**
+   * Saves a moderation event, or throws. An automated entry is attributed to
+   * MODERATION_SYSTEM_ACTOR_ID: `performedBy` must be an ObjectId.
+   */
+  async recordModerationEvent(options: LogModerationEventOptions): Promise<void> {
+    const logEntry = new this.moderationLogModel({
+      level: options.level,
+      category: options.category,
+      action: options.action,
+      description: options.description,
+      performedBy: new Types.ObjectId(options.performedBy),
+      targetId: options.targetId ? new Types.ObjectId(options.targetId) : undefined,
+      targetType: options.targetType,
+      relatedReportId: options.relatedReportId
+        ? new Types.ObjectId(options.relatedReportId)
+        : undefined,
+      relatedActionId: options.relatedActionId
+        ? new Types.ObjectId(options.relatedActionId)
+        : undefined,
+      requestContext: options.requestContext,
+      beforeState: options.beforeState ?? {},
+      afterState: options.afterState ?? {},
+      metadata: options.metadata ?? {},
+      isAutomated: options.isAutomated ?? false,
+      automationRule: options.automationRule,
+      tags: options.tags ?? [],
+    });
+
+    await logEntry.save();
+
+    // Also log to application logger for immediate visibility
+    const logMessage = `[${options.category}] ${options.action}: ${options.description} (by: ${options.performedBy})`;
+
+    switch (options.level) {
+      case LogLevel.CRITICAL:
+        this.logger.error(logMessage);
+        break;
+      case LogLevel.ERROR:
+        this.logger.error(logMessage);
+        break;
+      case LogLevel.WARNING:
+        this.logger.warn(logMessage);
+        break;
+      case LogLevel.INFO:
+        this.logger.log(logMessage);
+        break;
     }
   }
 

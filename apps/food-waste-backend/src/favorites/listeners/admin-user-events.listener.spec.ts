@@ -1,14 +1,10 @@
-import { Types } from 'mongoose';
-
 import {
   AdminUserDeletedEvent,
   AdminUserRestoredEvent,
 } from '../../common/events/admin-user.events';
 import { AdminUserEventsListener } from './admin-user-events.listener';
 
-/** Events carry the id as a string; the listener must cast it to match stored ObjectIds. */
 const USER_ID = '64b7f0c2a1b2c3d4e5f60718';
-const REASON = 'user_account_deleted';
 
 const deleted = (id = USER_ID): AdminUserDeletedEvent =>
   new AdminUserDeletedEvent(id, 'admin-1', 'admin@test.com', false, 'test');
@@ -16,68 +12,82 @@ const restored = (id = USER_ID): AdminUserRestoredEvent =>
   new AdminUserRestoredEvent(id, 'admin-1', 'admin@test.com');
 
 /**
- * The update shapes. That a favourite the person removed themselves stays
- * removed after a restore is proven against real documents in
- * test/flows/admin-user-cascade.integration.spec.ts.
+ * The routing: each delivery path hands the user id to FavoritesService, and
+ * a failure never escapes into the event bus. What the cascade does to the
+ * favourites, the lists and the offers' counts is proven against real
+ * documents in src/favorites/__tests__/favorite-account-cascade.integration.spec.ts
+ * and test/flows/admin-user-cascade.integration.spec.ts.
  */
 describe('FavoritesAdminUserEventsListener', () => {
   let listener: AdminUserEventsListener;
-  let mockFavoriteModel: { updateMany: jest.Mock };
-  let mockFavoriteListModel: { updateMany: jest.Mock };
+  let favorites: {
+    closeAccountFavorites: jest.Mock;
+    reopenAccountFavorites: jest.Mock;
+  };
 
   beforeEach(() => {
-    mockFavoriteModel = {
-      updateMany: jest.fn().mockResolvedValue({ modifiedCount: 3 }),
+    favorites = {
+      closeAccountFavorites: jest.fn().mockResolvedValue({ favorites: 3, lists: 1 }),
+      reopenAccountFavorites: jest.fn().mockResolvedValue({ favorites: 3, lists: 1 }),
     };
-    mockFavoriteListModel = {
-      updateMany: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
-    };
-    listener = new AdminUserEventsListener(
-      mockFavoriteModel as never,
-      mockFavoriteListModel as never,
-    );
+    listener = new AdminUserEventsListener(favorites as never);
   });
 
   afterEach(() => jest.restoreAllMocks());
 
   describe('on delete', () => {
-    it('switches off favourites and lists, marking them as switched off by the cascade', async () => {
-      await listener.handleUserDeletedLegacy(deleted());
+    it.each([
+      [
+        'in-process',
+        async (l: AdminUserEventsListener) => {
+          await l.handleUserDeletedLegacy(deleted());
+        },
+      ],
+      [
+        'RabbitMQ (a plain object)',
+        async (l: AdminUserEventsListener) => {
+          await l.handleUserDeletedRabbitMQ({ ...deleted() });
+        },
+      ],
+    ])('closes the account favourites (%s)', async (_path, deliver) => {
+      await expect(deliver(listener)).resolves.toBeUndefined();
 
-      for (const model of [mockFavoriteModel, mockFavoriteListModel]) {
-        expect(model.updateMany).toHaveBeenCalledWith(
-          { userId: new Types.ObjectId(USER_ID), isActive: true },
-          { $set: { isActive: false, deactivationReason: REASON } },
-        );
-      }
+      expect(favorites.closeAccountFavorites).toHaveBeenCalledWith(USER_ID);
+      expect(favorites.reopenAccountFavorites).not.toHaveBeenCalled();
     });
 
-    it('does not throw when the database fails', async () => {
-      mockFavoriteModel.updateMany.mockRejectedValue(new Error('DB error'));
+    it('does not throw when the cascade fails', async () => {
+      favorites.closeAccountFavorites.mockRejectedValue(new Error('DB error'));
+
       await expect(listener.handleUserDeletedLegacy(deleted())).resolves.toBeUndefined();
-    });
-
-    it('refuses an id that is not an ObjectId without touching anything', async () => {
-      await expect(listener.handleUserDeletedLegacy(deleted('not-an-id'))).resolves.toBeUndefined();
-      expect(mockFavoriteModel.updateMany).not.toHaveBeenCalled();
-      expect(mockFavoriteListModel.updateMany).not.toHaveBeenCalled();
+      await expect(listener.handleUserDeletedRabbitMQ({ ...deleted() })).resolves.toBeUndefined();
     });
   });
 
   describe('on restore', () => {
-    it('brings back only what the cascade switched off, and clears the mark', async () => {
-      await listener.handleUserRestoredLegacy(restored());
+    it.each([
+      [
+        'in-process',
+        async (l: AdminUserEventsListener) => {
+          await l.handleUserRestoredLegacy(restored());
+        },
+      ],
+      [
+        'RabbitMQ (a plain object)',
+        async (l: AdminUserEventsListener) => {
+          await l.handleUserRestoredRabbitMQ({ ...restored() });
+        },
+      ],
+    ])('reopens the account favourites (%s)', async (_path, deliver) => {
+      await expect(deliver(listener)).resolves.toBeUndefined();
 
-      for (const model of [mockFavoriteModel, mockFavoriteListModel]) {
-        expect(model.updateMany).toHaveBeenCalledWith(
-          { userId: new Types.ObjectId(USER_ID), isActive: false, deactivationReason: REASON },
-          { $set: { isActive: true }, $unset: { deactivationReason: 1 } },
-        );
-      }
+      expect(favorites.reopenAccountFavorites).toHaveBeenCalledWith(USER_ID);
+      expect(favorites.closeAccountFavorites).not.toHaveBeenCalled();
     });
 
-    it('does not throw when the database fails', async () => {
-      mockFavoriteListModel.updateMany.mockRejectedValue(new Error('DB error'));
+    it('does not throw when the cascade fails', async () => {
+      favorites.reopenAccountFavorites.mockRejectedValue(new Error('DB error'));
+
       await expect(listener.handleUserRestoredLegacy(restored())).resolves.toBeUndefined();
     });
   });

@@ -5,7 +5,11 @@ import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.cons
 import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
-import { LogLevel, LogCategory } from '../schemas/moderation-log.schema';
+import {
+  LogLevel,
+  LogCategory,
+  MODERATION_SYSTEM_ACTOR_ID,
+} from '../schemas/moderation-log.schema';
 import { ModerationActionService } from '../services/moderation-action.service';
 import { ModerationLogService } from '../services/moderation-log.service';
 
@@ -48,7 +52,7 @@ export class ModerationTaskProcessor {
           category: LogCategory.SYSTEM_EVENT,
           action: 'EXPIRED_ACTIONS_CLEANUP',
           description: `Processed ${processedCount} expired moderation actions`,
-          performedBy: 'system', // Special system user ID
+          performedBy: MODERATION_SYSTEM_ACTOR_ID,
           isAutomated: true,
           automationRule: 'expired_actions_cleanup',
           metadata: { processedCount },
@@ -64,7 +68,7 @@ export class ModerationTaskProcessor {
           category: LogCategory.SYSTEM_EVENT,
           action: 'EXPIRED_ACTIONS_CLEANUP_ERROR',
           description: 'Failed to process expired actions',
-          performedBy: 'system',
+          performedBy: MODERATION_SYSTEM_ACTOR_ID,
           isAutomated: true,
           automationRule: 'expired_actions_cleanup',
           metadata: { error: (error as Error).message },
@@ -118,13 +122,13 @@ export class ModerationTaskProcessor {
 
       const stats = await this.moderationLogService.getModerationStatistics(from, to);
 
-      // Log daily summary
-      await this.moderationLogService.logModerationEvent({
+      // The summary is this job's whole output: saved, or the job failed.
+      await this.moderationLogService.recordModerationEvent({
         level: LogLevel.INFO,
         category: LogCategory.SYSTEM_EVENT,
         action: 'DAILY_MODERATION_SUMMARY',
         description: `Daily moderation summary generated`,
-        performedBy: 'system',
+        performedBy: MODERATION_SYSTEM_ACTOR_ID,
         isAutomated: true,
         automationRule: 'daily_summary',
         metadata: {
@@ -136,7 +140,10 @@ export class ModerationTaskProcessor {
 
       this.logger.log(`Daily summary generated: ${stats.totalActions} total actions`);
     } catch (error) {
-      this.logger.error('Failed to generate daily summary', error);
+      this.logger.error(
+        `Failed to generate daily summary: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
   }
 }

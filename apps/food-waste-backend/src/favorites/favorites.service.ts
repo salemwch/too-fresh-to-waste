@@ -51,6 +51,14 @@ import {
 import { Favorite, FavoriteDocument, FavoriteType } from './schemas/favorite.schema';
 
 import { appError } from '../common/errors';
+
+/**
+ * `deactivationReason` of what the account-closure cascade switched off, so
+ * its restore brings back those and never one the person removed themselves
+ * (removal is also `isActive: false`).
+ */
+const ACCOUNT_CLOSURE_REASON = 'user_account_deleted';
+
 @Injectable()
 export class FavoritesService {
   private readonly logger = new Logger(FavoritesService.name);
@@ -323,6 +331,136 @@ export class FavoritesService {
     }
     const filter = delta < 0 ? { _id: itemId, favoriteCount: { $gt: 0 } } : { _id: itemId };
     await this.offerModel.updateOne(filter, { $inc: { favoriteCount: delta } }, { session });
+  }
+
+  /**
+   * `adjustFavoriteCount` for many favourites at once: their offers' counts,
+   * aggregated per offer, in one bulkWrite. Other types carry no count.
+   *
+   * Lowering uses the same clamp, never below 0: `$max(0, count - n)`, which
+   * for n = 1 is the `favoriteCount > 0` filter adjustFavoriteCount uses. A
+   * plain `$inc: -n` would take a short count negative.
+   */
+  private async adjustFavoriteCounts(
+    favorites: ReadonlyArray<{ type: FavoriteType; itemId: Types.ObjectId }>,
+    direction: 1 | -1,
+    session: ClientSession,
+  ): Promise<void> {
+    const perOffer = new Map<string, { itemId: Types.ObjectId; n: number }>();
+    for (const { type, itemId } of favorites) {
+      // `itemId` is a Mixed path: a row written outside this service could
+      // hold no id at all, and must not abort the whole cascade.
+      if (type !== FavoriteType.OFFER || itemId === null || itemId === undefined) {
+        continue;
+      }
+      const key = String(itemId);
+      const entry = perOffer.get(key);
+      if (entry) {
+        entry.n += 1;
+      } else {
+        perOffer.set(key, { itemId, n: 1 });
+      }
+    }
+    if (perOffer.size === 0) {
+      return;
+    }
+
+    const ops = [...perOffer.values()].map(({ itemId, n }) =>
+      direction > 0
+        ? { updateOne: { filter: { _id: itemId }, update: { $inc: { favoriteCount: n } } } }
+        : {
+            updateOne: {
+              filter: { _id: itemId, favoriteCount: { $gt: 0 } },
+              update: [
+                { $set: { favoriteCount: { $max: [0, { $subtract: ['$favoriteCount', n] }] } } },
+              ],
+            },
+          },
+    );
+    await this.offerModel.bulkWrite(ops, { session, ordered: false });
+  }
+
+  // ─── Account closure: the admin.user.deleted / restored cascade ─────────
+
+  /**
+   * Switches off a closed account's active favourites and lists, and takes
+   * its offer favourites out of `favoriteCount`, in one transaction. Each
+   * favourite is marked (`deactivationReason`, `cascadeCountReleased`) so
+   * `reopenAccountFavorites` brings back these and never one the person had
+   * removed themselves.
+   *
+   * The counts follow exactly the favourites this call switched off: two
+   * deliveries of the same event at once conflict, the driver retries the
+   * loser, and its retry finds nothing left on. An id that is not an ObjectId
+   * throws before anything is read.
+   */
+  async closeAccountFavorites(userId: string): Promise<{ favorites: number; lists: number }> {
+    const owner = new Types.ObjectId(userId);
+    const result = await this.inTransaction(async session => {
+      const on = await this.favoriteModel
+        .find({ userId: owner, isActive: true }, { type: 1, itemId: 1 }, { session })
+        .lean();
+      if (on.length > 0) {
+        await this.favoriteModel.updateMany(
+          { _id: { $in: on.map(f => f._id) }, isActive: true },
+          {
+            $set: {
+              isActive: false,
+              deactivationReason: ACCOUNT_CLOSURE_REASON,
+              cascadeCountReleased: true,
+            },
+          },
+          { session },
+        );
+        await this.adjustFavoriteCounts(on, -1, session);
+      }
+      const lists = await this.favoriteListModel.updateMany(
+        { userId: owner, isActive: true },
+        { $set: { isActive: false, deactivationReason: ACCOUNT_CLOSURE_REASON } },
+        { session },
+      );
+      return { favorites: on.length, lists: lists.modifiedCount };
+    });
+    return result;
+  }
+
+  /**
+   * Brings back what `closeAccountFavorites` switched off, and only that, in
+   * one transaction, putting back the count of each favourite it had taken
+   * out. A favourite switched off by the cascade before it counted has no
+   * `cascadeCountReleased`: its count was never lowered, so it is not raised.
+   */
+  async reopenAccountFavorites(userId: string): Promise<{ favorites: number; lists: number }> {
+    const owner = new Types.ObjectId(userId);
+    const switchedOff = {
+      userId: owner,
+      isActive: false,
+      deactivationReason: ACCOUNT_CLOSURE_REASON,
+    };
+    const result = await this.inTransaction(async session => {
+      const off = await this.favoriteModel
+        .find(switchedOff, { type: 1, itemId: 1, cascadeCountReleased: 1 }, { session })
+        .lean();
+      if (off.length > 0) {
+        await this.favoriteModel.updateMany(
+          { _id: { $in: off.map(f => f._id) }, ...switchedOff },
+          { $set: { isActive: true }, $unset: { deactivationReason: 1, cascadeCountReleased: 1 } },
+          { session },
+        );
+        await this.adjustFavoriteCounts(
+          off.filter(f => f.cascadeCountReleased === true),
+          1,
+          session,
+        );
+      }
+      const lists = await this.favoriteListModel.updateMany(
+        switchedOff,
+        { $set: { isActive: true }, $unset: { deactivationReason: 1 } },
+        { session },
+      );
+      return { favorites: off.length, lists: lists.modifiedCount };
+    });
+    return result;
   }
 
   /**
@@ -1507,7 +1645,9 @@ export class FavoritesService {
   }
 
   /**
-   * Get date range for the specified period
+   * The current period as [startDate, endDate): `endDate` is the first instant
+   * after it, so the previous period can end where this one starts without
+   * the two sharing an instant.
    */
   private getPeriodDates(period: string): { startDate: Date; endDate: Date } {
     const now = new Date();
@@ -1515,12 +1655,12 @@ export class FavoritesService {
     let startDate: Date;
 
     switch (period) {
-      case 'day':
-        // Today in Tunis, not the server's day (UTC in production).
-        return {
-          startDate: TimezoneUtil.getStartOfDay(now),
-          endDate: TimezoneUtil.getEndOfDay(now),
-        };
+      case 'day': {
+        // Today in Tunis, not the server's day (UTC in production): from its
+        // midnight up to tomorrow's.
+        const today = TimezoneUtil.getStartOfDay(now);
+        return { startDate: today, endDate: TimezoneUtil.addDays(today, 1) };
+      }
       case 'week':
         startDate = new Date(now);
         startDate.setDate(now.getDate() - 7);
@@ -1545,7 +1685,9 @@ export class FavoritesService {
   }
 
   /**
-   * Get previous period dates for growth rate calculation
+   * The period before the current one, for the growth rate, also [startDate,
+   * endDate): it ends exactly where the current one starts, so a favourite
+   * added at that instant is counted in the current period only.
    */
   private getPreviousPeriodDates(
     period: string,
@@ -1555,13 +1697,11 @@ export class FavoritesService {
     let startDate: Date;
 
     switch (period) {
-      case 'day': {
+      case 'day':
         // The whole of yesterday in Tunis. This used to move the end back a day
         // too, so the window started and ended at the same instant and every
         // item read as +100%.
-        const yesterday = TimezoneUtil.addDays(currentStartDate, -1);
-        return { startDate: yesterday, endDate: TimezoneUtil.getEndOfDay(yesterday) };
-      }
+        return { startDate: TimezoneUtil.addDays(currentStartDate, -1), endDate };
       case 'week':
         startDate = new Date(currentStartDate);
         startDate.setDate(currentStartDate.getDate() - 7);
@@ -1588,7 +1728,10 @@ export class FavoritesService {
   }
 
   /**
-   * Build MongoDB aggregation pipeline for trends analysis
+   * Build MongoDB aggregation pipeline for trends analysis, over the favourites
+   * added in [startDate, endDate). Inclusive at both ends, the previous and
+   * the current period both counted a favourite added at the instant one ends
+   * and the other starts.
    */
   private buildTrendsAggregationPipeline(
     startDate: Date,
@@ -1597,7 +1740,7 @@ export class FavoritesService {
   ): PipelineStage[] {
     const matchStage: Record<string, unknown> = {
       isActive: true,
-      addedAt: { $gte: startDate, $lte: endDate },
+      addedAt: { $gte: startDate, $lt: endDate },
     };
 
     if (filters.type !== null && filters.type !== undefined) {

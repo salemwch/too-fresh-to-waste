@@ -98,8 +98,9 @@ describe('Favourite trends for a day - a Tunis day (real MongoDB)', () => {
 
     const trends = await favorites.getPopularTrends(DAY);
 
+    // [start, end): the end is Sunday's midnight, the first instant not in Saturday.
     expect(trends.periodStartDate.toISOString()).toBe('2026-10-23T23:00:00.000Z');
-    expect(trends.periodEndDate.toISOString()).toBe('2026-10-24T22:59:59.999Z');
+    expect(trends.periodEndDate.toISOString()).toBe('2026-10-24T23:00:00.000Z');
   });
 
   it("counts a favourite from 00:10 in Tunis as today's and one from Friday afternoon as not", async () => {

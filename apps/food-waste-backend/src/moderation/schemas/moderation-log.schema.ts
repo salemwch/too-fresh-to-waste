@@ -3,6 +3,17 @@ import { Document, Types } from 'mongoose';
 
 export type ModerationLogDocument = ModerationLog & Document;
 
+/**
+ * `performedBy` of an entry no person made (`isAutomated`): the daily summary,
+ * the expired-actions sweep. The all-zero ObjectId, as the analytics dashboard
+ * templates use for their system author: no user has it, so the moderator
+ * lookups find nobody and the "top moderators" ranking leaves it out.
+ *
+ * These entries were written with `performedBy: 'system'`, which is not an
+ * ObjectId: the write threw and was never saved.
+ */
+export const MODERATION_SYSTEM_ACTOR_ID = '000000000000000000000000';
+
 export enum LogLevel {
   INFO = 'info',
   WARNING = 'warning',
