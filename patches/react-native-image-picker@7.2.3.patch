@@ -1,0 +1,854 @@
+diff --git a/android/build.gradle b/android/build.gradle
+index cecc20dc722556e93a840ac277886ff92111e4a3..f9ad049e3a9588009cd3a172c2ea75bc806b8009 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -30,6 +30,7 @@ android {
+         versionCode 1
+         versionName "1.0"
+         buildConfigField "boolean", "IS_NEW_ARCHITECTURE_ENABLED", isNewArchitectureEnabled().toString()
++        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+     }
+ 
+     buildTypes {
+@@ -68,6 +69,11 @@ dependencies {
+ 
+     implementation "androidx.core:core:1.3.1"
+     implementation "androidx.exifinterface:exifinterface:1.3.3"
++
++    // Test-only (patched): src/test and src/androidTest cover the downsampled resize
++    testImplementation "junit:junit:4.13.2"
++    androidTestImplementation "androidx.test:runner:1.7.0"
++    androidTestImplementation "androidx.test.ext:junit:1.2.1"
+ }
+ 
+ def isNewArchitectureEnabled() {
+diff --git a/android/src/androidTest/java/com/imagepicker/DecodeSampledBitmapTest.java b/android/src/androidTest/java/com/imagepicker/DecodeSampledBitmapTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..bad2135c524b03fcb452450dfd1d67def9b82761
+--- /dev/null
++++ b/android/src/androidTest/java/com/imagepicker/DecodeSampledBitmapTest.java
+@@ -0,0 +1,41 @@
++package com.imagepicker;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertThrows;
++import static org.junit.Assert.assertTrue;
++
++import android.graphics.Bitmap;
++
++import androidx.test.ext.junit.runners.AndroidJUnit4;
++
++import org.junit.Test;
++import org.junit.runner.RunWith;
++
++import java.io.ByteArrayInputStream;
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++
++@RunWith(AndroidJUnit4.class)
++public class DecodeSampledBitmapTest {
++
++    @Test
++    public void throwsWhenTheDecoderReturnsNull() {
++        // BitmapFactory returns null, it does not throw, for data it cannot decode
++        InputStream empty = new ByteArrayInputStream(new byte[0]);
++        assertThrows(IOException.class, () -> Utils.decodeSampledBitmap(empty, 2));
++    }
++
++    @Test
++    public void decodesAtTheSampledSize() throws IOException {
++        Bitmap source = Bitmap.createBitmap(4000, 3000, Bitmap.Config.ARGB_8888);
++        ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
++        assertTrue(source.compress(Bitmap.CompressFormat.JPEG, 90, jpeg));
++        source.recycle();
++
++        Bitmap b = Utils.decodeSampledBitmap(new ByteArrayInputStream(jpeg.toByteArray()), 4);
++        assertEquals(1000, b.getWidth());
++        assertEquals(750, b.getHeight());
++        b.recycle();
++    }
++}
+diff --git a/android/src/androidTest/java/com/imagepicker/ResizeImageMemoryTest.java b/android/src/androidTest/java/com/imagepicker/ResizeImageMemoryTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..174bf1ed63ef8e11a201ecf5df0b75d3d62088b8
+--- /dev/null
++++ b/android/src/androidTest/java/com/imagepicker/ResizeImageMemoryTest.java
+@@ -0,0 +1,193 @@
++package com.imagepicker;
++
++import static org.junit.Assert.assertTrue;
++
++import android.content.Context;
++import android.graphics.Bitmap;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.net.Uri;
++import android.os.Debug;
++import android.util.Log;
++
++import androidx.exifinterface.media.ExifInterface;
++import androidx.test.ext.junit.runners.AndroidJUnit4;
++import androidx.test.platform.app.InstrumentationRegistry;
++
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.util.function.Supplier;
++
++/**
++ * Peak memory while resizeImage runs, sampled from a second thread: native
++ * heap (where bitmap pixels live since API 26), Java heap, and process PSS.
++ * Logged under the tag "ResizeMemory".
++ */
++@RunWith(AndroidJUnit4.class)
++public class ResizeImageMemoryTest {
++
++    private static final String TAG = "ResizeMemory";
++    private static final long MB = 1024 * 1024;
++    // Decoder state, the JPEG encoder and ExifInterface on top of the two bitmaps
++    private static final long SLACK = 24 * MB;
++
++    private Context context;
++    private File dir;
++
++    @Before
++    public void setUp() {
++        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
++        dir = new File(context.getCacheDir(), "resize-memory-test");
++        ResizeImageTest.deleteRecursively(dir);
++        assertTrue(dir.mkdirs());
++        ResizeImageTest.deletePickerTempFiles(context);
++    }
++
++    @After
++    public void tearDown() {
++        ResizeImageTest.deleteRecursively(dir);
++        ResizeImageTest.deletePickerTempFiles(context);
++    }
++
++    /** The sampler must see a known allocation, or its other numbers mean nothing. */
++    @Test
++    public void samplerSeesABitmapAllocation() {
++        Peak peak = measure("calibration 4000x3000 ARGB_8888 (45.8 MB)", () -> {
++            Bitmap b = Bitmap.createBitmap(4000, 3000, Bitmap.Config.ARGB_8888);
++            b.eraseColor(Color.GRAY);
++            sleep(200);
++            b.recycle();
++            return null;
++        });
++        long bytes = 4000L * 3000 * 4;
++        assertTrue("native peak " + peak.nativeBytes / MB + " MB", peak.nativeBytes >= bytes * 9 / 10);
++    }
++
++    @Test
++    public void reportProblem_12Megapixel() throws IOException {
++        assertPeakWithinBudget(4000, 3000, ResizeImageTest.reportProblem(), 2000, 1500, 1600, 1200);
++    }
++
++    @Test
++    public void reportProblem_48Megapixel() throws IOException {
++        assertPeakWithinBudget(8000, 6000, ResizeImageTest.reportProblem(), 2000, 1500, 1600, 1200);
++    }
++
++    @Test
++    public void editProfile_12Megapixel() throws IOException {
++        assertPeakWithinBudget(4000, 3000, ResizeImageTest.editProfile(), 1000, 750, 800, 600);
++    }
++
++    @Test
++    public void editProfile_48Megapixel() throws IOException {
++        assertPeakWithinBudget(8000, 6000, ResizeImageTest.editProfile(), 1000, 750, 800, 600);
++    }
++
++    private void assertPeakWithinBudget(int w, int h, Options options,
++                                        int sampledW, int sampledH, int outW, int outH) throws IOException {
++        File src = writeJpeg(w, h);
++        long fullBytes = (long) w * h * 4;
++        long budget = (long) sampledW * sampledH * 4 + (long) outW * outH * 4 + SLACK;
++
++        Peak peak = measure(w + "x" + h + " -> " + outW + "x" + outH
++                        + " (full decode would be " + fullBytes / MB + " MB, budget " + budget / MB + " MB)",
++                () -> Utils.resizeImage(Uri.fromFile(src), context, options));
++
++        assertTrue("native peak " + peak.nativeBytes / MB + " MB over budget " + budget / MB + " MB",
++                peak.nativeBytes <= budget);
++        // Both bitmaps are recycled before returning, so their pixels do not wait for a GC
++        long outBytes = (long) outW * outH * 4;
++        assertTrue("native retained " + peak.retainedBytes / MB + " MB after return",
++                peak.retainedBytes < outBytes / 2);
++    }
++
++    private File writeJpeg(int w, int h) throws IOException {
++        File file = new File(dir, "in.jpg");
++        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
++        new Canvas(bmp).drawColor(Color.DKGRAY);
++        try (FileOutputStream os = new FileOutputStream(file)) {
++            assertTrue(bmp.compress(Bitmap.CompressFormat.JPEG, 90, os));
++        }
++        bmp.recycle();
++        ExifInterface exif = new ExifInterface(file.getAbsolutePath());
++        exif.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(ExifInterface.ORIENTATION_ROTATE_90));
++        exif.saveAttributes();
++        return file;
++    }
++
++    static final class Peak {
++        long nativeBytes;
++        long javaBytes;
++        long pssKb;
++        // Native heap still held when the work returns, before any GC
++        long retainedBytes;
++    }
++
++    private static Peak measure(String label, Supplier<Object> work) {
++        settle();
++        Runtime rt = Runtime.getRuntime();
++        long nativeBase = Debug.getNativeHeapAllocatedSize();
++        long javaBase = rt.totalMemory() - rt.freeMemory();
++        long pssBase = Debug.getPss();
++
++        Peak peak = new Peak();
++        Object lock = new Object();
++        boolean[] done = {false};
++        Thread sampler = new Thread(() -> {
++            int n = 0;
++            while (true) {
++                synchronized (lock) {
++                    if (done[0]) {
++                        return;
++                    }
++                }
++                peak.nativeBytes = Math.max(peak.nativeBytes, Debug.getNativeHeapAllocatedSize() - nativeBase);
++                peak.javaBytes = Math.max(peak.javaBytes, rt.totalMemory() - rt.freeMemory() - javaBase);
++                if (++n % 20 == 0) {
++                    // Reading smaps is slow, so PSS is sampled less often
++                    peak.pssKb = Math.max(peak.pssKb, Debug.getPss() - pssBase);
++                }
++            }
++        });
++        sampler.start();
++        long start = System.nanoTime();
++        work.get();
++        long ms = (System.nanoTime() - start) / 1_000_000;
++        peak.retainedBytes = Debug.getNativeHeapAllocatedSize() - nativeBase;
++        synchronized (lock) {
++            done[0] = true;
++        }
++        try {
++            sampler.join();
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++        }
++
++        Log.i(TAG, String.format("%s: peak native +%.1f MB, java +%.1f MB, PSS +%.1f MB, retained native +%.1f MB, %d ms",
++                label, peak.nativeBytes / (double) MB, peak.javaBytes / (double) MB, peak.pssKb / 1024.0,
++                peak.retainedBytes / (double) MB, ms));
++        return peak;
++    }
++
++    private static void settle() {
++        for (int i = 0; i < 3; i++) {
++            Runtime.getRuntime().gc();
++            System.runFinalization();
++            sleep(100);
++        }
++    }
++
++    private static void sleep(long ms) {
++        try {
++            Thread.sleep(ms);
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++        }
++    }
++}
+diff --git a/android/src/androidTest/java/com/imagepicker/ResizeImageTest.java b/android/src/androidTest/java/com/imagepicker/ResizeImageTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..21c0008443a23126dbfdb1e75d76e5ce12b99585
+--- /dev/null
++++ b/android/src/androidTest/java/com/imagepicker/ResizeImageTest.java
+@@ -0,0 +1,366 @@
++package com.imagepicker;
++
++import static org.junit.Assert.assertArrayEquals;
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotEquals;
++import static org.junit.Assert.assertThrows;
++import static org.junit.Assert.assertTrue;
++
++import android.content.Context;
++import android.graphics.Bitmap;
++import android.graphics.BitmapFactory;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Paint;
++import android.net.Uri;
++
++import androidx.exifinterface.media.ExifInterface;
++import androidx.test.ext.junit.runners.AndroidJUnit4;
++import androidx.test.platform.app.InstrumentationRegistry;
++
++import com.facebook.react.bridge.JavaOnlyMap;
++
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++
++import java.io.ByteArrayOutputStream;
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.util.Arrays;
++import java.util.Random;
++
++/**
++ * Runs Utils.resizeImage against the real decoder, encoder and ExifInterface,
++ * with the options the app passes from its two screens.
++ */
++@RunWith(AndroidJUnit4.class)
++public class ResizeImageTest {
++
++    // ReportProblemScreen: ORDER_ISSUE_PHOTO_MAX_EDGE_PX = 1600, quality 0.8
++    static final int REPORT_PROBLEM_EDGE = 1600;
++    // EditProfileScreen: maxWidth 800, maxHeight 800, quality 0.8
++    static final int EDIT_PROFILE_EDGE = 800;
++
++    private Context context;
++    private File dir;
++
++    static Options pickerOptions(int maxWidth, int maxHeight, double quality) {
++        JavaOnlyMap map = new JavaOnlyMap();
++        map.putString("mediaType", "photo");
++        map.putInt("selectionLimit", 1);
++        map.putBoolean("includeBase64", false);
++        map.putBoolean("includeExtra", false);
++        map.putString("videoQuality", "high");
++        map.putString("cameraType", "back");
++        map.putDouble("quality", quality);
++        map.putInt("maxWidth", maxWidth);
++        map.putInt("maxHeight", maxHeight);
++        map.putBoolean("saveToPhotos", false);
++        map.putInt("durationLimit", 0);
++        return new Options(map);
++    }
++
++    static Options reportProblem() {
++        return pickerOptions(REPORT_PROBLEM_EDGE, REPORT_PROBLEM_EDGE, 0.8);
++    }
++
++    static Options editProfile() {
++        return pickerOptions(EDIT_PROFILE_EDGE, EDIT_PROFILE_EDGE, 0.8);
++    }
++
++    @Before
++    public void setUp() {
++        context = InstrumentationRegistry.getInstrumentation().getTargetContext();
++        dir = new File(context.getCacheDir(), "resize-test");
++        deleteRecursively(dir);
++        assertTrue(dir.mkdirs());
++        deletePickerTempFiles(context);
++    }
++
++    @After
++    public void tearDown() {
++        deleteRecursively(dir);
++        deletePickerTempFiles(context);
++    }
++
++    // -- Report Problem (1600 px edge) -------------------------------------
++
++    @Test
++    public void reportProblem_landscapePhotoWithoutExif() throws IOException {
++        assertResized(4000, 3000, null, reportProblem(), 1600, 1200);
++    }
++
++    @Test
++    public void reportProblem_landscapeCameraPhoto() throws IOException {
++        assertResized(4000, 3000, ExifInterface.ORIENTATION_NORMAL, reportProblem(), 1600, 1200);
++    }
++
++    @Test
++    public void reportProblem_upsideDownPhoto() throws IOException {
++        assertResized(4000, 3000, ExifInterface.ORIENTATION_ROTATE_180, reportProblem(), 1600, 1200);
++    }
++
++    @Test
++    public void reportProblem_portraitPhotoRotated90() throws IOException {
++        // Stored landscape, shown portrait: the EXIF tag must survive the re-encode
++        assertResized(4000, 3000, ExifInterface.ORIENTATION_ROTATE_90, reportProblem(), 1200, 1600);
++    }
++
++    @Test
++    public void reportProblem_portraitPhotoRotated270() throws IOException {
++        assertResized(4000, 3000, ExifInterface.ORIENTATION_ROTATE_270, reportProblem(), 1200, 1600);
++    }
++
++    @Test
++    public void reportProblem_portraitPixels() throws IOException {
++        assertResized(3000, 4000, ExifInterface.ORIENTATION_NORMAL, reportProblem(), 1200, 1600);
++    }
++
++    @Test
++    public void reportProblem_48MegapixelPhoto() throws IOException {
++        assertResized(8000, 6000, ExifInterface.ORIENTATION_ROTATE_90, reportProblem(), 1200, 1600);
++    }
++
++    @Test
++    public void reportProblem_pngScreenshot() throws IOException {
++        // A screenshot: PNG, no EXIF. image/png is on the server's accepted list
++        File src = writeImage("shot.png", 1440, 3120, null, Bitmap.CompressFormat.PNG);
++        Uri out = Utils.resizeImage(Uri.fromFile(src), context, reportProblem());
++
++        assertNotEquals(Uri.fromFile(src), out);
++        assertEquals("image/png", Utils.getMimeType(out, context));
++        // 1440x3120 into 1600x1600: 738.46 -> 738 (the library truncates)
++        assertArrayEquals(new int[]{738, 1600}, Utils.getImageDimensions(out, context));
++    }
++
++    // -- Edit Profile (800 x 800) ------------------------------------------
++
++    @Test
++    public void editProfile_landscapePhoto() throws IOException {
++        assertResized(4000, 3000, ExifInterface.ORIENTATION_NORMAL, editProfile(), 800, 600);
++    }
++
++    @Test
++    public void editProfile_portraitPhotoRotated90() throws IOException {
++        // Display 3000x4000 into 800x800: 800x1066 first, then 600x800
++        assertResized(4000, 3000, ExifInterface.ORIENTATION_ROTATE_90, editProfile(), 600, 800);
++    }
++
++    @Test
++    public void editProfile_portraitPhotoRotated270() throws IOException {
++        assertResized(4000, 3000, ExifInterface.ORIENTATION_ROTATE_270, editProfile(), 600, 800);
++    }
++
++    @Test
++    public void editProfile_squarePhoto() throws IOException {
++        assertResized(3000, 3000, null, editProfile(), 800, 800);
++    }
++
++    // -- Already within the limits -----------------------------------------
++
++    @Test
++    public void withinLimits_isReencodedAtTheSameSizeAndQuality() throws IOException {
++        // quality < 100 makes the library re-encode even when no edge is too long
++        assertResized(1200, 900, ExifInterface.ORIENTATION_ROTATE_90, reportProblem(), 900, 1200);
++    }
++
++    @Test
++    public void withinLimits_atFullQuality_isReturnedUntouched() throws IOException {
++        File src = writeImage("small.jpg", 1200, 900, ExifInterface.ORIENTATION_NORMAL, Bitmap.CompressFormat.JPEG);
++        long size = src.length();
++        Uri in = Uri.fromFile(src);
++
++        Uri out = Utils.resizeImage(in, context, pickerOptions(REPORT_PROBLEM_EDGE, REPORT_PROBLEM_EDGE, 1.0));
++
++        assertEquals(in, out);
++        assertEquals(size, src.length());
++        assertEquals(0, pickerTempFiles(context).length);
++    }
++
++    // -- Unusual inputs that still resize ------------------------------------
++
++    @Test
++    public void extremeAspectRatio_keepsAtLeastOnePixel() throws IOException {
++        // 1700x1 into 1600 wide truncates the height to 0
++        File src = writeImage("strip.jpg", 1700, 1, null, Bitmap.CompressFormat.JPEG);
++        Uri out = Utils.resizeImage(Uri.fromFile(src), context, reportProblem());
++
++        assertArrayEquals(new int[]{1600, 1}, Utils.getImageDimensions(out, context));
++    }
++
++    @Test
++    public void unknownMimeType_isEncodedAsJpeg() throws IOException {
++        // No extension: getMimeType returns null for a file:// uri
++        File src = writeImage("photo", 4000, 3000, null, Bitmap.CompressFormat.JPEG);
++        Uri out = Utils.resizeImage(Uri.fromFile(src), context, reportProblem());
++
++        assertNotEquals(Uri.fromFile(src), out);
++        assertEquals("image/jpeg", Utils.getMimeType(out, context));
++        assertArrayEquals(new int[]{1600, 1200}, Utils.getImageDimensions(out, context));
++    }
++
++    // -- Decode failures ----------------------------------------------------
++
++    @Test
++    public void undecodableImage_isAnError_notTheFullSizeOriginal() throws IOException {
++        byte[] garbage = new byte[64 * 1024];
++        new Random(42).nextBytes(garbage);
++        File src = new File(dir, "broken.jpg");
++        Files.write(src.toPath(), garbage);
++
++        RuntimeException error = assertThrows(RuntimeException.class,
++                () -> Utils.resizeImage(Uri.fromFile(src), context, reportProblem()));
++        // onAssetsObtained forwards only the message to JS, where it is logged
++        assertTrue(error.getMessage(), error.getMessage().contains("Could not decode image"));
++
++        // Neither the unresized copy nor a half-written output is left behind
++        assertFalse(src.exists());
++        assertEquals(0, pickerTempFiles(context).length);
++    }
++
++    @Test
++    public void truncatedImage_isAnError_notTheFullSizeOriginal() throws IOException {
++        File whole = writeImage("whole.jpg", 4000, 3000, ExifInterface.ORIENTATION_NORMAL, Bitmap.CompressFormat.JPEG);
++        byte[] bytes = Files.readAllBytes(whole.toPath());
++        File src = new File(dir, "truncated.jpg");
++        // Keep only the first 200 bytes: header markers, no image data
++        Files.write(src.toPath(), Arrays.copyOf(bytes, 200));
++
++        assertThrows(RuntimeException.class,
++                () -> Utils.resizeImage(Uri.fromFile(src), context, reportProblem()));
++        assertEquals(0, pickerTempFiles(context).length);
++    }
++
++    @Test
++    public void missingFile_isAnError() {
++        Uri gone = Uri.fromFile(new File(dir, "gone.jpg"));
++        assertThrows(RuntimeException.class, () -> Utils.resizeImage(gone, context, reportProblem()));
++    }
++
++    // -- helpers ------------------------------------------------------------
++
++    /**
++     * Resizes a JPEG of rawW x rawH stored pixels and checks what the app
++     * receives: the display size (getImageResponseMap reports it through
++     * getImageDimensions), the type, the EXIF orientation, unrotated pixels,
++     * the quality, and that the input copy was consumed.
++     */
++    private void assertResized(int rawW, int rawH, Integer orientation, Options options,
++                               int displayW, int displayH) throws IOException {
++        File src = writeImage("in.jpg", rawW, rawH, orientation, Bitmap.CompressFormat.JPEG);
++        Uri in = Uri.fromFile(src);
++
++        Uri out = Utils.resizeImage(in, context, options);
++
++        assertNotEquals("a resized copy is returned, not the original", in, out);
++        assertEquals("file", out.getScheme());
++        assertEquals("image/jpeg", Utils.getMimeType(out, context));
++        assertArrayEquals("display size", new int[]{displayW, displayH}, Utils.getImageDimensions(out, context));
++        assertTrue(Utils.getFileSize(out, context) > 0);
++        assertFalse("the input copy is consumed", src.exists());
++
++        File outFile = new File(out.getPath());
++        ExifInterface exif = new ExifInterface(outFile.getAbsolutePath());
++        // setOrientation skips NORMAL and UNDEFINED (they display the same), so no tag is written for them
++        int expectedOrientation = orientation == null || orientation == ExifInterface.ORIENTATION_NORMAL
++                ? ExifInterface.ORIENTATION_UNDEFINED : orientation;
++        assertEquals("EXIF orientation", expectedOrientation,
++                exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED));
++
++        // Pixels stay in stored orientation, so the red quadrant is still top-left
++        Bitmap pixels = BitmapFactory.decodeFile(outFile.getAbsolutePath());
++        boolean swapped = orientation != null
++                && (orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270);
++        assertEquals(swapped ? displayH : displayW, pixels.getWidth());
++        assertEquals(swapped ? displayW : displayH, pixels.getHeight());
++        assertNearly(Color.RED, pixels.getPixel(pixels.getWidth() / 8, pixels.getHeight() / 8));
++        assertNearly(Color.BLUE, pixels.getPixel(pixels.getWidth() * 7 / 8, pixels.getHeight() * 7 / 8));
++        pixels.recycle();
++
++        // Same quantisation tables as a quality-80 encode means the quality was kept
++        assertArrayEquals("JPEG quality", quantisationTables(referenceJpeg(options.quality)),
++                quantisationTables(Files.readAllBytes(outFile.toPath())));
++    }
++
++    private File writeImage(String name, int w, int h, Integer orientation, Bitmap.CompressFormat format)
++            throws IOException {
++        File file = new File(dir, name);
++        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
++        Canvas canvas = new Canvas(bmp);
++        canvas.drawColor(Color.BLUE);
++        Paint red = new Paint();
++        red.setColor(Color.RED);
++        canvas.drawRect(0, 0, w / 2f, h / 2f, red);
++        try (FileOutputStream os = new FileOutputStream(file)) {
++            assertTrue(bmp.compress(format, 90, os));
++        }
++        bmp.recycle();
++        if (orientation != null) {
++            ExifInterface exif = new ExifInterface(file.getAbsolutePath());
++            exif.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(orientation));
++            exif.saveAttributes();
++        }
++        return file;
++    }
++
++    private static byte[] referenceJpeg(int quality) {
++        Bitmap bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
++        ByteArrayOutputStream os = new ByteArrayOutputStream();
++        assertTrue(bmp.compress(Bitmap.CompressFormat.JPEG, quality, os));
++        bmp.recycle();
++        return os.toByteArray();
++    }
++
++    /** Concatenated payloads of every DQT (0xFFDB) segment. */
++    static byte[] quantisationTables(byte[] jpeg) {
++        ByteArrayOutputStream tables = new ByteArrayOutputStream();
++        int i = 2; // after SOI
++        while (i + 4 <= jpeg.length && (jpeg[i] & 0xFF) == 0xFF) {
++            int marker = jpeg[i + 1] & 0xFF;
++            int length = ((jpeg[i + 2] & 0xFF) << 8) | (jpeg[i + 3] & 0xFF);
++            if (marker == 0xDB) {
++                tables.write(jpeg, i + 4, length - 2);
++            }
++            if (marker == 0xDA) {
++                break; // start of scan: no more tables before the image data
++            }
++            i += 2 + length;
++        }
++        byte[] result = tables.toByteArray();
++        assertTrue("JPEG has quantisation tables", result.length > 0);
++        return result;
++    }
++
++    private static void assertNearly(int expected, int actual) {
++        int d = Math.abs(Color.red(expected) - Color.red(actual))
++                + Math.abs(Color.green(expected) - Color.green(actual))
++                + Math.abs(Color.blue(expected) - Color.blue(actual));
++        assertTrue(String.format("expected #%06X, got #%06X", expected & 0xFFFFFF, actual & 0xFFFFFF), d < 60);
++    }
++
++    static File[] pickerTempFiles(Context context) {
++        File[] files = context.getCacheDir().listFiles((d, n) -> n.startsWith(Utils.fileNamePrefix));
++        return files == null ? new File[0] : files;
++    }
++
++    static void deletePickerTempFiles(Context context) {
++        for (File f : pickerTempFiles(context)) {
++            f.delete();
++        }
++    }
++
++    static void deleteRecursively(File f) {
++        File[] children = f.listFiles();
++        if (children != null) {
++            for (File c : children) {
++                deleteRecursively(c);
++            }
++        }
++        f.delete();
++    }
++}
+diff --git a/android/src/main/java/com/imagepicker/Utils.java b/android/src/main/java/com/imagepicker/Utils.java
+index 1e9078d3f3a96b815ad1b524e605f59926d635b2..945b06c4b7911a9ed7c2da8949b915183964216a 100644
+--- a/android/src/main/java/com/imagepicker/Utils.java
++++ b/android/src/main/java/com/imagepicker/Utils.java
+@@ -202,9 +202,44 @@ public class Utils {
+                 || orientation.equals(String.valueOf(ExifInterface.ORIENTATION_ROTATE_270));
+     }
+ 
++    // Largest power-of-two sample size whose decoded bitmap still covers the target on both edges,
++    // so the exact scale that follows only ever shrinks. Sampling is uniform, so source and target
++    // only need to share an orientation. https://developer.android.com/topic/performance/graphics/load-bitmap
++    static int calculateInSampleSize(int sourceWidth, int sourceHeight, int targetWidth, int targetHeight) {
++        if (sourceWidth <= 0 || sourceHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
++            return 1;
++        }
++
++        int sampleSize = 1;
++        int halfWidth = sourceWidth / 2;
++        int halfHeight = sourceHeight / 2;
++
++        while (halfWidth / sampleSize >= targetWidth && halfHeight / sampleSize >= targetHeight) {
++            sampleSize *= 2;
++        }
++
++        return sampleSize;
++    }
++
++    // BitmapFactory returns null, rather than throwing, when it cannot decode the data
++    static Bitmap decodeSampledBitmap(InputStream stream, int sampleSize) throws IOException {
++        BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
++        decodeOptions.inSampleSize = sampleSize;
++        Bitmap bitmap = BitmapFactory.decodeStream(stream, null, decodeOptions);
++        if (bitmap == null) {
++            throw new IOException("Could not decode image");
++        }
++        return bitmap;
++    }
++
+     // Resize image
+     // When decoding a jpg to bitmap all exif meta data will be lost, so make sure to copy orientation exif to new file else image might have wrong orientations
++    // Patched: decodes a subsampled bitmap instead of the full-size one, and a resize that fails is an
++    // error (onAssetsObtained reports it as errOthers) instead of the unresized original
+     public static Uri resizeImage(Uri uri, Context context, Options options) {
++        File file = null;
++        Bitmap sampled = null;
++        Bitmap scaled = null;
+         try {
+             int[] origDimens = getImageDimensions(uri, context);
+ 
+@@ -213,22 +248,34 @@ public class Utils {
+             }
+ 
+             int[] newDimens = getImageDimensBasedOnConstraints(origDimens[0], origDimens[1], options);
++            // The ratio is truncated, so an edge past 1:maxWidth would become 0, which createScaledBitmap refuses
++            newDimens[0] = Math.max(1, newDimens[0]);
++            newDimens[1] = Math.max(1, newDimens[1]);
+ 
+             try (InputStream imageStream = context.getContentResolver().openInputStream(uri)) {
+                 String mimeType = getMimeType(uri, context);
+-                Bitmap b = BitmapFactory.decodeStream(imageStream);
++                int sampleSize = calculateInSampleSize(origDimens[0], origDimens[1], newDimens[0], newDimens[1]);
++                sampled = decodeSampledBitmap(imageStream, sampleSize);
+                 String originalOrientation = getOrientation(uri, context);
+ 
+                 if (needToSwapDimension(originalOrientation)) {
+-                    b = Bitmap.createScaledBitmap(b, newDimens[1], newDimens[0], true);
++                    scaled = Bitmap.createScaledBitmap(sampled, newDimens[1], newDimens[0], true);
+                 }else {
+-                    b = Bitmap.createScaledBitmap(b, newDimens[0], newDimens[1], true);
++                    scaled = Bitmap.createScaledBitmap(sampled, newDimens[0], newDimens[1], true);
+                 }
+ 
+-                File file = createFile(context, getFileTypeFromMime(mimeType));
++                // createScaledBitmap returns its input when an immutable source (decoded bitmaps are) already has the size
++                if (scaled != sampled) {
++                    sampled.recycle();
++                }
++                sampled = null;
++
++                file = createFile(context, getFileTypeFromMime(mimeType));
+ 
+                 try (OutputStream os = context.getContentResolver().openOutputStream(Uri.fromFile(file))) {
+-                    b.compress(getBitmapCompressFormat(mimeType), options.quality, os);
++                    if (!scaled.compress(getBitmapCompressFormat(mimeType), options.quality, os)) {
++                        throw new IOException("Could not encode image");
++                    }
+                 }
+ 
+                 setOrientation(file, originalOrientation, context);
+@@ -238,9 +285,32 @@ public class Utils {
+                 return Uri.fromFile(file);
+             }
+ 
+-        } catch (Exception e) {
++        } catch (Exception | OutOfMemoryError e) {
++            // Release the pixels first: after an OutOfMemoryError the exception below needs memory too
++            if (sampled != null) {
++                sampled.recycle();
++                sampled = null;
++            }
++            if (scaled != null) {
++                scaled.recycle();
++                scaled = null;
++            }
+             e.printStackTrace();
+-            return uri; // cannot resize the image, return the original uri
++            // Never hand back the unresized original: the caller asked for a size limit
++            if (file != null) {
++                file.delete();
++            }
++            deleteFile(uri);
++            // onAssetsObtained forwards only the message, so it carries the cause
++            throw new RuntimeException("Could not resize image: " + e, e);
++        } finally {
++            // Neither bitmap leaves this method; recycling frees the pixels now instead of at the next GC
++            if (sampled != null) {
++                sampled.recycle();
++            }
++            if (scaled != null) {
++                scaled.recycle();
++            }
+         }
+     }
+ 
+@@ -302,6 +372,10 @@ public class Utils {
+     }
+ 
+     static Bitmap.CompressFormat getBitmapCompressFormat(String mimeType) {
++        // Patched: switch on null throws; an unknown type is encoded as JPEG, as getFileTypeFromMime names it
++        if (mimeType == null) {
++            return Bitmap.CompressFormat.JPEG;
++        }
+         switch (mimeType) {
+             case "image/jpeg":
+                 return Bitmap.CompressFormat.JPEG;
+diff --git a/android/src/test/java/com/imagepicker/SampleSizeTest.java b/android/src/test/java/com/imagepicker/SampleSizeTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d3d563e3baee2bd9d8b77e8861c84d96874bee7
+--- /dev/null
++++ b/android/src/test/java/com/imagepicker/SampleSizeTest.java
+@@ -0,0 +1,71 @@
++package com.imagepicker;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class SampleSizeTest {
++
++    @Test
++    public void samplesA12MegapixelPhotoForTheReportProblemEdge() {
++        // 4000x3000 -> 1600x1200: 2 decodes 2000x1500, 4 would undershoot
++        assertEquals(2, Utils.calculateInSampleSize(4000, 3000, 1600, 1200));
++        assertEquals(2, Utils.calculateInSampleSize(3000, 4000, 1200, 1600));
++    }
++
++    @Test
++    public void samplesA48MegapixelPhotoForTheReportProblemEdge() {
++        // 8000x6000 -> 1600x1200: 4 decodes 2000x1500
++        assertEquals(4, Utils.calculateInSampleSize(8000, 6000, 1600, 1200));
++    }
++
++    @Test
++    public void samplesForTheEditProfileBox() {
++        // 4000x3000 -> 800x600: 4 decodes 1000x750
++        assertEquals(4, Utils.calculateInSampleSize(4000, 3000, 800, 600));
++        assertEquals(4, Utils.calculateInSampleSize(3000, 4000, 600, 800));
++    }
++
++    @Test
++    public void doesNotSampleAnImageAlreadyWithinTheLimits() {
++        assertEquals(1, Utils.calculateInSampleSize(1600, 1200, 1600, 1200));
++        assertEquals(1, Utils.calculateInSampleSize(1200, 900, 1200, 900));
++        // Halving would land below the target on both edges
++        assertEquals(1, Utils.calculateInSampleSize(3199, 2399, 1600, 1200));
++    }
++
++    @Test
++    public void doesNotSampleWhenTheTargetOrSourceIsUnknown() {
++        // maxWidth / maxHeight of 0 means "no size limit", and an unreadable
++        // image reports -1 or 0: decode at full size and let the decoder fail
++        assertEquals(1, Utils.calculateInSampleSize(4000, 3000, 0, 0));
++        assertEquals(1, Utils.calculateInSampleSize(4000, 3000, 1600, 0));
++        assertEquals(1, Utils.calculateInSampleSize(-1, -1, -1, -1));
++        assertEquals(1, Utils.calculateInSampleSize(0, 0, 0, 0));
++    }
++
++    @Test
++    public void neverUndershootsAndNeverStopsEarlyAcrossSizes() {
++        int[] sources = {1, 2, 3, 799, 800, 801, 1599, 1600, 1601, 3000, 3199, 3200, 4000, 4032, 6000, 8000, 9248, 12000};
++        int[] targets = {1, 2, 600, 799, 800, 1066, 1200, 1600};
++        for (int sw : sources) {
++            for (int sh : sources) {
++                for (int tw : targets) {
++                    for (int th : targets) {
++                        if (tw > sw || th > sh) {
++                            continue; // the resize only ever shrinks
++                        }
++                        int s = Utils.calculateInSampleSize(sw, sh, tw, th);
++                        String at = sw + "x" + sh + " -> " + tw + "x" + th + " sample " + s;
++                        assertTrue("power of two: " + at, Integer.bitCount(s) == 1);
++                        // The decoder rounds a sampled edge down, so the floor must still cover the target
++                        assertTrue("undershoots: " + at, sw / s >= tw && sh / s >= th);
++                        // Doubling again would undershoot on at least one edge
++                        assertTrue("stops early: " + at, sw / (2 * s) < tw || sh / (2 * s) < th);
++                    }
++                }
++            }
++        }
++    }
++}

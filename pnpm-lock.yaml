@@ -95,6 +95,9 @@ patchedDependencies:
   react-native-fast-image@8.6.3:
     hash: 71f6252710f15c560c07d8496f5711d6e2bdb0af60c51d9b442f562388e4a103
     path: patches/react-native-fast-image@8.6.3.patch
+  react-native-image-picker@7.2.3:
+    hash: 7ffd378c5631747e5139b1692b3430a98db00a690cceb377d2e82d46652407d7
+    path: patches/react-native-image-picker@7.2.3.patch
   recyclerlistview@4.2.3:
     hash: 90831adecc1a5b1bb62fc0f7a22b954756d2c075a8f238d44d18e31deaea1f3b
     path: patches/recyclerlistview@4.2.3.patch
@@ -622,7 +625,7 @@ importers:
         version: 2.3.3(react-native@0.87.1(@babel/core@7.29.7)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.29.7))(@types/react@19.2.14)(react@19.2.3))
       react-native-image-picker:
         specifier: ^7.2.3
-        version: 7.2.3(react-native@0.87.1(@babel/core@7.29.7)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.29.7))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
+        version: 7.2.3(patch_hash=7ffd378c5631747e5139b1692b3430a98db00a690cceb377d2e82d46652407d7)(react-native@0.87.1(@babel/core@7.29.7)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.29.7))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
       react-native-keychain:
         specifier: ^10.0.0
         version: 10.0.0
@@ -23635,7 +23638,7 @@ snapshots:
     dependencies:
       react-native: 0.87.1(@babel/core@7.29.7)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.29.7))(@types/react@19.2.14)(react@19.2.3)
 
-  react-native-image-picker@7.2.3(react-native@0.87.1(@babel/core@7.29.7)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.29.7))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3):
+  react-native-image-picker@7.2.3(patch_hash=7ffd378c5631747e5139b1692b3430a98db00a690cceb377d2e82d46652407d7)(react-native@0.87.1(@babel/core@7.29.7)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.29.7))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3):
     dependencies:
       react: 19.2.3
       react-native: 0.87.1(@babel/core@7.29.7)(@react-native-community/cli@20.2.0(typescript@5.9.3))(@react-native/metro-config@0.87.1(@babel/core@7.29.7))(@types/react@19.2.14)(react@19.2.3)
