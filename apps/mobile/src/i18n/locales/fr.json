@@ -973,7 +973,9 @@
     "checkConnection": "Veuillez vérifier votre connexion et réessayer",
     "offerNoLongerAvailable": "Offre non disponible",
     "offerRemovedByMerchant": "Cette offre a été retirée par le commerçant",
-    "removeFromFavorites": "Retirer des favoris"
+    "removeFromFavorites": "Retirer des favoris",
+    "offlineNotSaved": "Impossible d’enregistrer hors ligne",
+    "offlineNotSavedHint": "Réessayez une fois de nouveau en ligne."
   },
   "search": {
     "searchPlaceholder": "Rechercher des offres...",
@@ -1539,7 +1541,9 @@
       "packaging": "Bien emballé",
       "pickupExperience": "Retrait rapide",
       "sustainability": "Écoresponsable"
-    }
+    },
+    "offlineNotSaved": "Votre avis n’a pas pu être enregistré hors ligne",
+    "offlineNotSavedHint": "Gardez cet écran ouvert et envoyez-le dès que vous serez de nouveau en ligne."
   },
   "validation": {
     "emailRequired": "L’adresse e-mail est obligatoire",
@@ -1568,5 +1572,21 @@
     "faceUnlock": "Reconnaissance faciale",
     "iris": "Scanner de l’iris",
     "generic": "Biométrie"
+  },
+  "storageRecovery": {
+    "title": "Vos données enregistrées sont verrouillées",
+    "body": "Cet appareil n’a pas pu déverrouiller les données que l’application y a enregistrées, comme les favoris et avis hors ligne. L’application fonctionne, mais vos modifications ne seront pas conservées après sa fermeture.",
+    "bodyUnavailable": "L’application n’a pas pu accéder au stockage sécurisé de cet appareil. Elle fonctionne, mais vos modifications ne seront pas conservées après sa fermeture. Réessayez dans un instant.",
+    "retry": "Réessayer",
+    "retryFailed": "Toujours verrouillé. Vous pouvez réessayer plus tard ou réinitialiser les données enregistrées.",
+    "reset": "Réinitialiser les données",
+    "resetConfirmTitle": "Réinitialiser les données enregistrées ?",
+    "resetConfirmBody": "Cela supprime ce que l’application a enregistré sur cet appareil : les favoris et avis hors ligne pas encore envoyés, votre choix de langue, votre adresse enregistrée et les écrans d’accueil et messages de commande déjà vus. Votre compte, vos commandes et les favoris déjà synchronisés ne sont pas concernés.",
+    "resetConfirm": "Réinitialiser",
+    "resetFailed": "Les données n’ont pas pu être réinitialisées. Veuillez réessayer.",
+    "details": "Détails",
+    "a11yDismiss": "Masquer le message sur les données verrouillées",
+    "unlocked": "Données enregistrées déverrouillées",
+    "resetDone": "Données enregistrées réinitialisées"
   }
 }

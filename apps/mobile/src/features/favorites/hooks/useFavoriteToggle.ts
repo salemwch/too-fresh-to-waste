@@ -95,15 +95,11 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
 
     const wasFavorite = isFavorite;
 
-    // Offline: patch the cache so the UI is truthful about the user's intent,
-    // and hand the write to the queue. The request is never attempted, so the
+    // Offline: hand the write to the queue, then patch the cache so the UI is
+    // truthful about the user's intent. The request is never attempted, so the
     // mutation is deliberately not used on this path.
     if (offlineManager.isOffline()) {
-      queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), current =>
-        patchIds(current, offerId),
-      );
-
-      offlineWriteQueue.enqueue({
+      const queued = offlineWriteQueue.enqueue({
         id: `FAVORITE_TOGGLE:${offerId}`,
         type: 'FAVORITE_TOGGLE',
         payload: {
@@ -113,6 +109,22 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
           ...(offerImage ? { offerImage } : {}),
         },
       });
+
+      // Not saved (storage in recovery, or the write failed): leave the heart
+      // as it was rather than show a change that will never reach the server.
+      if (!queued) {
+        Toast.show({
+          type: 'error',
+          text1: t('favorites.offlineNotSaved'),
+          text2: t('favorites.offlineNotSavedHint'),
+          visibilityTime: 4000,
+        });
+        return;
+      }
+
+      queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), current =>
+        patchIds(current, offerId),
+      );
 
       Logger.info('Favorite queued for offline sync', { offerId });
 

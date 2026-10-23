@@ -23,6 +23,9 @@
  *
  * Design decisions:
  *   - MMKV-backed: survives app kills (unlike an in-memory mutation pause)
+ *   - Refuses items while storage is in recovery (storage/bootstrap): an item
+ *     held only in memory would vanish on the next restart while the user was
+ *     told it would sync. The encrypted queue on disk is left untouched.
  *   - Ids are stable per (type + subject) so repeated edits collapse to the
  *     latest intent rather than replaying every intermediate step
  *   - Max 100 items; oldest drop on overflow (FIFO eviction)
@@ -32,6 +35,7 @@
 import { addEventListener as addNetInfoEventListener } from '@react-native-community/netinfo';
 
 import { storage } from '@/storage/mmkv';
+import { isStorageDurable } from '@/storage/storageRuntime';
 import { Logger } from '@/utils/logger';
 
 import type { CreateReviewRequest } from '@foodwaste/shared';
@@ -96,11 +100,14 @@ class OfflineWriteQueue {
     }
   }
 
-  private write(items: QueueItem[]): void {
+  /** True when the queue reached the encrypted store. */
+  private write(items: QueueItem[]): boolean {
     try {
       storage.set(QUEUE_KEY, JSON.stringify(items));
+      return true;
     } catch (error) {
       Logger.warn('[OfflineWriteQueue] Failed to persist queue', {}, error as Error);
+      return false;
     }
   }
 
@@ -110,13 +117,21 @@ class OfflineWriteQueue {
    * Add an item to the queue.
    * If an item with the same id already exists it is **replaced** (idempotent toggle logic).
    * If the queue exceeds MAX_ITEMS, the oldest entries are evicted.
+   *
+   * @returns whether the item was saved. `false` while storage is in recovery
+   * or when the write failed; the caller must tell the user it was not kept.
    */
-  enqueue<T extends QueueItemType>(item: Omit<QueueItem<T>, 'enqueuedAt'>): void {
+  enqueue<T extends QueueItemType>(item: Omit<QueueItem<T>, 'enqueuedAt'>): boolean {
+    if (!isStorageDurable()) {
+      Logger.warn('[OfflineWriteQueue] Refused: storage is in recovery', { id: item.id });
+      return false;
+    }
     const items = this.read().filter(i => i.id !== item.id); // deduplicate by id
     const newItem = { ...item, enqueuedAt: Date.now() } as QueueItem;
     const updated = [...items, newItem].slice(-MAX_ITEMS); // FIFO eviction
-    this.write(updated);
-    Logger.debug('[OfflineWriteQueue] Enqueued', { id: item.id, total: updated.length });
+    const saved = this.write(updated);
+    Logger.debug('[OfflineWriteQueue] Enqueued', { id: item.id, total: updated.length, saved });
+    return saved;
   }
 
   /** Remove a successfully processed item from the queue. */

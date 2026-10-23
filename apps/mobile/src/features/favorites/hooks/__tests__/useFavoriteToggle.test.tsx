@@ -18,6 +18,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import Toast from 'react-native-toast-message';
+
+import en from '@/i18n/locales/en.json';
 
 import { favoriteKeys } from '../favoriteKeys';
 
@@ -30,7 +33,8 @@ jest.mock('../../services', () => ({
   },
 }));
 
-const mockEnqueue = jest.fn();
+// enqueue reports whether the item reached the encrypted store.
+const mockEnqueue = jest.fn((..._args: unknown[]) => true);
 jest.mock('@/services/OfflineWriteQueue', () => ({
   offlineWriteQueue: { enqueue: (...a: unknown[]) => mockEnqueue(...a) },
 }));
@@ -176,6 +180,29 @@ describe('useFavoriteToggle', () => {
       // The cache is still patched, so the heart stays filled — and because
       // this query is persisted, it survives a restart until the queue drains.
       expect(idsIn(queryClient)).toContain(OFFER);
+    });
+
+    it('leaves the heart alone and says so when the queue refuses the write', async () => {
+      // Storage in recovery (or a failed write): the intent was not saved, so
+      // showing it as saved would be a change that never reaches the server.
+      mockIsOffline.mockReturnValue(true);
+      mockEnqueue.mockReturnValueOnce(false);
+      const { result, queryClient } = setup([]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(mockToggleFavorite).not.toHaveBeenCalled();
+      expect(idsIn(queryClient)).not.toContain(OFFER);
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text1: en.favorites.offlineNotSaved,
+          text2: en.favorites.offlineNotSavedHint,
+        }),
+      );
+      expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'info' }));
     });
   });
 

@@ -183,6 +183,27 @@ jest.mock('react-native-mmkv', () => {
 // No reanimated mock: the package was removed in favour of React Native's own
 // Animated API, which the RN Jest preset already handles.
 
+// Storage is opened by index.js before the app's modules load, and a read
+// before that throws. Tests never run index.js, so every module registry
+// (including after jest.resetModules) starts with healthy in-memory stores.
+// storage/__tests__ drives the real bootstrap against its own fakes.
+jest.mock('@/storage/storageRuntime', () => {
+  const runtime = jest.requireActual('@/storage/storageRuntime');
+  const { createMemoryStore } = jest.requireActual('@/storage/keyValueStore');
+  runtime.installStorage({
+    health: { status: 'ready' },
+    stores: { app: createMemoryStore(), cache: createMemoryStore(), redux: createMemoryStore() },
+    diagnostics: { migrated: false, legacyPending: false },
+  });
+  return runtime;
+});
+
+// The polyfill installs crypto.getRandomValues from a native module. Node
+// already provides crypto.getRandomValues, and the package's top-level
+// `let module` cannot load inside Jest's CommonJS wrapper (Metro's babel preset
+// turns it into a `var`).
+jest.mock('react-native-get-random-values', () => ({}));
+
 // react-native-config — stub with empty config for tests
 jest.mock('react-native-config', () => ({ Config: {} }));
 

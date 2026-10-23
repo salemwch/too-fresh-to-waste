@@ -24,11 +24,12 @@ apply from: project(':react-native-config').projectDir.getPath() + "/dotenv.grad
 /*
  * Fail the build when a release env file still holds a placeholder.
  *
- * A production AAB shipped with STORAGE_ENCRYPTION_KEY=REPLACE_WITH_... The app
- * refuses to start without a real key (src/storage/encryptionKey.ts), so it threw
- * on the JS thread before the runtime was ready: white screen, then the process
- * aborted. Nothing catches that - there is no JS runtime left to show an error -
- * so the first sign of it was a crash on a real device from the Play Store.
+ * A production AAB once shipped with STORAGE_ENCRYPTION_KEY=REPLACE_WITH_... The
+ * app then refused to start without a real key: white screen, then the process
+ * aborted, first seen on a real device from the Play Store. Stores now use a
+ * per-install key (src/storage/bootstrap.ts) and a missing build key no longer
+ * crashes, but it is still the only way an un-migrated install can open its old
+ * stores: without it that install starts in recovery instead.
  *
  * These values are only read at build time, so this is checkable at build time.
  * Release variants only: dev and staging deliberately carry placeholder-ish keys
@@ -58,9 +59,10 @@ def packageVersion = new groovy.json.JsonSlurper()
     .parse(file("${rootProject.projectDir}/../package.json")).version
 def appVersionName = findProperty("VERSION_NAME") ?: System.getenv("VERSION_NAME") ?: packageVersion
 
-// Keys that must hold a real value in a release build. STORAGE_ENCRYPTION_KEY is
-// the one that hard-crashes; the rest are checked because a placeholder shipped to
-// users is a bug regardless of whether it happens to throw.
+// Keys that must hold a real value in a release build. STORAGE_ENCRYPTION_KEY
+// opens the stores of installs that have not migrated to the per-install key yet
+// (src/storage/encryptionKey.ts); the rest are checked because a placeholder
+// shipped to users is a bug regardless of whether it happens to throw.
 def REQUIRED_RELEASE_KEYS = [
     "STORAGE_ENCRYPTION_KEY",
     "API_BASE_URL",

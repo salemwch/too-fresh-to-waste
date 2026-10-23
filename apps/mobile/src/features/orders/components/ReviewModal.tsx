@@ -16,7 +16,7 @@ import {
 } from '@/features/offers/utils/reviewComment';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { offlineManager } from '@/utils/offlineManager';
-import { showSuccessToast } from '@/utils/toast';
+import { showErrorToast, showSuccessToast } from '@/utils/toast';
 
 import { ReviewType } from '@foodwaste/shared';
 
@@ -131,11 +131,17 @@ export const ReviewModal: React.FC<Props> = ({
    */
   const handleSubmit = useCallback(() => {
     if (offlineManager.isOffline()) {
-      offlineWriteQueue.enqueue({
+      const queued = offlineWriteQueue.enqueue({
         id: `REVIEW_SUBMIT:${orderId}`,
         type: 'REVIEW_SUBMIT',
         payload: buildRequest(),
       });
+      // Not saved: keep the modal open with the review in it, so nothing the
+      // user wrote is lost and they can send it once they are back online.
+      if (!queued) {
+        showErrorToast(t('reviews.offlineNotSaved'), t('reviews.offlineNotSavedHint'));
+        return;
+      }
       showSuccessToast(t('reviews.savedOffline'));
       onSuccess();
       return;

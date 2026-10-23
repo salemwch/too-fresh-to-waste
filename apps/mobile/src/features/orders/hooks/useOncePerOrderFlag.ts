@@ -26,7 +26,7 @@ const MAX_REMEMBERED_ORDERS = 500;
 
 function readIds(storageKey: string): string[] {
   try {
-    const stored = mmkv.getString?.(storageKey);
+    const stored = mmkv.getString(storageKey);
     if (stored == null || stored === '') return [];
 
     const parsed: unknown = JSON.parse(stored);
@@ -49,7 +49,7 @@ export function useOncePerOrderFlag(storageKey: string, orderId: string): [boole
       const ids = readIds(storageKey);
       if (!ids.includes(orderId)) {
         const next = [...ids, orderId].slice(-MAX_REMEMBERED_ORDERS);
-        mmkv.set?.(storageKey, JSON.stringify(next));
+        mmkv.set(storageKey, JSON.stringify(next));
       }
     } catch {
       // A storage failure must not block the UI — the flag still flips for this

@@ -12,6 +12,7 @@ import { PersistGate } from 'redux-persist/integration/react';
 
 import { ForceUpdateModal } from '@/components/ForceUpdateModal';
 import { SoftUpdateBanner } from '@/components/SoftUpdateBanner';
+import { StorageRecoveryBanner } from '@/components/StorageRecoveryBanner';
 import { environment, validateEnvironmentConfig } from '@/config/environment';
 import { ThemedStatusBar } from '@/design-system/components/atoms/ThemedStatusBar';
 import { DARK_MODE_ENABLED, ThemeProvider } from '@/design-system/providers';
@@ -28,6 +29,7 @@ import { useRealtimeSocket } from '@/hooks/useRealtimeSocket';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 import { analytics } from '@/utils/analytics';
+import { reportStorageState } from '@/storage/storageTelemetry';
 import { initSentryIfNeeded } from '@/utils/sentryInit';
 import { toastConfig } from '@/utils/toast';
 
@@ -300,6 +302,7 @@ function AppContent(): React.JSX.Element {
         updateUrl={versionCheck.updateUrl}
         onDismiss={versionCheck.dismiss}
       />
+      <StorageRecoveryBanner />
       {/* Under edge-to-edge, StatusBarModule.setColor and setTranslucent
           are guarded by isEdgeToEdgeFeatureFlagOn and return early —
           backgroundColor and translucent props are no-ops. Only barStyle
@@ -344,6 +347,7 @@ function App(): React.JSX.Element {
     const cancelDeferredServices = runWhenIdle(() => {
       // --- Sentry ---
       initSentryIfNeeded();
+      reportStorageState();
 
       // --- Offline manager ---
       const { offlineManager } =

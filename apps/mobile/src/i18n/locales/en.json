@@ -973,7 +973,9 @@
     "checkConnection": "Please check your connection and try again",
     "offerNoLongerAvailable": "Offer No Longer Available",
     "offerRemovedByMerchant": "This offer has been removed by the merchant",
-    "removeFromFavorites": "Remove from Favorites"
+    "removeFromFavorites": "Remove from Favorites",
+    "offlineNotSaved": "Could not save while offline",
+    "offlineNotSavedHint": "Try again when you are back online."
   },
   "search": {
     "searchPlaceholder": "Search for offers...",
@@ -1539,7 +1541,9 @@
       "packaging": "Well packaged",
       "pickupExperience": "Quick pickup",
       "sustainability": "Eco-friendly"
-    }
+    },
+    "offlineNotSaved": "Your review could not be saved offline",
+    "offlineNotSavedHint": "Keep this screen open and send it when you are back online."
   },
   "validation": {
     "emailRequired": "Email is required",
@@ -1568,5 +1572,21 @@
     "faceUnlock": "Face unlock",
     "iris": "Iris scanner",
     "generic": "Biometric"
+  },
+  "storageRecovery": {
+    "title": "Your saved data is locked",
+    "body": "This device could not unlock the data the app saved on it, such as offline favorites and reviews. The app still works, but changes are not kept after you close it.",
+    "bodyUnavailable": "The app could not reach this device's secure storage. The app still works, but changes are not kept after you close it. Try again in a moment.",
+    "retry": "Try again",
+    "retryFailed": "Still locked. You can try again later or reset the saved data.",
+    "reset": "Reset saved data",
+    "resetConfirmTitle": "Reset saved data?",
+    "resetConfirmBody": "This deletes what the app saved on this device: offline favorites and reviews not yet sent, your language choice, your saved location, and which welcome screens and order messages you have already seen. Your account, your orders and favorites already synced are not affected.",
+    "resetConfirm": "Reset",
+    "resetFailed": "The saved data could not be reset. Please try again.",
+    "details": "Details",
+    "a11yDismiss": "Hide the locked data message",
+    "unlocked": "Saved data unlocked",
+    "resetDone": "Saved data reset"
   }
 }
