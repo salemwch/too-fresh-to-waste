@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
 import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { LogLevel, LogCategory } from '../schemas/moderation-log.schema';
 import { ModerationActionService } from '../services/moderation-action.service';
 import { ModerationLogService } from '../services/moderation-log.service';
@@ -108,14 +109,14 @@ export class ModerationTaskProcessor {
     try {
       this.logger.log('Generating daily moderation summary...');
 
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      yesterday.setHours(0, 0, 0, 0);
+      // Yesterday as a Tunis day, not the server's (UTC in production). Both
+      // bounds are inclusive, so it ends at yesterday's last millisecond: ending
+      // at today's midnight counted a log at exactly 00:00 in two summaries.
+      const yesterday = TimezoneUtil.addDays(new Date(), -1);
+      const from = TimezoneUtil.getStartOfDay(yesterday);
+      const to = TimezoneUtil.getEndOfDay(yesterday);
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const stats = await this.moderationLogService.getModerationStatistics(yesterday, today);
+      const stats = await this.moderationLogService.getModerationStatistics(from, to);
 
       // Log daily summary
       await this.moderationLogService.logModerationEvent({
@@ -127,7 +128,7 @@ export class ModerationTaskProcessor {
         isAutomated: true,
         automationRule: 'daily_summary',
         metadata: {
-          date: yesterday.toISOString().split('T')[0],
+          date: TimezoneUtil.getCalendarDay(from),
           ...stats,
         },
         tags: ['daily-summary', 'statistics'],

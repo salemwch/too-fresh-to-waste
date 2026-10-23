@@ -8,6 +8,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Model } from 'mongoose';
 import { Twilio } from 'twilio';
 
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { RedisService } from '../../redis/redis.service';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { OptOutRequestDto, OptInRequestDto } from '../dto/opt-out.dto';
@@ -747,8 +748,8 @@ export class SmsNotificationService implements INotificationProvider {
    * Enterprise-grade implementation with proper TypeScript compliance
    */
   private async fetchUsageWithCorrectAPI(): Promise<void> {
-    const currentDate = new Date();
-    const startOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+    // Twilio counts usage months in UTC: not the Tunis month, not the server's zone.
+    const startOfMonth = TimezoneUtil.getStartOfMonth(new Date(), 'UTC');
 
     try {
       const twilioClient = this.getTwilioClientOrThrow('usage fetch');
@@ -856,8 +857,8 @@ export class SmsNotificationService implements INotificationProvider {
    */
   private async fetchTodaysUsage(): Promise<void> {
     try {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      // Twilio counts usage days in UTC: not the Tunis day, not the server's zone.
+      const today = TimezoneUtil.getStartOfDay(new Date(), 'UTC');
       const twilioClient = this.getTwilioClientOrThrow("today's usage fetch");
 
       // Get today's usage with minimal parameters

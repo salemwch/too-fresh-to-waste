@@ -143,4 +143,37 @@ export class TimezoneUtil {
     const localDateTime = DateTime.fromJSDate(date, { zone: 'UTC' }).setZone(timezone);
     return localDateTime.endOf('day').toUTC().toJSDate();
   }
+
+  /**
+   * Monday 00:00 of the week `date` falls in, in `timezone` (ISO week: the
+   * Tunisian working week starts on Monday).
+   *
+   * Business days are Tunis days; never build them with `setHours(0, 0, 0, 0)`,
+   * which reads the server's zone (UTC in production) and starts the day an
+   * hour late in Tunis.
+   */
+  static getStartOfWeek(date: Date, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).startOf('week').toJSDate();
+  }
+
+  /** The 1st of the month `date` falls in, at 00:00 in `timezone`. */
+  static getStartOfMonth(date: Date, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).startOf('month').toJSDate();
+  }
+
+  /**
+   * `date` moved by `days` calendar days in `timezone`, keeping its wall-clock
+   * time (a day across a DST change is 23 or 25 hours, not 24).
+   */
+  static addDays(date: Date, days: number, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).plus({ days }).toJSDate();
+  }
+
+  /**
+   * The calendar day (`YYYY-MM-DD`) `date` falls on in `timezone`; null for an
+   * invalid date rather than a guessed day.
+   */
+  static getCalendarDay(date: Date, timezone: string = this.DEFAULT_TIMEZONE): string | null {
+    return DateTime.fromJSDate(date, { zone: timezone }).toISODate();
+  }
 }

@@ -15,6 +15,7 @@ import { OrderStatus } from '@foodwaste/shared';
 
 import { DEFAULT_DRIVER_MAX_RADIUS_METERS } from '../common/constants/dispatch.constant';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
+import { TimezoneUtil } from '../common/utils/timezone.util';
 import { buildOrderCompletedEvent } from '../orders/utils/order-completed-event.util';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
 import { AvailableOrdersQueryDto } from './dto/available-orders-query.dto';
@@ -572,19 +573,17 @@ export class DriversService {
    * Uses `deliveredAt` (not createdAt) so an order placed yesterday and
    * delivered today counts toward today. Buckets are computed in a single
    * aggregation pass with $facet rather than four round trips.
+   *
+   * Today, this week (from Monday, the Tunisian working week) and this month
+   * are Tunis days. They used to start at the server's midnight, which is UTC
+   * in production, so from 00:00 to 01:00 in Tunis the dashboard still showed
+   * yesterday, last week or last month.
    */
   async getEarningsSummary(driverId: string): Promise<DriverEarningsSummary> {
     const now = new Date();
-
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
-
-    // Week starts Monday — the Tunisian working week.
-    const startOfWeek = new Date(startOfToday);
-    const dayOffset = (startOfToday.getDay() + 6) % 7;
-    startOfWeek.setDate(startOfToday.getDate() - dayOffset);
-
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfToday = TimezoneUtil.getStartOfDay(now);
+    const startOfWeek = TimezoneUtil.getStartOfWeek(now);
+    const startOfMonth = TimezoneUtil.getStartOfMonth(now);
 
     const sumEarnings = [
       { $group: { _id: null, total: { $sum: '$driverEarnings' }, count: { $sum: 1 } } },
