@@ -190,9 +190,22 @@ Review findings (four lenses on 45ad79ee + c4c68521, 2026-10-23)
 - 2026-10-23: pickup slots are read in a fixed Africa/Tunis. Establishments and
   offers store no zone; the geozone default and offer entry use the same one.
   Revisit with per-geozone zones if a second country opens.
+- 2026-10-23 (owner): `EstablishmentDetailsScreen` deleted with its route
+  (`MainStack`, `MainStackParamList`) and its `navigation.establishmentDetails`
+  label in en/fr/ar. Nothing navigated to it and no deep link targeted it. The
+  hardcoded-copy backlog is now empty.
+- 2026-10-23 (owner): `PointTransaction.reason` is fixed for new rows only. New
+  transactions carry a reason code and parameters the apps translate, and still
+  write the English `reason` for older apps (expand). Stored rows keep their
+  English until the owner approves a separate backfill. Rejected for now: a
+  migration rewriting production rows on deploy.
+- 2026-10-23 (owner): the server-side day boundaries count Tunis days (driver
+  earnings, favourites stats, the moderation daily report). Twilio usage stays
+  in UTC, because Twilio counts its days in UTC.
 
 ## Open questions
 
-- Non-blocking: owner decision on the `PointTransaction.reason` change above.
-- Non-blocking: owner decision on deleting `EstablishmentDetailsScreen`.
+- Resolved 2026-10-23: `PointTransaction.reason`, new rows only (see Decisions).
+  The backfill of stored rows is open, and needs the owner's authorization.
+- Resolved 2026-10-23: `EstablishmentDetailsScreen` deleted (see Decisions).
 - Resolved 2026-10-23: server-sent leaderboard names (see Decisions).

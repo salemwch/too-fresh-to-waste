@@ -24,10 +24,10 @@
  * validation messages). The French and Arabic are still unreviewed by a native
  * reader - that caveat above has not gone away, it has moved to the release.
  *
- * One file is left: EstablishmentDetailsScreen is an unreachable placeholder
+ * One file was left: EstablishmentDetailsScreen, an unreachable placeholder
  * ("details will be displayed here", a button wired to nothing). Nothing
- * navigates to it and no deep link targets it, so it is waiting on a decision
- * to delete it rather than on translations.
+ * navigated to it and no deep link targeted it. The owner chose to delete it
+ * (2026-10-23), so the backlog is empty.
  *
  * UPDATE 2026-10-23 - the detector reads the syntax tree
  * ------------------------------------------------------
@@ -500,9 +500,7 @@ const scan = (): Map<string, string[]> => {
  * Lower a number when you translate a file's strings; delete the line at zero.
  * Re-measured on 2026-10-23 with the syntax-tree detector.
  */
-const BACKLOG: Readonly<Record<string, number>> = {
-  'features/establishments/screens/EstablishmentDetailsScreen.tsx': 6,
-};
+const BACKLOG: Readonly<Record<string, number>> = {};
 
 describe('the detector', () => {
   // Replaces the old "backlog is larger than 20" sanity check, which could

@@ -15,7 +15,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useTheme } from '@/design-system/providers';
-import { EstablishmentDetailsScreen } from '@/features/establishments/screens/EstablishmentDetailsScreen';
 import { DonationImpactScreen } from '@/features/donations/screens/DonationImpactScreen';
 import { LeaderboardScreen } from '@/features/leaderboard/screens/LeaderboardScreen';
 import { LoyaltyScreen } from '@/features/loyalty/screens/LoyaltyScreen';
@@ -127,17 +126,6 @@ export const MainStack: React.FC = () => {
           name='Security'
           component={SecurityScreen}
           options={{ title: t('navigation.security') }}
-        />
-      </Stack.Group>
-
-      <Stack.Group
-        screenLayout={protectedScreenLayout}
-        screenOptions={({ navigation }) => ({ ...defaultOptions(navigation), headerShown: true })}
-      >
-        <Stack.Screen
-          name='EstablishmentDetails'
-          component={EstablishmentDetailsScreen}
-          options={{ title: t('navigation.establishmentDetails') }}
         />
       </Stack.Group>
     </Stack.Navigator>
