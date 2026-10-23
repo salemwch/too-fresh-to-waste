@@ -17,7 +17,8 @@ const { base: sp } = spacingTokens;
 interface EarnMethod {
   icon: string;
   labelKey: string;
-  points: string;
+  /** Points awarded, shown through `loyalty.pointsSigned`. */
+  points: number;
   color: string;
   bgColor: string;
   active: boolean;
@@ -29,7 +30,7 @@ const EARN_METHODS: EarnMethod[] = [
     key: 'save-bag',
     icon: 'bag-handle-outline',
     labelKey: 'loyalty.earnSaveBag',
-    points: '+10 pts',
+    points: 10,
     color: colorTokens.base.success[500],
     bgColor: '#D1FAE5',
     active: true,
@@ -38,7 +39,7 @@ const EARN_METHODS: EarnMethod[] = [
     key: 'review',
     icon: 'chatbubble-ellipses-outline',
     labelKey: 'loyalty.earnWriteReview',
-    points: '+10 pts',
+    points: 10,
     color: '#6366F1',
     bgColor: '#E0E7FF',
     active: false,
@@ -47,7 +48,7 @@ const EARN_METHODS: EarnMethod[] = [
     key: 'login',
     icon: 'flame-outline',
     labelKey: 'loyalty.earnDailyLogin',
-    points: '+2 pts',
+    points: 2,
     color: colorTokens.base.warning[500],
     bgColor: '#FEF3C7',
     active: true,
@@ -56,7 +57,7 @@ const EARN_METHODS: EarnMethod[] = [
     key: 'refer',
     icon: 'people-outline',
     labelKey: 'loyalty.earnReferFriend',
-    points: '+50 pts',
+    points: 50,
     color: '#EC4899',
     bgColor: '#FCE7F3',
     active: true,
@@ -98,7 +99,9 @@ const EarnCard: React.FC<{ method: EarnMethod; onPress?: () => void }> = ({ meth
         {t(method.labelKey)}
       </Text>
       <Text variant='body' size='xs' weight='bold' style={pointsStyle}>
-        {method.active ? method.points : t('common.comingSoon')}
+        {method.active
+          ? t('loyalty.pointsSigned', { sign: '+', count: method.points })
+          : t('common.comingSoon')}
       </Text>
     </Card>
   );

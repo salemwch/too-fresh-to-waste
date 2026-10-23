@@ -126,6 +126,13 @@ const COPY_KEYS = new Set(['title', 'subtitle', 'label', 'sublabel', 'descriptio
  * log or an error as it is copy.
  */
 const COPY_SUFFIX = /(?:Text|Label|Title|Subtitle|Placeholder|Hint|Caption|Heading|Description)$/u;
+/**
+ * A number and a word: `'+10 pts'`, `'3 bags'`, `'5 min'`. Copy whatever the
+ * key holding it is called, which the name rules above cannot see
+ * (`points: '+10 pts'` in an earn table shipped English to Arabic users).
+ * The space is required, so `'16px'` and `'2x'` are not counted.
+ */
+const COUNTED_UNIT = /^[+\-−]?\d[\d.,]*\s+\p{L}{2,}/u;
 const isCopyProp = (name: string): boolean =>
   TEXT_PROPS.has(name) || COPY_SUFFIX.test(name) || /Message$/u.test(name);
 const isCopyKey = (name: string): boolean =>
@@ -445,6 +452,11 @@ function findHardcoded(source: string, fileName = 'file.tsx'): string[] {
     } else if (ts.isPropertyAssignment(node) && isCopyKey(propName(node.name))) {
       if (!isDeveloperText(node)) reportLiterals(node.initializer, true);
     } else if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      COUNTED_UNIT.test(node.text)
+    ) {
+      if (!isDeveloperText(node)) report(node, node.text);
+    } else if (
       (ts.isVariableDeclaration(node) || ts.isParameter(node)) &&
       node.initializer !== undefined
     ) {
@@ -524,6 +536,7 @@ describe('the detector', () => {
     ['string prop', `<Button title='Save changes' />`],
     ['a title in a metadata table', `const BADGES = { a: { title: 'Eco Warrior' } };`],
     ['a label in an option list', `const OPTIONS = [{ value: 'pizza', label: 'Pizza' }];`],
+    ['a counted unit under any key', `const EARN = [{ key: 'bag', points: '+10 pts' }];`],
     ['hand-made plural', `<Text>\n  {n} {n === 1 ? 'offer' : 'offers'}\n</Text>`],
     ['capitalised hand-made plural', `<Text>{n === 1 ? 'Bag' : 'Bags'}</Text>`],
     ['suffix plural', `const s = \`\${n} day\${n !== 1 ? 's' : ''}\`;`],
