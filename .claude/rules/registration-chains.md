@@ -36,7 +36,8 @@ command that proves it.
 | Sidebar nav item                                       | `titleKey` label in `en` / `fr` / `ar`, and the route must exist    | `registration-chains.test.ts`                              |
 | A page in a route group                                | The group layout's `*_NAMESPACES` array                             | `registration-chains.test.ts`, `.claude/rules/web.md` §11  |
 | A (marketing) page or a client `useTranslations` there | Its `MARKETING_ROUTE_NAMESPACES` entry + `<ClientMessages>` wrapper | `marketing-messages.test.tsx` (walks the client imports)   |
-| An i18n key                                            | All three locale files, same commit                                 | `registration-chains.test.ts`                              |
+| An i18n key                                            | All three locale files, same commit                                 | web `used-keys.test.ts`; mobile `usedKeys.test.ts`         |
+| A key used in code (`t('a.b')`)                        | That key in en / fr / ar, as a string                               | web `used-keys.test.ts`; mobile `usedKeys.test.ts`         |
 | A public marketing route                               | Sitemap entry + an internal link                                    | `__tests__/seo/sitemap-routes.test.ts`                     |
 | A NestJS service                                       | Module `providers`, `exports`, and `services/index.ts`              | `check:ts`                                                 |
 | A NestJS controller                                    | Module `controllers` and `controllers/index.ts`                     | `check:ts`                                                 |
