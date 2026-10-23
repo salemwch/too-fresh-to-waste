@@ -20,6 +20,7 @@
 
 import { openStorage, resetStorage } from './bootstrap';
 import { getStorageHealth, installStorage, updateStorageHealth } from './storageRuntime';
+import { reportStorageState } from './storageTelemetry';
 
 import type { StorageHealth } from './bootstrap';
 
@@ -38,6 +39,9 @@ async function reopen(): Promise<StorageHealth> {
   const next = await openStorage();
   if (next.health.status === 'ready') {
     installStorage(next);
+    // A migration this open did is reported here: the startup report has run.
+    // A failed reopen reports nothing, as the retry runs on every foreground.
+    reportStorageState();
   } else {
     // Keep the in-memory stores the session is running on.
     updateStorageHealth(next.health, next.diagnostics);

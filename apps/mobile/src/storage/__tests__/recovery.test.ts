@@ -5,6 +5,8 @@
  * at a time.
  */
 
+import * as Sentry from '@sentry/react-native';
+
 import {
   installTestStorage,
   memoryStores,
@@ -26,11 +28,14 @@ jest.mock('../bootstrap', () => ({
   resetStorage: () => mockResetStorage(),
 }));
 
+const captureMessage = jest.mocked(Sentry.captureMessage);
+
 const startInRecovery = () => installTestStorage(recoveryHealth('key-missing'));
 
 beforeEach(() => {
   mockOpenStorage.mockReset();
   mockResetStorage.mockReset();
+  captureMessage.mockClear();
 });
 
 describe('retryStorage', () => {
@@ -77,6 +82,30 @@ describe('retryStorage', () => {
 
     await expect(retryStorage()).resolves.toEqual(READY_HEALTH);
     expect(mockOpenStorage).not.toHaveBeenCalled();
+  });
+
+  it('reports a migration the retry did: the startup report has already run', async () => {
+    startInRecovery();
+    mockOpenStorage.mockResolvedValue({
+      ...openedStorage(READY_HEALTH),
+      diagnostics: { migrated: true, legacyPending: false },
+    });
+
+    await retryStorage();
+
+    expect(captureMessage).toHaveBeenCalledWith(
+      '[Storage] Build-key stores migrated',
+      expect.objectContaining({ level: 'info' }),
+    );
+  });
+
+  it('reports nothing for a retry still locked: it runs on every foreground', async () => {
+    startInRecovery();
+    mockOpenStorage.mockResolvedValue(openedStorage(recoveryHealth('secure-storage-unavailable')));
+
+    await retryStorage();
+
+    expect(captureMessage).not.toHaveBeenCalled();
   });
 });
 

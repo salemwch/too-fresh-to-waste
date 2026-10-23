@@ -333,6 +333,18 @@ plaintext. Removing it is a later, separate change.
   300-character error description go to Sentry; migration and pending-delete
   outcomes go as info. This is what will show when no un-migrated installs
   remain, the condition for removing `STORAGE_ENCRYPTION_KEY`.
+- 2026-10-23 - **Correction: the telemetry above sent nothing on its own.**
+  `reportStorageState` went through the Logger, and every Logger call is only a
+  Sentry breadcrumb, which reaches Sentry with a later event or never. A device
+  that started in recovery, or migrated, and then threw nothing reported
+  nothing, so the decision above described what the code did not do. Its suite
+  asserted on the mocked Logger, so it passed. Now each outcome is its own
+  `Sentry.captureMessage`: a recovery start as an error, tagged and
+  fingerprinted by reason (one issue per reason), a migration as info with
+  `storage_migrated` and `storage_legacy_pending` tags. A reopen from recovery
+  that reaches `ready` reports too, so a migration done by a retry is counted; a
+  failed retry reports nothing, as it runs on every foreground. The suite now
+  observes the Sentry boundary; 9 of 9 mutants caught.
 - 2026-10-23 - **`js_init` now includes the storage open.** The startup metric
   is marked after the keystore read and store opens. Dashboards comparing
   `js_init` across this release will show the shift; it is not a regression in
