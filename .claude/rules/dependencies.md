@@ -617,3 +617,25 @@ family, `eslint-config-next` and `sanitize-html` only.
 Verified: `pnpm audit --audit-level=high` (only the two accepted advisories),
 `check:lockfile`, web type-check, lint (0 errors), tests (3,006) and production
 build (295 pages), backend sanitization suites (77 tests).
+
+## Node 24.22.1 moves everywhere at once, and a check holds it there (2026-10-23)
+
+Dependabot #152 bumped only the API image, `node:24.11.1-alpine` to
+`24.22.0-alpine`. Taken alone it would have had CI test on 24.11.1 while
+production ran 24.22.0, which is the drift the 2026-10-22 entry above warns
+about. 24.22.1 (2026-10-21) is a security release after 24.22.0, so the lowest
+patched release is that one, not the PR's.
+
+`.nvmrc`, CI `NODE_VERSION`, the three `FROM` lines (pinned to the multi-arch
+index digest
+`sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53`) and
+CLAUDE.md now all say 24.22.1. `check-manifest-overrides.mjs` gained check 5:
+CI's `NODE_VERSION` and every `FROM node:<x>` in an app Dockerfile must equal
+`.nvmrc`, so a Dockerfile-only bump now fails `check:lockfile` and CI instead of
+shipping.
+
+Verified locally (CI minutes exhausted): the runner image builds, rebuilds the
+argon2 and zstd native addons and boots against the local replica set and Redis
+(liveness and readiness 200, zstd round trip and argon2 hash inside the
+container). The backend unit suite passes on 24.22.1 (222 suites, 3,630 tests),
+and the script tests pass with the four new cases.
