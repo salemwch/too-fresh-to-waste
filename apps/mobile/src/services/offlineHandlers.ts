@@ -50,9 +50,12 @@ export function registerOfflineHandlers(): void {
       await favoritesService.setFavorite(type, offerId, isFavorite, offerName, offerImage);
     }
 
-    // The ids on screen may be a snapshot from before this write (a refetch on
-    // reconnect), and they are kept for a long time. This also cancels a
-    // refetch still in flight, which could carry that older snapshot.
+    // The favourites on screen may be a snapshot from before this write (a
+    // refetch on reconnect), and they are kept for a long time. Cancel first:
+    // invalidating refetches only the queries a screen is watching, and a
+    // fetch still in flight for one no screen watches would land after this
+    // write with the older snapshot and count as fresh.
+    await queryClient.cancelQueries({ queryKey: favoriteKeys.all });
     void queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
   });
 

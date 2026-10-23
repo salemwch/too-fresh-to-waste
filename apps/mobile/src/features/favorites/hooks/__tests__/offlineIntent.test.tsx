@@ -8,16 +8,21 @@
  * flips the wrong way. Found on a device on 2026-10-23
  * (`.claude/work/offline-favourite-intent.md`).
  *
- * Everything real from the hook down to axios: useFavoriteToggle, useIsFavorite,
- * the offline queue and its handlers, favoritesService and apiClient. Only the
- * server is fake, an axios adapter holding one user's favourites, and the
- * network state is a flag.
+ * Real from the hook down to axios: useFavoriteToggle, useIsFavorite, the
+ * offline queue and its handlers, favoritesService, reviewsService and
+ * apiClient. Fake or mocked:
+ *   - the server: an axios adapter holding one user's favourites and reviews
+ *   - the network state, a flag; "reconnect" is the flush NetInfo would start
+ *   - the shared query client (one instance, no retries), the session
+ *     (SecureStorage, authRefresh, the auth selector), the store accessor,
+ *     navigation, NetInfo, the logger and the toasts
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AxiosError } from 'axios';
 import React from 'react';
+import Toast from 'react-native-toast-message';
 
 import { queryClient } from '@/lib/react-query/queryClient';
 import { apiClient } from '@/services/apiClient';
@@ -77,13 +82,17 @@ jest.mock('@/hooks/redux', () => ({
 }));
 
 const OFFER = '650000000000000000000001';
+const OTHER_OFFER = '650000000000000000000002';
+const USER = 'user-1';
 
 // ─── The fake server ────────────────────────────────────────────────────────
 
-type Route = 'ids' | 'check' | 'toggle';
+type Route = 'ids' | 'check' | 'toggle' | 'review';
 
 interface FakeServer {
   readonly favourites: Set<string>;
+  /** Review bodies received, in order. */
+  readonly reviews: unknown[];
   /** Every request, as `route itemId`. */
   readonly requests: string[];
   /** Toggles applied, including one whose reply was lost. */
@@ -96,6 +105,11 @@ interface FakeServer {
   beforeNextToggle(change: () => void): void;
   /** Holds the next request to this route until the returned function runs. */
   holdNext(route: Route): () => void;
+  /**
+   * Answers the next request to this route as the server is now, then holds
+   * the reply until the returned function runs: a reply already on its way.
+   */
+  holdNextReply(route: Route): () => void;
 }
 
 function envelope<T>(config: InternalAxiosRequestConfig, data: T): AxiosResponse {
@@ -117,17 +131,34 @@ function routeOf(config: InternalAxiosRequestConfig): { route: Route; itemId: st
     const body = JSON.parse(String(config.data)) as { itemId: string };
     return { route: 'toggle', itemId: body.itemId };
   }
+  if (url.endsWith('/reviews') && config.method === 'post') {
+    const body = JSON.parse(String(config.data)) as { orderId: string };
+    return { route: 'review', itemId: body.orderId };
+  }
   throw new Error(`fake server: no route for ${config.method ?? ''} ${url}`);
 }
 
 function createServer(initial: readonly string[]): FakeServer {
   const failures = new Map<Route, number>();
   const holds = new Map<Route, Promise<void>>();
+  const replyHolds = new Map<Route, Promise<void>>();
   let loseReply = false;
+
+  const held = (into: Map<Route, Promise<void>>, route: Route): (() => void) => {
+    let release!: () => void;
+    into.set(
+      route,
+      new Promise<void>(resolve => {
+        release = resolve;
+      }),
+    );
+    return () => release();
+  };
   let beforeToggle: (() => void) | undefined;
 
   const server: FakeServer = {
     favourites: new Set(initial),
+    reviews: [],
     requests: [],
     toggles: 0,
     failNext: (route, status) => failures.set(route, status),
@@ -137,16 +168,8 @@ function createServer(initial: readonly string[]): FakeServer {
     beforeNextToggle: change => {
       beforeToggle = change;
     },
-    holdNext: route => {
-      let release!: () => void;
-      holds.set(
-        route,
-        new Promise<void>(resolve => {
-          release = resolve;
-        }),
-      );
-      return () => release();
-    },
+    holdNext: route => held(holds, route),
+    holdNextReply: route => held(replyHolds, route),
   };
 
   const adapter: AxiosAdapter = async config => {
@@ -172,8 +195,20 @@ function createServer(initial: readonly string[]): FakeServer {
       );
     }
 
-    if (route === 'ids') return envelope(config, { ids: [...server.favourites] });
+    if (route === 'ids') {
+      const reply = envelope(config, { ids: [...server.favourites] });
+      const replyHold = replyHolds.get(route);
+      if (replyHold) {
+        replyHolds.delete(route);
+        await replyHold;
+      }
+      return reply;
+    }
     if (route === 'check') return envelope(config, { isFavorite: server.favourites.has(itemId) });
+    if (route === 'review') {
+      server.reviews.push(JSON.parse(String(config.data)));
+      return envelope(config, { _id: 'review-1' });
+    }
 
     beforeToggle?.();
     beforeToggle = undefined;
@@ -197,11 +232,11 @@ function createServer(initial: readonly string[]): FakeServer {
 
 const originalAdapter = apiClient.defaults.adapter;
 
-function renderHeart() {
+function renderHeart(offerId: string = OFFER) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient as QueryClient}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useFavoriteToggle(OFFER, 'Panier', 'img'), { wrapper });
+  return renderHook(() => useFavoriteToggle(offerId, 'Panier', 'img'), { wrapper });
 }
 
 type Heart = ReturnType<typeof renderHeart>;
@@ -237,7 +272,13 @@ beforeAll(() => {
 beforeEach(() => {
   mockOffline = false;
   installTestStorage(READY_HEALTH, memoryStores({ app: createMemoryStore() }));
+  offlineWriteQueue.setOwner(USER);
   queryClient.clear();
+  jest.mocked(Toast.show).mockClear();
+});
+
+afterEach(() => {
+  offlineWriteQueue.setOwner(null);
 });
 
 afterAll(() => {
@@ -480,5 +521,267 @@ describe('the heart while a write is queued', () => {
 
     expect(server.favourites.has(OFFER)).toBe(true);
     expect(offlineWriteQueue.peek()).toEqual([]);
+  });
+});
+
+describe('what a queued write refreshes', () => {
+  it('marks the Favorites tab list stale once a queued write lands', async () => {
+    createServer([]);
+    const list = favoriteKeys.infinite({});
+    queryClient.setQueryData(list, { pages: [], pageParams: [] });
+    offlineWriteQueue.enqueue({
+      id: `FAVORITE_TOGGLE:${OFFER}`,
+      type: 'FAVORITE_TOGGLE',
+      payload: { favoriteType: 'offer', offerId: OFFER, isFavorite: true },
+    });
+
+    await reconnect();
+
+    expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
+  });
+});
+
+describe('a reply that left before a queued write landed', () => {
+  it('is not kept as fresh when its screen closed before it arrived', async () => {
+    // A refetch starts, the screen closes (nothing watches the ids), the queued
+    // write lands, then the reply, computed before it, arrives.
+    const server = createServer([OFFER]);
+    const view = renderHeart();
+    await heartLoaded(view, true);
+
+    const release = server.holdNextReply('ids');
+    act(() => {
+      void queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
+    });
+    await waitFor(() => expect(server.requests.filter(r => r === 'ids')).toHaveLength(2));
+    view.unmount();
+
+    offlineWriteQueue.enqueue({
+      id: `FAVORITE_TOGGLE:${OFFER}`,
+      type: 'FAVORITE_TOGGLE',
+      payload: { favoriteType: 'offer', offerId: OFFER, isFavorite: false },
+    });
+    await reconnect();
+    expect(server.favourites.has(OFFER)).toBe(false);
+    release();
+    await act(async () => {
+      await new Promise<void>(resolve => setImmediate(resolve));
+    });
+
+    const reopened = renderHeart();
+    await heartLoaded(reopened, false);
+  });
+});
+
+describe('a review queued offline', () => {
+  it('is sent as it was written once the network is back', async () => {
+    const server = createServer([]);
+    const review = { orderId: 'order-1', rating: 4, comment: 'Très bon' };
+    offlineWriteQueue.enqueue({
+      id: 'REVIEW_SUBMIT:order-1',
+      type: 'REVIEW_SUBMIT',
+      payload: review as never,
+    });
+
+    await reconnect();
+
+    expect(server.reviews).toEqual([review]);
+    expect(offlineWriteQueue.peek()).toEqual([]);
+  });
+
+  it('stays queued when the send fails', async () => {
+    const server = createServer([]);
+    server.failNext('review', 503);
+    offlineWriteQueue.enqueue({
+      id: 'REVIEW_SUBMIT:order-1',
+      type: 'REVIEW_SUBMIT',
+      payload: { orderId: 'order-1', rating: 4 } as never,
+    });
+
+    await reconnect();
+
+    expect(server.reviews).toEqual([]);
+    expect(offlineWriteQueue.peek()).toHaveLength(1);
+  });
+});
+
+describe('a tap online with nothing queued', () => {
+  it('adds a favourite with one toggle and says it was saved', async () => {
+    const server = createServer([]);
+    const view = renderHeart();
+    await heartLoaded(view, false);
+
+    await tap(view);
+
+    expect(server.favourites.has(OFFER)).toBe(true);
+    expect(server.toggles).toBe(1);
+    expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
+  });
+
+  it('does what the heart showed when the server changed on another device', async () => {
+    // The heart loaded empty; another device then added the favourite. A
+    // toggle would remove it, the opposite of the tap.
+    const server = createServer([]);
+    const view = renderHeart();
+    await heartLoaded(view, false);
+    server.favourites.add(OFFER);
+
+    await tap(view);
+
+    expect(server.favourites.has(OFFER)).toBe(true);
+    expect(server.toggles).toBe(0);
+  });
+
+  it('two hearts on one offer: the last tap wins', async () => {
+    // The card's heart and the details screen's, each with its own mutation.
+    const server = createServer([]);
+    const card = renderHeart();
+    const details = renderHeart();
+    await heartLoaded(card, false);
+
+    const release = server.holdNext('check');
+    let adding!: Promise<void>;
+    act(() => {
+      adding = card.result.current.toggle();
+    });
+    await heartLoaded(details, true);
+    let removing!: Promise<void>;
+    act(() => {
+      removing = details.result.current.toggle(); // while the add is in flight
+    });
+    release();
+    await act(async () => {
+      await Promise.all([adding, removing]);
+    });
+
+    expect(server.favourites.has(OFFER)).toBe(false);
+    await heartLoaded(card, false);
+  });
+
+  it('a failed write puts back its own offer and leaves another one changed meanwhile', async () => {
+    const server = createServer([]);
+    const first = renderHeart(OFFER);
+    const second = renderHeart(OTHER_OFFER);
+    await heartLoaded(first, false);
+
+    const release = server.holdNext('check');
+    let failing!: Promise<void>;
+    act(() => {
+      failing = first.result.current.toggle();
+    });
+    await tap(second); // lands while the first is still in flight
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    server.failNext('toggle', 503); // the first one's, the only toggle left
+    server.holdNext('ids'); // the refetch after the failure never lands here
+    release();
+    await act(async () => {
+      await failing;
+    });
+
+    expect(queryClient.getQueryData(favoriteKeys.ids())).toEqual([OTHER_OFFER]);
+  });
+
+  it('a refetch while the write runs keeps the heart the user set', async () => {
+    // Another offer's queued write landing refetches the ids mid-request.
+    const server = createServer([]);
+    const view = renderHeart();
+    await heartLoaded(view, false);
+
+    const release = server.holdNext('toggle');
+    let adding!: Promise<void>;
+    act(() => {
+      adding = view.result.current.toggle();
+    });
+    await waitFor(() => expect(server.requests).toContain(`toggle ${OFFER}`));
+
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
+    });
+    expect(server.requests.filter(r => r === 'ids')).toHaveLength(2);
+    expect(queryClient.getQueryData(favoriteKeys.ids())).toEqual([OFFER]);
+
+    release();
+    await act(async () => {
+      await adding;
+    });
+    expect(server.favourites.has(OFFER)).toBe(true);
+  });
+});
+
+describe('after a write has landed', () => {
+  it('shows what the server holds again, not the state that write set', async () => {
+    const server = createServer([]);
+    const view = renderHeart();
+    await heartLoaded(view, false);
+    await tap(view); // add, online
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    server.favourites.delete(OFFER); // removed on another device
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
+    });
+
+    expect(queryClient.getQueryData(favoriteKeys.ids())).toEqual([]);
+  });
+});
+
+describe('before the favourites have loaded', () => {
+  it('shows an offline tap, and marks it stale so the rest is fetched', async () => {
+    const server = createServer([OTHER_OFFER]);
+    server.failNext('ids', 503);
+    const view = renderHeart();
+    await waitFor(() =>
+      expect(queryClient.getQueryState(favoriteKeys.ids())?.status).toBe('error'),
+    );
+
+    mockOffline = true;
+    await tap(view);
+
+    expect(queryClient.getQueryData(favoriteKeys.ids())).toEqual([OFFER]);
+    expect(queryClient.getQueryState(favoriteKeys.ids())?.isInvalidated).toBe(true);
+  });
+});
+
+describe('writes queued by another account', () => {
+  it('are neither shown nor sent, and go out when that account signs in again', async () => {
+    const server = createServer([]);
+    offlineWriteQueue.enqueue({
+      id: `FAVORITE_TOGGLE:${OFFER}`,
+      type: 'FAVORITE_TOGGLE',
+      payload: { favoriteType: 'offer', offerId: OFFER, isFavorite: true },
+    });
+
+    offlineWriteQueue.setOwner('user-2');
+    renderHeart();
+    await waitFor(() =>
+      expect(queryClient.getQueryState(favoriteKeys.ids())?.status).toBe('success'),
+    );
+    expect(queryClient.getQueryData(favoriteKeys.ids())).toEqual([]);
+    await reconnect();
+    expect(server.toggles).toBe(0);
+    expect(offlineWriteQueue.peek()).toHaveLength(1);
+
+    await act(async () => {
+      offlineWriteQueue.setOwner(USER);
+      await offlineWriteQueue.flush();
+    });
+    expect(server.favourites.has(OFFER)).toBe(true);
+    expect(offlineWriteQueue.peek()).toEqual([]);
+  });
+
+  it('a signed-out app sends nothing and keeps what is queued', async () => {
+    const server = createServer([]);
+    offlineWriteQueue.enqueue({
+      id: `FAVORITE_TOGGLE:${OFFER}`,
+      type: 'FAVORITE_TOGGLE',
+      payload: { favoriteType: 'offer', offerId: OFFER, isFavorite: true },
+    });
+
+    offlineWriteQueue.setOwner(null);
+    await reconnect();
+
+    expect(server.requests).toEqual([]);
+    expect(offlineWriteQueue.peek()).toHaveLength(1);
   });
 });

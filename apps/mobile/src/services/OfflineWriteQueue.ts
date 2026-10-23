@@ -1,8 +1,9 @@
 /**
  * OfflineWriteQueue
  *
- * Persists mutating API calls to MMKV when the device is offline and replays
- * them in FIFO order once connectivity returns.
+ * Persists mutating API calls to MMKV when the device is offline, or while an
+ * earlier write to the same subject still waits, and replays them in FIFO order
+ * once connectivity returns.
  *
  * Adding an operation
  * -------------------
@@ -31,8 +32,14 @@
  *     only right when an item carries the intent itself (the state wanted),
  *     never a step relative to the server (a toggle): two toggles collapsed
  *     into one invert the result.
- *   - An item replaced while its replay is in flight keeps the newer version:
- *     a replay removes only the version it sent (`enqueuedAt`).
+ *   - A flush sends the version queued when the item's turn comes, not the one
+ *     there when the flush began, and removes only the version it sent
+ *     (`enqueuedAt`): a tap during the flush is sent once, never overtaken.
+ *   - Every item belongs to the account that queued it (`ownerId`). Only the
+ *     signed-in account's items are sent, shown or replaced; another account's
+ *     wait for it to sign in again. Signed out, nothing is sent: a write sent
+ *     with no session ends in "session expired" for someone who signed out.
+ *   - An item with no handler yet (a flush before registration) is kept.
  *   - Max 100 items; oldest drop on overflow (FIFO eviction)
  *   - Flushes when the network comes back and when the app returns to the
  *     foreground, so an item whose replay failed while online is not left
@@ -71,8 +78,8 @@ interface QueueOperations {
     offerImage?: string;
     /**
      * The state the user left the heart in. Absent on items queued by builds
-     * before it was recorded (versionCode 98 and earlier), which are replayed
-     * as the single toggle those builds meant.
+     * before it was recorded (commits before 3f77325a), which are replayed as
+     * the single toggle those builds meant.
      */
     isFavorite?: boolean;
   };
@@ -92,11 +99,19 @@ type QueueItemType = keyof QueueOperations;
 export interface QueueItem<T extends QueueItemType = QueueItemType> {
   /** Stable id in the form `TYPE:subjectId`, so duplicates collapse. */
   id: string;
+  /**
+   * The account that queued it (`auth.user.userId`). Absent on items queued by
+   * builds before it was recorded: those belong to whoever signs in, as they
+   * did then.
+   */
+  ownerId?: string;
   type: T;
   payload: QueueOperations[T];
   /**
-   * When it was queued, in ms. Strictly increasing across the queue, so it
-   * also names the version of an item that was replaced under the same id.
+   * When it was queued, in ms. Each enqueue stamps past every item already
+   * queued, so two versions of one item never share a stamp and it names the
+   * version a replay sent. Items from older builds were stamped with the clock
+   * alone; their ids are unique per owner, so the pair still names one item.
    */
   enqueuedAt: number;
 }
@@ -115,6 +130,8 @@ class OfflineWriteQueue {
   private _flushRequested = false;
   private _netInfoUnsubscribe: (() => void) | null = null;
   private _appStateSubscription: { remove: () => void } | null = null;
+  /** The signed-in account, or null while signed out or not yet known. */
+  private _ownerId: string | null = null;
 
   // ── Persistence helpers ──────────────────────────────────────────────────
 
@@ -139,27 +156,55 @@ class OfflineWriteQueue {
     }
   }
 
+  /** The items the signed-in account may send, see and replace. */
+  private owned(items: QueueItem[]): QueueItem[] {
+    const owner = this._ownerId;
+    if (owner === null) return [];
+    return items.filter(i => i.ownerId === undefined || i.ownerId === owner);
+  }
+
   // ── Public API ───────────────────────────────────────────────────────────
+
+  /**
+   * Set the signed-in account (null when signed out). Its items waiting from
+   * an earlier session are sent now.
+   */
+  setOwner(ownerId: string | null): void {
+    if (ownerId === this._ownerId) return;
+    this._ownerId = ownerId;
+    if (this.hasPending()) void this.flush();
+  }
 
   /**
    * Add an item to the queue.
    * If an item with the same id already exists it is **replaced** (idempotent toggle logic).
    * If the queue exceeds MAX_ITEMS, the oldest entries are evicted.
    *
-   * @returns whether the item was saved. `false` while storage is in recovery
-   * or when the write failed; the caller must tell the user it was not kept.
+   * @returns whether the item was saved. `false` while storage is in recovery,
+   * with no account signed in, or when the write failed; the caller must tell
+   * the user it was not kept.
    */
-  enqueue<T extends QueueItemType>(item: Omit<QueueItem<T>, 'enqueuedAt'>): boolean {
+  enqueue<T extends QueueItemType>(item: Omit<QueueItem<T>, 'enqueuedAt' | 'ownerId'>): boolean {
     if (!isStorageDurable()) {
       Logger.warn('[OfflineWriteQueue] Refused: storage is in recovery', { id: item.id });
+      return false;
+    }
+    const ownerId = this._ownerId;
+    if (ownerId === null) {
+      Logger.warn('[OfflineWriteQueue] Refused: no account signed in', { id: item.id });
       return false;
     }
     const stored = this.read();
     // Two enqueues in one millisecond would share a stamp, and the stamp is how
     // a replay tells the version it sent from a newer one.
     const latest = stored.reduce((max, i) => Math.max(max, i.enqueuedAt), 0);
-    const items = stored.filter(i => i.id !== item.id); // deduplicate by id
-    const newItem = { ...item, enqueuedAt: Math.max(Date.now(), latest + 1) } as QueueItem;
+    const replaced = new Set(this.owned(stored).filter(i => i.id === item.id));
+    const items = stored.filter(i => !replaced.has(i)); // deduplicate by id, per owner
+    const newItem = {
+      ...item,
+      ownerId,
+      enqueuedAt: Math.max(Date.now(), latest + 1),
+    } as QueueItem;
     const updated = [...items, newItem].slice(-MAX_ITEMS); // FIFO eviction
     const saved = this.write(updated);
     Logger.debug('[OfflineWriteQueue] Enqueued', { id: item.id, total: updated.length, saved });
@@ -178,25 +223,26 @@ class OfflineWriteQueue {
     return this.read();
   }
 
-  /** The queued items of one operation, typed by it. */
+  /** The signed-in account's queued items of one operation, typed by it. */
   pending<T extends QueueItemType>(type: T): QueueItem<T>[] {
-    return this.read().filter((i): i is QueueItem<T> => i.type === type);
+    return this.owned(this.read()).filter((i): i is QueueItem<T> => i.type === type);
   }
 
-  /** True if an item with this id is waiting. */
+  /** True if the signed-in account has an item with this id waiting. */
   isQueued(id: string): boolean {
-    return this.read().some(i => i.id === id);
+    return this.owned(this.read()).some(i => i.id === id);
   }
 
-  /** True if there are pending items. */
+  /** True if the signed-in account has items waiting. */
   hasPending(): boolean {
-    return this.read().length > 0;
+    return this.owned(this.read()).length > 0;
   }
 
   /**
-   * Process all queued items in FIFO order.
+   * Process the signed-in account's queued items in FIFO order.
    * Handlers for each operation type must be registered via `registerHandler`.
-   * Items that succeed are removed; items that fail stay in the queue for the next flush.
+   * Items that succeed are removed; items that fail, or have no handler yet,
+   * stay in the queue for the next flush.
    *
    * Called while a flush runs, it asks the running flush for one more pass and
    * returns its promise, so an item queued meanwhile (a tap while its offer was
@@ -223,16 +269,24 @@ class OfflineWriteQueue {
   }
 
   private async flushOnce(): Promise<void> {
-    const items = this.read();
+    const items = this.owned(this.read());
     if (items.length === 0) return;
 
     Logger.info('[OfflineWriteQueue] Flushing', { count: items.length });
 
-    for (const item of items) {
+    for (const { id } of items) {
+      // Read again: a tap since this pass began replaced it, and the version
+      // to send is the newest. An older one sent first would land, then be
+      // undone by the newer, as two writes where the user asked for one.
+      const item = this.owned(this.read()).find(i => i.id === id);
+      if (!item) continue;
+
       const handler = this._handlers.get(item.type);
       if (!handler) {
-        Logger.warn('[OfflineWriteQueue] No handler for type', { type: item.type });
-        this.dequeueVersion(item);
+        // Before registration (a tap in the first second after launch). It is
+        // sent once registration starts listening: NetInfo calls a new listener
+        // with the current state at once, and that flushes when online.
+        Logger.warn('[OfflineWriteQueue] No handler yet, kept', { type: item.type });
         continue;
       }
 

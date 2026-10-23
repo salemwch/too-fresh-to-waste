@@ -6,21 +6,24 @@
  * mirrored server data, so the same favorites existed in three places (Redux,
  * the React Query cache, and MMKV via redux-persist) and could disagree.
  *
- * The optimistic contract is unchanged:
+ * The optimistic contract:
  *   1. the heart flips before the request leaves      → onMutate
- *   2. it rolls back if the request fails             → onError + snapshot
- *   3. a second toggle cannot race the first          → isPending
- *   4. offline toggles are queued, not sent           → offline branch below
+ *   2. it goes back if the request fails              → onError, this offer only
+ *   3. a second tap on this heart waits for the first → isPending; writes from
+ *      any heart or the queue to one offer run in turn (`setFavorite`)
+ *   4. offline taps are queued, not sent              → queue branch below
  *
  * Every write sets the state the heart now shows, never a toggle relative to
  * the server: the server may not hold what the heart showed (changed on another
  * device, a write still queued), and a toggle would then do the opposite.
  * While an offer has a write in the offline queue, the queue stays its only
- * writer, or that older write would land after this one and undo it.
+ * writer, or that older write would land after this one and undo it. On that
+ * path a tap replaces the queued write, and a failure leaves it queued for the
+ * next flush instead of going back.
  */
 
 import { useNavigation } from '@react-navigation/native';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
@@ -37,6 +40,22 @@ import { favoriteQueueId, withFavorite } from './queuedFavorites';
 import { useIsFavorite } from './useFavoriteIds';
 
 const NO_IDS: readonly string[] = [];
+
+/**
+ * Show one offer in or out of the favourite ids, leaving every other offer as
+ * the cache has it. Before the ids have loaded, the patch is all the cache
+ * holds, so it is marked stale: the next screen to read it fetches the rest
+ * instead of trusting one id for as long as the ids stay fresh.
+ */
+function showFavorite(queryClient: QueryClient, offerId: string, isFavorite: boolean): void {
+  const loaded = queryClient.getQueryData(favoriteKeys.ids()) !== undefined;
+  queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), current =>
+    withFavorite(current ?? NO_IDS, offerId, isFavorite),
+  );
+  if (!loaded) {
+    void queryClient.invalidateQueries({ queryKey: favoriteKeys.ids(), refetchType: 'none' });
+  }
+}
 
 export const useFavoriteToggle = (offerId: string, offerName?: string, offerImage?: string) => {
   const queryClient = useQueryClient();
@@ -60,22 +79,15 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
       // Stop an in-flight refetch from landing after the patch and undoing it.
       await queryClient.cancelQueries({ queryKey: favoriteKeys.ids() });
 
-      const previous = queryClient.getQueryData<readonly string[]>(favoriteKeys.ids());
-      queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), current =>
-        withFavorite(current ?? NO_IDS, offerId, isFavoriteNext),
-      );
-
-      return { previous };
+      showFavorite(queryClient, offerId, isFavoriteNext);
     },
 
-    onError: (error, _vars, context) => {
+    onError: (error, isFavoriteNext) => {
       Logger.error('Favorite toggle failed, rolling back', { offerId }, error as Error);
 
-      // Restore the exact snapshot rather than re-toggling: a plain re-toggle
-      // would be wrong if anything else changed the set meanwhile.
-      if (context?.previous !== undefined) {
-        queryClient.setQueryData(favoriteKeys.ids(), context.previous);
-      }
+      // Put back this offer only. Restoring a snapshot of the whole set would
+      // also undo any other offer changed while this request ran.
+      showFavorite(queryClient, offerId, !isFavoriteNext);
 
       Toast.show({
         type: 'error',
@@ -138,18 +150,25 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
       // Not saved (storage in recovery, or the write failed): leave the heart
       // as it was rather than show a change that will never reach the server.
       if (!queued) {
-        Toast.show({
-          type: 'error',
-          text1: t('favorites.offlineNotSaved'),
-          text2: t('favorites.offlineNotSavedHint'),
-          visibilityTime: 4000,
-        });
+        Toast.show(
+          isOffline
+            ? {
+                type: 'error',
+                text1: t('favorites.offlineNotSaved'),
+                text2: t('favorites.offlineNotSavedHint'),
+                visibilityTime: 4000,
+              }
+            : {
+                type: 'error',
+                text1: t('favorites.failedToUpdate'),
+                text2: t('favorites.checkConnection'),
+                visibilityTime: 4000,
+              },
+        );
         return;
       }
 
-      queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), current =>
-        withFavorite(current ?? NO_IDS, offerId, isFavoriteNext),
-      );
+      showFavorite(queryClient, offerId, isFavoriteNext);
 
       if (!isOffline) {
         // Online: send it now. A failure leaves it queued for the next flush.

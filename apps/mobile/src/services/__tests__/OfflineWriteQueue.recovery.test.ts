@@ -39,7 +39,12 @@ function install(status: 'ready' | 'recovery', app: KeyValueStore = createMemory
     status === 'ready' ? READY_HEALTH : recoveryHealth('key-missing'),
     memoryStores({ app }),
   );
+  offlineWriteQueue.setOwner('user-1');
 }
+
+afterEach(() => {
+  offlineWriteQueue.setOwner(null);
+});
 
 describe('OfflineWriteQueue and storage health', () => {
   it('saves an item to the encrypted store and says so', () => {

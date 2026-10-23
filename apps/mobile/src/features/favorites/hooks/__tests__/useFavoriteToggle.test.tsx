@@ -1,21 +1,23 @@
 /**
  * useFavoriteToggle — the optimistic contract
  *
- * These four guarantees used to live in `favoritesSlice` and were verified only
- * by inspection. They now live in React Query's mutation lifecycle, so they are
+ * These guarantees used to live in `favoritesSlice` and were verified only by
+ * inspection. They now live in React Query's mutation lifecycle, so they are
  * pinned here:
  *
  *   1. the heart flips before the request resolves
- *   2. it rolls back to the exact prior state if the request fails
- *   3. a second toggle cannot race the first
- *   4. offline toggles are queued and never sent
+ *   2. it goes back if the request fails, for this offer only
+ *   3. a second tap on this heart waits for the first
+ *   4. offline taps are queued and never sent
  *   5. a write sets the state the heart now shows, never a toggle
  *   6. while the offer has a write queued, the queue stays its only writer
+ *   7. an addition that is kept says so; a refused one says why
  *
  * (4) is the one that made this migration non-trivial: the optimistic patch has
  * to survive a cold start until the write queue drains, which is why the
- * favourites query is on the persister allowlist. The queue and the server are
- * real in offlineIntent.test.tsx; here they are mocks, to pin the hook alone.
+ * favourites query is on the persister allowlist. offlineIntent.test.tsx runs
+ * the real queue, handlers and service against a fake server; here they are
+ * mocks, to pin the hook alone.
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -33,6 +35,7 @@ jest.mock('../../services', () => ({
   favoritesService: {
     setFavorite: (...args: unknown[]) => mockSetFavorite(...args),
     getFavoriteIds: () => mockGetFavoriteIds(),
+    favoritesBeingSet: () => new Map(),
   },
 }));
 
@@ -72,12 +75,13 @@ import { useFavoriteToggle } from '../useFavoriteToggle';
 
 const OFFER = 'offer-1';
 
-function setup(seedIds: string[] = []) {
+/** `seedIds: null` leaves the ids unloaded, as before the first fetch lands. */
+function setup(seedIds: string[] | null = []) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   createdClients.push(queryClient);
-  queryClient.setQueryData(favoriteKeys.ids(), seedIds);
+  if (seedIds !== null) queryClient.setQueryData(favoriteKeys.ids(), seedIds);
 
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -159,9 +163,7 @@ describe('useFavoriteToggle', () => {
   });
 
   describe('rollback', () => {
-    // Restores the snapshot rather than re-toggling, so a concurrent change
-    // cannot be clobbered by an inverted guess.
-    it('restores the exact previous list when the request fails', async () => {
+    it('puts the offer back as it was when the request fails', async () => {
       mockSetFavorite.mockRejectedValue(new Error('network'));
       // The write failed, so the server still holds the original list — the
       // refetch that onSettled triggers must agree with the rollback.
@@ -174,6 +176,37 @@ describe('useFavoriteToggle', () => {
       });
 
       await waitFor(() => expect(idsIn(queryClient)).toEqual(seed));
+    });
+
+    it('leaves another offer changed while the request ran as it is', async () => {
+      // A snapshot of the whole set, restored, would undo that other change.
+      let fail!: (error: Error) => void;
+      mockSetFavorite.mockReturnValue(
+        new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        }),
+      );
+      mockGetFavoriteIds.mockReturnValue(new Promise(() => undefined)); // no refetch lands
+      const { result, queryClient } = setup(['other-offer']);
+
+      let toggling!: Promise<void>;
+      act(() => {
+        toggling = result.current.toggle();
+      });
+      await waitFor(() => expect(idsIn(queryClient)).toContain(OFFER));
+      act(() => {
+        queryClient.setQueryData<readonly string[]>(favoriteKeys.ids(), ids => [
+          ...(ids ?? []),
+          'third-offer',
+        ]);
+      });
+
+      fail(new Error('network'));
+      await act(async () => {
+        await toggling;
+      });
+
+      expect(idsIn(queryClient)).toEqual(['other-offer', 'third-offer']);
     });
 
     it('does not throw out of toggle when the request fails', async () => {
@@ -232,6 +265,91 @@ describe('useFavoriteToggle', () => {
         }),
       );
       expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'info' }));
+    });
+  });
+
+  describe('what the user is told', () => {
+    const saved = expect.objectContaining({
+      type: 'success',
+      text1: en.favorites.addedToFavorites,
+    });
+
+    it('says an addition was saved once it lands', async () => {
+      const { result } = setup([]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(Toast.show).toHaveBeenCalledWith(saved);
+    });
+
+    it('says nothing of saving a removal', async () => {
+      const { result } = setup([OFFER]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
+    });
+
+    it('says an addition was saved when it goes through the queue online', async () => {
+      mockIsQueued.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+      const { result } = setup([]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(Toast.show).toHaveBeenCalledWith(saved);
+    });
+
+    it('online, says the update failed, not "offline", when the queue refuses it', async () => {
+      mockIsQueued.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+      mockEnqueue.mockReturnValueOnce(false);
+      const { result, queryClient } = setup([]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(idsIn(queryClient)).not.toContain(OFFER);
+      expect(mockFlush).not.toHaveBeenCalled();
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text1: en.favorites.failedToUpdate,
+          text2: en.favorites.checkConnection,
+        }),
+      );
+      expect(Toast.show).not.toHaveBeenCalledWith(saved);
+    });
+  });
+
+  describe('before the favourite ids have loaded', () => {
+    it('shows the tap and marks the ids stale, so the rest is fetched', async () => {
+      mockIsOffline.mockReturnValue(true);
+      mockGetFavoriteIds.mockReturnValue(new Promise(() => undefined)); // still loading
+      const { result, queryClient } = setup(null);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(idsIn(queryClient)).toEqual([OFFER]);
+      expect(queryClient.getQueryState(favoriteKeys.ids())?.isInvalidated).toBe(true);
+    });
+
+    it('does not mark loaded ids stale', async () => {
+      mockIsOffline.mockReturnValue(true);
+      const { result, queryClient } = setup([]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(queryClient.getQueryState(favoriteKeys.ids())?.isInvalidated).toBe(false);
     });
   });
 

@@ -8,7 +8,12 @@ import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { createMemoryStore } from '@/storage/keyValueStore';
 import { installTestStorage, memoryStores, READY_HEALTH } from '@/test-utils/storageFixtures';
 
-import { favoriteQueueId, withFavorite, withQueuedFavorites } from '../queuedFavorites';
+import {
+  favoriteQueueId,
+  withFavorite,
+  withFavoritesBeingSet,
+  withQueuedFavorites,
+} from '../queuedFavorites';
 
 jest.mock('@react-native-community/netinfo', () => ({
   addEventListener: jest.fn(() => jest.fn()),
@@ -34,6 +39,11 @@ const shown = (serverIds: readonly string[]) =>
 
 beforeEach(() => {
   installTestStorage(READY_HEALTH, memoryStores({ app: createMemoryStore() }));
+  offlineWriteQueue.setOwner('user-1');
+});
+
+afterEach(() => {
+  offlineWriteQueue.setOwner(null);
 });
 
 describe('withQueuedFavorites', () => {
@@ -71,6 +81,21 @@ describe('withQueuedFavorites', () => {
       payload: { orderId: 'order-1', rating: 5 } as never,
     });
     expect(shown(['a'])).toEqual(['a']);
+  });
+});
+
+describe('withFavoritesBeingSet', () => {
+  it('shows each write still running as the state it sets', () => {
+    const beingSet = new Map([
+      ['a', false],
+      ['c', true],
+    ]);
+    expect(withFavoritesBeingSet(['a', 'b'], beingSet)).toEqual(['b', 'c']);
+  });
+
+  it('returns the same array when nothing is being set', () => {
+    const server = ['a'];
+    expect(withFavoritesBeingSet(server, new Map())).toBe(server);
   });
 });
 

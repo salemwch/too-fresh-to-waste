@@ -22,6 +22,8 @@ import { authKeys } from '@/features/auth/queryKeys';
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
 import { QueryProvider } from '@/lib/react-query';
 import { RootNavigator } from '@/navigation';
+import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
+import { queueOwnerFor } from '@/services/queueOwner';
 import { store, persistor } from '@/store';
 import { RehydrationGate } from '@/store/rehydrationOrchestrator';
 import { useAppVersionCheck } from '@/hooks/useAppVersionCheck';
@@ -229,6 +231,13 @@ function AppContent(): React.JSX.Element {
     ) {
       analytics.setUserId(null);
     }
+  }, [flowState, userId]);
+
+  // The offline queue sends, shows and replaces only the signed-in account's
+  // writes (services/queueOwner says when that changes).
+  useEffect(() => {
+    const owner = queueOwnerFor(flowState, userId);
+    if (owner !== undefined) offlineWriteQueue.setOwner(owner);
   }, [flowState, userId]);
 
   // ✅ Register / unregister FCM token based on auth state

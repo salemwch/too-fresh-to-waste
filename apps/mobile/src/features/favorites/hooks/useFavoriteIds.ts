@@ -31,9 +31,10 @@ import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { isAuthReadyForApiCalls } from '@/utils/tokenValidator';
 
 import { favoritesService } from '../services';
+import { FavoriteType } from '../types';
 
 import { favoriteKeys } from './favoriteKeys';
-import { withQueuedFavorites } from './queuedFavorites';
+import { withFavoritesBeingSet, withQueuedFavorites } from './queuedFavorites';
 
 const NO_IDS: readonly string[] = [];
 
@@ -71,13 +72,19 @@ function useFavoriteIds(): UseQueryResult<readonly string[]> {
 
   return useQuery({
     queryKey: favoriteKeys.ids(),
-    // A write still in the offline queue is newer than any server answer: a
-    // refetch at startup or on reconnect must not put back the heart the user
-    // just changed. The queue is read after the reply, so an item delivered
-    // meanwhile is no longer applied; the delivery refetches (offlineHandlers).
+    // A write still running or still in the offline queue is newer than any
+    // server answer: a refetch at startup, on reconnect or after another
+    // offer's write must not put back the heart the user just changed. Both
+    // are read after the reply, so a write that finished meanwhile is no
+    // longer applied, and it refetches when it lands. Queued writes go last:
+    // while an offer has one, the queue holds the user's latest word on it.
     queryFn: async (): Promise<readonly string[]> => {
       const { ids } = await favoritesService.getFavoriteIds();
-      return withQueuedFavorites(ids, offlineWriteQueue.pending('FAVORITE_TOGGLE'));
+      const beingSet = withFavoritesBeingSet(
+        ids,
+        favoritesService.favoritesBeingSet(FavoriteType.OFFER),
+      );
+      return withQueuedFavorites(beingSet, offlineWriteQueue.pending('FAVORITE_TOGGLE'));
     },
     enabled: isReady,
     // Favourites change only through this device's own toggles, which patch the

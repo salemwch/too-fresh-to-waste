@@ -5,7 +5,8 @@
  * same id while it ran (a tap during the replay) is kept and sent too. A flush
  * asked for while one runs makes that one go round again, and its caller's
  * await covers it. Items left after a failure go out when the app comes back to
- * the foreground, not only on the next network change.
+ * the foreground, not only on the next network change. Only the signed-in
+ * account's items are sent or shown; another account's wait.
  */
 
 import { AppState } from 'react-native';
@@ -66,11 +67,20 @@ function recordingHandler() {
 
 const intents = () => offlineWriteQueue.peek().map(i => (i.payload as Sent['payload']).isFavorite);
 
+/** Lets a flush started by a listener run to the end. */
+const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
+const QUEUE_KEY = '@wfa:offline_write_queue';
+let disk = createMemoryStore();
+
 beforeEach(() => {
-  installTestStorage(READY_HEALTH, memoryStores({ app: createMemoryStore() }));
+  disk = createMemoryStore();
+  installTestStorage(READY_HEALTH, memoryStores({ app: disk }));
+  offlineWriteQueue.setOwner('user-1');
 });
 
 afterEach(() => {
+  offlineWriteQueue.setOwner(null);
   jest.restoreAllMocks();
 });
 
@@ -142,6 +152,42 @@ describe('a replay and a newer version of the same item', () => {
     expect(offlineWriteQueue.peek().map(i => i.id)).toEqual(['FAVORITE_TOGGLE:b']);
   });
 
+  it('sends the version queued when its turn comes, not the one there when the flush began', async () => {
+    const handler = recordingHandler();
+    offlineWriteQueue.enqueue(favorite('a', true));
+    offlineWriteQueue.enqueue(favorite('b', true));
+
+    handler.holdNext(); // a is in flight
+    const flushing = offlineWriteQueue.flush();
+    await Promise.resolve();
+    offlineWriteQueue.enqueue(favorite('b', false)); // a tap on b meanwhile
+    handler.release();
+    await flushing;
+
+    expect(handler.sent.map(i => [i.payload.offerId, i.payload.isFavorite])).toEqual([
+      ['a', true],
+      ['b', false],
+    ]);
+    expect(offlineWriteQueue.peek()).toEqual([]);
+  });
+
+  it('keeps an item it has no handler for yet, and sends the rest', async () => {
+    // A flush in the first moments after launch, before registration. No
+    // REVIEW_SUBMIT handler is registered in this file.
+    const handler = recordingHandler();
+    offlineWriteQueue.enqueue({
+      id: 'REVIEW_SUBMIT:order-1',
+      type: 'REVIEW_SUBMIT',
+      payload: { orderId: 'order-1', rating: 5 } as never,
+    });
+    offlineWriteQueue.enqueue(favorite('a', true));
+
+    await offlineWriteQueue.flush();
+
+    expect(handler.sent).toHaveLength(1);
+    expect(offlineWriteQueue.peek().map(i => i.id)).toEqual(['REVIEW_SUBMIT:order-1']);
+  });
+
   it('stamps two items queued in the same millisecond apart', () => {
     jest.spyOn(Date, 'now').mockReturnValue(1_000);
 
@@ -176,7 +222,7 @@ describe('flushing on the way back to the foreground', () => {
     offlineWriteQueue.enqueue(favorite('a', true));
 
     onChange('active');
-    await offlineWriteQueue.flush();
+    await settle();
 
     expect(handler.sent).toHaveLength(1);
     expect(offlineWriteQueue.peek()).toEqual([]);
@@ -201,5 +247,83 @@ describe('flushing on the way back to the foreground', () => {
     offlineWriteQueue.stopListening();
 
     expect(remove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('whose items the queue sends', () => {
+  it("sends only the signed-in account's items, and keeps another's", async () => {
+    const handler = recordingHandler();
+    offlineWriteQueue.enqueue(favorite('a', true));
+    offlineWriteQueue.setOwner('user-2');
+    offlineWriteQueue.enqueue(favorite('b', true));
+
+    await offlineWriteQueue.flush();
+
+    expect(handler.sent.map(i => i.payload.offerId)).toEqual(['b']);
+    expect(offlineWriteQueue.peek().map(i => [i.id, i.ownerId])).toEqual([
+      ['FAVORITE_TOGGLE:a', 'user-1'],
+    ]);
+  });
+
+  it('keeps the same offer queued by two accounts apart', () => {
+    offlineWriteQueue.enqueue(favorite('a', true));
+    offlineWriteQueue.setOwner('user-2');
+    offlineWriteQueue.enqueue(favorite('a', false));
+
+    expect(offlineWriteQueue.peek()).toHaveLength(2);
+    expect(offlineWriteQueue.pending('FAVORITE_TOGGLE').map(i => i.payload.isFavorite)).toEqual([
+      false,
+    ]);
+    expect(offlineWriteQueue.isQueued('FAVORITE_TOGGLE:a')).toBe(true);
+    offlineWriteQueue.setOwner('user-3');
+    expect(offlineWriteQueue.isQueued('FAVORITE_TOGGLE:a')).toBe(false);
+    expect(offlineWriteQueue.hasPending()).toBe(false);
+  });
+
+  it('gives an item an older build queued, with no owner, to whoever is signed in', () => {
+    disk.set(
+      QUEUE_KEY,
+      JSON.stringify([
+        {
+          id: 'FAVORITE_TOGGLE:a',
+          type: 'FAVORITE_TOGGLE',
+          payload: { favoriteType: 'offer', offerId: 'a' },
+          enqueuedAt: 5,
+        },
+      ]),
+    );
+    expect(offlineWriteQueue.isQueued('FAVORITE_TOGGLE:a')).toBe(true);
+
+    offlineWriteQueue.enqueue(favorite('a', true)); // replaces it, not beside it
+
+    expect(offlineWriteQueue.peek().map(i => [i.ownerId, i.payload])).toEqual([
+      ['user-1', { favoriteType: 'offer', offerId: 'a', isFavorite: true }],
+    ]);
+  });
+
+  it('signed out, refuses new items and sends or shows none', async () => {
+    const handler = recordingHandler();
+    offlineWriteQueue.enqueue(favorite('a', true));
+    offlineWriteQueue.setOwner(null);
+
+    expect(offlineWriteQueue.enqueue(favorite('b', true))).toBe(false);
+    expect(offlineWriteQueue.pending('FAVORITE_TOGGLE')).toEqual([]);
+    expect(offlineWriteQueue.hasPending()).toBe(false);
+    await offlineWriteQueue.flush();
+
+    expect(handler.sent).toEqual([]);
+    expect(offlineWriteQueue.peek().map(i => i.id)).toEqual(['FAVORITE_TOGGLE:a']);
+  });
+
+  it('sends what an account left waiting when it signs in again', async () => {
+    const handler = recordingHandler();
+    offlineWriteQueue.enqueue(favorite('a', true));
+    offlineWriteQueue.setOwner(null);
+
+    offlineWriteQueue.setOwner('user-1');
+    await settle();
+
+    expect(handler.sent.map(i => i.payload.offerId)).toEqual(['a']);
+    expect(offlineWriteQueue.peek()).toEqual([]);
   });
 });
