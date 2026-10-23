@@ -75,6 +75,12 @@ merchants
 
 #### 5. ✅ Offers: Favorite Events Listener
 
+> **Removed 2026-10-23 (c2cd99b1).** This listener was a second `favoriteCount`
+> counter. Every favourite add and remove now changes the count once, in the
+> favourite's own transaction (`favorites.service.ts`), and nothing consumes
+> `favorite.*`. If production routed it through RabbitMQ, the two queues below
+> have no consumer and can be deleted on the broker.
+
 **File:** `src/offers/listeners/favorite-events.listener.ts` **Events:**
 
 - `favorite.added`

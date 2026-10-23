@@ -530,7 +530,8 @@ docker-compose logs rabbitmq
 - `src/users/listeners/user-privacy-events.listener.ts`
 - `src/users/listeners/user-lifecycle-events.listener.ts`
 - `src/users/listeners/user-security-events.listener.ts`
-- `src/offers/listeners/favorite-events.listener.ts`
+- `src/offers/listeners/favorite-events.listener.ts` (removed on 2026-10-23,
+  c2cd99b1)
 
 **Template for Migration**:
 
