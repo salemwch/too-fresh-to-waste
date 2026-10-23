@@ -20,6 +20,18 @@ function getStrengthScore(password: string): number {
   return Math.min(score, 5);
 }
 
+type StrengthKey = 'veryWeak' | 'weak' | 'fair' | 'good' | 'strong' | 'veryStrong';
+
+/** One label per score, 0 to 5. */
+const STRENGTH_KEYS: readonly StrengthKey[] = [
+  'veryWeak',
+  'weak',
+  'fair',
+  'good',
+  'strong',
+  'veryStrong',
+];
+
 const strengthColors = [
   'bg-destructive',
   'bg-destructive',
@@ -30,13 +42,14 @@ const strengthColors = [
 ];
 
 export function PasswordStrengthIndicator({ password }: PasswordStrengthIndicatorProps) {
-  const t = useTranslations('auth');
+  // In `common`, not `auth`: the indicator also renders on the merchant security
+  // and merchant signup pages, whose layouts do not carry `auth`.
+  const t = useTranslations('common.passwordStrength');
   const score = useMemo(() => getStrengthScore(password), [password]);
 
   if (!password) return null;
 
-  const strengthKeys = ['veryWeak', 'weak', 'fair', 'good', 'strong', 'veryStrong'] as const;
-  const strengthKey = strengthKeys[score] ?? 'veryWeak';
+  const strengthKey: StrengthKey = STRENGTH_KEYS[score] ?? 'veryWeak';
 
   return (
     <div className='space-y-xs'>
@@ -51,7 +64,7 @@ export function PasswordStrengthIndicator({ password }: PasswordStrengthIndicato
           />
         ))}
       </div>
-      <p className='text-xs text-muted-foreground'>{t(`passwordStrength.${strengthKey}`)}</p>
+      <p className='text-xs text-muted-foreground'>{t(strengthKey)}</p>
     </div>
   );
 }

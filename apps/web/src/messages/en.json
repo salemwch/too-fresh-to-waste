@@ -79,6 +79,14 @@
       "title": "Can’t reach the server",
       "body": "We couldn’t check your session because the server didn’t answer. We’re trying again automatically.",
       "retry": "Try again"
+    },
+    "passwordStrength": {
+      "veryWeak": "Very weak",
+      "weak": "Weak",
+      "fair": "Fair",
+      "good": "Good",
+      "strong": "Strong",
+      "veryStrong": "Very strong"
     }
   },
   "nav": {
@@ -726,14 +734,6 @@
     "verifyEmailFailedMessage": "The verification link is invalid or has expired. Please request a new verification email.",
     "verifyEmailFailedBackToLogin": "Back to Login",
     "verifyEmailMissingToken": "Invalid verification link. Please check your email and try again.",
-    "passwordStrength": {
-      "veryWeak": "Very weak",
-      "weak": "Weak",
-      "fair": "Fair",
-      "good": "Good",
-      "strong": "Strong",
-      "veryStrong": "Very strong"
-    },
     "loginNotice": {
       "expired": "Your session has ended. Please sign in again.",
       "suspended": "Your account has been disabled, so you were signed out. Contact us if you think this is a mistake.",
@@ -1046,13 +1046,20 @@
         "bagsSaved": "Bags Saved",
         "ordersCount": "Total Orders",
         "currentTier": "Current Tier",
-        "referrals": "Referrals"
+        "referrals": "Referrals",
+        "nextTier": "Next tier"
       },
       "tier": {
         "title": "Tier Progress",
-        "nextTier": "Next tier: {tier} at {points} pts",
         "maxTier": "You've reached the highest tier!",
-        "multiplier": "{multiplier}x points multiplier"
+        "multiplier": "{multiplier}x points multiplier",
+        "progress": "{current, number} / {target, plural, one {# point} other {# points}}",
+        "names": {
+          "bronze": "Bronze",
+          "silver": "Silver",
+          "gold": "Gold",
+          "platinum": "Platinum"
+        }
       },
       "badges": {
         "title": "Badges",
@@ -1072,13 +1079,31 @@
         "loginStreak": "Login Streak",
         "purchaseStreak": "Purchase Streak",
         "reviewsWritten": "Reviews Written",
-        "days": "days"
+        "subtitle": "Streaks, referrals and reviews that earn you points",
+        "streakDays": "{count, plural, one {# day} other {# days}}",
+        "best": "Best: {count, plural, one {# day} other {# days}}",
+        "bagsProgress": "{current, number} / {target, plural, one {# bag} other {# bags}}",
+        "daysLeft": "{count, plural, =0 {Ends today} one {# day left} other {# days left}}",
+        "pending": "{count, plural, =0 {None pending} other {# pending}}",
+        "pointsEarned": "{count, plural, one {+# point} other {+# points}}",
+        "loadError": "We couldn’t load your progress."
       },
       "donations": {
         "title": "Donation History",
         "subtitle": "Points donated to food relief",
         "noDonations": "No donations yet",
-        "meals": "{count} meals funded"
+        "emptyDescription": "Donate points to help fund meals for families in need.",
+        "loadError": "We couldn’t load your donations.",
+        "points": "{count, plural, one {# point} other {# points}}",
+        "quote": "“{message}”",
+        "donate": "Donate points",
+        "amount": "Points to donate",
+        "anonymous": "Donate anonymously",
+        "message": "Message (optional)",
+        "submit": "Donate",
+        "submitting": "Donating…",
+        "success": "Thank you! Your points will help feed families in need.",
+        "error": "We couldn’t donate your points. Check your available balance and try again."
       },
       "empty": {
         "title": "No loyalty account",
@@ -3235,6 +3260,7 @@
       "feature_request": "Feature Request",
       "other": "Other"
     },
+    "categoryLabel": "Category",
     "priorityLabel": "Priority",
     "statusLabel": "Status",
     "actions": "Actions",

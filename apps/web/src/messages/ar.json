@@ -79,6 +79,14 @@
       "title": "تعذّر الوصول إلى الخادم",
       "body": "لم نتمكن من التحقق من جلستك لأن الخادم لا يستجيب. نعيد المحاولة تلقائيًا.",
       "retry": "إعادة المحاولة"
+    },
+    "passwordStrength": {
+      "veryWeak": "ضعيفة جدًا",
+      "weak": "ضعيفة",
+      "fair": "مقبولة",
+      "good": "جيدة",
+      "strong": "قوية",
+      "veryStrong": "قوية جدًا"
     }
   },
   "nav": {
@@ -726,14 +734,6 @@
     "verifyEmailFailedMessage": "رابط التحقق غير صالح أو منتهي الصلاحية. يرجى طلب بريد تحقق جديد.",
     "verifyEmailFailedBackToLogin": "العودة لتسجيل الدخول",
     "verifyEmailMissingToken": "رابط التحقق غير صالح. يرجى التحقق من بريدك الإلكتروني والمحاولة مرة أخرى.",
-    "passwordStrength": {
-      "veryWeak": "ضعيفة جدًا",
-      "weak": "ضعيفة",
-      "fair": "مقبولة",
-      "good": "جيدة",
-      "strong": "قوية",
-      "veryStrong": "قوية جدًا"
-    },
     "loginNotice": {
       "expired": "انتهت جلستك. يُرجى تسجيل الدخول من جديد.",
       "suspended": "تم تعطيل حسابك، لذلك سُجِّل خروجك. تواصل معنا إذا كنت تعتقد أن ذلك خطأ.",
@@ -1046,7 +1046,8 @@
         "bagsSaved": "الأكياس المنقذة",
         "ordersCount": "عدد الطلبات",
         "availablePoints": "المتاحة",
-        "referrals": "الإحالات"
+        "referrals": "الإحالات",
+        "nextTier": "المستوى التالي"
       },
       "badges": {
         "title": "الشارات",
@@ -1066,13 +1067,31 @@
         "loginStreak": "سلسلة تسجيل الدخول",
         "purchaseStreak": "سلسلة الشراء",
         "reviewsWritten": "التقييمات المكتوبة",
-        "days": "يوم"
+        "subtitle": "سلاسل وإحالات وتقييمات تكسبك النقاط",
+        "streakDays": "{count, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+        "best": "الأفضل: {count, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}",
+        "bagsProgress": "{current, number} / {target, plural, zero {# كيس} one {كيس واحد} two {كيسان} few {# أكياس} many {# كيسًا} other {# كيس}}",
+        "daysLeft": "{count, plural, =0 {ينتهي اليوم} one {يتبقى يوم واحد} two {يتبقى يومان} few {يتبقى # أيام} many {يتبقى # يومًا} other {يتبقى # يوم}}",
+        "pending": "{count, plural, =0 {لا شيء قيد الانتظار} other {# قيد الانتظار}}",
+        "pointsEarned": "{count, plural, zero {+# نقطة} one {+نقطة واحدة} two {+نقطتان} few {+# نقاط} many {+# نقطة} other {+# نقطة}}",
+        "loadError": "تعذّر تحميل تقدّمك."
       },
       "donations": {
         "title": "سجل التبرعات",
         "subtitle": "نقاطك المتبرع بها",
         "noDonations": "لا توجد تبرعات بعد",
-        "meals": "{count} وجبة مموّلة"
+        "emptyDescription": "تبرّع بنقاطك للمساعدة في تمويل وجبات لعائلات محتاجة.",
+        "loadError": "تعذّر تحميل تبرعاتك.",
+        "points": "{count, plural, zero {# نقطة} one {نقطة واحدة} two {نقطتان} few {# نقاط} many {# نقطة} other {# نقطة}}",
+        "quote": "«{message}»",
+        "donate": "التبرع بالنقاط",
+        "amount": "النقاط المراد التبرع بها",
+        "anonymous": "تبرّع دون الكشف عن هويتك",
+        "message": "رسالة (اختياري)",
+        "submit": "تبرّع",
+        "submitting": "جارٍ التبرع…",
+        "success": "شكرًا لك! ستساعد نقاطك في إطعام عائلات محتاجة.",
+        "error": "تعذّر التبرع بنقاطك. تحقّق من رصيدك المتاح وحاول مرة أخرى."
       },
       "empty": {
         "title": "برنامج الولاء",
@@ -1081,9 +1100,15 @@
       "error": "فشل تحميل بيانات الولاء. يرجى المحاولة مرة أخرى.",
       "tier": {
         "title": "تقدّم المستوى",
-        "nextTier": "المستوى التالي: {tier} عند {points} نقطة",
         "maxTier": "لقد بلغت أعلى مستوى!",
-        "multiplier": "مضاعف النقاط {multiplier}x"
+        "multiplier": "مضاعف النقاط {multiplier}x",
+        "progress": "{current, number} / {target, plural, zero {# نقطة} one {نقطة واحدة} two {نقطتان} few {# نقاط} many {# نقطة} other {# نقطة}}",
+        "names": {
+          "bronze": "برونزي",
+          "silver": "فضي",
+          "gold": "ذهبي",
+          "platinum": "بلاتيني"
+        }
       }
     },
     "quickActions": "إجراءات سريعة",
@@ -3235,6 +3260,7 @@
       "feature_request": "طلب ميزة",
       "other": "أخرى"
     },
+    "categoryLabel": "الفئة",
     "priorityLabel": "الأولوية",
     "statusLabel": "الحالة",
     "actions": "إجراءات",

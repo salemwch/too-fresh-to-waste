@@ -111,7 +111,7 @@ export default function SupportTicketsPage() {
       },
       {
         key: 'category',
-        header: t('category'),
+        header: t('categoryLabel'),
         className: 'hidden md:table-cell',
         render: ticket => (
           <Badge variant='outline' className='text-xs'>

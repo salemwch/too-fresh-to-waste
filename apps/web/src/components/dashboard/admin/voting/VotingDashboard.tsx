@@ -71,6 +71,8 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
   const t = useTranslations('adminVoting.live');
   const tStatus = useTranslations('adminVoting.status');
   const tToast = useTranslations('adminVoting.toast');
+  // The cycle table's label, so the two never drift: 'Cycle #{number}'.
+  const tTable = useTranslations('adminVoting.table');
   const fmt = useFormat();
   const queryClient = useQueryClient();
   const locale = useLocale();
@@ -143,7 +145,7 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
         <CardContent>
           <div className='flex flex-wrap gap-lg text-sm text-muted-foreground'>
             {countdown && <span className='font-medium text-foreground'>{countdown}</span>}
-            <span>{t('cycleNumber', { number: cycle.cycleNumber })}</span>
+            <span>{tTable('cycleNumber', { number: cycle.cycleNumber })}</span>
             {cycle.ballotOpensAt && (
               <span>
                 {t('ballot')} {fmt.dateShort(cycle.ballotOpensAt) ?? MISSING_COUNT}

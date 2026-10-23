@@ -2,12 +2,8 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { loyaltyService } from '@/services/loyalty.service';
-import type {
-  LoyaltyAccount,
-  LoyaltyStats,
-  GamificationProgress,
-  DonationHistoryItem,
-} from '@/types/loyalty';
+import type { GamificationStats, PointTransaction } from '@foodwaste/shared';
+import type { LoyaltyAccount, LoyaltyStats } from '@/types/loyalty';
 
 const loyaltyKeys = {
   all: ['loyalty'] as const,
@@ -44,7 +40,7 @@ export function useLoyaltyStats() {
 export function useGamification() {
   return useQuery({
     queryKey: loyaltyKeys.gamification(),
-    queryFn: async (): Promise<GamificationProgress> => {
+    queryFn: async (): Promise<GamificationStats> => {
       const response = await loyaltyService.getGamification();
       return response.data.data;
     },
@@ -66,7 +62,7 @@ export function useReferralCode() {
 export function useDonationHistory() {
   return useQuery({
     queryKey: loyaltyKeys.donations(),
-    queryFn: async (): Promise<DonationHistoryItem[]> => {
+    queryFn: async (): Promise<PointTransaction[]> => {
       const response = await loyaltyService.getDonationHistory();
       return response.data.data;
     },

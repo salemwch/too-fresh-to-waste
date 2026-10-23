@@ -7,7 +7,7 @@ import { useAppLaunchModal } from '@/lib/app-launch-modal.store';
 import { useTranslations } from 'next-intl';
 
 import { AppDownloadButton } from './AppDownloadButton';
-import { STORE_GLYPHS } from './StoreButtons';
+import { STORE_GLYPHS } from './store-glyphs';
 
 export function AppLaunchModal() {
   const { isOpen, close } = useAppLaunchModal();
