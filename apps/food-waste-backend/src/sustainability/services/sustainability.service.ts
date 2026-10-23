@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { OrderStatus } from '@foodwaste/shared';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { MerchantGoal, MerchantGoalDocument } from '../schemas/merchant-goal.schema';
 import {
@@ -35,6 +36,18 @@ const AVG_WATER_PER_KG = BAG_IMPACT.waterPerKg;
 const MEALS_PER_KG = BAG_IMPACT.mealsPerKg;
 const TND_VALUE_PER_KG = BAG_IMPACT.tndValuePerKg;
 const CO2_PER_TREE_YEAR = BAG_IMPACT.co2PerTreeYear;
+
+/**
+ * "Since <day>" for a period start, the day read in Tunis. A Tunis midnight is
+ * 23:00 UTC the day before, so the UTC date named the previous day for every
+ * period the dashboard resolves. An invalid date (unreachable: the controller
+ * validates `since` and resolves `period` itself) reads as all time rather
+ * than throwing.
+ */
+function sinceLabel(startDate?: Date): string {
+  const day = startDate ? TimezoneUtil.getCalendarDay(startDate) : null;
+  return day ? `Since ${day}` : 'All time';
+}
 
 @Injectable()
 export class SustainabilityService {
@@ -141,9 +154,12 @@ export class SustainabilityService {
   async getMonthlyGoal(merchantId: string, establishmentId?: string): Promise<MonthlyGoalResponse> {
     const goal = await this.getOrCreateGoal(merchantId);
 
+    // The Tunis month. The server's zone (UTC in production) started it an
+    // hour late and labelled the first hour of the 1st with the month before.
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const startOfMonth = TimezoneUtil.getStartOfMonth(now);
+    // Never null: `now` is a valid date by construction.
+    const monthLabel = TimezoneUtil.getCalendarMonth(now) ?? '';
 
     const matchStage: Record<string, unknown> = {
       merchantId: new Types.ObjectId(merchantId),
@@ -236,7 +252,7 @@ export class SustainabilityService {
     const carKmEquivalent = Math.round(carbonKgAvoided * (1000 / 120)); // avg car: 120gCO2/km
     const treesEquivalent = Math.max(1, Math.round(carbonKgAvoided / CO2_PER_TREE_YEAR));
 
-    const periodLabel = startDate ? `Since ${startDate.toISOString().split('T')[0]}` : 'All time';
+    const periodLabel = sinceLabel(startDate);
 
     return {
       bagsSaved,
@@ -283,7 +299,7 @@ export class SustainabilityService {
     const mealsDistributed = Math.round(foodWeightKg * MEALS_PER_KG);
     const peopleServedEstimate = Math.round(mealsDistributed / 3); // 3 meals/day
     const estimatedValueTnd = Math.round(foodWeightKg * TND_VALUE_PER_KG * 10) / 10;
-    const periodLabel = startDate ? `Since ${startDate.toISOString().split('T')[0]}` : 'All time';
+    const periodLabel = sinceLabel(startDate);
 
     return {
       bagsSaved,

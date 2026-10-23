@@ -46,6 +46,7 @@ import {
   ResolvedPeriodFlag,
 } from '../interfaces/analytics.interface';
 import { CacheService } from '../../common/services/cache.service';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { AnalyticsCache, AnalyticsCacheDocument } from '../schemas/analytics-cache.schema';
 import { AnalyticsUtil } from '../utils/analytics.util';
 
@@ -570,7 +571,9 @@ export class AnalyticsService {
   private async fetchRealTimeMetrics(): Promise<RealTimeMetrics> {
     try {
       const now = new Date();
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      // Today in Tunis. `new Date(y, m, d)` read the server's zone (UTC in
+      // production), which starts the Tunis day an hour late.
+      const todayStart = TimezoneUtil.getStartOfDay(now);
 
       const [
         activeUsersResult,

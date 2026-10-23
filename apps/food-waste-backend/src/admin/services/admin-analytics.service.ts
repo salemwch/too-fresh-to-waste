@@ -11,6 +11,7 @@ import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.sc
 import { Review, ReviewDocument, ReviewStatus } from '../../reviews/schemas/review.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { CacheService } from '../../common/services/cache.service';
+import { BUSINESS_TIMEZONE, TimezoneUtil } from '../../common/utils/timezone.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
 
 import { GetAnalyticsQueryDto, AnalyticsPeriodType } from '../dto/admin-analytics.dto';
@@ -254,10 +255,11 @@ export class AdminAnalyticsService {
     period: AnalyticsPeriod,
     includeDetails: boolean = false,
   ): Promise<UserAnalytics> {
+    // Tunis days and months, whatever zone the server runs in.
     const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const todayStart = TimezoneUtil.getStartOfDay(now);
+    const weekStart = TimezoneUtil.addDays(todayStart, -7);
+    const monthStart = TimezoneUtil.getStartOfMonth(now);
 
     /*
      * The selected period, applied to the cohort.
@@ -745,24 +747,19 @@ export class AdminAnalyticsService {
       platformCommission: 0,
     };
 
-    // Calculate period-specific revenue
+    // Calculate period-specific revenue. Today, month and year are Tunis
+    // periods; the week is a rolling seven days.
     const now = new Date();
-    const todayRevenue = await this.getRevenueForPeriod(
-      new Date(now.getFullYear(), now.getMonth(), now.getDate()),
-      now,
-    );
+    const todayRevenue = await this.getRevenueForPeriod(TimezoneUtil.getStartOfDay(now), now);
 
     const weekRevenue = await this.getRevenueForPeriod(
       new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000),
       now,
     );
 
-    const monthRevenue = await this.getRevenueForPeriod(
-      new Date(now.getFullYear(), now.getMonth(), 1),
-      now,
-    );
+    const monthRevenue = await this.getRevenueForPeriod(TimezoneUtil.getStartOfMonth(now), now);
 
-    const yearRevenue = await this.getRevenueForPeriod(new Date(now.getFullYear(), 0, 1), now);
+    const yearRevenue = await this.getRevenueForPeriod(TimezoneUtil.getStartOfYear(now), now);
 
     let revenueByEstablishment: EstablishmentRevenue[] = [];
 
@@ -791,27 +788,28 @@ export class AdminAnalyticsService {
       throw new Error('Query parameter is required');
     }
 
+    // Day, month, quarter and year are Tunis periods. `new Date(y, m, d)`
+    // read the server's zone (UTC in production), which started each of them
+    // an hour late. WEEK is a rolling seven days.
     const now = new Date();
     let startDate: Date;
     let endDate: Date = now;
-    let quarter: number;
 
     switch (query.period) {
       case AnalyticsPeriodType.DAY:
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = TimezoneUtil.getStartOfDay(now);
         break;
       case AnalyticsPeriodType.WEEK:
         startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         break;
       case AnalyticsPeriodType.MONTH:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        startDate = TimezoneUtil.getStartOfMonth(now);
         break;
       case AnalyticsPeriodType.QUARTER:
-        quarter = Math.floor(now.getMonth() / 3);
-        startDate = new Date(now.getFullYear(), quarter * 3, 1);
+        startDate = TimezoneUtil.getStartOfQuarter(now);
         break;
       case AnalyticsPeriodType.YEAR:
-        startDate = new Date(now.getFullYear(), 0, 1);
+        startDate = TimezoneUtil.getStartOfYear(now);
         break;
       case AnalyticsPeriodType.ALL_TIME:
         // Epoch — every record the platform has ever produced.
@@ -1090,8 +1088,14 @@ export class AdminAnalyticsService {
       },
       {
         $group: {
+          // The Tunis day, as the period was selected; MongoDB counts in UTC
+          // unless told otherwise, which split a Tunis day across two bars.
           _id: {
-            $dateToString: { format: '%Y-%m-%d', date: '$createdAt' },
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$createdAt',
+              timezone: BUSINESS_TIMEZONE,
+            },
           },
           orders: { $sum: 1 },
           revenue: { $sum: '$pricing.total' },
@@ -1453,12 +1457,18 @@ export class AdminAnalyticsService {
   private calculatePreviousPeriod(period: AnalyticsPeriod): { startDate: Date; endDate: Date } {
     const periodLength = period.endDate.getTime() - period.startDate.getTime();
 
-    // For better accuracy, calculate previous period based on period type
+    /*
+     * The same span one calendar unit earlier, counted in Tunis like the
+     * period itself. `setMonth`/`setFullYear` worked in the server's zone: from
+     * a Tunis month start (23:00 UTC the day before) a month back landed on the
+     * wrong day, and on the 31st it rolled over (31 February is 3 March) into
+     * the current period. `addMonths` clamps to the month's last day instead.
+     */
     switch (period.periodType) {
       case AnalyticsPeriodType.DAY:
         return {
-          startDate: new Date(period.startDate.getTime() - 24 * 60 * 60 * 1000),
-          endDate: new Date(period.endDate.getTime() - 24 * 60 * 60 * 1000),
+          startDate: TimezoneUtil.addDays(period.startDate, -1),
+          endDate: TimezoneUtil.addDays(period.endDate, -1),
         };
 
       case AnalyticsPeriodType.WEEK:
@@ -1468,33 +1478,21 @@ export class AdminAnalyticsService {
         };
 
       case AnalyticsPeriodType.MONTH:
-        const prevMonth = new Date(period.startDate);
-        prevMonth.setMonth(prevMonth.getMonth() - 1);
-        const prevMonthEnd = new Date(period.endDate);
-        prevMonthEnd.setMonth(prevMonthEnd.getMonth() - 1);
         return {
-          startDate: prevMonth,
-          endDate: prevMonthEnd,
+          startDate: TimezoneUtil.addMonths(period.startDate, -1),
+          endDate: TimezoneUtil.addMonths(period.endDate, -1),
         };
 
       case AnalyticsPeriodType.QUARTER:
-        const prevQuarter = new Date(period.startDate);
-        prevQuarter.setMonth(prevQuarter.getMonth() - 3);
-        const prevQuarterEnd = new Date(period.endDate);
-        prevQuarterEnd.setMonth(prevQuarterEnd.getMonth() - 3);
         return {
-          startDate: prevQuarter,
-          endDate: prevQuarterEnd,
+          startDate: TimezoneUtil.addMonths(period.startDate, -3),
+          endDate: TimezoneUtil.addMonths(period.endDate, -3),
         };
 
       case AnalyticsPeriodType.YEAR:
-        const prevYear = new Date(period.startDate);
-        prevYear.setFullYear(prevYear.getFullYear() - 1);
-        const prevYearEnd = new Date(period.endDate);
-        prevYearEnd.setFullYear(prevYearEnd.getFullYear() - 1);
         return {
-          startDate: prevYear,
-          endDate: prevYearEnd,
+          startDate: TimezoneUtil.addMonths(period.startDate, -12),
+          endDate: TimezoneUtil.addMonths(period.endDate, -12),
         };
 
       case AnalyticsPeriodType.CUSTOM:

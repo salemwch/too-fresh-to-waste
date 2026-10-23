@@ -28,6 +28,7 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { AuthenticatedRequest, GetUser } from '../../common/decorators/get-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ProSubscriptionGuard } from '../../common/guards/pro-subscription.guard';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { resolveSalesPeriod } from '../../merchant-sales/merchant-sales.period';
 import {
   BusinessMetricsRequestDto,
@@ -382,31 +383,35 @@ export class AnalyticsController {
   ): Promise<QuickStatsResponse> {
     this.logger.log(`Getting quick stats for user ${userId}, period: ${period}`);
 
-    // Build date range based on period
+    // Build date range based on period. Today, month and quarter are Tunis
+    // periods; the server's zone (UTC in production) starts them an hour late.
     const now = new Date();
     let startDate: Date;
 
     switch (period) {
       case 'today': {
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = TimezoneUtil.getStartOfDay(now);
         break;
       }
       case 'week': {
+        // A rolling seven days, not a calendar week.
         startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         break;
       }
       case 'quarter': {
-        const quarterStart = Math.floor(now.getMonth() / 3) * 3;
-        startDate = new Date(now.getFullYear(), quarterStart, 1);
+        startDate = TimezoneUtil.getStartOfQuarter(now);
         break;
       }
       default: {
         // month
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        startDate = TimezoneUtil.getStartOfMonth(now);
       }
     }
 
-    const request: BusinessMetricsRequestDto = {
+    // Resolved here, never by the client: at exactly midnight in Tunis "today"
+    // is the zero-width range [now, now], an empty day rather than a 400.
+    const request: BusinessMetricsRequestDto & ResolvedPeriodFlag = {
+      resolvedFromPeriod: true,
       filters: {
         dateRange: {
           startDate: startDate.toISOString(),
