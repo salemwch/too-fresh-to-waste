@@ -1,4 +1,7 @@
 import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
+import fr from '@/i18n/locales/fr.json';
 
 import { categorizeError } from '../errorCategorization';
 
@@ -55,5 +58,28 @@ describe('categorizeError message', () => {
     expect(categorizeError(httpError(400, '<html>Bad Request</html>')).message).toBe(
       i18n.t('errors.generic'),
     );
+  });
+
+  // The generic line is the reader's: in English it reads the same as any
+  // English literal put in its place, so these run in French and Arabic.
+  describe.each([
+    ['fr', fr.errors.generic],
+    ['ar', ar.errors.generic],
+  ])('in %s', (locale, generic) => {
+    beforeEach(async () => {
+      await i18n.changeLanguage(locale);
+    });
+    afterEach(async () => {
+      await i18n.changeLanguage('en');
+    });
+
+    it.each([
+      ['a codeless technical message', { message: 'Cannot read properties of undefined' }],
+      ['a body with no message', {}],
+      ['a non-JSON body', '<html>Bad Request</html>'],
+    ])('%s gets the generic line in the reader language', (_case, body) => {
+      expect(generic).not.toBe(en.errors.generic);
+      expect(categorizeError(httpError(400, body)).message).toBe(generic);
+    });
   });
 });

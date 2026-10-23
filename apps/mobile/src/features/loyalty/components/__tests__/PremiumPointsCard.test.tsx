@@ -6,6 +6,10 @@
 import { render } from '@testing-library/react-native';
 import React from 'react';
 
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import fr from '@/i18n/locales/fr.json';
+
 // ---------------------------------------------------------------------------
 // Mock dependencies
 // ---------------------------------------------------------------------------
@@ -91,6 +95,29 @@ describe('PremiumPointsCard', () => {
     expect(getByTestId('animated-counter')).toBeTruthy();
     expect(getByText('Available points')).toBeTruthy();
     expect(getByText('Silver')).toBeTruthy();
+  });
+
+  // In English the label and the server's value read the same, so these run in
+  // French and Arabic, where printing `currentTier` as is would show.
+  describe.each([
+    ['fr', fr.loyalty.tiers.silver],
+    ['ar', ar.loyalty.tiers.silver],
+  ])('in %s', (locale, label) => {
+    afterEach(async () => {
+      await i18n.changeLanguage('en');
+    });
+
+    it.each(['Silver', 'silver'])('names the tier %p in the reader language', async tier => {
+      await i18n.changeLanguage(locale);
+
+      const { getByText, queryByText } = render(
+        <PremiumPointsCard {...defaultProps} currentTier={tier as 'Silver'} />,
+      );
+
+      expect(label).not.toBe('Silver');
+      expect(getByText(label)).toBeTruthy();
+      expect(queryByText(tier)).toBeNull();
+    });
   });
 
   it('names a tier this build does not know by the name the server sent, not Bronze', () => {
