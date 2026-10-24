@@ -6080,28 +6080,6 @@
             }
           },
           {
-            "name": "sentiment",
-            "required": false,
-            "in": "query",
-            "description": "Filter by sentiment",
-            "schema": {
-              "example": "positive",
-              "type": "string",
-              "enum": ["positive", "negative", "neutral", "mixed"]
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search term for filtering reviews",
-            "schema": {
-              "maxLength": 100,
-              "example": "delicious",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortBy",
             "required": false,
             "in": "query",
@@ -6350,28 +6328,6 @@
             }
           },
           {
-            "name": "sentiment",
-            "required": false,
-            "in": "query",
-            "description": "Filter by sentiment",
-            "schema": {
-              "example": "positive",
-              "type": "string",
-              "enum": ["positive", "negative", "neutral", "mixed"]
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search term for filtering reviews",
-            "schema": {
-              "maxLength": 100,
-              "example": "delicious",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortBy",
             "required": false,
             "in": "query",
@@ -6550,28 +6506,6 @@
               "example": "establishment",
               "type": "string",
               "enum": ["order", "establishment", "offer"]
-            }
-          },
-          {
-            "name": "sentiment",
-            "required": false,
-            "in": "query",
-            "description": "Filter by sentiment",
-            "schema": {
-              "example": "positive",
-              "type": "string",
-              "enum": ["positive", "negative", "neutral", "mixed"]
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search term for filtering reviews",
-            "schema": {
-              "maxLength": 100,
-              "example": "delicious",
-              "type": "string"
             }
           },
           {

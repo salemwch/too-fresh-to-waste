@@ -15792,10 +15792,6 @@ export interface operations {
         maxRating?: number;
         /** @description Filter by review type */
         type?: 'order' | 'establishment' | 'offer';
-        /** @description Filter by sentiment */
-        sentiment?: 'positive' | 'negative' | 'neutral' | 'mixed';
-        /** @description Search term for filtering reviews */
-        search?: string;
         /** @description Sort field */
         sortBy?: 'createdAt' | 'overallRating' | 'helpfulCount' | 'engagementScore';
         /** @description Sort order */
@@ -15921,10 +15917,6 @@ export interface operations {
         maxRating?: number;
         /** @description Filter by review type */
         type?: 'order' | 'establishment' | 'offer';
-        /** @description Filter by sentiment */
-        sentiment?: 'positive' | 'negative' | 'neutral' | 'mixed';
-        /** @description Search term for filtering reviews */
-        search?: string;
         /** @description Sort field */
         sortBy?: 'createdAt' | 'overallRating' | 'helpfulCount' | 'engagementScore';
         /** @description Sort order */
@@ -15976,10 +15968,6 @@ export interface operations {
         maxRating?: number;
         /** @description Filter by review type */
         type?: 'order' | 'establishment' | 'offer';
-        /** @description Filter by sentiment */
-        sentiment?: 'positive' | 'negative' | 'neutral' | 'mixed';
-        /** @description Search term for filtering reviews */
-        search?: string;
         /** @description Sort field */
         sortBy?: 'createdAt' | 'overallRating' | 'helpfulCount' | 'engagementScore';
         /** @description Sort order */
