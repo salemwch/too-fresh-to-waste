@@ -346,3 +346,63 @@ describe('whose items the queue sends', () => {
     expect(offlineWriteQueue.peek()).toEqual([]);
   });
 });
+
+describe('entries a flush cannot use (a corrupt or hand-edited store)', () => {
+  const good = {
+    id: 'FAVORITE_TOGGLE:good',
+    type: 'FAVORITE_TOGGLE',
+    payload: { favoriteType: 'offer', offerId: 'good', isFavorite: true },
+    ownerId: 'user-1',
+    enqueuedAt: 10,
+  };
+  const { payload: _payload, ...noPayload } = good;
+  const { enqueuedAt: _enqueuedAt, ...noStamp } = good;
+
+  // Each one used to be read as an item: a missing payload threw a TypeError
+  // in the handler, which has no HTTP status and so was kept for ever (and
+  // counted toward the cap); a missing stamp made every later stamp NaN; an
+  // owner that is not a string matched no account and waited for ever.
+  it.each<[string, unknown]>([
+    ['no payload', { ...noPayload, id: 'FAVORITE_TOGGLE:x' }],
+    ['a null payload', { ...good, id: 'FAVORITE_TOGGLE:x', payload: null }],
+    ['a payload that is a string', { ...good, id: 'FAVORITE_TOGGLE:x', payload: 'x' }],
+    ['a payload that is a list', { ...good, id: 'FAVORITE_TOGGLE:x', payload: [] }],
+    ['no stamp', { ...noStamp, id: 'FAVORITE_TOGGLE:x' }],
+    ['a stamp JSON wrote for NaN (null)', { ...good, id: 'FAVORITE_TOGGLE:x', enqueuedAt: null }],
+    ['a stamp that is a string', { ...good, id: 'FAVORITE_TOGGLE:x', enqueuedAt: '10' }],
+    ['an owner that is null', { ...good, id: 'FAVORITE_TOGGLE:x', ownerId: null }],
+    ['an owner that is a number', { ...good, id: 'FAVORITE_TOGGLE:x', ownerId: 1 }],
+    ['no id', { ...good, id: undefined }],
+    ['no type', { ...good, id: 'FAVORITE_TOGGLE:x', type: undefined }],
+    ['not an object', 'FAVORITE_TOGGLE:x'],
+  ])('skips an entry with %s, and sends the good one', async (_case, bad) => {
+    disk.set(QUEUE_KEY, JSON.stringify([bad, good]));
+    const handler = recordingHandler();
+
+    expect(offlineWriteQueue.peek().map(i => i.id)).toEqual(['FAVORITE_TOGGLE:good']);
+    await offlineWriteQueue.flush();
+
+    expect(handler.sent.map(i => i.id)).toEqual(['FAVORITE_TOGGLE:good']);
+    expect(offlineWriteQueue.peek()).toEqual([]);
+  });
+
+  it('stamps a new item from a clock, not from an entry with no stamp', () => {
+    disk.set(QUEUE_KEY, JSON.stringify([{ ...noStamp, id: 'FAVORITE_TOGGLE:x' }]));
+
+    offlineWriteQueue.enqueue(favorite('a', true));
+
+    const stamps = offlineWriteQueue.peek().map(i => i.enqueuedAt);
+    expect(stamps).toHaveLength(1);
+    expect(Number.isFinite(stamps[0])).toBe(true);
+  });
+
+  it('does not count skipped entries toward the cap', () => {
+    const broken = Array.from({ length: 100 }, (_, n) => ({
+      ...noPayload,
+      id: `FAVORITE_TOGGLE:broken-${n}`,
+    }));
+    disk.set(QUEUE_KEY, JSON.stringify(broken));
+
+    expect(offlineWriteQueue.enqueue(favorite('a', true))).toBe('queued');
+  });
+});

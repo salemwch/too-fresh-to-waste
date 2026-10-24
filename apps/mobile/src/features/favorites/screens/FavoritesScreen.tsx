@@ -35,7 +35,6 @@ import type {
 
 import { FavoriteEstablishmentRow } from '../components';
 import { useFavoritesInfinite } from '../hooks';
-import { favoritesService } from '../services';
 import { FavoriteType } from '../types';
 
 import type { FavoriteEstablishmentGroupData, FavoriteGroupItem } from '../components';
@@ -171,6 +170,19 @@ const isOfferDocument = (value: unknown): value is Offer =>
   isRecord(value['pricing']) &&
   Array.isArray(value['images']);
 
+/**
+ * The id of the offer a favourite points at. The backend returns the offer
+ * itself when it still exists and the raw id when it does not
+ * (favorites.service getUserFavorites); a populated object the guards above
+ * reject still carries its own id.
+ */
+const favoriteItemIdOf = (itemId: unknown): string | undefined => {
+  if (typeof itemId === 'string') return itemId === '' ? undefined : itemId;
+  if (!isRecord(itemId)) return undefined;
+  const id = itemId['id'] ?? itemId['_id'];
+  return typeof id === 'string' && id !== '' ? id : undefined;
+};
+
 const getOfferNavigationId = (offer: Offer | OfferListItem): string | undefined =>
   offer.id !== '' ? offer.id : offer._id;
 
@@ -267,6 +279,10 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
       let establishmentName = establishmentFallback;
       let offer: OfferListItem | null = null;
       let isDeleted = false;
+      const itemId = favoriteItemIdOf(fav.itemId);
+      // No id at all: nothing to show or remove. Unreachable from this
+      // backend, which always sends the offer or its id.
+      if (itemId === undefined) continue;
 
       if (isOfferListItem(fav.itemId) || isOfferDocument(fav.itemId)) {
         offer = toOfferListItem(fav.itemId, establishmentFallback);
@@ -277,6 +293,7 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
 
       const item: FavoriteGroupItem = {
         favoriteId: fav._id,
+        itemId,
         offer,
         isDeleted,
       };
@@ -336,24 +353,6 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
     }
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
-  const handleRemoveDeletedFavorite = useCallback(
-    (favoriteId: string) => {
-      void (async () => {
-        try {
-          await favoritesService.removeFavorite(favoriteId);
-          void refetch();
-        } catch (removeError) {
-          Logger.error(
-            '[FavoritesScreen] Failed to remove deleted favorite',
-            { favoriteId },
-            removeError as Error,
-          );
-        }
-      })();
-    },
-    [refetch],
-  );
-
   const handleRetry = useCallback(() => {
     void refetch();
   }, [refetch]);
@@ -365,13 +364,9 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
 
   const renderEstablishmentGroup = useCallback(
     ({ item }: { item: FavoriteEstablishmentGroupData }) => (
-      <FavoriteEstablishmentRow
-        group={item}
-        onOfferPress={handleOfferPress}
-        onRemoveDeleted={handleRemoveDeletedFavorite}
-      />
+      <FavoriteEstablishmentRow group={item} onOfferPress={handleOfferPress} />
     ),
-    [handleOfferPress, handleRemoveDeletedFavorite],
+    [handleOfferPress],
   );
 
   const renderListFooter = useCallback(

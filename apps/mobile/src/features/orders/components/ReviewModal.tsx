@@ -16,7 +16,7 @@ import {
 } from '@/features/offers/utils/reviewComment';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { offlineManager } from '@/utils/offlineManager';
-import { showErrorToast, showSuccessToast } from '@/utils/toast';
+import { showErrorToastUntilClosed, showSuccessToast } from '@/utils/toast';
 
 import { ReviewType } from '@foodwaste/shared';
 
@@ -139,11 +139,11 @@ export const ReviewModal: React.FC<Props> = ({
       // Not kept: keep the modal open with the review in it, so nothing the
       // user wrote is lost and they can send it once they are back online.
       if (result === 'full') {
-        showErrorToast(t('offlineQueue.full'), t('offlineQueue.fullHint'));
+        showErrorToastUntilClosed(t('offlineQueue.full'), t('offlineQueue.fullHint'));
         return;
       }
       if (result === 'not-saved') {
-        showErrorToast(t('reviews.offlineNotSaved'), t('reviews.offlineNotSavedHint'));
+        showErrorToastUntilClosed(t('reviews.offlineNotSaved'), t('reviews.offlineNotSavedHint'));
         return;
       }
       showSuccessToast(t('reviews.savedOffline'));

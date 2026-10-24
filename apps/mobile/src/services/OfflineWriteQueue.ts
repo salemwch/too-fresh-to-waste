@@ -28,13 +28,19 @@
  *     disk cannot be read and is never touched. Items queued meanwhile are
  *     held in memory (the recovery banner says changes are not kept after the
  *     app closes): never in plaintext, and never in the session's in-memory
- *     store, which a reopen replaces. Every write to an item goes through the
- *     queue then (`mustQueue`), since one may be waiting on disk. When storage
- *     opens again the two are merged and written at once. All of both is
- *     kept, except that for one item (id and account) the locked session's
- *     version, waiting or already sent, replaces the one on disk: it is newer
- *     than anything the locked queue holds, so an older intent never replays
- *     over a tap made while storage was locked.
+ *     store, which a reopen replaces. Every favourite write goes through the
+ *     queue then (`mustQueue`: the hearts and the favourites list's "remove"
+ *     on a deleted offer), since one may be waiting on disk. A review is
+ *     queued only when offline (ReviewModal), which is enough: once an order
+ *     is reviewed its review button is hidden, so the app sends no second
+ *     review for it, and one that reaches the server first all the same
+ *     (another device) makes the queued one answer REVIEW_ALREADY_EXISTS,
+ *     removed as delivered. When storage opens again the two are
+ *     merged and written at once. All of both is kept, except that for one
+ *     item (id and account) the locked session's version, waiting or already
+ *     sent, replaces the one on disk: it is newer than anything the locked
+ *     queue holds, so an older intent never replays over a tap made while
+ *     storage was locked.
  *   - Ids are stable per (type + subject) so repeated edits collapse to the
  *     latest intent rather than replaying every intermediate step. That is
  *     only right when an item carries the intent itself (the state wanted),
@@ -50,15 +56,26 @@
  *   - An item with no handler yet (a flush before registration) is kept.
  *   - A failed replay is classified (offlineReplayOutcome): kept for the next
  *     flush (no reply, a 5xx, 408, 429, 401), removed as delivered (a code
- *     saying it is already in), or removed as refused (any other 4xx). A
- *     refused item is reported to Sentry as an event, and the refusal listener
- *     tells the user once per flush, however many were refused.
- *   - Max 100 items. A new item past that is refused, never made room for by
- *     dropping an older one: the caller tells the user at the tap, while they
- *     can still see it did not take, and Sentry hears once each time the queue
- *     fills. Replacing a queued item never grows the queue and is always
- *     accepted. A merge after recovery may leave more than 100, since both
- *     sides are kept; new items then wait until it drains.
+ *     saying it can never be posted because its one write is already there),
+ *     or removed as refused (any other 4xx). A refused item is reported to
+ *     Sentry as an event at once, its operation's `revert` puts back what the
+ *     app showed for it (a review button), and the refusal listener tells the
+ *     user once per flush, however many were refused: only the account that
+ *     sent them, while still signed in, and with the app in the foreground
+ *     (held until it is; see `onRefused`).
+ *   - Max 100 items per account: only the signed-in account's items can be
+ *     sent, so another account's must never fill this one's queue. A new item
+ *     past that is refused, never made room for by dropping an older one: the
+ *     caller tells the user at the tap, while they can still see it did not
+ *     take, and Sentry hears once each time the queue fills (per app launch:
+ *     the flag lives in memory). Replacing a queued item never grows the queue
+ *     and is always accepted. The store as a whole holds at most 300 (see
+ *     MAX_STORED_ITEMS). A merge after recovery may leave more than either,
+ *     since both sides are kept; new items then wait until it drains.
+ *   - Neither Sentry nor a Logger call above debug (a Sentry breadcrumb once
+ *     crash reporting is on) gets an item's id or payload: the id names the
+ *     order or offer, and a review's text is the user's own words. They get
+ *     the operation, the HTTP status and the API code.
  *   - Flushes when the network comes back, when the app returns to the
  *     foreground, when an account signs in and when storage opens again, so
  *     an item whose replay failed while online is not left waiting for the
@@ -147,17 +164,31 @@ export interface QueueItem<T extends QueueItemType = QueueItemType> {
  */
 type EnqueueResult = 'queued' | 'full' | 'not-saved';
 
-interface HandlerOptions {
+interface HandlerOptions<T extends QueueItemType> {
   /**
-   * Backend codes of a refusal that means this operation's write is already
-   * in (its first reply was lost): the item is removed as delivered.
+   * Backend codes of a refusal that means this item can never be posted
+   * because what it would create is already there (a review for that order,
+   * whoever wrote it): the item is removed as delivered, with nothing said.
    */
   alreadyDone?: readonly string[];
+  /**
+   * Called at once for an item the server refused for good, whoever is
+   * signed in by then: put back what the app showed as done when it was
+   * queued. Its failure is logged and never stops the flush.
+   */
+  revert?: (item: QueueItem<T>) => void;
 }
 
 interface Registration {
   run: (item: QueueItem) => Promise<void>;
   alreadyDone: readonly string[];
+  revert: ((item: QueueItem) => void) | undefined;
+}
+
+/** A refused item not told yet, and the sign-in it was sent under. */
+interface Untold {
+  item: QueueItem;
+  session: number;
 }
 
 /** One item as far as replacing it goes: its id and its account. */
@@ -166,8 +197,27 @@ type ItemKey = Pick<QueueItem, 'id' | 'ownerId'>;
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const QUEUE_KEY = '@wfa:offline_write_queue';
+/** Items one account may have waiting. */
 const MAX_ITEMS = 100;
+/**
+ * Items the store may hold, every account together. Each read parses the
+ * whole queue (every heart tap, every step of a flush), so it stays bounded
+ * even on a device several accounts use offline: three accounts with a full
+ * queue each. A fourth such account is refused like a full queue, and nothing
+ * already queued is dropped for it.
+ */
+const MAX_STORED_ITEMS = 3 * MAX_ITEMS;
 const NO_CODES: readonly string[] = [];
+
+/**
+ * False while the app is in the background (or, on iOS, on its way there),
+ * where a toast is seen by nobody. A state React Native has not reported yet
+ * (null at launch) counts as the foreground, as in usePaymentConfirmation.
+ */
+const isInForeground = (): boolean => {
+  const state = AppState.currentState as string | null | undefined;
+  return state !== 'background' && state !== 'inactive';
+};
 
 /**
  * True when `newer` is a later version of the item `older`: the same id and
@@ -182,12 +232,28 @@ const supersedes = (newer: ItemKey, older: QueueItem): boolean =>
 const sameVersion = (a: QueueItem, b: QueueItem): boolean =>
   a.id === b.id && a.enqueuedAt === b.enqueuedAt && a.ownerId === b.ownerId;
 
-/** An entry a flush can work with; anything else in a corrupt write is skipped. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * An entry a flush can work with; anything else in a corrupt or hand-edited
+ * write is skipped, so it is never sent, never counted toward the cap, and
+ * gone from disk at the next write. Every field a flush relies on: the id and
+ * type (which handler, which version), a payload the handler can read (an
+ * entry without one threw in the handler with no HTTP status, so it was kept
+ * and retried for ever), a finite stamp (a missing one made every later
+ * stamp NaN), and an owner that is a string or absent (absent is an older
+ * build's item; anything else matched no account and waited for ever). Every
+ * build has written all of these, so no real item is skipped.
+ */
 const isQueueItem = (value: unknown): value is QueueItem =>
-  value !== null &&
-  typeof value === 'object' &&
-  typeof (value as Record<string, unknown>)['id'] === 'string' &&
-  typeof (value as Record<string, unknown>)['type'] === 'string';
+  isRecord(value) &&
+  typeof value['id'] === 'string' &&
+  typeof value['type'] === 'string' &&
+  isRecord(value['payload']) &&
+  typeof value['enqueuedAt'] === 'number' &&
+  Number.isFinite(value['enqueuedAt']) &&
+  (value['ownerId'] === undefined || typeof value['ownerId'] === 'string');
 
 // ─── Service ──────────────────────────────────────────────────────────────────
 
@@ -212,9 +278,16 @@ class OfflineWriteQueue {
   /** What was held, or settled, while locked is not on disk yet. */
   private _mergePending = false;
 
-  /** Sentry has heard the queue is full; reset once a new item fits again. */
+  /**
+   * Sentry has heard the queue is full; reset once a new item fits again. In
+   * memory, so it is once per fill per app launch.
+   */
   private _fullReported = false;
   private _onRefused: ((items: readonly QueueItem[]) => void) | null = null;
+  /** Counts changes of account: a refusal is told only in the one it was sent in. */
+  private _session = 0;
+  /** Refused items not told yet: until the flush ends, or the app is back in front. */
+  private _untold: Untold[] = [];
 
   constructor() {
     // Storage opened again after recovery: what was held goes to disk at once,
@@ -294,13 +367,19 @@ class OfflineWriteQueue {
   setOwner(ownerId: string | null): void {
     if (ownerId === this._ownerId) return;
     this._ownerId = ownerId;
+    // What the server refused for the previous account is never told to the
+    // next one, nor to the same one after it signed out (the item is gone;
+    // Sentry has its event).
+    this._session += 1;
+    this._untold = [];
     if (this.hasPending()) void this.flush();
   }
 
   /**
    * Add an item to the queue.
    * If an item with the same id already exists it is **replaced** (idempotent toggle logic).
-   * A new item when MAX_ITEMS already wait is refused; nothing is evicted.
+   * A new item when MAX_ITEMS of this account's already wait, or MAX_STORED_ITEMS
+   * in all, is refused; nothing is evicted.
    *
    * @returns what became of it (`EnqueueResult`); the caller must tell the
    * user when it was not `queued`.
@@ -310,17 +389,20 @@ class OfflineWriteQueue {
   ): EnqueueResult {
     const ownerId = this._ownerId;
     if (ownerId === null) {
-      Logger.warn('[OfflineWriteQueue] Refused: no account signed in', { id: item.id });
+      Logger.warn('[OfflineWriteQueue] Refused: no account signed in', { type: item.type });
       return 'not-saved';
     }
     const stored = this.read();
     // Two enqueues in one millisecond would share a stamp, and the stamp is how
     // a replay tells the version it sent from a newer one.
     const latest = stored.reduce((max, i) => Math.max(max, i.enqueuedAt), 0);
-    const replaced = new Set(this.owned(stored).filter(i => i.id === item.id));
+    const mine = this.owned(stored);
+    const replaced = new Set(mine.filter(i => i.id === item.id));
     const items = stored.filter(i => !replaced.has(i)); // deduplicate by id, per owner
-    if (replaced.size === 0 && items.length >= MAX_ITEMS) {
-      this.reportFull(item.type, items.length);
+    // Counted per account: only this account's items can be sent, so another
+    // account's full queue must not refuse this one for good.
+    if (replaced.size === 0 && (mine.length >= MAX_ITEMS || items.length >= MAX_STORED_ITEMS)) {
+      this.reportFull(item.type, mine.length, items.length);
       return 'full';
     }
     const newItem = {
@@ -340,19 +422,19 @@ class OfflineWriteQueue {
   }
 
   /**
-   * Sentry hears once each time the queue fills, not once per refused tap: a
-   * user tapping hearts offline with a full queue would otherwise send one
-   * event a tap.
+   * Sentry hears once each time the queue fills (per app launch: the flag is
+   * in memory), not once per refused tap: a user tapping hearts offline with a
+   * full queue would otherwise send one event a tap.
    */
-  private reportFull(type: QueueItemType, size: number): void {
-    Logger.warn('[OfflineWriteQueue] Refused: queue full', { type, size });
+  private reportFull(type: QueueItemType, size: number, stored: number): void {
+    Logger.warn('[OfflineWriteQueue] Refused: queue full', { type, size, stored });
     if (this._fullReported) return;
     this._fullReported = true;
     Sentry.captureMessage('[OfflineWriteQueue] Queue full, new item refused', {
       level: 'warning',
       tags: { offline_queue_type: type },
       fingerprint: ['offline-queue-full'],
-      extra: { size },
+      extra: { size, stored },
     });
   }
 
@@ -400,8 +482,13 @@ class OfflineWriteQueue {
   }
 
   /**
-   * Called once at the end of each flush with every item the server refused
-   * for good during it, so the user hears of it once, however many there were.
+   * Called once at the end of a flush with the items the server refused for
+   * good during it, so the user hears of it once, however many there were.
+   * Only the account that sent them hears, and only while it is still signed
+   * in: refusals for an account that signed out meanwhile are dropped. With the
+   * app in the background they are held, in memory, until it comes back to
+   * the foreground (with that flush's own, in one call); a kill before that
+   * loses only the message, as the items are gone and Sentry has its events.
    */
   onRefused(listener: ((items: readonly QueueItem[]) => void) | null): void {
     this._onRefused = listener;
@@ -432,15 +519,24 @@ class OfflineWriteQueue {
   }
 
   private async flushUntilSettled(): Promise<void> {
-    const refused: QueueItem[] = [];
     do {
       this._flushRequested = false;
-      await this.flushOnce(refused);
+      await this.flushOnce();
     } while (this._flushRequested);
-    if (refused.length > 0) this.tellRefused(refused);
+    this.tellRefused();
   }
 
-  private tellRefused(items: readonly QueueItem[]): void {
+  /**
+   * Tells the signed-in account what the server refused of its items, if the
+   * app is in the foreground; otherwise keeps them for when it is (see
+   * `onRefused`).
+   */
+  private tellRefused(): void {
+    if (this._untold.length === 0 || !isInForeground()) return;
+    const session = this._session;
+    const items = this._untold.filter(u => u.session === session).map(u => u.item);
+    this._untold = [];
+    if (items.length === 0) return;
     try {
       this._onRefused?.(items);
     } catch (error) {
@@ -448,7 +544,7 @@ class OfflineWriteQueue {
     }
   }
 
-  private async flushOnce(refused: QueueItem[]): Promise<void> {
+  private async flushOnce(): Promise<void> {
     const items = this.owned(this.read());
     if (items.length === 0) return;
 
@@ -470,6 +566,9 @@ class OfflineWriteQueue {
         continue;
       }
 
+      // The account it is sent for: the item's own, or whoever was signed in
+      // when an older build's item (no account) was sent.
+      const session = this._session;
       try {
         await registration.run(item);
         this.dequeueVersion(item);
@@ -479,7 +578,7 @@ class OfflineWriteQueue {
         if (outcome === 'retry') {
           Logger.warn(
             '[OfflineWriteQueue] Item failed, will retry',
-            { id: item.id },
+            { type: item.type },
             error as Error,
           );
           continue;
@@ -487,28 +586,43 @@ class OfflineWriteQueue {
         this.dequeueVersion(item);
         if (outcome === 'delivered') {
           Logger.info('[OfflineWriteQueue] Already done, removed', {
-            id: item.id,
-            code: apiErrorCodeOf(error),
+            type: item.type,
+            apiCode: apiErrorCodeOf(error),
           });
           continue;
         }
         this.reportRefused(item, error);
-        refused.push(item);
+        this.revert(registration, item);
+        this._untold.push({ item, session });
       }
     }
 
     Logger.info('[OfflineWriteQueue] Flush complete', { remaining: this.read().length });
   }
 
+  private revert(registration: Registration, item: QueueItem): void {
+    try {
+      registration.revert?.(item);
+    } catch (error) {
+      Logger.warn('[OfflineWriteQueue] Revert failed', { type: item.type }, error as Error);
+    }
+  }
+
   /**
    * A Sentry event of its own: a Logger call is only a breadcrumb, which
-   * reaches Sentry with a later event or never. Never the payload or the id: a
-   * review's text is the user's own words.
+   * reaches Sentry with a later event or never. Never the payload or the id,
+   * here or in the breadcrumb: the id names the order or offer, and a review's
+   * text is the user's own words. (`apiCode`, not `code`: the scrubber redacts
+   * a key named `code`.)
    */
   private reportRefused(item: QueueItem, error: unknown): void {
     const status = String(httpStatusOf(error));
     const code = apiErrorCodeOf(error) ?? 'none';
-    Logger.warn('[OfflineWriteQueue] Refused for good, removed', { id: item.id, status, code });
+    Logger.warn('[OfflineWriteQueue] Refused for good, removed', {
+      type: item.type,
+      status,
+      apiCode: code,
+    });
     Sentry.captureMessage('[OfflineWriteQueue] Write refused for good, removed', {
       level: 'warning',
       tags: { offline_queue_type: item.type, http_status: status, api_code: code },
@@ -529,11 +643,12 @@ class OfflineWriteQueue {
   registerHandler<T extends QueueItemType>(
     type: T,
     handler: (item: QueueItem<T>) => Promise<void>,
-    options: HandlerOptions = {},
+    options: HandlerOptions<T> = {},
   ): void {
     this._handlers.set(type, {
       run: handler as (item: QueueItem) => Promise<void>,
       alreadyDone: options.alreadyDone ?? NO_CODES,
+      revert: options.revert as ((item: QueueItem) => void) | undefined,
     });
   }
 
@@ -561,10 +676,12 @@ class OfflineWriteQueue {
     });
 
     // Offline, the replay fails fast and the item stays, so no network check.
+    // Refusals held while the app was in the background are told now: by the
+    // end of that flush, with its own, or at once when nothing waits.
     this._appStateSubscription = AppState.addEventListener('change', state => {
-      if (state === 'active' && this.hasPending()) {
-        void this.flush();
-      }
+      if (state !== 'active') return;
+      if (this.hasPending()) void this.flush();
+      else this.tellRefused();
     });
 
     // Storage opened again (Try again, the foreground retry, or Reset): what

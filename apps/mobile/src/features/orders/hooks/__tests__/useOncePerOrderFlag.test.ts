@@ -22,7 +22,7 @@ jest.mock('@/utils/mmkvStorage', () => ({
   },
 }));
 
-import { useOncePerOrderFlag } from '../useOncePerOrderFlag';
+import { forgetOrderFlag, useOncePerOrderFlag } from '../useOncePerOrderFlag';
 
 const KEY = 'reviewed_orders';
 
@@ -185,5 +185,44 @@ describe('useOncePerOrderFlag', () => {
 
       expect(setup().result.current[0]).toBe(false);
     });
+  });
+});
+
+describe('forgetting (a review the server refused for good)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    store.clear();
+  });
+
+  it('clears the flag on a mounted screen and in storage, and leaves other orders', () => {
+    store.set(KEY, JSON.stringify(['order-9', 'order-1']));
+    const screen = setup();
+    const other = setup('order-9');
+
+    act(() => forgetOrderFlag(KEY, 'order-1'));
+
+    expect(screen.result.current[0]).toBe(false);
+    expect(other.result.current[0]).toBe(true);
+    expect(stored()).toEqual(['order-9']);
+    expect(setup().result.current[0]).toBe(false);
+  });
+
+  it('does not touch the same order under another key', () => {
+    store.set('impact_shown_orders', JSON.stringify(['order-1']));
+    store.set(KEY, JSON.stringify(['order-1']));
+    const impact = setup('order-1', 'impact_shown_orders');
+
+    act(() => forgetOrderFlag(KEY, 'order-1'));
+
+    expect(impact.result.current[0]).toBe(true);
+    expect(stored('impact_shown_orders')).toEqual(['order-1']);
+  });
+
+  it('writes nothing for an order that was never marked', () => {
+    store.set(KEY, JSON.stringify(['order-9']));
+
+    forgetOrderFlag(KEY, 'order-1');
+
+    expect(mockSet).not.toHaveBeenCalled();
   });
 });

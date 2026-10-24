@@ -21,7 +21,7 @@ import ar from '@/i18n/locales/ar.json';
 import en from '@/i18n/locales/en.json';
 import fr from '@/i18n/locales/fr.json';
 
-import { RecentActivityList } from '../RecentActivityList';
+import { REASON_LABELS, RecentActivityList } from '../RecentActivityList';
 
 import type { PointTransaction } from '../../types/loyalty.types';
 
@@ -108,6 +108,7 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
     ['BUSINESS_REFERRAL', 'businessReferral'],
     ['PURCHASE_STREAK', 'purchaseStreak'],
     ['ORDER_PICKUP', 'orderPickup'],
+    ['ORDER_DELIVERY', 'orderDelivery'],
   ])('labels %s with its bag count, never the stored English', (reasonCode, key) => {
     const form = new Intl.PluralRules(locale).select(3);
     const reason = `stored English for ${reasonCode}`;
@@ -160,7 +161,10 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
   });
 });
 
-describe('pickup bag counts take their own plural form', () => {
+describe.each([
+  ['pickup', 'ORDER_PICKUP', 'orderPickup', 'Order pickup completed'],
+  ['delivery', 'ORDER_DELIVERY', 'orderDelivery', 'Order delivered'],
+] as const)('%s bag counts take their own plural form', (_label, reasonCode, key, english) => {
   it.each([
     ['en', 1, 'one'],
     ['en', 3, 'other'],
@@ -172,14 +176,10 @@ describe('pickup bag counts take their own plural form', () => {
     ['ar', 11, 'many'],
   ] as const)('in %s, %i bag(s) read the %s form', async (locale, bags, form) => {
     await i18n.changeLanguage(locale);
-    const label = fill(activity(locale)[`orderPickup_${form}`], { count: bags });
+    const label = fill(activity(locale)[`${key}_${form}`], { count: bags });
 
     const { getByText } = renderRow(
-      tx({
-        reasonCode: 'ORDER_PICKUP',
-        reason: `Order pickup completed - ${bags} bag(s)`,
-        reasonParams: { bags },
-      }),
+      tx({ reasonCode, reason: `${english} - ${bags} bag(s)`, reasonParams: { bags } }),
     );
 
     expect(getByText(label)).toBeTruthy();
@@ -188,11 +188,49 @@ describe('pickup bag counts take their own plural form', () => {
   it('gives Arabic one and two bags their own words, with no number', () => {
     const A = activity('ar');
 
-    expect(A['orderPickup_one']).not.toMatch(/\{\{count\}\}/u);
-    expect(A['orderPickup_two']).not.toMatch(/\{\{count\}\}/u);
+    expect(A[`${key}_one`]).not.toMatch(/\{\{count\}\}/u);
+    expect(A[`${key}_two`]).not.toMatch(/\{\{count\}\}/u);
     expect(
-      new Set([1, 2, 3, 11].map(n => A[`orderPickup_${new Intl.PluralRules('ar').select(n)}`]))
-        .size,
+      new Set([1, 2, 3, 11].map(n => A[`${key}_${new Intl.PluralRules('ar').select(n)}`])).size,
     ).toBe(4);
+  });
+});
+
+/**
+ * The checks above read keys by name, so a code added later with a label
+ * missing a plural form, or written as one plain string, would pass them. This
+ * walks the label table itself: every count label needs each form its locale's
+ * CLDR rules can pick, every other label one plain string.
+ */
+describe('every reason label is complete in every locale', () => {
+  /** Between them these reach every CLDR plural category of en, fr and ar. */
+  const PLURAL_SAMPLES = [0, 1, 2, 3, 11, 100, 1_000_000];
+  const PREFIX = 'loyalty.activity.';
+
+  const labels = Object.entries(REASON_LABELS).flatMap(([code, { labelKey, param }]) =>
+    labelKey === null ? [] : [{ code, labelKey, param }],
+  );
+  const counted = labels.filter(label => label.param === 'bags');
+  const plain = labels.filter(label => label.param !== 'bags');
+
+  it('lives where these checks read', () => {
+    expect(labels.filter(label => !label.labelKey.startsWith(PREFIX))).toEqual([]);
+    expect(counted.length).toBeGreaterThan(0);
+    expect(plain.length).toBeGreaterThan(0);
+  });
+
+  describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
+    const A = activity(locale);
+    const forms = [...new Set(PLURAL_SAMPLES.map(n => new Intl.PluralRules(locale).select(n)))];
+
+    it.each(counted)('$code has every plural form a count can pick', ({ labelKey }) => {
+      const leaf = labelKey.slice(PREFIX.length);
+
+      expect(forms.filter(form => typeof A[`${leaf}_${form}`] !== 'string')).toEqual([]);
+    });
+
+    it.each(plain)('$code has its label', ({ labelKey }) => {
+      expect(typeof A[labelKey.slice(PREFIX.length)]).toBe('string');
+    });
   });
 });

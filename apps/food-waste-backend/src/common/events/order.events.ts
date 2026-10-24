@@ -21,6 +21,11 @@ export class OrderCompletedEvent {
       itemCount?: number;
       isFirstOrder?: boolean;
       paymentMethod?: string;
+      /**
+       * How the customer received it. Absent from messages queued before it
+       * existed, which were all pickups: read a missing value as pickup.
+       */
+      deliveryMode?: 'pickup' | 'delivery';
     },
     /** Bag price before delivery fee - used for charity calculation (5% of platform cut) */
     public readonly subtotalAmount: number = totalAmount,

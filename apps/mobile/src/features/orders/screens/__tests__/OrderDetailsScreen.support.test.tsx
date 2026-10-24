@@ -63,6 +63,7 @@ jest.mock('@/features/donations', () => ({
   useDonationStats: () => ({ data: undefined }),
 }));
 jest.mock('../../hooks/useOncePerOrderFlag', () => ({
+  REVIEWED_ORDERS_KEY: 'reviewed_orders',
   useOncePerOrderFlag: () => [true, jest.fn()],
 }));
 // The payment loop has its own suite (OrderDetailsScreen.payment.test.tsx).

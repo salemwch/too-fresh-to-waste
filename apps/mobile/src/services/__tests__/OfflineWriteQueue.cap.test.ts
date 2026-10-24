@@ -132,12 +132,57 @@ describe('the 100-item cap', () => {
     expect(offlineWriteQueue.enqueue(favorite('offer-101'))).toBe('full');
     expect(fullEvents()).toHaveLength(2);
   });
+});
 
-  it("counts every account's items toward the cap", () => {
+describe('the cap is per account', () => {
+  // Only the signed-in account's items can be sent. Counting another's meant
+  // that one account filling its queue offline and signing out left the next
+  // account refused at every tap, for good.
+  it("does not refuse an account because another account's queue is full", () => {
     fill(CAP);
     offlineWriteQueue.setOwner('user-2');
 
-    expect(offlineWriteQueue.enqueue(favorite('offer-0'))).toBe('full');
-    expect(offlineWriteQueue.peek()).toHaveLength(CAP);
+    expect(offlineWriteQueue.enqueue(favorite('offer-0'))).toBe('queued');
+    expect(offlineWriteQueue.peek()).toHaveLength(CAP + 1);
+    // Both accounts' items are kept: user-1's still wait for user-1.
+    offlineWriteQueue.setOwner('user-1');
+    expect(offlineWriteQueue.pending('FAVORITE_TOGGLE')).toHaveLength(CAP);
+  });
+
+  it('refuses the 101st item of the second account, and keeps the first account full', () => {
+    fill(CAP);
+    offlineWriteQueue.setOwner('user-2');
+
+    const results = fill(CAP, 1000);
+
+    expect(results.every(r => r === 'queued')).toBe(true);
+    expect(offlineWriteQueue.enqueue(favorite('offer-2000'))).toBe('full');
+    offlineWriteQueue.setOwner('user-1');
+    expect(offlineWriteQueue.enqueue(favorite('offer-2001'))).toBe('full');
+    expect(offlineWriteQueue.peek()).toHaveLength(2 * CAP);
+  });
+
+  it("counts an older build's items (no account) toward whoever is signed in", () => {
+    const legacy = Array.from({ length: CAP }, (_, n) => ({
+      ...favorite(`old-${n}`),
+      enqueuedAt: n + 1,
+    }));
+    disk.set(QUEUE_KEY, JSON.stringify(legacy));
+
+    expect(offlineWriteQueue.enqueue(favorite('offer-new'))).toBe('full');
+  });
+
+  // Every read parses the whole queue, so the store as a whole stays bounded
+  // too: three accounts' worth. Past it a new item is refused like a full
+  // queue; nothing already queued is dropped.
+  it('refuses a new item once the store holds three full queues, whoever is signed in', () => {
+    for (const user of ['user-1', 'user-2', 'user-3']) {
+      offlineWriteQueue.setOwner(user);
+      fill(CAP, Number(user.slice(-1)) * 1000);
+    }
+    offlineWriteQueue.setOwner('user-4');
+
+    expect(offlineWriteQueue.enqueue(favorite('offer-x'))).toBe('full');
+    expect(offlineWriteQueue.peek()).toHaveLength(3 * CAP);
   });
 });

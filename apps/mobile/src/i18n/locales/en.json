@@ -1050,6 +1050,8 @@
     "checkConnection": "Please check your connection and try again",
     "offerNoLongerAvailable": "Offer No Longer Available",
     "offerRemovedByMerchant": "This offer has been removed by the merchant",
+    "offerGone": "This offer is no longer available",
+    "offerGoneHint": "It was removed, so it cannot be added to your favorites.",
     "removeFromFavorites": "Remove from Favorites",
     "offlineNotSaved": "Could not save while offline",
     "offlineNotSavedHint": "Try again when you are back online.",
@@ -1258,6 +1260,8 @@
     "activity": {
       "orderPickup_one": "Pickup completed - {{count}} bag",
       "orderPickup_other": "Pickup completed - {{count}} bags",
+      "orderDelivery_one": "Delivery received - {{count}} bag",
+      "orderDelivery_other": "Delivery received - {{count}} bags",
       "welcomeBonus": "Welcome bonus",
       "referralBonus": "Referral bonus",
       "friendReferral_one": "Friend referral - {{count}} bag bought",

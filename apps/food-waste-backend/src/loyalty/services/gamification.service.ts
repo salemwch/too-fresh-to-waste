@@ -1,4 +1,4 @@
-import { PointReasonCode } from '@foodwaste/shared';
+import { PointReasonCode, type GamificationStats } from '@foodwaste/shared';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -997,7 +997,12 @@ export class GamificationService {
   /**
    * Get user's gamification progress
    */
-  async getGamificationStats(userId: string) {
+  /**
+   * Typed as the shared `GamificationStats` the apps read, so a field renamed
+   * here fails the type-check instead of a screen. Dates go out as ISO strings,
+   * as JSON would send them anyway.
+   */
+  async getGamificationStats(userId: string): Promise<GamificationStats> {
     const account = await this.loyaltyModel.findOne({ userId: new Types.ObjectId(userId) });
     if (!account) {
       throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
@@ -1014,7 +1019,7 @@ export class GamificationService {
     );
 
     return {
-      referralCode: account.referralCode,
+      ...(account.referralCode ? { referralCode: account.referralCode } : {}),
       friendReferrals: {
         pending: openFriends.length,
         completed: account.friendReferralsCompleted || 0,
@@ -1022,7 +1027,7 @@ export class GamificationService {
         pendingDetails: openFriends.map(r => ({
           friendBagCount: r.friendBagCount,
           bagsRequired: GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_BAGS_REQUIRED,
-          expiresAt: r.expiresAt,
+          expiresAt: r.expiresAt.toISOString(),
         })),
       },
       businessReferrals: {
@@ -1032,7 +1037,7 @@ export class GamificationService {
         pendingDetails: openBusinesses.map(r => ({
           businessOrderCount: r.businessOrderCount,
           ordersRequired: GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED,
-          expiresAt: r.expiresAt,
+          expiresAt: r.expiresAt.toISOString(),
         })),
       },
       loginStreak: {

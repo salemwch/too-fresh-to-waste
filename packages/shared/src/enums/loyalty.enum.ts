@@ -34,6 +34,8 @@ export enum BadgeType {
 export enum PointReasonCode {
   /** A pickup was completed. Params: `bags`. */
   ORDER_PICKUP = 'ORDER_PICKUP',
+  /** A delivery was handed over at the door. Params: `bags`. */
+  ORDER_DELIVERY = 'ORDER_DELIVERY',
   WELCOME_BONUS = 'WELCOME_BONUS',
   /** The legacy signup referral bonus, paid when the referred user's account is created. */
   REFERRAL_BONUS = 'REFERRAL_BONUS',

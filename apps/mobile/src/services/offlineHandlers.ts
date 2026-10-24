@@ -25,8 +25,10 @@ import { offlineWriteQueue } from './OfflineWriteQueue';
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
 import { favoritesService } from '@/features/favorites/services';
 import { reviewsService } from '@/features/offers/services/reviewsService';
+import { forgetOrderFlag, REVIEWED_ORDERS_KEY } from '@/features/orders/hooks/useOncePerOrderFlag';
 import i18n from '@/i18n';
 import { queryClient } from '@/lib/react-query/queryClient';
+import { ERROR_TOAST_STAYS } from '@/utils/toastTiming';
 import { Logger } from '@/utils/logger';
 
 import type { QueueItem } from './OfflineWriteQueue';
@@ -35,8 +37,10 @@ let registered = false;
 
 /**
  * The server refused queued writes for good (offlineReplayOutcome), so what
- * the user did is lost: say so, once for the whole flush. A favourite's heart
- * showed the queued intent; refetch so it shows what the server holds.
+ * the user did is lost: say so, once for the whole flush. The queue calls this
+ * only for the account that queued them, while it is signed in and the app is
+ * in the foreground. A favourite's heart showed the queued intent; refetch so
+ * it shows what the server holds.
  */
 function tellRefused(items: readonly QueueItem[]): void {
   if (items.some(i => i.type === 'FAVORITE_TOGGLE')) {
@@ -46,9 +50,7 @@ function tellRefused(items: readonly QueueItem[]): void {
     type: 'error',
     text1: i18n.t('offlineQueue.notSaved', { count: items.length }),
     text2: i18n.t('offlineQueue.notSavedHint'),
-    // Unprompted, like a foreground push (App.tsx), so it uses that toast's
-    // 5000 rather than the 4000 of a toast answering a tap.
-    visibilityTime: 5000,
+    ...ERROR_TOAST_STAYS,
   });
 }
 
@@ -88,9 +90,19 @@ export function registerOfflineHandlers(): void {
     async item => {
       await reviewsService.createReview(item.payload);
     },
-    // The order already has the review: a retry whose first reply was lost
-    // (the backend allows one review per order).
-    { alreadyDone: ['REVIEW_ALREADY_EXISTS'] },
+    {
+      // The user already has a live review for this order, from this queue
+      // (a retry whose first reply was lost) or written elsewhere (another
+      // device). One review per order, so this one could never be posted;
+      // the order is reviewed either way, so it is removed with nothing said.
+      alreadyDone: ['REVIEW_ALREADY_EXISTS'],
+      // Queuing it marked the order reviewed, which hid "Rate your bag"
+      // (OrderDetailsScreen). It was never posted: show the button again.
+      revert: item => {
+        const { orderId } = item.payload;
+        if (orderId !== undefined) forgetOrderFlag(REVIEWED_ORDERS_KEY, orderId);
+      },
+    },
   );
 
   offlineWriteQueue.onRefused(tellRefused);

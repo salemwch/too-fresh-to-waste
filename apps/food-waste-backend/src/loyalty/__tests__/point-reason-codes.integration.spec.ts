@@ -80,6 +80,7 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
     return rows.at(-1);
   };
 
+  /** An order.completed with no deliveryMode: the shape queued before it existed. */
   const pickup = (userId: Types.ObjectId, bags: number) =>
     new OrderCompletedEvent(
       new Types.ObjectId().toHexString(),
@@ -89,6 +90,17 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
       30,
       new Date(),
       { itemCount: bags },
+    );
+
+  const completed = (userId: Types.ObjectId, bags: number, deliveryMode: 'pickup' | 'delivery') =>
+    new OrderCompletedEvent(
+      new Types.ObjectId().toHexString(),
+      userId.toHexString(),
+      new Types.ObjectId().toHexString(),
+      new Types.ObjectId().toHexString(),
+      30,
+      new Date(),
+      { itemCount: bags, deliveryMode },
     );
 
   beforeAll(async () => {
@@ -167,6 +179,48 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
         bagCount: bags,
       });
       expect(row?.['reasonParams']).toEqual({ bags });
+    });
+
+    it.each([1, 3])(
+      'codes a delivered order as a delivery for %i bag(s), not a pickup',
+      async bags => {
+        const userId = await accountFor();
+
+        await listener.handleOrderCompletedLegacy(completed(userId, bags, 'delivery'));
+
+        const row = await lastRowOf(userId);
+        expect(row).toMatchObject({
+          type: 'earned',
+          reasonCode: 'ORDER_DELIVERY',
+          reason: `Order delivered - ${bags} bag(s)`,
+          bagCount: bags,
+        });
+        expect(row?.['reasonParams']).toEqual({ bags });
+      },
+    );
+
+    it('codes a delivered order the same when it arrives through RabbitMQ', async () => {
+      const userId = await accountFor();
+
+      // Exactly what the broker delivers: the event after a JSON round trip.
+      await listener.handleOrderCompletedRabbitMQ(
+        JSON.parse(JSON.stringify(completed(userId, 2, 'delivery'))) as object,
+      );
+
+      const row = await lastRowOf(userId);
+      expect(row).toMatchObject({ reasonCode: 'ORDER_DELIVERY', reasonParams: { bags: 2 } });
+    });
+
+    it('codes an order marked pickup as a pickup', async () => {
+      const userId = await accountFor();
+
+      await listener.handleOrderCompletedLegacy(completed(userId, 2, 'pickup'));
+
+      const row = await lastRowOf(userId);
+      expect(row).toMatchObject({
+        reasonCode: 'ORDER_PICKUP',
+        reason: 'Order pickup completed - 2 bag(s)',
+      });
     });
 
     it('codes the row on the fallback path that creates the account first', async () => {
@@ -384,6 +438,26 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
         reason: 'Pour les familles de Sfax',
       });
     });
+
+    it.each([[''], ['   '], ['\n\t ']])(
+      'codes a donation whose message is %j as one with no message, so no app shows an empty quote',
+      async message => {
+        const userId = await accountFor({ totalPoints: 500, availablePoints: 500 });
+
+        await loyalty.donatePoints(userId.toHexString(), {
+          amount: 100,
+          isAnonymous: false,
+          message,
+        });
+
+        const row = await lastRowOf(userId);
+        expect(row).toMatchObject({
+          type: 'donated',
+          reasonCode: 'DONATION',
+          reason: 'Donated to community food relief',
+        });
+      },
+    );
   });
 
   describe('rows stored before codes existed (no backfill)', () => {

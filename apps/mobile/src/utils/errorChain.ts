@@ -2,9 +2,12 @@
  * Reading a failure whatever wraps it: the HTTP status and the backend's code,
  * wherever they sit.
  *
- * services/apiClient rejects with categorizeError's plain object for a request
- * that got no reply or a 5xx (the AxiosError is its `originalError`) and with
- * the raw AxiosError for everything else; a feature service may wrap either in
+ * services/apiClient rejects with categorizeError's plain object (the
+ * AxiosError is its `originalError`) only when categorizeError sets
+ * `shouldShowOfflineBanner`: axios codes ECONNABORTED, ENOTFOUND, EAI_AGAIN,
+ * ECONNREFUSED and ERR_NETWORK, and statuses 500, 502, 503 and 504
+ * (utils/errorCategorization). Everything else, 501 and other 5xx included,
+ * arrives as the raw AxiosError. A feature service may wrap either in
  * its own Error (`cause`, utils/serviceError). ErrorHandler classifies by these,
  * and the offline queue decides from them whether a refused write is kept.
  *

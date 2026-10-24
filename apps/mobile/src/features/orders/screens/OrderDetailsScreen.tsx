@@ -43,7 +43,7 @@ import {
 import { OrderSupportSection } from '../components/OrderSupportSection';
 import { PaymentStatusCard } from '../components/PaymentStatusCard';
 import { SkeletonOrderDetailsScreen } from '../components/SkeletonOrderDetailsScreen';
-import { useOncePerOrderFlag } from '../hooks/useOncePerOrderFlag';
+import { REVIEWED_ORDERS_KEY, useOncePerOrderFlag } from '../hooks/useOncePerOrderFlag';
 import { usePaymentConfirmation } from '../hooks/usePaymentConfirmation';
 import { ordersService } from '../services/ordersService';
 import { OrderStatus, isPickupError } from '../types/order.types';
@@ -236,7 +236,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
 
   // Both survive a remount: React Navigation keeps this screen mounted, and the
   // user can leave and return. Same shape, different keys — see the hook.
-  const [hasReviewed, markOrderReviewed] = useOncePerOrderFlag('reviewed_orders', orderId);
+  const [hasReviewed, markOrderReviewed] = useOncePerOrderFlag(REVIEWED_ORDERS_KEY, orderId);
   const [impactMomentShown, markImpactMomentShown] = useOncePerOrderFlag(
     'impact_shown_orders',
     orderId,
@@ -452,6 +452,10 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
           setReviewModalVisible(false);
         }}
         onSuccess={() => {
+          // Answered: no second auto-prompt on this visit, even if a review
+          // queued offline is later refused and its flag cleared (the button
+          // comes back; the prompt waits for the next visit).
+          reviewDismissedRef.current = true;
           setReviewModalVisible(false);
           markOrderReviewed();
         }}

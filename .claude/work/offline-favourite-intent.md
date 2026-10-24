@@ -183,6 +183,30 @@ Adversarial review fixes (2026-10-23):
   new items wait until it drains. Rejected: comparing stamps (a clock moved back
   would let the older intent win); routing only offline taps through the queue
   (an online tap while locked would still be undone).
+- 2026-10-24 (correction to "Not fixed here", which says the new suites were
+  "each run against the unpatched code first"): that cannot hold for
+  `offlineReplayOutcome.test.ts`. It tests `services/offlineReplayOutcome.ts`,
+  which the same commit (e9e869ad) adds, so on the unpatched code the suite
+  fails on the missing import, not on any behaviour; it never showed the old
+  code deciding wrongly. Its cases rest on mutation checks, not on a red run
+  against older code. Whether `OfflineWriteQueue.outcomes` and `.cap` failed on
+  behaviour rather than on an API the commit adds (`onRefused`, the
+  `alreadyDone` option, `enqueue` returning `'full'`) was not re-checked on
+  2026-10-24.
+- 2026-10-24 (correction to the follow-up entry above and to the comments it
+  produced): a REVIEW_SUBMIT answered 409 `REVIEW_ALREADY_EXISTS` is not only "a
+  retry whose first reply was lost". The backend raises it whenever the user
+  already has a live review for that order and establishment
+  (`reviews.service.ts` `findExistingReview`, thrown in `create`), so a review
+  written on another device gets it too. It is still treated as delivered: one
+  review per order, so this one could never be posted, and the order is reviewed
+  either way. The comments in `offlineHandlers.ts`, `offlineReplayOutcome.ts`
+  and the `OfflineWriteQueue.outcomes` test now say that. Also corrected:
+  apiClient rejects with categorizeError's plain object only when it sets
+  `shouldShowOfflineBanner` (axios ECONNABORTED, ENOTFOUND, EAI_AGAIN,
+  ECONNREFUSED, ERR_NETWORK; statuses 500, 502, 503, 504), not for "no reply or
+  a 5xx": every other failure, 501 included, is the raw AxiosError. The
+  classifier's decisions do not change (it reads the status from either).
 
 ## Not fixed here (found by the review, outside this change)
 

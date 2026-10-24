@@ -27,6 +27,8 @@ import Toast from 'react-native-toast-message';
 
 import en from '@/i18n/locales/en.json';
 
+import { FavoriteType } from '../../types';
+
 import { favoriteKeys } from '../favoriteKeys';
 
 const mockSetFavorite = jest.fn();
@@ -209,6 +211,24 @@ describe('useFavoriteToggle', () => {
       expect(idsIn(queryClient)).toEqual(['other-offer', 'third-offer']);
     });
 
+    it('says the update failed in a toast that stays until it is closed', async () => {
+      mockSetFavorite.mockRejectedValue(new Error('network'));
+      const { result } = setup([]);
+
+      await act(async () => {
+        await result.current.toggle();
+      });
+
+      expect(Toast.show).toHaveBeenCalledTimes(1);
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text1: en.favorites.failedToUpdate,
+          autoHide: false,
+        }),
+      );
+    });
+
     it('does not throw out of toggle when the request fails', async () => {
       mockSetFavorite.mockRejectedValue(new Error('network'));
       const { result } = setup([]);
@@ -262,6 +282,7 @@ describe('useFavoriteToggle', () => {
           type: 'error',
           text1: en.favorites.offlineNotSaved,
           text2: en.favorites.offlineNotSavedHint,
+          autoHide: false, // DESIGN.md §13.10: an error stays until closed
         }),
       );
       expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'info' }));
@@ -291,6 +312,7 @@ describe('useFavoriteToggle', () => {
           type: 'error',
           text1: en.offlineQueue.full,
           text2: en.offlineQueue.fullHint,
+          autoHide: false,
         }),
       );
     });
@@ -349,9 +371,50 @@ describe('useFavoriteToggle', () => {
           type: 'error',
           text1: en.favorites.failedToUpdate,
           text2: en.favorites.checkConnection,
+          autoHide: false,
         }),
       );
       expect(Toast.show).not.toHaveBeenCalledWith(saved);
+    });
+  });
+
+  describe('remove (the Favorites list card of a deleted offer)', () => {
+    // That card has no heart, and the ids may not hold a deleted offer: a
+    // toggle would read "not a favourite" and add it back.
+    it('asks for "not a favourite" even when the heart shows none', async () => {
+      const { result } = setup([]);
+
+      await act(async () => {
+        await result.current.remove();
+      });
+
+      expect(mockSetFavorite).toHaveBeenCalledTimes(1);
+      expect(mockSetFavorite.mock.calls[0]?.slice(0, 3)).toEqual([
+        FavoriteType.OFFER,
+        OFFER,
+        false,
+      ]);
+      expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
+    });
+
+    it('offline, queues "not a favourite" and says it was removed', async () => {
+      mockIsOffline.mockReturnValue(true);
+      const { result } = setup([OFFER]);
+
+      await act(async () => {
+        await result.current.remove();
+      });
+
+      expect(mockSetFavorite).not.toHaveBeenCalled();
+      expect(mockEnqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: `FAVORITE_TOGGLE:${OFFER}`,
+          payload: expect.objectContaining({ offerId: OFFER, isFavorite: false }),
+        }),
+      );
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'info', text1: en.favorites.removedFromFavorites }),
+      );
     });
   });
 

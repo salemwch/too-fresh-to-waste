@@ -19,11 +19,13 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { AxiosError } from 'axios';
 import React from 'react';
 import Toast from 'react-native-toast-message';
 
+import { ThemeProvider } from '@/design-system/providers';
+import en from '@/i18n/locales/en.json';
 import { queryClient } from '@/lib/react-query/queryClient';
 import { apiClient } from '@/services/apiClient';
 import { registerOfflineHandlers } from '@/services/offlineHandlers';
@@ -36,6 +38,7 @@ import {
   recoveryHealth,
 } from '@/test-utils/storageFixtures';
 
+import { DeletedOfferCard } from '../../components/DeletedOfferCard';
 import { favoriteKeys } from '../favoriteKeys';
 import { useFavoriteToggle } from '../useFavoriteToggle';
 
@@ -92,7 +95,7 @@ const USER = 'user-1';
 
 // ─── The fake server ────────────────────────────────────────────────────────
 
-type Route = 'ids' | 'check' | 'toggle' | 'review';
+type Route = 'ids' | 'check' | 'toggle' | 'review' | 'delete';
 
 interface FakeServer {
   readonly favourites: Set<string>;
@@ -102,8 +105,8 @@ interface FakeServer {
   readonly requests: string[];
   /** Toggles applied, including one whose reply was lost. */
   toggles: number;
-  /** The next request to this route answers with this status. */
-  failNext(route: Route, status: number): void;
+  /** The next request to this route answers with this status, and the backend code if given. */
+  failNext(route: Route, status: number, code?: string): void;
   /** The next toggle is applied, then the reply never arrives. */
   loseNextToggleReply(): void;
   /** Runs just before the next toggle is applied (another device). */
@@ -136,6 +139,11 @@ function routeOf(config: InternalAxiosRequestConfig): { route: Route; itemId: st
     const body = JSON.parse(String(config.data)) as { itemId: string };
     return { route: 'toggle', itemId: body.itemId };
   }
+  // DELETE /favorites/:favoriteId, by the favourite's own id (`fav-<offerId>` here).
+  const removal = /\/favorites\/fav-([^/]+)$/u.exec(url);
+  if (removal?.[1] !== undefined && config.method === 'delete') {
+    return { route: 'delete', itemId: removal[1] };
+  }
   if (url.endsWith('/reviews') && config.method === 'post') {
     const body = JSON.parse(String(config.data)) as { orderId: string };
     return { route: 'review', itemId: body.orderId };
@@ -144,7 +152,7 @@ function routeOf(config: InternalAxiosRequestConfig): { route: Route; itemId: st
 }
 
 function createServer(initial: readonly string[]): FakeServer {
-  const failures = new Map<Route, number>();
+  const failures = new Map<Route, { status: number; code: string | undefined }>();
   const holds = new Map<Route, Promise<void>>();
   const replyHolds = new Map<Route, Promise<void>>();
   let loseReply = false;
@@ -166,7 +174,7 @@ function createServer(initial: readonly string[]): FakeServer {
     reviews: [],
     requests: [],
     toggles: 0,
-    failNext: (route, status) => failures.set(route, status),
+    failNext: (route, status, code) => failures.set(route, { status, code }),
     loseNextToggleReply: () => {
       loseReply = true;
     },
@@ -187,13 +195,17 @@ function createServer(initial: readonly string[]): FakeServer {
       await hold;
     }
 
-    const status = failures.get(route);
-    if (status !== undefined) {
+    const failure = failures.get(route);
+    if (failure !== undefined) {
       failures.delete(route);
-      const response: AxiosResponse = { data: {}, status, statusText: '', headers: {}, config };
+      const { status, code } = failure;
+      // The backend's error envelope when a code is given: what apiClient
+      // passes on, raw, for a 4xx.
+      const data = code === undefined ? {} : { status, code, message: 'Refusé', errorId: 'e-1' };
+      const response: AxiosResponse = { data, status, statusText: '', headers: {}, config };
       throw new AxiosError(
         `Request failed with status code ${status}`,
-        'ERR_BAD_RESPONSE',
+        status >= 500 ? 'ERR_BAD_RESPONSE' : 'ERR_BAD_REQUEST',
         config,
         null,
         response,
@@ -213,6 +225,10 @@ function createServer(initial: readonly string[]): FakeServer {
     if (route === 'review') {
       server.reviews.push(JSON.parse(String(config.data)));
       return envelope(config, { _id: 'review-1' });
+    }
+    if (route === 'delete') {
+      server.favourites.delete(itemId);
+      return envelope(config, null);
     }
 
     beforeToggle?.();
@@ -861,5 +877,93 @@ describe('while storage is locked (recovery)', () => {
     expect(server.toggles).toBe(1); // OTHER_OFFER's only
     expect(offlineWriteQueue.peek()).toEqual([]);
     await heartLoaded(view, true);
+  });
+});
+
+describe('a tap online on an offer deleted meanwhile', () => {
+  // Seeded under the keys the offer lists use (useOffers, useNearbyOffers):
+  // cards still showing the deleted offer.
+  const OFFERS_LIST = ['offers', 'list', {}, null] as const;
+  const NEARBY_LIST = ['nearbyOffers', 'offers', null] as const;
+
+  it.each(['OFFER_NOT_FOUND', 'ESTABLISHMENT_NOT_FOUND'])(
+    'answered 404 %s: says it is no longer available, puts the heart back, refreshes the lists',
+    async code => {
+      const server = createServer([]);
+      const view = renderHeart();
+      await heartLoaded(view, false);
+      queryClient.setQueryData(OFFERS_LIST, { offers: [] });
+      queryClient.setQueryData(NEARBY_LIST, []);
+      server.failNext('toggle', 404, code);
+
+      await act(async () => {
+        await view.result.current.toggle();
+      });
+
+      await heartLoaded(view, false);
+      expect(server.favourites.has(OFFER)).toBe(false);
+      expect(Toast.show).toHaveBeenCalledTimes(1);
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text1: en.favorites.offerGone,
+          text2: en.favorites.offerGoneHint,
+          autoHide: false,
+        }),
+      );
+      expect(queryClient.getQueryState(OFFERS_LIST)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(NEARBY_LIST)?.isInvalidated).toBe(true);
+    },
+  );
+
+  it('a 404 with another code still says the update failed', async () => {
+    const server = createServer([]);
+    const view = renderHeart();
+    await heartLoaded(view, false);
+    server.failNext('toggle', 404, 'FAVORITE_NOT_FOUND');
+
+    await act(async () => {
+      await view.result.current.toggle();
+    });
+
+    await heartLoaded(view, false);
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', text1: en.favorites.failedToUpdate }),
+    );
+  });
+});
+
+describe("removing a deleted offer's favourite (the Favorites list)", () => {
+  it('with an add still queued for it, leaves no favourite once the queue drains', async () => {
+    const server = createServer([OFFER]);
+    const view = renderHeart();
+    await heartLoaded(view, true);
+    // Offline: removed, then added back. Online, its replay fails (503), so
+    // the add waits in the queue for the next flush.
+    mockOffline = true;
+    await tap(view);
+    await tap(view);
+    server.failNext('check', 503);
+    await reconnect();
+    expect(offlineWriteQueue.pending('FAVORITE_TOGGLE')).toHaveLength(1);
+
+    // The offer was deleted; the Favorites list shows its card with "Remove".
+    const card = render(
+      <QueryClientProvider client={queryClient as QueryClient}>
+        <ThemeProvider>
+          <DeletedOfferCard offerId={OFFER} />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      fireEvent.press(card.getByText(en.favorites.removeFromFavorites));
+    });
+    await reconnect(); // the next flush
+
+    expect(server.favourites.has(OFFER)).toBe(false);
+    expect(offlineWriteQueue.peek()).toEqual([]);
+    // One writer per offer: the removal replaced the queued add instead of
+    // racing it with a DELETE of its own.
+    expect(server.requests.filter(r => r.startsWith('delete'))).toEqual([]);
   });
 });

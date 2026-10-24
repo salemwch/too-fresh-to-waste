@@ -89,15 +89,20 @@ export class OrderEventsListener {
 
       const totalBags = event.metadata?.itemCount ?? 1;
       const pointsToAward = totalBags * this.POINTS_PER_BAG;
+      // A delivered order emits order.completed too; a message queued before
+      // deliveryMode existed was a pickup.
+      const delivered = event.metadata?.deliveryMode === 'delivery';
       const pickupPoints: AddPointsDto = {
         amount: pointsToAward,
-        reason: `Order pickup completed - ${totalBags} bag(s)`,
+        reason: delivered
+          ? `Order delivered - ${totalBags} bag(s)`
+          : `Order pickup completed - ${totalBags} bag(s)`,
         orderId: event.orderId,
         orderAmount: event.totalAmount,
         bagCount: totalBags,
       };
       const pickupReason: PointReason = {
-        code: PointReasonCode.ORDER_PICKUP,
+        code: delivered ? PointReasonCode.ORDER_DELIVERY : PointReasonCode.ORDER_PICKUP,
         params: { bags: totalBags },
       };
 

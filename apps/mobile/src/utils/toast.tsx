@@ -13,6 +13,7 @@ import i18n from '@/i18n';
 import type { ToastConfig, ToastConfigParams } from 'react-native-toast-message';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { ERROR_TOAST_STAYS } from '@/utils/toastTiming';
 
 const { base: sp } = spacingTokens;
 
@@ -190,6 +191,22 @@ export const showErrorToast = (message: string, description?: string) => {
     position: 'top',
     visibilityTime: 4000,
     topOffset: 60,
+  });
+};
+
+/**
+ * Show an error toast that stays until the user closes it (a tap or a swipe),
+ * as DESIGN.md §13.10 asks of every error. For the newer call sites;
+ * showErrorToast above still hides after 4 s (see utils/toastTiming).
+ */
+export const showErrorToastUntilClosed = (message: string, description?: string) => {
+  Toast.show({
+    type: 'error',
+    text1: message,
+    ...(description && { text2: description }),
+    position: 'top',
+    topOffset: 60,
+    ...ERROR_TOAST_STAYS,
   });
 };
 

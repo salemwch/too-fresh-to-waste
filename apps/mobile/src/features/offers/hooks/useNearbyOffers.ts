@@ -33,6 +33,8 @@ import {
   type MapEstablishment,
 } from '../services/nearbyOffersService';
 
+import { NEARBY_OFFERS_QUERY_ROOT } from './offerQueryRoots';
+
 // ============================================================================
 // Query Key Factory
 // ============================================================================
@@ -43,7 +45,7 @@ import {
  */
 const nearbyOffersKeys = {
   /** Base key for all nearby offers queries */
-  all: ['nearbyOffers'] as const,
+  all: NEARBY_OFFERS_QUERY_ROOT,
 
   /** Key for offer search with specific params */
   offers: (params: NearbyOffersParams | null) =>

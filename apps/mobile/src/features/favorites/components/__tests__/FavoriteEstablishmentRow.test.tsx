@@ -48,11 +48,13 @@ jest.mock('../DeletedOfferCard', () => {
 
 const live = (id: string): FavoriteGroupItem => ({
   favoriteId: `f-${id}`,
+  itemId: id,
   offer: { id } as FavoriteGroupItem['offer'],
   isDeleted: false,
 });
 const deleted = (id: string): FavoriteGroupItem => ({
   favoriteId: `f-${id}`,
+  itemId: id,
   offer: null,
   isDeleted: true,
 });
@@ -63,9 +65,7 @@ const group = (...items: FavoriteGroupItem[]): FavoriteEstablishmentGroupData =>
 });
 
 const renderRow = (data: FavoriteEstablishmentGroupData) =>
-  render(
-    <FavoriteEstablishmentRow group={data} onOfferPress={jest.fn()} onRemoveDeleted={jest.fn()} />,
-  );
+  render(<FavoriteEstablishmentRow group={data} onOfferPress={jest.fn()} />);
 
 afterEach(async () => {
   await i18n.changeLanguage('en');

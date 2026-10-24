@@ -1,7 +1,9 @@
 /**
  * The table the offline queue decides by, for every shape a replay can fail
- * with: categorizeError's object (no reply, 5xx), the raw AxiosError (every
- * other status), a service's Error wrapping either (toServiceError), an error
+ * with: categorizeError's object (what apiClient rejects with when it sets
+ * `shouldShowOfflineBanner`: ECONNABORTED, ENOTFOUND, EAI_AGAIN, ECONNREFUSED,
+ * ERR_NETWORK, 500, 502, 503, 504), the raw AxiosError (everything else, other
+ * 5xx included), a service's Error wrapping either (toServiceError), an error
  * thrown in the app, and values that are not errors at all.
  */
 

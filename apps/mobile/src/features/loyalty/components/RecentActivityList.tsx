@@ -64,15 +64,17 @@ export function formatRelativeTime(dateString: string, t: Translate, locale: str
  *
  * A literal table rather than a key built from the code, so the i18n key check
  * (usedKeys.test.ts) sees every key. Typed over every code, so a code added to
- * the shared enum fails the type-check until it is given a label here.
+ * the shared enum fails the type-check until it is given a label here, and
+ * the test reads it to check every label's plural forms in every locale.
  */
 interface ReasonLabel {
   labelKey: string | null;
   param?: 'bags' | 'day';
 }
 
-const REASON_LABELS: Readonly<Record<PointReasonCode, ReasonLabel>> = {
+export const REASON_LABELS: Readonly<Record<PointReasonCode, ReasonLabel>> = {
   [PointReasonCode.ORDER_PICKUP]: { labelKey: 'loyalty.activity.orderPickup', param: 'bags' },
+  [PointReasonCode.ORDER_DELIVERY]: { labelKey: 'loyalty.activity.orderDelivery', param: 'bags' },
   [PointReasonCode.WELCOME_BONUS]: { labelKey: 'loyalty.activity.welcomeBonus' },
   [PointReasonCode.REFERRAL_BONUS]: { labelKey: 'loyalty.activity.referralBonus' },
   [PointReasonCode.FRIEND_REFERRAL]: {

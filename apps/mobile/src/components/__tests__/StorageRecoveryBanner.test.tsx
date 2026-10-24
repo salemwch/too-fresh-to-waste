@@ -105,6 +105,14 @@ describe('StorageRecoveryBanner', () => {
     expect(mockRetry).toHaveBeenCalledTimes(1);
     expect(mockFlush).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Your saved data is locked')).toBeNull();
+    // DESIGN.md §13.10: a success toast stays 4 s.
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'success',
+        text1: en.storageRecovery.unlocked,
+        visibilityTime: 4000,
+      }),
+    );
   });
 
   it('does not flush when a retry is still locked', async () => {
@@ -140,6 +148,13 @@ describe('StorageRecoveryBanner', () => {
     });
 
     expect(mockReset).toHaveBeenCalledTimes(1);
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'success',
+        text1: en.storageRecovery.resetDone,
+        visibilityTime: 4000,
+      }),
+    );
   });
 
   it('says it is still locked, and keeps the sheet open, when a retry throws', async () => {
@@ -153,7 +168,12 @@ describe('StorageRecoveryBanner', () => {
     });
 
     expect(Toast.show).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'error', text1: en.storageRecovery.retryFailed }),
+      // An error stays until it is closed (DESIGN.md §13.10).
+      expect.objectContaining({
+        type: 'error',
+        text1: en.storageRecovery.retryFailed,
+        autoHide: false,
+      }),
     );
     expect(mockFlush).not.toHaveBeenCalled();
     expect(screen.getByText('Try again')).toBeOnTheScreen();
@@ -176,7 +196,11 @@ describe('StorageRecoveryBanner', () => {
     });
 
     expect(Toast.show).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'error', text1: en.storageRecovery.resetFailed }),
+      expect.objectContaining({
+        type: 'error',
+        text1: en.storageRecovery.resetFailed,
+        autoHide: false,
+      }),
     );
     expect(Toast.show).not.toHaveBeenCalledWith(
       expect.objectContaining({ text1: en.storageRecovery.resetDone }),

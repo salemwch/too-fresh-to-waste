@@ -2,8 +2,9 @@
  * What becomes of a queued write the server answers with an error.
  *
  * It used to stay queued whatever the answer, so a write the server will never
- * accept was sent again on every flush, for ever: a review whose first reply
- * was lost, answered 409 REVIEW_ALREADY_EXISTS on every retry. Now:
+ * accept was sent again on every flush, for ever: a review for an order the
+ * user had already reviewed (its first reply lost, or written on another
+ * device), answered 409 REVIEW_ALREADY_EXISTS on every retry. Now:
  *   - no answer, a timeout, a 5xx, 408, 429, or 401 (the session, not the
  *     write): kept, and sent again later;
  *   - a 4xx meaning the write is already in (REVIEW_ALREADY_EXISTS): removed,
@@ -17,10 +18,16 @@
  */
 
 import * as Sentry from '@sentry/react-native';
+import { act, renderHook } from '@testing-library/react-native';
 import { AxiosError } from 'axios';
+import { AppState } from 'react-native';
 import Toast from 'react-native-toast-message';
 
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
+import {
+  REVIEWED_ORDERS_KEY,
+  useOncePerOrderFlag,
+} from '@/features/orders/hooks/useOncePerOrderFlag';
 import i18n from '@/i18n';
 import { queryClient } from '@/lib/react-query/queryClient';
 import { apiClient } from '@/services/apiClient';
@@ -30,6 +37,7 @@ import { createMemoryStore } from '@/storage/keyValueStore';
 import { installTestStorage, memoryStores, READY_HEALTH } from '@/test-utils/storageFixtures';
 
 import type { NetInfoState } from '@react-native-community/netinfo';
+import type { AppStateStatus } from 'react-native';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 
 jest.mock('@/lib/react-query/queryClient', () => {
@@ -230,8 +238,23 @@ const notSavedTitle = (count: number): string => i18n.t('offlineQueue.notSaved',
 /** Lets a flush started by a listener run to the end. */
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 
+/** What the app state listener the queue registered hears. */
+let onAppState: ((state: AppStateStatus) => void) | undefined;
+const originalAppState: unknown = AppState.currentState;
+
+/** The app goes to this state, as React Native reports it: the value, then the event. */
+function appStateBecomes(state: AppStateStatus): void {
+  (AppState as { currentState: unknown }).currentState = state;
+  onAppState?.(state);
+}
+
 beforeAll(() => {
   registerOfflineHandlers();
+  // Taken now: clearMocks empties the calls before each test.
+  const change = jest
+    .mocked(AppState.addEventListener)
+    .mock.calls.find(([type]) => type === 'change');
+  onAppState = change?.[1] as ((state: AppStateStatus) => void) | undefined;
 });
 
 beforeEach(() => {
@@ -244,6 +267,7 @@ beforeEach(() => {
 
 afterEach(() => {
   offlineWriteQueue.setOwner(null);
+  (AppState as { currentState: unknown }).currentState = originalAppState;
 });
 
 afterAll(() => {
@@ -297,7 +321,7 @@ describe('a write the server could not take now', () => {
 });
 
 describe('a write that is already in', () => {
-  it('a review answered 409 REVIEW_ALREADY_EXISTS (its first reply was lost) is delivered', async () => {
+  it('a review answered 409 REVIEW_ALREADY_EXISTS (the user already reviewed this order, from this queue or another device) is delivered', async () => {
     const server = createServer();
     server.failNext('review', { status: 409, code: 'REVIEW_ALREADY_EXISTS' });
     queueReview('order-1');
@@ -305,7 +329,8 @@ describe('a write that is already in', () => {
     await offlineWriteQueue.flush();
 
     expect(queuedIds()).toEqual([]);
-    // Nothing the user did is lost, so nothing is said or reported.
+    // One review per order, so this one could never be posted, but the order
+    // is reviewed either way: nothing is said or reported.
     expect(showToast).not.toHaveBeenCalled();
     expect(refusalEvents()).toEqual([]);
 
@@ -469,5 +494,140 @@ describe('a write the server refuses for good', () => {
     expect(server.requests).toEqual(['review order-1']);
     expect(refusalEvents()).toHaveLength(1);
     expect(showToast).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('who is told of a refusal, and when', () => {
+  it('the refusal toast stays until the user closes it (DESIGN.md §13.10)', async () => {
+    createServer().failNext('review', { status: 400 });
+    queueReview('order-1');
+
+    await offlineWriteQueue.flush();
+
+    expect(showToast).toHaveBeenCalledTimes(1);
+    const shown = showToast.mock.calls[0]?.[0];
+    expect(shown).toEqual(expect.objectContaining({ type: 'error', autoHide: false }));
+    expect(shown).not.toHaveProperty('visibilityTime');
+    // A tap closes it: its accessibility hint says so.
+    shown?.onPress?.();
+    expect(Toast.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not told to the account that signs in after the one that sent it', async () => {
+    const server = createServer();
+    server.failNext('check', { status: 400, code: 'INVALID_ID' });
+    queueFavorite(OFFER, true);
+    queryClient.setQueryData(favoriteKeys.ids(), [OFFER]);
+    const release = server.holdNext('check');
+
+    const flushing = offlineWriteQueue.flush();
+    await settle();
+    offlineWriteQueue.setOwner(null); // user-1 signs out mid-flush
+    offlineWriteQueue.setOwner('user-2'); // and user-2 signs in
+    release();
+    await flushing;
+
+    // Still removed and reported: the server refused it for good.
+    expect(queuedIds()).toEqual([]);
+    expect(refusalEvents()).toHaveLength(1);
+    // But user-2 is not told of user-1's write, nor do their hearts refetch.
+    expect(showToast).not.toHaveBeenCalled();
+    expect(queryClient.getQueryState(favoriteKeys.ids())?.isInvalidated).toBe(false);
+
+    appStateBecomes('active');
+    await settle();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('is held while the app is in the background, and told when it comes back', async () => {
+    appStateBecomes('background');
+    createServer().failNext('review', { status: 400 });
+    queueReview('order-1');
+
+    await offlineWriteQueue.flush(); // NetInfo flushes in the background too
+
+    expect(refusalEvents()).toHaveLength(1);
+    expect(showToast).not.toHaveBeenCalled();
+
+    appStateBecomes('active');
+    await settle();
+
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ text1: notSavedTitle(1) }));
+  });
+
+  it('is dropped when another account signs in while the app is in the background', async () => {
+    appStateBecomes('background');
+    createServer().failNext('review', { status: 400 });
+    queueReview('order-1');
+    await offlineWriteQueue.flush();
+
+    offlineWriteQueue.setOwner(null);
+    offlineWriteQueue.setOwner('user-2');
+    appStateBecomes('active');
+    await settle();
+
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('tells what was held and what the foreground flush refused in one toast', async () => {
+    appStateBecomes('background');
+    const server = createServer();
+    server.failNext('review', { status: 400 }, { status: 403 });
+    queueReview('order-1');
+    server.failNext('check', 'network');
+    queueFavorite(OFFER, true); // kept: no reply
+    await offlineWriteQueue.flush();
+    expect(showToast).not.toHaveBeenCalled();
+    queueReview('order-2'); // refused by the foreground flush
+
+    appStateBecomes('active');
+    await settle();
+    await settle();
+
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ text1: notSavedTitle(2) }));
+  });
+});
+
+describe('a refused review and the order screen', () => {
+  // OrderDetailsScreen hides "Rate your bag" once a review is submitted, even
+  // offline (the `reviewed_orders` flag). A queued review the server refuses
+  // for good was never posted, so the button must come back.
+  const reviewedFlag = (orderId = 'order-1') =>
+    renderHook(() => useOncePerOrderFlag(REVIEWED_ORDERS_KEY, orderId));
+
+  it('a review refused for good shows the review button again, on screen and after a remount', async () => {
+    createServer().failNext('review', { status: 400, code: 'REVIEW_ESTABLISHMENT_INACTIVE' });
+    const screen = reviewedFlag();
+    const other = reviewedFlag('order-2');
+    act(() => screen.result.current[1]()); // the offline submit marked it reviewed
+    act(() => other.result.current[1]());
+    queueReview('order-1');
+
+    await act(async () => {
+      await offlineWriteQueue.flush();
+    });
+
+    expect(screen.result.current[0]).toBe(false);
+    expect(reviewedFlag().result.current[0]).toBe(false);
+    // Another order's flag is left alone.
+    expect(other.result.current[0]).toBe(true);
+  });
+
+  it.each<[string, Failure]>([
+    ['already in (409 REVIEW_ALREADY_EXISTS)', { status: 409, code: 'REVIEW_ALREADY_EXISTS' }],
+    ['kept for a later flush (503)', { status: 503 }],
+  ])('a review %s keeps the button hidden', async (_case, failure) => {
+    createServer().failNext('review', failure);
+    const screen = reviewedFlag();
+    act(() => screen.result.current[1]());
+    queueReview('order-1');
+
+    await act(async () => {
+      await offlineWriteQueue.flush();
+    });
+
+    expect(screen.result.current[0]).toBe(true);
   });
 });

@@ -1,10 +1,14 @@
 /**
  * DeletedOfferCard Component
  * Shows placeholder for favorited offers that were deleted
+ *
+ * Its remove button writes through useFavoriteToggle, like every heart: a
+ * direct DELETE would race a write still queued for this offer (an offline add
+ * replayed after it would bring the favourite back) and would be lost offline.
  */
 
 import Icon from '@react-native-vector-icons/ionicons';
-import React from 'react';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -12,10 +16,14 @@ import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
+// Direct, not the hooks barrel: that drags react-redux and the list hooks in.
+import { useFavoriteToggle } from '../hooks/useFavoriteToggle';
+
 const { base: sp } = spacingTokens;
 
 interface DeletedOfferCardProps {
-  onRemove: () => void;
+  /** The deleted offer's id: what the favourite points at. */
+  offerId: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -28,8 +36,12 @@ const COLORS = {
   danger: colorTokens.base.error[500],
 } as const;
 
-export const DeletedOfferCard: React.FC<DeletedOfferCardProps> = ({ onRemove, style }) => {
+export const DeletedOfferCard: React.FC<DeletedOfferCardProps> = ({ offerId, style }) => {
   const { t } = useTranslation();
+  const { remove } = useFavoriteToggle(offerId);
+  const onRemove = useCallback(() => {
+    void remove();
+  }, [remove]);
 
   return (
     <View style={[styles.container, style]}>

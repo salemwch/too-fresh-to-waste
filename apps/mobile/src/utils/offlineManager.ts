@@ -33,6 +33,7 @@ import i18n from '@/i18n';
 
 import { Logger } from './logger';
 import { SafeAnalytics } from './safeAnalytics';
+import { SUCCESS_TOAST_MS } from './toastTiming';
 
 /**
  * Offline Manager State
@@ -185,7 +186,7 @@ const showOnlineToast = (): void => {
     text1: i18n.t('common.backOnline'),
     text2: i18n.t('common.connectionRestored'),
     position: 'bottom',
-    visibilityTime: 2000,
+    visibilityTime: SUCCESS_TOAST_MS, // DESIGN.md §13.10
   });
 
   Logger.debug('[OFFLINE-MANAGER] Online toast shown');

@@ -14,7 +14,7 @@
  * trade than an ever-growing parse.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { mmkv } from '@/utils/mmkvStorage';
 
@@ -23,6 +23,17 @@ import { mmkv } from '@/utils/mmkvStorage';
  * practice, small enough that the parse stays trivial.
  */
 const MAX_REMEMBERED_ORDERS = 500;
+
+/**
+ * Orders the user has reviewed on this device, so OrderDetailsScreen stops
+ * offering "Rate your bag". Also cleared by the offline queue when a review it
+ * held is refused for good (services/offlineHandlers): that review was never
+ * posted, so the button must come back.
+ */
+export const REVIEWED_ORDERS_KEY = 'reviewed_orders';
+
+/** Mounted flags, by storage key: told when an order's flag is forgotten. */
+const forgetListeners = new Map<string, Set<(orderId: string) => void>>();
 
 function readIds(storageKey: string): string[] {
   try {
@@ -38,11 +49,40 @@ function readIds(storageKey: string): string[] {
 }
 
 /**
+ * Undo a mark: the order reads as not having happened, in storage and in
+ * every screen showing it now (React Navigation keeps screens mounted, and a
+ * mounted flag read storage only once).
+ */
+export function forgetOrderFlag(storageKey: string, orderId: string): void {
+  try {
+    const ids = readIds(storageKey);
+    if (ids.includes(orderId)) {
+      mmkv.set(storageKey, JSON.stringify(ids.filter(id => id !== orderId)));
+    }
+  } catch {
+    // As for marking: the flag still clears for this session.
+  }
+  forgetListeners.get(storageKey)?.forEach(listener => listener(orderId));
+}
+
+/**
  * @returns `[hasHappened, markAsHappened]`
  */
 export function useOncePerOrderFlag(storageKey: string, orderId: string): [boolean, () => void] {
   // Lazy initialiser: reads storage once on mount, not on every render.
   const [hasHappened, setHasHappened] = useState(() => readIds(storageKey).includes(orderId));
+
+  useEffect(() => {
+    const listener = (forgotten: string): void => {
+      if (forgotten === orderId) setHasHappened(false);
+    };
+    const listeners = forgetListeners.get(storageKey) ?? new Set<(id: string) => void>();
+    forgetListeners.set(storageKey, listeners);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, [storageKey, orderId]);
 
   const markAsHappened = useCallback(() => {
     try {

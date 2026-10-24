@@ -48,6 +48,7 @@ export function buildOrderCompletedEvent(
       itemCount: totalBags,
       isFirstOrder: false,
       ...(paymentMethod ? { paymentMethod } : {}),
+      deliveryMode: order.deliveryMode === 'delivery' ? 'delivery' : 'pickup',
     },
     order.pricing?.subtotal || 0,
     idOf(order.establishmentId),

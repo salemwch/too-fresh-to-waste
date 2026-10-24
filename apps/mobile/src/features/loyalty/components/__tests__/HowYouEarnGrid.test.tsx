@@ -4,9 +4,11 @@
  * The points were written as `'+10 pts'` in the method table, so an Arabic
  * reader saw Latin "pts" next to Arabic labels. They now go through the
  * `loyalty.pointsSigned` plural. The expected text is built from the locale
- * file with `Intl.PluralRules`, not from i18next, so a count that never reaches
- * `t()` (or the wrong plural form) fails: Arabic uses a different form for 2,
- * 10 and 50.
+ * file with `Intl.PluralRules`, not from i18next. Arabic picks a different
+ * category for 2 (two), 10 (few) and 50 (many), but only `few` has its own
+ * word, so the case that fails is a count that never reaches `t()` (10 would
+ * read the singular). A swap between `two` and `many` reads the same text and
+ * cannot be seen here.
  */
 import { render } from '@testing-library/react-native';
 import React from 'react';
