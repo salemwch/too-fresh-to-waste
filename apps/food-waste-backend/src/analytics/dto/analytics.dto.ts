@@ -44,21 +44,13 @@ class TimeRangeDto {
 
 class DateGranularityDto {
   @ApiProperty({
-    description: 'Time period granularity',
+    description: 'Time period granularity. Buckets are counted in Tunis time (Africa/Tunis).',
     enum: ['hour', 'day', 'week', 'month', 'quarter', 'year'],
     example: 'day',
   })
   @IsNotEmpty()
   @IsEnum(['hour', 'day', 'week', 'month', 'quarter', 'year'])
   period!: 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
-
-  @ApiPropertyOptional({
-    description: 'Timezone for date calculations',
-    example: 'UTC',
-  })
-  @IsOptional()
-  @IsString()
-  timezone?: string = 'UTC';
 }
 
 class LocationFilterDto {

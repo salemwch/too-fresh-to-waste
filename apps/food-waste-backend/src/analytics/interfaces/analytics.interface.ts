@@ -5,7 +5,6 @@ export interface TimeRange {
 
 export interface DateGranularity {
   period: 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
-  timezone?: string;
 }
 
 export interface MetricValue {

@@ -13,6 +13,7 @@ import { User, UserDocument } from '../../users/schemas/user.schema';
 import { CacheService } from '../../common/services/cache.service';
 import { BUSINESS_TIMEZONE, TimezoneUtil } from '../../common/utils/timezone.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
+import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 
 import { GetAnalyticsQueryDto, AnalyticsPeriodType } from '../dto/admin-analytics.dto';
 import {
@@ -117,9 +118,9 @@ interface SessionEstimationAggregationResult {
   totalSessions: number;
 }
 
-interface LoginPatternAggregationResult {
-  totalActiveUsers: number;
-  avgTimeSinceLastLogin: number | null;
+interface RetentionAggregationResult {
+  previous: number;
+  retained: number;
 }
 
 interface TopPerformingEstablishmentAggregationResult {
@@ -859,52 +860,59 @@ export class AdminAnalyticsService {
     return Math.round((value ?? 0) * factor) / factor;
   }
 
+  /**
+   * The share of the previous window's customers who bought again in this one,
+   * as a percentage. A customer counts for a window when an order of theirs
+   * reached them (`FULFILLED_STATUSES`) and was placed in it. The previous
+   * window is as long as this one and ends where it starts, half-open, so an
+   * order at that instant is in this window only. 0 when the previous window
+   * had no customers.
+   *
+   * It used to compare `lastLoginAt` across the two windows. A user has one
+   * last login, so nobody was in both except at the shared boundary instant.
+   */
   private async calculateRetentionRate(period: AnalyticsPeriod): Promise<number> {
     try {
       const periodLength = period.endDate.getTime() - period.startDate.getTime();
       const previousPeriodStart = new Date(period.startDate.getTime() - periodLength);
-      const previousPeriodEnd = period.startDate;
 
-      // Users active in the current period
-      const currentPeriodActiveUsers = await this.userModel.distinct('_id', {
-        lastLoginAt: {
-          $gte: period.startDate,
-          $lte: period.endDate,
+      const [result] = await this.orderModel.aggregate<RetentionAggregationResult>([
+        {
+          $match: {
+            status: { $in: [...FULFILLED_STATUSES] },
+            createdAt: { $gte: previousPeriodStart, $lte: period.endDate },
+          },
         },
-        status: 'active',
-      });
-
-      // Users active in the previous period
-      const previousPeriodActiveUsers = await this.userModel.distinct('_id', {
-        lastLoginAt: {
-          $gte: previousPeriodStart,
-          $lte: previousPeriodEnd,
+        {
+          $group: {
+            _id: '$customerId',
+            before: { $max: { $cond: [{ $lt: ['$createdAt', period.startDate] }, 1, 0] } },
+            after: { $max: { $cond: [{ $gte: ['$createdAt', period.startDate] }, 1, 0] } },
+          },
         },
-        status: 'active',
-      });
+        { $match: { before: 1 } },
+        { $group: { _id: null, previous: { $sum: 1 }, retained: { $sum: '$after' } } },
+      ]);
 
-      // Users who were active in both periods (retained users)
-      const retainedUsersCount = currentPeriodActiveUsers.filter(userId =>
-        previousPeriodActiveUsers.some(prevUserId => prevUserId.toString() === userId.toString()),
-      ).length;
-
-      // Calculate retention rate
-      const previousPeriodUserCount = previousPeriodActiveUsers.length;
-
-      if (previousPeriodUserCount === 0) {
+      if (!result || result.previous === 0) {
         return 0;
       }
 
-      const retentionRate = (retainedUsersCount / previousPeriodUserCount) * 100;
-
-      return Math.round(retentionRate * 100) / 100;
+      return this.roundTo((result.retained / result.previous) * 100);
     } catch (error) {
       this.logger.error('Failed to calculate retention rate:', error);
       return 0;
     }
   }
 
-  private async calculateAverageSessionDuration(period: AnalyticsPeriod): Promise<number> {
+  /**
+   * An estimate, in minutes: the time between a customer's first and last
+   * order on one Tunis day, averaged over the days with two or more orders
+   * that span 1 minute to 8 hours. Every order placed is activity, whatever
+   * became of it. Null when no such day exists: there is no session data to
+   * fall back on, and a figure derived from last logins was a guess.
+   */
+  private async calculateAverageSessionDuration(period: AnalyticsPeriod): Promise<number | null> {
     try {
       const sessionEstimationPipeline: PipelineStage[] = [
         {
@@ -913,13 +921,12 @@ export class AdminAnalyticsService {
               $gte: period.startDate,
               $lte: period.endDate,
             },
-            status: { $in: ['completed', 'pending', 'processing'] },
           },
         },
         {
           $group: {
             _id: {
-              userId: '$userId',
+              customerId: '$customerId',
               // The Tunis day: a UTC day joined a Tunis evening to the hour
               // after Tunis midnight and called it one session.
               date: {
@@ -966,63 +973,13 @@ export class AdminAnalyticsService {
         );
 
       if (!sessionResult || sessionResult.totalSessions === 0) {
-        // Fallback: estimate based on user login frequency
-        const avgLoginFrequency = await this.estimateSessionFromLoginPatterns(period);
-        return avgLoginFrequency;
+        return null;
       }
 
-      const averageDuration = sessionResult.avgSessionDuration ?? 0;
-
-      return Math.round(averageDuration * 100) / 100;
+      return this.roundTo(sessionResult.avgSessionDuration);
     } catch (error) {
       this.logger.error('Failed to calculate average session duration:', error);
-      return 0;
-    }
-  }
-
-  private async estimateSessionFromLoginPatterns(period: AnalyticsPeriod): Promise<number> {
-    try {
-      // Alternative method: estimate session duration from login patterns
-      const userLoginPipeline: PipelineStage[] = [
-        {
-          $match: {
-            lastLoginAt: {
-              $gte: period.startDate,
-              $lte: period.endDate,
-            },
-            status: 'active',
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalActiveUsers: { $sum: 1 },
-            avgTimeSinceLastLogin: {
-              $avg: {
-                $divide: [
-                  { $subtract: [new Date(), '$lastLoginAt'] },
-                  1000 * 60, // Convert to minutes
-                ],
-              },
-            },
-          },
-        },
-      ];
-
-      const [loginResult] =
-        await this.userModel.aggregate<LoginPatternAggregationResult>(userLoginPipeline);
-
-      if (loginResult === null || loginResult === undefined) {
-        return 15.0; // Default fallback value
-      }
-
-      // Estimate session duration as a fraction of time since last login
-      const estimatedSession = Math.min((loginResult.avgTimeSinceLastLogin ?? 0) * 0.1, 45);
-
-      return Math.max(estimatedSession, 5.0); // Minimum 5 minutes
-    } catch (error) {
-      this.logger.error('Failed to estimate session from login patterns:', error);
-      return 15.0; // Default fallback
+      return null;
     }
   }
 

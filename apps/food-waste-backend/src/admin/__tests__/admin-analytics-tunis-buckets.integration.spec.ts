@@ -211,6 +211,142 @@ describe('AdminAnalyticsService - Tunis hours, days and comparison windows (real
     });
   });
 
+  describe('average session duration, per customer', () => {
+    const range = {
+      period: AnalyticsPeriodType.CUSTOM,
+      startDate: '2026-03-01T00:00:00.000Z',
+      endDate: '2026-03-05T00:00:00.000Z',
+    } as const;
+
+    it('two customers ordering once each are not one session', async () => {
+      // Orders carry `customerId`; grouping on a field they lack put every
+      // order of the day in one group.
+      await orderAt('2026-03-02T09:00:00.000Z');
+      await orderAt('2026-03-02T10:00:00.000Z');
+
+      freezeDate('2026-03-06T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      expect(users.averageSessionDuration).toBeNull();
+    });
+
+    it('averages each customer day on its own', async () => {
+      const a = new Types.ObjectId();
+      const b = new Types.ObjectId();
+      // Interleaved: a 09:00-09:20, b 09:10-09:50. One merged span would be 50.
+      await orderAt('2026-03-02T08:00:00.000Z', { customerId: a });
+      await orderAt('2026-03-02T08:10:00.000Z', { customerId: b });
+      await orderAt('2026-03-02T08:20:00.000Z', { customerId: a });
+      await orderAt('2026-03-02T08:50:00.000Z', { customerId: b });
+
+      freezeDate('2026-03-06T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      expect(users.averageSessionDuration).toBe(30);
+    });
+
+    it('counts every order placed, whatever became of it', async () => {
+      const customerId = new Types.ObjectId();
+      await orderAt('2026-03-02T08:00:00.000Z', { customerId, status: OrderStatus.CANCELLED });
+      await orderAt('2026-03-02T08:20:00.000Z', { customerId, status: OrderStatus.CONFIRMED });
+
+      freezeDate('2026-03-06T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      expect(users.averageSessionDuration).toBe(20);
+    });
+
+    it('is null when nothing was measured, never a figure made up from logins', async () => {
+      await userModel.collection.insertOne({
+        email: 'seen@example.com',
+        role: 'consumer',
+        status: 'active',
+        lastLoginAt: new Date('2026-03-03T10:00:00.000Z'),
+      } as never);
+
+      freezeDate('2026-03-06T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      expect(users.averageSessionDuration).toBeNull();
+    });
+  });
+
+  describe('retention', () => {
+    // Current: 10-12 March. Previous: [8 March, 10 March).
+    const range = {
+      period: AnalyticsPeriodType.CUSTOM,
+      startDate: '2026-03-10T00:00:00.000Z',
+      endDate: '2026-03-12T00:00:00.000Z',
+    } as const;
+
+    it("is the share of the previous window's customers who bought again", async () => {
+      const back = new Types.ObjectId();
+      const gone = new Types.ObjectId();
+      await orderAt('2026-03-08T12:00:00.000Z', { customerId: back });
+      await orderAt('2026-03-11T12:00:00.000Z', { customerId: back });
+      await orderAt('2026-03-09T12:00:00.000Z', { customerId: gone });
+      // A new customer this window changes nothing: they were not there to keep.
+      await orderAt('2026-03-11T13:00:00.000Z');
+
+      freezeDate('2026-03-15T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      expect(users.retentionRate).toBe(50);
+    });
+
+    it('an order at the instant the window starts is in the current window only', async () => {
+      const back = new Types.ObjectId();
+      await orderAt('2026-03-08T00:00:00.000Z', { customerId: back }); // the previous start
+      await orderAt('2026-03-11T00:00:00.000Z', { customerId: back });
+      await orderAt('2026-03-09T00:00:00.000Z'); // previous, never back
+      // The start itself. Counted in both windows it would be "retained": 2 of 3.
+      await orderAt('2026-03-10T00:00:00.000Z');
+
+      freezeDate('2026-03-15T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      expect(users.retentionRate).toBe(50);
+    });
+
+    it('counts only orders where the food reached the customer', async () => {
+      // Cancelled before: not a previous customer, though they bought now.
+      const cancelled = new Types.ObjectId();
+      await orderAt('2026-03-09T12:00:00.000Z', {
+        customerId: cancelled,
+        status: OrderStatus.CANCELLED,
+      });
+      await orderAt('2026-03-11T12:00:00.000Z', { customerId: cancelled });
+      // Expired now: did not buy again.
+      const expired = new Types.ObjectId();
+      await orderAt('2026-03-09T12:00:00.000Z', { customerId: expired });
+      await orderAt('2026-03-11T12:00:00.000Z', {
+        customerId: expired,
+        status: OrderStatus.EXPIRED,
+      });
+      const back = new Types.ObjectId();
+      await orderAt('2026-03-09T12:00:00.000Z', { customerId: back });
+      await orderAt('2026-03-11T12:00:00.000Z', {
+        customerId: back,
+        status: OrderStatus.DELIVERED,
+      });
+
+      freezeDate('2026-03-15T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      // Previous customers: expired and back. Bought again: back.
+      expect(users.retentionRate).toBe(50);
+    });
+
+    it('is 0 when the previous window had no customers', async () => {
+      await orderAt('2026-03-11T12:00:00.000Z');
+
+      freezeDate('2026-03-15T12:00:00.000Z');
+      const { users } = await service.getPlatformAnalytics(range);
+
+      expect(users.retentionRate).toBe(0);
+    });
+  });
+
   describe('the cached answer', () => {
     it('"today" is recomputed at Tunis midnight, not served from yesterday', async () => {
       const cache = keyedCache();

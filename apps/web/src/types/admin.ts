@@ -88,7 +88,7 @@ interface UserAnalytics {
   usersByRole: Record<string, number>;
   usersByStatus: Record<string, number>;
   retentionRate: number;
-  averageSessionDuration: number;
+  averageSessionDuration: number | null;
 }
 
 interface EstablishmentAnalytics {

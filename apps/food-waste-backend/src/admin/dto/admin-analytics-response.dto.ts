@@ -11,6 +11,7 @@ import {
   IsBoolean,
   Min,
   Max,
+  ValidateIf,
 } from 'class-validator';
 
 import { AdminAction } from '../interfaces/admin-analytics.interface';
@@ -110,7 +111,8 @@ class UserAnalyticsResponseDto {
   usersByStatus!: Record<string, number>;
 
   @ApiProperty({
-    description: 'User retention rate as percentage',
+    description:
+      "The share of the previous period's customers (an order that reached them) who bought again in this one, as a percentage. The previous period is as long as this one and ends where it starts. 0 when it had no customers.",
     example: 78.5,
     minimum: 0,
     maximum: 100,
@@ -121,13 +123,19 @@ class UserAnalyticsResponseDto {
   retentionRate!: number;
 
   @ApiProperty({
-    description: 'Average session duration in minutes',
+    type: Number,
+    nullable: true,
+    description:
+      "An estimate, in minutes: the time between a customer's first and last order on one Tunis day, averaged over days with two or more orders (1 minute to 8 hours). Null when the period has no such day.",
     example: 24.7,
     minimum: 0,
   })
+  @ValidateIf(
+    (dto: { averageSessionDuration: number | null }) => dto.averageSessionDuration !== null,
+  )
   @IsNumber()
   @Min(0)
-  averageSessionDuration!: number;
+  averageSessionDuration!: number | null;
 }
 
 // Establishment Performance DTO
