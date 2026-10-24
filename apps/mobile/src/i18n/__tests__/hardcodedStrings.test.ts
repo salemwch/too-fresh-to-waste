@@ -130,9 +130,16 @@ const COPY_SUFFIX = /(?:Text|Label|Title|Subtitle|Placeholder|Hint|Caption|Headi
  * A number and a word: `'+10 pts'`, `'3 bags'`, `'5 min'`. Copy whatever the
  * key holding it is called, which the name rules above cannot see
  * (`points: '+10 pts'` in an earn table shipped English to Arabic users).
- * The space is required, so `'16px'` and `'2x'` are not counted.
+ * The space is required, so `'16px'` and `'2x'` are not counted. One letter is
+ * enough (`'5 m'`, `'2 h'`): French and Arabic write those units differently.
  */
-const COUNTED_UNIT = /^[+\-−]?\d[\d.,]*\s+\p{L}{2,}/u;
+const COUNTED_UNIT = /^[+\-−]?\d[\d.,]*\s+\p{L}/u;
+/**
+ * The same shape built from a value: `` `+${n} pts` ``, `` `${hours} h` ``. A
+ * word right after a substitution, past a space. `` `${a} ${b}` ``,
+ * `` `${x}px` `` and `` `${base}/offers` `` have none.
+ */
+const UNIT_AFTER_VALUE = /^\s+\p{L}/u;
 const isCopyProp = (name: string): boolean =>
   TEXT_PROPS.has(name) || COPY_SUFFIX.test(name) || /Message$/u.test(name);
 const isCopyKey = (name: string): boolean =>
@@ -195,10 +202,29 @@ function looksLikeCopy(text: string): boolean {
 const DEVELOPER_CALL =
   /^(?:(?:Logger|NetworkLogger|console|Sentry|logger|SafeAnalytics|Analytics)\.|log[A-Z]\w*$)/u;
 
+/** Inside a class that extends `Error` or a class named `...Error`. */
+function extendsError(node: ts.Node): boolean {
+  for (let current = node.parent; current !== undefined; current = current.parent) {
+    if (!ts.isClassDeclaration(current) && !ts.isClassExpression(current)) continue;
+    return (current.heritageClauses ?? []).some(clause =>
+      clause.types.some(type => /Error$/u.test(type.expression.getText())),
+    );
+  }
+  return false;
+}
+
 /** Inside a log call, a thrown error or a type: written for developers, not users. */
 function isDeveloperText(node: ts.Node): boolean {
   for (let current: ts.Node | undefined = node; current !== undefined; current = current.parent) {
     if (ts.isThrowStatement(current) || ts.isNewExpression(current)) return true;
+    // The message an Error subclass hands to `super(...)`: a thrown error's text.
+    if (
+      ts.isCallExpression(current) &&
+      current.expression.kind === ts.SyntaxKind.SuperKeyword &&
+      extendsError(current)
+    ) {
+      return true;
+    }
     if (ts.isTypeNode(current) || ts.isImportDeclaration(current)) return true;
     if (ts.isCallExpression(current) && DEVELOPER_CALL.test(current.expression.getText())) {
       return true;
@@ -457,6 +483,11 @@ function findHardcoded(source: string, fileName = 'file.tsx'): string[] {
     ) {
       if (!isDeveloperText(node)) report(node, node.text);
     } else if (
+      ts.isTemplateExpression(node) &&
+      node.templateSpans.some(span => UNIT_AFTER_VALUE.test(span.literal.text))
+    ) {
+      if (!isDeveloperText(node)) report(node, literalParts(node)[0]?.text ?? '');
+    } else if (
       (ts.isVariableDeclaration(node) || ts.isParameter(node)) &&
       node.initializer !== undefined
     ) {
@@ -537,6 +568,9 @@ describe('the detector', () => {
     ['a title in a metadata table', `const BADGES = { a: { title: 'Eco Warrior' } };`],
     ['a label in an option list', `const OPTIONS = [{ value: 'pizza', label: 'Pizza' }];`],
     ['a counted unit under any key', `const EARN = [{ key: 'bag', points: '+10 pts' }];`],
+    ['a counted unit built from a value', `const EARN = [{ key: 'bag', points: \`+\${n} pts\` }];`],
+    ['a one-letter unit after a value', `const eta = \`\${hours} h\`;`],
+    ['a one-letter unit after a number', `const WALK = [{ key: 'walk', distance: '5 m' }];`],
     ['hand-made plural', `<Text>\n  {n} {n === 1 ? 'offer' : 'offers'}\n</Text>`],
     ['capitalised hand-made plural', `<Text>{n === 1 ? 'Bag' : 'Bags'}</Text>`],
     ['suffix plural', `const s = \`\${n} day\${n !== 1 ? 's' : ''}\`;`],
@@ -593,6 +627,14 @@ describe('the detector', () => {
     ['a navigation route', `navigation.reset({ index: 0, routes: [{ name: 'Login' }] });`],
     ['a log message', `Logger.error('Failed to load offers', {}, error);`],
     ['an id built from a value', `<Row label={\`row-\${id}\`} />`],
+    ['a style built from a value', `const move = \`translate(\${x}px)\`;`],
+    ['values joined by a space', `const key = \`\${a} \${b}\`;`],
+    ['a path built from a value', `const url = \`\${base}/offers/\${id}\`;`],
+    ['a logged value and a word', `Logger.info(\`\${n} items flushed\`);`],
+    [
+      'an error subclass message',
+      `class E extends Error {\n  constructor(op: string) {\n    super(\`Storage \${op} failed\`);\n  }\n}`,
+    ],
     ['a header value', `headers.Authorization = \`Bearer \${token}\`;`],
     ['a thrown error', `throw new Error('Token refresh failed');`],
     ['a logged fallback', `Logger.warn('Refresh failed', { reason: reason ?? 'Unknown' });`],

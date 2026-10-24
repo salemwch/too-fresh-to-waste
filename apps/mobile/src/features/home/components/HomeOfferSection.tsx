@@ -356,7 +356,7 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
         contentContainerStyle={styles.carouselContainer}
         snapToInterval={snapInterval}
         decelerationRate='fast'
-        accessibilityLabel={`${title} carousel`}
+        accessibilityLabel={t('home.a11yOfferCarousel', { title })}
         accessibilityHint={t('home.a11yBrowseOffers')}
         getItemLayout={(_data, index) => ({
           length: snapInterval,

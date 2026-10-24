@@ -172,9 +172,9 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
 
   const formatRadius = (value: number): string => {
     if (value < 1) {
-      return `${Math.round(value * 1000)} m`;
+      return t('location.distanceMeters', { value: Math.round(value * 1000) });
     }
-    return `${value.toFixed(1)} km`;
+    return t('location.distanceKm', { value: value.toFixed(1) });
   };
 
   const renderSearchResult = useCallback(

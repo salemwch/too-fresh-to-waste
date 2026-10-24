@@ -263,14 +263,18 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
   const pickupCity = order.establishmentAddress?.city ?? t('driver.unknownLocation');
   const pickupStreet = order.establishmentAddress?.street;
   const deliveryLatLng = extractLatLng(order.deliveryAddress?.coordinates);
-  const earnings = order.driverEarnings != null ? `${order.driverEarnings.toFixed(3)} TND` : '–';
+  const earnings =
+    order.driverEarnings != null
+      ? `${order.driverEarnings.toFixed(3)} ${t('common.currency')}`
+      : '–';
 
   const customer = typeof order.customerId === 'object' ? order.customerId : null;
   const customerName = customer
     ? [customer.firstName, customer.lastName].filter(Boolean).join(' ')
     : null;
   const customerPhone = customer?.phoneNumber ?? null;
-  const deliveryFee = order.deliveryFee != null ? `${order.deliveryFee.toFixed(3)} TND` : '–';
+  const deliveryFee =
+    order.deliveryFee != null ? `${order.deliveryFee.toFixed(3)} ${t('common.currency')}` : '–';
   const collectionDate = formatDate(order.collectionStartTime);
   const startTime = formatTime(order.collectionStartTime);
   const endTime = formatTime(order.collectionEndTime);
