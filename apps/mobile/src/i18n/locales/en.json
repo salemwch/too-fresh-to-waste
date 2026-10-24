@@ -37,6 +37,7 @@
     "a11yInfoToast": "Info notification",
     "a11yWarningToast": "Warning notification",
     "a11yDismissToast": "Tap to dismiss this notification",
+    "a11yCloseToastHint": "Closes this notification",
     "a11yLoading": "Loading",
     "a11yLoadingHint": "Content is loading",
     "a11yRemoveBadge": "Remove badge",

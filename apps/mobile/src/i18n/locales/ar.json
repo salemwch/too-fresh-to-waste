@@ -37,6 +37,7 @@
     "a11yInfoToast": "إشعار معلومات",
     "a11yWarningToast": "إشعار تحذير",
     "a11yDismissToast": "اضغط لإغلاق هذا الإشعار",
+    "a11yCloseToastHint": "يغلق هذا الإشعار",
     "a11yLoading": "جارٍ التحميل",
     "a11yLoadingHint": "يتم تحميل المحتوى",
     "a11yRemoveBadge": "إزالة الشارة",

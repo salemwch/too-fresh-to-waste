@@ -10,8 +10,7 @@ import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { resetSavedData, retryStorage } from '@/storage/recovery';
 import { useStorageHealth } from '@/storage/storageRuntime';
 import { Logger } from '@/utils/logger';
-import { showErrorToastUntilClosed, showSuccessToast } from '@/utils/toast';
-import { SUCCESS_TOAST_MS } from '@/utils/toastTiming';
+import { showErrorToast, showSuccessToast } from '@/utils/toast';
 
 const { base: sp, radius } = spacingTokens;
 
@@ -40,7 +39,7 @@ export const StorageRecoveryBanner = memo(() => {
 
   const onUnlocked = useCallback(() => {
     setDetailsOpen(false);
-    showSuccessToast(t('storageRecovery.unlocked'), undefined, SUCCESS_TOAST_MS);
+    showSuccessToast(t('storageRecovery.unlocked'));
     // Items queued before the lock are on disk again; send them now.
     void offlineWriteQueue.flush();
   }, [t]);
@@ -71,11 +70,11 @@ export const StorageRecoveryBanner = memo(() => {
       if (result.status === 'ready') {
         onUnlocked();
       } else {
-        showErrorToastUntilClosed(t('storageRecovery.retryFailed'));
+        showErrorToast(t('storageRecovery.retryFailed'));
       }
     } catch (error) {
       Logger.error('[StorageRecovery] Retry failed', {}, error as Error);
-      showErrorToastUntilClosed(t('storageRecovery.retryFailed'));
+      showErrorToast(t('storageRecovery.retryFailed'));
     } finally {
       setBusy(false);
     }
@@ -87,13 +86,13 @@ export const StorageRecoveryBanner = memo(() => {
       const result = await resetSavedData();
       if (result.status === 'ready') {
         setDetailsOpen(false);
-        showSuccessToast(t('storageRecovery.resetDone'), undefined, SUCCESS_TOAST_MS);
+        showSuccessToast(t('storageRecovery.resetDone'));
       } else {
-        showErrorToastUntilClosed(t('storageRecovery.resetFailed'));
+        showErrorToast(t('storageRecovery.resetFailed'));
       }
     } catch (error) {
       Logger.error('[StorageRecovery] Reset failed', {}, error as Error);
-      showErrorToastUntilClosed(t('storageRecovery.resetFailed'));
+      showErrorToast(t('storageRecovery.resetFailed'));
     } finally {
       setBusy(false);
     }

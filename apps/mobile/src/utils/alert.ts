@@ -157,7 +157,7 @@ export function showAlert(
   // Show Toast based on type
   switch (type) {
     case 'success':
-      showSuccessToast(toastMessage, toastDescription, duration);
+      showSuccessToast(toastMessage, toastDescription);
       break;
 
     case 'error':

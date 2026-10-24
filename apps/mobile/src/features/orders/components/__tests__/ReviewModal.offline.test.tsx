@@ -31,7 +31,7 @@ const mockShowSuccess = jest.fn();
 jest.mock('@/utils/toast', () => ({
   // The lasting kind (DESIGN.md §13.10); StorageRecoveryBanner.test checks what
   // it shows.
-  showErrorToastUntilClosed: (...args: unknown[]) => mockShowError(...args),
+  showErrorToast: (...args: unknown[]) => mockShowError(...args),
   showSuccessToast: (...args: unknown[]) => mockShowSuccess(...args),
 }));
 

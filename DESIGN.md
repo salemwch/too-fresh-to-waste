@@ -3048,6 +3048,24 @@ hero (that page's only mark), and a green underline on "172 kg" in the
 Neither is a precedent: another page that wants a fourth mark or new icons asks
 again.
 
+**E42. Mobile shows one toast at a time, not three stacked.**
+`ACCEPTED 2026-10-24` §13.10 holds on mobile since 2026-10-24: every toast sits
+at the bottom centre (one `<Toast>` root, `ToastHost` in `utils/toast.tsx`,
+clear of the floating tab bar and, on Android, of the keyboard), a success
+leaves at 4 s, and an error stays until the user closes it with its close
+button, a tap or a swipe. It is announced in a live region (assertive for an
+error). `toastPolicy.test.ts` fails on any `Toast.show` that sets its own
+placement, an error that hides by itself, or a success with its own time.
+
+One part does not: "maximum three stacked, then queue".
+`react-native-toast-message` 2.3.3 keeps a single toast in state
+(`useToast.js`), so a new toast replaces the one on screen, an open error
+included. Stacking would mean replacing the library. Accepted because the mobile
+flows show one outcome at a time, and the rule above ("a toast is never the only
+record of something important") already keeps a failed payment or order on its
+screen. §13.10 sets no time for info or warning toasts, so they keep theirs (3 s
+info).
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -3225,3 +3243,4 @@ deliberate decision from a drift.
 | 2026-10-21 | §13.14 ink palette, owner decision after Odoo's annotations: on light grounds circles are `ink-aqua`, underlines `ink-sky`, a sentence-ending underline `ink-blue` with an `ink-sky` dot for its full stop, and the highlighter `ink-marigold` by default (pink stays available). Circle and underline now sit behind the letters (`z-index: -1`) instead of over them. The inks are below 3:1 on light grounds and accepted as decoration; the dark teal ground keeps gold and cream.                                                                                                                                                                                                                     |
 | 2026-10-21 | §13.13 CTA note, owner decision: one note per page may point at the page's main button and does not count toward the three-mark cap. Added on `/consumer` (closing store buttons) and `/partners` (hero kit button).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-10-21 | Section waves: the 14 inline 1440-wide wave dividers on /careers, /consumer, /esg, /how-to-collect and /humanity-mission are one `SectionWave` component (`components/sections/SectionWave.tsx`). It overhangs the section edge by 1px: the wave height is fractional at most widths, and ending exactly on the edge let a sub-pixel strip of teal show through as a grey line under the wave. Two raw `#f9f3f0` fills became `fill-cream`.                                                                                                                                                                                                                                                                |
+| 2026-10-24 | §13.10 applied on mobile: toasts at the bottom centre above the tab bar and the Android keyboard, errors stay with a close button, success 4 s, live region; `toastPolicy.test.ts` enforces it. §19-E42 opened: one toast at a time, not three stacked (library limit).                                                                                                                                                                                                                                                                                                                                                                                                                                    |

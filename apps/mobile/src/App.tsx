@@ -33,7 +33,7 @@ import { runWhenIdle } from '@/utils/runWhenIdle';
 import { analytics } from '@/utils/analytics';
 import { reportStorageState } from '@/storage/storageTelemetry';
 import { initSentryIfNeeded } from '@/utils/sentryInit';
-import { toastConfig } from '@/utils/toast';
+import { ToastHost } from '@/utils/toast';
 
 import type { ErrorInfo, ReactNode } from 'react';
 import type { RootState } from '@/store';
@@ -329,7 +329,7 @@ function AppContent(): React.JSX.Element {
         updateUrl={versionCheck.updateUrl}
         latestVersion={versionCheck.latestVersion}
       />
-      <Toast config={toastConfig} />
+      <ToastHost />
     </>
   );
 }
