@@ -420,6 +420,55 @@ export function userStatusCriticalCopy(
   }
 }
 
+// ── New review ─────────────────────────────────────────────────────────────
+
+/** Longest excerpt of the review quoted in the notice, in characters. */
+export const REVIEW_EXCERPT_MAX = 140;
+
+/**
+ * The review's words, cut at a word boundary when they are long. Whitespace
+ * runs collapse so a multi-line review reads as one line in a subject or push.
+ */
+export function reviewExcerpt(comment: string): string {
+  const text = comment.replace(/\s+/gu, ' ').trim();
+  if (text.length <= REVIEW_EXCERPT_MAX) {
+    return text;
+  }
+  const cut = text.slice(0, REVIEW_EXCERPT_MAX);
+  const lastSpace = cut.lastIndexOf(' ');
+  // A single 140-character word is cut where it is rather than dropped.
+  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+/**
+ * To the owner (and assigned manager) when a customer's review goes public.
+ * Points to the Reviews page to read it, not to reply: the web dashboard has no
+ * reply form yet, only reporting.
+ */
+export function newReviewCopy(
+  locale: AppLocale,
+  p: { name: string; rating: number; comment: string },
+): NoticeCopy {
+  const excerpt = reviewExcerpt(p.comment);
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `Nouvel avis ${p.rating}/5 pour « ${p.name} »`,
+        body: `Un client a laissé un avis sur ${p.name}. Retrouvez-le sur la page Avis de votre tableau de bord. Son avis : « ${excerpt} »`,
+      };
+    case 'ar':
+      return {
+        title: `تقييم جديد ${p.rating}/5 لـ «${p.name}»`,
+        body: `ترك أحد العملاء تقييمًا لـ ${p.name}. يمكنك الاطّلاع عليه في صفحة التقييمات في لوحة التحكم. نصّ التقييم: «${excerpt}»`,
+      };
+    default:
+      return {
+        title: `New ${p.rating}/5 review for "${p.name}"`,
+        body: `A customer reviewed ${p.name}. See it on the Reviews page of your dashboard. Their words: "${excerpt}"`,
+      };
+  }
+}
+
 // ── The HTML wrapper around these notices ──────────────────────────────────
 
 export interface NoticeWrapperCopy {

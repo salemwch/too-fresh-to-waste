@@ -17,6 +17,7 @@ import { Establishment, EstablishmentSchema } from '../establishments/schemas/es
 import { ReviewEventListener } from '../listeners/review-event.listener';
 import { AdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { OffersModule } from '../offers/offers.module';
 import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
@@ -27,6 +28,7 @@ import { ReviewModerationService } from '../services/review-moderation.service';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { ReviewAnalyticsService } from './review-analytics.service';
+import { ReviewOwnerNotifier } from './review-owner-notifier.service';
 import { ReviewsController } from './reviews.controller';
 import { ReviewsService } from './reviews.service';
 import { Review, ReviewSchema } from './schemas/review.schema';
@@ -87,6 +89,7 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     forwardRef(() => OffersModule),
     forwardRef(() => EmailModule),
     forwardRef(() => LoyaltyModule),
+    NotificationsModule,
   ],
   controllers: [ReviewsController],
   providers: [
@@ -97,6 +100,7 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     ReviewAnalyticsProcessor,
     ReviewModerationProcessor,
     ReviewEventListener,
+    ReviewOwnerNotifier,
     AdminUserEventsListener,
     // Guards and interceptors
     ProSubscriptionGuard,

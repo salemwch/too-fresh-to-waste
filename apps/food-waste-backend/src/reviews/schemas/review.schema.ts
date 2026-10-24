@@ -373,6 +373,15 @@ export class Review {
   @Prop({ type: Object })
   metadata?: IReviewMetadata;
 
+  /**
+   * When the owner and the assigned manager were told this review went public.
+   * Claimed atomically before the notice is queued, so a review is announced
+   * at most once, whichever path approves it and however often. Not selected
+   * by default: bookkeeping, not part of any review response.
+   */
+  @Prop({ type: Date, select: false })
+  ownerNotifiedAt?: Date;
+
   // Soft Delete
   @Prop({ default: false })
   isDeleted!: boolean;

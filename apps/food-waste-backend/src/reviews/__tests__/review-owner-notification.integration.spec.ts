@@ -1,0 +1,445 @@
+/**
+ * Merchants hear about a new review once it is public, against a real MongoDB.
+ *
+ * Before this spec no merchant was ever told: the review processor emitted
+ * `notification.new_review`, which nothing listened to. These cases drive the
+ * real ReviewOwnerNotifier, ReviewProcessor (content pass), ReviewEventListener
+ * (moderator decision), NotificationService, NotificationProcessor and
+ * EmailNotificationService over real models. Stubbed: the Resend HTTP client,
+ * push and SMS providers, and the Bull queues (notification jobs are captured
+ * and run through the real NotificationProcessor).
+ *
+ *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
+ */
+import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import mongoose, { Connection, Model, Types } from 'mongoose';
+
+import { UserRole, UserStatus } from '@foodwaste/shared';
+
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { SanitizationUtil } from '../../common/utils/sanitization.util';
+import {
+  EstablishmentSchema,
+  EstablishmentStatus,
+  EstablishmentType,
+  type EstablishmentDocument,
+} from '../../establishments/schemas/establishment.schema';
+import { ReviewEventListener } from '../../listeners/review-event.listener';
+import { NotificationProcessor } from '../../notifications/processors/notification.processor';
+import {
+  NotificationSchema,
+  type Notification,
+} from '../../notifications/schemas/notification.schema';
+import {
+  NotificationPreferenceSchema,
+  type NotificationPreference,
+} from '../../notifications/schemas/notification-preference.schema';
+import {
+  NotificationTemplateSchema,
+  type NotificationTemplate,
+} from '../../notifications/schemas/notification-template.schema';
+import { EmailNotificationService } from '../../notifications/services/email-notification.service';
+import { NotificationService } from '../../notifications/services/notification.service';
+import type { PushNotificationService } from '../../notifications/services/push-notification.service';
+import type { SmsNotificationService } from '../../notifications/services/sms-notification.service';
+import type { TemplateService } from '../../notifications/services/template.service';
+import type { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
+import { NotificationTrigger } from '../../notifications/types/notification.types';
+import { ReviewProcessor, type ReviewJobData } from '../../processors/review.processor';
+import { ReviewModerationService } from '../../services/review-moderation.service';
+import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
+import { NEW_REVIEW_NOTICE_WINDOW_MS, ReviewOwnerNotifier } from '../review-owner-notifier.service';
+import { ReviewSchema, ReviewStatus, type ReviewDocument } from '../schemas/review.schema';
+
+import type { AxiosInstance } from 'axios';
+import type { Job, Queue } from 'bull';
+
+const MONGO_URI = requireMongoTestUri();
+const WEB = 'https://toofreshtowaste.com';
+const CONFIG: Record<string, string> = {
+  RESEND_API_KEY: 're_test_key',
+  EMAIL_FROM_ADDRESS: 'noreply@toofreshtowaste.com',
+  WEB_FRONTEND_URL: `${WEB}/`,
+};
+const COMMENT = 'Great bread, the croissants were still warm and the staff were lovely.';
+
+interface Mail {
+  to: string[];
+  subject: string;
+  html: string;
+}
+
+describe('ReviewOwnerNotifier - the merchant hears about a public review once (real MongoDB)', () => {
+  let connection: Connection;
+  let userModel: Model<UserDocument>;
+  let reviewModel: Model<ReviewDocument>;
+  let establishmentModel: Model<EstablishmentDocument>;
+  let preferencesModel: Model<NotificationPreference>;
+  let notificationModel: Model<Notification>;
+  let notifier: ReviewOwnerNotifier;
+  let notificationProcessor: NotificationProcessor;
+  let reviewProcessor: ReviewProcessor;
+  let listener: ReviewEventListener;
+  let config: ConfigService;
+  const notificationQueueAdd = jest.fn();
+  /** Assigned, not spied: restoreMocks would put the real axios post back. */
+  const resendPost = jest.fn();
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `review_owner_notification_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+
+    userModel = connection.model('User', UserSchema) as unknown as Model<UserDocument>;
+    reviewModel = connection.model('Review', ReviewSchema) as unknown as Model<ReviewDocument>;
+    establishmentModel = connection.model(
+      'Establishment',
+      EstablishmentSchema,
+    ) as unknown as Model<EstablishmentDocument>;
+    notificationModel = connection.model(
+      'Notification',
+      NotificationSchema,
+    ) as unknown as Model<Notification>;
+    preferencesModel = connection.model(
+      'NotificationPreference',
+      NotificationPreferenceSchema,
+    ) as unknown as Model<NotificationPreference>;
+    const templateModel = connection.model(
+      'NotificationTemplate',
+      NotificationTemplateSchema,
+    ) as unknown as Model<NotificationTemplate>;
+    await reviewModel.init();
+
+    config = {
+      get: (key: string, fallback?: unknown) => CONFIG[key] ?? fallback,
+    } as unknown as ConfigService;
+    const email = new EmailNotificationService(preferencesModel, config, userModel);
+    (email as unknown as { resendClient: Pick<AxiosInstance, 'post'> }).resendClient = {
+      post: resendPost,
+    } as unknown as AxiosInstance;
+    const notifications = new NotificationService(
+      notificationModel,
+      preferencesModel,
+      templateModel,
+      { send: jest.fn() } as unknown as PushNotificationService,
+      email,
+      {} as SmsNotificationService,
+      {} as TemplateService,
+      new EventEmitter2(),
+      new SanitizationUtil(),
+      { add: notificationQueueAdd } as unknown as Queue,
+    );
+    notificationProcessor = new NotificationProcessor(notifications);
+    notifier = new ReviewOwnerNotifier(
+      reviewModel,
+      establishmentModel,
+      userModel,
+      notifications,
+      config,
+    );
+    reviewProcessor = new ReviewProcessor(
+      reviewModel,
+      establishmentModel,
+      userModel,
+      new ReviewModerationService(),
+      new EventEmitter2(),
+      notifier,
+    );
+    listener = new ReviewEventListener({ add: jest.fn() } as unknown as Queue, notifier);
+  });
+
+  afterAll(async () => {
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  beforeEach(async () => {
+    notificationQueueAdd.mockReset();
+    notificationQueueAdd.mockResolvedValue(undefined);
+    resendPost.mockReset();
+    resendPost.mockResolvedValue({ data: { id: 'msg_test' } });
+    await Promise.all([
+      userModel.deleteMany({}),
+      reviewModel.collection.deleteMany({}),
+      establishmentModel.deleteMany({}),
+      preferencesModel.deleteMany({}),
+      notificationModel.deleteMany({}),
+    ]);
+  });
+
+  let seq = 0;
+  async function user(fields: Record<string, unknown> = {}): Promise<Types.ObjectId> {
+    seq += 1;
+    const { insertedId } = await connection.collection('users').insertOne({
+      email: `user${seq}@lac.tn`,
+      firstName: 'Amel',
+      lastName: 'Ben Ali',
+      role: UserRole.MERCHANT,
+      status: UserStatus.ACTIVE,
+      ...fields,
+    });
+    return insertedId;
+  }
+
+  async function shop(ownerId: Types.ObjectId, name = 'Boulangerie Lac'): Promise<Types.ObjectId> {
+    const doc = await establishmentModel.create({
+      name,
+      description: 'Bread and pastries',
+      ownerId,
+      type: EstablishmentType.BAKERY,
+      status: EstablishmentStatus.ACTIVE,
+      isActive: true,
+      address: {
+        street: '1 Rue du Lac',
+        city: 'Tunis',
+        postalCode: '1053',
+        country: 'TN',
+        coordinates: { type: 'Point', coordinates: [10.23, 36.84] },
+      },
+      phoneNumber: '+21622123456',
+      email: 'lac@example.tn',
+    });
+    return doc._id;
+  }
+
+  /** A review as stored, written without validation or timestamps. */
+  async function review(
+    establishmentId: Types.ObjectId,
+    fields: Record<string, unknown> = {},
+  ): Promise<string> {
+    const now = new Date();
+    const { insertedId } = await reviewModel.collection.insertOne({
+      reviewerId: await user({ role: UserRole.CONSUMER }),
+      establishmentId,
+      type: 'establishment',
+      overallRating: 4,
+      comment: COMMENT,
+      status: ReviewStatus.APPROVED,
+      isDeleted: false,
+      moderationInfo: { isModerated: false, manualModerationRequired: false },
+      metrics: { helpfulCount: 0, notHelpfulCount: 0, reportCount: 0, viewCount: 0, shareCount: 0 },
+      createdAt: now,
+      updatedAt: now,
+      ...fields,
+    });
+    return insertedId.toString();
+  }
+
+  /** Runs every notification job queued so far through the real processor. */
+  async function deliver(): Promise<Mail[]> {
+    const jobs = notificationQueueAdd.mock.calls.map(
+      ([, data], i) => ({ id: i + 1, data }) as unknown as Job<ISendNotificationRequest>,
+    );
+    for (const job of jobs) {
+      await notificationProcessor.handleSend(job);
+    }
+    return resendPost.mock.calls.map(([, body]) => body as Mail);
+  }
+
+  const queued = (): ISendNotificationRequest[] =>
+    notificationQueueAdd.mock.calls.map(([, data]) => data as ISendNotificationRequest);
+
+  const marker = async (id: string): Promise<Date | null | undefined> => {
+    const doc = await reviewModel.collection.findOne({ _id: new Types.ObjectId(id) });
+    return doc?.['ownerNotifiedAt'] as Date | null | undefined;
+  };
+
+  it('emails the owner and the assigned manager, each in their language, with the review and a link', async () => {
+    const owner = await user({ email: 'owner@lac.tn', preferences: { language: 'ar' } });
+    const establishmentId = await shop(owner);
+    await user({
+      email: 'manager@lac.tn',
+      role: UserRole.LOCATION_MANAGER,
+      assignedEstablishmentId: establishmentId,
+      preferences: { language: 'fr' },
+    });
+    // Neither of these works at this shop.
+    const elsewhere = await shop(await user({ email: 'other-owner@lac.tn' }), 'Patisserie Marsa');
+    await user({
+      email: 'other-manager@lac.tn',
+      role: UserRole.LOCATION_MANAGER,
+      assignedEstablishmentId: elsewhere,
+    });
+    const id = await review(establishmentId);
+    const before = await reviewModel.collection.findOne({ _id: new Types.ObjectId(id) });
+
+    await expect(notifier.notifyIfPublic(id)).resolves.toBe(true);
+    const mails = await deliver();
+
+    expect(mails.map(m => m.to[0]).sort()).toEqual(['manager@lac.tn', 'owner@lac.tn']);
+    const toOwner = mails.find(m => m.to[0] === 'owner@lac.tn');
+    const toManager = mails.find(m => m.to[0] === 'manager@lac.tn');
+    expect(toOwner?.subject).toBe('تقييم جديد 4/5 لـ «Boulangerie Lac»');
+    expect(toManager?.subject).toBe('Nouvel avis 4/5 pour « Boulangerie Lac »');
+    expect(toOwner?.html).toContain('the croissants were still warm');
+    expect(toOwner?.html).toContain(`${WEB}/merchant/reviews`);
+    expect(queued().every(r => r.trigger === NotificationTrigger.NEW_REVIEW)).toBe(true);
+    expect(queued().every(r => r.priority === 'medium')).toBe(true);
+
+    const after = await reviewModel.collection.findOne({ _id: new Types.ObjectId(id) });
+    expect(after?.['ownerNotifiedAt']).toBeInstanceOf(Date);
+    // Bookkeeping does not count as an edit of the review.
+    expect(after?.['updatedAt']).toEqual(before?.['updatedAt']);
+  });
+
+  it('a low rating reaches the merchant as high priority', async () => {
+    const establishmentId = await shop(await user());
+    await notifier.notifyIfPublic(await review(establishmentId, { overallRating: 2 }));
+
+    expect(queued().map(r => r.priority)).toEqual(['high']);
+  });
+
+  it('announces a review once, however many paths and workers race for it', async () => {
+    const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
+    const id = await review(establishmentId);
+
+    const claim = async (): Promise<boolean> => {
+      const claimed = await notifier.notifyIfPublic(id);
+      return claimed;
+    };
+    const claims = await Promise.all(Array.from({ length: 6 }, claim));
+    await notifier.notifyIfPublic(id);
+    const mails = await deliver();
+
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect(mails.map(m => m.to[0])).toEqual(['owner@lac.tn']);
+  });
+
+  it.each([
+    ReviewStatus.PENDING,
+    ReviewStatus.REJECTED,
+    ReviewStatus.FLAGGED,
+    ReviewStatus.SPAM,
+    ReviewStatus.HIDDEN,
+  ])('a %s review is not announced and stays unclaimed', async status => {
+    const establishmentId = await shop(await user());
+    const id = await review(establishmentId, { status });
+
+    await expect(notifier.notifyIfPublic(id)).resolves.toBe(false);
+    expect(queued()).toEqual([]);
+    expect(await marker(id)).toBeUndefined();
+  });
+
+  it('a deleted review is not announced', async () => {
+    const establishmentId = await shop(await user());
+    const id = await review(establishmentId, { isDeleted: true, deletedAt: new Date() });
+
+    await expect(notifier.notifyIfPublic(id)).resolves.toBe(false);
+    expect(queued()).toEqual([]);
+  });
+
+  it('a review older than the window is not news; one just inside it is', async () => {
+    const now = new Date('2026-10-24T10:00:00.000Z');
+    const establishmentId = await shop(await user());
+    const old = await review(establishmentId, {
+      createdAt: new Date(now.getTime() - NEW_REVIEW_NOTICE_WINDOW_MS - 1000),
+    });
+    const recent = await review(establishmentId, {
+      createdAt: new Date(now.getTime() - NEW_REVIEW_NOTICE_WINDOW_MS + 60_000),
+    });
+
+    await expect(notifier.notifyIfPublic(old, now)).resolves.toBe(false);
+    await expect(notifier.notifyIfPublic(recent, now)).resolves.toBe(true);
+    expect(await marker(old)).toBeUndefined();
+  });
+
+  it('skips a suspended owner and honours an owner who turned email off', async () => {
+    const suspended = await user({ email: 'suspended@lac.tn', status: UserStatus.SUSPENDED });
+    const suspendedShop = await shop(suspended);
+    await user({
+      email: 'manager@lac.tn',
+      role: UserRole.LOCATION_MANAGER,
+      assignedEstablishmentId: suspendedShop,
+    });
+    const quiet = await user({ email: 'quiet@lac.tn' });
+    await preferencesModel.create({ userId: quiet, globalEmailEnabled: false });
+    const quietShop = await shop(quiet, 'Patisserie Marsa');
+
+    await notifier.notifyIfPublic(await review(suspendedShop));
+    await notifier.notifyIfPublic(await review(quietShop));
+    const mails = await deliver();
+
+    expect(mails.map(m => m.to[0])).toEqual(['manager@lac.tn']);
+  });
+
+  it('an unknown or malformed id does nothing', async () => {
+    await expect(notifier.notifyIfPublic(new Types.ObjectId().toString())).resolves.toBe(false);
+    await expect(notifier.notifyIfPublic('not-an-id')).resolves.toBe(false);
+    expect(queued()).toEqual([]);
+  });
+
+  describe('the paths that make a review public', () => {
+    const job = (reviewId: string): Job<ReviewJobData> =>
+      ({ data: { reviewId, action: 'create' } }) as unknown as Job<ReviewJobData>;
+
+    it('the content pass of an approved review announces it', async () => {
+      const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
+      const id = await review(establishmentId);
+
+      await reviewProcessor.handleReview(job(id));
+      const mails = await deliver();
+
+      expect(mails.map(m => m.to[0])).toEqual(['owner@lac.tn']);
+    });
+
+    it('a review the content pass rejects is never announced', async () => {
+      const establishmentId = await shop(await user());
+      // The pass rejects only at three flags (each check overwrites the
+      // previous status): profanity in the text and the title, and all caps.
+      const id = await review(establishmentId, {
+        title: 'Total scam',
+        comment: 'THE CASHIER WAS AN IDIOT AND THIS PLACE IS A SCAM.',
+      });
+
+      await reviewProcessor.handleReview(job(id));
+
+      const stored = await reviewModel.collection.findOne({ _id: new Types.ObjectId(id) });
+      expect(stored?.['status']).toBe(ReviewStatus.REJECTED);
+      expect(queued()).toEqual([]);
+    });
+
+    it('a pending review is announced when a moderator approves it, not before', async () => {
+      const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
+      const id = await review(establishmentId, { status: ReviewStatus.PENDING });
+
+      await reviewProcessor.handleReview(job(id));
+      expect(queued()).toEqual([]);
+
+      await reviewModel.collection.updateOne(
+        { _id: new Types.ObjectId(id) },
+        { $set: { status: ReviewStatus.APPROVED } },
+      );
+      await listener.handleReviewModeratedEventLegacy({
+        reviewId: id,
+        previousStatus: ReviewStatus.PENDING,
+        newStatus: ReviewStatus.APPROVED,
+      });
+      // Redelivered over RabbitMQ: still once.
+      await listener.handleReviewModeratedEventRabbitMQ({ reviewId: id });
+      const mails = await deliver();
+
+      expect(mails.map(m => m.to[0])).toEqual(['owner@lac.tn']);
+    });
+
+    it('the stored status decides, not what the event claims', async () => {
+      const establishmentId = await shop(await user());
+      const id = await review(establishmentId, { status: ReviewStatus.REJECTED });
+
+      await listener.handleReviewModeratedEventLegacy({
+        reviewId: id,
+        newStatus: ReviewStatus.APPROVED,
+      });
+
+      expect(queued()).toEqual([]);
+    });
+
+    it('a malformed moderation event is acknowledged and ignored', async () => {
+      await expect(listener.handleReviewModeratedEventRabbitMQ({})).resolves.toBeUndefined();
+      await expect(listener.handleReviewModeratedEventRabbitMQ(null)).resolves.toBeUndefined();
+      expect(queued()).toEqual([]);
+    });
+  });
+});

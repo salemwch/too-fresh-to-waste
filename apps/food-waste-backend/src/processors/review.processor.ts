@@ -17,6 +17,7 @@ import {
   ReviewSentimentAnalysis,
 } from '../reviews/schemas/review.schema';
 import { QueueConcurrency } from '../common/constants/queue-concurrency.constant';
+import { ReviewOwnerNotifier } from '../reviews/review-owner-notifier.service';
 import { ReviewModerationService } from '../services/review-moderation.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
 
@@ -38,6 +39,7 @@ export class ReviewProcessor {
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     private readonly moderationService: ReviewModerationService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly ownerNotifier: ReviewOwnerNotifier,
   ) {
     void this.userModel;
   }
@@ -118,8 +120,9 @@ export class ReviewProcessor {
       // 6. Save updated review
       await review.save();
 
-      // 7. Send notifications
-      this.sendNewReviewNotifications(review);
+      // 7. Tell the merchant, once the review is public. After the save, so a
+      // review this pass rejected is never announced.
+      await this.ownerNotifier.notifyIfPublic(review._id.toString());
 
       // 8. Emit analytics events
       this.eventEmitter.emit('review.processed', {
@@ -554,21 +557,6 @@ export class ReviewProcessor {
     } catch (error) {
       this.logger.error(`Failed to update establishment metrics:`, error);
     }
-  }
-
-  private sendNewReviewNotifications(review: ReviewDocument): void {
-    const establishment = review.establishmentId as unknown as EstablishmentDocument;
-    const reviewer = review.reviewerId as unknown as UserDocument;
-
-    this.eventEmitter.emit('notification.new_review', {
-      type: 'new_review',
-      recipientId: establishment.ownerId,
-      reviewId: review._id,
-      reviewerName: [reviewer.firstName, reviewer.lastName].filter(Boolean).join(' '),
-      establishmentName: establishment.name,
-      rating: review.overallRating,
-      comment: `${review.comment.substring(0, 100)}...`,
-    });
   }
 
   private sendModerationNotification(review: ReviewDocument, status: string): void {

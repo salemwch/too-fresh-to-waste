@@ -11,6 +11,9 @@ import {
   establishmentRejectedCopy,
   establishmentStatusCopy,
   formatNoticeDate,
+  newReviewCopy,
+  REVIEW_EXCERPT_MAX,
+  reviewExcerpt,
   noticeLocale,
   noticeWrapperCopy,
   trialExpiredCopy,
@@ -253,4 +256,45 @@ describe('notice copy with incomplete input', () => {
       expect(soon.body).not.toMatch(/Invalid Date| \./);
     },
   );
+});
+
+describe('new review notice', () => {
+  const COMMENT = 'Warm croissants and a friendly team.';
+
+  it.each(LOCALES)('%s: names the shop and the rating, and quotes the review', locale => {
+    const copy = newReviewCopy(locale, { name: NAME, rating: 4, comment: COMMENT });
+    expect(copy.title).toContain(NAME);
+    expect(copy.title).toContain('4/5');
+    expect(copy.body).toContain(COMMENT);
+  });
+
+  it('English wording', () => {
+    expect(newReviewCopy('en', { name: NAME, rating: 2, comment: COMMENT })).toEqual({
+      title: 'New 2/5 review for "Boulangerie Lac"',
+      body: 'A customer reviewed Boulangerie Lac. See it on the Reviews page of your dashboard. Their words: "Warm croissants and a friendly team."',
+    });
+  });
+
+  describe('reviewExcerpt', () => {
+    it('keeps a review of exactly the limit whole', () => {
+      const text = 'a'.repeat(REVIEW_EXCERPT_MAX);
+      expect(reviewExcerpt(text)).toBe(text);
+    });
+
+    it('cuts one character past the limit at the last word, with an ellipsis', () => {
+      const words = `${'word '.repeat(28)}x`; // 141 characters
+      expect(words).toHaveLength(REVIEW_EXCERPT_MAX + 1);
+      const excerpt = reviewExcerpt(words);
+      expect(excerpt.endsWith('word…')).toBe(true);
+      expect(excerpt.length).toBeLessThanOrEqual(REVIEW_EXCERPT_MAX + 1);
+    });
+
+    it('cuts a single over-long word where it is rather than dropping it', () => {
+      expect(reviewExcerpt('b'.repeat(200))).toBe(`${'b'.repeat(REVIEW_EXCERPT_MAX)}…`);
+    });
+
+    it('reads a multi-line review as one line', () => {
+      expect(reviewExcerpt('  Good\n\nbread\t and   cake  ')).toBe('Good bread and cake');
+    });
+  });
 });

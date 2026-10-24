@@ -5,6 +5,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { Queue } from 'bull';
 // plainToClass import removed - not currently used
 
+import { ReviewOwnerNotifier } from '../reviews/review-owner-notifier.service';
 import { ReviewDocument } from '../reviews/schemas/review.schema';
 
 // Event payload interfaces for type safety
@@ -49,7 +50,9 @@ export interface ReviewDeletedEvent {
 
 export interface ReviewModeratedEvent {
   reviewId: string;
-  status: string;
+  moderatorId?: string;
+  previousStatus?: string;
+  newStatus?: string;
   reason?: string;
 }
 
@@ -63,18 +66,19 @@ export interface ReviewAnalyzedEvent {
 /**
  * Turns review events into the background work a processor actually runs.
  *
- * Only the content pass is real work: `process` on `review-processing`
- * (moderation, sentiment, establishment metrics) when a review is created, and
- * again when its text or rating changes. A deleted review needs nothing here:
- * `ReviewsService` recomputes the establishment's stats in the deletion's
- * own transaction.
+ * Two things are real work: the content pass, `process` on
+ * `review-processing` (moderation, sentiment, establishment metrics), when a
+ * review is created and again when its text or rating changes; and, after a
+ * moderator's decision, telling the merchant a review went public
+ * (`ReviewOwnerNotifier`, which reads the status from MongoDB and announces a
+ * review once). A deleted review needs nothing here: `ReviewsService`
+ * recomputes the establishment's stats in the deletion's own transaction.
  *
  * This listener used to queue more: notification jobs on a queue no processor
  * consumes (they waited in Redis for ever), analytics jobs no handler knew
  * (each failed and was retried), a write-only review cache and an
- * `event-retry` job nothing ran. None of it reached anyone; review
- * notifications to merchants are not built. `queue-job-handlers.spec.ts`
- * fails on any job queued without a handler.
+ * `event-retry` job nothing ran. None of it reached anyone.
+ * `queue-job-handlers.spec.ts` fails on any job queued without a handler.
  *
  * Every event keeps its subscription (RabbitMQ when the event is routed there,
  * EventEmitter2 otherwise), so a durable queue is always drained.
@@ -83,7 +87,10 @@ export interface ReviewAnalyzedEvent {
 export class ReviewEventListener {
   private readonly logger = new Logger(ReviewEventListener.name);
 
-  constructor(@InjectQueue('review-processing') private readonly reviewQueue: Queue) {}
+  constructor(
+    @InjectQueue('review-processing') private readonly reviewQueue: Queue,
+    private readonly ownerNotifier: ReviewOwnerNotifier,
+  ) {}
 
   // ==================== REVIEW CREATED ====================
 
@@ -197,7 +204,49 @@ export class ReviewEventListener {
     );
   }
 
-  // ==================== DELETED, MODERATED, ANALYZED: nothing to queue ====================
+  // ==================== REVIEW MODERATED ====================
+
+  @RabbitSubscribe({
+    exchange: 'foodwaste.events',
+    routingKey: 'review.moderated',
+    queue: 'foodwaste.reviews.moderated',
+    queueOptions: {
+      durable: true,
+      deadLetterExchange: 'foodwaste.events.dlx',
+      messageTtl: 86400000, // 24 hours
+    },
+  })
+  async handleReviewModeratedEventRabbitMQ(payload: unknown): Promise<void | Nack> {
+    try {
+      await this.processReviewModerated(payload as ReviewModeratedEvent);
+    } catch (error) {
+      this.logger.error('[RabbitMQ] Failed to process review moderated event:', error);
+      // The claim is atomic, so a redelivery never announces a review twice.
+      return new Nack(true);
+    }
+  }
+
+  @OnEvent('review.moderated')
+  async handleReviewModeratedEventLegacy(payload: ReviewModeratedEvent): Promise<void> {
+    try {
+      await this.processReviewModerated(payload);
+    } catch (error) {
+      this.logger.error('[Legacy] Failed to process review moderated event:', error);
+    }
+  }
+
+  private async processReviewModerated(
+    payload: ReviewModeratedEvent | null | undefined,
+  ): Promise<void> {
+    if (typeof payload?.reviewId !== 'string') {
+      this.logger.error('Invalid review moderated event payload');
+      return;
+    }
+    // Whatever the event says, the notifier acts on the status stored now.
+    await this.ownerNotifier.notifyIfPublic(payload.reviewId);
+  }
+
+  // ==================== DELETED, ANALYZED: nothing to do ====================
 
   @RabbitSubscribe({
     exchange: 'foodwaste.events',
@@ -211,20 +260,6 @@ export class ReviewEventListener {
   })
   handleReviewDeletedEventRabbitMQ(_payload: unknown): void {
     // Stats were recomputed in the deletion's transaction.
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'review.moderated',
-    queue: 'foodwaste.reviews.moderated',
-    queueOptions: {
-      durable: true,
-      deadLetterExchange: 'foodwaste.events.dlx',
-      messageTtl: 86400000, // 24 hours
-    },
-  })
-  handleReviewModeratedEventRabbitMQ(_payload: unknown): void {
-    // Nothing consumes a moderation outcome yet.
   }
 
   @RabbitSubscribe({
