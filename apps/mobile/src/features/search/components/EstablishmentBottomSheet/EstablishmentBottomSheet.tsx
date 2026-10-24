@@ -19,6 +19,7 @@ import { useTheme } from '@/design-system/providers';
 import { FavoriteOfferCard } from '@/features/favorites';
 import { useFloatingTabBarInset } from '@/navigation/hooks/useFloatingTabBarInset';
 
+import { establishmentTypeLabelKey } from '../../utils/establishmentTypeLabel';
 import { distanceToMeters, mapOfferSummaryToListItem } from '../../utils/offerMappers';
 import { getMapSheetGeometry } from '../../utils/mapSheetGeometry';
 
@@ -259,7 +260,7 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
               {item?.type ? (
                 <View style={[styles.typeBadge, { backgroundColor: theme.colors.surfaceVariant }]}>
                   <Text variant='label' size='xs' color='secondary' lineHeight={18}>
-                    {item.type}
+                    {t(establishmentTypeLabelKey(item.type))}
                   </Text>
                 </View>
               ) : null}

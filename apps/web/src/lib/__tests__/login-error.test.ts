@@ -13,9 +13,7 @@
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 
 import { apiClient } from '../api-client';
-import { parseLoginError } from '../login-error';
-
-const t = (key: string) => `t:${key}`;
+import { loginErrorMessage } from '../login-error';
 
 /** An adapter that answers every request with this status and body. */
 const answering =
@@ -31,7 +29,7 @@ const answering =
     );
   };
 
-describe('parseLoginError', () => {
+describe('loginErrorMessage', () => {
   it.each([
     [
       401,
@@ -62,17 +60,19 @@ describe('parseLoginError', () => {
       .post('/auth/login', {}, { adapter: answering(status, body) })
       .catch((e: unknown) => e);
 
-    expect(parseLoginError(error, t)).toBe(shown);
+    expect(loginErrorMessage(error)).toEqual({ text: shown });
   });
 
   it('a response with no message -> the translated generic login error', () => {
-    expect(parseLoginError({ response: { status: 502, data: '' } }, t)).toBe('t:loginError');
+    expect(loginErrorMessage({ response: { status: 502, data: '' } })).toEqual({
+      key: 'loginError',
+    });
   });
 
   it.each([new Error('Network Error'), null, undefined, { response: {} }])(
     'no HTTP response (%j) -> the translated network error',
     error => {
-      expect(parseLoginError(error, t)).toBe('t:networkError');
+      expect(loginErrorMessage(error)).toEqual({ key: 'networkError' });
     },
   );
 });

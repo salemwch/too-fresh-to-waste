@@ -79,13 +79,15 @@ export function shouldPersistQuery(query: Query): boolean {
  *
  * MMKV is synchronous and mmap-backed (~0.3ms/read), so the whole restore
  * happens well inside a frame — no need for the async persister and no startup
- * jank. The store is encrypted via the shared gate in storage/encryptionKey.
+ * jank. The store is encrypted with the per-install key (storage/bootstrap);
+ * while storage is in recovery it is an in-memory store.
  */
 export const queryPersister: Persister = createSyncStoragePersister({
   key: CACHE_KEY,
   // The DISPOSABLE store, deliberately not the durable `app` one: this cache
-  // must be safe to drop wholesale, and the offline write queue (real orders
-  // the user placed) lives in `app` where a cache clear cannot reach it.
+  // must be safe to drop wholesale, and the offline write queue (favourites and
+  // reviews waiting to be sent; orders are never queued) lives in `app`
+  // where a cache clear cannot reach it.
   storage: {
     getItem: (key: string): string | null => cacheStorage.getString(key) ?? null,
     setItem: (key: string, value: string): void => cacheStorage.set(key, value),

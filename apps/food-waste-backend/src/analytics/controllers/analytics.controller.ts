@@ -28,6 +28,7 @@ import { RolesGuard } from '../../auth/guards/roles.guard';
 import { AuthenticatedRequest, GetUser } from '../../common/decorators/get-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ProSubscriptionGuard } from '../../common/guards/pro-subscription.guard';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { resolveSalesPeriod } from '../../merchant-sales/merchant-sales.period';
 import {
   BusinessMetricsRequestDto,
@@ -206,12 +207,23 @@ export class AnalyticsController {
 
   // ==================== User Analytics ====================
 
+  /*
+   * ADMIN only, like `real-time` below. `getUserAnalytics` counts every user
+   * on the platform (growth, roles, cities, and per city the coordinates of
+   * one user's address); nothing in it is scoped to the caller. The class
+   * guards let every consumer, admin, moderator and Pro merchant through.
+   */
   @Post('user-analytics')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
   @ApiOperation({
-    summary: 'Get user analytics and behavior insights',
-    description: 'Retrieve user growth, demographics, location data, and behavior patterns',
+    summary: 'Get user analytics and behavior insights (admin only)',
+    description:
+      'Retrieve user growth, demographics, location data, and behavior patterns. ' +
+      'Platform-wide, so restricted to administrators.',
   })
+  @ApiResponse({ status: 403, description: 'Admin access required' })
   @ApiBody({
     description: 'User analytics request parameters',
     type: UserAnalyticsRequestDto,
@@ -348,11 +360,26 @@ export class AnalyticsController {
 
   // ==================== Quick Metrics ====================
 
+  /*
+   * Scoped like `business-metrics` above: a merchant sees their own
+   * establishments, a location manager the one they are assigned to. It used
+   * to build its request with no `establishmentIds`, so `orders` and
+   * `sustainability` counted every merchant's orders, for any Pro merchant and
+   * for every consumer, admin and moderator (the class guards let them all
+   * through). `revenue` comes from the merchant earnings calculation, which
+   * has no platform-wide scope, so it was 0 for everyone: the route never had
+   * a meaningful answer for a non-merchant, and the platform figures an admin
+   * needs live under /admin/analytics.
+   */
   @Get('quick-stats')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({
     summary: 'Get quick overview statistics',
-    description: 'Retrieve key metrics for dashboard widgets and quick overview displays',
+    description:
+      "Key metrics for the caller's own establishments (a location manager: the assigned one)",
   })
+  @ApiResponse({ status: 403, description: 'Merchant or location manager access required' })
   @ApiQuery({ name: 'period', enum: ['today', 'week', 'month', 'quarter'], required: false })
   @ApiQuery({ name: 'category', type: 'string', required: false })
   @ApiResponse({
@@ -376,37 +403,48 @@ export class AnalyticsController {
     },
   })
   async getQuickStats(
-    @GetUser('id') userId: string,
+    @Request() req: AuthenticatedRequest,
     @Query('period') period: string = 'month',
     @Query('category') category?: string,
   ): Promise<QuickStatsResponse> {
-    this.logger.log(`Getting quick stats for user ${userId}, period: ${period}`);
+    this.logger.log(`Getting quick stats for user ${req.user.userId}, period: ${period}`);
 
-    // Build date range based on period
+    const establishmentIds = await this.analyticsService.resolveEffectiveEstablishmentIds(
+      req.user.userId,
+      req.user.role,
+      req.user.assignedEstablishmentId ?? null,
+      undefined,
+    );
+
+    // Build date range based on period. Today, month and quarter are Tunis
+    // periods; the server's zone (UTC in production) starts them an hour late.
     const now = new Date();
     let startDate: Date;
 
     switch (period) {
       case 'today': {
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = TimezoneUtil.getStartOfDay(now);
         break;
       }
       case 'week': {
+        // A rolling seven days, not a calendar week.
         startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         break;
       }
       case 'quarter': {
-        const quarterStart = Math.floor(now.getMonth() / 3) * 3;
-        startDate = new Date(now.getFullYear(), quarterStart, 1);
+        startDate = TimezoneUtil.getStartOfQuarter(now);
         break;
       }
       default: {
         // month
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        startDate = TimezoneUtil.getStartOfMonth(now);
       }
     }
 
-    const request: BusinessMetricsRequestDto = {
+    // Resolved here, never by the client: at exactly midnight in Tunis "today"
+    // is the zero-width range [now, now], an empty day rather than a 400.
+    const request: BusinessMetricsRequestDto & ResolvedPeriodFlag = {
+      resolvedFromPeriod: true,
       filters: {
         dateRange: {
           startDate: startDate.toISOString(),
@@ -415,12 +453,19 @@ export class AnalyticsController {
         granularity: {
           period: 'day',
         },
+        establishmentIds,
         ...(category && { categories: [category] }),
       },
       includeSustainability: true,
     };
 
-    const metrics = await this.analyticsService.getBusinessMetrics(request);
+    // Owns nothing, or a location manager with no assignment: zeros, never an
+    // unfiltered query. The plan guard refuses both today; the scope must not
+    // depend on it.
+    const metrics =
+      establishmentIds.length === 0
+        ? this.analyticsService.emptyBusinessMetrics()
+        : await this.analyticsService.getBusinessMetrics(request);
 
     return {
       // Merchant earnings (food only) - `totalRevenue` (built from

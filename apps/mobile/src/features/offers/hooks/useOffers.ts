@@ -12,6 +12,8 @@ import { Logger } from '@/utils/logger';
 
 import { offersService } from '../services/offersService';
 
+import { OFFERS_QUERY_ROOT } from './offerQueryRoots';
+
 import type { OfferListItem, OfferSearchParams, OffersResponse, Offer } from '../types/offer.types';
 import { Freshness } from '@/lib/react-query/freshness';
 
@@ -60,7 +62,7 @@ function applyClientSideFilters(offers: OfferListItem[], filters?: OfferFilters)
 // ============================================================================
 
 const offerKeys = {
-  all: ['offers'] as const,
+  all: OFFERS_QUERY_ROOT,
   lists: () => [...offerKeys.all, 'list'] as const,
   list: (filters: OfferSearchParams) => [...offerKeys.lists(), filters] as const,
   details: () => [...offerKeys.all, 'detail'] as const,

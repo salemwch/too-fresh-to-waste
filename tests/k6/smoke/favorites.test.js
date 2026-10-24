@@ -61,7 +61,7 @@ export default function () {
       // Toggle favorite
       const toggle = http.post(
         `${BASE_URL}/favorites/toggle`,
-        JSON.stringify({ itemType: 'establishment', itemId: estId }),
+        JSON.stringify({ type: 'establishment', itemId: estId }),
         {
           headers: authHeaders(consumer.accessToken),
           tags: { name: 'favorites_toggle' },
@@ -75,7 +75,7 @@ export default function () {
       sleep(0.2);
       http.post(
         `${BASE_URL}/favorites/toggle`,
-        JSON.stringify({ itemType: 'establishment', itemId: estId }),
+        JSON.stringify({ type: 'establishment', itemId: estId }),
         {
           headers: authHeaders(consumer.accessToken),
           tags: { name: 'favorites_toggle_restore' },

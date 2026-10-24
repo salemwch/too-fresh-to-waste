@@ -53,8 +53,6 @@ export const CronSchedule = {
   INVENTORY_HOURLY: '40 17 * * * *',
   /** Hourly at :37:40. */
   MODERATION_HOURLY: '40 37 * * * *',
-  /** Hourly at :53:40. */
-  REVIEW_MODERATION_HOURLY: '40 53 * * * *',
   /** Hourly at :43:40. */
   PRIVATE_UPLOAD_SWEEP: '40 43 * * * *',
 } as const;

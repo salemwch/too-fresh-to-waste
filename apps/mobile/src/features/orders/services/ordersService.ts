@@ -24,6 +24,7 @@ import type {
   OrderIssueSummary,
   ReportOrderIssueInput,
 } from '../types/orderIssue.types';
+import { toServiceError } from '@/utils/serviceError';
 
 /**
  * What the app sends as the cancel reason. The API requires one (5-500 chars),
@@ -31,6 +32,7 @@ import type {
  * the 30-minute window after an online payment, and the reason is for the
  * support team's records, never shown to anyone.
  */
+// i18n-exempt: stored on the order for merchants and admins; the app never shows it.
 const CONSUMER_CANCEL_REASON = 'Cancelled by the customer in the app';
 
 /** Body `outcome` of POST /orders/:id/payment/check: Konnect's fail page was reached. */
@@ -148,7 +150,7 @@ const handleApiError = (error: unknown): Error => {
     // ✅ Per-offer validation reasons (e.g. "Selected pickup time slot is fully booked")
     const detailReasons = extractValidationReasons(responseData?.details);
     if (detailReasons.length > 0) {
-      return new Error(detailReasons.join('; '));
+      return Object.assign(new Error(detailReasons.join('; ')), { cause: error });
     }
 
     // ✅ CRITICAL FIX: Handle validation errors from NestJS
@@ -181,7 +183,9 @@ const handleApiError = (error: unknown): Error => {
     } else if (typeof responseMessage === 'string') {
       message = responseMessage;
     } else {
-      message = axiosError.message || 'An unexpected error occurred';
+      // No message of the backend's own: the copy for its type, translated,
+      // never axios's English "Request failed with status code N".
+      message = toServiceError(error).message;
     }
 
     // Keep the backend's code (e.g. IDEMPOTENCY_KEY_REUSED, TOO_MANY_REQUESTS)
@@ -190,6 +194,8 @@ const handleApiError = (error: unknown): Error => {
     // can say "check your connection" and offer a retry, never a refusal.
     return Object.assign(
       new Error(message),
+      // What apiClient rejected, so ErrorHandler classifies it by its status.
+      { cause: error },
       typeof errorCode === 'string' ? { code: errorCode } : {},
       axiosError.response === undefined ? { isNetworkFailure: true } : {},
       // The status backs the code up for answers that carry none (a 413 or a
@@ -206,13 +212,9 @@ const handleApiError = (error: unknown): Error => {
     return error;
   }
 
-  // If error is an object with a message property, use it
-  if (error !== null && typeof error === 'object' && 'message' in error) {
-    return new Error(String(error.message));
-  }
-
-  // Last resort: stringify the error
-  return new Error(typeof error === 'string' ? error : 'An unexpected error occurred');
+  // categorizeError's object: no reply (marked isNetworkFailure, so the
+  // screen offers a retry) or a 5xx. It keeps its status and category.
+  return typeof error === 'string' ? new Error(error) : toServiceError(error);
 };
 
 /**

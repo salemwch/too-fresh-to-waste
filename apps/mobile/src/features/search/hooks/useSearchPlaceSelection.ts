@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { usePlaceSearch } from './usePlaceSearch';
 
@@ -32,8 +33,6 @@ interface SelectedPlace {
 
 /** Below this the dropdown stays closed — matches usePlaceSearch's minLength. */
 const MIN_QUERY_LENGTH = 2;
-
-const UNKNOWN_PLACE_NAME = 'Unknown';
 
 /** Long enough for a tap on a result to beat the blur that hides the panel. */
 const BLUR_DISMISS_DELAY_MS = 200;
@@ -83,6 +82,7 @@ export function useSearchPlaceSelection({
   setManualLocationValue,
   onPlaceSelected,
 }: UseSearchPlaceSelectionParams): SearchPlaceSelection {
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [showPlaceResults, setShowPlaceResults] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
@@ -155,12 +155,12 @@ export function useSearchPlaceSelection({
       }
 
       selectPlace({
-        name: place.name || UNKNOWN_PLACE_NAME,
+        name: place.name || t('location.unknownLocation'),
         address: place.subtext ?? place.formattedAddress ?? '',
         coordinates: { latitude: coords.lat, longitude: coords.lng },
       });
     },
-    [resolveGooglePlace, selectPlace],
+    [resolveGooglePlace, selectPlace, t],
   );
 
   /** The dropdown's onPress is sync; failures are handled inside. */

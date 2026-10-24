@@ -6,6 +6,10 @@
 import { render } from '@testing-library/react-native';
 import React from 'react';
 
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import fr from '@/i18n/locales/fr.json';
+
 // ---------------------------------------------------------------------------
 // Mock dependencies
 // ---------------------------------------------------------------------------
@@ -46,6 +50,7 @@ jest.mock('@/features/auth/hooks/useCurrentUser', () => ({
 jest.mock('../../constants/tiers', () => ({
   getTierConfig: () => ({
     name: 'Silver',
+    labelKey: 'loyalty.tiers.silver',
     gradientStart: '#C0C0C0',
     gradientEnd: '#E0E0E0',
     textColor: '#333',
@@ -55,6 +60,9 @@ jest.mock('../../constants/tiers', () => ({
   }),
   getTierProgress: () => 0.6,
   getPointsToNextTier: () => 200,
+  // The real one: the badge text is what these tests read.
+  tierLabel:
+    jest.requireActual<typeof import('../../constants/tiers')>('../../constants/tiers').tierLabel,
 }));
 
 jest.mock('../AnimatedCounter', () => {
@@ -87,6 +95,38 @@ describe('PremiumPointsCard', () => {
     expect(getByTestId('animated-counter')).toBeTruthy();
     expect(getByText('Available points')).toBeTruthy();
     expect(getByText('Silver')).toBeTruthy();
+  });
+
+  // In English the label and the server's value read the same, so these run in
+  // French and Arabic, where printing `currentTier` as is would show.
+  describe.each([
+    ['fr', fr.loyalty.tiers.silver],
+    ['ar', ar.loyalty.tiers.silver],
+  ])('in %s', (locale, label) => {
+    afterEach(async () => {
+      await i18n.changeLanguage('en');
+    });
+
+    it.each(['Silver', 'silver'])('names the tier %p in the reader language', async tier => {
+      await i18n.changeLanguage(locale);
+
+      const { getByText, queryByText } = render(
+        <PremiumPointsCard {...defaultProps} currentTier={tier as 'Silver'} />,
+      );
+
+      expect(label).not.toBe('Silver');
+      expect(getByText(label)).toBeTruthy();
+      expect(queryByText(tier)).toBeNull();
+    });
+  });
+
+  it('names a tier this build does not know by the name the server sent, not Bronze', () => {
+    const { getByText, queryByText } = render(
+      <PremiumPointsCard {...defaultProps} currentTier={'Diamond' as 'Silver'} />,
+    );
+
+    expect(getByText('Diamond')).toBeTruthy();
+    expect(queryByText('Bronze')).toBeNull();
   });
 
   it('renders user name from the current-user hook', () => {

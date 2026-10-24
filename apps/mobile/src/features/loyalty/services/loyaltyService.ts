@@ -8,8 +8,6 @@
  *   POST /loyalty/login-streak  → LoginStreakResponse
  */
 
-import axios from 'axios';
-
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 
 import type {
@@ -18,32 +16,7 @@ import type {
   LoginStreakResponse,
   ReferralLinkResponse,
 } from '../types/loyalty.types';
-
-interface LoyaltyApiError {
-  message?: string;
-}
-
-const handleApiError = (error: unknown): Error => {
-  if (axios.isAxiosError<LoyaltyApiError>(error)) {
-    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
-      throw error;
-    }
-
-    const responseData = error.response?.data;
-    const message =
-      typeof responseData?.message === 'string' && responseData.message.trim() !== ''
-        ? responseData.message
-        : error.message.trim() !== ''
-          ? error.message
-          : 'An unexpected error occurred';
-
-    return new Error(message);
-  }
-
-  if (error instanceof Error) return error;
-
-  return new Error(typeof error === 'string' ? error : 'An unexpected error occurred');
-};
+import { toServiceError } from '@/utils/serviceError';
 
 export const loyaltyService = {
   /**
@@ -56,7 +29,7 @@ export const loyaltyService = {
       });
       return unwrapBackendResponse(response, 'loyalty account');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -71,12 +44,12 @@ export const loyaltyService = {
       );
       return unwrapBackendResponse(response, 'gamification stats');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
   /**
-   * Record a daily login (fire-and-forget, awards 2 pts/day up to 20/month)
+   * Record a daily login (fire-and-forget, awards 2 pts/day up to 120 per season)
    */
   async recordLoginStreak(signal?: AbortSignal): Promise<LoginStreakResponse> {
     try {
@@ -87,7 +60,7 @@ export const loyaltyService = {
       );
       return unwrapBackendResponse(response, 'login streak');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -102,7 +75,7 @@ export const loyaltyService = {
       );
       return unwrapBackendResponse(response, 'referral link');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 };

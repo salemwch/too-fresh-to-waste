@@ -32,7 +32,13 @@ jest.mock('../safeAnalytics', () => ({ SafeAnalytics: { track: jest.fn() } }));
 const mockAddEventListener = addEventListener as jest.Mock;
 const mockShow = Toast.show as jest.Mock;
 
-type ToastArgs = { type: string; text1: string; text2: string; onHide?: () => void };
+type ToastArgs = {
+  type: string;
+  text1: string;
+  text2: string;
+  visibilityTime?: number;
+  onHide?: () => void;
+};
 
 const LOCALES = { en, fr, ar } as const;
 
@@ -91,6 +97,8 @@ describe.each(Object.entries(LOCALES))('connectivity toasts in %s', (locale, mes
     expect(online.type).toBe('success');
     expect(online.text1).toBe(messages.common.backOnline);
     expect(online.text2).toBe(messages.common.connectionRestored);
+    // DESIGN.md §13.10: a success toast stays 4 s.
+    expect(online.visibilityTime).toBe(4000);
   });
 });
 

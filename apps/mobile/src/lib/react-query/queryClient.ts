@@ -12,7 +12,7 @@
 
 import { QueryClient, QueryCache, MutationCache } from '@tanstack/react-query';
 
-import { ErrorHandler } from '@/utils/errorHandler';
+import { ErrorHandler, reportableError } from '@/utils/errorHandler';
 import { Logger } from '@/utils/logger';
 
 import { Freshness } from './freshness';
@@ -92,7 +92,7 @@ const queryCache = new QueryCache({
         queryKey: query.queryKey,
         queryHash: query.queryHash,
       },
-      error,
+      reportableError(error),
     );
 
     // Handle specific error types
@@ -126,7 +126,7 @@ const mutationCache = new MutationCache({
       {
         mutationKey: mutation.options.mutationKey,
       },
-      error,
+      reportableError(error),
     );
 
     // Handle mutation errors

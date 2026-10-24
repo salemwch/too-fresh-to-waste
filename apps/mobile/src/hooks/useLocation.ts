@@ -30,6 +30,7 @@ import {
   type LocationErrorCode,
   type LocationResult,
   type LocationSource,
+  type LocationSourceDisplay,
   type PermissionStatus,
   checkPermissionAsync,
   requestLocationAsync,
@@ -99,8 +100,8 @@ interface UseLocationReturn {
   /** Whether to show location prompt banner */
   shouldShowPrompt: boolean;
 
-  /** Location mode for display: { mode: 'gps'|'manual'|'off', label: string } */
-  locationSourceDisplay: { mode: 'gps' | 'manual' | 'off'; label: string };
+  /** Location mode for display: gps/off carry an i18n `labelKey`, manual the place name */
+  locationSourceDisplay: LocationSourceDisplay;
 
   /**
    * ✅ NEW: Formatted location display string (presentation-ready)

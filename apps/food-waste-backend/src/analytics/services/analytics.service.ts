@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 
 // Import schemas
 import {
@@ -46,6 +46,8 @@ import {
   ResolvedPeriodFlag,
 } from '../interfaces/analytics.interface';
 import { CacheService } from '../../common/services/cache.service';
+import { resolveEstablishmentScope } from '../../establishments/utils/establishment-scope.util';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { AnalyticsCache, AnalyticsCacheDocument } from '../schemas/analytics-cache.schema';
 import { AnalyticsUtil } from '../utils/analytics.util';
 
@@ -157,6 +159,11 @@ export class AnalyticsService {
    * LOCATION_MANAGER is scoped to their single assigned establishment,
    * ignoring any establishmentIds the request supplied — a location manager
    * has exactly one establishment by construction.
+   *
+   * The rule itself lives in `resolveEstablishmentScope`, shared with the
+   * review analytics, so the two cannot drift. Only merchants and location
+   * managers reach these routes; any other role resolves to none here,
+   * never to the "every establishment" scope staff get elsewhere.
    */
   async resolveEffectiveEstablishmentIds(
     userId: string,
@@ -164,26 +171,15 @@ export class AnalyticsService {
     assignedEstablishmentId: string | null,
     requestedEstablishmentIds: string[] | undefined,
   ): Promise<string[]> {
-    if (userRole === UserRole.LOCATION_MANAGER) {
-      return assignedEstablishmentId ? [assignedEstablishmentId] : [];
+    if (userRole !== UserRole.MERCHANT && userRole !== UserRole.LOCATION_MANAGER) {
+      return [];
     }
-
-    const owned = await this.establishmentModel
-      .find({ ownerId: new Types.ObjectId(userId) })
-      .select('_id')
-      .lean();
-    const ownedIds = owned.map(e => e._id.toString());
-
-    if (!requestedEstablishmentIds?.length) {
-      return ownedIds;
-    }
-
-    const ownedSet = new Set(ownedIds);
-    const intersected = requestedEstablishmentIds.filter(id => ownedSet.has(id));
-    // A request naming only establishments the caller doesn't own must not
-    // silently fall through to "no filter" (platform-wide) — fall back to
-    // the caller's own set instead of trusting the (entirely foreign) input.
-    return intersected.length > 0 ? intersected : ownedIds;
+    const scope = await resolveEstablishmentScope(
+      this.establishmentModel,
+      { userId, role: userRole, assignedEstablishmentId },
+      requestedEstablishmentIds,
+    );
+    return scope ?? [];
   }
 
   /** Zero-valued response for a caller whose effective establishment set is empty. */
@@ -570,7 +566,9 @@ export class AnalyticsService {
   private async fetchRealTimeMetrics(): Promise<RealTimeMetrics> {
     try {
       const now = new Date();
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      // Today in Tunis. `new Date(y, m, d)` read the server's zone (UTC in
+      // production), which starts the Tunis day an hour late.
+      const todayStart = TimezoneUtil.getStartOfDay(now);
 
       const [
         activeUsersResult,

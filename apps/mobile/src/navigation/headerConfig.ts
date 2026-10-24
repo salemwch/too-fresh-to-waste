@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { Platform, TouchableOpacity, View, Text as RNText } from 'react-native';
 
 import { Icon } from '@/design-system/components/atoms';
+import i18n from '@/i18n';
 
 import { AppHeader } from './components/AppHeader';
 
@@ -97,7 +98,7 @@ export const makeHeaderBackButton = (navigation: { goBack: () => void }, default
         },
         hitSlop: { top: 8, bottom: 8, left: 8, right: 8 },
         accessibilityRole: 'button',
-        accessibilityLabel: 'Go back',
+        accessibilityLabel: i18n.t('common.a11yGoBack'),
       },
       createElement(Icon, {
         name: 'chevron-back',

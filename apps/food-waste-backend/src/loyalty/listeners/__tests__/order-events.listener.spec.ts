@@ -52,9 +52,10 @@ describe('OrderEventsListener - order completion time', () => {
       itemCount: 2,
     });
 
-  /** Every time the three window checks were given, as epoch milliseconds. */
+  /** Every time the four window checks were given. */
   const timesPassed = (): unknown[] => [
     gamification.updateFriendBagCount.mock.calls[0]?.[2],
+    gamification.updatePurchaseStreak.mock.calls[0]?.[2],
     gamification.updateBusinessOrderCount.mock.calls[0]?.[2],
     voting.incrementSeasonBagProgress.mock.calls[0]?.[1],
   ];
@@ -84,12 +85,29 @@ describe('OrderEventsListener - order completion time', () => {
       expect(time).toBeInstanceOf(Date);
       expect((time as Date).toISOString()).toBe(completedAt.toISOString());
     }
-    expect(gamification.updateFriendBagCount).toHaveBeenCalledWith('user-1', 2, expect.any(Date));
+    expect(gamification.updateFriendBagCount).toHaveBeenCalledWith(
+      'user-1',
+      2,
+      expect.any(Date),
+      'order-1',
+    );
+    expect(gamification.updatePurchaseStreak).toHaveBeenCalledWith(
+      'user-1',
+      2,
+      expect.any(Date),
+      'order-1',
+    );
     expect(gamification.updateBusinessOrderCount).toHaveBeenCalledWith(
       'merchant-1',
       2,
       expect.any(Date),
+      'order-1',
     );
-    expect(voting.incrementSeasonBagProgress).toHaveBeenCalledWith(2, expect.any(Date));
+    // The season count takes the order's claim, so it counts once per order.
+    expect(voting.incrementSeasonBagProgress).toHaveBeenCalledWith(
+      2,
+      expect.any(Date),
+      expect.any(Function),
+    );
   });
 });

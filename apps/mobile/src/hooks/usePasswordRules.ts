@@ -35,6 +35,16 @@ import { colorTokens } from '@/design-system/tokens/colors';
 // Types & Interfaces
 // ============================================================================
 
+/**
+ * Copy the hook hands out untranslated: an i18n key and its interpolation
+ * values. The caller translates it where it is rendered, so the text follows a
+ * language switch and the memo below does not have to depend on `t`.
+ */
+interface PasswordCopy {
+  key: string;
+  values: Readonly<Record<string, number>>;
+}
+
 export interface PasswordValidationContext {
   email?: string;
   firstName?: string;
@@ -44,8 +54,8 @@ export interface PasswordValidationContext {
 
 interface PasswordRule {
   id: string;
-  label: string;
-  description: string;
+  label: PasswordCopy;
+  description: PasswordCopy;
   isMet: boolean;
   icon: string;
   iconFamily: 'Ionicons';
@@ -54,7 +64,7 @@ interface PasswordRule {
 
 interface PasswordStrength {
   score: number; // 0-4 (0 = very weak, 4 = very strong)
-  label: string;
+  label: PasswordCopy;
   color: string;
   progress: number; // 0-1 for progress bar
 }
@@ -63,7 +73,7 @@ interface PasswordValidationResult {
   rules: PasswordRule[];
   strength: PasswordStrength;
   isValid: boolean;
-  feedback: string[];
+  feedback: PasswordCopy[];
   getRuleColor: (ruleId: string) => string;
   getRuleIcon: (ruleId: string) => string;
   isRuleMet: (ruleId: string) => boolean;
@@ -86,14 +96,42 @@ const COLORS = {
   info: colorTokens.base.info[500], // Blue - info
 };
 
-// Strength level configuration - Uses design system tokens for consistency
+// Strength level configuration - Uses design system tokens for consistency.
+// Labels are i18n keys: a module-scope constant never holds translated text.
 const STRENGTH_LEVELS = {
-  0: { label: 'Very Weak', color: colorTokens.base.error[500], progress: 0.2 },
-  1: { label: 'Weak', color: colorTokens.base.error[300], progress: 0.4 },
-  2: { label: 'Fair', color: colorTokens.base.warning[500], progress: 0.6 },
-  3: { label: 'Good', color: colorTokens.base.primary[300], progress: 0.8 },
-  4: { label: 'Excellent', color: colorTokens.base.primary[500], progress: 1.0 },
+  0: {
+    labelKey: 'auth.passwordStrengthLevel.veryWeak',
+    color: colorTokens.base.error[500],
+    progress: 0.2,
+  },
+  1: {
+    labelKey: 'auth.passwordStrengthLevel.weak',
+    color: colorTokens.base.error[300],
+    progress: 0.4,
+  },
+  2: {
+    labelKey: 'auth.passwordStrengthLevel.fair',
+    color: colorTokens.base.warning[500],
+    progress: 0.6,
+  },
+  3: {
+    labelKey: 'auth.passwordStrengthLevel.good',
+    color: colorTokens.base.primary[300],
+    progress: 0.8,
+  },
+  4: {
+    labelKey: 'auth.passwordStrengthLevel.excellent',
+    color: colorTokens.base.primary[500],
+    progress: 1.0,
+  },
 };
+
+const NO_VALUES: Readonly<Record<string, number>> = Object.freeze({});
+
+const copy = (key: string, values: Readonly<Record<string, number>> = NO_VALUES): PasswordCopy => ({
+  key,
+  values,
+});
 
 // ============================================================================
 // Validation Functions
@@ -228,8 +266,8 @@ export const usePasswordRules = (
     const rules: PasswordRule[] = [
       {
         id: 'minLength',
-        label: 'At least 12 characters',
-        description: `Password must be at least ${PASSWORD_MIN_LENGTH} characters long`,
+        label: copy('auth.passwordStrengthRule.minLength', { count: PASSWORD_MIN_LENGTH }),
+        description: copy('validation.passwordMin', { min: PASSWORD_MIN_LENGTH }),
         isMet: meetsMinLength(password),
         icon: 'text',
         iconFamily: 'Ionicons',
@@ -237,8 +275,8 @@ export const usePasswordRules = (
       },
       {
         id: 'hasUppercase',
-        label: 'Uppercase letter (A-Z)',
-        description: 'At least one uppercase letter',
+        label: copy('auth.passwordStrengthRule.hasUppercase'),
+        description: copy('validation.passwordUppercase'),
         isMet: hasUppercase(password),
         icon: 'arrow-up',
         iconFamily: 'Ionicons',
@@ -246,8 +284,8 @@ export const usePasswordRules = (
       },
       {
         id: 'hasLowercase',
-        label: 'Lowercase letter (a-z)',
-        description: 'At least one lowercase letter',
+        label: copy('auth.passwordStrengthRule.hasLowercase'),
+        description: copy('validation.passwordLowercase'),
         isMet: hasLowercase(password),
         icon: 'arrow-down',
         iconFamily: 'Ionicons',
@@ -255,8 +293,8 @@ export const usePasswordRules = (
       },
       {
         id: 'hasNumber',
-        label: 'Number (0-9)',
-        description: 'At least one number',
+        label: copy('auth.passwordStrengthRule.hasNumber'),
+        description: copy('validation.passwordNumber'),
         isMet: hasNumber(password),
         icon: 'keypad',
         iconFamily: 'Ionicons',
@@ -264,8 +302,8 @@ export const usePasswordRules = (
       },
       {
         id: 'hasSpecial',
-        label: 'Special character (!@#$%...)',
-        description: 'At least one special character',
+        label: copy('auth.passwordStrengthRule.hasSpecial'),
+        description: copy('auth.passwordStrengthRuleHint.hasSpecial'),
         isMet: hasSpecialChar(password),
         icon: 'at',
         iconFamily: 'Ionicons',
@@ -273,8 +311,10 @@ export const usePasswordRules = (
       },
       {
         id: 'noRepeating',
-        label: 'No excessive repeating',
-        description: `Max ${MAX_REPEATING_CHARS} consecutive same characters`,
+        label: copy('auth.passwordStrengthRule.noRepeating'),
+        description: copy('auth.passwordStrengthRuleHint.noRepeating', {
+          count: MAX_REPEATING_CHARS,
+        }),
         isMet: !hasRepeatingChars(password) || password.length < 3,
         icon: 'repeat',
         iconFamily: 'Ionicons',
@@ -282,8 +322,8 @@ export const usePasswordRules = (
       },
       {
         id: 'noPersonalInfo',
-        label: 'No personal information',
-        description: 'Must not contain your name, email or phone number',
+        label: copy('auth.passwordStrengthRule.noPersonalInfo'),
+        description: copy('auth.passwordStrengthRuleHint.noPersonalInfo'),
         isMet: !containsPersonalInfo(password, context),
         icon: 'person-remove',
         iconFamily: 'Ionicons',
@@ -307,12 +347,13 @@ export const usePasswordRules = (
 
     if (!basicRulesMet) {
       // Phase 1: Requirements not yet complete
-      // Show progress as "X of 5 requirements met"
+      // Show progress as "X of 5 requirements met". Passed as `count` so the
+      // locale picks the plural form (French counts 0 and 1 as singular).
       const requirementProgress = basicRulesMetCount / 5; // 0.0 to 0.8 (max 4/5)
 
       strength = {
         score: basicRulesMetCount >= 4 ? 2 : basicRulesMetCount >= 3 ? 1 : 0,
-        label: `${basicRulesMetCount} of 5 requirements met`,
+        label: copy('auth.passwordRulesProgress', { count: basicRulesMetCount }),
         color:
           basicRulesMetCount >= 4
             ? STRENGTH_LEVELS[2].color
@@ -329,7 +370,7 @@ export const usePasswordRules = (
 
       strength = {
         score: entropyScore,
-        label: strengthConfig.label,
+        label: copy(strengthConfig.labelKey),
         color: strengthConfig.color,
         progress: strengthConfig.progress,
       };
@@ -339,12 +380,12 @@ export const usePasswordRules = (
       basicRulesMet && advancedRulesMet && withinMaxLength(password) && strength.score >= 2;
 
     // Generate feedback messages
-    const feedback: string[] = [];
+    const feedback: PasswordCopy[] = [];
 
     if (password.length === 0) {
-      feedback.push('Start typing to see password strength');
+      feedback.push(copy('auth.passwordStrengthStartTyping'));
     } else if (!withinMaxLength(password)) {
-      feedback.push(`Password must be no more than ${PASSWORD_MAX_LENGTH} characters`);
+      feedback.push(copy('validation.passwordMax', { max: PASSWORD_MAX_LENGTH }));
     } else if (!advancedRulesMet) {
       // Advanced rules failed (repeating characters, etc.)
       const failedRules = rules.slice(5).filter(r => !r.isMet);

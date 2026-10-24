@@ -9,9 +9,6 @@
  *   GET  /voting/history        → VotingHistoryItem[]
  */
 
-import axios from 'axios';
-import { readApiError } from '@foodwaste/shared';
-
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 
 import type {
@@ -19,33 +16,7 @@ import type {
   VotingResultsResponse,
   VotingHistoryItem,
 } from '../types/voting.types';
-
-interface VotingApiError {
-  message?: string;
-  error?: string;
-}
-
-const handleApiError = (error: unknown): Error => {
-  if (axios.isAxiosError<VotingApiError>(error)) {
-    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
-      throw error;
-    }
-    const responseData = error.response?.data;
-    // The backend's stable code. This read `responseData.error`, which the
-    // exception filter only fills in development (with the class name), so
-    // SNAPSHOT_NOT_READY never matched in production.
-    const errorCode = readApiError(responseData).code;
-    const message =
-      typeof responseData?.message === 'string' && responseData.message.trim() !== ''
-        ? responseData.message
-        : error.message;
-    const err = new Error(message);
-    (err as Error & { code: string | undefined }).code = errorCode;
-    return err;
-  }
-  if (error instanceof Error) return error;
-  return new Error('An unexpected error occurred');
-};
+import { toServiceError } from '@/utils/serviceError';
 
 export const votingService = {
   /**
@@ -59,7 +30,7 @@ export const votingService = {
       );
       return unwrapBackendResponse(response, 'active voting cycle');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -73,7 +44,7 @@ export const votingService = {
       });
       return unwrapBackendResponse(response, 'cast vote');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -89,7 +60,7 @@ export const votingService = {
       );
       return unwrapBackendResponse(response, 'voting results');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -104,7 +75,7 @@ export const votingService = {
       );
       return unwrapBackendResponse(response, 'voting history');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 };

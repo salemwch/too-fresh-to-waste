@@ -1,4 +1,4 @@
-import { UserRole } from '@foodwaste/shared';
+import { PointReasonCode, UserRole } from '@foodwaste/shared';
 import {
   Controller,
   Get,
@@ -90,7 +90,10 @@ export class LoyaltyController {
   @ApiResponse({ status: 200, description: 'Points added successfully' })
   @ApiResponse({ status: 403, description: 'Forbidden - Admin role required' })
   async addPoints(@ObjectIdParam('userId') userId: string, @Body() addPointsDto: AddPointsDto) {
-    const result = await this.loyaltyService.addPoints(userId, addPointsDto);
+    // The admin's reason is free text: stored as typed, and shown as typed.
+    const result = await this.loyaltyService.addPoints(userId, addPointsDto, {
+      code: PointReasonCode.ADMIN_ADJUSTMENT,
+    });
     return result;
   }
 
@@ -191,7 +194,7 @@ export class LoyaltyController {
   @ApiOperation({
     summary: 'Record daily login for streak',
     description:
-      'Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 20 pts/month)',
+      'Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 120 pts per season)',
   })
   @ApiResponse({ status: 200, description: 'Login recorded' })
   async recordLogin(@GetUser('id') userId: string) {

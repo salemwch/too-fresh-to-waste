@@ -21,6 +21,7 @@ import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { showAlert, showSuccessAlert, showErrorAlert } from '@/utils/alert';
 
 import { verifyMFAAsync, selectAuthIsLoading, selectAuthError } from '../store/authSlice';
+import { resolveAuthError } from '../utils/resolveAuthError';
 
 import type {
   MFAVerificationScreenNavigationProp,
@@ -71,7 +72,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
       const fullCode = verificationCode ?? code.join('');
 
       if (fullCode.length !== CODE_LENGTH) {
-        showErrorAlert('Invalid Code', t('mfa.invalidCode'));
+        showErrorAlert(t('mfa.invalidCodeTitle'), t('mfa.invalidCode'));
         return;
       }
 
@@ -83,11 +84,11 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
           }),
         ).unwrap();
 
-        showSuccessAlert('Success', t('mfa.successMessage'));
+        showSuccessAlert(t('mfa.successTitle'), t('mfa.successMessage'));
       } catch {
         const errorMessage = t('mfa.invalidVerification');
 
-        showErrorAlert('Verification Failed', errorMessage);
+        showErrorAlert(t('mfa.verifyFailedTitle'), errorMessage);
 
         // Clear code and focus first input
         setCode(['', '', '', '', '', '']);
@@ -217,7 +218,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
           {hasErrorMessage && (
             <View style={[styles.errorBanner, { backgroundColor: theme.colors.errorContainer }]}>
               <Text variant='body' size='sm' style={{ color: theme.colors.onErrorContainer }}>
-                {error}
+                {resolveAuthError(t, error)}
               </Text>
             </View>
           )}

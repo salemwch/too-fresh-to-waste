@@ -1,4 +1,4 @@
-import { OrderStatus } from '@foodwaste/shared';
+import { OrderStatus, REVIEWABLE_ORDER_STATUSES } from '@foodwaste/shared';
 
 import { FULFILLED_STATUSES } from './fulfilled-statuses.constant';
 
@@ -25,6 +25,17 @@ describe('FULFILLED_STATUSES', () => {
     OrderStatus.EXPIRED,
   ])('does not count %s, where the food has not reached anyone', status => {
     expect(FULFILLED_STATUSES).not.toContain(status);
+  });
+
+  /**
+   * An order can be reviewed once the food reached the customer
+   * (`REVIEWABLE_ORDER_STATUSES`, shared with the app), which is what this
+   * constant counts as rescued. The two answer one question, so they must not
+   * part: a status counted as rescued that cannot be reviewed, or the
+   * reverse, would make the impact figures and the review rule disagree.
+   */
+  it('is the set of statuses an order can be reviewed in', () => {
+    expect([...FULFILLED_STATUSES].sort()).toEqual([...REVIEWABLE_ORDER_STATUSES].sort());
   });
 
   it('cannot be changed at run time', () => {

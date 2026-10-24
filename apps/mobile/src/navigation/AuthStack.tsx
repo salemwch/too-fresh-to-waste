@@ -9,6 +9,7 @@
 
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useTheme } from '@/design-system/providers';
 // Auth Screens
@@ -49,6 +50,7 @@ const Stack = createNativeStackNavigator<AuthStackParamList>();
  */
 export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
   const theme = useTheme();
+  const { t } = useTranslation();
 
   // SYNCHRONOUS onboarding check - determines initial route
   // Device-level flag that persists across login/logout
@@ -76,7 +78,7 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
           component={OnboardingScreen}
           options={{
             headerShown: false,
-            title: 'Welcome',
+            title: t('navigation.welcome'),
             statusBarStyle: 'light',
             gestureEnabled: false,
           }}
@@ -93,7 +95,7 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         // per-screen style over anything the screen itself sets.
         options={{
           headerShown: false,
-          title: 'Login',
+          title: t('navigation.login'),
           statusBarStyle: 'light',
         }}
       />
@@ -104,7 +106,7 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         component={RegisterScreen}
         // No native header: the screen draws its own back button in the teal top
         // (AuthHeroLayout, DESIGN.md §19-E40).
-        options={{ headerShown: false, title: 'Register', statusBarStyle: 'light' }}
+        options={{ headerShown: false, title: t('navigation.register'), statusBarStyle: 'light' }}
       />
 
       {/* Forgot Password Screen */}
@@ -113,8 +115,8 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         component={ForgotPasswordScreen}
         options={{
           headerShown: true,
-          title: 'Reset Password',
-          headerBackTitle: 'Back',
+          title: t('navigation.resetPassword'),
+          headerBackTitle: t('common.back'),
         }}
       />
 
@@ -124,8 +126,8 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         component={ResetPasswordScreen}
         options={{
           headerShown: true,
-          title: 'Create New Password',
-          headerBackTitle: 'Cancel',
+          title: t('resetPassword.title'),
+          headerBackTitle: t('common.cancel'),
           gestureEnabled: true,
         }}
       />
@@ -136,8 +138,8 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         component={VerifyEmailScreen}
         options={{
           headerShown: true,
-          title: 'Verify Email',
-          headerBackTitle: 'Back',
+          title: t('navigation.verifyEmail'),
+          headerBackTitle: t('common.back'),
           // Prevent going back until email is verified
           gestureEnabled: false,
           headerBackVisible: false,
@@ -154,8 +156,8 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         component={VerifyPhoneScreen}
         options={{
           headerShown: true,
-          title: 'Verify Phone Number',
-          headerBackTitle: 'Back',
+          title: t('navigation.verifyPhone'),
+          headerBackTitle: t('common.back'),
           // Allow back navigation with confirmation
           gestureEnabled: true,
         }}
@@ -167,8 +169,8 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         component={MFAVerificationScreen}
         options={{
           headerShown: true,
-          title: 'Two-Factor Authentication',
-          headerBackTitle: 'Back',
+          title: t('mfa.title'),
+          headerBackTitle: t('common.back'),
           // Prevent going back during MFA flow
           gestureEnabled: false,
           headerBackVisible: false,
@@ -181,6 +183,7 @@ export const AuthStack: React.FC<AuthStackProps> = ({ initialRouteName }) => {
         component={ForceChangePasswordScreen}
         options={{
           headerShown: false,
+          title: t('auth.forceChangeTitle'),
           // Hard wall: no swipe-back gesture allowed
           gestureEnabled: false,
         }}

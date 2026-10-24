@@ -227,7 +227,9 @@ export const MorphingButton: React.FC<MorphingButtonProps> = ({
         onPress={handlePress}
         testID={testID}
         accessibilityRole='button'
-        accessibilityLabel={loading ? `${label}, loading` : success ? successLabel : label}
+        accessibilityLabel={
+          loading ? t('common.a11yLabelLoading', { label }) : success ? successLabel : label
+        }
         accessibilityHint={t('common.a11ySubmitForm')}
         accessibilityState={{
           disabled: disabled || loading || success,

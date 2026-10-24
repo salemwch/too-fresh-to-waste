@@ -27,9 +27,11 @@ import {
   IEstablishmentListResponse,
 } from '../../common/interfaces/establishment.interface';
 import { EstablishmentMapper } from '../../common/mappers/establishment.mapper';
+import { CacheService } from '../../common/services/cache.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { LeanDocument } from '../../common/types/mongoose.types';
 import { RegexSecurityUtil, type WordCondition } from '../../common/utils/regex-security.util';
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import {
   Establishment,
   EstablishmentDocument,
@@ -38,6 +40,7 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationService } from '../../notifications/services/notification.service';
+import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import {
   NotificationTrigger,
   NotificationPriority,
@@ -359,8 +362,25 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     private readonly eventBus: EventBusService,
     private readonly configService: ConfigService,
     private readonly regexSecurityUtil: RegexSecurityUtil,
+    private readonly cacheService: CacheService,
     @Optional() private readonly notificationService?: NotificationService,
   ) {}
+
+  /**
+   * Drops the cached `GET /establishments/:id` read after a change it shows
+   * (status, verification, activity), so the change shows at once rather than
+   * when the entry expires. Called after the write committed: a cache failure
+   * is logged and does not undo or fail the change.
+   */
+  private async forgetCachedEstablishment(establishmentId: string): Promise<void> {
+    try {
+      await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
+    } catch (error) {
+      this.logger.warn(
+        `Could not drop the cached read of establishment ${establishmentId}: ${String(error)}`,
+      );
+    }
+  }
 
   async getEstablishmentOverview(): Promise<IEstablishmentOverview> {
     try {
@@ -578,6 +598,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       const updatedEstablishment = await establishment.save();
+      await this.forgetCachedEstablishment(establishmentId);
 
       // Log the action
       await this.auditService.logEstablishmentAction({
@@ -665,6 +686,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       }
 
       const updatedEstablishment = await establishment.save();
+      await this.forgetCachedEstablishment(establishmentId);
 
       // Log the action
       await this.auditService.logEstablishmentAction({
@@ -713,6 +735,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       } else {
         await this.cancelScheduledReactivation(establishmentId);
       }
+      // Cleared again after the last write: the clear after `save()` lets the
+      // status show at once, but a read since then (the audit, the events and
+      // the notification run in between) cached the shop without its schedule.
+      await this.forgetCachedEstablishment(establishmentId);
 
       return EstablishmentMapper.toInterface(
         updatedEstablishment as unknown as Parameters<typeof EstablishmentMapper.toInterface>[0],
@@ -740,6 +766,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       establishment.verifiedAt = new Date();
 
       const updatedEstablishment = await establishment.save();
+      await this.forgetCachedEstablishment(establishmentId);
 
       // Log the action
       await this.auditService.logEstablishmentAction({
@@ -982,9 +1009,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const pipeline: EstablishmentPipeline = [
         this.pipelineBuilder.buildMatchStage(matchFilter),
         this.pipelineBuilder.buildGroupStage({
+          // Tunis months: in UTC the first hour of each went to the previous one.
           _id: {
-            year: { $year: '$createdAt' },
-            month: { $month: '$createdAt' },
+            year: { $year: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
+            month: { $month: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
           },
           revenue: { $sum: '$pricing.total' },
           orders: { $sum: 1 },
@@ -1663,6 +1691,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     if (!establishment) {
       return false;
     }
+    await this.forgetCachedEstablishment(candidate._id.toString());
 
     const schedule = establishment.metadata?.scheduledReactivation;
     const adminId = schedule?.scheduledByAdminId;
@@ -1897,6 +1926,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
 
     const updatedEstablishment = await establishment.save();
+    await this.forgetCachedEstablishment(establishmentId);
 
     await this.auditService.logEstablishmentAction({
       adminId,
@@ -1999,6 +2029,7 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
     }
 
     const updatedEstablishment = await establishment.save();
+    await this.forgetCachedEstablishment(establishmentId);
 
     await this.auditService.logEstablishmentAction({
       adminId,

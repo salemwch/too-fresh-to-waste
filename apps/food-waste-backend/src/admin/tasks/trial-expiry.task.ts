@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import {
   EstablishmentTrialExpiringSoonEvent,
   EstablishmentTrialExpiredEvent,
 } from '../../common/events/admin-establishment.events';
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
+import { CacheService } from '../../common/services/cache.service';
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import {
@@ -15,6 +16,7 @@ import {
   EstablishmentDocument,
   EstablishmentStatus,
 } from '../../establishments/schemas/establishment.schema';
+import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 
 const EXPIRING_SOON_WINDOW_DAYS = 2;
 const EXPIRING_SOON_WINDOW_MS = EXPIRING_SOON_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -46,7 +48,21 @@ export class TrialExpiryTask {
     private readonly establishmentModel: Model<EstablishmentDocument>,
     private readonly eventBus: EventBusService,
     private readonly cronLock: CronLockService,
+    private readonly cacheService: CacheService,
   ) {}
+
+  /**
+   * Drops the cached `GET /establishments/:id` read of each shop a scan just
+   * suspended, so the suspension shows at once rather than after 30 minutes.
+   * `CacheService.del` logs a failure and never throws.
+   */
+  private async forgetCachedEstablishments(ids: readonly Types.ObjectId[]): Promise<void> {
+    await Promise.all(
+      ids.map(async id => {
+        await this.cacheService.del(establishmentDetailCacheKey(id.toString()));
+      }),
+    );
+  }
 
   /**
    * Locked: each expiry emits a domain event, so an unlocked run on N replicas
@@ -179,6 +195,7 @@ export class TrialExpiryTask {
         { $set: { subscriptionStatus: 'suspended', isActive: false } },
       )
       .exec();
+    await this.forgetCachedEstablishments(ids);
 
     for (const establishment of expired) {
       const trialEndedAt = establishment.trialEndsAt ?? now;
@@ -241,6 +258,7 @@ export class TrialExpiryTask {
         { $set: { subscriptionStatus: 'suspended', isActive: false } },
       )
       .exec();
+    await this.forgetCachedEstablishments(ids);
 
     for (const establishment of expired) {
       const ownerId = this.extractOwnerId(establishment.ownerId);

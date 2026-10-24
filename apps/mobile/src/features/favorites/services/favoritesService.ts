@@ -25,6 +25,11 @@ type PartialFavoritesResponse = Partial<FavoritesResponse>;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object';
 
+/** `setFavorite` bookkeeping, per item: the write running, and what it sets. */
+const writeKey = (type: FavoriteType, itemId: string): string => `${type}:${itemId}`;
+const writes = new Map<string, Promise<void>>();
+const intents = new Map<string, { readonly isFavorite: boolean }>();
+
 export const favoritesService = {
   async addFavorite(data: AddFavoriteRequest): Promise<Favorite> {
     const response = await apiClient.post(FAVORITES_BASE_URL, data);
@@ -116,6 +121,67 @@ export const favoritesService = {
       response,
       'toggleFavorite',
     );
+  },
+
+  /**
+   * Make the server hold `isFavorite` for this item, whatever it holds now.
+   *
+   * Writes to one item run one after another, whoever starts them (the card's
+   * heart, the details screen's, the offline queue): interleaved, a read could
+   * see the state before another write's toggle and skip its own, losing the
+   * user's last tap. While a write runs, `favoritesBeingSet` reports the state
+   * it sets, so a refetch landing meanwhile does not show the old one.
+   *
+   * The toggle is the one write that keeps the offer's favourite count right,
+   * but a toggle sent against a state the app did not expect does the opposite
+   * of what the user asked: a heart gone stale (changed on another device), a
+   * retry whose first reply was lost, two offline taps that cancel out. So this
+   * reads first, toggles only when the server differs, and checks the answer.
+   *
+   * @throws when the toggle's answer is not `isFavorite`: the item changed
+   *   between the read and the toggle. The caller retries; the next read sees
+   *   the new state.
+   */
+  async setFavorite(
+    type: FavoriteType,
+    itemId: string,
+    isFavorite: boolean,
+    itemName?: string,
+    itemImage?: string,
+  ): Promise<void> {
+    const key = writeKey(type, itemId);
+    const intent = { isFavorite };
+    intents.set(key, intent);
+
+    const write = (writes.get(key) ?? Promise.resolve())
+      .catch(() => undefined) // an earlier write's failure is its caller's
+      .then(async () => {
+        if ((await favoritesService.checkIsFavorite(type, itemId)) === isFavorite) return;
+
+        const result = await favoritesService.toggleFavorite(type, itemId, itemName, itemImage);
+        if (result.isFavorite !== isFavorite) {
+          // i18n-exempt: never shown; the queue retries it and the mutation shows its own copy.
+          throw new Error(`Favourite changed during the write (${type} ${itemId})`);
+        }
+      })
+      .finally(() => {
+        // A later call for this item owns both entries from the moment it starts.
+        if (intents.get(key) === intent) intents.delete(key);
+        if (writes.get(key) === write) writes.delete(key);
+      });
+    writes.set(key, write);
+
+    await write;
+  },
+
+  /** The state each item of this type is being set to, while its write runs. */
+  favoritesBeingSet(type: FavoriteType): ReadonlyMap<string, boolean> {
+    const prefix = writeKey(type, '');
+    const being = new Map<string, boolean>();
+    for (const [key, intent] of intents) {
+      if (key.startsWith(prefix)) being.set(key.slice(prefix.length), intent.isFavorite);
+    }
+    return being;
   },
 
   async removeFavorite(favoriteId: string): Promise<void> {

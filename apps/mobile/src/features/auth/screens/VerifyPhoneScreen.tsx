@@ -183,12 +183,12 @@ export const VerifyPhoneScreen: React.FC<VerifyPhoneScreenProps> = ({ navigation
    */
   const handleSendVerificationCode = useCallback(async () => {
     if (!phoneNumber) {
-      showErrorAlert('Error', 'Please provide a phone number');
+      showErrorAlert(t('verifyPhone.errorTitle'), t('verifyPhone.phoneMissing'));
       return;
     }
 
     if (!tokens?.accessToken) {
-      showErrorAlert('Error', t('verifyPhone.authRequired'));
+      showErrorAlert(t('verifyPhone.errorTitle'), t('verifyPhone.authRequired'));
       navigation.navigate('Login');
       return;
     }
@@ -223,7 +223,7 @@ export const VerifyPhoneScreen: React.FC<VerifyPhoneScreenProps> = ({ navigation
 
       setError(errorMessage);
 
-      showErrorAlert('Failed to Send Code', errorMessage);
+      showErrorAlert(t('verifyPhone.sendFailedTitle'), errorMessage);
     } finally {
       setIsSendingCode(false);
     }
@@ -253,7 +253,7 @@ export const VerifyPhoneScreen: React.FC<VerifyPhoneScreenProps> = ({ navigation
     }
 
     if (!tokens?.accessToken) {
-      showErrorAlert('Error', t('verifyPhone.authRequired'));
+      showErrorAlert(t('verifyPhone.errorTitle'), t('verifyPhone.authRequired'));
       navigation.navigate('Login');
       return;
     }
@@ -298,7 +298,7 @@ export const VerifyPhoneScreen: React.FC<VerifyPhoneScreenProps> = ({ navigation
       setError(errorMessage);
       setCode(''); // Reset code on error
 
-      showErrorAlert('Verification Failed', errorMessage);
+      showErrorAlert(t('verifyPhone.verifyFailedTitle'), errorMessage);
     } finally {
       setIsVerifying(false);
     }
@@ -320,7 +320,7 @@ export const VerifyPhoneScreen: React.FC<VerifyPhoneScreenProps> = ({ navigation
     if (!canResend || resendCooldown > 0) return;
 
     if (!tokens?.accessToken) {
-      showErrorAlert('Error', t('verifyPhone.authRequired'));
+      showErrorAlert(t('verifyPhone.errorTitle'), t('verifyPhone.authRequired'));
       navigation.navigate('Login');
       return;
     }
@@ -354,7 +354,7 @@ export const VerifyPhoneScreen: React.FC<VerifyPhoneScreenProps> = ({ navigation
 
       setError(errorMessage);
 
-      showErrorAlert('Resend Failed', errorMessage);
+      showErrorAlert(t('verifyPhone.resendFailedTitle'), errorMessage);
     } finally {
       setIsSendingCode(false);
     }

@@ -75,7 +75,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
     }
   }, [visible, referralLink]);
 
-  // Auto-reset "Copied!" label after 2 seconds
+  // Auto-reset the "copied" label after 2 seconds
   useEffect(() => {
     if (copied) {
       const timeout = setTimeout(() => setCopied(false), 2000);
@@ -132,10 +132,10 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
           <View style={styles.handle} />
 
           <Text variant='title' size='lg' weight='bold' style={styles.title}>
-            Refer &amp; Earn
+            {t('loyalty.referEarnTitle')}
           </Text>
           <Text variant='body' size='sm' color='secondary' style={styles.subtitle}>
-            Share your link with friends or businesses. Earn 50 points when they get started!
+            {t('loyalty.referEarnBody')}
           </Text>
 
           {loading ? (
@@ -162,7 +162,9 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     { backgroundColor: copied ? COPIED_BG : SURFACE_MUTED },
                   ]}
                   onPress={handleCopy}
-                  accessibilityLabel={copied ? 'Link copied' : 'Copy referral link'}
+                  accessibilityLabel={
+                    copied ? t('loyalty.a11yLinkCopied') : t('loyalty.a11yCopyReferralLink')
+                  }
                   accessibilityHint={t('loyalty.a11yCopyLinkHint')}
                   accessibilityRole='button'
                 >
@@ -173,7 +175,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     color={copied ? COPIED_FG : theme.colors.onBackground}
                   />
                   <Text variant='body' size='xs' weight='medium' style={styles.actionLabel}>
-                    {copied ? 'Copied!' : 'Copy'}
+                    {copied ? t('loyalty.copied') : t('loyalty.copy')}
                   </Text>
                 </Pressable>
 
@@ -194,7 +196,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     color={theme.colors.onBackground}
                   />
                   <Text variant='body' size='xs' weight='medium' style={styles.actionLabel}>
-                    Share
+                    {t('loyalty.share')}
                   </Text>
                 </Pressable>
 
@@ -224,7 +226,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     color={colorTokens.base.primary[500]}
                   />
                   <Text variant='body' size='xs' color='secondary' style={styles.infoText}>
-                    Friend buys 2 bags in first month = +50 pts
+                    {t('loyalty.referralFriendRule')}
                   </Text>
                 </View>
                 <View style={styles.infoRow}>
@@ -235,7 +237,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     color={colorTokens.base.primary[500]}
                   />
                   <Text variant='body' size='xs' color='secondary' style={styles.infoText}>
-                    Business sells 14 bags in first month = +50 pts
+                    {t('loyalty.referralBusinessRule')}
                   </Text>
                 </View>
               </View>

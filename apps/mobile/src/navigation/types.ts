@@ -76,9 +76,6 @@ export interface MainStackParamList extends Record<string, object | undefined> {
   Settings: undefined;
   Privacy: undefined;
   Security: undefined;
-
-  // Establishment Modals
-  EstablishmentDetails: { establishmentId: string };
 }
 
 /**

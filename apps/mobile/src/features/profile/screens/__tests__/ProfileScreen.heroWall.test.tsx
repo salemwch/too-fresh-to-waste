@@ -11,6 +11,9 @@
  * It also pins a property that only shows up here, where the gamification
  * query is mounted alongside the account: a failed account load must surface
  * its error and retry even while gamification is still loading.
+ *
+ * And the tier badge, in the reader's language: the API sends the tier in
+ * lower case ("gold"), which the badge used to print as is.
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -95,6 +98,9 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 import { ThemeProvider } from '@/design-system/providers';
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import fr from '@/i18n/locales/fr.json';
 
 import { ProfileScreen } from '../ProfileScreen';
 
@@ -225,5 +231,28 @@ describe('Profile tab - a failed account load', () => {
     expect(await screen.findByText(LOAD_ERROR)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: MAIN })).toBeDisabled();
+  });
+});
+
+describe('Profile tab - the tier badge', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it.each([
+    ['fr', fr.loyalty.tiers.gold],
+    ['ar', ar.loyalty.tiers.gold],
+  ])('in %s, names the tier the API sent in lower case', async (locale, label) => {
+    await i18n.changeLanguage(locale);
+    mockGet.mockImplementation((url: string) =>
+      url === '/loyalty/account'
+        ? Promise.resolve(envelope({ ...account, currentTier: 'gold' }))
+        : Promise.resolve(envelope({})),
+    );
+    renderProfile();
+
+    expect(label).not.toBe('Gold');
+    expect(await screen.findByText(label)).toBeTruthy();
+    expect(screen.queryByText(/^gold$/iu)).toBeNull();
   });
 });

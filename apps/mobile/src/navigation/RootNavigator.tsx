@@ -46,6 +46,7 @@ import DriverStack from './DriverStack';
 import { linkingConfig } from './linking';
 import { MainStack } from './MainStack';
 import { navigationRef } from './navigationRef';
+import { networkBannerMessage } from './networkBannerMessage';
 
 import type { RootNavigatorParamList } from './types';
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -102,7 +103,7 @@ export const RootNavigator: React.FC = () => {
   // This is completely separate from authentication state
   // ============================================================================
   const [isDeviceOffline, setIsDeviceOffline] = useState(false);
-  const [networkErrorMessage, setNetworkErrorMessage] = useState<string | null>(null);
+  const [networkErrorKey, setNetworkErrorKey] = useState<string | null>(null);
   const networkErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -120,9 +121,9 @@ export const RootNavigator: React.FC = () => {
     const DISMISS_BASE_MS = 5000;
     const DISMISS_PERSISTENT_MS = 15000;
 
-    const unsubscribe = networkErrorBus.subscribe((message: string) => {
+    const unsubscribe = networkErrorBus.subscribe((messageKey: string) => {
       errorCount++;
-      setNetworkErrorMessage(message);
+      setNetworkErrorKey(messageKey);
 
       if (networkErrorTimerRef.current) {
         clearTimeout(networkErrorTimerRef.current);
@@ -131,7 +132,7 @@ export const RootNavigator: React.FC = () => {
       const dismissDelay = errorCount >= 3 ? DISMISS_PERSISTENT_MS : DISMISS_BASE_MS;
 
       networkErrorTimerRef.current = setTimeout(() => {
-        setNetworkErrorMessage(null);
+        setNetworkErrorKey(null);
         networkErrorTimerRef.current = null;
         errorCount = 0;
       }, dismissDelay);
@@ -146,14 +147,8 @@ export const RootNavigator: React.FC = () => {
   }, []);
 
   // Determine banner visibility and message
-  const showBanner = isDeviceOffline || networkErrorMessage !== null;
-  /*
-   * Device-offline copy is translated; an API network error already arrives as
-   * a user-facing string from the layer that produced it.
-   */
-  const bannerMessage = isDeviceOffline
-    ? t('common.noInternetConnection')
-    : (networkErrorMessage ?? '');
+  const showBanner = isDeviceOffline || networkErrorKey !== null;
+  const bannerMessage = networkBannerMessage(isDeviceOffline, networkErrorKey, t);
 
   /**
    * PRODUCTION: Restore Navigation State on App Launch

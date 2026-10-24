@@ -3,6 +3,7 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, UpdateQuery } from 'mongoose';
 
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import { INotificationAnalytics, NotificationMetrics } from '../interfaces/notification.interfaces';
 import { Notification } from '../schemas/notification.schema';
 
@@ -524,41 +525,43 @@ export class NotificationAnalyticsService implements INotificationAnalytics {
     return stats;
   }
 
+  /**
+   * Tunis hours, days, weeks and months. Without a timezone MongoDB counts in
+   * UTC, which drew a notification sent at 00:30 in Tunis on the day before.
+   */
   private getTimeGroupStage(
     groupBy: NotificationGroupBy,
-  ): Record<
-    string,
-    { $year?: string; $month?: string; $dayOfMonth?: string; $hour?: string; $week?: string }
-  > {
+  ): Record<string, Record<string, { date: string; timezone: string }>> {
+    const at = { date: '$createdAt', timezone: BUSINESS_TIMEZONE };
     switch (groupBy) {
       case 'hour':
         return {
-          year: { $year: '$createdAt' },
-          month: { $month: '$createdAt' },
-          day: { $dayOfMonth: '$createdAt' },
-          hour: { $hour: '$createdAt' },
+          year: { $year: at },
+          month: { $month: at },
+          day: { $dayOfMonth: at },
+          hour: { $hour: at },
         };
       case 'day':
         return {
-          year: { $year: '$createdAt' },
-          month: { $month: '$createdAt' },
-          day: { $dayOfMonth: '$createdAt' },
+          year: { $year: at },
+          month: { $month: at },
+          day: { $dayOfMonth: at },
         };
       case 'week':
         return {
-          year: { $year: '$createdAt' },
-          week: { $week: '$createdAt' },
+          year: { $year: at },
+          week: { $week: at },
         };
       case 'month':
         return {
-          year: { $year: '$createdAt' },
-          month: { $month: '$createdAt' },
+          year: { $year: at },
+          month: { $month: at },
         };
       default:
         return {
-          year: { $year: '$createdAt' },
-          month: { $month: '$createdAt' },
-          day: { $dayOfMonth: '$createdAt' },
+          year: { $year: at },
+          month: { $month: at },
+          day: { $dayOfMonth: at },
         };
     }
   }

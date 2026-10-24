@@ -12,7 +12,7 @@
  * left to the fallback.
  */
 
-import { OrderStatus } from '@foodwaste/shared';
+import { OrderStatus, REVIEWABLE_ORDER_STATUSES } from '@foodwaste/shared';
 
 import { serverNowMs } from '@/services/serverClock';
 
@@ -71,6 +71,20 @@ export function canConfirmPickup(status: string): boolean {
 /** The order has been handed over; nothing further is expected of the user. */
 export function isPickedUp(status: string): boolean {
   return status === OrderStatus.PICKED_UP || status === OrderStatus.COMPLETED;
+}
+
+/**
+ * The order reached the customer, so it can be reviewed: picked up (or
+ * completed) on the pickup chain, delivered on the delivery chain. The list is
+ * the shared `REVIEWABLE_ORDER_STATUSES`, the one the backend checks
+ * (ReviewsService.create, which answers REVIEW_ORDER_NOT_COMPLETED otherwise),
+ * so the app never offers a review the server refuses. Every other status,
+ * terminal or not, has nothing to review yet or never will.
+ */
+const REVIEWABLE_STATUSES: ReadonlySet<string> = new Set<string>(REVIEWABLE_ORDER_STATUSES);
+
+export function canReviewOrder(status: string): boolean {
+  return REVIEWABLE_STATUSES.has(status);
 }
 
 /**

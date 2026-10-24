@@ -199,7 +199,7 @@ Comprehensive audit log for all moderation activities (TTL: 1 year).
   category: LogCategory,                 // Activity type
   action: string,                        // Action identifier
   description: string,                   // Human-readable description
-  performedBy: string,                   // User ID or "system"
+  performedBy: string,                   // User ID; MODERATION_SYSTEM_ACTOR_ID (all zeros) for automated entries
   targetId?: string,                     // Affected entity
   targetType?: string,                   // Entity type
   relatedReportId?: string,              // Linked report

@@ -12,7 +12,10 @@
  */
 
 import React, { memo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
+
+import { getBadgeTitleKey } from '@/features/loyalty/constants/badges';
 
 import { UserAvatar } from '../UserAvatar';
 
@@ -33,6 +36,7 @@ import {
   TEXT_PRIMARY,
   TEXT_TERTIARY,
 } from '../../constants/palette';
+import { leaderboardName } from '../../utils/leaderboardName';
 import { DEFAULT_PRIZE_RANKS } from '../../utils/prizeTiers';
 
 import type { LeaderboardEntry } from '../../types/leaderboard.types';
@@ -102,10 +106,15 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
   entry,
   prizeRanks = DEFAULT_PRIZE_RANKS,
 }) => {
+  const { t, i18n } = useTranslation();
+  // A known badge type is shown in the reader's language; an unknown one (added
+  // server-side first) falls back to the name the server sent.
+  const badgeTitleKey = getBadgeTitleKey(entry.currentBadgeType);
   // Rank-based only: after a season that fell short the top ranks keep this
   // styling, because it marks position, not a prize entitlement — the tier
   // cards are what state what is actually won.
   const medal = entry.rank <= prizeRanks ? MEDAL[entry.rank] : undefined;
+  const name = leaderboardName(entry, t);
 
   return (
     <View
@@ -121,24 +130,27 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
 
       <UserAvatar
         uri={entry.profileImage}
-        firstName={entry.firstName}
-        lastName={entry.lastName}
+        firstName={name.firstName}
+        lastName={name.lastName}
         size={AVATAR_SIZE}
       />
 
       <View style={styles.nameCol}>
         <Text style={[styles.fullName, entry.isCurrentUser && styles.fullNameMe]} numberOfLines={1}>
-          {entry.firstName} {entry.lastName}
+          {name.firstName} {name.lastName}
         </Text>
         {entry.currentBadge != null && (
           <Text style={styles.badgeLabel} numberOfLines={1}>
-            {entry.currentBadge}
+            {badgeTitleKey != null ? t(badgeTitleKey) : entry.currentBadge}
           </Text>
         )}
       </View>
 
       <Text style={[styles.ptsText, entry.rank === 1 && styles.ptsTextChampion]}>
-        {entry.totalPoints.toLocaleString()} pt
+        {t('leaderboard.pointsCompact', {
+          count: entry.totalPoints,
+          formatted: entry.totalPoints.toLocaleString(i18n.language),
+        })}
       </Text>
     </View>
   );

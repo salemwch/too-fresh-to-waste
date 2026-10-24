@@ -40,7 +40,7 @@
  * comfortably below `MONGO_MAX_POOL_SIZE`, or queue jobs exhaust the pool and
  * HTTP requests start timing out in `waitQueueTimeoutMS` — presenting as a
  * mysterious API outage whose real cause is a queue burst. The defaults below
- * sum to 48, against a default pool of 100.
+ * sum to 45, against a default pool of 100.
  */
 
 /** Reads a positive integer override, falling back to the reviewed default. */
@@ -74,17 +74,6 @@ export const QueueConcurrency = {
   PICKUP_REMINDERS: concurrencyFromEnv('QUEUE_CONCURRENCY_PICKUP_REMINDERS', 10),
 
   /**
-   * Third-party moderation API per review. I/O-bound and independent per job.
-   */
-  REVIEW_MODERATION: concurrencyFromEnv('QUEUE_CONCURRENCY_REVIEW_MODERATION', 10),
-
-  /**
-   * Per-review processing: sentiment/derived fields plus writes. Mixed CPU and
-   * I/O, so mid-range rather than tens.
-   */
-  REVIEW_PROCESSING: concurrencyFromEnv('QUEUE_CONCURRENCY_REVIEW_PROCESSING', 5),
-
-  /**
    * Search index maintenance. Independent per document and safe to parallelise;
    * `rebuild-index` is the heavy outlier but runs rarely.
    */
@@ -102,15 +91,4 @@ export const QueueConcurrency = {
    * the queue is normally near-empty — it only fills when drivers go quiet.
    */
   DELIVERY_TIMEOUTS: concurrencyFromEnv('QUEUE_CONCURRENCY_DELIVERY_TIMEOUTS', 5),
-
-  /**
-   * Establishment/industry analytics rollups: multi-stage aggregations that
-   * hold the event loop while assembling results.
-   *
-   * Deliberately near-serial. Raising this does not make aggregations finish
-   * sooner — MongoDB is doing that work — but it does multiply the number of
-   * large result sets being hydrated in this process at once, which is how a
-   * worker hits `max_memory_restart` and drops every in-flight job with it.
-   */
-  REVIEW_ANALYTICS: concurrencyFromEnv('QUEUE_CONCURRENCY_REVIEW_ANALYTICS', 2),
 } as const;

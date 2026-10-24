@@ -114,7 +114,7 @@ export interface ChallengeHeaderProps {
 }
 
 const ChallengeHeaderComponent: React.FC<ChallengeHeaderProps> = ({ endDate }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   return (
     <View style={styles.block}>
@@ -151,7 +151,7 @@ const ChallengeHeaderComponent: React.FC<ChallengeHeaderProps> = ({ endDate }) =
               // Device locale, not a hardcoded 'en-US': the rest of this screen
               // is translated, so an English date beside Arabic copy reads as a
               // bug.
-              date: new Date(endDate).toLocaleDateString(undefined, {
+              date: new Date(endDate).toLocaleDateString(i18n.language, {
                 month: 'short',
                 day: 'numeric',
                 year: 'numeric',

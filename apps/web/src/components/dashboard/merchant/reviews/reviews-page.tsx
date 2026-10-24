@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -46,7 +46,14 @@ import {
   useReportReview,
 } from '@/hooks/use-merchant-reviews';
 import { useMyEstablishments } from '@/hooks/use-merchant-dashboard';
-import type { Review, ReviewFilters, ReviewAnalyticsResponse } from '@/types/reviews';
+import { useReviewText } from '@/hooks/use-review-text';
+import { highlightCounts, reviewTagsOf } from '@/lib/review-text';
+import type {
+  Review,
+  ReviewFilters,
+  ReviewAnalyticsResponse,
+  TrendingKeyword,
+} from '@/types/reviews';
 import { REPORT_REASONS } from '@/types/reviews';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
@@ -146,9 +153,10 @@ function StatsHeader({
               {stat.extra && <div className='mt-xs'>{stat.extra}</div>}
 
               {stat.distribution && (
-                <div className='space-y-1.5 mt-xs'>
+                <div className='space-y-1.5 mt-xs' data-testid='rating-distribution'>
                   {[5, 4, 3, 2, 1].map(rating => {
-                    const count = stat.distribution?.[String(rating)] ?? 0;
+                    // GET /reviews/analytics keys the counts `rating_<stars>`.
+                    const count = stat.distribution?.[`rating_${rating}`] ?? 0;
                     const total = Object.values(stat.distribution ?? {}).reduce(
                       (sum: number, v) => sum + (v as number),
                       0,
@@ -162,6 +170,7 @@ function StatsHeader({
                         <div className='flex-1 h-[4px] rounded-full bg-primary-500/[0.08] overflow-hidden'>
                           <div
                             className='h-full rounded-full bg-amber-400'
+                            data-rating={rating}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -256,6 +265,12 @@ function ReviewCard({
   t: ReturnType<typeof useTranslations>;
 }) {
   const fmt = useFormat();
+  const reviewText = useReviewText();
+  // Rating + highlights, written in the viewer's language; a review from before
+  // structured reviews shows its stored comment (lib/review-text.ts).
+  const sentence = reviewText.text(review);
+  // Unknown tags are dropped, never shown as raw strings.
+  const tags = reviewTagsOf(review.tags);
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -297,18 +312,18 @@ function ReviewCard({
           </DropdownMenu>
         </div>
 
-        {/* Comment */}
-        <p className='mt-md text-sm text-primary-500/80 leading-relaxed'>{review.comment}</p>
+        {/* Sentence */}
+        <p className='mt-md text-sm text-primary-500/80 leading-relaxed'>{sentence}</p>
 
-        {/* Tags */}
-        {review.tags.length > 0 && (
+        {/* Highlights */}
+        {tags.length > 0 && (
           <div className='flex flex-wrap gap-1.5 mt-md'>
-            {review.tags.map(tag => (
+            {tags.map(tag => (
               <span
                 key={tag}
                 className='text-[10px] font-medium text-primary-500/60 bg-primary-500/[0.06] px-sm py-xxs rounded-full'
               >
-                {tag}
+                {reviewText.highlightLabel(tag)}
               </span>
             ))}
           </div>
@@ -408,8 +423,18 @@ function ReportDialog({
 
 // ─── Trending Keywords ──────────────────────────────────────────────────────
 
+/** Frozen so a missing result never hands useMemo a fresh array identity. */
+const NO_KEYWORDS: readonly TrendingKeyword[] = Object.freeze([]);
+
 function TrendingKeywordsPanel({ t }: { t: ReturnType<typeof useTranslations> }) {
   const keywordsQuery = useTrendingKeywords();
+  const reviewText = useReviewText();
+  // Only the six highlights are shown, by their translated labels: a keyword
+  // outside that set (an old free-text keyword) is dropped, never shown raw.
+  const highlights = useMemo(
+    () => highlightCounts(keywordsQuery.data ?? NO_KEYWORDS),
+    [keywordsQuery.data],
+  );
 
   if (keywordsQuery.isLoading) {
     return (
@@ -424,8 +449,7 @@ function TrendingKeywordsPanel({ t }: { t: ReturnType<typeof useTranslations> })
     );
   }
 
-  const keywords = keywordsQuery.data ?? [];
-  if (keywords.length === 0) return null;
+  if (highlights.length === 0) return null;
 
   return (
     <motion.div
@@ -443,15 +467,15 @@ function TrendingKeywordsPanel({ t }: { t: ReturnType<typeof useTranslations> })
       </div>
 
       <div className='flex gap-sm flex-wrap'>
-        {keywords.map((kw, i) => (
+        {highlights.map((kw, i) => (
           <motion.span
-            key={kw.keyword}
+            key={kw.tag}
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.4 + i * 0.04 }}
             className='inline-flex items-center gap-1.5 px-md py-1.5 rounded-full bg-primary-500/[0.06] text-xs font-medium text-primary-500'
           >
-            {kw.keyword}
+            {reviewText.highlightLabel(kw.tag)}
             <span className='text-[10px] text-primary-500/40'>{kw.count}</span>
           </motion.span>
         ))}

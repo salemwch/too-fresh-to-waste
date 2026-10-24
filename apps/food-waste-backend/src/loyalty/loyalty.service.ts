@@ -7,10 +7,10 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 
 import { DonationsService } from '../donations/donations.service';
-import { DEFAULT_CURRENCY } from '@foodwaste/shared';
+import { DEFAULT_CURRENCY, PointReasonCode } from '@foodwaste/shared';
 
 import { DONATION_CONSTANTS } from '../donations/interfaces/donation.interface';
 import { LeaderboardCacheService } from '../leaderboard/leaderboard-cache.service';
@@ -21,6 +21,7 @@ import {
   LEADERBOARD_SORT,
   outranking,
 } from './constants/leaderboard-ranking';
+import { type LoyaltyTier, loyaltyTierFor } from './constants/loyalty-tiers';
 
 import {
   CreateLoyaltyAccountDto,
@@ -32,12 +33,19 @@ import {
 import {
   LoyaltyAccountDocument,
   BadgeType,
+  PointReason,
   PointTransaction,
   LoyaltyAccount,
 } from './schemas/loyalty-account.schema';
 import { LeaderboardNotificationService } from './services/leaderboard-notification.service';
 
 import { appError } from '../common/errors';
+import {
+  ORDER_EFFECTS,
+  isOrderCompletionCode,
+  sameKindAs,
+  type OrderEffect,
+} from './utils/order-points-row.util';
 interface TotalBagsResult {
   totalBags: number;
 }
@@ -72,6 +80,13 @@ export interface LeaderboardEntry {
   currentTier: string;
   totalPoints: number;
   isCurrentUser: boolean;
+  /**
+   * No name to show: hidden by the user's leaderboard consent, or the account
+   * has none. The app renders its own word for it in the user's language;
+   * `firstName` still carries the English "Anonymous" / "Unknown" for app
+   * versions that predate this field.
+   */
+  isAnonymous: boolean;
   percentile?: number;
 }
 
@@ -83,17 +98,6 @@ export interface LeaderboardEntry {
 @Injectable()
 export class LoyaltyService {
   private readonly logger = new Logger(LoyaltyService.name);
-
-  /**
-   * Tier configuration - defines progression levels
-   * Note: Tiers provide multipliers for earning points, but no discount benefits
-   */
-  private readonly tiers = [
-    { name: 'Bronze', minPoints: 0, multiplier: 1.0 },
-    { name: 'Silver', minPoints: 400, multiplier: 1.2 },
-    { name: 'Gold', minPoints: 1200, multiplier: 1.5 },
-    { name: 'Platinum', minPoints: 2700, multiplier: 2.0 },
-  ];
 
   /**
    * Points to TND conversion rate
@@ -135,10 +139,11 @@ export class LoyaltyService {
       }
 
       // Award welcome bonus
-      await this.addPoints(createDto.userId, {
-        amount: 100,
-        reason: 'Welcome bonus',
-      });
+      await this.addPoints(
+        createDto.userId,
+        { amount: 100, reason: 'Welcome bonus' },
+        { code: PointReasonCode.WELCOME_BONUS },
+      );
 
       this.logger.log(`Loyalty account created for user: ${createDto.userId}`);
       return saved;
@@ -239,8 +244,17 @@ export class LoyaltyService {
    * Add points to a user's account
    * Points are multiplied based on current tier
    * Implements idempotency: If orderId provided, checks for duplicate before adding points
+   *
+   * `reason` is what the points were for. It is required, so a new caller
+   * cannot store a transaction the apps can only show in English: the code
+   * and params go on the row next to the English `addPointsDto.reason`, which
+   * older app versions still read.
    */
-  async addPoints(userId: string, addPointsDto: AddPointsDto): Promise<LoyaltyAccountDocument> {
+  async addPoints(
+    userId: string,
+    addPointsDto: AddPointsDto,
+    reason: PointReason,
+  ): Promise<LoyaltyAccountDocument> {
     try {
       const account = await this.getLoyaltyAccount(userId);
 
@@ -252,10 +266,21 @@ export class LoyaltyService {
           ? addPointsDto.amount
           : Math.floor(addPointsDto.amount * currentTier.multiplier);
 
-      const pointTransaction: PointTransaction = {
+      // The order's own row (pickup or delivery), not any row that carries an
+      // order id: a review row carries one too. Only this row counts an order
+      // and its bags, and it lists the work the order still owes: the
+      // purchase-streak marker (`streakBagsCounted`) and `orderEffectsPending`.
+      const isOrderCompletion =
+        addPointsDto.orderId !== undefined && isOrderCompletionCode(reason.code);
+      const pointTransaction: PointTransaction & {
+        streakBagsCounted?: boolean;
+        orderEffectsPending?: string[];
+      } = {
         amount: multipliedPoints,
         type: 'earned',
         reason: addPointsDto.reason,
+        reasonCode: reason.code,
+        ...(reason.params ? { reasonParams: reason.params } : {}),
         orderId: addPointsDto.orderId ? new Types.ObjectId(addPointsDto.orderId) : undefined,
         offerId: addPointsDto.offerId ? new Types.ObjectId(addPointsDto.offerId) : undefined,
         createdAt: new Date(),
@@ -263,10 +288,11 @@ export class LoyaltyService {
           ? new Date(addPointsDto.expiresAt)
           : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
         ...(addPointsDto.bagCount ? { bagCount: addPointsDto.bagCount } : {}),
+        ...(isOrderCompletion
+          ? { streakBagsCounted: false, orderEffectsPending: Object.values(ORDER_EFFECTS) }
+          : {}),
       };
 
-      // Only increment order/bag counters for actual order completions (identified by orderId)
-      const isOrderCompletion = !!addPointsDto.orderId;
       const bagCount = addPointsDto.bagCount ?? 1;
       const orderIdForLog =
         addPointsDto.orderId !== null &&
@@ -276,12 +302,22 @@ export class LoyaltyService {
           : 'N/A';
 
       // Atomic idempotency: when an orderId is provided, the filter rejects the
-      // update if pointsHistory already contains that orderId. Two concurrent
-      // calls race on this single findOneAndUpdate — only one can match, so
-      // points are never awarded twice for the same order.
+      // update if pointsHistory already holds a row of the same kind for that
+      // order (`sameKindAs`). Keyed on the kind as well as the order: the
+      // order's points and its review's points are two awards, and keying on
+      // the order alone refused every review of a picked-up order. Two
+      // concurrent calls race on this single findOneAndUpdate - only one can
+      // match, so an award is never paid twice.
       const filter: FilterQuery<LoyaltyAccount> = { userId: new Types.ObjectId(userId) };
       if (addPointsDto.orderId) {
-        filter['pointsHistory.orderId'] = { $ne: new Types.ObjectId(addPointsDto.orderId) };
+        filter['pointsHistory'] = {
+          $not: {
+            $elemMatch: {
+              orderId: new Types.ObjectId(addPointsDto.orderId),
+              $or: sameKindAs(reason.code),
+            },
+          },
+        };
       }
 
       const updatedAccount = await this.loyaltyModel.findOneAndUpdate(
@@ -343,6 +379,31 @@ export class LoyaltyService {
   }
 
   /**
+   * Takes one order's `effect` off the order's points row, inside `session`.
+   * True only for the one caller that took it; the caller's own write joins
+   * the same transaction. False once it was taken, and for an order whose row
+   * predates the list (its work was done when it was stored).
+   */
+  async claimOrderEffect(
+    userId: string,
+    orderId: string,
+    effect: OrderEffect,
+    session: ClientSession,
+  ): Promise<boolean> {
+    const result = await this.loyaltyModel.updateOne(
+      {
+        userId: new Types.ObjectId(userId),
+        pointsHistory: {
+          $elemMatch: { orderId: new Types.ObjectId(orderId), orderEffectsPending: effect },
+        },
+      },
+      { $pull: { 'pointsHistory.$.orderEffectsPending': effect } },
+      { session },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  /**
    * Donate points to the community food relief pool
    * Converts points to TND and adds to donation pool
    */
@@ -360,16 +421,17 @@ export class LoyaltyService {
       const donationAmount = donateDto.amount * this.POINTS_TO_TND_RATE;
       const estimatedMeals = Math.floor(donationAmount / DONATION_CONSTANTS.MEAL_COST_ESTIMATE_TND);
 
-      // Create donation transaction in points history
+      // Create donation transaction in points history. A message is the
+      // donor's own text, shown as typed; without one the app translates.
+      const message =
+        typeof donateDto.message === 'string' && donateDto.message.trim().length > 0
+          ? donateDto.message
+          : null;
       const pointTransaction: PointTransaction = {
         amount: -donateDto.amount,
         type: 'donated',
-        reason:
-          donateDto.message !== null &&
-          donateDto.message !== undefined &&
-          donateDto.message.trim().length > 0
-            ? donateDto.message
-            : 'Donated to community food relief',
+        reason: message ?? 'Donated to community food relief',
+        reasonCode: message === null ? PointReasonCode.DONATION : PointReasonCode.DONATION_MESSAGE,
         createdAt: new Date(),
       };
 
@@ -431,20 +493,9 @@ export class LoyaltyService {
     return account.pointsHistory.filter(tx => tx.type === 'donated');
   }
 
-  /**
-   * Calculate current tier based on total points
-   */
-  private getCurrentTier(totalPoints: number): (typeof this.tiers)[number] {
-    const defaultTier = this.tiers[0];
-    if (!defaultTier) {
-      throw new BadRequestException(appError('LOYALTY_TIERS_MISSING'));
-    }
-
-    return (
-      this.tiers
-        .filter(tier => totalPoints >= tier.minPoints)
-        .sort((a, b) => b.minPoints - a.minPoints)[0] ?? defaultTier
-    );
+  /** The tier `totalPoints` reaches (one table for this service and the migrations). */
+  private getCurrentTier(totalPoints: number): LoyaltyTier {
+    return loyaltyTierFor(totalPoints);
   }
 
   /**
@@ -465,10 +516,11 @@ export class LoyaltyService {
    */
   private async handleReferralBonus(referrerId: string, _newUserId: string): Promise<void> {
     await Promise.all([
-      this.addPoints(referrerId, {
-        amount: 200,
-        reason: 'Referral bonus',
-      }),
+      this.addPoints(
+        referrerId,
+        { amount: 200, reason: 'Referral bonus' },
+        { code: PointReasonCode.REFERRAL_BONUS },
+      ),
       this.loyaltyModel.findOneAndUpdate(
         { userId: new Types.ObjectId(referrerId) },
         { $inc: { referralCount: 1 } },
@@ -792,6 +844,7 @@ export class LoyaltyService {
     const badges = doc.badges ?? [];
     const mostRecentBadge = badges.length > 0 ? badges[badges.length - 1] : null;
     const showReal = doc.leaderboardConsent?.showRealName ?? true;
+    const hasName = [user.firstName, user.lastName].some(part => (part ?? '').trim() !== '');
 
     return {
       rank,
@@ -804,6 +857,7 @@ export class LoyaltyService {
       currentTier: doc.currentTier ?? 'Bronze',
       totalPoints: doc.totalPoints ?? 0,
       isCurrentUser: doc.userId.equals(currentUserObjectId),
+      isAnonymous: !showReal || !hasName,
     };
   }
 

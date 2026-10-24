@@ -19,7 +19,7 @@ export interface UserAnalytics {
   usersByRole: Record<string, number>;
   usersByStatus: Record<string, number>;
   retentionRate: number;
-  averageSessionDuration: number;
+  averageSessionDuration: number | null;
 }
 
 export interface EstablishmentAnalytics {
@@ -109,7 +109,6 @@ export interface ReviewAnalytics {
   ratingDistribution: Record<string, number>;
   flaggedReviews: number;
   reviewsModerationQueue: number;
-  responseRate: number;
 }
 
 export interface RevenueAnalytics {

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import { PopularSearch, PopularSearchDocument } from '../schemas/popular-search.schema';
 import { SearchQuery, SearchQueryDocument } from '../schemas/search-query.schema';
 
@@ -143,6 +144,7 @@ export class SearchAnalyticsService {
                 $dateToString: {
                   format: period === 'day' ? '%Y-%m-%d-%H' : '%Y-%m-%d',
                   date: '$timestamp',
+                  timezone: BUSINESS_TIMEZONE, // Tunis days and hours, not UTC ones
                 },
               },
             },

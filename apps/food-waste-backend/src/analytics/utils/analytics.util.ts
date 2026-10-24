@@ -1,6 +1,9 @@
 import { createHash } from 'crypto';
 
+import { DateTime } from 'luxon';
 import { Types } from 'mongoose';
+
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 
 import type {
   TimeRange,
@@ -184,38 +187,36 @@ export class AnalyticsUtil {
   }
 
   /**
-   * Generate MongoDB aggregation pipeline for date grouping
+   * Adds `dateKey`, the Tunis bucket `dateField` falls in. The keys are the
+   * ones `generateTimeSeries` looks up, so a bucket's count is never lost:
+   * hour `2026-03-02 10:00`, day `2026-03-02`, ISO week `2026-W10`, month
+   * `2026-03`, quarter `2026-Q1`, year `2026`.
    */
   static getDateGroupingPipeline(
     granularity: DateGranularity,
     dateField: string = 'createdAt',
   ): PipelineStage[] {
-    const timezone = granularity.timezone ?? 'UTC';
+    const date = `$${dateField}`;
+    const timezone = BUSINESS_TIMEZONE;
+    const formatted = (format: string) => ({ $dateToString: { format, date, timezone } });
 
-    const formatMap = {
-      hour: '%Y-%m-%d %H:00',
-      day: '%Y-%m-%d',
-      week: '%Y-W%U',
-      month: '%Y-%m',
-      quarter: '%Y-Q%q',
-      year: '%Y',
+    const keyByPeriod = {
+      hour: formatted('%Y-%m-%d %H:00'),
+      day: formatted('%Y-%m-%d'),
+      week: formatted('%G-W%V'),
+      month: formatted('%Y-%m'),
+      // $dateToString has no quarter specifier.
+      quarter: {
+        $concat: [
+          formatted('%Y'),
+          '-Q',
+          { $toString: { $toInt: { $ceil: { $divide: [{ $month: { date, timezone } }, 3] } } } },
+        ],
+      },
+      year: formatted('%Y'),
     };
 
-    const format = formatMap[granularity.period];
-
-    return [
-      {
-        $addFields: {
-          dateKey: {
-            $dateToString: {
-              format,
-              date: `$${dateField}`,
-              timezone,
-            },
-          },
-        },
-      } as PipelineStage,
-    ];
+    return [{ $addFields: { dateKey: keyByPeriod[granularity.period] } } as PipelineStage];
   }
 
   /**
@@ -282,7 +283,9 @@ export class AnalyticsUtil {
   }
 
   /**
-   * Generate time series data with proper date formatting
+   * One point per Tunis bucket from the one holding `startDate` to the one
+   * holding `endDate`, each at its bucket's start, valued from `data` by
+   * the key `getDateGroupingPipeline` emits (0 for a bucket with no row).
    */
   static generateTimeSeries(
     data: Array<{ dateKey: string; value: number }>,
@@ -291,118 +294,62 @@ export class AnalyticsUtil {
   ): TimeSeries[] {
     const result: TimeSeries[] = [];
     const dataMap = new Map(data.map(d => [d.dateKey, d.value]));
+    const unit = granularity.period;
 
-    const current = new Date(dateRange.startDate);
-    const end = new Date(dateRange.endDate);
+    const end = DateTime.fromJSDate(new Date(dateRange.endDate), { zone: BUSINESS_TIMEZONE });
+    let bucket = DateTime.fromJSDate(new Date(dateRange.startDate), {
+      zone: BUSINESS_TIMEZONE,
+    }).startOf(unit);
+    if (!bucket.isValid || !end.isValid) {
+      return result;
+    }
 
-    while (current <= end) {
-      const key = this.formatDateKey(current, granularity);
-      const value = dataMap.get(key) ?? 0;
-
+    while (bucket <= end) {
       result.push({
-        timestamp: new Date(current),
-        value,
-        label: this.formatDateLabel(current, granularity),
+        timestamp: bucket.toJSDate(),
+        value: dataMap.get(this.bucketKey(bucket, unit)) ?? 0,
+        label: this.bucketLabel(bucket, unit),
       });
-
-      this.incrementDate(current, granularity);
+      bucket = bucket.plus({ [unit]: 1 });
     }
 
     return result;
   }
 
-  /**
-   * Format date according to granularity
-   */
-  private static formatDateKey(date: Date, granularity: DateGranularity): string {
-    const formatMap = {
-      hour: () => `${date.toISOString().substring(0, 13)}:00`,
-      day: () => date.toISOString().substring(0, 10),
-      week: () => {
-        const year = date.getFullYear();
-        const week = this.getWeekNumber(date);
-        return `${year}-W${week.toString().padStart(2, '0')}`;
-      },
-      month: () => date.toISOString().substring(0, 7),
-      quarter: () => {
-        const year = date.getFullYear();
-        const quarter = Math.floor(date.getMonth() / 3) + 1;
-        return `${year}-Q${quarter}`;
-      },
-      year: () => date.getFullYear().toString(),
-    };
-
-    return formatMap[granularity.period]();
-  }
-
-  /**
-   * Format date label for display
-   */
-  private static formatDateLabel(date: Date, granularity: DateGranularity): string {
-    const formatMap = {
-      hour: () =>
-        date.toLocaleString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          hour: 'numeric',
-          hour12: true,
-        }),
-      day: () =>
-        date.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        }),
-      week: () => `Week ${this.getWeekNumber(date)}, ${date.getFullYear()}`,
-      month: () =>
-        date.toLocaleDateString('en-US', {
-          month: 'long',
-          year: 'numeric',
-        }),
-      quarter: () => {
-        const quarter = Math.floor(date.getMonth() / 3) + 1;
-        return `Q${quarter} ${date.getFullYear()}`;
-      },
-      year: () => date.getFullYear().toString(),
-    };
-
-    return formatMap[granularity.period]();
-  }
-
-  /**
-   * Increment date according to granularity
-   */
-  private static incrementDate(date: Date, granularity: DateGranularity): void {
-    switch (granularity.period) {
+  /** The key `getDateGroupingPipeline` emits for the bucket starting at `bucket`. */
+  private static bucketKey(bucket: DateTime, unit: DateGranularity['period']): string {
+    switch (unit) {
       case 'hour':
-        date.setHours(date.getHours() + 1);
-        break;
+        return bucket.toFormat('yyyy-MM-dd HH:00');
       case 'day':
-        date.setDate(date.getDate() + 1);
-        break;
+        return bucket.toFormat('yyyy-MM-dd');
       case 'week':
-        date.setDate(date.getDate() + 7);
-        break;
+        return bucket.toFormat("kkkk-'W'WW");
       case 'month':
-        date.setMonth(date.getMonth() + 1);
-        break;
+        return bucket.toFormat('yyyy-MM');
       case 'quarter':
-        date.setMonth(date.getMonth() + 3);
-        break;
+        return `${bucket.year}-Q${bucket.quarter}`;
       case 'year':
-        date.setFullYear(date.getFullYear() + 1);
-        break;
+        return bucket.toFormat('yyyy');
     }
   }
 
-  /**
-   * Get week number of the year
-   */
-  private static getWeekNumber(date: Date): number {
-    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  private static bucketLabel(bucket: DateTime, unit: DateGranularity['period']): string {
+    const en = bucket.setLocale('en-US');
+    switch (unit) {
+      case 'hour':
+        return en.toFormat('LLL d, h a');
+      case 'day':
+        return en.toFormat('LLL d');
+      case 'week':
+        return `Week ${bucket.weekNumber}, ${bucket.weekYear}`;
+      case 'month':
+        return en.toFormat('LLLL yyyy');
+      case 'quarter':
+        return `Q${bucket.quarter} ${bucket.year}`;
+      case 'year':
+        return en.toFormat('yyyy');
+    }
   }
 
   /**

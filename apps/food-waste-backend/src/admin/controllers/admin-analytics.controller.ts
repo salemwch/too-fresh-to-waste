@@ -363,7 +363,6 @@ export class AdminAnalyticsController {
         ratingDistribution: analytics.reviews.ratingDistribution,
         flaggedReviews: analytics.reviews.flaggedReviews,
         reviewsModerationQueue: analytics.reviews.reviewsModerationQueue,
-        responseRate: analytics.reviews.responseRate,
       },
       revenue: {
         totalRevenue: analytics.revenue.totalRevenue,

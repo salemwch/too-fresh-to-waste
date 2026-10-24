@@ -127,8 +127,6 @@ export enum ReviewRating {
   FIVE = 5,
 }
 
-const REVIEW_RATING_LABELS = ['unknown', 'one', 'two', 'three', 'four', 'five'] as const;
-
 export interface ReviewMetrics {
   helpfulCount: number;
   notHelpfulCount: number;
@@ -225,14 +223,14 @@ export class Review {
     sustainability?: number;
   };
 
-  @Prop({
-    required: true,
-    type: String,
-    minlength: 10,
-    maxlength: 2000,
-    trim: true,
-  })
-  comment!: string;
+  /**
+   * Free text, written by app versions before structured reviews (owner,
+   * 2026-10-24). New reviews carry none: readers get a sentence written from
+   * the rating and the highlights (`tags`), in their language. Kept optional so
+   * the reviews already stored still read.
+   */
+  @Prop({ type: String, maxlength: 2000, trim: true })
+  comment?: string | undefined;
 
   @Prop({ type: String, minlength: 3, maxlength: 100, trim: true })
   title?: string;
@@ -373,6 +371,15 @@ export class Review {
   @Prop({ type: Object })
   metadata?: IReviewMetadata;
 
+  /**
+   * When the owner and the assigned manager were told this review went public.
+   * Claimed atomically before the notice is queued, so a review is announced
+   * at most once, whichever path approves it and however often. Not selected
+   * by default: bookkeeping, not part of any review response.
+   */
+  @Prop({ type: Date, select: false })
+  ownerNotifiedAt?: Date;
+
   // Soft Delete
   @Prop({ default: false })
   isDeleted!: boolean;
@@ -463,32 +470,4 @@ ReviewSchema.statics['findByEstablishment'] = function (
     status: ReviewStatus.APPROVED,
     ...options,
   }).populate('reviewerId', 'firstName lastName avatar');
-};
-
-ReviewSchema.statics['getAverageRating'] = function (establishmentId: string) {
-  return this.aggregate([
-    {
-      $match: {
-        establishmentId: new Types.ObjectId(establishmentId),
-        status: ReviewStatus.APPROVED,
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        averageRating: { $avg: '$overallRating' },
-        totalReviews: { $sum: 1 },
-        ratingDistribution: {
-          $push: {
-            $ifNull: [
-              {
-                $arrayElemAt: [REVIEW_RATING_LABELS, '$overallRating'],
-              },
-              'unknown',
-            ],
-          },
-        },
-      },
-    },
-  ]);
 };

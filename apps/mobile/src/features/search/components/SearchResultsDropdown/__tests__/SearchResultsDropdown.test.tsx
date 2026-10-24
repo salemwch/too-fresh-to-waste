@@ -38,7 +38,7 @@ import { SearchResultsDropdown } from '../SearchResultsDropdown';
 
 // Sourced from the locale file, not hardcoded: the assertion then also proves
 // the key exists and survives a copy change.
-const L = en.search as Record<string, string>;
+const L = en.search;
 
 const appHit = (id: string, name: string) =>
   ({
@@ -107,25 +107,19 @@ describe('SearchResultsDropdown', () => {
   describe('sections', () => {
     it('shows the app section only when there are app results', () => {
       expect(
-        setup({ appResults: [appHit('e1', 'Boulangerie')] }).getByText(L['sectionInApp'] as string),
+        setup({ appResults: [appHit('e1', 'Boulangerie')] }).getByText(L.sectionInApp),
       ).toBeTruthy();
       expect(
-        setup({ googleResults: [googleHit('g1', 'Park')] }).queryByText(
-          L['sectionInApp'] as string,
-        ),
+        setup({ googleResults: [googleHit('g1', 'Park')] }).queryByText(L.sectionInApp),
       ).toBeNull();
     });
 
     it('shows the places section only when there are google results', () => {
       expect(
-        setup({ googleResults: [googleHit('g1', 'Park')] }).getByText(
-          L['sectionMorePlaces'] as string,
-        ),
+        setup({ googleResults: [googleHit('g1', 'Park')] }).getByText(L.sectionMorePlaces),
       ).toBeTruthy();
       expect(
-        setup({ appResults: [appHit('e1', 'Boulangerie')] }).queryByText(
-          L['sectionMorePlaces'] as string,
-        ),
+        setup({ appResults: [appHit('e1', 'Boulangerie')] }).queryByText(L.sectionMorePlaces),
       ).toBeNull();
     });
 
@@ -135,8 +129,8 @@ describe('SearchResultsDropdown', () => {
         googleResults: [googleHit('g1', 'Park')],
       });
 
-      expect(getByText(L['sectionInApp'] as string)).toBeTruthy();
-      expect(getByText(L['sectionMorePlaces'] as string)).toBeTruthy();
+      expect(getByText(L.sectionInApp)).toBeTruthy();
+      expect(getByText(L.sectionMorePlaces)).toBeTruthy();
     });
 
     // The cap is what keeps the panel from covering the map.

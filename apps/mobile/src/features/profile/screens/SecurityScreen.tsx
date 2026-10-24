@@ -114,7 +114,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
   const isOAuthAccount = provider !== null;
   const schema = useMemo(() => createSchema(t), [t]);
   const unavailablePlaceholder = provider
-    ? t('profile.security.notAvailableFor', { provider: provider.name })
+    ? t('profile.securityScreen.notAvailableFor', { provider: provider.name })
     : '';
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
@@ -139,7 +139,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
       navigation.goBack();
     },
     onError: (error: unknown) => {
-      setServerError(parseServerError(error, t('profile.security.updateFailed')));
+      setServerError(parseServerError(error, t('profile.securityScreen.updateFailed')));
     },
   });
 
@@ -168,12 +168,12 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
       >
         <Card style={styles.card}>
           <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
-            {t('profile.security.title')}
+            {t('profile.securityScreen.title')}
           </Text>
           <Text variant='body' size='sm' color='secondary' style={styles.subtitle}>
             {provider
-              ? t('profile.security.oauthSubtitle', { provider: provider.name })
-              : t('profile.security.subtitle')}
+              ? t('profile.securityScreen.oauthSubtitle', { provider: provider.name })
+              : t('profile.securityScreen.subtitle')}
           </Text>
 
           {provider && (
@@ -194,7 +194,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
               />
               <View style={styles.oauthInfoContent}>
                 <Text variant='body' size='sm' weight='medium'>
-                  {t('profile.security.oauthSignedIn', { provider: provider.name })}
+                  {t('profile.securityScreen.oauthSignedIn', { provider: provider.name })}
                 </Text>
                 <Text
                   variant='body'
@@ -202,7 +202,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
                   color='secondary'
                   style={styles.oauthInfoDescription}
                 >
-                  {t('profile.security.oauthDescription', { provider: provider.name })}
+                  {t('profile.securityScreen.oauthDescription', { provider: provider.name })}
                 </Text>
               </View>
             </View>
@@ -223,7 +223,9 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
                 onBlur={onBlur}
                 error={errors.currentPassword?.message}
                 placeholder={
-                  isOAuthAccount ? unavailablePlaceholder : t('profile.security.currentPlaceholder')
+                  isOAuthAccount
+                    ? unavailablePlaceholder
+                    : t('profile.securityScreen.currentPlaceholder')
                 }
                 secureTextEntry={!showCurrent}
                 autoCapitalize='none'
@@ -253,7 +255,9 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
                 onBlur={onBlur}
                 error={errors.newPassword?.message}
                 placeholder={
-                  isOAuthAccount ? unavailablePlaceholder : t('profile.security.newPlaceholder')
+                  isOAuthAccount
+                    ? unavailablePlaceholder
+                    : t('profile.securityScreen.newPlaceholder')
                 }
                 secureTextEntry={!showNew}
                 autoCapitalize='none'
@@ -283,7 +287,9 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
                 onBlur={onBlur}
                 error={errors.confirmPassword?.message}
                 placeholder={
-                  isOAuthAccount ? unavailablePlaceholder : t('profile.security.confirmPlaceholder')
+                  isOAuthAccount
+                    ? unavailablePlaceholder
+                    : t('profile.securityScreen.confirmPlaceholder')
                 }
                 secureTextEntry={!showConfirm}
                 autoCapitalize='none'
@@ -320,7 +326,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
               style={[
                 styles.errorBox,
                 {
-                  backgroundColor: theme.colors.errorContainer ?? '#FEE2E2',
+                  backgroundColor: theme.colors.errorContainer,
                   borderColor: theme.colors.error,
                 },
               ]}

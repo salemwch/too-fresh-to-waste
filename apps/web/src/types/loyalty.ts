@@ -50,24 +50,6 @@ export interface LoyaltyAccount {
   lastActivity?: string;
 }
 
-export interface GamificationProgress {
-  friendReferrals: { count: number; pointsEarned: number };
-  businessReferrals: { count: number; pointsEarned: number };
-  loginStreak: { current: number; longest: number; lastLogin?: string };
-  purchaseStreak: { current: number; longest: number };
-  reviewTracking: { count: number; pointsEarned: number };
-}
-
-export interface DonationHistoryItem {
-  id: string;
-  amount: number;
-  donationAmount: number;
-  estimatedMeals: number;
-  isAnonymous: boolean;
-  message?: string;
-  createdAt: string;
-}
-
 export const TIER_CONFIG: Record<
   LoyaltyTier,
   { threshold: number; multiplier: number; color: string }
@@ -76,4 +58,17 @@ export const TIER_CONFIG: Record<
   Silver: { threshold: 400, multiplier: 1.2, color: '#C0C0C0' },
   Gold: { threshold: 1200, multiplier: 1.5, color: '#FFD700' },
   Platinum: { threshold: 2700, multiplier: 2.0, color: '#E5E4E2' },
+};
+
+/**
+ * The tier the API sent, or null for a name this build does not know.
+ * `TIER_CONFIG[...]` on anything else is undefined and crashes the page. The
+ * backend writes these capitalised; the match ignores case anyway, because the
+ * mobile dev mock and older fixtures send "silver", and a crash is the cost of
+ * being wrong.
+ */
+export const toLoyaltyTier = (value: unknown): LoyaltyTier | null => {
+  if (typeof value !== 'string') return null;
+  const wanted = value.trim().toLowerCase();
+  return (Object.keys(TIER_CONFIG) as LoyaltyTier[]).find(t => t.toLowerCase() === wanted) ?? null;
 };

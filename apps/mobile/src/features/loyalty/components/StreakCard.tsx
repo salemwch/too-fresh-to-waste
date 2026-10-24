@@ -7,8 +7,8 @@
  *   Gold:  hsl(43,96%,56%)   → hsl(36,75%,43%)   ≈ #F5C518 → #BF7E1E
  *
  * Backend constants:
- *   Login:    10 days, +2 pts/day, max 20 pts/month
- *   Purchase: 15 bags in 15 days, +10 pts bonus
+ *   Login:    10 days, +2 pts/day, max 120 pts per season
+ *   Purchase: 15 bags in 15 days, +10 pts bonus, up to 6 per season
  */
 
 import React, { memo, useEffect, useState } from 'react';
@@ -21,6 +21,11 @@ import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 import type { GamificationStats } from '../types/loyalty.types';
+import {
+  loginPointsCapThisSeason,
+  loginPointsThisSeason,
+  seasonBonusesUsedUp,
+} from '../utils/streakSeason';
 
 interface StreakCardProps {
   gamification: GamificationStats;
@@ -132,8 +137,12 @@ const StreakCardComponent: React.FC<StreakCardProps> = ({ gamification }) => {
   const { t } = useTranslation();
   const { loginStreak, purchaseStreak } = gamification;
 
-  const loginPointsUsed = loginStreak.pointsEarnedThisMonth;
-  const loginMaxPts = loginStreak.maxPointsPerMonth;
+  const loginPointsUsed = loginPointsThisSeason(loginStreak);
+  const loginMaxPts = loginPointsCapThisSeason(loginStreak);
+  // Once the season's bonuses are used up, the row must not promise another.
+  const purchaseDetails = seasonBonusesUsedUp(purchaseStreak)
+    ? t('loyalty.purchaseStreakSeasonDone')
+    : t('loyalty.purchaseStreakDetails', { count: purchaseStreak.daysRemaining });
 
   return (
     <View style={styles.container}>
@@ -152,13 +161,16 @@ const StreakCardComponent: React.FC<StreakCardProps> = ({ gamification }) => {
         <StreakRow
           emoji={'\uD83D\uDD25'}
           title={t('loyalty.loginStreak')}
-          valueBadge={`${loginStreak.currentStreak} day${loginStreak.currentStreak !== 1 ? 's' : ''}`}
+          valueBadge={t('loyalty.streakDays', { count: loginStreak.currentStreak })}
           valueBadgeColor={colorTokens.base.primary[500]}
           current={loginStreak.currentStreak}
           target={loginStreak.daysRequired}
           gradientColors={TEAL_GRADIENT}
           progressLabel={`${loginStreak.currentStreak}/${loginStreak.daysRequired}`}
-          detailsLabel={`+2 pts/day \u2022 ${loginPointsUsed}/${loginMaxPts} pts month`}
+          detailsLabel={t('loyalty.loginStreakDetails', {
+            used: loginPointsUsed,
+            max: loginMaxPts,
+          })}
         />
 
         <View style={styles.divider} />
@@ -167,13 +179,13 @@ const StreakCardComponent: React.FC<StreakCardProps> = ({ gamification }) => {
         <StreakRow
           emoji={'\uD83D\uDECD\uFE0F'}
           title={t('loyalty.purchaseStreak')}
-          valueBadge={`${purchaseStreak.bagsThisPeriod} bag${purchaseStreak.bagsThisPeriod !== 1 ? 's' : ''}`}
+          valueBadge={t('loyalty.streakBags', { count: purchaseStreak.bagsThisPeriod })}
           valueBadgeColor='#BF7E1E'
           current={purchaseStreak.bagsThisPeriod}
           target={purchaseStreak.bagsRequired}
           gradientColors={GOLD_GRADIENT}
           progressLabel={`${purchaseStreak.bagsThisPeriod}/${purchaseStreak.bagsRequired}`}
-          detailsLabel={`${purchaseStreak.daysRemaining} days left \u2022 +10 pts bonus`}
+          detailsLabel={purchaseDetails}
         />
       </View>
     </View>

@@ -517,7 +517,7 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
 
         {/* ── Items ── */}
         {order?.items && order.items.length > 0 ? (
-          <SectionCard title={t('driver.itemsCount', { count: order.items.length })}>
+          <SectionCard title={t('driver.itemsCount', { total: order.items.length })}>
             {order.items.map((item, idx) => (
               <View key={`${item.offerId}-${idx}`} style={styles.itemRow}>
                 <Text style={styles.itemTitle} numberOfLines={1}>

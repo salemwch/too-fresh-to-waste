@@ -43,7 +43,7 @@ import {
 import { OrderSupportSection } from '../components/OrderSupportSection';
 import { PaymentStatusCard } from '../components/PaymentStatusCard';
 import { SkeletonOrderDetailsScreen } from '../components/SkeletonOrderDetailsScreen';
-import { useOncePerOrderFlag } from '../hooks/useOncePerOrderFlag';
+import { REVIEWED_ORDERS_KEY, useOncePerOrderFlag } from '../hooks/useOncePerOrderFlag';
 import { usePaymentConfirmation } from '../hooks/usePaymentConfirmation';
 import { ordersService } from '../services/ordersService';
 import { OrderStatus, isPickupError } from '../types/order.types';
@@ -51,6 +51,7 @@ import { orderDetailQueryKey } from '../utils/orderQueryKeys';
 import { isPaymentConfirmed, isUnpaidClosedOrder } from '../utils/paymentConfirmation';
 import {
   canConfirmPickup,
+  canReviewOrder,
   getEstablishmentId,
   isOrderExpired,
   isPickedUp,
@@ -236,7 +237,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
 
   // Both survive a remount: React Navigation keeps this screen mounted, and the
   // user can leave and return. Same shape, different keys — see the hook.
-  const [hasReviewed, markOrderReviewed] = useOncePerOrderFlag('reviewed_orders', orderId);
+  const [hasReviewed, markOrderReviewed] = useOncePerOrderFlag(REVIEWED_ORDERS_KEY, orderId);
   const [impactMomentShown, markImpactMomentShown] = useOncePerOrderFlag(
     'impact_shown_orders',
     orderId,
@@ -249,6 +250,8 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   // ---------------------------------------------------------------------------
 
   const orderIsPickedUp = order != null && isPickedUp(order.status);
+  // Picked up or delivered: the order reached the customer (orderStatus).
+  const orderCanBeReviewed = order != null && canReviewOrder(order.status);
 
   // Time-based expiry check: if expiresAt has passed, the pickup code is no longer valid.
   // An order closed because its payment never completed is not a missed
@@ -260,14 +263,22 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   // Show ImpactMoment once per order (MMKV-persisted so it survives navigation/remount)
   const showImpactMoment = orderIsPickedUp && !impactMomentShown;
 
-  // Auto-show review modal for picked-up orders that haven't been reviewed.
-  // If there's a donation overlay, wait for it to dismiss first.
+  // Auto-show review modal for picked-up or delivered orders that haven't been
+  // reviewed. If there's a donation overlay, wait for it to dismiss first.
   useEffect(() => {
-    if (!orderIsPickedUp || hasReviewed || reviewModalVisible || reviewDismissedRef.current) return;
+    if (!orderCanBeReviewed || hasReviewed || reviewModalVisible || reviewDismissedRef.current) {
+      return;
+    }
     if ((order?.donationAmount ?? 0) > 0 && showImpactMoment) return;
     const timer = setTimeout(() => setReviewModalVisible(true), 800);
     return () => clearTimeout(timer);
-  }, [orderIsPickedUp, showImpactMoment, hasReviewed, reviewModalVisible, order?.donationAmount]);
+  }, [
+    orderCanBeReviewed,
+    showImpactMoment,
+    hasReviewed,
+    reviewModalVisible,
+    order?.donationAmount,
+  ]);
 
   const handleReportPress = useCallback(() => {
     navigation.navigate('ReportProblem', { orderId });
@@ -382,18 +393,17 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
           onTryAgain={handleTryAgain}
         />
 
-        {/* Rate your bag — shown for picked-up or completed orders that haven't been reviewed */}
-        {(order.status === OrderStatus.PICKED_UP || order.status === OrderStatus.COMPLETED) &&
-          !hasReviewed && (
-            <Button
-              variant='outline'
-              size='md'
-              onPress={() => setReviewModalVisible(true)}
-              style={styles.goBackButton}
-            >
-              ⭐ {t('orders.rateBag')}
-            </Button>
-          )}
+        {/* Rate your bag: picked-up, completed or delivered orders not reviewed on this phone */}
+        {orderCanBeReviewed && !hasReviewed && (
+          <Button
+            variant='outline'
+            size='md'
+            onPress={() => setReviewModalVisible(true)}
+            style={styles.goBackButton}
+          >
+            ⭐ {t('orders.rateBag')}
+          </Button>
+        )}
 
         {/* Cancel (online payment, first 30 min) and report a problem - see the component */}
         <OrderSupportSection order={order} onReportPress={handleReportPress} />
@@ -452,6 +462,10 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
           setReviewModalVisible(false);
         }}
         onSuccess={() => {
+          // Answered: no second auto-prompt on this visit, even if a review
+          // queued offline is later refused and its flag cleared (the button
+          // comes back; the prompt waits for the next visit).
+          reviewDismissedRef.current = true;
           setReviewModalVisible(false);
           markOrderReviewed();
         }}

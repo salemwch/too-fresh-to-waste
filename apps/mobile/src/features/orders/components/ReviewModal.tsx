@@ -8,19 +8,24 @@ import { View, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
 
 import { Text, Button } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
-import { reviewsService } from '@/features/offers/services/reviewsService';
+import { reviewsService, type ReviewSubmission } from '@/features/offers/services/reviewsService';
 import {
   HIGHLIGHT_LABEL_KEYS,
-  buildReviewComment,
+  REVIEW_TAG_HIGHLIGHTS,
   type ReviewHighlightKey,
+  type ReviewTag,
 } from '@/features/offers/utils/reviewComment';
+import {
+  isReviewAlreadyDone,
+  REVIEW_ALREADY_REVIEWED_KEY,
+  reviewErrorKey,
+} from '@/features/orders/utils/reviewErrors';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { offlineManager } from '@/utils/offlineManager';
-import { showSuccessToast } from '@/utils/toast';
+import { showErrorToast, showInfoToast, showSuccessToast } from '@/utils/toast';
 
-import { ReviewType } from '@foodwaste/shared';
+import { REVIEW_HIGHLIGHT_TAGS, ReviewType } from '@foodwaste/shared';
 
-import type { CreateReviewRequest } from '@foodwaste/shared';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -31,19 +36,30 @@ const { base: sp } = spacingTokens;
 
 interface HighlightOption {
   /** Sent as the review tag. */
-  key: string;
+  key: ReviewTag;
   icon: IconName;
   detailedKey: ReviewHighlightKey;
 }
 
-const HIGHLIGHT_OPTIONS: HighlightOption[] = [
-  { key: 'food', icon: 'restaurant-outline', detailedKey: 'foodQuality' },
-  { key: 'value', icon: 'cash-outline', detailedKey: 'valueForMoney' },
-  { key: 'staff', icon: 'happy-outline', detailedKey: 'serviceQuality' },
-  { key: 'packaged', icon: 'cube-outline', detailedKey: 'packaging' },
-  { key: 'pickup', icon: 'flash-outline', detailedKey: 'pickupExperience' },
-  { key: 'eco', icon: 'leaf-outline', detailedKey: 'sustainability' },
-];
+/** One icon per tag; keyed by the shared tag type, so a new tag does not compile without one. */
+const HIGHLIGHT_ICONS: Readonly<Record<ReviewTag, IconName>> = Object.freeze({
+  food: 'restaurant-outline',
+  value: 'cash-outline',
+  staff: 'happy-outline',
+  packaged: 'cube-outline',
+  pickup: 'flash-outline',
+  eco: 'leaf-outline',
+});
+
+// The chips are the shared closed set (`REVIEW_HIGHLIGHT_TAGS`, the one the
+// backend and the web read), in its order. The tag -> highlight mapping comes
+// from the one table every review screen reads (`REVIEW_TAG_HIGHLIGHTS`), so a
+// chip and the sentence written from its tag cannot disagree.
+const HIGHLIGHT_OPTIONS: readonly HighlightOption[] = REVIEW_HIGHLIGHT_TAGS.map(key => ({
+  key,
+  icon: HIGHLIGHT_ICONS[key],
+  detailedKey: REVIEW_TAG_HIGHLIGHTS[key],
+}));
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -54,6 +70,7 @@ interface Props {
   offerId?: string;
   storeName?: string;
   onClose: () => void;
+  /** The order is reviewed now: posted, queued offline, or already reviewed. */
   onSuccess: () => void;
 }
 
@@ -78,28 +95,22 @@ export const ReviewModal: React.FC<Props> = ({
 
   // Built once and shared by the online and offline paths, so a queued review
   // is byte-identical to one submitted live.
-  const buildRequest = useCallback((): CreateReviewRequest => {
-    const detailedRatings = selected.reduce<Record<string, number>>((acc, h) => {
-      acc[h.detailedKey] = rating;
-      return acc;
-    }, {});
-
-    return {
+  //
+  // A review is stars plus highlight tags, nothing else. No `comment`: every
+  // screen writes the sentence from rating + tags in the reader's language
+  // (`reviewDisplayText`). No `detailedRatings` or `isRecommended`: the server
+  // derives both from the rating and the tags (.claude/work/structured-reviews.md).
+  const buildRequest = useCallback(
+    (): ReviewSubmission => ({
       type: ReviewType.ORDER,
       establishmentId,
       orderId,
       ...(offerId ? { offerId } : {}),
       overallRating: rating,
-      ...(selected.length > 0 ? { detailedRatings } : {}),
-      comment: buildReviewComment(
-        rating,
-        selected.map(h => h.detailedKey),
-        t,
-      ),
       tags: selected.map(h => h.key),
-      isRecommended: rating >= 4,
-    };
-  }, [selected, rating, establishmentId, orderId, offerId, t]);
+    }),
+    [selected, rating, establishmentId, orderId, offerId],
+  );
 
   const { mutate: submitReview, isPending } = useMutation({
     mutationFn: () => reviewsService.createReview(buildRequest()),
@@ -111,8 +122,18 @@ export const ReviewModal: React.FC<Props> = ({
       showSuccessToast(t('reviews.thankYou'));
       onSuccess();
     },
-    onError: () => {
-      setSubmitError(t('reviews.submitFailed'));
+    onError: (error: unknown) => {
+      // "Reviewed" is a flag on this phone, so a second device or a reinstall
+      // can submit an order that already has the user's review. The order is
+      // reviewed: close and mark it, as the offline replay does for the same
+      // answer (offlineHandlers), rather than ask to retry what cannot succeed.
+      if (isReviewAlreadyDone(error)) {
+        setSubmitError(null);
+        showInfoToast(t(REVIEW_ALREADY_REVIEWED_KEY));
+        onSuccess();
+        return;
+      }
+      setSubmitError(t(reviewErrorKey(error)));
     },
   });
 
@@ -131,11 +152,21 @@ export const ReviewModal: React.FC<Props> = ({
    */
   const handleSubmit = useCallback(() => {
     if (offlineManager.isOffline()) {
-      offlineWriteQueue.enqueue({
+      const result = offlineWriteQueue.enqueue({
         id: `REVIEW_SUBMIT:${orderId}`,
         type: 'REVIEW_SUBMIT',
         payload: buildRequest(),
       });
+      // Not kept: keep the modal open with the review in it, so nothing the
+      // user wrote is lost and they can send it once they are back online.
+      if (result === 'full') {
+        showErrorToast(t('offlineQueue.full'), t('offlineQueue.fullHint'));
+        return;
+      }
+      if (result === 'not-saved') {
+        showErrorToast(t('reviews.offlineNotSaved'), t('reviews.offlineNotSavedHint'));
+        return;
+      }
       showSuccessToast(t('reviews.savedOffline'));
       onSuccess();
       return;
@@ -183,11 +214,8 @@ export const ReviewModal: React.FC<Props> = ({
                   key={star}
                   onPress={() => setRating(star)}
                   accessibilityRole='button'
-                  accessibilityLabel={t(
-                    star > 1 ? 'orders.a11yRateStarPlural' : 'orders.a11yRateStar',
-                    { count: star },
-                  )}
-                  accessibilityHint={t('orders.a11yRateStarHint', { count: star })}
+                  accessibilityLabel={t('orders.a11yRateStar', { count: star })}
+                  accessibilityHint={t('orders.a11yRateStarHint', { rating: star })}
                 >
                   <IoniconsIcon
                     name={star <= rating ? 'star' : 'star-outline'}
@@ -245,12 +273,7 @@ export const ReviewModal: React.FC<Props> = ({
 
           {/* Inline error */}
           {submitError !== null && (
-            <View
-              style={[
-                styles.errorRow,
-                { backgroundColor: theme.colors.errorContainer ?? '#FEE2E2' },
-              ]}
-            >
+            <View style={[styles.errorRow, { backgroundColor: theme.colors.errorContainer }]}>
               <IoniconsIcon
                 name='alert-circle-outline'
                 size={16}

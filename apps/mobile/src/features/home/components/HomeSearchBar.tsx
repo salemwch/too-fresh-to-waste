@@ -142,7 +142,9 @@ const HomeSearchBarComponent = ({
           <Pressable
             style={styles.filterButton}
             onPress={onFilterPress}
-            accessibilityLabel={`Filters ${hasFilters ? `(${filterCount} active)` : ''}`}
+            accessibilityLabel={
+              hasFilters ? t('home.a11yFilterCount', { count: filterCount }) : t('home.a11yFilters')
+            }
             accessibilityHint={t('home.a11yOpenFilters')}
             accessibilityRole='button'
             testID='home-filter-button'

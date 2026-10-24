@@ -88,7 +88,7 @@ interface UserAnalytics {
   usersByRole: Record<string, number>;
   usersByStatus: Record<string, number>;
   retentionRate: number;
-  averageSessionDuration: number;
+  averageSessionDuration: number | null;
 }
 
 interface EstablishmentAnalytics {
@@ -168,7 +168,6 @@ interface ReviewAnalytics {
   ratingDistribution: Record<string, number>;
   flaggedReviews: number;
   reviewsModerationQueue: number;
-  responseRate: number;
 }
 
 interface RevenueAnalytics {
@@ -1681,20 +1680,30 @@ type AdminReviewStatus = 'pending' | 'approved' | 'rejected' | 'flagged' | 'spam
 /**
  * A review as the moderation queue needs it.
  *
- * `userId` and `establishmentId` are populated by the backend when it can and
- * left as raw ids when it cannot, which is the same shape the orders code
- * handles with `getEstablishmentName()`. Both forms are modelled rather than
- * assuming the populated one.
+ * The fields are the backend's review document as `ReviewsService.findAll`
+ * returns it: `overallRating` and `reviewerId`. This type used to say `rating`
+ * and `userId`, which the API never sent, so every row showed no stars and an
+ * unknown author.
+ *
+ * `reviewerId` and `establishmentId` are populated by the backend when it can
+ * and left as raw ids (or null, for a reviewer row that is gone) when it
+ * cannot, which is the same shape the orders code handles with
+ * `getEstablishmentName()`. Both forms are modelled rather than assuming the
+ * populated one.
+ *
+ * `comment` exists only on reviews stored before structured reviews; the
+ * sentence shown is written from `overallRating` + `tags` (`useReviewText`).
  */
 export interface AdminReviewRow {
   _id: string;
-  rating: number;
+  overallRating: number;
+  tags?: string[];
   title?: string;
   comment?: string;
   status: AdminReviewStatus;
   createdAt: string;
   moderationReason?: string;
-  userId?: string | { _id: string; firstName?: string; lastName?: string; email?: string };
+  reviewerId?: string | { _id: string; firstName?: string; lastName?: string } | null;
   establishmentId?: string | { _id: string; name?: string };
 }
 

@@ -1,4 +1,5 @@
 import { anonymizeClosedAccounts } from './20261022-01-anonymize-closed-accounts';
+import { reviewPointsBackfill } from './20261024-01-review-points-backfill';
 import type { Migration } from './migration';
 
 /**
@@ -13,4 +14,4 @@ import type { Migration } from './migration';
  * The scripts in scripts/migrations/ predate this registry and were run by
  * hand; they are not repeated here.
  */
-export const MIGRATIONS: readonly Migration[] = [anonymizeClosedAccounts];
+export const MIGRATIONS: readonly Migration[] = [anonymizeClosedAccounts, reviewPointsBackfill];

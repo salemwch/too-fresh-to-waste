@@ -1,5 +1,3 @@
-import axios from 'axios';
-
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 
 import type { HeroWallChoice, HeroWallConsentUpdate } from '@/features/loyalty/types/loyalty.types';
@@ -8,26 +6,7 @@ import type {
   LeaderboardResponse,
   LeaderboardNeighborhoodResponse,
 } from '../types/leaderboard.types';
-
-interface LeaderboardApiError {
-  message?: string;
-}
-
-const handleApiError = (error: unknown): Error => {
-  if (axios.isAxiosError<LeaderboardApiError>(error)) {
-    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') throw error;
-    const apiMessage = error.response?.data?.message;
-    const msg =
-      typeof apiMessage === 'string' && apiMessage.trim() !== ''
-        ? apiMessage
-        : error.message.trim() !== ''
-          ? error.message
-          : 'An unexpected error occurred';
-    return new Error(msg);
-  }
-  if (error instanceof Error) return error;
-  return new Error(typeof error === 'string' ? error : 'An unexpected error occurred');
-};
+import { toServiceError } from '@/utils/serviceError';
 
 /**
  * The photo switch only exists inside the main one: `optedIn: false` always
@@ -48,7 +27,7 @@ export const leaderboardService = {
       );
       return unwrapBackendResponse(response, 'leaderboard');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -60,7 +39,7 @@ export const leaderboardService = {
       );
       return unwrapBackendResponse(response, 'neighborhood');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -68,7 +47,7 @@ export const leaderboardService = {
     try {
       await apiClient.patch('/loyalty/leaderboard-consent', { showRealName });
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 
@@ -85,7 +64,7 @@ export const leaderboardService = {
       );
       return unwrapBackendResponse(response, 'hero wall consent');
     } catch (error) {
-      throw handleApiError(error);
+      throw toServiceError(error);
     }
   },
 };

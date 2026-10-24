@@ -9,9 +9,12 @@ import {
 import { Offer, OfferDocument } from '../../offers/schemas/offer.schema';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import { Review, ReviewDocument, ReviewStatus } from '../../reviews/schemas/review.schema';
+import { wholeStarExpression } from '../../reviews/utils/whole-star';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { CacheService } from '../../common/services/cache.service';
+import { BUSINESS_TIMEZONE, TimezoneUtil } from '../../common/utils/timezone.util';
 import { PLATFORM_FOOD_SHARE } from '../../orders/utils/order-pricing.util';
+import { FULFILLED_STATUSES } from '../../orders/constants/fulfilled-statuses.constant';
 
 import { GetAnalyticsQueryDto, AnalyticsPeriodType } from '../dto/admin-analytics.dto';
 import {
@@ -82,27 +85,12 @@ interface OfferAnalyticsAggregationResult {
   averageDiscount: Array<{ avgDiscount: number | null }>;
 }
 
-interface ReviewSentimentAggregationResult {
-  _id: string;
-  count: number;
-  avgConfidence: number | null;
-}
-
 interface ReviewAnalyticsAggregationResult {
   totalReviews: CountAggregationResult[];
-  reviewsWithResponses: CountAggregationResult[];
   ratingDistribution: GroupedCountAggregationResult[];
   averageRating: Array<{ avgRating: number | null }>;
   flaggedReviews: CountAggregationResult[];
   moderationQueue: CountAggregationResult[];
-  sentimentAnalysis: ReviewSentimentAggregationResult[];
-}
-
-interface TopReviewedEstablishmentAggregationResult {
-  id: string;
-  name: string;
-  reviewCount: number;
-  avgRating: number;
 }
 
 interface RevenueSummaryAggregationResult {
@@ -116,9 +104,9 @@ interface SessionEstimationAggregationResult {
   totalSessions: number;
 }
 
-interface LoginPatternAggregationResult {
-  totalActiveUsers: number;
-  avgTimeSinceLastLogin: number | null;
+interface RetentionAggregationResult {
+  previous: number;
+  retained: number;
 }
 
 interface TopPerformingEstablishmentAggregationResult {
@@ -193,11 +181,16 @@ export class AdminAnalyticsService {
   async getPlatformAnalytics(query: GetAnalyticsQueryDto): Promise<PlatformAnalytics> {
     const periodType = query.period ?? AnalyticsPeriodType.WEEK;
     const ttl = AdminAnalyticsService.ANALYTICS_TTL[periodType];
-    // Custom date ranges include the dates in the key so different ranges don't collide
+    // Custom date ranges include the dates in the key so different ranges don't collide.
+    // Every key names the Tunis day it was computed on: today, this month and
+    // the fixed today/month/year windows all move at Tunis midnight, and a
+    // key without the day served the previous day's answer until its TTL ran
+    // out (up to an hour for a quarter or a year).
+    const tunisDay = TimezoneUtil.getCalendarDay(new Date()) ?? '';
     const cacheKey =
       periodType === AnalyticsPeriodType.CUSTOM
-        ? `admin:analytics:${periodType}:${query.startDate ?? ''}:${query.endDate ?? ''}:${String(query.includeDetails ?? false)}`
-        : `admin:analytics:${periodType}:${String(query.includeDetails ?? false)}`;
+        ? `admin:analytics:${tunisDay}:${periodType}:${query.startDate ?? ''}:${query.endDate ?? ''}:${String(query.includeDetails ?? false)}`
+        : `admin:analytics:${tunisDay}:${periodType}:${String(query.includeDetails ?? false)}`;
 
     const result = await this.redisCache.getOrSet(
       cacheKey,
@@ -231,7 +224,7 @@ export class AdminAnalyticsService {
         this.getEstablishmentAnalytics(period, query.includeDetails),
         this.getOrderAnalytics(period, query.includeDetails),
         this.getOfferAnalytics(period, query.includeDetails),
-        this.getReviewAnalytics(period, query.includeDetails),
+        this.getReviewAnalytics(period),
         this.getRevenueAnalytics(period, query.includeDetails),
       ]);
 
@@ -254,10 +247,11 @@ export class AdminAnalyticsService {
     period: AnalyticsPeriod,
     includeDetails: boolean = false,
   ): Promise<UserAnalytics> {
+    // Tunis days and months, whatever zone the server runs in.
     const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const todayStart = TimezoneUtil.getStartOfDay(now);
+    const weekStart = TimezoneUtil.addDays(todayStart, -7);
+    const monthStart = TimezoneUtil.getStartOfMonth(now);
 
     /*
      * The selected period, applied to the cohort.
@@ -535,10 +529,7 @@ export class AdminAnalyticsService {
     };
   }
 
-  private async getReviewAnalytics(
-    period: AnalyticsPeriod,
-    includeDetails: boolean = false,
-  ): Promise<ReviewAnalytics> {
+  private async getReviewAnalytics(period: AnalyticsPeriod): Promise<ReviewAnalytics> {
     try {
       const matchStage = {
         createdAt: {
@@ -562,10 +553,12 @@ export class AdminAnalyticsService {
               },
             ],
 
+            // Whole-star bars: a half star stored by the old DTO counts in the
+            // bar it rounds to (see wholeStar), never under a key of its own.
             ratingDistribution: [
               {
                 $group: {
-                  _id: '$overallRating',
+                  _id: wholeStarExpression(),
                   count: { $sum: 1 },
                 },
               },
@@ -595,30 +588,8 @@ export class AdminAnalyticsService {
               },
               { $count: 'count' },
             ],
-
-            reviewsWithResponses: [
-              {
-                $match: {
-                  'responses.0': { $exists: true },
-                },
-              },
-              { $count: 'count' },
-            ],
-
-            sentimentAnalysis: [
-              {
-                $match: {
-                  'sentimentAnalysis.sentiment': { $exists: true },
-                },
-              },
-              {
-                $group: {
-                  _id: '$sentimentAnalysis.sentiment',
-                  count: { $sum: 1 },
-                  avgConfidence: { $avg: '$sentimentAnalysis.confidence' },
-                },
-              },
-            ],
+            // No response rate or sentiment: merchants cannot reply and no
+            // sentiment is computed (owner, 2026-10-24).
           },
         },
       ];
@@ -627,85 +598,19 @@ export class AdminAnalyticsService {
         await this.reviewModel.aggregate<ReviewAnalyticsAggregationResult>(pipeline);
 
       const totalReviews = this.getAggregateCount(analyticsResult?.totalReviews);
-      const reviewsWithResponses = this.getAggregateCount(analyticsResult?.reviewsWithResponses);
-      const responseRate =
-        totalReviews > 0 ? Math.round((reviewsWithResponses / totalReviews) * 10000) / 100 : 0;
 
       const ratingDistribution = this.formatGroupedResults(
         analyticsResult?.ratingDistribution ?? [],
       );
 
-      let topReviewedEstablishments: Array<{
-        id: string;
-        name: string;
-        reviewCount: number;
-        avgRating: number;
-      }> = [];
-      let sentimentTrends: Record<string, { count: number; avgConfidence: number }> = {};
-
-      if (includeDetails) {
-        // Get top reviewed establishments
-        const topEstablishmentsResult =
-          await this.reviewModel.aggregate<TopReviewedEstablishmentAggregationResult>([
-            { $match: { ...matchStage, status: ReviewStatus.APPROVED } },
-            {
-              $group: {
-                _id: '$establishmentId',
-                reviewCount: { $sum: 1 },
-                avgRating: { $avg: '$overallRating' },
-              },
-            },
-            {
-              $lookup: {
-                from: 'establishments',
-                localField: '_id',
-                foreignField: '_id',
-                as: 'establishment',
-              },
-            },
-            { $unwind: '$establishment' },
-            {
-              $project: {
-                id: { $toString: '$_id' },
-                name: '$establishment.name',
-                reviewCount: 1,
-                avgRating: { $round: ['$avgRating', 2] },
-              },
-            },
-            { $sort: { reviewCount: -1 } },
-            { $limit: 10 },
-          ]);
-
-        topReviewedEstablishments = topEstablishmentsResult;
-
-        // Format sentiment trends
-        sentimentTrends = (analyticsResult?.sentimentAnalysis ?? []).reduce(
-          (
-            acc: Record<string, { count: number; avgConfidence: number }>,
-            item: ReviewSentimentAggregationResult,
-          ) => {
-            acc[item._id] = {
-              count: item.count,
-              avgConfidence: this.roundTo(item.avgConfidence, 2),
-            };
-            return acc;
-          },
-          {},
-        );
-      }
-
+      // No details: the top reviewed establishments were a $lookup per call
+      // that no response ever carried (mapToResponseDto drops them).
       return {
         totalReviews,
         averageRating: this.roundTo(analyticsResult?.averageRating?.[0]?.avgRating),
         ratingDistribution,
         flaggedReviews: this.getAggregateCount(analyticsResult?.flaggedReviews),
         reviewsModerationQueue: this.getAggregateCount(analyticsResult?.moderationQueue),
-        responseRate,
-        ...(includeDetails && {
-          topReviewedEstablishments,
-          sentimentTrends,
-          totalResponseCount: reviewsWithResponses,
-        }),
       };
     } catch (error) {
       this.logger.error('Failed to generate review analytics:', error);
@@ -745,24 +650,19 @@ export class AdminAnalyticsService {
       platformCommission: 0,
     };
 
-    // Calculate period-specific revenue
+    // Calculate period-specific revenue. Today, month and year are Tunis
+    // periods; the week is a rolling seven days.
     const now = new Date();
-    const todayRevenue = await this.getRevenueForPeriod(
-      new Date(now.getFullYear(), now.getMonth(), now.getDate()),
-      now,
-    );
+    const todayRevenue = await this.getRevenueForPeriod(TimezoneUtil.getStartOfDay(now), now);
 
     const weekRevenue = await this.getRevenueForPeriod(
       new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000),
       now,
     );
 
-    const monthRevenue = await this.getRevenueForPeriod(
-      new Date(now.getFullYear(), now.getMonth(), 1),
-      now,
-    );
+    const monthRevenue = await this.getRevenueForPeriod(TimezoneUtil.getStartOfMonth(now), now);
 
-    const yearRevenue = await this.getRevenueForPeriod(new Date(now.getFullYear(), 0, 1), now);
+    const yearRevenue = await this.getRevenueForPeriod(TimezoneUtil.getStartOfYear(now), now);
 
     let revenueByEstablishment: EstablishmentRevenue[] = [];
 
@@ -791,27 +691,28 @@ export class AdminAnalyticsService {
       throw new Error('Query parameter is required');
     }
 
+    // Day, month, quarter and year are Tunis periods. `new Date(y, m, d)`
+    // read the server's zone (UTC in production), which started each of them
+    // an hour late. WEEK is a rolling seven days.
     const now = new Date();
     let startDate: Date;
     let endDate: Date = now;
-    let quarter: number;
 
     switch (query.period) {
       case AnalyticsPeriodType.DAY:
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = TimezoneUtil.getStartOfDay(now);
         break;
       case AnalyticsPeriodType.WEEK:
         startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         break;
       case AnalyticsPeriodType.MONTH:
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        startDate = TimezoneUtil.getStartOfMonth(now);
         break;
       case AnalyticsPeriodType.QUARTER:
-        quarter = Math.floor(now.getMonth() / 3);
-        startDate = new Date(now.getFullYear(), quarter * 3, 1);
+        startDate = TimezoneUtil.getStartOfQuarter(now);
         break;
       case AnalyticsPeriodType.YEAR:
-        startDate = new Date(now.getFullYear(), 0, 1);
+        startDate = TimezoneUtil.getStartOfYear(now);
         break;
       case AnalyticsPeriodType.ALL_TIME:
         // Epoch — every record the platform has ever produced.
@@ -856,52 +757,59 @@ export class AdminAnalyticsService {
     return Math.round((value ?? 0) * factor) / factor;
   }
 
+  /**
+   * The share of the previous window's customers who bought again in this one,
+   * as a percentage. A customer counts for a window when an order of theirs
+   * reached them (`FULFILLED_STATUSES`) and was placed in it. The previous
+   * window is as long as this one and ends where it starts, half-open, so an
+   * order at that instant is in this window only. 0 when the previous window
+   * had no customers.
+   *
+   * It used to compare `lastLoginAt` across the two windows. A user has one
+   * last login, so nobody was in both except at the shared boundary instant.
+   */
   private async calculateRetentionRate(period: AnalyticsPeriod): Promise<number> {
     try {
       const periodLength = period.endDate.getTime() - period.startDate.getTime();
       const previousPeriodStart = new Date(period.startDate.getTime() - periodLength);
-      const previousPeriodEnd = period.startDate;
 
-      // Users active in the current period
-      const currentPeriodActiveUsers = await this.userModel.distinct('_id', {
-        lastLoginAt: {
-          $gte: period.startDate,
-          $lte: period.endDate,
+      const [result] = await this.orderModel.aggregate<RetentionAggregationResult>([
+        {
+          $match: {
+            status: { $in: [...FULFILLED_STATUSES] },
+            createdAt: { $gte: previousPeriodStart, $lte: period.endDate },
+          },
         },
-        status: 'active',
-      });
-
-      // Users active in the previous period
-      const previousPeriodActiveUsers = await this.userModel.distinct('_id', {
-        lastLoginAt: {
-          $gte: previousPeriodStart,
-          $lte: previousPeriodEnd,
+        {
+          $group: {
+            _id: '$customerId',
+            before: { $max: { $cond: [{ $lt: ['$createdAt', period.startDate] }, 1, 0] } },
+            after: { $max: { $cond: [{ $gte: ['$createdAt', period.startDate] }, 1, 0] } },
+          },
         },
-        status: 'active',
-      });
+        { $match: { before: 1 } },
+        { $group: { _id: null, previous: { $sum: 1 }, retained: { $sum: '$after' } } },
+      ]);
 
-      // Users who were active in both periods (retained users)
-      const retainedUsersCount = currentPeriodActiveUsers.filter(userId =>
-        previousPeriodActiveUsers.some(prevUserId => prevUserId.toString() === userId.toString()),
-      ).length;
-
-      // Calculate retention rate
-      const previousPeriodUserCount = previousPeriodActiveUsers.length;
-
-      if (previousPeriodUserCount === 0) {
+      if (!result || result.previous === 0) {
         return 0;
       }
 
-      const retentionRate = (retainedUsersCount / previousPeriodUserCount) * 100;
-
-      return Math.round(retentionRate * 100) / 100;
+      return this.roundTo((result.retained / result.previous) * 100);
     } catch (error) {
       this.logger.error('Failed to calculate retention rate:', error);
       return 0;
     }
   }
 
-  private async calculateAverageSessionDuration(period: AnalyticsPeriod): Promise<number> {
+  /**
+   * An estimate, in minutes: the time between a customer's first and last
+   * order on one Tunis day, averaged over the days with two or more orders
+   * that span 1 minute to 8 hours. Every order placed is activity, whatever
+   * became of it. Null when no such day exists: there is no session data to
+   * fall back on, and a figure derived from last logins was a guess.
+   */
+  private async calculateAverageSessionDuration(period: AnalyticsPeriod): Promise<number | null> {
     try {
       const sessionEstimationPipeline: PipelineStage[] = [
         {
@@ -910,17 +818,19 @@ export class AdminAnalyticsService {
               $gte: period.startDate,
               $lte: period.endDate,
             },
-            status: { $in: ['completed', 'pending', 'processing'] },
           },
         },
         {
           $group: {
             _id: {
-              userId: '$userId',
+              customerId: '$customerId',
+              // The Tunis day: a UTC day joined a Tunis evening to the hour
+              // after Tunis midnight and called it one session.
               date: {
                 $dateToString: {
                   format: '%Y-%m-%d',
                   date: '$createdAt',
+                  timezone: BUSINESS_TIMEZONE,
                 },
               },
             },
@@ -960,63 +870,13 @@ export class AdminAnalyticsService {
         );
 
       if (!sessionResult || sessionResult.totalSessions === 0) {
-        // Fallback: estimate based on user login frequency
-        const avgLoginFrequency = await this.estimateSessionFromLoginPatterns(period);
-        return avgLoginFrequency;
+        return null;
       }
 
-      const averageDuration = sessionResult.avgSessionDuration ?? 0;
-
-      return Math.round(averageDuration * 100) / 100;
+      return this.roundTo(sessionResult.avgSessionDuration);
     } catch (error) {
       this.logger.error('Failed to calculate average session duration:', error);
-      return 0;
-    }
-  }
-
-  private async estimateSessionFromLoginPatterns(period: AnalyticsPeriod): Promise<number> {
-    try {
-      // Alternative method: estimate session duration from login patterns
-      const userLoginPipeline: PipelineStage[] = [
-        {
-          $match: {
-            lastLoginAt: {
-              $gte: period.startDate,
-              $lte: period.endDate,
-            },
-            status: 'active',
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalActiveUsers: { $sum: 1 },
-            avgTimeSinceLastLogin: {
-              $avg: {
-                $divide: [
-                  { $subtract: [new Date(), '$lastLoginAt'] },
-                  1000 * 60, // Convert to minutes
-                ],
-              },
-            },
-          },
-        },
-      ];
-
-      const [loginResult] =
-        await this.userModel.aggregate<LoginPatternAggregationResult>(userLoginPipeline);
-
-      if (loginResult === null || loginResult === undefined) {
-        return 15.0; // Default fallback value
-      }
-
-      // Estimate session duration as a fraction of time since last login
-      const estimatedSession = Math.min((loginResult.avgTimeSinceLastLogin ?? 0) * 0.1, 45);
-
-      return Math.max(estimatedSession, 5.0); // Minimum 5 minutes
-    } catch (error) {
-      this.logger.error('Failed to estimate session from login patterns:', error);
-      return 15.0; // Default fallback
+      return null;
     }
   }
 
@@ -1090,8 +950,14 @@ export class AdminAnalyticsService {
       },
       {
         $group: {
+          // The Tunis day, as the period was selected; MongoDB counts in UTC
+          // unless told otherwise, which split a Tunis day across two bars.
           _id: {
-            $dateToString: { format: '%Y-%m-%d', date: '$createdAt' },
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$createdAt',
+              timezone: BUSINESS_TIMEZONE,
+            },
           },
           orders: { $sum: 1 },
           revenue: { $sum: '$pricing.total' },
@@ -1453,48 +1319,49 @@ export class AdminAnalyticsService {
   private calculatePreviousPeriod(period: AnalyticsPeriod): { startDate: Date; endDate: Date } {
     const periodLength = period.endDate.getTime() - period.startDate.getTime();
 
-    // For better accuracy, calculate previous period based on period type
+    /*
+     * The same span one calendar unit earlier, counted in Tunis like the
+     * period itself. `setMonth`/`setFullYear` worked in the server's zone: from
+     * a Tunis month start (23:00 UTC the day before) a month back landed on the
+     * wrong day, and on the 31st it rolled over (31 February is 3 March) into
+     * the current period. `addMonths` clamps to the month's last day instead.
+     */
     switch (period.periodType) {
       case AnalyticsPeriodType.DAY:
         return {
-          startDate: new Date(period.startDate.getTime() - 24 * 60 * 60 * 1000),
-          endDate: new Date(period.endDate.getTime() - 24 * 60 * 60 * 1000),
+          startDate: TimezoneUtil.addDays(period.startDate, -1),
+          endDate: TimezoneUtil.addDays(period.endDate, -1),
         };
 
+      /*
+       * WEEK and CUSTOM: the same length, ending 1 ms before the current
+       * period starts. Both windows are matched inclusively (`$gte`/`$lte` in
+       * getRevenueForPeriod), so ending at exactly `startDate` counted an
+       * order at that instant in both - the precedent is
+       * AnalyticsUtil.getComparisonDateRange.
+       */
       case AnalyticsPeriodType.WEEK:
         return {
           startDate: new Date(period.startDate.getTime() - 7 * 24 * 60 * 60 * 1000),
-          endDate: new Date(period.endDate.getTime() - 7 * 24 * 60 * 60 * 1000),
+          endDate: new Date(period.startDate.getTime() - 1),
         };
 
       case AnalyticsPeriodType.MONTH:
-        const prevMonth = new Date(period.startDate);
-        prevMonth.setMonth(prevMonth.getMonth() - 1);
-        const prevMonthEnd = new Date(period.endDate);
-        prevMonthEnd.setMonth(prevMonthEnd.getMonth() - 1);
         return {
-          startDate: prevMonth,
-          endDate: prevMonthEnd,
+          startDate: TimezoneUtil.addMonths(period.startDate, -1),
+          endDate: TimezoneUtil.addMonths(period.endDate, -1),
         };
 
       case AnalyticsPeriodType.QUARTER:
-        const prevQuarter = new Date(period.startDate);
-        prevQuarter.setMonth(prevQuarter.getMonth() - 3);
-        const prevQuarterEnd = new Date(period.endDate);
-        prevQuarterEnd.setMonth(prevQuarterEnd.getMonth() - 3);
         return {
-          startDate: prevQuarter,
-          endDate: prevQuarterEnd,
+          startDate: TimezoneUtil.addMonths(period.startDate, -3),
+          endDate: TimezoneUtil.addMonths(period.endDate, -3),
         };
 
       case AnalyticsPeriodType.YEAR:
-        const prevYear = new Date(period.startDate);
-        prevYear.setFullYear(prevYear.getFullYear() - 1);
-        const prevYearEnd = new Date(period.endDate);
-        prevYearEnd.setFullYear(prevYearEnd.getFullYear() - 1);
         return {
-          startDate: prevYear,
-          endDate: prevYearEnd,
+          startDate: TimezoneUtil.addMonths(period.startDate, -12),
+          endDate: TimezoneUtil.addMonths(period.endDate, -12),
         };
 
       case AnalyticsPeriodType.CUSTOM:
@@ -1502,7 +1369,7 @@ export class AdminAnalyticsService {
         // For custom periods, use the same length as the current period
         return {
           startDate: new Date(period.startDate.getTime() - periodLength),
-          endDate: period.startDate,
+          endDate: new Date(period.startDate.getTime() - 1),
         };
     }
   }
@@ -1712,7 +1579,9 @@ export class AdminAnalyticsService {
         $group: {
           _id: {
             merchantId: '$merchantId',
-            hour: { $hour: '$createdAt' },
+            // The Tunis hour: the night is 00:00-05:00 in Tunis, and the alert
+            // text names this hour to an admin reading Tunis time.
+            hour: { $hour: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
           },
           count: { $sum: 1 },
         },

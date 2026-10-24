@@ -1,11 +1,7 @@
 import { apiClient } from '@/lib/api-client';
 import type { BackendEnvelope } from '@/types/dashboard';
-import type {
-  LoyaltyAccount,
-  LoyaltyStats,
-  GamificationProgress,
-  DonationHistoryItem,
-} from '@/types/loyalty';
+import type { GamificationStats, PointTransaction } from '@foodwaste/shared';
+import type { LoyaltyAccount, LoyaltyStats } from '@/types/loyalty';
 
 const BASE = '/loyalty';
 
@@ -19,7 +15,7 @@ export const loyaltyService = {
   },
 
   getGamification() {
-    return apiClient.get<BackendEnvelope<GamificationProgress>>(`${BASE}/gamification`);
+    return apiClient.get<BackendEnvelope<GamificationStats>>(`${BASE}/gamification`);
   },
 
   getReferralCode() {
@@ -30,8 +26,9 @@ export const loyaltyService = {
     return apiClient.get<BackendEnvelope<{ referralLink: string }>>(`${BASE}/referral-link`);
   },
 
+  /** The account's `donated` points-history rows, oldest first, as stored. */
   getDonationHistory() {
-    return apiClient.get<BackendEnvelope<DonationHistoryItem[]>>(`${BASE}/donations/history`);
+    return apiClient.get<BackendEnvelope<PointTransaction[]>>(`${BASE}/donations/history`);
   },
 
   donatePoints(amount: number, isAnonymous = false, message?: string) {

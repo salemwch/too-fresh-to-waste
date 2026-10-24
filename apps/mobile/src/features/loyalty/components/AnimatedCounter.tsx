@@ -4,6 +4,7 @@
  */
 
 import React, { memo, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Animated, Easing, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
@@ -32,6 +33,7 @@ const AnimatedCounterComponent: React.FC<AnimatedCounterProps> = ({
   weight = 'bold',
   color,
 }) => {
+  const { i18n } = useTranslation();
   const [animValue] = useState(() => new Animated.Value(0));
   const [displayValue, setDisplayValue] = useState(0);
   const colorStyle = color != null ? { color } : undefined;
@@ -58,7 +60,7 @@ const AnimatedCounterComponent: React.FC<AnimatedCounterProps> = ({
   return (
     <Text variant={variant} size={size} weight={weight} style={[colorStyle, style]}>
       {prefix}
-      {displayValue.toLocaleString()}
+      {displayValue.toLocaleString(i18n.language)}
       {suffix}
     </Text>
   );

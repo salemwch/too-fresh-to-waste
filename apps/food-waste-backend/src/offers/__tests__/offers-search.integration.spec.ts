@@ -130,11 +130,16 @@ describe('Offer search from the Home screen (real MongoDB)', () => {
   }
 
   async function titlesFor(filters: Partial<SearchOffersDto>): Promise<string[]> {
-    const { data } = await service.findAll(1, 20, {
-      page: 1,
-      limit: 20,
-      ...filters,
-    } as SearchOffersDto);
+    const { data } = await service.findAll(
+      1,
+      20,
+      {
+        page: 1,
+        limit: 20,
+        ...filters,
+      } as SearchOffersDto,
+      { userId: new Types.ObjectId().toHexString(), role: 'consumer' },
+    );
     return (data as unknown as Array<{ title: string }>).map(o => o.title).sort();
   }
 

@@ -45,13 +45,6 @@ export class GetAnalyticsQueryDto {
   @IsOptional()
   @Transform(({ value }) => value === 'true' || value === true)
   includeDetails?: boolean = false;
-
-  @ApiPropertyOptional({
-    description: 'Timezone for date calculations',
-    example: 'UTC',
-  })
-  @IsOptional()
-  timezone?: string = 'UTC';
 }
 
 export class GetAuditLogsQueryDto {

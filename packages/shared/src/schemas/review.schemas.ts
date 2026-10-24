@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 
-import { ReviewStatus, ReviewType, SentimentType } from '../enums';
+import { ReviewStatus, ReviewType } from '../enums';
 
 // ============================================================================
 // Nested schemas
@@ -26,6 +26,23 @@ const DetailedRatingsSchema = z.object({
 // Create Review
 // ============================================================================
 
+/**
+ * The highlights a consumer can pick. A review is stars plus these chips: no
+ * free text, no merchant reply (owner decision, 2026-10-24). The backend's
+ * `REVIEW_HIGHLIGHTS` is this constant, and the mobile `HIGHLIGHT_OPTIONS` is
+ * built from it.
+ */
+export const REVIEW_HIGHLIGHT_TAGS = [
+  'food',
+  'value',
+  'staff',
+  'packaged',
+  'pickup',
+  'eco',
+] as const;
+
+export type ReviewHighlightTag = (typeof REVIEW_HIGHLIGHT_TAGS)[number];
+
 export const CreateReviewSchema = z.object({
   establishmentId: z.string().min(1, 'Establishment ID is required'),
   orderId: z.string().optional(),
@@ -33,52 +50,19 @@ export const CreateReviewSchema = z.object({
   type: z.nativeEnum(ReviewType).optional().default(ReviewType.ESTABLISHMENT),
   overallRating: z.coerce
     .number()
+    .int('Rating must be a whole number')
     .min(1, 'Rating must be at least 1')
     .max(5, 'Rating must be at most 5'),
+  tags: z.array(z.enum(REVIEW_HIGHLIGHT_TAGS)).max(REVIEW_HIGHLIGHT_TAGS.length).optional(),
+  /** @deprecated Sent by old app versions; the server ignores it. */
+  comment: z.string().max(2000).optional(),
+  /** @deprecated Sent by old app versions; the server derives it from `tags`. */
   detailedRatings: DetailedRatingsSchema.optional(),
-  comment: z
-    .string()
-    .trim()
-    .min(10, 'Comment must be between 10 and 2000 characters')
-    .max(2000, 'Comment must be between 10 and 2000 characters'),
-  title: z
-    .string()
-    .trim()
-    .min(3, 'Title must be between 3 and 100 characters')
-    .max(100, 'Title must be between 3 and 100 characters')
-    .optional(),
-  images: z.array(z.string()).max(10, 'Maximum 10 images allowed').optional(),
-  reviewerLocation: z.string().min(1).max(100).optional(),
-  tags: z.array(z.string()).max(10, 'Maximum 10 tags allowed').optional(),
+  /** @deprecated Sent by old app versions; the server ignores it. */
   isRecommended: z.boolean().optional(),
-  metadata: z.record(z.unknown()).optional(),
 });
 
 export type CreateReviewInput = z.infer<typeof CreateReviewSchema>;
-
-// ============================================================================
-// Update Review
-// ============================================================================
-
-export const UpdateReviewSchema = CreateReviewSchema.partial().extend({
-  updateReason: z.string().min(1).max(500).optional(),
-});
-
-export type UpdateReviewInput = z.infer<typeof UpdateReviewSchema>;
-
-// ============================================================================
-// Review Response (merchant reply)
-// ============================================================================
-
-export const ReviewResponseSchema = z.object({
-  responseText: z
-    .string()
-    .trim()
-    .min(5, 'Response must be between 5 and 1000 characters')
-    .max(1000, 'Response must be between 5 and 1000 characters'),
-});
-
-export type ReviewResponseInput = z.infer<typeof ReviewResponseSchema>;
 
 // ============================================================================
 // Review Moderation (admin)
@@ -139,8 +123,6 @@ export const ReviewQuerySchema = z.object({
   minRating: z.coerce.number().min(1).max(5).optional(),
   maxRating: z.coerce.number().min(1).max(5).optional(),
   type: z.nativeEnum(ReviewType).optional(),
-  sentiment: z.nativeEnum(SentimentType).optional(),
-  search: z.string().min(1).max(100).optional(),
   sortBy: z.enum(REVIEW_SORT_FIELDS).optional().default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),
   establishmentId: z.string().optional(),

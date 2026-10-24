@@ -15,6 +15,7 @@
  */
 
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { UserAvatar } from '../UserAvatar';
@@ -32,6 +33,7 @@ import {
 } from '../../constants/palette';
 
 import type { LeaderboardEntry } from '../../types/leaderboard.types';
+import { leaderboardName } from '../../utils/leaderboardName';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 const { base: sp, radius } = spacingTokens;
@@ -120,6 +122,7 @@ export interface PodiumTop3Props {
 }
 
 export const PodiumTop3: React.FC<PodiumTop3Props> = ({ entries }) => {
+  const { t, i18n } = useTranslation();
   if (entries.length < MIN_ENTRIES) return null;
 
   return (
@@ -130,11 +133,12 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({ entries }) => {
         if (entry == null) return <View key={rank} style={styles.item} />;
 
         const isChampion = rank === 1;
+        const name = leaderboardName(entry, t);
         const avatar = (
           <UserAvatar
             uri={entry.profileImage}
-            firstName={entry.firstName}
-            lastName={entry.lastName}
+            firstName={name.firstName}
+            lastName={name.lastName}
             size={isChampion ? AVATAR_CHAMPION : AVATAR_RUNNER_UP}
           />
         );
@@ -154,10 +158,10 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({ entries }) => {
             </View>
 
             <Text style={styles.name} numberOfLines={1}>
-              {entry.firstName}
+              {name.firstName}
             </Text>
             <Text style={isChampion ? styles.ptsChampion : styles.pts}>
-              {(entry.totalPoints ?? 0).toLocaleString()}
+              {(entry.totalPoints ?? 0).toLocaleString(i18n.language)}
             </Text>
 
             <View style={[styles.block3, isChampion && styles.blockChampion]} />

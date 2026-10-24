@@ -13,6 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import type { CacheService } from '../../common/services/cache.service';
 import type { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import type { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 import {
@@ -59,6 +60,7 @@ describe('scheduled establishment reactivation (real MongoDB)', () => {
       { emit } as unknown as EventBusService,
       { get: jest.fn() } as unknown as ConfigService,
       {} as RegexSecurityUtil,
+      { del: jest.fn().mockResolvedValue(undefined) } as unknown as CacheService,
       { sendNotification } as unknown as NotificationService,
     );
   });

@@ -7,6 +7,7 @@
  */
 
 import type { ReviewStatus, ReviewType, SentimentType } from '../enums/review.enum';
+import type { ReviewHighlightTag } from '../schemas/review.schemas';
 
 // ─── Sub-types ──────────────────────────────────────────────────────────────
 
@@ -50,7 +51,7 @@ export interface ReviewSentiment {
   language?: string;
 }
 
-/** Merchant/owner response to a review */
+/** A merchant reply stored before replies were removed (2026-10-24); read-only. */
 export interface ReviewResponseEntry {
   responseText: string;
   respondedBy: string;
@@ -104,13 +105,17 @@ export interface Review {
   /** Per-category breakdown (optional) */
   detailedRatings?: DetailedRatings;
 
-  /** Review text (10-2000 chars) */
-  comment: string;
+  /**
+   * Text stored before structured reviews (2026-10-24). New reviews have none:
+   * the sentence a reader sees is written from the rating and `tags`, in the
+   * reader's language.
+   */
+  comment?: string;
 
-  /** Short title (auto-generated from comment if not provided) */
+  /** Short title, from the stored comment of an older review */
   title?: string;
 
-  /** Attached images */
+  /** Attached images (older reviews only) */
   images: ReviewImage[];
 
   /** Moderation status */
@@ -122,7 +127,7 @@ export interface Review {
   /** AI sentiment analysis (populated asynchronously) */
   sentimentAnalysis?: ReviewSentiment;
 
-  /** Merchant/owner responses */
+  /** Merchant replies stored before replies were removed (older reviews only) */
   responses: ReviewResponseEntry[];
 
   /** Whether reviewer actually purchased from this establishment */
@@ -140,7 +145,7 @@ export interface Review {
   /** Reviewer's approximate location */
   reviewerLocation?: string;
 
-  /** User-defined or auto-assigned tags */
+  /** Highlights the reviewer picked (`REVIEW_HIGHLIGHT_TAGS`) */
   tags: string[];
 
   /** Creation timestamp */
@@ -152,10 +157,14 @@ export interface Review {
 
 // ─── Request DTOs ───────────────────────────────────────────────────────────
 
-/** POST /reviews — Create a new review */
+/**
+ * POST /reviews - Create a new review: stars plus highlight chips, no free
+ * text. `comment`, `detailedRatings` and `isRecommended` are still accepted
+ * from old app versions and ignored by the server.
+ */
 export interface CreateReviewRequest {
   /** What this review is about */
-  type: ReviewType;
+  type?: ReviewType;
 
   /** Target establishment */
   establishmentId: string;
@@ -166,36 +175,11 @@ export interface CreateReviewRequest {
   /** Associated offer */
   offerId?: string;
 
-  /** Overall rating (1-5) */
+  /** Overall rating, whole stars 1-5 */
   overallRating: number;
 
-  /** Per-category ratings */
-  detailedRatings?: DetailedRatings;
-
-  /** Review text (10-2000 chars) */
-  comment: string;
-
-  /** Short title (max 100 chars) */
-  title?: string;
-
-  /** Image URLs to attach */
-  images?: string[];
-
-  /** Tags for the review */
-  tags?: string[];
-
-  /** Does the reviewer recommend? */
-  isRecommended?: boolean;
-}
-
-/** PATCH /reviews/:id — Update an existing review */
-export interface UpdateReviewRequest {
-  overallRating?: number;
-  detailedRatings?: DetailedRatings;
-  comment?: string;
-  title?: string;
-  tags?: string[];
-  isRecommended?: boolean;
+  /** Highlights picked, each once */
+  tags?: ReviewHighlightTag[];
 }
 
 /** POST /reviews/:id/interact — Mark as helpful/not helpful */
@@ -207,11 +191,6 @@ export interface ReviewInteractionRequest {
 export interface ReviewReportRequest {
   reason: string;
   additionalDetails?: string;
-}
-
-/** POST /reviews/:id/response — Merchant response */
-export interface ReviewResponseRequest {
-  responseText: string;
 }
 
 /** GET /reviews — Query parameters */
@@ -241,16 +220,12 @@ export interface ReviewListResponse {
 export interface ReviewSummary {
   averageRating: number;
   totalReviews: number;
-  ratingDistribution: {
-    1: number;
-    2: number;
-    3: number;
-    4: number;
-    5: number;
-  };
-  recentReviews: Review[];
-  /** Per-category average scores — keys match DetailedRatings field names */
-  averageDetailedRatings?: Record<string, number>;
+  /** Approved reviews per whole star, keyed "1".."5"; a star nobody gave is absent. */
+  ratingBreakdown: Record<string, number>;
+  /** Per-category average scores, keys match DetailedRatings field names */
+  averageDetailedRatings: Record<string, number>;
+  /** Helpful votes per review */
+  averageHelpfulness: number;
 }
 
 /** User review stats (GET /reviews/user/:userId/stats) */

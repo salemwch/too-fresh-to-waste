@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
 
 import type { LeaderboardEntry } from '../types/leaderboard.types';
+import { leaderboardName } from '../utils/leaderboardName';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 const PRIMARY_DARK = colorTokens.base.primary[500];
@@ -23,7 +24,7 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
   visible,
   onPress,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(100)).current;
 
@@ -36,7 +37,8 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
     }).start();
   }, [visible, translateY]);
 
-  const initials = `${entry.firstName[0] ?? '?'}${entry.lastName[0] ?? ''}`.toUpperCase();
+  const name = leaderboardName(entry, t);
+  const initials = `${name.firstName[0] ?? '?'}${name.lastName[0] ?? ''}`.toUpperCase();
   const optimizedUri =
     entry.profileImage != null
       ? (getOptimizedImageUrl(entry.profileImage, IMAGE_PRESETS.avatar) ?? entry.profileImage)
@@ -71,21 +73,28 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
         {/* Name + rank */}
         <View style={styles.info}>
           <Text style={styles.name} numberOfLines={1}>
-            {entry.firstName} {entry.lastName}
+            {name.firstName} {name.lastName}
           </Text>
-          <Text style={styles.points}>{entry.totalPoints.toLocaleString()} pts</Text>
+          <Text style={styles.points}>
+            {t('leaderboard.points', {
+              count: entry.totalPoints,
+              formatted: entry.totalPoints.toLocaleString(i18n.language),
+            })}
+          </Text>
         </View>
 
         {/* Rank badge */}
         <View style={styles.rankBadge}>
           <Text style={styles.rankHash}>#</Text>
-          <Text style={styles.rankNum}>{entry.rank.toLocaleString()}</Text>
+          <Text style={styles.rankNum}>{entry.rank.toLocaleString(i18n.language)}</Text>
         </View>
 
         {/* Percentile pill */}
         {entry.percentile != null && (
           <View style={styles.percentilePill}>
-            <Text style={styles.percentileTxt}>Top {entry.percentile}%</Text>
+            <Text style={styles.percentileTxt}>
+              {t('leaderboard.topPercentile', { percentile: entry.percentile })}
+            </Text>
           </View>
         )}
       </Pressable>

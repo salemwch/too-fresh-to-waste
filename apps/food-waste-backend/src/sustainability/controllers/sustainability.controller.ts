@@ -37,6 +37,7 @@ import { PdfReportService } from '../services/pdf-report.service';
 import { StreakService } from '../services/streak.service';
 import { SustainabilityService } from '../services/sustainability.service';
 import { strictValidation } from '../../common/pipes/validation-pipes';
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { SALES_PERIODS, resolveSalesPeriod } from '../../merchant-sales/merchant-sales.period';
 
 import { appError } from '../../common/errors';
@@ -285,16 +286,18 @@ export class SustainabilityController {
       ),
     ]);
 
+    const generatedAt = new Date();
     const pdfBuffer = await this.pdfReportService.generateCarbonBalanceReport({
       merchantName: req.user.email,
       tier,
       goal,
       carbon,
       social,
-      generatedAt: new Date(),
+      generatedAt,
     });
 
-    const filename = `bilan-carbone-${new Date().toISOString().split('T')[0]}.pdf`;
+    // The Tunis day: `toISOString()` names the UTC one, yesterday until 01:00.
+    const filename = `bilan-carbone-${TimezoneUtil.getCalendarDay(generatedAt) ?? ''}.pdf`;
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${filename}"`,

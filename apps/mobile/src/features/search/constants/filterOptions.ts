@@ -32,18 +32,22 @@ import { OfferType } from '@/features/offers/types/offer.types';
 
 interface CuisineTypeOption {
   value: string;
-  label: string;
+  /**
+   * i18n key, translated where the option is rendered. Never an English
+   * string: these lists are module-scope, so the language is not known yet.
+   */
+  labelKey: string;
   flag: string;
 }
 
-export const CUISINE_TYPE_OPTIONS: CuisineTypeOption[] = [
-  { value: 'tunisian', label: 'Tunisian', flag: '🇹🇳' },
-  { value: 'italian', label: 'Italian', flag: '🇮🇹' },
-  { value: 'asian', label: 'Asian', flag: '🇨🇳' },
-  { value: 'french', label: 'French', flag: '🇫🇷' },
-  { value: 'shami', label: 'Shami', flag: '🌙' },
-  { value: 'vegetarian', label: 'Vegetarian', flag: '🥗' },
-  { value: 'mediterranean', label: 'Mediterranean', flag: '🌊' },
+export const CUISINE_TYPE_OPTIONS: readonly CuisineTypeOption[] = [
+  { value: 'tunisian', labelKey: 'search.cuisines.tunisian', flag: '🇹🇳' },
+  { value: 'italian', labelKey: 'search.cuisines.italian', flag: '🇮🇹' },
+  { value: 'asian', labelKey: 'search.cuisines.asian', flag: '🇨🇳' },
+  { value: 'french', labelKey: 'search.cuisines.french', flag: '🇫🇷' },
+  { value: 'shami', labelKey: 'search.cuisines.shami', flag: '🌙' },
+  { value: 'vegetarian', labelKey: 'search.cuisines.vegetarian', flag: '🥗' },
+  { value: 'mediterranean', labelKey: 'search.cuisines.mediterranean', flag: '🌊' },
 ];
 
 // ============================================================================
@@ -52,23 +56,27 @@ export const CUISINE_TYPE_OPTIONS: CuisineTypeOption[] = [
 
 interface CategoryOption {
   value: string;
-  label: string;
+  /**
+   * i18n key, translated where the option is rendered. Never an English
+   * string: these lists are module-scope, so the language is not known yet.
+   */
+  labelKey: string;
   icon?: string;
 }
 
-export const CATEGORY_OPTIONS: CategoryOption[] = [
-  { value: 'pizza', label: 'Pizza', icon: '🍕' },
-  { value: 'bakery', label: 'Bakery', icon: '🥐' },
-  { value: 'pasta', label: 'Pasta', icon: '🍝' },
-  { value: 'dessert', label: 'Dessert', icon: '🍰' },
-  { value: 'breakfast', label: 'Breakfast', icon: '🥞' },
-  { value: 'lunch', label: 'Lunch', icon: '🍱' },
-  { value: 'dinner', label: 'Dinner', icon: '🍛' },
-  { value: 'sandwich', label: 'Sandwich', icon: '🥪' },
-  { value: 'salad', label: 'Salad', icon: '🥗' },
-  { value: 'soup', label: 'Soup', icon: '🍲' },
-  { value: 'sushi', label: 'Sushi', icon: '🍣' },
-  { value: 'burger', label: 'Burger', icon: '🍔' },
+export const CATEGORY_OPTIONS: readonly CategoryOption[] = [
+  { value: 'pizza', labelKey: 'search.foodCategories.pizza', icon: '🍕' },
+  { value: 'bakery', labelKey: 'search.foodCategories.bakery', icon: '🥐' },
+  { value: 'pasta', labelKey: 'search.foodCategories.pasta', icon: '🍝' },
+  { value: 'dessert', labelKey: 'search.foodCategories.dessert', icon: '🍰' },
+  { value: 'breakfast', labelKey: 'search.foodCategories.breakfast', icon: '🥞' },
+  { value: 'lunch', labelKey: 'search.foodCategories.lunch', icon: '🍱' },
+  { value: 'dinner', labelKey: 'search.foodCategories.dinner', icon: '🍛' },
+  { value: 'sandwich', labelKey: 'search.foodCategories.sandwich', icon: '🥪' },
+  { value: 'salad', labelKey: 'search.foodCategories.salad', icon: '🥗' },
+  { value: 'soup', labelKey: 'search.foodCategories.soup', icon: '🍲' },
+  { value: 'sushi', labelKey: 'search.foodCategories.sushi', icon: '🍣' },
+  { value: 'burger', labelKey: 'search.foodCategories.burger', icon: '🍔' },
 ];
 
 // ============================================================================
@@ -77,13 +85,17 @@ export const CATEGORY_OPTIONS: CategoryOption[] = [
 
 interface OfferTypeOption {
   value: OfferType | null;
-  label: string;
+  /**
+   * i18n key, translated where the option is rendered. Never an English
+   * string: these lists are module-scope, so the language is not known yet.
+   */
+  labelKey: string;
   icon: string;
 }
 
-export const OFFER_TYPE_OPTIONS: OfferTypeOption[] = [
-  { value: null, label: 'All Types', icon: '🎁' },
-  { value: OfferType.SURPRISE_BAG, label: 'Surprise Bag', icon: '🎁' },
-  { value: OfferType.SPECIFIC_ITEMS, label: 'Specific Items', icon: '📦' },
-  { value: OfferType.MEAL_DEAL, label: 'Meal Deal', icon: '🍱' },
+export const OFFER_TYPE_OPTIONS: readonly OfferTypeOption[] = [
+  { value: null, labelKey: 'search.allTypes', icon: '🎁' },
+  { value: OfferType.SURPRISE_BAG, labelKey: 'offers.types.surprise_bag', icon: '🎁' },
+  { value: OfferType.SPECIFIC_ITEMS, labelKey: 'offers.types.specific_items', icon: '📦' },
+  { value: OfferType.MEAL_DEAL, labelKey: 'offers.types.meal_deal', icon: '🍱' },
 ];

@@ -36,7 +36,8 @@ command that proves it.
 | Sidebar nav item                                       | `titleKey` label in `en` / `fr` / `ar`, and the route must exist    | `registration-chains.test.ts`                              |
 | A page in a route group                                | The group layout's `*_NAMESPACES` array                             | `registration-chains.test.ts`, `.claude/rules/web.md` §11  |
 | A (marketing) page or a client `useTranslations` there | Its `MARKETING_ROUTE_NAMESPACES` entry + `<ClientMessages>` wrapper | `marketing-messages.test.tsx` (walks the client imports)   |
-| An i18n key                                            | All three locale files, same commit                                 | `registration-chains.test.ts`                              |
+| An i18n key                                            | All three locale files, same commit                                 | web `registration-chains.test.ts`; mobile `localeParity`   |
+| A key used in code (`t('a.b')`)                        | That key in en / fr / ar, as a string                               | web `used-keys`; mobile `usedKeys` (en) + `localeParity`   |
 | A public marketing route                               | Sitemap entry + an internal link                                    | `__tests__/seo/sitemap-routes.test.ts`                     |
 | A NestJS service                                       | Module `providers`, `exports`, and `services/index.ts`              | `check:ts`                                                 |
 | A NestJS controller                                    | Module `controllers` and `controllers/index.ts`                     | `check:ts`                                                 |
@@ -54,6 +55,17 @@ command that proves it.
 | A free-text search                                     | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch`    | `search-registration.spec.ts` (backend only)               |
 | An `@ApiProperty` on a union, array or map             | An explicit `type:` (or `additionalProperties` for a map)           | `common/dto/__tests__/api-property-types.spec.ts`          |
 | A custom URL scheme (mobile `linking.ts` `prefixes`)   | Manifest + `Info.plist`; web `mobile-app-link.ts`; backend default  | mobile `navigation/__tests__/linking.test.ts`              |
+| A points reason code (`PointReasonCode`)               | Mobile `REASON_LABELS` entry, its keys in en / fr / ar              | mobile `type-check`; `RecentActivityList.test.tsx`         |
+
+**What the key checks cannot see.** Web `used-keys.test.ts` checks en, fr and ar
+itself. Mobile `usedKeys.test.ts` checks en only and leaves fr and ar to
+`localeParity.test.ts`, and plural forms to `plurals.test.ts`. Neither checks a
+key built at runtime from a value with no literal type (a template key over a
+plain string): both count those and move on, so a table of such keys needs its
+own test. A `t` handed to an exported function or component, typed as
+next-intl's translator or as a bare `(key: string) => string`, is listed as
+unresolved until its namespace is known; call `useTranslations` where the keys
+are used.
 
 ### The two with no automated proof
 

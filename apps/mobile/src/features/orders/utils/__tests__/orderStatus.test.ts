@@ -14,6 +14,7 @@ import en from '@/i18n/locales/en.json';
 
 import {
   canConfirmPickup,
+  canReviewOrder,
   getEstablishmentId,
   getPickupErrorKey,
   getStatusBadge,
@@ -108,6 +109,42 @@ describe('isPickedUp', () => {
       expect(isPickedUp(status)).toBe(false);
     },
   );
+});
+
+/**
+ * Reviewable once the order reached the customer: the end of the pickup chain
+ * (PICKED_UP, or COMPLETED) and of the delivery chain (DELIVERED). Written per
+ * status by hand and keyed by the whole enum, so a status added later fails
+ * here until someone decides it.
+ */
+describe('canReviewOrder', () => {
+  const CAN_REVIEW: Record<OrderStatus, boolean> = {
+    [OrderStatus.PENDING]: false,
+    [OrderStatus.PENDING_PAYMENT]: false,
+    [OrderStatus.RESERVED]: false,
+    [OrderStatus.CONFIRMED]: false,
+    [OrderStatus.READY_FOR_PICKUP]: false,
+    [OrderStatus.PICKED_UP]: true,
+    [OrderStatus.COMPLETED]: true,
+    [OrderStatus.DRIVER_ASSIGNED]: false,
+    [OrderStatus.OUT_FOR_DELIVERY]: false,
+    [OrderStatus.DELIVERED]: true,
+    [OrderStatus.CANCELLED]: false,
+    [OrderStatus.EXPIRED]: false,
+    [OrderStatus.REFUNDED]: false,
+  };
+
+  it('the table covers every OrderStatus', () => {
+    expect(Object.keys(CAN_REVIEW).sort()).toEqual([...ALL_STATUSES].sort());
+  });
+
+  it.each(ALL_STATUSES)('%s', status => {
+    expect(canReviewOrder(status)).toBe(CAN_REVIEW[status]);
+  });
+
+  it('is false for a status this build does not know', () => {
+    expect(canReviewOrder('some_future_status')).toBe(false);
+  });
 });
 
 describe('isOrderExpired', () => {

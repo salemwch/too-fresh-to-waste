@@ -6,11 +6,14 @@
  */
 
 import type { TierName } from '../types/loyalty.types';
+import type { Translate } from '@/i18n/translate';
 
 import { colorTokens } from '@/design-system/tokens/colors';
 
 interface TierConfig {
   name: TierName;
+  /** i18n key of the tier's display name. `name` is the wire value, never shown. */
+  labelKey: string;
   gradientStart: string;
   gradientEnd: string;
   textColor: string;
@@ -28,6 +31,7 @@ interface TierConfig {
 const TIER_CONFIGS: Record<TierName, TierConfig> = {
   Bronze: {
     name: 'Bronze',
+    labelKey: 'loyalty.tiers.bronze',
     gradientStart: '#B87333',
     gradientEnd: '#CD7F32',
     textColor: '#FFFFFF',
@@ -37,6 +41,7 @@ const TIER_CONFIGS: Record<TierName, TierConfig> = {
   },
   Silver: {
     name: 'Silver',
+    labelKey: 'loyalty.tiers.silver',
     gradientStart: '#C0C0C0',
     gradientEnd: '#E8E8E8',
     textColor: colorTokens.base.neutral[900],
@@ -46,6 +51,7 @@ const TIER_CONFIGS: Record<TierName, TierConfig> = {
   },
   Gold: {
     name: 'Gold',
+    labelKey: 'loyalty.tiers.gold',
     gradientStart: '#FFD700',
     gradientEnd: '#DAA520',
     textColor: colorTokens.base.neutral[900],
@@ -55,6 +61,7 @@ const TIER_CONFIGS: Record<TierName, TierConfig> = {
   },
   Platinum: {
     name: 'Platinum',
+    labelKey: 'loyalty.tiers.platinum',
     gradientStart: '#1A1A2E',
     gradientEnd: '#16213E',
     textColor: '#FFFFFF',
@@ -68,21 +75,28 @@ const TIER_CONFIGS: Record<TierName, TierConfig> = {
 const ORDERED_TIERS: readonly TierName[] = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 
 /**
- * Own keys of TIER_CONFIGS, as a set.
+ * Each tier by its lower-case name: the API has sent 'silver' for Silver.
  *
- * Membership must not be tested with `TIER_CONFIGS[tier] !== undefined`: that
- * is an inherited-property lookup, so a wire value named after anything on
- * Object.prototype - 'toString', 'constructor', 'valueOf' - passes the check
- * and then hands the caller a function where a TierConfig was expected.
+ * A Map, not a lookup on TIER_CONFIGS: `TIER_CONFIGS[tier]` is an
+ * inherited-property lookup, so a wire value named after anything on
+ * Object.prototype - 'toString', 'constructor', 'valueOf' - would pass and hand
+ * the caller a function where a TierConfig was expected.
  */
-const VALID_TIERS: ReadonlySet<string> = new Set(Object.keys(TIER_CONFIGS));
+const TIER_BY_LOWER_NAME: ReadonlyMap<string, TierName> = new Map(
+  ORDERED_TIERS.map(tier => [tier.toLowerCase(), tier]),
+);
+
+/** The tier a wire value names, whatever its case; undefined when it names none. */
+function knownTier(tier: unknown): TierName | undefined {
+  return typeof tier === 'string' ? TIER_BY_LOWER_NAME.get(tier.toLowerCase()) : undefined;
+}
 
 /**
  * Coerce a tier that came off the wire to one we actually have a config for.
  *
  * `currentTier` is typed `TierName`, but the value originates from the API and
  * a type is not a runtime check. A tier this file does not know - a legacy
- * account, a casing mismatch, a tier added server-side first - used to reach
+ * account, a tier added server-side first - used to reach
  * `TIER_CONFIGS[currentTier].minPoints` and throw
  * "Cannot read property 'minPoints' of undefined", taking the whole Loyalty
  * screen into the error boundary rather than degrading.
@@ -91,11 +105,32 @@ const VALID_TIERS: ReadonlySet<string> = new Set(Object.keys(TIER_CONFIGS));
  * cleared the "already at the top tier" guard and then indexed `-1 + 1`, so
  * even without the throw it would have reported progress toward Bronze.
  *
+ * A casing mismatch ('silver') is that tier, not an unknown one: the API has
+ * sent it, and reading it as Bronze showed a Silver member Bronze's badge and
+ * progress.
+ *
  * Bronze is the right floor: it is the entry tier and what the backend itself
  * defaults to (`currentTier: doc.currentTier ?? 'Bronze'`).
+ * i18n-exempt: 'Bronze' is a TierName value; its label comes from tierLabel.
  */
 export function normalizeTier(tier: TierName): TierName {
-  return VALID_TIERS.has(tier) ? tier : 'Bronze';
+  return knownTier(tier) ?? 'Bronze';
+}
+
+/**
+ * What to call a tier, in the reader's language.
+ *
+ * A tier added on the server before this build knows it keeps the name the
+ * server sent, as the leaderboard does for badges: calling it Bronze would tell
+ * the member they lost a tier. Its colours and progress still fall back to
+ * Bronze's (getTierConfig). No name at all is read as Bronze.
+ */
+export function tierLabel(tier: TierName, t: Translate): string {
+  const known = knownTier(tier);
+  if (known !== undefined) return t(TIER_CONFIGS[known].labelKey, {});
+  return typeof tier === 'string' && tier.trim() !== ''
+    ? tier
+    : t(TIER_CONFIGS.Bronze.labelKey, {});
 }
 
 /**

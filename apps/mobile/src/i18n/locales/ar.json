@@ -37,6 +37,7 @@
     "a11yInfoToast": "إشعار معلومات",
     "a11yWarningToast": "إشعار تحذير",
     "a11yDismissToast": "اضغط لإغلاق هذا الإشعار",
+    "a11yCloseToastHint": "يغلق هذا الإشعار",
     "a11yLoading": "جارٍ التحميل",
     "a11yLoadingHint": "يتم تحميل المحتوى",
     "a11yRemoveBadge": "إزالة الشارة",
@@ -44,7 +45,6 @@
     "a11yGoBack": "رجوع",
     "a11yGoBackHint": "يعود إلى الشاشة السابقة",
     "a11ySubmitForm": "يرسل النموذج",
-    "open": "مفتوح",
     "a11yDismissBannerHint": "يخفي هذا الشريط",
     "a11yCloseModalHint": "يغلق هذه النافذة",
     "a11yOpensDetailsHint": "يفتح مزيداً من التفاصيل",
@@ -54,7 +54,8 @@
     "a11yOpenLinkHint": "يفتح هذا الرابط",
     "offlineFeaturesLimited": "قد تكون بعض الميزات محدودة",
     "backOnline": "عاد الاتصال",
-    "connectionRestored": "تمت استعادة الاتصال"
+    "connectionRestored": "تمت استعادة الاتصال",
+    "a11yLabelLoading": "{{label}}، جارٍ التحميل"
   },
   "update": {
     "forceTitle": "تحديث مطلوب",
@@ -179,6 +180,7 @@
     "errorNoConnection": "لا يوجد اتصال بالخادم. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.",
     "errorServerUnavailable": "خوادمنا غير متاحة مؤقتاً. يرجى المحاولة لاحقاً.",
     "errorAccountSuspended": "تم تعليق حسابك. يرجى التواصل مع الدعم للمساعدة.",
+    "errorMobileRoleBlocked": "لا يمكن استخدام هذا الحساب في تطبيق الهاتف. يرجى استخدام لوحة التحكم على الويب.",
     "errorAccountInactive": "حسابك غير نشط حالياً. يرجى التواصل مع الدعم للمساعدة.",
     "errorTooManyAttempts": "محاولات كثيرة جداً. يرجى المحاولة لاحقاً.",
     "errorEmailAlreadyExists": "يوجد حساب بهذا البريد الإلكتروني بالفعل. جرّب تسجيل الدخول بالبريد الإلكتروني.",
@@ -226,7 +228,6 @@
     "heroSignUpLine1": "الطعام الجيد",
     "heroSignUpLine2": "يستحق الأفضل.",
     "orWithEmail": "أو بالبريد الإلكتروني",
-    "passwordRulesProgress": "{{count}} من 5 شروط مستوفاة",
     "a11yRuleMet": "{{rule}}: مستوفى",
     "a11yRuleUnmet": "{{rule}}: غير مستوفى بعد",
     "passwordRule": {
@@ -239,7 +240,46 @@
       "noPersonalInfo": "ليس اسمك ولا بريدك"
     },
     "a11yPasswordRulesHint": "يمتلئ كلما استوفت كلمة المرور شروطًا أكثر",
-    "a11yPasswordRuleHint": "تظهر علامة صح عندما تستوفي كلمة المرور هذا الشرط"
+    "a11yPasswordRuleHint": "تظهر علامة صح عندما تستوفي كلمة المرور هذا الشرط",
+    "passwordRulesProgress_zero": "{{count}} من 5 شروط مستوفاة",
+    "passwordRulesProgress_one": "{{count}} من 5 شروط مستوفاة",
+    "passwordRulesProgress_two": "{{count}} من 5 شروط مستوفاة",
+    "passwordRulesProgress_few": "{{count}} من 5 شروط مستوفاة",
+    "passwordRulesProgress_many": "{{count}} من 5 شروط مستوفاة",
+    "passwordRulesProgress_other": "{{count}} من 5 شروط مستوفاة",
+    "passwordStrengthLevel": {
+      "veryWeak": "ضعيفة جدًا",
+      "weak": "ضعيفة",
+      "fair": "متوسطة",
+      "good": "جيدة",
+      "excellent": "ممتازة"
+    },
+    "passwordStrengthRule": {
+      "minLength_zero": "{{count}} حرف على الأقل",
+      "minLength_one": "حرف واحد على الأقل",
+      "minLength_two": "حرفان على الأقل",
+      "minLength_few": "{{count}} أحرف على الأقل",
+      "minLength_many": "{{count}} حرفًا على الأقل",
+      "minLength_other": "{{count}} حرف على الأقل",
+      "hasUppercase": "حرف كبير (A-Z)",
+      "hasLowercase": "حرف صغير (a-z)",
+      "hasNumber": "رقم (0-9)",
+      "hasSpecial": "رمز خاص (⁦!@#$%...⁩)",
+      "noRepeating": "بدون تكرار مفرط",
+      "noPersonalInfo": "بدون معلومات شخصية"
+    },
+    "passwordStrengthRuleHint": {
+      "hasSpecial": "رمز خاص واحد على الأقل",
+      "noRepeating_zero": "لا يزيد عدد الأحرف المتطابقة المتتالية عن {{count}}",
+      "noRepeating_one": "لا يزيد عدد الأحرف المتطابقة المتتالية عن {{count}}",
+      "noRepeating_two": "لا يزيد عدد الأحرف المتطابقة المتتالية عن {{count}}",
+      "noRepeating_few": "لا يزيد عدد الأحرف المتطابقة المتتالية عن {{count}}",
+      "noRepeating_many": "لا يزيد عدد الأحرف المتطابقة المتتالية عن {{count}}",
+      "noRepeating_other": "لا يزيد عدد الأحرف المتطابقة المتتالية عن {{count}}",
+      "noPersonalInfo": "يجب ألا تحتوي على اسمك أو بريدك الإلكتروني أو رقم هاتفك"
+    },
+    "passwordStrengthStartTyping": "ابدأ الكتابة لرؤية قوة كلمة المرور",
+    "passwordTooWeakBanner": "كلمة المرور ضعيفة جدًا. يتطلب الخادم قوة «{{level}}» على الأقل."
   },
   "register": {
     "firstNameLabel": "الاسم الأول",
@@ -290,7 +330,8 @@
     "passwordReused": "لقد استخدمت كلمة المرور هذه من قبل، يرجى إدخال كلمة مرور جديدة",
     "networkError": "خطأ في الشبكة. يرجى التحقق من اتصالك والمحاولة مرة أخرى.",
     "failed": "تعذّرت إعادة تعيين كلمة المرور. حاول مرة أخرى.",
-    "weakPassword": "كلمة المرور هذه لا تستوفي متطلبات الأمان. اختر كلمة مرور أقوى."
+    "weakPassword": "كلمة المرور هذه لا تستوفي متطلبات الأمان. اختر كلمة مرور أقوى.",
+    "a11yError": "خطأ: {{message}}"
   },
   "verifyEmail": {
     "title": "تحقق من بريدك الإلكتروني",
@@ -328,16 +369,26 @@
     "invalidCode": "يرجى إدخال رمز صالح مكوّن من 6 أرقام",
     "codeSentTitle": "تم إرسال الرمز!",
     "codeSentMessage": "تم إرسال رمز تحقق مكوّن من 6 أرقام إلى {{phone}}.",
-    "attemptsRemaining": "لديك {{count}} محاولات متبقية.",
+    "attemptsRemaining_zero": "لم تعد لديك أي محاولة.",
+    "attemptsRemaining_one": "لديك محاولة واحدة متبقية.",
+    "attemptsRemaining_two": "لديك محاولتان متبقيتان.",
+    "attemptsRemaining_few": "لديك {{count}} محاولات متبقية.",
+    "attemptsRemaining_many": "لديك {{count}} محاولة متبقية.",
+    "attemptsRemaining_other": "لديك {{count}} محاولة متبقية.",
     "verificationComplete": "تم التحقق من رقم هاتفك. مرحباً بك في التطبيق!",
     "phoneVerified": "تم التحقق من رقم هاتفك بنجاح.",
     "verificationRequired": "التحقق من الهاتف إلزامي لإكمال تسجيلك. يجب عليك التحقق من رقم هاتفك قبل تسجيل الدخول.",
     "helpMandatory": "التحقق من الهاتف إلزامي. تنتهي صلاحية الرموز بعد 10 دقائق. لديك حتى 5 محاولات لكل رمز.",
     "helpOptional": "تنتهي صلاحية رموز التحقق بعد 10 دقائق. لديك حتى 5 محاولات لكل رمز.",
     "sendFailed": "فشل إرسال رمز التحقق. يرجى المحاولة مرة أخرى.",
+    "sendFailedTitle": "تعذّر إرسال الرمز",
     "resendFailed": "فشل إعادة إرسال الرمز. يرجى المحاولة مرة أخرى.",
+    "resendFailedTitle": "تعذّرت إعادة الإرسال",
     "verifyFailed": "فشل التحقق. يرجى التحقق من الرمز والمحاولة مرة أخرى.",
-    "authRequired": "المصادقة مطلوبة. يرجى تسجيل الدخول مرة أخرى."
+    "verifyFailedTitle": "فشل التحقق",
+    "authRequired": "المصادقة مطلوبة. يرجى تسجيل الدخول مرة أخرى.",
+    "errorTitle": "خطأ",
+    "phoneMissing": "يرجى إدخال رقم الهاتف"
   },
   "mfa": {
     "title": "المصادقة الثنائية",
@@ -345,8 +396,11 @@
     "verifyCode": "التحقق من الرمز",
     "clearCode": "مسح الرمز",
     "invalidCode": "يرجى إدخال جميع الأرقام الستة.",
+    "invalidCodeTitle": "رمز غير صالح",
     "invalidVerification": "رمز التحقق غير صالح. يرجى المحاولة مرة أخرى.",
+    "verifyFailedTitle": "فشل التحقق",
     "successMessage": "تمت المصادقة بنجاح!",
+    "successTitle": "تم بنجاح",
     "cancelTitle": "إلغاء التحقق",
     "cancelMessage": "هل أنت متأكد من الإلغاء؟ ستحتاج لتسجيل الدخول مرة أخرى.",
     "helpTitle": "لا يمكنك الوصول إلى تطبيق المصادقة؟",
@@ -374,7 +428,12 @@
     "impactTitle": "طلباتك تغيّر حياة الآخرين",
     "impactSubtitle": "{{contributors}} مساهم • {{amount}} {{currency}} تم جمعها",
     "raisedSoFar": "تم جمعها",
-    "contributorCount": "{{count}} مساهم",
+    "contributorCount_zero": "لا مساهمين بعد",
+    "contributorCount_one": "مساهم واحد",
+    "contributorCount_two": "مساهمان",
+    "contributorCount_few": "{{count}} مساهمين",
+    "contributorCount_many": "{{count}} مساهمًا",
+    "contributorCount_other": "{{count}} مساهم",
     "totalRaised": "إجمالي المبالغ المجمّعة:",
     "contributors": "المساهمون:",
     "mealsFunded": "الوجبات الممولة:",
@@ -412,7 +471,12 @@
     "challengeProgress": "{{current}} / {{target}} كيس",
     "challengeReward": "🎁 {{points}} نقطة لكل شخص",
     "challengeParticipants": "{{count}} مشارك",
-    "bagsToGo": "باقي {{count}} كيس",
+    "bagsToGo_zero": "لم يبقَ أي كيس",
+    "bagsToGo_one": "باقي كيس واحد",
+    "bagsToGo_two": "باقي كيسان",
+    "bagsToGo_few": "باقي {{count}} أكياس",
+    "bagsToGo_many": "باقي {{count}} كيسًا",
+    "bagsToGo_other": "باقي {{count}} كيس",
     "goalReached": "!تم بلوغ الهدف",
     "challengeDaysLeft": "{{count}} يوم متبقي",
     "challengeCompleted": "اكتمل التحدي! 🎉",
@@ -438,7 +502,6 @@
     "a11yRefreshing": "جاري تحديث العروض",
     "a11yPullRefresh": "اسحب للتحديث",
     "a11yPullRefreshHint": "اسحب للأسفل لتحديث قائمة العروض",
-    "a11yFilterCount": "الفلاتر ({{count}} نشطة)",
     "a11yFilters": "الفلاتر",
     "a11yOfferCarousel": "عرض دوّار {{title}}",
     "a11yHomeContent": "محتوى الشاشة الرئيسية",
@@ -457,7 +520,13 @@
     "charityMoreBags_two": "كيسان إضافيان حتى يتم تمويل القضية التالية بالكامل",
     "charityMoreBags_few": "{{count}} أكياس إضافية حتى يتم تمويل القضية التالية بالكامل",
     "charityMoreBags_many": "{{count}} كيسًا إضافيًا حتى يتم تمويل القضية التالية بالكامل",
-    "charityMoreBags_other": "{{count}} كيس إضافي حتى يتم تمويل القضية التالية بالكامل"
+    "charityMoreBags_other": "{{count}} كيس إضافي حتى يتم تمويل القضية التالية بالكامل",
+    "a11yFilterCount_zero": "الفلاتر (لا يوجد فلتر نشط)",
+    "a11yFilterCount_one": "الفلاتر (فلتر واحد نشط)",
+    "a11yFilterCount_two": "الفلاتر (فلتران نشطان)",
+    "a11yFilterCount_few": "الفلاتر ({{count}} فلاتر نشطة)",
+    "a11yFilterCount_many": "الفلاتر ({{count}} فلترًا نشطًا)",
+    "a11yFilterCount_other": "الفلاتر ({{count}} فلتر نشط)"
   },
   "establishmentCategories": {
     "railLabel": "تصفح حسب الفئة",
@@ -479,7 +548,12 @@
   "offers": {
     "reserve": "حجز",
     "soldOut": "نفدت الكمية",
-    "bagsLeft": "{{count}} أكياس متبقية",
+    "bagsLeft_zero": "لم يبقَ أي كيس",
+    "bagsLeft_one": "كيس واحد متبقٍ",
+    "bagsLeft_two": "كيسان متبقيان",
+    "bagsLeft_few": "{{count}} أكياس متبقية",
+    "bagsLeft_many": "{{count}} كيسًا متبقيًا",
+    "bagsLeft_other": "{{count}} كيس متبقٍ",
     "pickUp": "الاستلام",
     "whatToKnow": "ما تحتاج معرفته",
     "surpriseBagTitle": "كيس المفاجأة الخاص بك هو مفاجأة",
@@ -502,8 +576,12 @@
     "termsConditions": "الشروط والأحكام",
     "termsAlert": "الشروط والأحكام ستكون متاحة قريباً.",
     "reserveNow": "احجز الآن",
-    "slotLimit": "يسمح هذا المطعم بحد أقصى {{count}} كيس لكل عرض",
-    "slotLimitPlural": "يسمح هذا المطعم بحد أقصى {{count}} أكياس لكل عرض",
+    "slotLimit_zero": "يسمح هذا المطعم بحد أقصى {{count}} كيس لكل عرض",
+    "slotLimit_one": "يسمح هذا المطعم بكيس واحد كحد أقصى لكل عرض",
+    "slotLimit_two": "يسمح هذا المطعم بكيسين كحد أقصى لكل عرض",
+    "slotLimit_few": "يسمح هذا المطعم بحد أقصى {{count}} أكياس لكل عرض",
+    "slotLimit_many": "يسمح هذا المطعم بحد أقصى {{count}} كيسًا لكل عرض",
+    "slotLimit_other": "يسمح هذا المطعم بحد أقصى {{count}} كيس لكل عرض",
     "addToFavorites": "إضافة إلى المفضلة",
     "removeFromFavorites": "إزالة من المفضلة",
     "opensAt": "يفتح في {{time}}",
@@ -522,7 +600,12 @@
     "a11yBackButtonHint": "يعود إلى الشاشة السابقة",
     "a11yReserveOffer": "حجز هذا العرض",
     "itemsLeftPlus": "+5 متبقٍ",
-    "a11yItemsLeft": "، بقي {{count}} عنصر",
+    "a11yItemsLeft_zero": "، لم يبقَ أي عنصر",
+    "a11yItemsLeft_one": "، بقي عنصر واحد",
+    "a11yItemsLeft_two": "، بقي عنصران",
+    "a11yItemsLeft_few": "، بقيت {{count}} عناصر",
+    "a11yItemsLeft_many": "، بقي {{count}} عنصرًا",
+    "a11yItemsLeft_other": "، بقي {{count}} عنصر",
     "a11ySoldOut": "، نفدت الكمية",
     "itemsLeft_zero": "لم يتبقَ شيء",
     "itemsLeft_one": "بقيت واحدة",
@@ -535,9 +618,23 @@
       "surprise_bag": "حقيبة المفاجأة",
       "specific_items": "أصناف محددة",
       "meal_deal": "عرض وجبة",
-      "parcels_bag": "حقيبة طرود"
+      "parcels_bag": "حقيبة طرود",
+      "other": "عرض"
     },
-    "startsAt": "يبدأ على الساعة {{time}}"
+    "startsAt": "يبدأ على الساعة {{time}}",
+    "offerCount_zero": "لا توجد عروض",
+    "offerCount_one": "عرض واحد",
+    "offerCount_two": "عرضان",
+    "offerCount_few": "{{count}} عروض",
+    "offerCount_many": "{{count}} عرضًا",
+    "offerCount_other": "{{count}} عرض",
+    "establishmentFallback": "المتجر",
+    "a11yViewOfferDetailsHint": "انقر مرتين لعرض تفاصيل العرض",
+    "a11yOfferCardSummary": "{{title}} من {{establishment}}، السعر {{price}} {{currency}}",
+    "a11yOfferCardDiscount": "، خصم {{percent}}%",
+    "a11yOfferCardDistance": "، على بعد {{distance}}",
+    "a11yOfferCardStartsAt": "، يبدأ على الساعة {{time}}",
+    "a11yUnknownEstablishment": "متجر غير معروف"
   },
   "orders": {
     "active": "نشطة",
@@ -606,16 +703,19 @@
     "loadingPayment": "جارٍ تحميل الدفع...",
     "a11yOrderCardHint": "اضغط لعرض تفاصيل الطلب",
     "a11yOrderCard": "طلب {{orderNumber}}، {{title}}، الحالة {{status}}",
-    "a11yRateStar": "تقييم {{count}} نجمة",
-    "a11yRateStarPlural": "تقييم {{count}} نجوم",
-    "a11yRateStarHint": "يحدد تقييمك بـ {{count}} من 5",
+    "a11yRateStarHint": "يحدد تقييمك بـ {{rating}} من 5",
     "goNow": "اذهب الآن!",
     "pickupTimePending": "وقت الاستلام قيد التحديد",
     "a11yCloseReview": "يغلق نافذة التقييم",
     "a11yDiscoverOffersHint": "انتقل إلى الشاشة الرئيسية لاكتشاف العروض",
     "a11yOrderTabHint": "التبديل إلى فئة الطلبات هذه",
     "codePlaceholderDashes": "------",
-    "a11yOrderTab": "تبويب {{label}}، {{count}} طلبات",
+    "a11yOrderTab_zero": "تبويب {{label}}، لا طلبات",
+    "a11yOrderTab_one": "تبويب {{label}}، طلب واحد",
+    "a11yOrderTab_two": "تبويب {{label}}، طلبان",
+    "a11yOrderTab_few": "تبويب {{label}}، {{count}} طلبات",
+    "a11yOrderTab_many": "تبويب {{label}}، {{count}} طلبًا",
+    "a11yOrderTab_other": "تبويب {{label}}، {{count}} طلب",
     "statusDriverAssigned": "تم تعيين سائق",
     "statusOutForDelivery": "قيد التوصيل",
     "statusDelivered": "تم التوصيل",
@@ -652,7 +752,22 @@
     "reportProblemButton": "الإبلاغ عن مشكلة",
     "a11yReportProblemHint": "يفتح نموذجًا لإخبار فريق الدعم بما حدث",
     "problemReportedTitle": "تم الإبلاغ عن المشكلة",
-    "problemReportedBody": "استلم فريقنا بلاغك وسيرد عليك عبر البريد الإلكتروني."
+    "problemReportedBody": "استلم فريقنا بلاغك وسيرد عليك عبر البريد الإلكتروني.",
+    "pickupWindow": "الاستلام {{date}}: {{start}} - {{end}}",
+    "pickupDayToday": "اليوم",
+    "pickupDayTomorrow": "غدًا",
+    "bagQuantity_zero": "{{count}} كيس",
+    "bagQuantity_one": "كيس واحد",
+    "bagQuantity_two": "كيسان",
+    "bagQuantity_few": "{{count}} أكياس",
+    "bagQuantity_many": "{{count}} كيسًا",
+    "bagQuantity_other": "{{count}} كيس",
+    "a11yRateStar_zero": "تقييم بـ {{count}} نجمة",
+    "a11yRateStar_one": "تقييم بنجمة واحدة",
+    "a11yRateStar_two": "تقييم بنجمتين",
+    "a11yRateStar_few": "تقييم بـ {{count}} نجوم",
+    "a11yRateStar_many": "تقييم بـ {{count}} نجمة",
+    "a11yRateStar_other": "تقييم بـ {{count}} نجمة"
   },
   "orderIssue": {
     "title": "ما المشكلة؟",
@@ -942,7 +1057,21 @@
     "heroWallConfirmJoin": "انضم إلى الجدار",
     "heroWallSaveError": "تعذّر حفظ اختيارك. تحقّق من اتصالك وحاول مرة أخرى.",
     "heroWallLoadError": "تعذّر تحميل هذا الإعداد. تحقّق من اتصالك وحاول مرة أخرى.",
-    "heroWallA11yRetryHint": "يحاول تحميل هذا الإعداد مرة أخرى"
+    "heroWallA11yRetryHint": "يحاول تحميل هذا الإعداد مرة أخرى",
+    "followUs": "تابعنا",
+    "securityScreen": {
+      "title": "تغيير كلمة المرور",
+      "subtitle": "أدخل كلمة المرور الحالية، ثم اختر كلمة مرور جديدة.",
+      "oauthSubtitle": "يستخدم حسابك {{provider}} لتسجيل الدخول، لذلك لا توجد له كلمة مرور هنا.",
+      "oauthSignedIn": "تم تسجيل الدخول عبر {{provider}}",
+      "oauthDescription": "لتغيير طريقة تسجيل الدخول، أدر كلمة المرور من حسابك في {{provider}}.",
+      "notAvailableFor": "غير متاح لحسابات {{provider}}",
+      "currentPlaceholder": "أدخل كلمة المرور الحالية",
+      "newPlaceholder": "أدخل كلمة مرور جديدة",
+      "confirmPlaceholder": "أعد إدخال كلمة المرور الجديدة",
+      "updateFailed": "تعذّر تحديث كلمة المرور. يرجى المحاولة مرة أخرى."
+    },
+    "legal": "المعلومات القانونية"
   },
   "settings": {
     "notifications": "الإشعارات",
@@ -966,7 +1095,12 @@
     "themeAuto": "تلقائي",
     "a11ySwitchThemeHint": "يبدّل مظهر التطبيق إلى هذا المظهر",
     "a11ySwitchLanguageHint": "يبدّل لغة التطبيق إلى هذه اللغة",
-    "a11yOpenGeoapifyHint": "يفتح موقع Geoapify في متصفحك"
+    "a11yOpenGeoapifyHint": "يفتح موقع Geoapify في متصفحك",
+    "languageName": {
+      "en": "الإنجليزية",
+      "fr": "الفرنسية",
+      "ar": "العربية"
+    }
   },
   "favorites": {
     "all": "الكل",
@@ -993,7 +1127,12 @@
     "checkConnection": "يرجى التحقق من اتصالك والمحاولة مرة أخرى",
     "offerNoLongerAvailable": "العرض لم يعد متاحاً",
     "offerRemovedByMerchant": "تمت إزالة هذا العرض من قِبل التاجر",
-    "removeFromFavorites": "إزالة من المفضلة"
+    "offerGone": "هذا العرض لم يعد متاحاً",
+    "offerGoneHint": "تمت إزالته، لذا لا يمكن إضافته إلى المفضلة.",
+    "removeFromFavorites": "إزالة من المفضلة",
+    "offlineNotSaved": "تعذّر الحفظ دون اتصال",
+    "offlineNotSavedHint": "حاول مجددًا عند عودة الاتصال.",
+    "offerFallback": "العرض"
   },
   "search": {
     "searchPlaceholder": "البحث عن عروض...",
@@ -1048,7 +1187,34 @@
     "withinRadius": "ضمن نطاق {{radius}} كم",
     "withinRadiusOfPlace": "ضمن نطاق {{radius}} كم من {{place}}",
     "noOffersFound": "لم يتم العثور على عروض",
-    "noOffersFoundHint": "جرّب توسيع نطاق البحث أو ابحث عن مكان."
+    "noOffersFoundHint": "جرّب توسيع نطاق البحث أو ابحث عن مكان.",
+    "clear": "مسح",
+    "offerTypeTitle": "نوع العرض",
+    "foodCategoriesTitle": "فئات الطعام",
+    "allTypes": "جميع الأنواع",
+    "cuisines": {
+      "tunisian": "تونسي",
+      "italian": "إيطالي",
+      "asian": "آسيوي",
+      "french": "فرنسي",
+      "shami": "شامي",
+      "vegetarian": "نباتي",
+      "mediterranean": "متوسطي"
+    },
+    "foodCategories": {
+      "pizza": "بيتزا",
+      "bakery": "مخبوزات",
+      "pasta": "معكرونة",
+      "dessert": "حلويات",
+      "breakfast": "فطور الصباح",
+      "lunch": "غداء",
+      "dinner": "عشاء",
+      "sandwich": "سندويتش",
+      "salad": "سلطة",
+      "soup": "حساء",
+      "sushi": "سوشي",
+      "burger": "برغر"
+    }
   },
   "loyalty": {
     "myPoints": "نقاطي",
@@ -1114,7 +1280,154 @@
     "loadFailed": "تعذّر تحميل نقاطك",
     "referralShareMessage": "انضم إلى Too Fresh To Waste وساعد في الحد من هدر الطعام! سجّل عبر رابطي: {{link}}",
     "whatsappMissingTitle": "واتساب غير موجود",
-    "whatsappMissingBody": "ثبّت واتساب لتتمكن من المشاركة بهذه الطريقة."
+    "whatsappMissingBody": "ثبّت واتساب لتتمكن من المشاركة بهذه الطريقة.",
+    "badges": {
+      "header": "الشارات",
+      "newcomer": {
+        "title": "الوافد الجديد",
+        "description": "مرحبًا بك في المجتمع!"
+      },
+      "ecoWarrior": {
+        "title": "محارب البيئة",
+        "description": "أنقذت 50 كيسًا أو أكثر من الهدر"
+      },
+      "frequentSaver": {
+        "title": "المنقذ الدائم",
+        "description": "طلبت 25 كيسًا مفاجئًا أو أكثر"
+      },
+      "earlyBird": {
+        "title": "الطائر المبكر",
+        "description": "استلام قبل الساعة 10 صباحًا"
+      },
+      "nightOwl": {
+        "title": "ساهر الليل",
+        "description": "استلام بعد الساعة 8 مساءً"
+      },
+      "loyalCustomer": {
+        "title": "العميل الوفي",
+        "description": "نشط منذ 6 أشهر أو أكثر"
+      },
+      "superSaver": {
+        "title": "الموفّر الكبير",
+        "description": "وفّرت 100 TND أو أكثر على طلباتك"
+      },
+      "communityChampion": {
+        "title": "بطل المجتمع",
+        "description": "تبرعت بنقاط للمجتمع"
+      },
+      "streakMaster": {
+        "title": "سيد السلاسل",
+        "description": "حافظت على سلسلة لمدة 10 أيام"
+      },
+      "referralChampion": {
+        "title": "بطل الدعوات",
+        "description": "دعوت 5 أصدقاء أو أكثر"
+      },
+      "businessRecruiter": {
+        "title": "جالب الشركاء",
+        "description": "دعوت شريكًا تجاريًا"
+      },
+      "reviewer": {
+        "title": "المُقيِّم",
+        "description": "كتبت 5 تقييمات مفيدة أو أكثر"
+      }
+    },
+    "tiers": {
+      "bronze": "برونزي",
+      "silver": "فضي",
+      "gold": "ذهبي",
+      "platinum": "بلاتيني"
+    },
+    "impact": {
+      "header": "الأثر",
+      "bags_zero": "كيس",
+      "bags_one": "كيس",
+      "bags_two": "كيسان",
+      "bags_few": "أكياس",
+      "bags_many": "كيسًا",
+      "bags_other": "كيس",
+      "bagsSaved_zero": "مُنقَذ",
+      "bagsSaved_one": "مُنقَذ",
+      "bagsSaved_two": "مُنقَذان",
+      "bagsSaved_few": "مُنقَذة",
+      "bagsSaved_many": "مُنقَذًا",
+      "bagsSaved_other": "مُنقَذ",
+      "co2Unit": "كغ CO₂",
+      "co2Saved": "تم تجنّبها",
+      "liters_zero": "لتر",
+      "liters_one": "لتر",
+      "liters_two": "لتران",
+      "liters_few": "لترات",
+      "liters_many": "لترًا",
+      "liters_other": "لتر",
+      "water": "مياه"
+    },
+    "referEarnTitle": "ادعُ واربح",
+    "referEarnBody": "شارك رابطك مع أصدقائك أو مع المحلات التجارية. اربح 50 نقطة عندما يبدؤون!",
+    "a11yLinkCopied": "تم نسخ الرابط",
+    "a11yCopyReferralLink": "نسخ رابط الدعوة",
+    "copied": "تم النسخ!",
+    "copy": "نسخ",
+    "share": "مشاركة",
+    "referralFriendRule": "صديق يشتري كيسين في شهره الأول = 50 نقطة إضافية",
+    "referralBusinessRule": "محل يبيع 14 كيسًا في شهره الأول = 50 نقطة إضافية",
+    "streakDays_zero": "{{count}} يوم",
+    "streakDays_one": "يوم واحد",
+    "streakDays_two": "يومان",
+    "streakDays_few": "{{count}} أيام",
+    "streakDays_many": "{{count}} يومًا",
+    "streakDays_other": "{{count}} يوم",
+    "streakBags_zero": "{{count}} كيس",
+    "streakBags_one": "كيس واحد",
+    "streakBags_two": "كيسان",
+    "streakBags_few": "{{count}} أكياس",
+    "streakBags_many": "{{count}} كيسًا",
+    "streakBags_other": "{{count}} كيس",
+    "loginStreakDetails": "نقطتان يوميًا • {{used}}/{{max}} نقطة هذا الموسم",
+    "purchaseStreakSeasonDone": "حصلت على كل مكافآت هذا الموسم",
+    "purchaseStreakDetails_zero": "لم يتبقَّ أي يوم • مكافأة 10 نقاط",
+    "purchaseStreakDetails_one": "يتبقى يوم واحد • مكافأة 10 نقاط",
+    "purchaseStreakDetails_two": "يتبقى يومان • مكافأة 10 نقاط",
+    "purchaseStreakDetails_few": "يتبقى {{count}} أيام • مكافأة 10 نقاط",
+    "purchaseStreakDetails_many": "يتبقى {{count}} يومًا • مكافأة 10 نقاط",
+    "purchaseStreakDetails_other": "يتبقى {{count}} يوم • مكافأة 10 نقاط",
+    "activity": {
+      "orderPickup_zero": "تم الاستلام - {{count}} كيس",
+      "orderPickup_one": "تم الاستلام - كيس واحد",
+      "orderPickup_two": "تم الاستلام - كيسان",
+      "orderPickup_few": "تم الاستلام - {{count}} أكياس",
+      "orderPickup_many": "تم الاستلام - {{count}} كيسًا",
+      "orderPickup_other": "تم الاستلام - {{count}} كيس",
+      "orderDelivery_zero": "تم التوصيل - {{count}} كيس",
+      "orderDelivery_one": "تم التوصيل - كيس واحد",
+      "orderDelivery_two": "تم التوصيل - كيسان",
+      "orderDelivery_few": "تم التوصيل - {{count}} أكياس",
+      "orderDelivery_many": "تم التوصيل - {{count}} كيسًا",
+      "orderDelivery_other": "تم التوصيل - {{count}} كيس",
+      "welcomeBonus": "مكافأة الترحيب",
+      "referralBonus": "مكافأة الإحالة",
+      "friendReferral_zero": "دعوة صديق - {{count}} كيس",
+      "friendReferral_one": "دعوة صديق - كيس واحد",
+      "friendReferral_two": "دعوة صديق - كيسان",
+      "friendReferral_few": "دعوة صديق - {{count}} أكياس",
+      "friendReferral_many": "دعوة صديق - {{count}} كيسًا",
+      "friendReferral_other": "دعوة صديق - {{count}} كيس",
+      "businessReferral_zero": "دعوة محل - {{count}} كيس",
+      "businessReferral_one": "دعوة محل - كيس واحد",
+      "businessReferral_two": "دعوة محل - كيسان",
+      "businessReferral_few": "دعوة محل - {{count}} أكياس",
+      "businessReferral_many": "دعوة محل - {{count}} كيسًا",
+      "businessReferral_other": "دعوة محل - {{count}} كيس",
+      "dailyLoginStreak": "سلسلة تسجيل الدخول - اليوم {{day}}",
+      "purchaseStreak_zero": "سلسلة المشتريات - {{count}} كيس",
+      "purchaseStreak_one": "سلسلة المشتريات - كيس واحد",
+      "purchaseStreak_two": "سلسلة المشتريات - كيسان",
+      "purchaseStreak_few": "سلسلة المشتريات - {{count}} أكياس",
+      "purchaseStreak_many": "سلسلة المشتريات - {{count}} كيسًا",
+      "purchaseStreak_other": "سلسلة المشتريات - {{count}} كيس",
+      "reviewSubmitted": "تم نشر التقييم",
+      "donation": "تبرع للإغاثة الغذائية"
+    }
   },
   "donations": {
     "yourImpact": "تأثيرك",
@@ -1125,13 +1438,23 @@
     "donated": "تم التبرع",
     "co2Reduced": "CO₂ تم تقليله",
     "mercyImpact": "رحمة وتأثير",
-    "heartsJoined": "{{count}} قلب انضم",
+    "heartsJoined_zero": "لم ينضم أي قلب بعد",
+    "heartsJoined_one": "انضم قلب واحد",
+    "heartsJoined_two": "انضم قلبان",
+    "heartsJoined_few": "انضم {{count}} قلوب",
+    "heartsJoined_many": "انضم {{count}} قلبًا",
+    "heartsJoined_other": "انضم {{count}} قلب",
     "seeHowWeHelp": "اكتشف كيف نساعد",
     "thankYou": "شكراً لك!",
     "youContributed": "لقد ساهمت بـ",
     "toFeedingSomeone": "لإطعام شخص محتاج",
     "togetherDonated": "تبرّعنا معاً بـ:",
-    "mealsSummary": "هذا يعادل {{count}} وجبة!",
+    "mealsSummary_zero": "هذا يعادل {{count}} وجبة!",
+    "mealsSummary_one": "هذا يعادل وجبة واحدة!",
+    "mealsSummary_two": "هذا يعادل وجبتين!",
+    "mealsSummary_few": "هذا يعادل {{count}} وجبات!",
+    "mealsSummary_many": "هذا يعادل {{count}} وجبة!",
+    "mealsSummary_other": "هذا يعادل {{count}} وجبة!",
     "togetherWeGive": "معاً نعطي",
     "everyOrderContributes": "كل طلب يساهم في مساعدة المحتاجين",
     "tndRaised": "{{currency}} تم جمعها",
@@ -1227,7 +1550,12 @@
       "timeout": "لم يتم العثور على إشارة GPS. يرجى المحاولة مرة أخرى أو البحث عن مدينتك.",
       "unknown": "حدث خطأ غير متوقع في تحديد الموقع. يرجى المحاولة مرة أخرى أو البحث عن مدينتك.",
       "requestFailed": "تعذّر الحصول على موقعك. يرجى تجربة خيار آخر."
-    }
+    },
+    "enable": "تفعيل",
+    "sourceGps": "استخدام GPS",
+    "sourceOff": "الموقع غير مفعّل",
+    "searchResults": "نتائج البحث",
+    "locationFallback": "موقع"
   },
   "navigation": {
     "searchOffers": "البحث عن عروض",
@@ -1246,8 +1574,13 @@
     "leaderboard": "لوحة المتصدرين",
     "myPoints": "نقاطي",
     "communityImpact": "التأثير المجتمعي",
-    "establishmentDetails": "تفاصيل المتجر",
-    "reportProblem": "الإبلاغ عن مشكلة"
+    "reportProblem": "الإبلاغ عن مشكلة",
+    "welcome": "أهلاً وسهلاً",
+    "login": "تسجيل الدخول",
+    "register": "إنشاء حساب",
+    "resetPassword": "إعادة تعيين كلمة المرور",
+    "verifyEmail": "التحقق من البريد الإلكتروني",
+    "verifyPhone": "التحقق من رقم الهاتف"
   },
   "errors": {
     "generic": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
@@ -1261,7 +1594,54 @@
     "a11ySendSupportEmail": "إرسال بريد إلكتروني للدعم",
     "unexpectedErrorRestart": "واجه التطبيق خطأً غير متوقع. يرجى إعادة تشغيله.",
     "queryBoundaryMessage": "يرجى المحاولة مرة أخرى أو التواصل مع الدعم إذا استمرت المشكلة.",
-    "referralLinkFailed": "تعذّر تحميل رابط الإحالة. اسحب للتحديث وحاول مرة أخرى."
+    "referralLinkFailed": "تعذّر تحميل رابط الإحالة. اسحب للتحديث وحاول مرة أخرى.",
+    "byType": {
+      "network": {
+        "title": "خطأ في الاتصال",
+        "message": "يرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
+      },
+      "authentication": {
+        "title": "يلزم تسجيل الدخول",
+        "message": "يرجى تسجيل الدخول مرة أخرى للمتابعة."
+      },
+      "validation": {
+        "title": "إدخال غير صالح",
+        "message": "يرجى التحقق من البيانات المدخلة والمحاولة مرة أخرى."
+      },
+      "permission": {
+        "title": "تم رفض الوصول",
+        "message": "ليس لديك إذن لتنفيذ هذا الإجراء."
+      },
+      "notFound": {
+        "title": "غير موجود",
+        "message": "العنصر المطلوب غير موجود."
+      },
+      "serverError": {
+        "title": "خطأ في الخادم",
+        "message": "الخادم غير متاح حاليًا. يرجى المحاولة لاحقًا."
+      },
+      "clientError": {
+        "title": "خطأ في الطلب",
+        "message": "حدثت مشكلة في طلبك."
+      },
+      "unknown": {
+        "title": "خطأ",
+        "message": "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
+      }
+    },
+    "categorized": {
+      "timeout": "انتهت مهلة الاتصال. جارٍ إعادة المحاولة…",
+      "offline": "أنت غير متصل بالإنترنت. جارٍ إعادة الاتصال…",
+      "unreachable": "تعذّر الوصول إلى الخادم. جارٍ إعادة الاتصال…",
+      "serverRetrying": "خطأ في الخادم. جارٍ إعادة المحاولة…",
+      "unavailable": "الخدمة غير متاحة مؤقتًا. جارٍ إعادة الاتصال…",
+      "sessionExpired": "انتهت الجلسة",
+      "sessionExpiredLogin": "انتهت صلاحية جلستك. يرجى تسجيل الدخول مرة أخرى.",
+      "loginToContinue": "يرجى تسجيل الدخول للمتابعة.",
+      "forbidden": "ليست لديك صلاحية للقيام بهذا الإجراء.",
+      "internal": "حدث خطأ من جهتنا. يرجى المحاولة مرة أخرى لاحقًا.",
+      "tooManyRequests": "محاولات كثيرة جدًا. يرجى الانتظار قليلًا ثم المحاولة مرة أخرى."
+    }
   },
   "driver": {
     "activeDelivery": "التوصيل الجاري",
@@ -1354,7 +1734,7 @@
     "items": "العناصر",
     "date": "التاريخ",
     "window": "الفترة",
-    "itemsCount": "العناصر ({{count}})",
+    "itemsCount": "العناصر ({{total}})",
     "marker_customer": "العميل",
     "collectionWindow": "فترة الاستلام",
     "a11yGoBackHint": "يعيدك إلى قائمة الطلبات التي يمكنك قبولها",
@@ -1429,7 +1809,10 @@
     "a11yCloseSheetHint": "يُغلق دون حفظ",
     "a11yCashFieldHint": "أدخل النقود التي أعطاك إياها الحريف",
     "a11yChoiceHint": "يختار هذه الإجابة",
-    "mayHaveBeenTaken": "ربما قبل سائق آخر هذا الطلب."
+    "mayHaveBeenTaken": "ربما قبل سائق آخر هذا الطلب.",
+    "serverWakingUp": "قد يكون الخادم قيد التشغيل - قد يستغرق ذلك حتى دقيقة واحدة.",
+    "noOrdersAvailable": "لا توجد طلبات متاحة",
+    "liveOrdersNearYou": "طلبات مباشرة بالقرب منك"
   },
   "leaderboard": {
     "a11yCloseDiscount": "إغلاق نافذة الخصم",
@@ -1483,11 +1866,31 @@
     "prizesUnlockIn_many": "تُفتح الجوائز خلال {{count}} يومًا",
     "prizesUnlockIn_other": "تُفتح الجوائز خلال {{count}} يوم",
     "prizeVotedByCommunity": "اختيار المجتمع",
-    "grandPrizeRank": "أفضل {{count}} · {{count}} فائزين",
-    "grandPrizeDesc": "يفوز به أصحاب أعلى {{count}} نقاط عند انتهاء التحدي، بشرط أن يبلغ المجتمع هدفه من الأكياس.",
-    "grandPrizeUndecidedDesc": "لا يزال المجتمع يصوّت على جائزة هذا الموسم. يفوز أصحاب أعلى {{count}} نقاط بالجائزة التي يقع اختيارها.",
+    "grandPrizeRank_zero": "أفضل {{count}} · {{count}} فائز",
+    "grandPrizeRank_one": "الأول · فائز واحد",
+    "grandPrizeRank_two": "أفضل {{count}} · فائزان",
+    "grandPrizeRank_few": "أفضل {{count}} · {{count}} فائزين",
+    "grandPrizeRank_many": "أفضل {{count}} · {{count}} فائزًا",
+    "grandPrizeRank_other": "أفضل {{count}} · {{count}} فائز",
+    "grandPrizeDesc_zero": "يفوز به أصحاب المراكز الـ{{count}} الأولى في النقاط عند انتهاء التحدي، بشرط أن يبلغ المجتمع هدفه من الأكياس.",
+    "grandPrizeDesc_one": "يفوز به صاحب المركز الأول في النقاط عند انتهاء التحدي، بشرط أن يبلغ المجتمع هدفه من الأكياس.",
+    "grandPrizeDesc_two": "يفوز به صاحبا المركزين الأولين في النقاط عند انتهاء التحدي، بشرط أن يبلغ المجتمع هدفه من الأكياس.",
+    "grandPrizeDesc_few": "يفوز به أصحاب المراكز الـ{{count}} الأولى في النقاط عند انتهاء التحدي، بشرط أن يبلغ المجتمع هدفه من الأكياس.",
+    "grandPrizeDesc_many": "يفوز به أصحاب المراكز الـ{{count}} الأولى في النقاط عند انتهاء التحدي، بشرط أن يبلغ المجتمع هدفه من الأكياس.",
+    "grandPrizeDesc_other": "يفوز به أصحاب المراكز الـ{{count}} الأولى في النقاط عند انتهاء التحدي، بشرط أن يبلغ المجتمع هدفه من الأكياس.",
+    "grandPrizeUndecidedDesc_zero": "لا يزال المجتمع يصوّت على جائزة هذا الموسم. يفوز أصحاب المراكز الـ{{count}} الأولى في النقاط بالجائزة التي يقع اختيارها.",
+    "grandPrizeUndecidedDesc_one": "لا يزال المجتمع يصوّت على جائزة هذا الموسم. يفوز صاحب المركز الأول في النقاط بالجائزة التي يقع اختيارها.",
+    "grandPrizeUndecidedDesc_two": "لا يزال المجتمع يصوّت على جائزة هذا الموسم. يفوز صاحبا المركزين الأولين في النقاط بالجائزة التي يقع اختيارها.",
+    "grandPrizeUndecidedDesc_few": "لا يزال المجتمع يصوّت على جائزة هذا الموسم. يفوز أصحاب المراكز الـ{{count}} الأولى في النقاط بالجائزة التي يقع اختيارها.",
+    "grandPrizeUndecidedDesc_many": "لا يزال المجتمع يصوّت على جائزة هذا الموسم. يفوز أصحاب المراكز الـ{{count}} الأولى في النقاط بالجائزة التي يقع اختيارها.",
+    "grandPrizeUndecidedDesc_other": "لا يزال المجتمع يصوّت على جائزة هذا الموسم. يفوز أصحاب المراكز الـ{{count}} الأولى في النقاط بالجائزة التي يقع اختيارها.",
     "whatYouCanWin": "ما يمكنك الفوز به",
-    "ballotExplainer": "في كل موسم يصوّت المجتمع لاختيار أي من هذه الجوائز {{count}} يقع طرحها.",
+    "ballotExplainer_zero": "في كل موسم يصوّت المجتمع لاختيار الجائزة التي يقع طرحها.",
+    "ballotExplainer_one": "في كل موسم يصوّت المجتمع على طرح هذه الجائزة.",
+    "ballotExplainer_two": "في كل موسم يصوّت المجتمع لاختيار أي من هاتين الجائزتين يقع طرحها.",
+    "ballotExplainer_few": "في كل موسم يصوّت المجتمع لاختيار أي من هذه الجوائز الـ{{count}} يقع طرحها.",
+    "ballotExplainer_many": "في كل موسم يصوّت المجتمع لاختيار أي من هذه الـ{{count}} جائزة يقع طرحها.",
+    "ballotExplainer_other": "في كل موسم يصوّت المجتمع لاختيار أي من هذه الـ{{count}} جائزة يقع طرحها.",
     "electedBadge": "المختارة",
     "prizeDiscount": "خصم 10٪",
     "prizeDiscountRank": "المرتبة {{rank}} فما فوق",
@@ -1509,7 +1912,12 @@
     "statusVerified": "تم التحقق",
     "statusDelivered": "تم التسليم",
     "heroBody": "اجمع النقاط، وتسلّق الترتيب، وساعد مجتمعنا على الفوز بمكافآت رائعة.",
-    "winningBand": "أفضل {{count}} · يفوزون بالجائزة الكبرى",
+    "winningBand_zero": "أفضل {{count}} · يفوزون بالجائزة الكبرى",
+    "winningBand_one": "الأول · يفوز بالجائزة الكبرى",
+    "winningBand_two": "أفضل {{count}} · يفوزان بالجائزة الكبرى",
+    "winningBand_few": "أفضل {{count}} · يفوزون بالجائزة الكبرى",
+    "winningBand_many": "أفضل {{count}} · يفوزون بالجائزة الكبرى",
+    "winningBand_other": "أفضل {{count}} · يفوزون بالجائزة الكبرى",
     "discountBand": "المرتبة {{rank}}+ · خصم 10٪",
     "prizeChosenByCommunity": "اختاره المجتمع",
     "voteForFavorites": "صوّت وادعم مفضّليك!",
@@ -1532,7 +1940,23 @@
     "claimAt": "احصل على خصم 10% في {{name}}",
     "selectBusinessFirst": "اختر محلًا أولًا",
     "selectBusiness": "اختر محلًا",
-    "a11yYourPosition": "ترتيبك: المرتبة {{rank}}"
+    "a11yYourPosition": "ترتيبك: المرتبة {{rank}}",
+    "points_zero": "{{formatted}} نقطة",
+    "points_one": "{{formatted}} نقطة",
+    "points_two": "{{formatted}} نقطة",
+    "points_few": "{{formatted}} نقاط",
+    "points_many": "{{formatted}} نقطة",
+    "points_other": "{{formatted}} نقطة",
+    "pointsCompact_zero": "{{formatted}} نقطة",
+    "pointsCompact_one": "{{formatted}} نقطة",
+    "pointsCompact_two": "{{formatted}} نقطة",
+    "pointsCompact_few": "{{formatted}} نقاط",
+    "pointsCompact_many": "{{formatted}} نقطة",
+    "pointsCompact_other": "{{formatted}} نقطة",
+    "topPercentile": "أفضل {{percentile}}٪",
+    "consentBody": "يتم احتساب نقاط الولاء الخاصة بك. هل تريد الظهور في لوحة صدارة المجتمع باسمك وصورتك، أم تفضّل البقاء مجهولاً؟",
+    "showNameAndPhoto": "إظهار اسمي وصورتي",
+    "anonymousName": "مجهول"
   },
   "voting": {
     "a11ySelectPrizeHint": "يحدد هذه الجائزة كخيارك في التصويت",
@@ -1594,7 +2018,15 @@
     "a11yCastFinal_two": "أرسل صوتي النهائي (نقطتان)",
     "a11yCastFinal_few": "أرسل صوتي النهائي ({{count}} نقاط)",
     "a11yCastFinal_many": "أرسل صوتي النهائي ({{count}} نقطة)",
-    "a11yCastFinal_other": "أرسل صوتي النهائي ({{count}} نقطة)"
+    "a11yCastFinal_other": "أرسل صوتي النهائي ({{count}} نقطة)",
+    "tabLabel": "التصويت مفتوح!\nصوّت الآن",
+    "casting": "جارٍ الإرسال…",
+    "castFinalVote_zero": "أرسل صوتي النهائي ({{formatted}} نقطة)",
+    "castFinalVote_one": "أرسل صوتي النهائي ({{formatted}} نقطة)",
+    "castFinalVote_two": "أرسل صوتي النهائي ({{formatted}} نقطة)",
+    "castFinalVote_few": "أرسل صوتي النهائي ({{formatted}} نقاط)",
+    "castFinalVote_many": "أرسل صوتي النهائي ({{formatted}} نقطة)",
+    "castFinalVote_other": "أرسل صوتي النهائي ({{formatted}} نقطة)"
   },
   "reviews": {
     "rateYourExperience": "كيف كانت تجربتك؟",
@@ -1631,6 +2063,25 @@
       "packaging": "تغليف جيد",
       "pickupExperience": "استلام سريع",
       "sustainability": "صديق للبيئة"
+    },
+    "offlineNotSaved": "تعذّر حفظ تقييمك دون اتصال",
+    "offlineNotSavedHint": "أبقِ هذه الشاشة مفتوحة وأرسله عند عودة الاتصال.",
+    "errors": {
+      "alreadyReviewed": "لقد قيّمت هذا الطلب بالفعل.",
+      "orderNotCompleted": "يمكنك تقييم الطلب بعد استلامه.",
+      "orderNotYours": "لا يمكنك تقييم إلا طلباتك.",
+      "reviewerInactive": "لا يمكن لهذا الحساب نشر تقييمات.",
+      "offerMismatch": "هذا العرض لا ينتمي إلى المحل الذي تقيّمه.",
+      "orderRequired": "هذا التقييم غير مرتبط بأي طلب. افتحه مجددًا من صفحة الطلب.",
+      "offerRequired": "هذا التقييم غير مرتبط بأي عرض. افتحه مجددًا من صفحة الطلب.",
+      "orderMismatch": "هذا الطلب ليس من المحل الذي تقيّمه.",
+      "offerNotInOrder": "هذا العرض ليس ضمن الطلب الذي تقيّمه.",
+      "establishmentInactive": "هذا المحل غير نشط، لذا لا يمكن تقييمه.",
+      "ownEstablishment": "لا يمكنك تقييم محلك.",
+      "orderNotFound": "لم نعثر على هذا الطلب.",
+      "offerNotFound": "هذا العرض لم يعد متاحًا.",
+      "establishmentNotFound": "لم نعثر على هذا المحل.",
+      "tooManyAttempts": "محاولات كثيرة جدًا. انتظر قليلًا ثم حاول مجددًا."
     }
   },
   "validation": {
@@ -1659,6 +2110,38 @@
     "fingerprint": "البصمة",
     "faceUnlock": "التعرّف على الوجه",
     "iris": "ماسح القزحية",
-    "generic": "البصمة الحيوية"
+    "generic": "البصمة الحيوية",
+    "promptTitle": "التحقق مطلوب",
+    "promptDescriptionIos": "استخدم Face ID أو Touch ID للتحقق من هويتك",
+    "promptDescriptionAndroid": "استخدم بصمتك أو وجهك للتحقق من هويتك",
+    "promptDescription": "استخدم التحقق بالبصمة الحيوية",
+    "defaultReason": "تحقق من هويتك للوصول إلى حسابك"
+  },
+  "offlineQueue": {
+    "notSaved_zero": "تعذّر حفظ تغييرات أجريتها دون اتصال",
+    "notSaved_one": "تعذّر حفظ تغيير أجريته دون اتصال",
+    "notSaved_two": "تعذّر حفظ تغييرين أجريتهما دون اتصال",
+    "notSaved_few": "تعذّر حفظ {{count}} تغييرات أجريتها دون اتصال",
+    "notSaved_many": "تعذّر حفظ {{count}} تغييرًا أجريته دون اتصال",
+    "notSaved_other": "تعذّر حفظ {{count}} تغيير أجريته دون اتصال",
+    "notSavedHint": "رُفض الإرسال. تحقّق من المفضلة والتقييمات.",
+    "full": "تغييرات كثيرة بانتظار الإرسال",
+    "fullHint": "انتظر حتى يتم إرسالها، ثم حاول مجددًا."
+  },
+  "storageRecovery": {
+    "title": "بياناتك المحفوظة مقفلة",
+    "body": "تعذّر على هذا الجهاز فتح البيانات التي حفظها التطبيق عليه، مثل المفضلة والتقييمات المحفوظة دون اتصال. يعمل التطبيق، لكن تغييراتك لن تُحفظ بعد إغلاقه.",
+    "bodyUnavailable": "تعذّر على التطبيق الوصول إلى التخزين الآمن لهذا الجهاز. يعمل التطبيق، لكن تغييراتك لن تُحفظ بعد إغلاقه. حاول مجددًا بعد قليل.",
+    "retry": "إعادة المحاولة",
+    "retryFailed": "لا تزال مقفلة. يمكنك المحاولة لاحقًا أو إعادة تعيين البيانات المحفوظة.",
+    "reset": "إعادة تعيين البيانات",
+    "resetConfirmTitle": "إعادة تعيين البيانات المحفوظة؟",
+    "resetConfirmBody": "سيحذف هذا ما حفظه التطبيق على هذا الجهاز: المفضلة والتقييمات التي لم تُرسل بعد، واختيار اللغة، وموقعك المحفوظ، وشاشات الترحيب ورسائل الطلبات التي سبق أن رأيتها. لا يتأثر حسابك وطلباتك والمفضلة التي تمت مزامنتها.",
+    "resetConfirm": "إعادة تعيين",
+    "resetFailed": "تعذّرت إعادة تعيين البيانات. يرجى المحاولة مجددًا.",
+    "details": "التفاصيل",
+    "a11yDismiss": "إخفاء رسالة البيانات المقفلة",
+    "unlocked": "تم فتح البيانات المحفوظة",
+    "resetDone": "تمت إعادة تعيين البيانات المحفوظة"
   }
 }

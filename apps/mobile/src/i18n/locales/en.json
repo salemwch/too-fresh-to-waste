@@ -37,6 +37,7 @@
     "a11yInfoToast": "Info notification",
     "a11yWarningToast": "Warning notification",
     "a11yDismissToast": "Tap to dismiss this notification",
+    "a11yCloseToastHint": "Closes this notification",
     "a11yLoading": "Loading",
     "a11yLoadingHint": "Content is loading",
     "a11yRemoveBadge": "Remove badge",
@@ -44,7 +45,6 @@
     "a11yGoBack": "Go back",
     "a11yGoBackHint": "Navigates to the previous screen",
     "a11ySubmitForm": "Submits the form",
-    "open": "Open",
     "a11yDismissBannerHint": "Hides this banner",
     "a11yCloseModalHint": "Closes this dialog",
     "a11yOpensDetailsHint": "Opens more details",
@@ -54,7 +54,8 @@
     "a11yOpenLinkHint": "Opens this link",
     "offlineFeaturesLimited": "Some features may be limited",
     "backOnline": "Back online",
-    "connectionRestored": "Connection restored"
+    "connectionRestored": "Connection restored",
+    "a11yLabelLoading": "{{label}}, loading"
   },
   "update": {
     "forceTitle": "Update Required",
@@ -179,6 +180,7 @@
     "errorNoConnection": "No connection to the server. Check your internet and try again.",
     "errorServerUnavailable": "Our servers are temporarily unavailable. Please try again later.",
     "errorAccountSuspended": "Your account has been suspended. Please contact support for assistance.",
+    "errorMobileRoleBlocked": "This account cannot be used on the mobile app. Please use the web dashboard.",
     "errorAccountInactive": "Your account is not currently active. Please contact support for assistance.",
     "errorTooManyAttempts": "Too many attempts. Please try again later.",
     "errorEmailAlreadyExists": "An account with this email already exists. Try signing in with email instead.",
@@ -222,7 +224,6 @@
     "heroSignUpLine1": "GOOD FOOD",
     "heroSignUpLine2": "DESERVES BETTER.",
     "orWithEmail": "or with email",
-    "passwordRulesProgress": "{{count}} of 5 requirements met",
     "a11yRuleMet": "{{rule}}: met",
     "a11yRuleUnmet": "{{rule}}: not met yet",
     "passwordRule": {
@@ -235,7 +236,34 @@
       "noPersonalInfo": "Not your name or email"
     },
     "a11yPasswordRulesHint": "Fills as your password meets more requirements",
-    "a11yPasswordRuleHint": "Shows a tick once your password meets this requirement"
+    "a11yPasswordRuleHint": "Shows a tick once your password meets this requirement",
+    "passwordRulesProgress_one": "{{count}} of 5 requirements met",
+    "passwordRulesProgress_other": "{{count}} of 5 requirements met",
+    "passwordStrengthLevel": {
+      "veryWeak": "Very Weak",
+      "weak": "Weak",
+      "fair": "Fair",
+      "good": "Good",
+      "excellent": "Excellent"
+    },
+    "passwordStrengthRule": {
+      "minLength_one": "At least {{count}} character",
+      "minLength_other": "At least {{count}} characters",
+      "hasUppercase": "Uppercase letter (A-Z)",
+      "hasLowercase": "Lowercase letter (a-z)",
+      "hasNumber": "Number (0-9)",
+      "hasSpecial": "Special character (!@#$%...)",
+      "noRepeating": "No excessive repeating",
+      "noPersonalInfo": "No personal information"
+    },
+    "passwordStrengthRuleHint": {
+      "hasSpecial": "At least one special character",
+      "noRepeating_one": "Max {{count}} consecutive same character",
+      "noRepeating_other": "Max {{count}} consecutive same characters",
+      "noPersonalInfo": "Must not contain your name, email or phone number"
+    },
+    "passwordStrengthStartTyping": "Start typing to see password strength",
+    "passwordTooWeakBanner": "Password is too weak. Backend requires at least “{{level}}” strength."
   },
   "register": {
     "firstNameLabel": "First name",
@@ -286,7 +314,8 @@
     "passwordReused": "You have used this password before, please enter a new password",
     "networkError": "Network error. Please check your connection and try again.",
     "failed": "Could not reset your password. Please try again.",
-    "weakPassword": "This password does not meet the security requirements. Please choose a stronger one."
+    "weakPassword": "This password does not meet the security requirements. Please choose a stronger one.",
+    "a11yError": "Error: {{message}}"
   },
   "verifyEmail": {
     "title": "Verify Your Email",
@@ -324,16 +353,22 @@
     "invalidCode": "Please enter a valid 6-digit code",
     "codeSentTitle": "Code Sent!",
     "codeSentMessage": "A 6-digit verification code has been sent to {{phone}}.",
-    "attemptsRemaining": "You have {{count}} attempts remaining.",
+    "attemptsRemaining_one": "You have {{count}} attempt remaining.",
+    "attemptsRemaining_other": "You have {{count}} attempts remaining.",
     "verificationComplete": "Your phone number has been verified. Welcome to the app!",
     "phoneVerified": "Your phone number has been successfully verified.",
     "verificationRequired": "Phone verification is mandatory to complete your registration. You must verify your phone number before you can log in.",
     "helpMandatory": "Phone verification is mandatory. Codes expire after 10 minutes. You have up to 5 attempts per code.",
     "helpOptional": "Verification codes expire after 10 minutes. You have up to 5 attempts per code.",
     "sendFailed": "Failed to send verification code. Please try again.",
+    "sendFailedTitle": "Failed to Send Code",
     "resendFailed": "Failed to resend code. Please try again.",
+    "resendFailedTitle": "Resend Failed",
     "verifyFailed": "Verification failed. Please check your code and try again.",
-    "authRequired": "Authentication required. Please log in again."
+    "verifyFailedTitle": "Verification Failed",
+    "authRequired": "Authentication required. Please log in again.",
+    "errorTitle": "Error",
+    "phoneMissing": "Please provide a phone number"
   },
   "mfa": {
     "title": "Two-Factor Authentication",
@@ -341,8 +376,11 @@
     "verifyCode": "Verify Code",
     "clearCode": "Clear Code",
     "invalidCode": "Please enter all 6 digits.",
+    "invalidCodeTitle": "Invalid Code",
     "invalidVerification": "Invalid verification code. Please try again.",
+    "verifyFailedTitle": "Verification Failed",
     "successMessage": "Authentication successful!",
+    "successTitle": "Success",
     "cancelTitle": "Cancel Verification",
     "cancelMessage": "Are you sure you want to cancel? You will need to log in again.",
     "helpTitle": "Can't access your authenticator app?",
@@ -370,7 +408,8 @@
     "impactTitle": "Your Orders Change Lives",
     "impactSubtitle": "{{contributors}} contributors • {{amount}} {{currency}} raised",
     "raisedSoFar": "raised",
-    "contributorCount": "{{count}} contributors",
+    "contributorCount_one": "{{count}} contributor",
+    "contributorCount_other": "{{count}} contributors",
     "totalRaised": "Total Raised:",
     "contributors": "Contributors:",
     "mealsFunded": "Meals Funded:",
@@ -408,7 +447,8 @@
     "challengeProgress": "{{current}} / {{target}} bags",
     "challengeReward": "🎁 {{points}} pts per person",
     "challengeParticipants": "{{count}} participants",
-    "bagsToGo": "{{count}} bags to go",
+    "bagsToGo_one": "{{count}} bag to go",
+    "bagsToGo_other": "{{count}} bags to go",
     "goalReached": "Goal reached!",
     "challengeDaysLeft": "{{count}} days left",
     "challengeCompleted": "Challenge Complete! 🎉",
@@ -434,7 +474,6 @@
     "a11yRefreshing": "Refreshing offers",
     "a11yPullRefresh": "Pull to refresh",
     "a11yPullRefreshHint": "Pull down to refresh the offers list",
-    "a11yFilterCount": "Filters ({{count}} active)",
     "a11yFilters": "Filters",
     "a11yOfferCarousel": "{{title}} carousel",
     "a11yHomeContent": "Home screen content",
@@ -449,7 +488,9 @@
     "a11yClearSearch": "Clear search",
     "a11yClearSearchHint": "Clears the current search text",
     "charityMoreBags_one": "{{count}} more bag until the next cause is fully funded",
-    "charityMoreBags_other": "{{count}} more bags until the next cause is fully funded"
+    "charityMoreBags_other": "{{count}} more bags until the next cause is fully funded",
+    "a11yFilterCount_one": "Filters ({{count}} active)",
+    "a11yFilterCount_other": "Filters ({{count}} active)"
   },
   "establishmentCategories": {
     "railLabel": "Browse by category",
@@ -471,7 +512,8 @@
   "offers": {
     "reserve": "Reserve",
     "soldOut": "SOLD OUT",
-    "bagsLeft": "{{count}} bags left",
+    "bagsLeft_one": "{{count}} bag left",
+    "bagsLeft_other": "{{count}} bags left",
     "pickUp": "Pick up",
     "whatToKnow": "What you need to know",
     "surpriseBagTitle": "Your surprise bag is a surprise",
@@ -494,8 +536,8 @@
     "termsConditions": "terms & conditions",
     "termsAlert": "Terms & conditions will be available soon.",
     "reserveNow": "RESERVE NOW",
-    "slotLimit": "This restaurant allows up to {{count}} bag per offer",
-    "slotLimitPlural": "This restaurant allows up to {{count}} bags per offer",
+    "slotLimit_one": "This restaurant allows up to {{count}} bag per offer",
+    "slotLimit_other": "This restaurant allows up to {{count}} bags per offer",
     "addToFavorites": "Add to favorites",
     "removeFromFavorites": "Remove from favorites",
     "opensAt": "Opens at {{time}}",
@@ -516,16 +558,27 @@
     "itemsLeft_one": "{{count}} left",
     "itemsLeft_other": "{{count}} left",
     "itemsLeftPlus": "5+ left",
-    "a11yItemsLeft": ", {{count}} items left",
+    "a11yItemsLeft_one": ", {{count}} item left",
+    "a11yItemsLeft_other": ", {{count}} items left",
     "a11ySoldOut": ", sold out",
     "pickUpToday": "🕐 Pick up today : {{time}}",
     "types": {
       "surprise_bag": "Surprise Bag",
       "specific_items": "Specific Items",
       "meal_deal": "Meal Deal",
-      "parcels_bag": "Parcels Bag"
+      "parcels_bag": "Parcels Bag",
+      "other": "Offer"
     },
-    "startsAt": "Starts at {{time}}"
+    "startsAt": "Starts at {{time}}",
+    "offerCount_one": "{{count}} offer",
+    "offerCount_other": "{{count}} offers",
+    "establishmentFallback": "Establishment",
+    "a11yViewOfferDetailsHint": "Double tap to view offer details",
+    "a11yOfferCardSummary": "{{title}} from {{establishment}}, Price {{price}} {{currency}}",
+    "a11yOfferCardDiscount": ", {{percent}}% off",
+    "a11yOfferCardDistance": ", {{distance}} away",
+    "a11yOfferCardStartsAt": ", starts at {{time}}",
+    "a11yUnknownEstablishment": "Unknown"
   },
   "orders": {
     "active": "Active",
@@ -594,16 +647,15 @@
     "loadingPayment": "Loading payment...",
     "a11yOrderCardHint": "Tap to view order details",
     "a11yOrderCard": "Order {{orderNumber}}, {{title}}, status {{status}}",
-    "a11yRateStar": "Rate {{count}} star",
-    "a11yRateStarPlural": "Rate {{count}} stars",
-    "a11yRateStarHint": "Sets your rating to {{count}} out of 5",
+    "a11yRateStarHint": "Sets your rating to {{rating}} out of 5",
     "goNow": "Go now!",
     "pickupTimePending": "Pickup time pending",
     "a11yCloseReview": "Closes the review dialog",
     "a11yDiscoverOffersHint": "Navigate to home screen to discover food offers",
     "a11yOrderTabHint": "Switches to this order category",
     "codePlaceholderDashes": "------",
-    "a11yOrderTab": "{{label}} tab, {{count}} orders",
+    "a11yOrderTab_one": "{{label}} tab, {{count}} order",
+    "a11yOrderTab_other": "{{label}} tab, {{count}} orders",
     "statusDriverAssigned": "Driver Assigned",
     "statusOutForDelivery": "Out for Delivery",
     "statusDelivered": "Delivered",
@@ -636,7 +688,14 @@
     "reportProblemButton": "Report a problem",
     "a11yReportProblemHint": "Opens a form to tell our support team what went wrong",
     "problemReportedTitle": "Problem reported",
-    "problemReportedBody": "Our team has your report and will reply to you by email."
+    "problemReportedBody": "Our team has your report and will reply to you by email.",
+    "pickupWindow": "Pickup {{date}}: {{start}} - {{end}}",
+    "pickupDayToday": "Today",
+    "pickupDayTomorrow": "Tomorrow",
+    "bagQuantity_one": "{{count}}x Bag",
+    "bagQuantity_other": "{{count}}x Bags",
+    "a11yRateStar_one": "Rate {{count}} star",
+    "a11yRateStar_other": "Rate {{count}} stars"
   },
   "orderIssue": {
     "title": "What went wrong?",
@@ -922,7 +981,21 @@
     "heroWallConfirmJoin": "Join the wall",
     "heroWallSaveError": "We couldn't save your choice. Check your connection and try again.",
     "heroWallLoadError": "We couldn't load this setting. Check your connection and try again.",
-    "heroWallA11yRetryHint": "Tries to load this setting again"
+    "heroWallA11yRetryHint": "Tries to load this setting again",
+    "followUs": "Follow us",
+    "securityScreen": {
+      "title": "Change password",
+      "subtitle": "Enter your current password, then choose a new one.",
+      "oauthSubtitle": "Your account uses {{provider}} to sign in, so it has no password here.",
+      "oauthSignedIn": "Signed in with {{provider}}",
+      "oauthDescription": "To change how you sign in, manage your password in your {{provider}} account.",
+      "notAvailableFor": "Not available for {{provider}} accounts",
+      "currentPlaceholder": "Enter your current password",
+      "newPlaceholder": "Enter a new password",
+      "confirmPlaceholder": "Enter the new password again",
+      "updateFailed": "We couldn't update your password. Please try again."
+    },
+    "legal": "Legal"
   },
   "settings": {
     "notifications": "Notifications",
@@ -946,7 +1019,12 @@
     "themeAuto": "Automatic",
     "a11ySwitchThemeHint": "Switches the app to this appearance",
     "a11ySwitchLanguageHint": "Switches the app to this language",
-    "a11yOpenGeoapifyHint": "Opens the Geoapify website in your browser"
+    "a11yOpenGeoapifyHint": "Opens the Geoapify website in your browser",
+    "languageName": {
+      "en": "English",
+      "fr": "French",
+      "ar": "Arabic"
+    }
   },
   "favorites": {
     "all": "All",
@@ -973,7 +1051,12 @@
     "checkConnection": "Please check your connection and try again",
     "offerNoLongerAvailable": "Offer No Longer Available",
     "offerRemovedByMerchant": "This offer has been removed by the merchant",
-    "removeFromFavorites": "Remove from Favorites"
+    "offerGone": "This offer is no longer available",
+    "offerGoneHint": "It was removed, so it cannot be added to your favorites.",
+    "removeFromFavorites": "Remove from Favorites",
+    "offlineNotSaved": "Could not save while offline",
+    "offlineNotSavedHint": "Try again when you are back online.",
+    "offerFallback": "Offer"
   },
   "search": {
     "searchPlaceholder": "Search for offers...",
@@ -1020,7 +1103,34 @@
     "withinRadius": "Within {{radius}} km",
     "withinRadiusOfPlace": "Within {{radius}} km of {{place}}",
     "noOffersFound": "No offers found",
-    "noOffersFoundHint": "Try expanding your search radius or search for a place."
+    "noOffersFoundHint": "Try expanding your search radius or search for a place.",
+    "clear": "Clear",
+    "offerTypeTitle": "Offer Type",
+    "foodCategoriesTitle": "Food Categories",
+    "allTypes": "All Types",
+    "cuisines": {
+      "tunisian": "Tunisian",
+      "italian": "Italian",
+      "asian": "Asian",
+      "french": "French",
+      "shami": "Shami",
+      "vegetarian": "Vegetarian",
+      "mediterranean": "Mediterranean"
+    },
+    "foodCategories": {
+      "pizza": "Pizza",
+      "bakery": "Bakery",
+      "pasta": "Pasta",
+      "dessert": "Dessert",
+      "breakfast": "Breakfast",
+      "lunch": "Lunch",
+      "dinner": "Dinner",
+      "sandwich": "Sandwich",
+      "salad": "Salad",
+      "soup": "Soup",
+      "sushi": "Sushi",
+      "burger": "Burger"
+    }
   },
   "loyalty": {
     "myPoints": "My Points",
@@ -1062,7 +1172,110 @@
     "loadFailed": "Could not load your points",
     "referralShareMessage": "Join Too Fresh To Waste and help reduce food waste! Sign up with my link: {{link}}",
     "whatsappMissingTitle": "WhatsApp not found",
-    "whatsappMissingBody": "Please install WhatsApp to share via this option."
+    "whatsappMissingBody": "Please install WhatsApp to share via this option.",
+    "badges": {
+      "header": "Badges",
+      "newcomer": {
+        "title": "Newcomer",
+        "description": "Welcome to the community!"
+      },
+      "ecoWarrior": {
+        "title": "Eco Warrior",
+        "description": "Saved 50+ bags from waste"
+      },
+      "frequentSaver": {
+        "title": "Frequent Saver",
+        "description": "Ordered 25+ surprise bags"
+      },
+      "earlyBird": {
+        "title": "Early Bird",
+        "description": "Picked up before 10 AM"
+      },
+      "nightOwl": {
+        "title": "Night Owl",
+        "description": "Picked up after 8 PM"
+      },
+      "loyalCustomer": {
+        "title": "Loyal Customer",
+        "description": "Active for 6+ months"
+      },
+      "superSaver": {
+        "title": "Super Saver",
+        "description": "Saved 100+ TND on orders"
+      },
+      "communityChampion": {
+        "title": "Community Champion",
+        "description": "Donated points to community"
+      },
+      "streakMaster": {
+        "title": "Streak Master",
+        "description": "Maintained a 10-day streak"
+      },
+      "referralChampion": {
+        "title": "Referral Champion",
+        "description": "Referred 5+ friends"
+      },
+      "businessRecruiter": {
+        "title": "Business Recruiter",
+        "description": "Referred a business partner"
+      },
+      "reviewer": {
+        "title": "Reviewer",
+        "description": "Wrote 5+ quality reviews"
+      }
+    },
+    "tiers": {
+      "bronze": "Bronze",
+      "silver": "Silver",
+      "gold": "Gold",
+      "platinum": "Platinum"
+    },
+    "impact": {
+      "header": "Impact",
+      "bags_one": "Bag",
+      "bags_other": "Bags",
+      "bagsSaved_one": "Saved",
+      "bagsSaved_other": "Saved",
+      "co2Unit": "kg CO₂",
+      "co2Saved": "Saved",
+      "liters_one": "Liter",
+      "liters_other": "Liters",
+      "water": "Water"
+    },
+    "referEarnTitle": "Refer & Earn",
+    "referEarnBody": "Share your link with friends or businesses. Earn 50 points when they get started!",
+    "a11yLinkCopied": "Link copied",
+    "a11yCopyReferralLink": "Copy referral link",
+    "copied": "Copied!",
+    "copy": "Copy",
+    "share": "Share",
+    "referralFriendRule": "Friend buys 2 bags in first month = +50 pts",
+    "referralBusinessRule": "Business sells 14 bags in first month = +50 pts",
+    "streakDays_one": "{{count}} day",
+    "streakDays_other": "{{count}} days",
+    "streakBags_one": "{{count}} bag",
+    "streakBags_other": "{{count}} bags",
+    "loginStreakDetails": "+2 pts/day • {{used}}/{{max}} pts this season",
+    "purchaseStreakSeasonDone": "All bonuses earned this season",
+    "purchaseStreakDetails_one": "{{count}} day left • +10 pts bonus",
+    "purchaseStreakDetails_other": "{{count}} days left • +10 pts bonus",
+    "activity": {
+      "orderPickup_one": "Pickup completed - {{count}} bag",
+      "orderPickup_other": "Pickup completed - {{count}} bags",
+      "orderDelivery_one": "Delivery received - {{count}} bag",
+      "orderDelivery_other": "Delivery received - {{count}} bags",
+      "welcomeBonus": "Welcome bonus",
+      "referralBonus": "Referral bonus",
+      "friendReferral_one": "Friend referral - {{count}} bag bought",
+      "friendReferral_other": "Friend referral - {{count}} bags bought",
+      "businessReferral_one": "Business referral - {{count}} bag sold",
+      "businessReferral_other": "Business referral - {{count}} bags sold",
+      "dailyLoginStreak": "Login streak - day {{day}}",
+      "purchaseStreak_one": "Purchase streak - {{count}} bag",
+      "purchaseStreak_other": "Purchase streak - {{count}} bags",
+      "reviewSubmitted": "Review submitted",
+      "donation": "Donated to community food relief"
+    }
   },
   "donations": {
     "yourImpact": "Your Impact",
@@ -1073,13 +1286,15 @@
     "donated": "Donated",
     "co2Reduced": "CO₂ Reduced",
     "mercyImpact": "Mercy & Impact",
-    "heartsJoined": "{{count}} hearts joined",
+    "heartsJoined_one": "{{count}} heart joined",
+    "heartsJoined_other": "{{count}} hearts joined",
     "seeHowWeHelp": "See how we help",
     "thankYou": "Thank You!",
     "youContributed": "You contributed",
     "toFeedingSomeone": "to feeding someone in need",
     "togetherDonated": "Together we've donated:",
-    "mealsSummary": "That's {{count}} meals!",
+    "mealsSummary_one": "That's {{count}} meal!",
+    "mealsSummary_other": "That's {{count}} meals!",
     "togetherWeGive": "Together We Give",
     "everyOrderContributes": "Every order contributes to those in need",
     "tndRaised": "{{currency}} Raised",
@@ -1175,7 +1390,12 @@
       "timeout": "GPS signal not found. Please try again or search for your city.",
       "unknown": "An unexpected location error occurred. Please try again or search for your city.",
       "requestFailed": "Failed to get your location. Please try another option."
-    }
+    },
+    "enable": "Enable",
+    "sourceGps": "Using GPS",
+    "sourceOff": "Location off",
+    "searchResults": "Search Results",
+    "locationFallback": "Location"
   },
   "navigation": {
     "searchOffers": "Search Offers",
@@ -1194,8 +1414,13 @@
     "leaderboard": "Leaderboard",
     "myPoints": "My Points",
     "communityImpact": "Community Impact",
-    "establishmentDetails": "Store Details",
-    "reportProblem": "Report a problem"
+    "reportProblem": "Report a problem",
+    "welcome": "Welcome",
+    "login": "Login",
+    "register": "Register",
+    "resetPassword": "Reset Password",
+    "verifyEmail": "Verify Email",
+    "verifyPhone": "Verify Phone Number"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -1209,7 +1434,54 @@
     "a11ySendSupportEmail": "Send email to support",
     "unexpectedErrorRestart": "The app encountered an unexpected error. Please restart.",
     "queryBoundaryMessage": "Please try again or contact support if the problem persists.",
-    "referralLinkFailed": "Failed to load referral link. Pull to refresh and try again."
+    "referralLinkFailed": "Failed to load referral link. Pull to refresh and try again.",
+    "byType": {
+      "network": {
+        "title": "Connection Error",
+        "message": "Please check your internet connection and try again."
+      },
+      "authentication": {
+        "title": "Authentication Required",
+        "message": "Please log in again to continue."
+      },
+      "validation": {
+        "title": "Invalid Input",
+        "message": "Please check your input and try again."
+      },
+      "permission": {
+        "title": "Access Denied",
+        "message": "You don't have permission to perform this action."
+      },
+      "notFound": {
+        "title": "Not Found",
+        "message": "The requested resource was not found."
+      },
+      "serverError": {
+        "title": "Server Error",
+        "message": "Server is currently unavailable. Please try again later."
+      },
+      "clientError": {
+        "title": "Request Error",
+        "message": "There was a problem with your request."
+      },
+      "unknown": {
+        "title": "Error",
+        "message": "An unexpected error occurred. Please try again."
+      }
+    },
+    "categorized": {
+      "timeout": "Network timeout. Trying to reconnect…",
+      "offline": "You're offline. Trying to reconnect…",
+      "unreachable": "Cannot reach server. Trying to reconnect…",
+      "serverRetrying": "Server error. Trying again…",
+      "unavailable": "Service temporarily unavailable. Trying to reconnect…",
+      "sessionExpired": "Session expired",
+      "sessionExpiredLogin": "Your session has expired. Please log in again.",
+      "loginToContinue": "Please log in to continue.",
+      "forbidden": "You don't have permission for this action.",
+      "internal": "Something went wrong on our end. Please try again later.",
+      "tooManyRequests": "Too many attempts. Please wait a moment and try again."
+    }
   },
   "driver": {
     "activeDelivery": "Active Delivery",
@@ -1298,7 +1570,7 @@
     "items": "Items",
     "date": "Date",
     "window": "Window",
-    "itemsCount": "Items ({{count}})",
+    "itemsCount": "Items ({{total}})",
     "marker_customer": "Customer",
     "collectionWindow": "Collection window",
     "a11yGoBackHint": "Returns to the list of orders you can accept",
@@ -1373,7 +1645,10 @@
     "a11yCloseSheetHint": "Closes without saving",
     "a11yCashFieldHint": "Enter the cash the customer gave you",
     "a11yChoiceHint": "Selects this answer",
-    "mayHaveBeenTaken": "This order may have been accepted by another driver."
+    "mayHaveBeenTaken": "This order may have been accepted by another driver.",
+    "serverWakingUp": "The server may be waking up - this can take up to a minute.",
+    "noOrdersAvailable": "No orders available",
+    "liveOrdersNearYou": "Live orders near you"
   },
   "leaderboard": {
     "a11yCloseDiscount": "Close discount modal",
@@ -1419,11 +1694,15 @@
     "prizesUnlockIn_one": "Prizes unlock in {{count}} day",
     "prizesUnlockIn_other": "Prizes unlock in {{count}} days",
     "prizeVotedByCommunity": "Community's choice",
-    "grandPrizeRank": "Top {{count}} · {{count}} winners",
-    "grandPrizeDesc": "The top {{count}} point earners each win it when the challenge ends — as long as the community reaches its bag goal.",
-    "grandPrizeUndecidedDesc": "The community is still voting on this season's prize. The top {{count}} point earners each win whichever one is chosen.",
+    "grandPrizeRank_one": "Top {{count}} · {{count}} winner",
+    "grandPrizeRank_other": "Top {{count}} · {{count}} winners",
+    "grandPrizeDesc_one": "The top point earner wins it when the challenge ends - as long as the community reaches its bag goal.",
+    "grandPrizeDesc_other": "The top {{count}} point earners each win it when the challenge ends - as long as the community reaches its bag goal.",
+    "grandPrizeUndecidedDesc_one": "The community is still voting on this season's prize. The top point earner wins whichever one is chosen.",
+    "grandPrizeUndecidedDesc_other": "The community is still voting on this season's prize. The top {{count}} point earners each win whichever one is chosen.",
     "whatYouCanWin": "What you can win",
-    "ballotExplainer": "Each season the community votes on which of these {{count}} prizes is awarded.",
+    "ballotExplainer_one": "Each season the community votes on whether this prize is awarded.",
+    "ballotExplainer_other": "Each season the community votes on which of these {{count}} prizes is awarded.",
     "electedBadge": "CHOSEN",
     "prizeDiscount": "10% Discount",
     "prizeDiscountRank": "Rank {{rank}} and above",
@@ -1445,7 +1724,8 @@
     "statusVerified": "Verified",
     "statusDelivered": "Delivered",
     "heroBody": "Earn points, climb the ranks, and help our community win amazing rewards.",
-    "winningBand": "Top {{count}} · win the grand prize",
+    "winningBand_one": "Top {{count}} · wins the grand prize",
+    "winningBand_other": "Top {{count}} · win the grand prize",
     "discountBand": "Rank {{rank}}+ · 10% discount",
     "prizeChosenByCommunity": "Chosen by the community",
     "voteForFavorites": "Vote & support your favorites!",
@@ -1464,7 +1744,15 @@
     "claimAt": "Claim 10% discount at {{name}}",
     "selectBusinessFirst": "Select a business first",
     "selectBusiness": "Select a business",
-    "a11yYourPosition": "Your position: rank {{rank}}"
+    "a11yYourPosition": "Your position: rank {{rank}}",
+    "points_one": "{{formatted}} pt",
+    "points_other": "{{formatted}} pts",
+    "pointsCompact_one": "{{formatted}} pt",
+    "pointsCompact_other": "{{formatted}} pt",
+    "topPercentile": "Top {{percentile}}%",
+    "consentBody": "Your loyalty points are being tracked. Do you want to appear on the community leaderboard with your name and photo, or stay anonymous?",
+    "showNameAndPhoto": "Show my name & photo",
+    "anonymousName": "Anonymous"
   },
   "voting": {
     "a11ySelectPrizeHint": "Selects this prize as your vote choice",
@@ -1510,7 +1798,11 @@
     "voteFailedBody": "Something went wrong. Please try again.",
     "a11yCasting": "Casting your vote...",
     "a11yCastFinal_one": "Cast my final vote ({{count}} pt)",
-    "a11yCastFinal_other": "Cast my final vote ({{count}} pts)"
+    "a11yCastFinal_other": "Cast my final vote ({{count}} pts)",
+    "tabLabel": "Voting Is Live!\nVote Now",
+    "casting": "Casting…",
+    "castFinalVote_one": "Cast My Final Vote ({{formatted}} pt)",
+    "castFinalVote_other": "Cast My Final Vote ({{formatted}} pts)"
   },
   "reviews": {
     "rateYourExperience": "How was your experience?",
@@ -1539,6 +1831,25 @@
       "packaging": "Well packaged",
       "pickupExperience": "Quick pickup",
       "sustainability": "Eco-friendly"
+    },
+    "offlineNotSaved": "Your review could not be saved offline",
+    "offlineNotSavedHint": "Keep this screen open and send it when you are back online.",
+    "errors": {
+      "alreadyReviewed": "You have already reviewed this order.",
+      "orderNotCompleted": "You can review an order once you have received it.",
+      "orderNotYours": "You can only review your own orders.",
+      "reviewerInactive": "This account cannot post reviews.",
+      "offerMismatch": "This offer does not belong to the store you are reviewing.",
+      "orderRequired": "This review is missing its order. Please open it again from the order.",
+      "offerRequired": "This review is missing its offer. Please open it again from the order.",
+      "orderMismatch": "This order is not from the store you are reviewing.",
+      "offerNotInOrder": "This offer is not part of the order you are reviewing.",
+      "establishmentInactive": "This store is not active, so it cannot be reviewed.",
+      "ownEstablishment": "You cannot review your own store.",
+      "orderNotFound": "We could not find this order.",
+      "offerNotFound": "This offer is no longer available.",
+      "establishmentNotFound": "We could not find this store.",
+      "tooManyAttempts": "Too many attempts. Please wait a moment and try again."
     }
   },
   "validation": {
@@ -1567,6 +1878,34 @@
     "fingerprint": "Fingerprint",
     "faceUnlock": "Face unlock",
     "iris": "Iris scanner",
-    "generic": "Biometric"
+    "generic": "Biometric",
+    "promptTitle": "Authentication Required",
+    "promptDescriptionIos": "Use Face ID or Touch ID to authenticate",
+    "promptDescriptionAndroid": "Use your fingerprint or face to authenticate",
+    "promptDescription": "Use biometric authentication",
+    "defaultReason": "Authenticate to access your account"
+  },
+  "offlineQueue": {
+    "notSaved_one": "A change you made offline could not be saved",
+    "notSaved_other": "{{count}} changes you made offline could not be saved",
+    "notSavedHint": "Sending was refused. Check your favorites and reviews.",
+    "full": "Too many changes are waiting to be sent",
+    "fullHint": "Wait until they are sent, then try again."
+  },
+  "storageRecovery": {
+    "title": "Your saved data is locked",
+    "body": "This device could not unlock the data the app saved on it, such as offline favorites and reviews. The app still works, but changes are not kept after you close it.",
+    "bodyUnavailable": "The app could not reach this device's secure storage. The app still works, but changes are not kept after you close it. Try again in a moment.",
+    "retry": "Try again",
+    "retryFailed": "Still locked. You can try again later or reset the saved data.",
+    "reset": "Reset saved data",
+    "resetConfirmTitle": "Reset saved data?",
+    "resetConfirmBody": "This deletes what the app saved on this device: offline favorites and reviews not yet sent, your language choice, your saved location, and which welcome screens and order messages you have already seen. Your account, your orders and favorites already synced are not affected.",
+    "resetConfirm": "Reset",
+    "resetFailed": "The saved data could not be reset. Please try again.",
+    "details": "Details",
+    "a11yDismiss": "Hide the locked data message",
+    "unlocked": "Saved data unlocked",
+    "resetDone": "Saved data reset"
   }
 }

@@ -12,9 +12,13 @@ import {
   MonthlyGoalCauseType,
 } from './schemas/community-bag-goal.schema';
 
+import type { OrderEffectClaim } from '../loyalty/utils/order-points-row.util';
 import type { MonthlyBagGoalStats } from '@foodwaste/shared';
 
 const DEFAULT_TARGET = 8000;
+
+/** Aborts the counting transaction when there is no active goal to count in. */
+class NoActiveGoalError extends Error {}
 
 /** Lean (POJO) representation returned by .lean() or .toObject() */
 interface GoalLean {
@@ -66,7 +70,16 @@ export class MonthlyBagGoalService {
    * If the goal is reached, completes current cycle and starts a new one.
    * Broadcasts updated stats via WebSocket after every increment.
    */
-  async incrementBagCount(count: number, userId?: string): Promise<MonthlyBagGoalStats> {
+  /**
+   * `once`, when given, makes this count once per order: it takes the order's
+   * claim in the same transaction as the increment, so the two commit
+   * together and a redelivered order counts nothing.
+   */
+  async incrementBagCount(
+    count: number,
+    userId?: string,
+    once?: OrderEffectClaim,
+  ): Promise<MonthlyBagGoalStats> {
     if (count <= 0) {
       this.logger.warn(`Invalid bag count increment: ${count}`);
       return this.getStats();
@@ -78,18 +91,16 @@ export class MonthlyBagGoalService {
       (updateOps as Record<string, unknown>)['$addToSet'] = { participantIds: userId };
     }
 
-    // Atomic update — safe under concurrent writes
-    const updatedGoal = (await this.goalModel
-      .findOneAndUpdate({ status: MonthlyGoalStatus.ACTIVE }, updateOps, {
-        new: true,
-        lean: true,
-      })
-      .exec()) as GoalLean | null;
+    const counted = await this.countOnce(updateOps, once);
+    if (counted === 'already-counted') {
+      return this.getStats();
+    }
+    const updatedGoal = counted;
 
     if (!updatedGoal) {
       this.logger.warn('No active goal found during increment, creating default');
       await this.createDefaultGoal();
-      return this.incrementBagCount(count, userId);
+      return this.incrementBagCount(count, userId, once);
     }
 
     // Check if goal was reached
@@ -199,6 +210,55 @@ export class MonthlyBagGoalService {
   }
 
   // ── Private helpers ──────────────────────────────────────────────────
+
+  /**
+   * The increment, atomic either way. With `once`, inside a transaction with
+   * the order's claim: no active goal aborts it (the claim is not taken), so
+   * the retry after creating the goal can still count.
+   */
+  private async countOnce(
+    updateOps: Record<string, unknown>,
+    once: OrderEffectClaim | undefined,
+  ): Promise<GoalLean | null | 'already-counted'> {
+    if (once === undefined) {
+      const updated = (await this.goalModel
+        .findOneAndUpdate({ status: MonthlyGoalStatus.ACTIVE }, updateOps, {
+          new: true,
+          lean: true,
+        })
+        .exec()) as GoalLean | null;
+      return updated;
+    }
+    const session = await this.goalModel.db.startSession();
+    let result: GoalLean | null | 'already-counted' = null;
+    try {
+      await session.withTransaction(async () => {
+        result = null;
+        if (!(await once(session))) {
+          result = 'already-counted';
+          return;
+        }
+        const updated = (await this.goalModel
+          .findOneAndUpdate({ status: MonthlyGoalStatus.ACTIVE }, updateOps, {
+            new: true,
+            lean: true,
+            session,
+          })
+          .exec()) as GoalLean | null;
+        if (!updated) {
+          throw new NoActiveGoalError();
+        }
+        result = updated;
+      });
+    } catch (error) {
+      if (!(error instanceof NoActiveGoalError)) {
+        throw error;
+      }
+    } finally {
+      await session.endSession();
+    }
+    return result;
+  }
 
   /**
    * Complete the current goal cycle and create a new one.

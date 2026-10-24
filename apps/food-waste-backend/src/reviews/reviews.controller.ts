@@ -12,16 +12,12 @@ import {
   HttpCode,
   HttpStatus,
   ValidationPipe,
-  UseInterceptors,
-  UploadedFiles,
   ParseIntPipe,
   DefaultValuePipe,
   BadRequestException,
   Logger,
-  InternalServerErrorException,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiOperation, ApiResponse, ApiConsumes } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -29,14 +25,10 @@ import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ProSubscriptionGuard } from '../common/guards/pro-subscription.guard';
-import { AppLoggerService } from '../common/services/logger.service';
-import { SupabaseStorageService } from '../common/services/supabase-storage.service';
 import { RateLimitGuard } from '../common/validators/RateLimitGuard';
 
 import {
   CreateReviewDto,
-  UpdateReviewDto,
-  ReviewResponseDto,
   ReviewModerationDto,
   ReviewInteractionDto,
   ReviewReportDto,
@@ -44,8 +36,8 @@ import {
   ReviewAnalyticsDto,
   BulkReviewModerationDto,
 } from './dto/create-review.dto';
-import { ReviewsService } from './reviews.service';
-import { ReviewImages, ReviewStatus } from './schemas/review.schema';
+import { ReviewsService, reviewViewerOf } from './reviews.service';
+import { ReviewStatus } from './schemas/review.schema';
 
 import { appError } from '../common/errors';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
@@ -55,22 +47,22 @@ import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 export class ReviewsController {
   private readonly logger = new Logger(ReviewsController.name);
 
-  constructor(
-    private readonly reviewsService: ReviewsService,
-    private readonly appLogger: AppLoggerService,
-    private readonly supabaseStorageService: SupabaseStorageService,
-  ) {}
+  constructor(private readonly reviewsService: ReviewsService) {}
 
+  /**
+   * A review is stars plus highlights (owner, 2026-10-24): JSON only, no
+   * images, no text stored. Errors reach the client as they are thrown, so
+   * the app can tell "already reviewed" (409 REVIEW_ALREADY_EXISTS) from a
+   * failure worth retrying.
+   */
   @Post()
   @UseGuards(RolesGuard)
   @Roles(UserRole.CONSUMER)
   @UseGuards(RateLimitGuard)
-  @UseInterceptors(FilesInterceptor('images', 10))
-  @ApiOperation({ summary: 'Create a new review' })
-  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Create a review: stars and highlights' })
   @ApiResponse({
     status: 201,
-    description: 'Review created successfully',
+    description: 'Review created and public',
     schema: {
       example: {
         success: true,
@@ -78,7 +70,7 @@ export class ReviewsController {
         data: {
           id: '507f1f77bcf86cd799439011',
           overallRating: 5,
-          comment: 'Excellent food and service!',
+          tags: ['food', 'value'],
           status: 'approved',
           createdAt: '2024-08-30T10:00:00.000Z',
         },
@@ -92,64 +84,17 @@ export class ReviewsController {
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body(ValidationPipe) createReviewDto: CreateReviewDto,
-    @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
     if (!req.user.userId) {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
-    try {
-      const uploadedFiles = files ?? [];
-      let processedImages: ReviewImages[] = [];
-
-      // Upload images to Supabase Storage if provided
-      if (uploadedFiles.length > 0) {
-        const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
-          folder: 'reviews',
-          makePublic: true,
-          imageProcessing: {
-            maxWidth: 1200,
-            maxHeight: 800,
-            quality: 85,
-            format: 'jpeg',
-          },
-          metadata: {
-            uploadedBy: req.user.userId,
-            category: 'review-image',
-            reviewId: 'pending', // Will be updated after review creation
-          },
-        });
-
-        processedImages = uploadResults.map(result => ({
-          url: result.downloadURL,
-          filename: result.fileName,
-          size: result.size,
-          mimeType: result.mimeType,
-          uploadedAt: result.uploadedAt,
-          isVerified: false,
-        }));
-      }
-
-      const reviewData = {
-        ...createReviewDto,
-        images: processedImages as unknown as string[],
-      };
-
-      const review = await this.reviewsService.create(reviewData, req.user.userId);
-
-      return {
-        success: true,
-        message: 'Review created successfully',
-        data: review,
-      };
-    } catch (error) {
-      this.appLogger.error(
-        'Failed to create review',
-        error instanceof Error ? error.stack : String(error),
-        'ReviewController',
-      );
-      throw new InternalServerErrorException(appError('REVIEW_FAILED'));
-    }
+    const review = await this.reviewsService.create(createReviewDto, req.user.userId);
+    return {
+      success: true,
+      message: 'Review created successfully',
+      data: review,
+    };
   }
 
   @Get()
@@ -159,8 +104,10 @@ export class ReviewsController {
     status: 200,
     description: 'Reviews retrieved successfully',
     schema: {
+      // What the client receives after the global TransformInterceptor: the
+      // envelope only (pinned by review-analytics-scope.integration.spec.ts).
       example: {
-        success: true,
+        status: 200,
         message: 'Reviews retrieved successfully',
         data: [],
         meta: {
@@ -168,17 +115,21 @@ export class ReviewsController {
           limit: 10,
           total: 100,
           totalPages: 10,
+          hasNextPage: true,
+          hasPrevPage: false,
         },
-        analytics: {
-          averageRating: 4.2,
-          totalReviews: 100,
-        },
+        timestamp: '2026-10-24T10:00:00.000Z',
       },
     },
   })
   async findAll(@Query(ValidationPipe) queryDto: ReviewQueryDto) {
     try {
-      const result = await this.reviewsService.findAll(queryDto);
+      // Public: only what moderation approved. A `status` in the query is not
+      // a way to read held-back, rejected or spam reviews.
+      const result = await this.reviewsService.findAll({
+        ...queryDto,
+        status: ReviewStatus.APPROVED,
+      });
       const page = queryDto.page ?? 1;
       const limit = queryDto.limit ?? 10;
 
@@ -194,7 +145,6 @@ export class ReviewsController {
           hasNextPage: page < Math.ceil(result.total / limit),
           hasPrevPage: page > 1,
         },
-        analytics: result.analytics,
       };
     } catch (error) {
       this.logger.error('Failed to fetch reviews:', error);
@@ -272,7 +222,6 @@ export class ReviewsController {
           total: result.total,
           totalPages: Math.ceil(result.total / limit),
         },
-        analytics: result.analytics,
       };
     } catch (error) {
       this.logger.error(`Failed to fetch establishment reviews:`, error);
@@ -280,9 +229,15 @@ export class ReviewsController {
     }
   }
 
+  /**
+   * The reviews of the establishments the caller works on: every one a
+   * merchant owns, or the one a location manager is assigned to (the new-review
+   * email links managers here, and ProGate lets them in when that establishment
+   * is Pro). An `establishmentId` in the query never widens that set.
+   */
   @Get('merchant/reviews')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
-  @Roles(UserRole.MERCHANT)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({ summary: 'Get reviews for merchant establishments' })
   @ApiResponse({ status: 200, description: 'Merchant reviews retrieved successfully' })
   async getMerchantReviews(
@@ -293,11 +248,8 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const getIdString = (id: unknown) =>
-        id !== null && id !== undefined && typeof id === 'object' ? id.toString() : String(id);
-
-      const establishments = await this.reviewsService.getMerchantEstablishments(req.user.userId);
-      const establishmentIds = establishments.map(est => getIdString(est._id));
+      // Owned establishments for a merchant, the assigned one for a manager.
+      const establishmentIds = (await this.reviewsService.resolveAnalyticsScope(req.user)) ?? [];
 
       if (establishmentIds.length === 0) {
         const limit = queryDto.limit ?? 10;
@@ -307,7 +259,6 @@ export class ReviewsController {
           message: 'No reviews found',
           data: [],
           meta: { page: 1, limit, total: 0, totalPages: 0 },
-          analytics: {},
         };
       }
 
@@ -327,7 +278,6 @@ export class ReviewsController {
           total: result.total,
           totalPages: Math.ceil(result.total / limit),
         },
-        analytics: result.analytics,
       };
     } catch (error) {
       this.logger.error('Failed to fetch merchant reviews:', error);
@@ -337,7 +287,7 @@ export class ReviewsController {
 
   @Get('analytics')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
-  @Roles(UserRole.ADMIN, UserRole.MERCHANT)
+  @Roles(UserRole.ADMIN, UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({ summary: 'Get comprehensive review analytics' })
   @ApiResponse({ status: 200, description: 'Analytics retrieved successfully' })
   async getAnalytics(
@@ -348,19 +298,14 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const getIdString = (id: unknown) =>
-        id !== null && id !== undefined && typeof id === 'object' ? id.toString() : String(id);
-      if (req.user.role === UserRole.MERCHANT && !analyticsDto.establishmentId) {
-        const establishments = await this.reviewsService.getMerchantEstablishments(req.user.userId);
-        if (establishments.length === 1) {
-          const establishment = establishments[0];
-          if (establishment) {
-            analyticsDto.establishmentId = getIdString(establishment._id);
-          }
-        }
-      }
-
-      const analytics = await this.reviewsService.getAnalytics(analyticsDto);
+      // A merchant sees only establishments they own, whatever the query names;
+      // with none named, all of theirs (never the platform). A location
+      // manager sees the establishment they are assigned to, whatever it names.
+      const scope = await this.reviewsService.resolveAnalyticsScope(
+        req.user,
+        analyticsDto.establishmentId,
+      );
+      const analytics = await this.reviewsService.getAnalytics(analyticsDto, scope);
 
       return {
         success: true,
@@ -452,7 +397,7 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const review = await this.reviewsService.findOne(id, req.user?.userId, req.user?.role);
+      const review = await this.reviewsService.findOne(id, reviewViewerOf(req.user));
 
       return {
         success: true,
@@ -461,116 +406,6 @@ export class ReviewsController {
       };
     } catch (error) {
       this.logger.error(`Failed to fetch review ${id}:`, error);
-      throw error;
-    }
-  }
-
-  @Patch(':id')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.CONSUMER, UserRole.ADMIN)
-  @UseInterceptors(FilesInterceptor('images', 10))
-  @ApiOperation({ summary: 'Update a review' })
-  @ApiConsumes('multipart/form-data')
-  @ApiResponse({ status: 200, description: 'Review updated successfully' })
-  @ApiResponse({ status: 403, description: 'Can only update your own reviews' })
-  @ApiResponse({ status: 404, description: 'Review not found' })
-  async update(
-    @ObjectIdParam('id') id: string,
-    @Body(ValidationPipe) updateReviewDto: UpdateReviewDto,
-    @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Request() req: AuthenticatedRequest,
-  ) {
-    if (!req.user.userId) {
-      throw new BadRequestException(appError('AUTH_REQUIRED'));
-    }
-    try {
-      const uploadedFiles = files ?? [];
-      let newImages: ReviewImages[] = [];
-
-      // Upload new images to Supabase Storage if provided
-      if (uploadedFiles.length > 0) {
-        const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
-          folder: 'reviews',
-          makePublic: true,
-          imageProcessing: {
-            maxWidth: 1200,
-            maxHeight: 800,
-            quality: 85,
-            format: 'jpeg',
-          },
-          metadata: {
-            uploadedBy: req.user.userId,
-            category: 'review-image-update',
-            reviewId: id,
-          },
-        });
-
-        newImages = uploadResults.map(result => ({
-          url: result.downloadURL,
-          filename: result.fileName,
-          size: result.size,
-          mimeType: result.mimeType,
-          uploadedAt: result.uploadedAt,
-          isVerified: false,
-        }));
-      }
-
-      const reviewData: UpdateReviewDto = {
-        ...updateReviewDto,
-        ...(newImages.length > 0 && {
-          images: [...(updateReviewDto.images ?? []), ...(newImages as unknown as string[])],
-        }),
-      };
-
-      const updatedReview = await this.reviewsService.update(
-        id,
-        reviewData,
-        req.user.userId,
-        req.user.role,
-      );
-
-      return {
-        success: true,
-        message: 'Review updated successfully',
-        data: updatedReview,
-      };
-    } catch (error) {
-      this.logger.error(`Failed to update review ${id}:`, error);
-      throw error;
-    }
-  }
-
-  @Post(':id/response')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.MERCHANT, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Add response to a review (Merchant/Admin only)' })
-  @ApiResponse({ status: 201, description: 'Response added successfully' })
-  @ApiResponse({ status: 403, description: 'Can only respond to reviews of your establishments' })
-  @ApiResponse({ status: 409, description: 'You have already responded to this review' })
-  @HttpCode(HttpStatus.CREATED)
-  async addResponse(
-    @ObjectIdParam('id') reviewId: string,
-    @Body(ValidationPipe) responseDto: ReviewResponseDto,
-    @Request() req: AuthenticatedRequest,
-  ) {
-    if (!req.user.userId) {
-      throw new BadRequestException(appError('AUTH_REQUIRED'));
-    }
-    try {
-      const review = await this.reviewsService.addResponse(
-        reviewId,
-        responseDto,
-        req.user.userId,
-        req.user.role,
-      );
-
-      return {
-        success: true,
-        message: 'Response added successfully',
-        data: review,
-      };
-    } catch (error) {
-      this.logger.error(`Failed to add response to review ${reviewId}:`, error);
       throw error;
     }
   }
@@ -594,7 +429,7 @@ export class ReviewsController {
       const review = await this.reviewsService.handleInteraction(
         reviewId,
         interactionDto,
-        req.user.userId,
+        reviewViewerOf(req.user),
       );
 
       return {
@@ -630,7 +465,11 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const result = await this.reviewsService.reportReview(reviewId, reportDto, req.user.userId);
+      const result = await this.reviewsService.reportReview(
+        reviewId,
+        reportDto,
+        reviewViewerOf(req.user),
+      );
 
       return {
         success: true,
@@ -720,7 +559,7 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const result = await this.reviewsService.remove(id, req.user.userId, req.user.role, reason);
+      const result = await this.reviewsService.remove(id, reviewViewerOf(req.user), reason);
       return {
         success: true,
         message: result.message,
@@ -766,15 +605,19 @@ export class ReviewsController {
 
   @Get('trending/keywords')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
-  @Roles(UserRole.ADMIN, UserRole.MERCHANT)
-  @ApiOperation({ summary: 'Get trending keywords from reviews' })
+  @Roles(UserRole.ADMIN, UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
+  @ApiOperation({
+    summary: 'The highlights picked most: [{ keyword, count }], keyword a highlight key',
+  })
   @ApiResponse({ status: 200, description: 'Trending keywords retrieved successfully' })
   async getTrendingKeywords(
+    @Request() req: AuthenticatedRequest,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
     @Query('days', new DefaultValuePipe(30), ParseIntPipe) days?: number,
   ) {
     try {
-      const keywords = await this.reviewsService.getTrendingKeywords(establishmentId, days);
+      const scope = await this.reviewsService.resolveAnalyticsScope(req.user, establishmentId);
+      const keywords = await this.reviewsService.getTrendingKeywords(scope, days);
 
       return {
         success: true,
@@ -793,9 +636,14 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Share a review (increments share count)' })
   @ApiResponse({ status: 200, description: 'Review shared successfully' })
   @HttpCode(HttpStatus.OK)
-  async shareReview(@ObjectIdParam('id') reviewId: string, @Body('platform') platform: string) {
+  @ApiResponse({ status: 404, description: 'Review not found' })
+  async shareReview(
+    @ObjectIdParam('id') reviewId: string,
+    @Body('platform') platform: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
     try {
-      await this.reviewsService.incrementShareCount(reviewId, platform);
+      await this.reviewsService.incrementShareCount(reviewId, platform, reviewViewerOf(req.user));
 
       return {
         success: true,

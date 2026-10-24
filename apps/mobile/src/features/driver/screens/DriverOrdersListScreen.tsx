@@ -413,9 +413,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
       <View style={styles.centerContainer}>
         <ActivityIndicator size='large' color={colors.primary} />
         <Text style={styles.loadingTitle}>{t('driver.loadingProfile')}</Text>
-        <Text style={styles.loadingSubtitle}>
-          The server may be waking up — this can take up to a minute.
-        </Text>
+        <Text style={styles.loadingSubtitle}>{t('driver.serverWakingUp')}</Text>
       </View>
     );
   }
@@ -542,7 +540,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
       <View style={styles.headerBar}>
         <View style={[styles.liveIndicator, ordersError && styles.liveIndicatorError]} />
         <Text style={styles.headerText}>
-          {ordersError ? 'No orders available' : 'Live orders near you'}
+          {ordersError ? t('driver.noOrdersAvailable') : t('driver.liveOrdersNearYou')}
         </Text>
         {!ordersError && <Text style={styles.countBadge}>{orders.length}</Text>}
       </View>

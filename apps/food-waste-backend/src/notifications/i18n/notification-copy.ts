@@ -10,6 +10,7 @@
  * same thing in the recipient's language (User.preferences.language).
  */
 import { DEFAULT_APP_LOCALE, type AppLocale } from '../../common/i18n/request-locale';
+import type { ReviewHighlight } from '../../reviews/utils/review-highlights';
 
 export interface NoticeCopy {
   title: string;
@@ -416,6 +417,204 @@ export function userStatusCriticalCopy(
       return {
         title: 'Important Account Update',
         body: `Your account has been ${p.status}. ${reason !== undefined ? `Reason: ${reason}` : 'Check your email for details.'}`,
+      };
+  }
+}
+
+// ── New review ─────────────────────────────────────────────────────────────
+
+/**
+ * The sentence a review reads as, written from its stars and highlights in
+ * the reader's language. The consumer writes no text (owner, 2026-10-24).
+ *
+ * The same wording as the mobile app, which used to send this sentence as the
+ * review's comment (apps/mobile/src/features/offers/utils/reviewComment.ts and
+ * the `reviews.comment*`, `reviews.highlights.*`, `reviews.listSeparator` and
+ * `reviews.listAnd` keys of its en / fr / ar locales). Change it there and here
+ * together.
+ */
+interface ReviewSentenceCopy {
+  plain: Readonly<Record<ReviewTone, string>>;
+  /** `{h}` is where the joined highlights go. */
+  withHighlights: Readonly<Record<ReviewTone, string>>;
+  highlights: Readonly<Record<ReviewHighlight, string>>;
+  separator: string;
+  and: (head: string, last: string) => string;
+}
+
+type ReviewTone = 'great' | 'okay' | 'poor';
+
+const REVIEW_SENTENCE_COPY: Readonly<Record<AppLocale, ReviewSentenceCopy>> = {
+  en: {
+    plain: {
+      great: 'Great experience! Really enjoyed this surprise bag.',
+      okay: 'Decent experience. The bag was okay overall.',
+      poor: 'Disappointing experience. The bag did not meet my expectations.',
+    },
+    withHighlights: {
+      great: '{h}! Really enjoyed this surprise bag.',
+      okay: 'Liked: {h}. The bag was okay overall.',
+      poor: 'Liked: {h}, but the bag did not meet my expectations.',
+    },
+    highlights: {
+      food: 'Delicious food',
+      value: 'Great value',
+      staff: 'Friendly staff',
+      packaged: 'Well packaged',
+      pickup: 'Quick pickup',
+      eco: 'Eco-friendly',
+    },
+    separator: ', ',
+    and: (head, last) => `${head} and ${last}`,
+  },
+  fr: {
+    plain: {
+      great: 'Super expérience ! J’ai vraiment apprécié ce panier surprise.',
+      okay: 'Expérience correcte. Le panier était bien dans l’ensemble.',
+      poor: 'Expérience décevante. Le panier n’était pas à la hauteur de mes attentes.',
+    },
+    withHighlights: {
+      great: '{h} ! J’ai vraiment apprécié ce panier surprise.',
+      okay: 'J’ai aimé : {h}. Le panier était correct dans l’ensemble.',
+      poor: 'J’ai aimé : {h}, mais le panier n’était pas à la hauteur de mes attentes.',
+    },
+    highlights: {
+      food: 'Nourriture délicieuse',
+      value: 'Bon rapport qualité-prix',
+      staff: 'Personnel sympathique',
+      packaged: 'Bien emballé',
+      pickup: 'Retrait rapide',
+      eco: 'Écoresponsable',
+    },
+    separator: ', ',
+    and: (head, last) => `${head} et ${last}`,
+  },
+  ar: {
+    plain: {
+      great: 'تجربة رائعة! أعجبتني هذه السلة المفاجئة كثيرًا.',
+      okay: 'تجربة مقبولة. كانت السلة جيدة إجمالًا.',
+      poor: 'تجربة مخيبة. لم تكن السلة في مستوى توقعاتي.',
+    },
+    withHighlights: {
+      great: '{h}! أعجبتني هذه السلة المفاجئة كثيرًا.',
+      okay: 'أعجبني: {h}. كانت السلة جيدة إجمالًا.',
+      poor: 'أعجبني: {h}، لكن السلة لم تكن في مستوى توقعاتي.',
+    },
+    highlights: {
+      food: 'طعام لذيذ',
+      value: 'قيمة ممتازة',
+      staff: 'فريق ودود',
+      packaged: 'تغليف جيد',
+      pickup: 'استلام سريع',
+      eco: 'صديق للبيئة',
+    },
+    separator: '، ',
+    and: (head, last) => `${head} و${last}`,
+  },
+};
+
+/** The apps' tones (mobile `toneFor`, web `review-text.ts`): 4 and up great, 3 and up okay, below poor. */
+const reviewTone = (rating: number): ReviewTone => {
+  if (rating >= 4) {
+    return 'great';
+  }
+  return rating >= 3 ? 'okay' : 'poor';
+};
+
+/** "a", "a and b", "a, b and c", with the locale's separators. */
+function joinHighlightLabels(labels: readonly string[], copy: ReviewSentenceCopy): string {
+  if (labels.length <= 1) {
+    return labels[0] ?? '';
+  }
+  return copy.and(labels.slice(0, -1).join(copy.separator), labels[labels.length - 1] ?? '');
+}
+
+export function reviewSentence(
+  locale: AppLocale,
+  rating: number,
+  highlights: readonly ReviewHighlight[],
+): string {
+  const copy = REVIEW_SENTENCE_COPY[locale];
+  const tone = reviewTone(rating);
+  if (highlights.length === 0) {
+    return copy.plain[tone];
+  }
+  const joined = joinHighlightLabels(
+    highlights.map(h => copy.highlights[h]),
+    copy,
+  );
+  return copy.withHighlights[tone].replace('{h}', joined);
+}
+
+/** A quoted stored comment is cut at about this many characters. */
+const REVIEW_EXCERPT_MAX = 140;
+
+/**
+ * A stored comment's words, cut at a word boundary when they are long.
+ * Whitespace runs collapse so a multi-line review reads as one line. Plain
+ * text: the email escapes it where it renders the body.
+ */
+function reviewExcerpt(comment: string): string {
+  const text = comment.replace(/\s+/gu, ' ').trim();
+  if (text.length <= REVIEW_EXCERPT_MAX) {
+    return text;
+  }
+  const cut = text.slice(0, REVIEW_EXCERPT_MAX);
+  const lastSpace = cut.lastIndexOf(' ');
+  // A single 140-character word is cut where it is rather than dropped.
+  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+/**
+ * What the review says, by the apps' rule (web `describeReviewText`, mobile
+ * `reviewDisplayText`): a review from before structured reviews that has a
+ * stored comment and no highlight shows that comment; every other review is
+ * the sentence its stars and highlights make, in the reader's language. A
+ * comment stored next to highlights was composed by the app from them, so the
+ * sentence says the same thing in the reader's language.
+ */
+function reviewQuote(
+  locale: AppLocale,
+  p: { rating: number; highlights: readonly ReviewHighlight[]; comment?: string | null },
+): string {
+  const stored = p.comment?.trim() ?? '';
+  if (p.highlights.length === 0 && stored.length > 0) {
+    return reviewExcerpt(stored);
+  }
+  return reviewSentence(locale, p.rating, p.highlights);
+}
+
+/**
+ * To the owner (and assigned manager) when a customer's review goes public.
+ * Points to the Reviews page to read it. The review is quoted by the rule the
+ * apps use (`reviewQuote`): its sentence, or a stored comment when it has no
+ * highlight, collapsed and cut to an excerpt where the apps show it whole.
+ */
+export function newReviewCopy(
+  locale: AppLocale,
+  p: {
+    name: string;
+    rating: number;
+    highlights: readonly ReviewHighlight[];
+    comment?: string | null;
+  },
+): NoticeCopy {
+  const sentence = reviewQuote(locale, p);
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `Nouvel avis ${p.rating}/5 pour « ${p.name} »`,
+        body: `Un client a laissé un avis sur ${p.name}. Retrouvez-le sur la page Avis de votre tableau de bord. Son avis : « ${sentence} »`,
+      };
+    case 'ar':
+      return {
+        title: `تقييم جديد ${p.rating}/5 لـ «${p.name}»`,
+        body: `ترك أحد العملاء تقييمًا لـ ${p.name}. يمكنك الاطّلاع عليه في صفحة التقييمات في لوحة التحكم. التقييم: «${sentence}»`,
+      };
+    default:
+      return {
+        title: `New ${p.rating}/5 review for "${p.name}"`,
+        body: `A customer reviewed ${p.name}. See it on the Reviews page of your dashboard. Their review: "${sentence}"`,
       };
   }
 }

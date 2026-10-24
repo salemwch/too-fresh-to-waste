@@ -90,17 +90,17 @@ All endpoints require JWT authentication (`@UseGuards(JwtAuthGuard)`).
 
 #### Individual Favorites
 
-| Method   | Endpoint               | Description                    | Status Codes |
-| -------- | ---------------------- | ------------------------------ | ------------ |
-| `POST`   | `/`                    | Add item to favorites          | 201, 409     |
-| `GET`    | `/`                    | Get user favorites (paginated) | 200          |
-| `PUT`    | `/:id`                 | Update favorite preferences    | 200, 404     |
-| `DELETE` | `/:id`                 | Remove favorite by ID          | 204, 404     |
-| `DELETE` | `/item/:type/:itemId`  | Remove favorite by item        | 204, 404     |
-| `GET`    | `/check/:type/:itemId` | Check if item is favorited     | 200          |
-| `GET`    | `/stats`               | Get favorites statistics       | 200          |
-| `POST`   | `/bulk/add`            | Bulk add favorites             | 201          |
-| `GET`    | `/export`              | Export all favorites data      | 200          |
+| Method   | Endpoint               | Description                        | Status Codes |
+| -------- | ---------------------- | ---------------------------------- | ------------ |
+| `POST`   | `/`                    | Add item to favorites              | 201, 409     |
+| `GET`    | `/`                    | Get user favorites (paginated)     | 200          |
+| `PUT`    | `/:id`                 | Update favorite preferences        | 200, 404     |
+| `DELETE` | `/:id`                 | Remove favorite by ID              | 204, 404     |
+| `DELETE` | `/item/:type/:itemId`  | Remove favorite by item            | 204, 404     |
+| `GET`    | `/check/:type/:itemId` | Check if item is favorited         | 200          |
+| `GET`    | `/stats`               | Get favorites statistics           | 200          |
+| `POST`   | `/bulk/add`            | Bulk add favorites (array, max 50) | 201, 400     |
+| `GET`    | `/export`              | Export all favorites data          | 200          |
 
 #### Favorite Lists
 

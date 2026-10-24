@@ -74,6 +74,16 @@ export class Favorite {
   @Prop({ type: String, default: undefined })
   deactivationReason?: string | undefined;
 
+  /**
+   * Set with `deactivationReason` when the deletion cascade also took this
+   * favourite out of its offer's `favoriteCount`; the restore puts the count
+   * back only then, and clears both. A favourite switched off by the cascade
+   * before it counted (until 2026-10-23) lacks it: its count was never taken
+   * down, so its restore must not raise it.
+   */
+  @Prop({ type: Boolean, default: undefined })
+  cascadeCountReleased?: boolean | undefined;
+
   @Prop([String])
   tags?: string[];
 

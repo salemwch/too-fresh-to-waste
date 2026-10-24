@@ -17,6 +17,7 @@
 import { OrderStatus, UserRole } from '@foodwaste/shared';
 import { BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { DateTime } from 'luxon';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
@@ -41,6 +42,7 @@ import { KonnectOrderService } from '../../payments/services/konnect-order.servi
 import { UserSchema } from '../../users/schemas/user.schema';
 import { OrdersService } from '../order.service';
 import { OrderSchema, type OrderDocument } from '../schemas/order.schema';
+import { PICKUP_TIMEZONE } from '../utils/pickup-time.util';
 
 const MONGO_URI = requireMongoTestUri();
 const MINUTE = 60 * 1000;
@@ -90,9 +92,11 @@ describe('Cancel window for orders paid online - against a real MongoDB replica 
     const merchantId = new Types.ObjectId();
     const establishmentId = new Types.ObjectId();
     const ref = `ref-${orderId.toString()}`;
-    const pickupAt = new Date(Date.now() + (opts.pickupInMs ?? 24 * 60 * MINUTE));
-    const hh = String(pickupAt.getHours()).padStart(2, '0');
-    const mm = String(pickupAt.getMinutes()).padStart(2, '0');
+    // A slot is a wall-clock time at the shop, in Tunis, whatever zone this runs in.
+    const pickupAt = new Date(
+      Math.floor((Date.now() + (opts.pickupInMs ?? 24 * 60 * MINUTE)) / MINUTE) * MINUTE,
+    );
+    const slotStart = DateTime.fromJSDate(pickupAt, { zone: PICKUP_TIMEZONE }).toFormat('HH:mm');
 
     await connection.collection('users').insertMany([
       {
@@ -164,7 +168,7 @@ describe('Cancel window for orders paid online - against a real MongoDB replica 
       ],
       expiresAt: new Date(pickupAt.getTime() + 90 * MINUTE),
       pickupDetails: {
-        timeSlot: { startTime: `${hh}:${mm}`, endTime: '23:59' },
+        timeSlot: { startTime: slotStart, endTime: '23:59' },
         scheduledDate: pickupAt,
         pickupCode: orderId.toString().slice(-6),
         qrCode: `QR-${orderId.toString()}`,
@@ -687,6 +691,40 @@ describe('Cancel window for orders paid online - against a real MongoDB replica 
       expect(error).toBeInstanceOf(BadRequestException);
       expect(error.getResponse()).toMatchObject({ code: 'CANCELLATION_WINDOW_CLOSED' });
       expect(await snapshot(p)).toMatchObject({ status: OrderStatus.RESERVED, reserved: 1 });
+    });
+  });
+
+  // The API runs in UTC, and so does Jest (packages/jest-config/global-setup-tz.js).
+  // The slot used to be read as a UTC time, an hour after the real one in
+  // Tunis, so the window closed at the pickup itself. The fixture above used
+  // getHours() in the same zone, so it agreed with the bug.
+  describe('the hour before pickup, in the zone the API runs in', () => {
+    it('runs in UTC, where a slot read in the server zone is an hour late', () => {
+      expect(new Date(Date.UTC(2026, 9, 24, 17)).getHours()).toBe(17);
+    });
+
+    it('50 minutes before a cash pickup in Tunis: refused, nothing changes', async () => {
+      const p = await place({
+        status: OrderStatus.RESERVED,
+        online: false,
+        pickupInMs: 50 * MINUTE,
+      });
+      const error = (await cancelAs(p, UserRole.CONSUMER).catch(
+        (e: unknown) => e,
+      )) as BadRequestException;
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(error.getResponse()).toMatchObject({ code: 'CANCELLATION_WINDOW_CLOSED' });
+      expect(await snapshot(p)).toMatchObject({ status: OrderStatus.RESERVED, reserved: 1 });
+    });
+
+    it('70 minutes before: cancelled', async () => {
+      const p = await place({
+        status: OrderStatus.RESERVED,
+        online: false,
+        pickupInMs: 70 * MINUTE,
+      });
+      await cancelAs(p, UserRole.CONSUMER);
+      expect(await snapshot(p)).toMatchObject({ status: OrderStatus.CANCELLED, reserved: 0 });
     });
   });
 });

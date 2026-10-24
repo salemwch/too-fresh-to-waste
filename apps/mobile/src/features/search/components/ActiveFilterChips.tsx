@@ -66,7 +66,8 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
   const { t } = useTranslation();
   const { colors } = useTheme();
 
-  // Build chip data from filters
+  // Build chip data from filters. Labels are translated here, so `t` is a
+  // dependency: a language change rebuilds the chips in the new language.
   const chips = useMemo(() => {
     const result: ChipData[] = [];
 
@@ -76,7 +77,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
       if (option) {
         result.push({
           id: `offer-${filters.offerType}`,
-          label: option.label,
+          label: t(option.labelKey),
           emoji: option.icon,
           onRemove: onRemoveOfferType,
         });
@@ -89,7 +90,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
       if (option) {
         result.push({
           id: `cuisine-${cuisine}`,
-          label: option.label,
+          label: t(option.labelKey),
           emoji: option.flag,
           onRemove: () => onRemoveCuisineType(cuisine),
         });
@@ -102,7 +103,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
       if (option) {
         result.push({
           id: `category-${category}`,
-          label: option.label,
+          label: t(option.labelKey),
           ...(option.icon != null && { emoji: option.icon }),
           onRemove: () => onRemoveCategory(category),
         });
@@ -110,7 +111,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
     });
 
     return result;
-  }, [filters, onRemoveOfferType, onRemoveCuisineType, onRemoveCategory]);
+  }, [filters, onRemoveOfferType, onRemoveCuisineType, onRemoveCategory, t]);
 
   if (chips.length === 0) return null;
 

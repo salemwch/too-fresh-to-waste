@@ -34,9 +34,13 @@ export interface RefreshFailure {
   isTokenRejected: boolean;
 }
 
-/** Thrown by the thunk when the Keychain holds no refresh token to send. */
+/**
+ * Thrown by the thunk when the Keychain holds no refresh token to send.
+ * i18n-exempt: a sentinel compared by value, never shown.
+ */
 export const NO_REFRESH_TOKEN = 'No refresh token available';
 
+// i18n-exempt: logged and sent to analytics (authSessionMiddleware), never shown.
 const DEFAULT_MESSAGE = 'Token refresh failed';
 
 /** Message, from an AppError shape or a plain Error. */

@@ -51,7 +51,8 @@ export const deleteAccountAsync = createAsyncThunk(
     } catch (error) {
       Logger.error('[AUTH] Account deletion failed', {}, error as Error);
 
-      let errorMessage = 'Failed to delete account';
+      // A key until a message is found: resolveAuthError translates it.
+      let errorMessage = 'errors.generic';
       if (error !== null && error !== undefined && typeof error === 'object') {
         const errObj = error as Record<string, unknown>;
         if (typeof errObj['message'] === 'string') {
@@ -103,6 +104,7 @@ export const syncCurrentUserAsync = createAsyncThunk(
         error: error instanceof Error ? error.message : String(error),
       });
 
+      // i18n-exempt: never shown; syncCurrentUserAsync.rejected reads only the flags.
       let errorMessage = 'User sync failed';
       let statusCode: number | undefined;
 
@@ -170,7 +172,8 @@ export const updateProfileAsync = createAsyncThunk(
       Logger.error('Failed to update profile', {}, error as Error);
 
       // Extract message from AppError or Error
-      let errorMessage = 'Failed to update profile';
+      // A key until a message is found: resolveAuthError translates it.
+      let errorMessage = 'profile.updateFailed';
       if (error !== null && error !== undefined && typeof error === 'object') {
         const errObj = error as Record<string, unknown>;
         if (typeof errObj['message'] === 'string') {

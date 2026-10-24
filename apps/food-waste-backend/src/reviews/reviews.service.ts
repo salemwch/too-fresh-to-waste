@@ -1,4 +1,5 @@
-import { UserRole } from '@foodwaste/shared';
+import { REVIEWABLE_ORDER_STATUSES, UserRole } from '@foodwaste/shared';
+import type { ReviewSummary } from '@foodwaste/shared';
 import {
   Injectable,
   NotFoundException,
@@ -17,7 +18,6 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Model, Types, ClientSession, PipelineStage, FilterQuery } from 'mongoose';
 
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
-import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { AppLoggerService } from '../common/services/logger.service';
@@ -25,6 +25,12 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
+import {
+  establishmentScopeMatch,
+  resolveEstablishmentScope,
+  type EstablishmentScope,
+  type EstablishmentScopeCaller,
+} from '../establishments/utils/establishment-scope.util';
 import { GamificationService } from '../loyalty/services/gamification.service';
 import { Offer, OfferDocument } from '../offers/schemas/offer.schema';
 import { Order, OrderDocument, OrderStatus } from '../orders/schemas/order.schema';
@@ -32,8 +38,6 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 
 import {
   CreateReviewDto,
-  UpdateReviewDto,
-  ReviewResponseDto,
   ReviewModerationDto,
   ReviewInteractionDto,
   ReviewReportDto,
@@ -41,44 +45,28 @@ import {
   ReviewAnalyticsDto,
   BulkReviewModerationDto,
 } from './dto/create-review.dto';
-import {
-  Review,
-  ReviewDocument,
-  ReviewStatus,
-  ReviewType,
-  SentimentType,
-} from './schemas/review.schema';
+import { Review, ReviewDocument, ReviewStatus, ReviewType } from './schemas/review.schema';
 import { recomputeEstablishmentReviewStats } from './utils/establishment-review-stats';
+import {
+  detailedRatingsFor,
+  highlightsOf,
+  isRecommendedFor,
+  REVIEW_HIGHLIGHTS,
+} from './utils/review-highlights';
+import { wholeStar, wholeStarExpression } from './utils/whole-star';
 
 import { appError } from '../common/errors';
-import { RegexSecurityUtil } from '../common/utils/regex-security.util';
-
-/** Stateless; module scope so specs building the class by prototype still have it. */
-const searchRegex = new RegexSecurityUtil();
-
-interface ReviewContentAnalysis {
-  sentiment: SentimentType;
-  confidence: number;
-  positiveScore: number;
-  negativeScore: number;
-  neutralScore: number;
-  keywords: string[];
-  language: string;
-}
+import { refIdOf } from '../common/utils/mongo.utils';
+import { BUSINESS_TIMEZONE } from '../common/utils/timezone.util';
 
 export interface ReviewAnalytics {
   totalReviews: number;
   averageRating: number;
   ratingDistribution: { [key: string]: number };
-  sentimentDistribution: { [key: string]: number };
   reviewTrends: Array<{
     date: string;
     count: number;
     averageRating: number;
-  }>;
-  topKeywords: Array<{
-    keyword: string;
-    count: number;
   }>;
   engagementMetrics: {
     totalViews: number;
@@ -95,7 +83,6 @@ interface ReviewFacetCountResult {
 interface ReviewListAggregationResult {
   reviews: ReviewDocument[];
   total: ReviewFacetCountResult[];
-  analytics: Partial<ReviewAnalytics>[];
 }
 
 interface ReviewAnalyticsOverviewAggregationResult {
@@ -110,9 +97,7 @@ interface ReviewAnalyticsOverviewAggregationResult {
 interface ReviewAnalyticsFacetAggregationResult {
   overview: ReviewAnalyticsOverviewAggregationResult[];
   ratingDistribution: Array<{ _id: number; count: number }>;
-  sentimentDistribution: Array<{ _id: string | null; count: number }>;
   reviewTrends: Array<{ _id: string; count: number; averageRating: number }>;
-  topKeywords: Array<{ _id: string; count: number }>;
 }
 
 interface EstablishmentReviewSummaryAggregationResult {
@@ -120,9 +105,7 @@ interface EstablishmentReviewSummaryAggregationResult {
   averageRating: number | null;
   ratingBreakdown: number[];
   averageDetailedRatings: Array<Record<string, number> | null>;
-  sentimentBreakdown: Array<string | null>;
   totalHelpfulVotes: number;
-  totalResponses: number;
 }
 
 interface UserReviewStatsAggregationResult {
@@ -138,13 +121,11 @@ interface UserReviewStatsAggregationResult {
 interface TrendingKeywordAggregationResult {
   _id: string;
   count: number;
-  avgRating: number | null;
 }
 
 const EMPTY_REVIEW_LIST_AGGREGATION: ReviewListAggregationResult = {
   reviews: [],
   total: [],
-  analytics: [],
 };
 
 const EMPTY_REVIEW_ANALYTICS_OVERVIEW: ReviewAnalyticsOverviewAggregationResult = {
@@ -159,10 +140,36 @@ const EMPTY_REVIEW_ANALYTICS_OVERVIEW: ReviewAnalyticsOverviewAggregationResult 
 const EMPTY_REVIEW_ANALYTICS_FACET: ReviewAnalyticsFacetAggregationResult = {
   overview: [],
   ratingDistribution: [],
-  sentimentDistribution: [],
   reviewTrends: [],
-  topKeywords: [],
 };
+
+/** The fields of `req.user` that decide which reviews a caller may see. */
+export interface ReviewViewer {
+  userId: string;
+  role: UserRole | string;
+  assignedEstablishmentId?: string | null | undefined;
+}
+
+/**
+ * The caller as the review rules see them, built the same way on every
+ * route from `req.user`. Each route used to build its own, and only `GET`
+ * kept the location manager's assignment, so the manager of a shop could
+ * read its pending review there and was a stranger to it everywhere else.
+ */
+export function reviewViewerOf(user: ReviewViewer): ReviewViewer {
+  return {
+    userId: user.userId,
+    role: user.role,
+    assignedEstablishmentId: user.assignedEstablishmentId,
+  };
+}
+
+/** The fields of a review that decide who may see it. */
+interface ReviewRefs {
+  status?: unknown;
+  reviewerId?: unknown;
+  establishmentId?: unknown;
+}
 
 @Injectable()
 export class ReviewsService {
@@ -187,6 +194,15 @@ export class ReviewsService {
   }
 
   async create(createReviewDto: CreateReviewDto, reviewerId: string): Promise<ReviewDocument> {
+    // What is reviewed decides the duplicate key, so it must be named: an
+    // order review without its order, or an offer review without its offer,
+    // would have no key and could be written any number of times.
+    if (createReviewDto.type === ReviewType.ORDER && !createReviewDto.orderId) {
+      throw new BadRequestException(appError('REVIEW_ORDER_REQUIRED'));
+    }
+    if (createReviewDto.type === ReviewType.OFFER && !createReviewDto.offerId) {
+      throw new BadRequestException(appError('REVIEW_OFFER_REQUIRED'));
+    }
     const session = await this.reviewModel.db.startSession();
 
     try {
@@ -213,12 +229,7 @@ export class ReviewsService {
         }
 
         // 4. Check for duplicate reviews
-        const existingReview = await this.findExistingReview(
-          reviewerId,
-          createReviewDto.establishmentId,
-          createReviewDto.orderId,
-          session,
-        );
+        const existingReview = await this.findExistingReview(reviewerId, createReviewDto, session);
         if (existingReview) {
           throw new ConflictException(appError('REVIEW_ALREADY_EXISTS'));
         }
@@ -236,10 +247,26 @@ export class ReviewsService {
             throw new ForbiddenException(appError('REVIEW_ORDER_NOT_YOURS'));
           }
 
-          if (
-            ![OrderStatus.PICKED_UP, OrderStatus.COMPLETED].includes(order.status as OrderStatus)
-          ) {
+          // A purchase at another shop does not verify a review of this one,
+          // and must not mark that order rated nor pay its review points.
+          if (!new Types.ObjectId(createReviewDto.establishmentId).equals(order.establishmentId)) {
+            throw new BadRequestException(appError('REVIEW_ORDER_MISMATCH'));
+          }
+
+          // Picked up, completed, or delivered: the food reached the customer.
+          // The same list the app offers a review on (`canReviewOrder`).
+          if (!REVIEWABLE_ORDER_STATUSES.includes(order.status as OrderStatus)) {
             throw new BadRequestException(appError('REVIEW_ORDER_NOT_COMPLETED'));
+          }
+
+          const offerObjectId = createReviewDto.offerId
+            ? new Types.ObjectId(createReviewDto.offerId)
+            : undefined;
+          if (
+            offerObjectId &&
+            !(order.items ?? []).some(item => offerObjectId.equals(item.offerId))
+          ) {
+            throw new BadRequestException(appError('REVIEW_OFFER_NOT_IN_ORDER'));
           }
 
           isVerifiedPurchase = true;
@@ -258,29 +285,33 @@ export class ReviewsService {
           }
         }
 
-        // 7. Perform AI content analysis and moderation
-        const contentAnalysis = this.analyzeReviewContent(createReviewDto.comment);
-        const autoModerationResult = await this.performAutoModeration(createReviewDto);
-
+        // 7. Stars and highlights only (owner, 2026-10-24). Nothing the client
+        // wrote is stored: an old app's comment, detailed ratings and
+        // recommendation are ignored and the last two derived here. With no
+        // free text there is nothing to moderate, so the review is public now;
+        // reports and moderators can still hide it.
+        const highlights = highlightsOf(createReviewDto.tags);
+        const rating = createReviewDto.overallRating;
         const reviewData = {
-          ...createReviewDto,
           reviewerId: new Types.ObjectId(reviewerId),
           establishmentId: new Types.ObjectId(createReviewDto.establishmentId),
-          orderId: createReviewDto.orderId
-            ? new Types.ObjectId(createReviewDto.orderId)
-            : undefined,
-          offerId: createReviewDto.offerId
-            ? new Types.ObjectId(createReviewDto.offerId)
-            : undefined,
+          ...(createReviewDto.orderId
+            ? { orderId: new Types.ObjectId(createReviewDto.orderId) }
+            : {}),
+          ...(createReviewDto.offerId
+            ? { offerId: new Types.ObjectId(createReviewDto.offerId) }
+            : {}),
+          type: createReviewDto.type,
+          overallRating: rating,
+          tags: highlights,
+          detailedRatings: detailedRatingsFor(rating, highlights),
+          isRecommended: isRecommendedFor(rating),
           isVerifiedPurchase,
-          status: autoModerationResult.requiresManualReview
-            ? ReviewStatus.PENDING
-            : ReviewStatus.APPROVED,
-          sentimentAnalysis: contentAnalysis,
+          status: ReviewStatus.APPROVED,
           moderationInfo: {
             isModerated: false,
-            autoModerationFlags: autoModerationResult.flags,
-            manualModerationRequired: autoModerationResult.requiresManualReview,
+            autoModerationFlags: [],
+            manualModerationRequired: false,
           },
           metrics: {
             helpfulCount: 0,
@@ -318,13 +349,12 @@ export class ReviewsService {
         establishmentId: createReviewDto.establishmentId,
       });
 
-      // 12. Award gamification points for review (non-blocking)
-      if (this.gamificationService && createReviewDto.orderId && createReviewDto.comment) {
+      // 12. Review points, once per reviewed order, text or not (non-blocking)
+      if (this.gamificationService && createReviewDto.orderId) {
         try {
           const result = await this.gamificationService.awardReviewPoints(
             reviewerId,
             createReviewDto.orderId,
-            createReviewDto.comment,
           );
 
           if (result.awarded) {
@@ -374,7 +404,6 @@ export class ReviewsService {
   async findAll(queryDto: ReviewQueryDto): Promise<{
     reviews: ReviewDocument[];
     total: number;
-    analytics: Partial<ReviewAnalytics>;
   }> {
     try {
       const { page = 1, limit = 10, ...filters } = queryDto;
@@ -413,29 +442,6 @@ export class ReviewsService {
               { $unwind: '$establishmentId' },
             ],
             total: [{ $count: 'count' }],
-            analytics: [
-              {
-                $group: {
-                  _id: null,
-                  averageRating: { $avg: '$overallRating' },
-                  totalReviews: { $sum: 1 },
-                  ratingDistribution: {
-                    $push: {
-                      $switch: {
-                        branches: [
-                          { case: { $eq: ['$overallRating', 1] }, then: 'one' },
-                          { case: { $eq: ['$overallRating', 2] }, then: 'two' },
-                          { case: { $eq: ['$overallRating', 3] }, then: 'three' },
-                          { case: { $eq: ['$overallRating', 4] }, then: 'four' },
-                          { case: { $eq: ['$overallRating', 5] }, then: 'five' },
-                        ],
-                        default: 'unknown',
-                      },
-                    },
-                  },
-                },
-              },
-            ],
           },
         },
       ]);
@@ -443,16 +449,15 @@ export class ReviewsService {
 
       const reviews = reviewList.reviews;
       const total = reviewList.total[0]?.count ?? 0;
-      const analytics = reviewList.analytics[0] ?? {};
 
-      return { reviews, total, analytics };
+      return { reviews, total };
     } catch (error) {
       this.logger.error('Failed to fetch reviews:', error);
       throw new InternalServerErrorException(appError('REVIEWS_LOAD_FAILED'));
     }
   }
 
-  async findOne(id: string, userId?: string, userRole?: UserRole): Promise<ReviewDocument> {
+  async findOne(id: string, viewer?: ReviewViewer): Promise<ReviewDocument> {
     try {
       if (!Types.ObjectId.isValid(id)) {
         throw new BadRequestException(appError('INVALID_ID'));
@@ -474,19 +479,15 @@ export class ReviewsService {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
 
-      // Check access permissions
-      if (userId) {
-        const effectiveUserRole = userRole ?? UserRole.CONSUMER;
-        if (effectiveUserRole !== UserRole.ADMIN) {
-          const canAccess = await this.checkReviewAccess(review, userId, effectiveUserRole);
-          if (!canAccess) {
-            throw new ForbiddenException(appError('ACCESS_DENIED'));
-          }
-        }
+      // A review moderation has not approved is visible only to the people
+      // checkReviewAccess names; anyone else gets the answer an unknown id
+      // gets, so the response does not reveal that it exists.
+      if (viewer?.userId) {
+        await this.assertMaySeeReview(review, viewer);
       }
 
       // Increment view count
-      if (userId) {
+      if (viewer?.userId) {
         await this.incrementViewCount(id);
       }
 
@@ -505,192 +506,20 @@ export class ReviewsService {
   }
 
   /**
-   * Update review with validation and moderation
-   */
-  async update(
-    id: string,
-    updateReviewDto: UpdateReviewDto,
-    userId: string,
-    userRole: UserRole,
-  ): Promise<ReviewDocument> {
-    const session = await this.reviewModel.db.startSession();
-
-    try {
-      let updatedReview: ReviewDocument | null = null;
-
-      await session.withTransaction(async () => {
-        const review = await this.reviewModel.findById(id).session(session);
-        if (!review) {
-          throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
-        }
-
-        // Check permissions
-        if (userRole !== UserRole.ADMIN && review.reviewerId.toString() !== userId) {
-          throw new ForbiddenException(appError('REVIEW_NOT_YOURS'));
-        }
-
-        // Check if review can be edited
-        const daysSinceCreation = Math.floor(
-          (Date.now() - (review.createdAt?.getTime() ?? Date.now())) / (1000 * 60 * 60 * 24),
-        );
-
-        if (daysSinceCreation > 30 && userRole !== UserRole.ADMIN) {
-          throw new BadRequestException(appError('REVIEW_TOO_OLD'));
-        }
-
-        // Re-analyze content if comment changed
-        let newSentimentAnalysis = review.sentimentAnalysis;
-        let newModerationInfo = review.moderationInfo;
-
-        if (updateReviewDto.comment && updateReviewDto.comment !== review.comment) {
-          newSentimentAnalysis = this.analyzeReviewContent(updateReviewDto.comment);
-          const autoModerationResult = await this.performAutoModeration({
-            comment: updateReviewDto.comment,
-          });
-
-          newModerationInfo = {
-            ...review.moderationInfo,
-            autoModerationFlags: autoModerationResult.flags,
-            manualModerationRequired: autoModerationResult.requiresManualReview,
-          };
-
-          // Re-moderate if content significantly changed
-          if (autoModerationResult.requiresManualReview) {
-            updateReviewDto.status = ReviewStatus.PENDING;
-          }
-        }
-
-        // Update the review
-        updatedReview = await this.reviewModel.findByIdAndUpdate(
-          id,
-          {
-            ...updateReviewDto,
-            sentimentAnalysis: newSentimentAnalysis,
-            moderationInfo: newModerationInfo,
-            isEdited: true,
-            lastEditedAt: new Date(),
-          },
-          { new: true, session },
-        );
-
-        // Update establishment stats if rating changed
-        if (
-          updateReviewDto.overallRating &&
-          updateReviewDto.overallRating !== review.overallRating
-        ) {
-          await this.updateEstablishmentStats(review.establishmentId.toString(), session);
-        }
-      });
-
-      if (updatedReview === null) {
-        throw new InternalServerErrorException(appError('REVIEW_FAILED'));
-      }
-
-      // Emit update event
-      await this.eventBus.emit('review.updated', {
-        review: updatedReview,
-        userId,
-        changes: updateReviewDto,
-      });
-
-      return this.findOne(id, userId, userRole);
-    } catch (error) {
-      this.logger.error(`Failed to update review ${id}:`, error);
-      if (
-        error instanceof BadRequestException ||
-        error instanceof NotFoundException ||
-        error instanceof ForbiddenException
-      ) {
-        throw error;
-      }
-      throw new InternalServerErrorException(appError('REVIEW_FAILED'));
-    } finally {
-      await session.endSession();
-    }
-  }
-
-  /**
-   * Add response to review (establishment owner or admin)
-   */
-  async addResponse(
-    reviewId: string,
-    responseDto: ReviewResponseDto,
-    userId: string,
-    userRole: UserRole,
-  ): Promise<ReviewDocument> {
-    try {
-      const review = await this.reviewModel.findById(reviewId);
-      if (!review) {
-        throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
-      }
-
-      // Check permissions
-      if (userRole === UserRole.ADMIN) {
-        // Admin can respond to any review
-      } else if (userRole === UserRole.MERCHANT) {
-        // Check if user owns the establishment
-        const establishment = await this.establishmentModel.findById(review.establishmentId);
-        if (establishment?.ownerId.toString() !== userId) {
-          throw new ForbiddenException(appError('REVIEW_RESPONSE_NOT_ALLOWED'));
-        }
-      } else {
-        throw new ForbiddenException(appError('REVIEW_RESPONSE_NOT_ALLOWED'));
-      }
-
-      // Check if already responded
-      const existingResponse = review.responses.find(
-        response => response.respondedBy.toString() === userId,
-      );
-      if (existingResponse) {
-        throw new ConflictException(appError('REVIEW_ALREADY_RESPONDED'));
-      }
-
-      // Add response
-      const response = {
-        responseText: responseDto.responseText,
-        respondedBy: new Types.ObjectId(userId),
-        respondedAt: new Date(),
-        isOwnerResponse: userRole === UserRole.MERCHANT,
-      };
-
-      review.responses.push(response);
-      await review.save();
-
-      // Emit response event
-      await this.eventBus.emit('review.response_added', {
-        review,
-        response,
-        responderId: userId,
-      });
-
-      return this.findOne(reviewId, userId, userRole);
-    } catch (error) {
-      this.logger.error(`Failed to add response to review ${reviewId}:`, error);
-      if (
-        error instanceof BadRequestException ||
-        error instanceof NotFoundException ||
-        error instanceof ForbiddenException ||
-        error instanceof ConflictException
-      ) {
-        throw error;
-      }
-      throw new InternalServerErrorException(appError('REVIEW_FAILED'));
-    }
-  }
-
-  /**
    * Handle review interactions (helpful/not helpful)
    */
   async handleInteraction(
     reviewId: string,
     interactionDto: ReviewInteractionDto,
-    userId: string,
+    viewer: ReviewViewer,
   ): Promise<ReviewDocument> {
+    const { userId } = viewer;
     try {
       const review = await this.reviewModel.findById(reviewId);
       if (!review) {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
+      await this.assertMaySeeReview(review, viewer);
 
       const userObjectId = new Types.ObjectId(userId);
 
@@ -731,13 +560,15 @@ export class ReviewsService {
   async reportReview(
     reviewId: string,
     reportDto: ReviewReportDto,
-    userId: string,
+    viewer: ReviewViewer,
   ): Promise<{ message: string }> {
+    const { userId } = viewer;
     try {
       const review = await this.reviewModel.findById(reviewId);
       if (!review) {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
+      await this.assertMaySeeReview(review, viewer);
       const existingReport = review.reports.find(report => report.reportedBy.toString() === userId);
       if (existingReport) {
         throw new ConflictException(appError('REVIEW_ALREADY_REPORTED'));
@@ -828,16 +659,43 @@ export class ReviewsService {
     }
   }
 
-  async getAnalytics(analyticsDto: ReviewAnalyticsDto): Promise<ReviewAnalytics> {
+  /**
+   * The establishments a caller may see review figures for. `requestedEstablishmentId`
+   * narrows the set; it never widens it (see `resolveEstablishmentScope`).
+   */
+  async resolveAnalyticsScope(
+    caller: EstablishmentScopeCaller,
+    requestedEstablishmentId?: string,
+  ): Promise<EstablishmentScope> {
+    const scope = await resolveEstablishmentScope(
+      this.establishmentModel,
+      caller,
+      requestedEstablishmentId ? [requestedEstablishmentId] : undefined,
+    );
+    return scope;
+  }
+
+  /**
+   * @param scope the establishments to count, from `resolveAnalyticsScope`;
+   *   `null` counts every establishment. `analyticsDto.establishmentId` is
+   *   not read here: it is a request, and the scope is the answer to it.
+   */
+  async getAnalytics(
+    analyticsDto: ReviewAnalyticsDto,
+    scope: EstablishmentScope,
+  ): Promise<ReviewAnalytics> {
     try {
       const pipeline: PipelineStage[] = [];
 
-      // Match stage with filters
-      const matchStage: FilterQuery<ReviewDocument> = { isDeleted: { $ne: true } };
-
-      if (analyticsDto.establishmentId) {
-        matchStage.establishmentId = new Types.ObjectId(analyticsDto.establishmentId);
-      }
+      // Approved reviews only, as the public summary counts them: a review
+      // moderation held back, rejected or hid is not in the figures the
+      // merchant reviews page shows. No caller needs the other statuses here
+      // (the admin dashboard has its own figures, AdminAnalyticsService).
+      const matchStage: FilterQuery<ReviewDocument> = {
+        isDeleted: { $ne: true },
+        status: ReviewStatus.APPROVED,
+        ...establishmentScopeMatch(scope),
+      };
 
       if (analyticsDto.startDate || analyticsDto.endDate) {
         const createdAtFilter: { $gte?: Date; $lte?: Date } = {};
@@ -872,27 +730,21 @@ export class ReviewsService {
           ratingDistribution: [
             {
               $group: {
-                _id: '$overallRating',
+                _id: wholeStarExpression(),
                 count: { $sum: 1 },
               },
             },
             { $sort: { _id: 1 } },
           ],
-          sentimentDistribution: [
-            {
-              $group: {
-                _id: '$sentimentAnalysis.sentiment',
-                count: { $sum: 1 },
-              },
-            },
-          ],
           reviewTrends: [
             {
               $group: {
                 _id: {
+                  // Tunis days and months, not UTC ones.
                   $dateToString: {
                     format: this.getDateFormat(analyticsDto.groupBy),
                     date: '$createdAt',
+                    timezone: BUSINESS_TIMEZONE,
                   },
                 },
                 count: { $sum: 1 },
@@ -901,17 +753,6 @@ export class ReviewsService {
             },
             { $sort: { _id: 1 } },
             { $limit: 50 },
-          ],
-          topKeywords: [
-            { $unwind: '$sentimentAnalysis.keywords' },
-            {
-              $group: {
-                _id: '$sentimentAnalysis.keywords',
-                count: { $sum: 1 },
-              },
-            },
-            { $sort: { count: -1 } },
-            { $limit: 20 },
           ],
         },
       });
@@ -930,32 +771,17 @@ export class ReviewsService {
         {},
       );
 
-      const sentimentDistribution = analyticsResult.sentimentDistribution.reduce(
-        (acc: Record<string, number>, item) => {
-          acc[item._id ?? 'unknown'] = item.count;
-          return acc;
-        },
-        {},
-      );
-
       const reviewTrends = analyticsResult.reviewTrends.map(item => ({
         date: item._id,
         count: item.count,
         averageRating: Math.round(item.averageRating * 100) / 100,
       }));
 
-      const topKeywords = analyticsResult.topKeywords.map(item => ({
-        keyword: item._id,
-        count: item.count,
-      }));
-
       return {
         totalReviews: overview.totalReviews ?? 0,
         averageRating: Math.round((overview.averageRating ?? 0) * 100) / 100,
         ratingDistribution,
-        sentimentDistribution,
         reviewTrends,
-        topKeywords,
         engagementMetrics: {
           totalViews: overview.totalViews ?? 0,
           totalHelpfulVotes: overview.totalHelpfulVotes ?? 0,
@@ -1004,12 +830,8 @@ export class ReviewsService {
     return { processed: processed.length, failed };
   }
 
-  async remove(
-    id: string,
-    userId: string,
-    userRole: UserRole,
-    reason?: string,
-  ): Promise<{ message: string }> {
+  async remove(id: string, viewer: ReviewViewer, reason?: string): Promise<{ message: string }> {
+    const { userId } = viewer;
     const session = await this.reviewModel.db.startSession();
 
     try {
@@ -1020,9 +842,7 @@ export class ReviewsService {
         }
 
         // Check permissions
-        if (userRole !== UserRole.ADMIN && review.reviewerId.toString() !== userId) {
-          throw new ForbiddenException(appError('REVIEW_NOT_YOURS'));
-        }
+        await this.assertIsReviewerOrAdmin(review, viewer);
 
         // Soft delete
         await this.reviewModel.findByIdAndUpdate(
@@ -1059,31 +879,12 @@ export class ReviewsService {
     }
   }
 
-  async getMerchantEstablishments(merchantId: string): Promise<EstablishmentDocument[]> {
-    try {
-      return await this.establishmentModel
-        .find({ ownerId: new Types.ObjectId(merchantId) })
-        .select('_id name type')
-        .exec();
-    } catch (error) {
-      // log the error for debugging
-      this.appLogger.error(
-        'Failed to fetch establishments',
-        error instanceof Error ? error.stack : String(error),
-        'ReviewService',
-      );
-
-      throw new Error('Unable to fetch establishments for merchant');
-    }
-  }
-
   async getMerchantReviews(
     establishmentIds: string[],
     queryDto: ReviewQueryDto,
   ): Promise<{
     reviews: ReviewDocument[];
     total: number;
-    analytics: Partial<ReviewAnalytics>;
   }> {
     try {
       const objectIds = establishmentIds.map(id => new Types.ObjectId(id));
@@ -1128,15 +929,6 @@ export class ReviewsService {
               { $unwind: '$establishmentId' },
             ],
             total: [{ $count: 'count' }],
-            analytics: [
-              {
-                $group: {
-                  _id: null,
-                  averageRating: { $avg: '$overallRating' },
-                  totalReviews: { $sum: 1 },
-                },
-              },
-            ],
           },
         },
       ]);
@@ -1145,7 +937,6 @@ export class ReviewsService {
       return {
         reviews: merchantReviewList.reviews,
         total: merchantReviewList.total[0]?.count ?? 0,
-        analytics: merchantReviewList.analytics[0] ?? {},
       };
     } catch (error) {
       this.logger.error('Failed to get merchant reviews:', error);
@@ -1156,7 +947,7 @@ export class ReviewsService {
   /**
    * Get establishment review summary
    */
-  async getEstablishmentReviewSummary(establishmentId: string): Promise<Record<string, unknown>> {
+  async getEstablishmentReviewSummary(establishmentId: string): Promise<ReviewSummary> {
     try {
       const pipeline: PipelineStage[] = [
         {
@@ -1177,11 +968,7 @@ export class ReviewsService {
             averageDetailedRatings: {
               $push: '$detailedRatings',
             },
-            sentimentBreakdown: {
-              $push: '$sentimentAnalysis.sentiment',
-            },
             totalHelpfulVotes: { $sum: '$metrics.helpfulCount' },
-            totalResponses: { $sum: { $size: '$responses' } },
           },
         },
       ];
@@ -1195,8 +982,6 @@ export class ReviewsService {
           averageRating: 0,
           ratingBreakdown: {},
           averageDetailedRatings: {},
-          sentimentBreakdown: {},
-          responseRate: 0,
           averageHelpfulness: 0,
         };
       }
@@ -1204,18 +989,8 @@ export class ReviewsService {
       // Process rating breakdown
       const ratingCounts = result.ratingBreakdown.reduce(
         (acc: Record<number, number>, rating: number) => {
-          acc[rating] = (acc[rating] ?? 0) + 1;
-          return acc;
-        },
-        {},
-      );
-
-      // Process sentiment breakdown
-      const sentimentCounts = result.sentimentBreakdown.reduce(
-        (acc: Record<string, number>, sentiment: string | null) => {
-          if (sentiment !== null && sentiment !== undefined) {
-            acc[sentiment] = (acc[sentiment] ?? 0) + 1;
-          }
+          const star = wholeStar(rating);
+          acc[star] = (acc[star] ?? 0) + 1;
           return acc;
         },
         {},
@@ -1258,11 +1033,6 @@ export class ReviewsService {
         averageRating: Math.round((result.averageRating ?? 0) * 100) / 100,
         ratingBreakdown: ratingCounts,
         averageDetailedRatings,
-        sentimentBreakdown: sentimentCounts,
-        responseRate:
-          result.totalReviews > 0
-            ? Math.round((result.totalResponses / result.totalReviews) * 100)
-            : 0,
         averageHelpfulness:
           result.totalReviews > 0
             ? Math.round((result.totalHelpfulVotes / result.totalReviews) * 100) / 100
@@ -1294,7 +1064,8 @@ export class ReviewsService {
             statusBreakdown: { $push: '$status' },
             monthlyReviews: {
               $push: {
-                $dateToString: { format: '%Y-%m', date: '$createdAt' },
+                // The Tunis month, not the UTC one.
+                $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: BUSINESS_TIMEZONE },
               },
             },
           },
@@ -1354,66 +1125,64 @@ export class ReviewsService {
     }
   }
 
+  /**
+   * The highlights picked most in the last `days` days, most picked first:
+   * `{ keyword, count }`, where `keyword` is a highlight key (`food`,
+   * `value`, ...). Reviews carry no text to mine any more (owner,
+   * 2026-10-24), so the old sentiment keywords are gone; tags outside the
+   * highlight set, on reviews written before it, are not counted.
+   *
+   * @param scope as for `getAnalytics`: `null` reads every establishment.
+   */
   async getTrendingKeywords(
-    establishmentId?: string,
+    scope: EstablishmentScope,
     days: number = 30,
-  ): Promise<Array<{ keyword: string; count: number; trend: string }>> {
+  ): Promise<Array<{ keyword: string; count: number }>> {
     try {
       const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       const matchStage: FilterQuery<ReviewDocument> = {
         status: ReviewStatus.APPROVED,
         isDeleted: { $ne: true },
         createdAt: { $gte: startDate },
+        tags: { $in: [...REVIEW_HIGHLIGHTS] },
+        ...establishmentScopeMatch(scope),
       };
-
-      if (establishmentId) {
-        matchStage.establishmentId = new Types.ObjectId(establishmentId);
-      }
       const pipeline: PipelineStage[] = [
         { $match: matchStage },
-        {
-          $project: {
-            keywords: {
-              $cond: [
-                { $isArray: '$sentimentAnalysis.keywords' },
-                '$sentimentAnalysis.keywords',
-                [],
-              ],
-            },
-            overallRating: 1,
-          },
-        },
-        { $unwind: { path: '$keywords', preserveNullAndEmptyArrays: false } },
-        {
-          $group: {
-            _id: '$keywords',
-            count: { $sum: 1 },
-            avgRating: { $avg: '$overallRating' },
-          },
-        },
-        { $sort: { count: -1 } },
-        { $limit: 20 },
+        // Each highlight once per review, even on a review stored with a repeat.
+        { $project: { highlight: { $setIntersection: ['$tags', [...REVIEW_HIGHLIGHTS]] } } },
+        { $unwind: '$highlight' },
+        { $group: { _id: '$highlight', count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
       ];
 
       const results = await this.reviewModel.aggregate<TrendingKeywordAggregationResult>(pipeline);
 
-      return results.map(item => ({
-        keyword: item._id,
-        count: item.count,
-        trend:
-          (item.avgRating ?? 0) > 3.5
-            ? 'positive'
-            : (item.avgRating ?? 0) < 2.5
-              ? 'negative'
-              : 'neutral',
-      }));
+      return results.map(item => ({ keyword: item._id, count: item.count }));
     } catch (error) {
       this.logger.error('Failed to get trending keywords:', error);
       return [];
     }
   }
 
-  async incrementShareCount(reviewId: string, platform: string): Promise<void> {
+  /**
+   * Counts a share. Same rule as voting and reporting: a review the caller
+   * may not see, like an unknown id, answers 404 and is not counted.
+   */
+  async incrementShareCount(
+    reviewId: string,
+    platform: string,
+    viewer: ReviewViewer,
+  ): Promise<void> {
+    const review = await this.reviewModel
+      .findById(reviewId)
+      .select('status reviewerId establishmentId')
+      .lean<ReviewRefs>()
+      .exec();
+    if (!review) {
+      throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
+    }
+    await this.assertMaySeeReview(review, viewer);
     try {
       await this.reviewModel.findByIdAndUpdate(reviewId, {
         $inc: { 'metrics.shareCount': 1 },
@@ -1548,188 +1317,102 @@ export class ReviewsService {
     ];
   }
 
-  private async checkReviewAccess(
-    review: ReviewDocument,
-    userId: string,
-    userRole: UserRole,
-  ): Promise<boolean> {
-    if (userRole === UserRole.ADMIN) {
+  /**
+   * Whether the viewer may see this review. An approved review is public.
+   * One moderation has not approved is seen by staff, its author, and the
+   * people who work on the reviewed establishment (its owner, its assigned
+   * location manager). Ids are compared through `refIdOf`, because
+   * `findOne` hands this a review whose refs a `$lookup` replaced.
+   */
+  private async checkReviewAccess(review: ReviewRefs, viewer: ReviewViewer): Promise<boolean> {
+    if (viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR) {
       return true;
     }
     if (review.status === ReviewStatus.APPROVED) {
       return true;
     }
-    if (review.reviewerId.toString() === userId) {
+    if (refIdOf(review.reviewerId) === viewer.userId) {
       return true;
     }
-    if (userRole === UserRole.MERCHANT) {
-      const establishment = await this.establishmentModel.findById(review.establishmentId);
-      if (establishment?.ownerId.toString() === userId) {
-        return true;
-      }
+    const establishmentId = refIdOf(review.establishmentId);
+    if (viewer.role === UserRole.LOCATION_MANAGER) {
+      return establishmentId !== undefined && viewer.assignedEstablishmentId === establishmentId;
     }
-
-    return false;
+    if (viewer.role !== UserRole.MERCHANT) {
+      return false;
+    }
+    const owns = await this.ownsEstablishment(establishmentId, viewer.userId);
+    return owns;
   }
 
+  /** Whether `userId` owns the establishment. A missing one is owned by no one. */
+  private async ownsEstablishment(
+    establishmentId: string | undefined,
+    userId: string,
+  ): Promise<boolean> {
+    if (establishmentId === undefined || !Types.ObjectId.isValid(establishmentId)) {
+      return false;
+    }
+    const establishment = await this.establishmentModel
+      .findById(establishmentId)
+      .select('ownerId')
+      .lean<{ ownerId?: unknown }>()
+      .exec();
+    return refIdOf(establishment?.ownerId) === userId;
+  }
+
+  /** 404, as for an unknown id, when the viewer may not see the review. */
+  private async assertMaySeeReview(review: ReviewRefs, viewer: ReviewViewer): Promise<void> {
+    const mayRead = await this.checkReviewAccess(review, viewer);
+    if (!mayRead) {
+      throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
+    }
+  }
+
+  /**
+   * Only the author or an administrator changes or deletes a review. Anyone
+   * else gets 403 on a review they can see and 404 on one they cannot.
+   */
+  private async assertIsReviewerOrAdmin(review: ReviewRefs, viewer: ReviewViewer): Promise<void> {
+    if (viewer.role === UserRole.ADMIN || refIdOf(review.reviewerId) === viewer.userId) {
+      return;
+    }
+    await this.assertMaySeeReview(review, viewer);
+    throw new ForbiddenException(appError('REVIEW_NOT_YOURS'));
+  }
+
+  /**
+   * The review this one would duplicate. One per order, whatever its type;
+   * without an order, one per reviewed thing: the offer for an OFFER review,
+   * the establishment for an ESTABLISHMENT one. `create` refuses an ORDER
+   * review without its order and an OFFER review without its offer first.
+   */
   private async findExistingReview(
     reviewerId: string,
-    establishmentId: string,
-    orderId?: string,
+    dto: Pick<CreateReviewDto, 'establishmentId' | 'orderId' | 'offerId' | 'type'>,
     session?: ClientSession,
   ): Promise<ReviewDocument | null> {
+    // ObjectIds, not strings: these paths are not cast from a string here
+    // (backend rule 10), so a string filter matched nothing and a second
+    // review of the same order was accepted.
     const query: FilterQuery<ReviewDocument> = {
-      reviewerId,
-      establishmentId,
+      reviewerId: new Types.ObjectId(reviewerId),
       isDeleted: { $ne: true },
     };
 
-    if (orderId) {
-      query.orderId = orderId;
+    if (dto.orderId) {
+      query.orderId = new Types.ObjectId(dto.orderId);
     } else {
-      query.type = ReviewType.ESTABLISHMENT;
+      query.establishmentId = new Types.ObjectId(dto.establishmentId);
+      query.type = dto.type;
       query.orderId = { $exists: false };
+      if (dto.type === ReviewType.OFFER && dto.offerId) {
+        query.offerId = new Types.ObjectId(dto.offerId);
+      }
     }
 
     const review = await this.reviewModel.findOne(query).session(session ?? null);
     return review;
-  }
-
-  private analyzeReviewContent(comment: string): ReviewContentAnalysis {
-    try {
-      // This would integrate with actual AI services like:
-      // - AWS Comprehend
-      // - Google Cloud Natural Language
-      // - Azure Text Analytics
-      // - OpenAI API
-
-      // Mock implementation - replace with actual AI service
-      const words = comment.toLowerCase().split(' ');
-      const positiveWords = [
-        'great',
-        'excellent',
-        'amazing',
-        'wonderful',
-        'fantastic',
-        'love',
-        'perfect',
-        'awesome',
-      ];
-      const negativeWords = [
-        'terrible',
-        'awful',
-        'bad',
-        'horrible',
-        'disgusting',
-        'hate',
-        'worst',
-        'disappointing',
-      ];
-
-      const positiveCount = words.filter(word => positiveWords.includes(word)).length;
-      const negativeCount = words.filter(word => negativeWords.includes(word)).length;
-
-      let sentiment = SentimentType.NEUTRAL;
-      let confidence = 0.5;
-
-      if (positiveCount > negativeCount) {
-        sentiment = SentimentType.POSITIVE;
-        confidence = Math.min(0.9, 0.6 + positiveCount * 0.1);
-      } else if (negativeCount > positiveCount) {
-        sentiment = SentimentType.NEGATIVE;
-        confidence = Math.min(0.9, 0.6 + negativeCount * 0.1);
-      }
-
-      return {
-        sentiment,
-        confidence,
-        positiveScore: positiveCount / words.length,
-        negativeScore: negativeCount / words.length,
-        neutralScore: 1 - (positiveCount + negativeCount) / words.length,
-        keywords: [...positiveWords, ...negativeWords].filter(word => words.includes(word)),
-        language: 'en', // Would be detected by AI service
-      };
-    } catch (error) {
-      this.logger.error('Failed to analyze review content:', error);
-      return {
-        sentiment: SentimentType.NEUTRAL,
-        confidence: 0.5,
-        positiveScore: 0.33,
-        negativeScore: 0.33,
-        neutralScore: 0.34,
-        keywords: [],
-        language: 'unknown',
-      };
-    }
-  }
-
-  private async performAutoModeration(reviewData: { comment: string }): Promise<{
-    requiresManualReview: boolean;
-    flags: string[];
-  }> {
-    const flags: string[] = [];
-    let requiresManualReview = false;
-    if (this.detectSpam(reviewData.comment)) {
-      flags.push('potential_spam');
-      requiresManualReview = true;
-    }
-
-    if (this.detectInappropriateContent(reviewData.comment)) {
-      flags.push('inappropriate_content');
-      requiresManualReview = true;
-    }
-
-    if (this.detectFakeReview(reviewData)) {
-      flags.push('potential_fake');
-      requiresManualReview = true;
-    }
-
-    if (reviewData.comment.length < 20) {
-      flags.push('low_quality');
-    }
-
-    const result = await Promise.resolve({ requiresManualReview, flags });
-    return result;
-  }
-
-  private detectSpam(comment: string): boolean {
-    const spamIndicators = [
-      /https?:\/\//gi, // URLs
-      /\b(buy|sell|discount|offer|deal)\b/gi,
-      /\b(call|contact|phone)\s+\d+/gi,
-      /(.)\1{4,}/g, // Repeated characters
-    ];
-
-    return spamIndicators.some(pattern => pattern.test(comment));
-  }
-
-  /**
-   * Detect inappropriate content
-   */
-  private detectInappropriateContent(comment: string): boolean {
-    // This would integrate with content moderation APIs
-    const inappropriateWords = [
-      // Add your inappropriate words list
-      'offensive',
-      'inappropriate', // placeholder words
-    ];
-
-    const lowerComment = comment.toLowerCase();
-    return inappropriateWords.some(word => lowerComment.includes(word));
-  }
-
-  /**
-   * Detect potentially fake reviews
-   */
-  private detectFakeReview(_reviewData: unknown): boolean {
-    // Check for patterns that indicate fake reviews
-    // This could include checking:
-    // - Review velocity from same user
-    // - Similar content patterns
-    // - Unusual rating distributions
-    // - Geographic inconsistencies
-
-    return false; // Placeholder implementation
   }
 
   /**
@@ -1794,10 +1477,6 @@ export class ReviewsService {
       matchStage.type = filters.type;
     }
 
-    if (filters.sentiment !== null && filters.sentiment !== undefined) {
-      matchStage['sentimentAnalysis.sentiment'] = filters.sentiment;
-    }
-
     if (filters.minRating || filters.maxRating) {
       const overallRatingFilter: { $gte?: number; $lte?: number } = {};
       if (filters.minRating) {
@@ -1833,14 +1512,6 @@ export class ReviewsService {
     if (filters.tags) {
       const tagArray = filters.tags.split(',').map(tag => tag.trim());
       matchStage.tags = { $in: tagArray };
-    }
-
-    if (filters.search) {
-      searchRegex.addWordsSearch(matchStage, filters.search, [
-        'title',
-        'comment',
-        'sentimentAnalysis.keywords',
-      ]);
     }
 
     pipeline.push({ $match: matchStage });
@@ -1907,46 +1578,6 @@ export class ReviewsService {
       this.logger.log(`Recalculated ratings for ${updated} establishments`);
     } catch (error) {
       this.logger.error('Failed to recalculate establishment ratings:', error);
-    }
-  }
-
-  @Cron(CronSchedule.REVIEW_MODERATION_HOURLY)
-  async processManualModerationQueue(): Promise<void> {
-    await this.cronLock.runExclusive(
-      CronLockName.REVIEW_REMINDERS,
-      CronLockTtl.STANDARD,
-      async () => {
-        await this.runManualModerationQueue();
-      },
-    );
-  }
-
-  private async runManualModerationQueue(): Promise<void> {
-    try {
-      const reviewsToModerate = await this.reviewModel
-        .find({
-          'moderationInfo.manualModerationRequired': true,
-          status: { $in: [ReviewStatus.PENDING, ReviewStatus.FLAGGED] },
-        })
-        .select('_id status moderationInfo userId establishmentId rating')
-        .limit(100)
-        .lean();
-
-      if (reviewsToModerate.length > 0) {
-        this.logger.log(`Found ${reviewsToModerate.length} reviews requiring manual moderation`);
-
-        // Emit event for admin notification
-        await this.eventBus.emit('reviews.moderation_required', {
-          count: reviewsToModerate.length,
-          reviews: reviewsToModerate.map(r => ({
-            id: r._id,
-            flags: r.moderationInfo.autoModerationFlags,
-            createdAt: r.createdAt,
-          })),
-        });
-      }
-    } catch (error) {
-      this.logger.error('Failed to process manual moderation queue:', error);
     }
   }
 }

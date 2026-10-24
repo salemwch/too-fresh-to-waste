@@ -11,7 +11,8 @@
  * Falls back to `totalOrdersCount` for accounts created before the migration.
  */
 
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, Platform } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
@@ -31,14 +32,19 @@ const CO2_PER_KG = 2.5;
 const WATER_PER_KG = 810;
 
 /** Format large numbers (e.g. 34000 → "34.0K") */
-function formatCompact(n: number): string {
-  if (n >= 1000) {
-    return `${(n / 1000).toFixed(1)}K`;
-  }
-  return String(n);
+/**
+ * 2430 -> "2.4K", "2,4 k", "2.4 ألف": the reader's own short form. A hand-made
+ * "K" was English in every language.
+ */
+function formatCompact(n: number, language: string): string {
+  return new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(
+    n,
+  );
 }
 
 interface StatCard {
+  /** Stable list key; the label is translated and not a safe key. */
+  id: 'bagsCard' | 'co2Card' | 'waterCard';
   value: string;
   label: string;
   sublabel: string;
@@ -51,36 +57,49 @@ const TEXT_SECONDARY = colorTokens.base.neutral[700];
 const SHADOW = '#000';
 
 const ImpactStatsRowComponent: React.FC<ImpactStatsRowProps> = ({ totalBagsSaved }) => {
+  const { t, i18n } = useTranslation();
   const totalWeightKg = totalBagsSaved * DEFAULT_WEIGHT_PER_BAG_KG;
   const co2Saved = Math.round(totalWeightKg * CO2_PER_KG);
   const waterSaved = Math.round(totalWeightKg * WATER_PER_KG);
 
-  const cards: StatCard[] = [
-    {
-      value: String(totalBagsSaved),
-      label: 'Bags',
-      sublabel: 'Saved',
-    },
-    {
-      value: `${co2Saved}`,
-      label: 'kg CO\u2082',
-      sublabel: 'Saved',
-    },
-    {
-      value: formatCompact(waterSaved),
-      label: 'Liters',
-      sublabel: 'Water',
-    },
-  ];
+  const cards: StatCard[] = useMemo(
+    () => [
+      {
+        id: 'bagsCard',
+        value: String(totalBagsSaved),
+        label: t('loyalty.impact.bags', { count: totalBagsSaved }),
+        sublabel: t('loyalty.impact.bagsSaved', { count: totalBagsSaved }),
+      },
+      {
+        id: 'co2Card',
+        value: `${co2Saved}`,
+        label: t('loyalty.impact.co2Unit'),
+        sublabel: t('loyalty.impact.co2Saved'),
+      },
+      {
+        id: 'waterCard',
+        value: formatCompact(waterSaved, i18n.language),
+        label: t('loyalty.impact.liters', { count: waterSaved }),
+        sublabel: t('loyalty.impact.water'),
+      },
+    ],
+    [t, i18n.language, totalBagsSaved, co2Saved, waterSaved],
+  );
 
   return (
     <View style={styles.container}>
-      <Text variant='body' size='xs' weight='semibold' style={styles.sectionLabel}>
-        IMPACT
+      <Text
+        variant='body'
+        size='xs'
+        weight='semibold'
+        transform='uppercase'
+        style={styles.sectionLabel}
+      >
+        {t('loyalty.impact.header')}
       </Text>
       <View style={styles.row}>
         {cards.map(card => (
-          <View key={card.label} style={styles.card}>
+          <View key={card.id} style={styles.card}>
             <Text variant='headline' size='lg' weight='bold' style={styles.value}>
               {card.value}
             </Text>

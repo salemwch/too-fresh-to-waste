@@ -4,6 +4,7 @@
  */
 
 import React, { memo, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, FlatList } from 'react-native';
 
 import { Icon, Text } from '@/design-system/components/atoms';
@@ -37,6 +38,7 @@ const LOCKED_TEXT_COLOR = colorTokens.light.onSurfaceVariant;
 const SURFACE = '#FFFFFF';
 
 const BadgeCell: React.FC<{ item: BadgeItem }> = ({ item }) => {
+  const { t } = useTranslation();
   const iconCircleStyle = {
     backgroundColor: item.earned ? item.meta.bgColor : LOCKED_BADGE_BACKGROUND,
     borderColor: item.earned ? item.meta.color : LOCKED_BADGE_BORDER,
@@ -65,13 +67,14 @@ const BadgeCell: React.FC<{ item: BadgeItem }> = ({ item }) => {
         style={[styles.badgeTitle, !item.earned && styles.lockedText]}
         numberOfLines={2}
       >
-        {item.meta.title}
+        {t(item.meta.titleKey)}
       </Text>
     </View>
   );
 };
 
 const BadgeScrollComponent: React.FC<BadgeScrollProps> = ({ earnedBadges: earnedBadgesRaw }) => {
+  const { t } = useTranslation();
   const earnedBadges = earnedBadgesRaw ?? NO_BADGES;
 
   const earnedSet = useMemo(() => {
@@ -111,7 +114,7 @@ const BadgeScrollComponent: React.FC<BadgeScrollProps> = ({ earnedBadges: earned
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <Text variant='title' size='md' weight='semibold'>
-          Badges
+          {t('loyalty.badges.header')}
         </Text>
         <Text variant='body' size='sm' color='secondary'>
           {earnedCount}/{totalCount}

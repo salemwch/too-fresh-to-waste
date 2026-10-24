@@ -117,9 +117,7 @@ export function GoogleSignInButton({ referralCode }: GoogleSignInButtonProps) {
         </Text>
       </Pressable>
       {error !== null && (
-        <View
-          style={[styles.errorRow, { backgroundColor: theme.colors.errorContainer ?? '#FEE2E2' }]}
-        >
+        <View style={[styles.errorRow, { backgroundColor: theme.colors.errorContainer }]}>
           <Icon
             name='alert-circle-outline'
             family='Ionicons'

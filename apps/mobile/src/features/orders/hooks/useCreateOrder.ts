@@ -10,6 +10,7 @@
 
 import { useState, useCallback, useRef } from 'react';
 
+import i18n from '@/i18n';
 import { Logger } from '@/utils/logger';
 
 import { ordersService } from '../services/ordersService';
@@ -17,30 +18,31 @@ import { isPhoneVerificationRequired } from '../types/order.types';
 import { createIdempotencyKey, orderAttemptSignature } from '../utils/orderIdempotency';
 
 import type { CreateOrderDto, Order } from '../types/order.types';
+import type { ServiceError } from '@/utils/serviceError';
 
-const FRIENDLY_ORDER_ERRORS: Record<string, string> = {
-  'user not found': 'Unable to process your order. Please log in again.',
-  'offer not found': 'This offer is no longer available.',
-  'establishment not found': 'This store is temporarily unavailable.',
-  'insufficient stock': 'Sorry, this item is no longer available in the requested quantity.',
-};
-
-function sanitizeOrderError(raw: string): string {
-  const lower = raw.toLowerCase().trim();
-  for (const [pattern, friendly] of Object.entries(FRIENDLY_ORDER_ERRORS)) {
-    if (lower.includes(pattern)) return friendly;
+/**
+ * What the checkout says when an order is refused.
+ *
+ * The API answers in the request's language from its error catalog
+ * (food-waste-backend common/errors/catalog), so a refusal that carries its
+ * error code is shown as sent. So is a request the server never answered:
+ * ordersService gives it the translated copy for its category. Anything else
+ * (a reply without a code, an error thrown in the app) may be technical text
+ * and gets the generic copy.
+ *
+ * This replaced a table of English phrases, which only ever matched English
+ * replies and answered every language in English.
+ */
+function orderFailureMessage(error: unknown): string {
+  if (error instanceof Error && error.message !== '') {
+    // ordersService rejects with these fields (utils/serviceError.ts); each is
+    // optional and checked before use.
+    const { code, isNetworkFailure } = error as ServiceError;
+    if ((typeof code === 'string' && code !== '') || isNetworkFailure === true) {
+      return error.message;
+    }
   }
-  if (
-    lower.includes('not found') ||
-    lower.includes('internal') ||
-    lower.includes('exception') ||
-    lower.includes('cannot') ||
-    lower.includes('null') ||
-    lower.includes('undefined')
-  ) {
-    return 'Something went wrong. Please try again.';
-  }
-  return raw;
+  return i18n.t('errors.generic');
 }
 
 /**
@@ -252,10 +254,7 @@ export const useCreateOrder = (options?: UseCreateOrderOptions): UseCreateOrderR
           attemptRef.current = null;
         }
 
-        // ✅ Handle other errors — show user-friendly message, not raw backend text
-        const errorMessage = sanitizeOrderError(
-          error instanceof Error ? error.message : 'Failed to create order',
-        );
+        const errorMessage = orderFailureMessage(error);
 
         setState({
           isLoading: false,

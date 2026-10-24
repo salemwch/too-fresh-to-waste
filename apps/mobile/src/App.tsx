@@ -12,6 +12,7 @@ import { PersistGate } from 'redux-persist/integration/react';
 
 import { ForceUpdateModal } from '@/components/ForceUpdateModal';
 import { SoftUpdateBanner } from '@/components/SoftUpdateBanner';
+import { StorageRecoveryBanner } from '@/components/StorageRecoveryBanner';
 import { environment, validateEnvironmentConfig } from '@/config/environment';
 import { ThemedStatusBar } from '@/design-system/components/atoms/ThemedStatusBar';
 import { DARK_MODE_ENABLED, ThemeProvider } from '@/design-system/providers';
@@ -21,6 +22,8 @@ import { authKeys } from '@/features/auth/queryKeys';
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
 import { QueryProvider } from '@/lib/react-query';
 import { RootNavigator } from '@/navigation';
+import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
+import { queueOwnerFor } from '@/services/queueOwner';
 import { store, persistor } from '@/store';
 import { RehydrationGate } from '@/store/rehydrationOrchestrator';
 import { useAppVersionCheck } from '@/hooks/useAppVersionCheck';
@@ -28,8 +31,9 @@ import { useRealtimeSocket } from '@/hooks/useRealtimeSocket';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 import { analytics } from '@/utils/analytics';
+import { reportStorageState } from '@/storage/storageTelemetry';
 import { initSentryIfNeeded } from '@/utils/sentryInit';
-import { toastConfig } from '@/utils/toast';
+import { ToastHost } from '@/utils/toast';
 
 import type { ErrorInfo, ReactNode } from 'react';
 import type { RootState } from '@/store';
@@ -229,6 +233,13 @@ function AppContent(): React.JSX.Element {
     }
   }, [flowState, userId]);
 
+  // The offline queue sends, shows and replaces only the signed-in account's
+  // writes (services/queueOwner says when that changes).
+  useEffect(() => {
+    const owner = queueOwnerFor(flowState, userId);
+    if (owner !== undefined) offlineWriteQueue.setOwner(owner);
+  }, [flowState, userId]);
+
   // ✅ Register / unregister FCM token based on auth state
   useEffect(() => {
     if (flowState === AuthFlowState.AUTHENTICATED) {
@@ -300,6 +311,7 @@ function AppContent(): React.JSX.Element {
         updateUrl={versionCheck.updateUrl}
         onDismiss={versionCheck.dismiss}
       />
+      <StorageRecoveryBanner />
       {/* Under edge-to-edge, StatusBarModule.setColor and setTranslucent
           are guarded by isEdgeToEdgeFeatureFlagOn and return early —
           backgroundColor and translucent props are no-ops. Only barStyle
@@ -317,7 +329,7 @@ function AppContent(): React.JSX.Element {
         updateUrl={versionCheck.updateUrl}
         latestVersion={versionCheck.latestVersion}
       />
-      <Toast config={toastConfig} />
+      <ToastHost />
     </>
   );
 }
@@ -344,6 +356,7 @@ function App(): React.JSX.Element {
     const cancelDeferredServices = runWhenIdle(() => {
       // --- Sentry ---
       initSentryIfNeeded();
+      reportStorageState();
 
       // --- Offline manager ---
       const { offlineManager } =

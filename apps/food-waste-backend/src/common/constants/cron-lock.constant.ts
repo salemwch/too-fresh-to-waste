@@ -61,11 +61,7 @@ export const CronLockName = {
   INVENTORY_DAILY: 'inventory.daily-reconciliation',
 
   // ── Reviews ──────────────────────────────────────────────────────────────
-  REVIEW_ANALYTICS_DAILY: 'reviews.analytics-daily',
-  REVIEW_ANALYTICS_WEEKLY: 'reviews.analytics-weekly',
-  REVIEW_ANALYTICS_TRENDING: 'reviews.analytics-trending',
   REVIEW_CLEANUP: 'reviews.cleanup',
-  REVIEW_REMINDERS: 'reviews.reminders',
 
   // ── Moderation ───────────────────────────────────────────────────────────
   MODERATION_HOURLY: 'moderation.hourly',

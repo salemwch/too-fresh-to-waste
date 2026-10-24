@@ -97,11 +97,11 @@ export function refreshTokenSafe(dispatch: AppDispatch): Promise<RefreshResult> 
 
       // Rejected path. The thunk classifies the failure on the payload.
       const payload = action.payload as
-        | { message?: string; isNetworkError?: boolean; isTokenRejected?: boolean }
-        | undefined;
+        { message?: string; isNetworkError?: boolean; isTokenRejected?: boolean } | undefined;
 
       const isNetworkError = payload?.isNetworkError === true;
       const isTokenRejected = payload?.isTokenRejected === true;
+      // i18n-exempt: logged and sent to analytics (authSessionMiddleware), never shown.
       const message =
         typeof payload?.message === 'string' && payload.message !== ''
           ? payload.message

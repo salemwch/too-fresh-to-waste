@@ -1,4 +1,6 @@
+import { PointReasonCode } from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Document, Types } from 'mongoose';
 
 export enum BadgeType {
@@ -34,6 +36,32 @@ export class Badge {
   iconUrl!: string;
 }
 
+/**
+ * The numbers in a transaction's reason (`{ bags: 2 }`, `{ day: 5 }`), which
+ * the app interpolates into its translated label. Fixed optional fields rather
+ * than a free-form map, so each one is validated and documented.
+ */
+@Schema({ _id: false })
+export class PointReasonParams {
+  @ApiPropertyOptional({ type: Number, description: 'Bags picked up, bought or sold' })
+  @Prop({ type: Number })
+  bags?: number;
+
+  @ApiPropertyOptional({ type: Number, description: 'Login streak day reached' })
+  @Prop({ type: Number })
+  day?: number;
+
+  @ApiPropertyOptional({ type: Number, description: 'Length of the purchase streak window' })
+  @Prop({ type: Number })
+  days?: number;
+}
+
+/** What a points award was for: every caller of `LoyaltyService.addPoints` names one. */
+export interface PointReason {
+  code: PointReasonCode;
+  params?: PointReasonParams;
+}
+
 @Schema({ _id: false })
 export class PointTransaction {
   @Prop({ required: true })
@@ -42,8 +70,25 @@ export class PointTransaction {
   @Prop({ required: true, enum: ['earned', 'redeemed', 'expired', 'donated'] })
   type!: string;
 
+  /**
+   * English text. Still written next to `reasonCode` because older app
+   * versions show it, and the only text on rows stored before codes existed.
+   * Free text as typed for `ADMIN_ADJUSTMENT` and `DONATION_MESSAGE`.
+   */
   @Prop({ required: true })
   reason!: string;
+
+  /**
+   * What the transaction was for, so an app can translate it. Optional: rows
+   * stored before it existed have none, and are not backfilled.
+   */
+  @ApiPropertyOptional({ type: String, enum: PointReasonCode, enumName: 'PointReasonCode' })
+  @Prop({ type: String, enum: Object.values(PointReasonCode) })
+  reasonCode?: PointReasonCode | undefined;
+
+  @ApiPropertyOptional({ type: () => PointReasonParams })
+  @Prop({ type: PointReasonParams })
+  reasonParams?: PointReasonParams | undefined;
 
   @Prop({ type: Types.ObjectId, ref: 'Order' })
   orderId?: Types.ObjectId | undefined;
@@ -59,6 +104,26 @@ export class PointTransaction {
 
   @Prop({ type: Number })
   bagCount?: number | undefined;
+
+  /**
+   * On an order's points row only: whether its bags were counted toward the
+   * purchase streak. Written `false` with the row and flipped to `true` by
+   * the update that counts the bags, so a redelivered `order.completed`
+   * counts them once, ever, also when the first delivery stopped between the
+   * points and the streak. Absent on rows stored before 2026-10-24, whose bags
+   * were counted then: absent never matches, so they are never counted again.
+   */
+  @Prop({ type: Boolean })
+  streakBagsCounted?: boolean | undefined;
+
+  /**
+   * On an order's points row only: the once-per-order work its
+   * `order.completed` still owes (`ORDER_EFFECTS`). Each is taken off by the
+   * transaction that does it, so a redelivery finds it gone. Absent on rows
+   * stored before 2026-10-24, whose work was done then: nothing to take off.
+   */
+  @Prop({ type: [String], default: undefined })
+  orderEffectsPending?: string[] | undefined;
 }
 
 @Schema({ _id: false })
@@ -100,6 +165,14 @@ export class FriendReferral {
   @Prop({ required: true, default: 0 })
   friendBagCount!: number;
 
+  /**
+   * The orders already counted in `friendBagCount`, so a redelivered
+   * `order.completed` counts nothing. Bounded: counting stops when the
+   * referral leaves PENDING, a few orders in.
+   */
+  @Prop({ type: [Types.ObjectId], default: undefined })
+  countedOrderIds?: Types.ObjectId[] | undefined;
+
   @Prop({ required: true, enum: FriendReferralStatus, default: FriendReferralStatus.PENDING })
   status!: FriendReferralStatus;
 
@@ -137,6 +210,13 @@ export class BusinessReferral {
   @Prop({ required: true, default: 0 })
   businessOrderCount!: number;
 
+  /**
+   * The orders already counted in `businessOrderCount`, so a redelivered
+   * `order.completed` counts nothing. Bounded like the friend referral's.
+   */
+  @Prop({ type: [Types.ObjectId], default: undefined })
+  countedOrderIds?: Types.ObjectId[] | undefined;
+
   @Prop({ type: Date })
   firstSaleAt?: Date;
 
@@ -162,14 +242,40 @@ export class LoginStreak {
   @Prop()
   lastLoginDate?: Date; // Last login date (used to check if streak continues)
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop({ default: 0 })
-  pointsEarnedThisMonth!: number; // Max 20 points/month (10 days × 2 pts)
+  pointsEarnedThisMonth!: number;
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop()
-  monthlyResetDate?: Date; // When this month's streak points reset
+  monthlyResetDate?: Date;
 
   @Prop({ default: 0 })
   longestStreak!: number; // Historical best
+
+  /**
+   * Streak points earned in the season that started at `seasonStartDate`
+   * (max `LOGIN_STREAK_MAX_POINTS_PER_SEASON`). Trusted only for that season;
+   * otherwise recounted from `pointsHistory` (utils/streak-season.util.ts).
+   */
+  @Prop({ type: Number, default: 0 })
+  pointsEarnedThisSeason!: number;
+
+  /**
+   * `cycleStartDate` of the season the counter above belongs to; the epoch
+   * when no season had started. null = never counted (stored before seasons).
+   */
+  @Prop({ type: Date, default: null })
+  seasonStartDate!: Date | null;
+
+  /**
+   * The `lastLoginDate` the season counter was written with. A version that
+   * pays a login without knowing the counter (a rollback) moves
+   * `lastLoginDate` alone, and the mismatch makes the next read recount from
+   * the ledger instead of trusting a stale counter.
+   */
+  @Prop({ type: Date, default: null })
+  seasonCountedAt!: Date | null;
 }
 
 // =============================================================================
@@ -184,14 +290,31 @@ export class PurchaseStreak {
   @Prop()
   periodStartDate?: Date; // When current 15-day period started
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop({ default: false })
-  completedThisMonth!: boolean; // Already earned 10 pts this month?
+  completedThisMonth!: boolean;
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop()
-  monthlyResetDate?: Date; // When monthly completion flag resets
+  monthlyResetDate?: Date;
 
   @Prop({ default: 0 })
   totalStreaksCompleted!: number; // Historical count
+
+  /**
+   * Bonuses paid in the season that started at `seasonStartDate` (max
+   * `PURCHASE_STREAK_MAX_PER_SEASON`). Trusted only for that season;
+   * otherwise recounted from `pointsHistory` (utils/streak-season.util.ts).
+   */
+  @Prop({ type: Number, default: 0 })
+  completionsThisSeason!: number;
+
+  /**
+   * `cycleStartDate` of the season the count above belongs to; the epoch when
+   * no season had started. null = never counted (stored before seasons).
+   */
+  @Prop({ type: Date, default: null })
+  seasonStartDate!: Date | null;
 }
 
 // =============================================================================

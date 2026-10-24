@@ -50,7 +50,8 @@ export const loginAsync = createAsyncThunk(
 
       // Preserve field-specific error information from backend (field, type)
       // for inline error display in the form
-      let errorMessage = 'Login failed';
+      // A key until a message is found: resolveAuthError translates it.
+      let errorMessage = 'errors.generic';
 
       // Extract message from AppError or Error
       if (error !== null && error !== undefined && typeof error === 'object') {

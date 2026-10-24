@@ -249,7 +249,9 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
       <View style={[styles.progressBarContainer, progressBarStyle]}>
         <View style={styles.progressBarLabel}>
           <Text style={styles.strengthLabel}>{t('auth.passwordStrength')}</Text>
-          <Text style={[styles.strengthScore, { color: strength.color }]}>{strength.label}</Text>
+          <Text style={[styles.strengthScore, { color: strength.color }]}>
+            {t(strength.label.key, strength.label.values)}
+          </Text>
         </View>
 
         <Progress.Bar
@@ -299,7 +301,9 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
           <Icon name={iconName} size={iconSize} color={iconColor} />
         </View>
 
-        <Text style={[textBaseStyle, textStateStyle, ruleTextStyle]}>{rule.label}</Text>
+        <Text style={[textBaseStyle, textStateStyle, ruleTextStyle]}>
+          {t(rule.label.key, rule.label.values)}
+        </Text>
       </View>
     );
   };
@@ -353,25 +357,25 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
   const renderFeedback = () => {
     if (!showFeedback || feedback.length === 0) return null;
 
-    // Determine feedback style based on content
-    const getFeedbackStyle = () => {
-      if (isValid) return styles.feedbackTextSuccess;
-      if (feedback.some(msg => msg.toLowerCase().includes('weak'))) {
-        return styles.feedbackTextError;
-      }
-      return undefined;
-    };
+    // Success style once valid. This used to also look for the English word
+    // "weak" in the message to pick the error style; none of the hook's
+    // feedback messages ever contained it, and matching translated text could
+    // not work in French or Arabic anyway, so that dead branch is gone.
+    const feedbackStyle = isValid ? styles.feedbackTextSuccess : undefined;
 
     return (
       <View style={styles.feedbackContainer}>
-        {feedback.map((message, index) => (
-          <Text
-            key={`feedback-${message.substring(0, 20)}-${index}`}
-            style={[styles.feedbackText, getFeedbackStyle(), feedbackTextStyle]}
-          >
-            {index === 0 ? message : `• ${message}`}
-          </Text>
-        ))}
+        {feedback.map((entry, index) => {
+          const message = t(entry.key, entry.values);
+          return (
+            <Text
+              key={`feedback-${entry.key}`}
+              style={[styles.feedbackText, feedbackStyle, feedbackTextStyle]}
+            >
+              {index === 0 ? message : `• ${message}`}
+            </Text>
+          );
+        })}
       </View>
     );
   };
@@ -397,7 +401,7 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
             different orange from the box around it. */}
         <Icon name='warning' size={20} color={theme.colors.warning} />
         <Text style={styles.warningBannerText}>
-          Password is too weak. Backend requires at least &ldquo;Fair&rdquo; strength.
+          {t('auth.passwordTooWeakBanner', { level: t('auth.passwordStrengthLevel.fair') })}
         </Text>
       </View>
     );

@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { ChartColumn, FileText, Lock, Star } from 'lucide-react';
+import { ChartColumn, CircleAlert, FileText, Lock, Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { Button } from '@/components/ui/button';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
 import { SubscriptionModal } from './subscription-modal';
 
@@ -55,16 +56,53 @@ function PlaceholderSkeleton() {
   );
 }
 
+/**
+ * Shows its children only to a merchant whose establishment is on the Pro plan.
+ *
+ * Until the establishment has loaded, neither the page nor the upsell is shown,
+ * only the page-shaped skeleton: the upsell would flash at a Pro merchant, and
+ * the page would flash at everyone else. A lookup that failed with nothing
+ * loaded is an error with a retry, not the upsell, since the plan is unknown;
+ * a refetch that failed after a load keeps rendering by the loaded data. The backend's
+ * `ProSubscriptionGuard` enforces the same rule on the data itself.
+ */
 export function ProGate({ children }: { children: React.ReactNode }) {
-  const { data: establishment } = useMyEstablishment();
+  const { data: establishment, isPending, isError, refetch } = useMyEstablishment();
   const t = useTranslations('subscription');
+  const tc = useTranslations('common');
   const [modalOpen, setModalOpen] = useState(false);
 
-  // TODO: remove this bypass after video recording
-  const BYPASS_FOR_VIDEO = true;
-  const isPro = BYPASS_FOR_VIDEO || establishment?.subscriptionTier === 'pro';
+  if (isPending) {
+    return (
+      <div role='status' aria-busy='true' data-testid='pro-gate-loading'>
+        <span className='sr-only'>{tc('loading')}</span>
+        <div className='motion-safe:animate-pulse'>
+          <PlaceholderSkeleton />
+        </div>
+      </div>
+    );
+  }
 
-  if (isPro) return <>{children}</>;
+  // Only when there is no answer at all. TanStack Query v5 keeps the last data
+  // when a background refetch fails and sets `isError` beside it; the plan is
+  // still known from that data, so a Pro merchant keeps the page. `null` is an
+  // answer (no establishment), so it is rendered by the data too.
+  if (isError && establishment === undefined) {
+    return (
+      <div
+        role='alert'
+        className='flex flex-col items-center justify-center gap-md py-4xl text-center'
+      >
+        <CircleAlert aria-hidden='true' className='size-12 text-destructive' />
+        <p className='text-sm text-muted-foreground max-w-sm'>{t('proCheckFailed')}</p>
+        <Button type='button' variant='outline' onClick={() => void refetch()}>
+          {tc('retry')}
+        </Button>
+      </div>
+    );
+  }
+
+  if (establishment?.subscriptionTier === 'pro') return <>{children}</>;
 
   return (
     <>
@@ -75,17 +113,20 @@ export function ProGate({ children }: { children: React.ReactNode }) {
         <div className='absolute inset-0 flex flex-col items-center justify-center'>
           <div className='flex flex-col items-center gap-lg text-center max-w-sm'>
             <div className='h-14 w-14 rounded-2xl bg-primary/10 grid place-items-center'>
-              <Lock className='size-7 text-primary' />
+              <Lock aria-hidden='true' className='size-7 text-primary' />
             </div>
             <h3 className='text-lg font-semibold text-foreground'>{t('proOnly')}</h3>
             <p className='text-sm text-muted-foreground'>{t('proOnlyDescription')}</p>
-            <button
-              type='button'
-              onClick={() => setModalOpen(true)}
-              className='inline-flex items-center gap-sm rounded-lg bg-primary px-xl py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90'
-            >
-              {t('upgradeToPro')}
-            </button>
+            {/* No establishment, nothing to upgrade: the button opened nothing. */}
+            {establishment && (
+              <button
+                type='button'
+                onClick={() => setModalOpen(true)}
+                className='inline-flex items-center gap-sm rounded-lg bg-primary px-xl py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+              >
+                {t('upgradeToPro')}
+              </button>
+            )}
           </div>
         </div>
       </div>

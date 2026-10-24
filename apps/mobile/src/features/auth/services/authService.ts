@@ -72,6 +72,22 @@ function errorTypeFor(status: number | undefined, code: string | undefined): Err
   return ErrorType.CLIENT_ERROR;
 }
 
+/**
+ * A request that never reached the server: no connection (ERR_NETWORK, what
+ * React Native's XHR adapter reports), DNS failure, refused or reset. The same
+ * codes categorizeError treats as a network failure, plus ECONNRESET. They are
+ * NETWORK so a token refresh keeps the session: classifyRefreshFailure reads
+ * the type, and the message is translated copy it cannot read.
+ */
+const UNREACHED_CODES: ReadonlySet<string> = new Set([
+  'ERR_NETWORK',
+  'NETWORK_ERROR',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+
 class AuthService {
   private readonly baseURL: string;
   private readonly timeout: number;
@@ -202,24 +218,19 @@ class AuthService {
     // reachable, it is just slow - a cold start on Render answers in ~54s
     // against a 15s client timeout - so telling the user to check their
     // internet is both wrong and unactionable. `errorCode` is what callers
-    // branch on; the message is a developer-facing fallback.
+    // branch on.
     if (
       errorCode === 'ECONNABORTED' ||
       errorCode === 'ETIMEDOUT' ||
       errorMessage.toLowerCase().includes('timeout')
     ) {
-      // `errorCode` is what the sign-in thunks branch on to pick a translation.
-      // The message stays a readable English sentence because other screens
-      // (VerifyPhone, ResetPassword) render it through `getErrorMessage`
-      // untranslated - a bare "Request timed out" would be a downgrade there.
-      throw ErrorHandler.createError(
-        ErrorType.NETWORK,
-        'The server is taking longer than usual to respond. Please try again in a moment.',
-        {
-          errorCode: 'TIMEOUT',
-          ...(error instanceof Error ? { originalError: error } : {}),
-        },
-      );
+      // `errorCode` is what the sign-in thunks branch on. The message is the
+      // same copy, translated, because other screens (Login's resend,
+      // VerifyPhone, ResetPassword) show it as is through `getErrorMessage`.
+      throw ErrorHandler.createError(ErrorType.NETWORK, i18n.t('auth.errorServerSlow'), {
+        errorCode: 'TIMEOUT',
+        ...(error instanceof Error ? { originalError: error } : {}),
+      });
     }
 
     // Axios v1 reports a failed connection as ERR_NETWORK. The previous
@@ -227,22 +238,20 @@ class AuthService {
     // define - `!undefined` is always true, so this branch swallowed every
     // error that reached it regardless of cause, including the UNKNOWN case
     // below. Match on the code alone.
-    if (errorCode === 'ERR_NETWORK' || errorCode === 'NETWORK_ERROR') {
-      throw ErrorHandler.createError(
-        ErrorType.NETWORK,
-        'No connection to the server. Check your internet and try again.',
-        {
-          errorCode: 'OFFLINE',
-          ...(error instanceof Error ? { originalError: error } : {}),
-        },
-      );
+    if (errorCode !== undefined && UNREACHED_CODES.has(errorCode)) {
+      throw ErrorHandler.createError(ErrorType.NETWORK, i18n.t('auth.errorNoConnection'), {
+        errorCode: 'OFFLINE',
+        ...(error instanceof Error ? { originalError: error } : {}),
+      });
     }
 
     NetworkLogger.logError(url, error as Error);
 
+    // The technical message stays on originalError, for the logs; screens show
+    // this one through getErrorMessage.
     throw ErrorHandler.createError(
       ErrorType.UNKNOWN,
-      error instanceof Error ? error.message : 'An unexpected error occurred',
+      i18n.t('errors.generic'),
       error instanceof Error ? { originalError: error } : {},
     );
   }

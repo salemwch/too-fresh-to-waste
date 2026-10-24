@@ -1,6 +1,13 @@
 import { DateTime } from 'luxon';
 
 /**
+ * The zone business days, months and years are counted in. For MongoDB date
+ * operators (`$dateToString`, `$dateTrunc`, `$hour`), which count in UTC unless
+ * given a `timezone`.
+ */
+export const BUSINESS_TIMEZONE = 'Africa/Tunis';
+
+/**
  * Timezone Utility Service
  *
  * Handles conversion between local timezones (primarily Africa/Tunis) and UTC.
@@ -16,7 +23,7 @@ export class TimezoneUtil {
   /**
    * Default timezone for the application (Tunisia)
    */
-  private static readonly DEFAULT_TIMEZONE = 'Africa/Tunis';
+  private static readonly DEFAULT_TIMEZONE = BUSINESS_TIMEZONE;
 
   /**
    * Convert a datetime string to UTC.
@@ -142,5 +149,67 @@ export class TimezoneUtil {
   static getEndOfDay(date: Date, timezone: string = this.DEFAULT_TIMEZONE): Date {
     const localDateTime = DateTime.fromJSDate(date, { zone: 'UTC' }).setZone(timezone);
     return localDateTime.endOf('day').toUTC().toJSDate();
+  }
+
+  /**
+   * Monday 00:00 of the week `date` falls in, in `timezone` (ISO week: the
+   * Tunisian working week starts on Monday).
+   *
+   * Business days are Tunis days; never build them with `setHours(0, 0, 0, 0)`,
+   * which reads the server's zone (UTC in production) and starts the day an
+   * hour late in Tunis.
+   */
+  static getStartOfWeek(date: Date, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).startOf('week').toJSDate();
+  }
+
+  /** The 1st of the month `date` falls in, at 00:00 in `timezone`. */
+  static getStartOfMonth(date: Date, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).startOf('month').toJSDate();
+  }
+
+  /** The 1st of the quarter (January, April, July, October) `date` falls in, at 00:00 in `timezone`. */
+  static getStartOfQuarter(date: Date, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).startOf('quarter').toJSDate();
+  }
+
+  /** 1 January of the year `date` falls in, at 00:00 in `timezone`. */
+  static getStartOfYear(date: Date, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).startOf('year').toJSDate();
+  }
+
+  /**
+   * `date` moved by `days` calendar days in `timezone`, keeping its wall-clock
+   * time (a day across a DST change is 23 or 25 hours, not 24).
+   */
+  static addDays(date: Date, days: number, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).plus({ days }).toJSDate();
+  }
+
+  /**
+   * `date` moved by `months` calendar months in `timezone`, keeping its
+   * wall-clock time. A day the target month lacks is clamped to its last day:
+   * 31 March less one month is 28 February, where `Date.setMonth` rolls over
+   * to 3 March.
+   */
+  static addMonths(date: Date, months: number, timezone: string = this.DEFAULT_TIMEZONE): Date {
+    return DateTime.fromJSDate(date, { zone: timezone }).plus({ months }).toJSDate();
+  }
+
+  /**
+   * The calendar day (`YYYY-MM-DD`) `date` falls on in `timezone`; null for an
+   * invalid date rather than a guessed day.
+   */
+  static getCalendarDay(date: Date, timezone: string = this.DEFAULT_TIMEZONE): string | null {
+    return DateTime.fromJSDate(date, { zone: timezone }).toISODate();
+  }
+
+  /**
+   * The calendar month (`YYYY-MM`) `date` falls in, in `timezone`; null for an
+   * invalid date rather than a guessed month.
+   */
+  static getCalendarMonth(date: Date, timezone: string = this.DEFAULT_TIMEZONE): string | null {
+    const local = DateTime.fromJSDate(date, { zone: timezone });
+    return local.isValid ? local.toFormat('yyyy-MM') : null;
   }
 }

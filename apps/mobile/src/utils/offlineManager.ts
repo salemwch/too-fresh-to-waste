@@ -33,6 +33,7 @@ import i18n from '@/i18n';
 
 import { Logger } from './logger';
 import { SafeAnalytics } from './safeAnalytics';
+import { SUCCESS_TOAST_MS } from './toastTiming';
 
 /**
  * Offline Manager State
@@ -166,7 +167,6 @@ const showOfflineToastIfNeeded = (): void => {
     // Translated at show time, so the toast follows the current language.
     text1: i18n.t('common.noInternetConnection'),
     text2: i18n.t('common.offlineFeaturesLimited'),
-    position: 'bottom',
     visibilityTime: CONFIG.TOAST_DURATION_MS,
     onHide: () => {
       state.toastVisible = false;
@@ -184,8 +184,7 @@ const showOnlineToast = (): void => {
     type: 'success',
     text1: i18n.t('common.backOnline'),
     text2: i18n.t('common.connectionRestored'),
-    position: 'bottom',
-    visibilityTime: 2000,
+    visibilityTime: SUCCESS_TOAST_MS, // DESIGN.md §13.10
   });
 
   Logger.debug('[OFFLINE-MANAGER] Online toast shown');

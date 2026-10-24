@@ -30,6 +30,7 @@ import type { UpdateUserStatusDto } from '../../admin/dto/user-management.dto';
 import { EstablishmentManagementService } from '../../admin/services/establishment-management.service';
 import { NotificationManagementService } from '../../admin/services/notification-management.service';
 import { UserManagementService } from '../../admin/services/user-management.service';
+import type { CacheService } from '../../common/services/cache.service';
 import type { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { SanitizationUtil } from '../../common/utils/sanitization.util';
 import type { RegexSecurityUtil } from '../../common/utils/regex-security.util';
@@ -164,6 +165,7 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       eventBus,
       config,
       {} as RegexSecurityUtil,
+      { del: jest.fn().mockResolvedValue(undefined) } as unknown as CacheService,
       notifications,
     );
     users = new UserManagementService(

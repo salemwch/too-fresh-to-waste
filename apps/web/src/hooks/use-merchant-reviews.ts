@@ -44,7 +44,6 @@ export function useMerchantReviews(filters: ReviewFilters) {
         limit: filters.limit,
         ...(filters.rating ? { rating: filters.rating } : {}),
         ...(effectiveEstId ? { establishmentId: effectiveEstId } : {}),
-        ...(filters.hasResponse !== undefined ? { hasResponse: filters.hasResponse } : {}),
         ...(filters.sortBy ? { sortBy: filters.sortBy } : {}),
         ...(filters.sortOrder ? { sortOrder: filters.sortOrder } : {}),
       });

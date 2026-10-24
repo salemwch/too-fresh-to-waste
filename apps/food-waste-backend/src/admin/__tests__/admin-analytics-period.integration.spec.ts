@@ -35,6 +35,7 @@
 
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { TimezoneUtil } from '../../common/utils/timezone.util';
 import {
   EstablishmentSchema,
   type EstablishmentDocument,
@@ -70,8 +71,10 @@ describe('AdminAnalyticsService — period filtering against a real MongoDB', ()
    * Today, and already past. This used to be 12:00 today, which is in the future
    * every morning: the service rightly excludes it, so this suite failed before
    * noon and passed after. Halfway between midnight and now is always both.
+   * Midnight in Tunis, as the service counts it: UTC midnight would put this
+   * in yesterday when the suite runs between 00:00 and 01:00 in Tunis.
    */
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfToday = TimezoneUtil.getStartOfDay(now);
   const todayEarlier = new Date(
     startOfToday.getTime() + Math.floor((now.getTime() - startOfToday.getTime()) / 2),
   );

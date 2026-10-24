@@ -33,6 +33,7 @@ import type {
   ReserveQuantityRequest,
 } from '../types/offer.types';
 import type { GeoCoordinates } from '@foodwaste/shared';
+import { toServiceError } from '@/utils/serviceError';
 
 // ============================================================================
 // Types
@@ -118,39 +119,22 @@ class OffersService {
    * Handle and normalize Axios errors
    */
   private handleError(error: unknown, url: string): never {
-    if (axios.isAxiosError(error)) {
-      // Ignore cancellations — expected behavior from TanStack Query
-      if (axios.isCancel(error) || error.code === 'ERR_CANCELED' || error.message === 'canceled') {
-        Logger.debug('Request cancelled (expected)', { url });
-        throw error;
-      }
-
-      const responseData = error.response?.data as { message?: unknown } | undefined;
-      const rawMessage = responseData?.message;
-
-      let message: string;
-      if (typeof rawMessage === 'string') {
-        message = rawMessage;
-      } else if (Array.isArray(rawMessage)) {
-        message = rawMessage.join(', ');
-      } else {
-        message = error.message || 'Failed to fetch offers';
-      }
-
-      Logger.error(
-        'Offers API error',
-        {
-          url,
-          status: error.response?.status,
-        },
-        new Error(message),
-      );
-
-      throw new Error(message);
+    // Ignore cancellations: expected behavior from TanStack Query
+    if (axios.isCancel(error) || (axios.isAxiosError(error) && error.code === 'ERR_CANCELED')) {
+      Logger.debug('Request cancelled (expected)', { url });
+      throw error;
     }
 
-    Logger.error('Network error in offers service', { url }, error as Error);
-    throw new Error('Network error. Please check your connection.');
+    // Keeps the status and category (the screens classify by them) and never
+    // an English message: the backend's own, else the translated copy.
+    const serviceError = toServiceError(error);
+    if (serviceError.isNetworkFailure === true) {
+      // Expected on a phone (poor signal, airplane mode): not an error report.
+      Logger.info('Offers request got no reply', { url });
+    } else {
+      Logger.error('Offers API error', { url, status: serviceError.httpStatus }, serviceError);
+    }
+    throw serviceError;
   }
 
   // ─────────────────────────────────────────────────────────────────────────

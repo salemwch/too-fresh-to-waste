@@ -82,6 +82,7 @@ observability to v2.
 - Donations: order-events.listener.ts
 - Loyalty: order-events.listener.ts, user-events.listener.ts
 - Offers: admin-establishment-events.listener.ts, favorite-events.listener.ts
+  (the favourite listener was removed on 2026-10-23, c2cd99b1)
 - Users: privacy-events.listener.ts, lifecycle-events.listener.ts,
   security-events.listener.ts
 - Reviews: review-event.listener.ts

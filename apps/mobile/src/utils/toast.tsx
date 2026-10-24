@@ -1,11 +1,25 @@
 /**
- * Toast Notification Utility
- * Production-ready toast notifications with custom styling
+ * Toasts, per DESIGN.md §13.10: bottom-centre on mobile, a success gone after
+ * 4 s, an error kept until the user closes it, with a close button.
+ *
+ * Placement lives on the one `<Toast>` root (`ToastHost`, mounted in App);
+ * timing in utils/toastTiming. `toastPolicy.test.ts` fails on any
+ * `Toast.show` that sets its own placement, an error that hides by itself, or
+ * a success with its own time.
  */
 
 import Icon from '@react-native-vector-icons/ionicons';
-import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import i18n from '@/i18n';
@@ -13,96 +27,127 @@ import i18n from '@/i18n';
 import type { ToastConfig, ToastConfigParams } from 'react-native-toast-message';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { toastBottomOffset } from '@/utils/toastPlacement';
+import { ERROR_TOAST_STAYS, SUCCESS_TOAST_MS } from '@/utils/toastTiming';
 
 const { base: sp } = spacingTokens;
 
 type ToastRenderProps = ToastConfigParams<unknown>;
+type ToastKind = 'success' | 'error' | 'info' | 'warning';
 
 const TOAST_COLORS = {
-  surface: '#FFFFFF',
-  shadow: '#000000',
+  surface: colorTokens.base.neutral[0],
+  shadow: colorTokens.base.neutral[1000],
   success: colorTokens.base.success[500],
   error: colorTokens.base.error[500],
-  info: '#3B82F6',
+  info: colorTokens.base.info[500],
   warning: colorTokens.base.warning[500],
   textPrimary: colorTokens.base.neutral[900],
   textSecondary: colorTokens.base.neutral[700],
 } as const;
 
-/**
- * Custom toast configuration with design system styling
- * ✅ Wrapped in Pressable to support onPress
- */
+const KIND = {
+  success: { icon: 'checkmark-circle', label: 'common.a11ySuccessToast' },
+  error: { icon: 'close-circle', label: 'common.a11yErrorToast' },
+  info: { icon: 'information-circle', label: 'common.a11yInfoToast' },
+  warning: { icon: 'warning', label: 'common.a11yWarningToast' },
+} as const;
+
+/** The close button's icon, and the reach that brings its target to 44 pt. */
+const CLOSE_ICON = 20;
+const CLOSE_HIT_SLOP = sp.sm;
+
+interface ToastCardProps extends ToastRenderProps {
+  kind: ToastKind;
+}
+
+function ToastCard({ kind, text1, text2, onPress }: ToastCardProps): React.JSX.Element {
+  const isError = kind === 'error';
+
+  // The live region below announces on Android; iOS has none, so say it.
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const spoken = [text1, text2].filter(Boolean).join('. ');
+    if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
+  }, [text1, text2]);
+
+  return (
+    <Pressable
+      testID='toast-card'
+      accessibilityRole='button'
+      accessibilityLabel={i18n.t(KIND[kind].label)}
+      accessibilityHint={i18n.t('common.a11yDismissToast')}
+      accessibilityLiveRegion={isError ? 'assertive' : 'polite'}
+      onPress={onPress}
+      style={[styles.containerBase, { borderStartColor: TOAST_COLORS[kind] }]}
+    >
+      <View style={styles.iconContainer}>
+        <Icon name={KIND[kind].icon} size={24} color={TOAST_COLORS[kind]} />
+      </View>
+      <View style={styles.textContainer}>
+        <Text style={styles.text1}>{text1}</Text>
+        {text2 ? <Text style={styles.text2}>{text2}</Text> : null}
+      </View>
+      {isError ? (
+        <Pressable
+          accessibilityRole='button'
+          accessibilityLabel={i18n.t('common.close')}
+          accessibilityHint={i18n.t('common.a11yCloseToastHint')}
+          hitSlop={CLOSE_HIT_SLOP}
+          onPress={() => {
+            Toast.hide();
+          }}
+          style={styles.closeButton}
+        >
+          <Icon name='close' size={CLOSE_ICON} color={TOAST_COLORS.textSecondary} />
+        </Pressable>
+      ) : null}
+    </Pressable>
+  );
+}
+
 export const toastConfig: ToastConfig = {
-  success: (props: ToastRenderProps) => (
-    <Pressable
-      accessibilityRole='button'
-      accessibilityLabel={i18n.t('common.a11ySuccessToast')}
-      accessibilityHint={i18n.t('common.a11yDismissToast')}
-      onPress={props.onPress}
-      style={[styles.containerBase, styles.successContainer]}
-    >
-      <View style={styles.iconContainer}>
-        <Icon name='checkmark-circle' size={24} color={TOAST_COLORS.success} />
-      </View>
-      <View style={styles.textContainer}>
-        <Text style={styles.text1}>{props.text1}</Text>
-        {props.text2 && <Text style={styles.text2}>{props.text2}</Text>}
-      </View>
-    </Pressable>
-  ),
-  error: (props: ToastRenderProps) => (
-    <Pressable
-      accessibilityRole='button'
-      accessibilityLabel={i18n.t('common.a11yErrorToast')}
-      accessibilityHint={i18n.t('common.a11yDismissToast')}
-      onPress={props.onPress}
-      style={[styles.containerBase, styles.errorContainer]}
-    >
-      <View style={styles.iconContainer}>
-        <Icon name='close-circle' size={24} color={TOAST_COLORS.error} />
-      </View>
-      <View style={styles.textContainer}>
-        <Text style={styles.text1}>{props.text1}</Text>
-        {props.text2 && <Text style={styles.text2}>{props.text2}</Text>}
-      </View>
-    </Pressable>
-  ),
-  info: (props: ToastRenderProps) => (
-    <Pressable
-      accessibilityRole='button'
-      accessibilityLabel={i18n.t('common.a11yInfoToast')}
-      accessibilityHint={i18n.t('common.a11yDismissToast')}
-      onPress={props.onPress}
-      style={[styles.containerBase, styles.infoContainer]}
-    >
-      <View style={styles.iconContainer}>
-        <Icon name='information-circle' size={24} color={TOAST_COLORS.info} />
-      </View>
-      <View style={styles.textContainer}>
-        <Text style={styles.text1}>{props.text1}</Text>
-        {props.text2 && <Text style={styles.text2}>{props.text2}</Text>}
-      </View>
-    </Pressable>
-  ),
-  warning: (props: ToastRenderProps) => (
-    <Pressable
-      accessibilityRole='button'
-      accessibilityLabel={i18n.t('common.a11yWarningToast')}
-      accessibilityHint={i18n.t('common.a11yDismissToast')}
-      onPress={props.onPress}
-      style={[styles.containerBase, styles.warningContainer]}
-    >
-      <View style={styles.iconContainer}>
-        <Icon name='warning' size={24} color={TOAST_COLORS.warning} />
-      </View>
-      <View style={styles.textContainer}>
-        <Text style={styles.text1}>{props.text1}</Text>
-        {props.text2 && <Text style={styles.text2}>{props.text2}</Text>}
-      </View>
-    </Pressable>
-  ),
+  success: (props: ToastRenderProps) => <ToastCard kind='success' {...props} />,
+  error: (props: ToastRenderProps) => <ToastCard kind='error' {...props} />,
+  info: (props: ToastRenderProps) => <ToastCard kind='info' {...props} />,
+  warning: (props: ToastRenderProps) => <ToastCard kind='warning' {...props} />,
 };
+
+/** The open keyboard's height on Android; 0 on iOS, where the library handles it. */
+function useAndroidKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const show = Keyboard.addListener('keyboardDidShow', event => {
+      setHeight(event.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setHeight(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}
+
+/**
+ * The app's one `<Toast>` root: every toast at the bottom, clear of the
+ * floating tab bar or the keyboard (utils/toastPlacement). A toast already on
+ * screen keeps the place it opened at.
+ */
+export function ToastHost(): React.JSX.Element {
+  const { bottom } = useSafeAreaInsets();
+  const keyboardHeight = useAndroidKeyboardHeight();
+  return (
+    <Toast
+      config={toastConfig}
+      position='bottom'
+      bottomOffset={toastBottomOffset(bottom, keyboardHeight)}
+    />
+  );
+}
 
 const styles = StyleSheet.create({
   containerBase: {
@@ -121,23 +166,15 @@ const styles = StyleSheet.create({
     minWidth: 280,
     maxWidth: 340,
   },
-  successContainer: {
-    borderStartColor: TOAST_COLORS.success,
-  },
-  errorContainer: {
-    borderStartColor: TOAST_COLORS.error,
-  },
-  infoContainer: {
-    borderStartColor: TOAST_COLORS.info,
-  },
-  warningContainer: {
-    borderStartColor: TOAST_COLORS.warning,
-  },
   iconContainer: {
     marginEnd: sp[3],
   },
   textContainer: {
     flex: 1,
+  },
+  closeButton: {
+    marginStart: sp.sm,
+    padding: sp.xs,
   },
   text1: {
     fontSize: 14,
@@ -153,56 +190,32 @@ const styles = StyleSheet.create({
   },
 });
 
-/**
- * Show success toast notification
- *
- * @param message - Success message to display
- * @param description - Optional secondary text
- * @param duration - Optional duration in ms (default: 3000ms)
- *
- * @example
- * showSuccessToast('Welcome back, John! 🎉');
- * showSuccessToast('Profile updated', 'Your changes have been saved', 2000);
- */
-export const showSuccessToast = (
-  message: string,
-  description?: string,
-  duration: number = 3000,
-) => {
+/** A success: gone after 4 s (DESIGN.md §13.10). */
+export const showSuccessToast = (message: string, description?: string) => {
   Toast.show({
     type: 'success',
     text1: message,
     ...(description && { text2: description }),
-    position: 'top',
-    visibilityTime: duration,
-    topOffset: 60,
+    visibilityTime: SUCCESS_TOAST_MS,
   });
 };
 
-/**
- * Show error toast notification
- */
+/** An error: stays until the user closes it (DESIGN.md §13.10). */
 export const showErrorToast = (message: string, description?: string) => {
   Toast.show({
     type: 'error',
     text1: message,
     ...(description && { text2: description }),
-    position: 'top',
-    visibilityTime: 4000,
-    topOffset: 60,
+    ...ERROR_TOAST_STAYS,
   });
 };
 
-/**
- * Show info toast notification
- */
+/** Information. DESIGN.md sets no time for it; 3 s, as before. */
 export const showInfoToast = (message: string, description?: string) => {
   Toast.show({
     type: 'info',
     text1: message,
     ...(description && { text2: description }),
-    position: 'top',
     visibilityTime: 3000,
-    topOffset: 60,
   });
 };

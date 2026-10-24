@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FlatList, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
@@ -16,6 +17,8 @@ const CARD_WIDTH = 280;
 
 export interface FavoriteGroupItem {
   favoriteId: string;
+  /** The offer the favourite points at, deleted or not. */
+  itemId: string;
   offer: OfferListItem | null;
   isDeleted: boolean;
 }
@@ -28,7 +31,6 @@ export interface FavoriteEstablishmentGroupData {
 interface FavoriteEstablishmentRowProps {
   group: FavoriteEstablishmentGroupData;
   onOfferPress: (offer: Offer | OfferListItem) => void;
-  onRemoveDeleted: (favoriteId: string) => void;
 }
 
 const styles = StyleSheet.create({
@@ -66,18 +68,14 @@ const styles = StyleSheet.create({
 });
 
 export const FavoriteEstablishmentRow = React.memo(
-  ({ group, onOfferPress, onRemoveDeleted }: FavoriteEstablishmentRowProps) => {
+  ({ group, onOfferPress }: FavoriteEstablishmentRowProps) => {
+    const { t } = useTranslation();
     const offerCount = group.items.filter(i => !i.isDeleted).length;
 
     const renderItem = useCallback(
       ({ item }: { item: FavoriteGroupItem }) => {
         if (item.isDeleted || item.offer === null) {
-          return (
-            <DeletedOfferCard
-              onRemove={() => onRemoveDeleted(item.favoriteId)}
-              style={styles.deletedCard}
-            />
-          );
+          return <DeletedOfferCard offerId={item.itemId} style={styles.deletedCard} />;
         }
 
         return (
@@ -91,7 +89,7 @@ export const FavoriteEstablishmentRow = React.memo(
           />
         );
       },
-      [onOfferPress, onRemoveDeleted],
+      [onOfferPress],
     );
 
     return (
@@ -101,7 +99,7 @@ export const FavoriteEstablishmentRow = React.memo(
             {group.establishmentName}
           </Text>
           <Text variant='body' size='sm' style={styles.countText}>
-            {offerCount} {offerCount === 1 ? 'offer' : 'offers'}
+            {t('offers.offerCount', { count: offerCount })}
           </Text>
         </View>
         <FlatList

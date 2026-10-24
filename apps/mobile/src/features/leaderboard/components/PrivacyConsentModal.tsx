@@ -91,10 +91,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
             <Text style={styles.heading}>{t('leaderboard.leaderboardDisplay')}</Text>
 
             {/* Body */}
-            <Text style={styles.body}>
-              Your loyalty points are being tracked. Do you want to appear on the community
-              leaderboard with your name and photo, or stay anonymous?
-            </Text>
+            <Text style={styles.body}>{t('leaderboard.consentBody')}</Text>
 
             <Text style={styles.hint}>{t('leaderboard.changeAnyTime')}</Text>
           </ScrollView>
@@ -109,7 +106,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
             {mutation.isPending && mutation.variables === true ? (
               <ActivityIndicator color={INVERSE_TEXT} size='small' />
             ) : (
-              <Text style={styles.btnPrimaryTxt}>{'Show my name & photo'}</Text>
+              <Text style={styles.btnPrimaryTxt}>{t('leaderboard.showNameAndPhoto')}</Text>
             )}
           </Pressable>
 

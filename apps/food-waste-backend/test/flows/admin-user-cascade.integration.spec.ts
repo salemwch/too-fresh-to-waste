@@ -37,6 +37,7 @@ import {
   UserDonationSchema,
   type UserDonationDocument,
 } from '../../src/donations/schemas/user-donation.schema';
+import { FavoritesService } from '../../src/favorites/favorites.service';
 import { AdminUserEventsListener as FavoritesListener } from '../../src/favorites/listeners/admin-user-events.listener';
 import {
   FavoriteList,
@@ -66,6 +67,7 @@ import {
   EstablishmentSchema,
   type EstablishmentDocument,
 } from '../../src/establishments/schemas/establishment.schema';
+import { Offer, OfferSchema } from '../../src/offers/schemas/offer.schema';
 import {
   Review,
   ReviewSchema,
@@ -212,7 +214,17 @@ describe('Admin delete / restore cascade - string event ids against ObjectId-sto
 
     loyalty = new LoyaltyListener(loyaltyModel, heroWall as never);
     donations = new DonationsListener(donationModel);
-    favorites = new FavoritesListener(favoriteModel, favoriteListModel);
+    // The favourites cascade goes through FavoritesService, which also keeps
+    // the offers' favoriteCount (src/favorites/__tests__/favorite-account-cascade).
+    favorites = new FavoritesListener(
+      new FavoritesService(
+        favoriteModel,
+        favoriteListModel,
+        connection.model(Offer.name, OfferSchema) as never,
+        establishmentModel as never,
+        { emit: jest.fn().mockResolvedValue(undefined) } as never,
+      ),
+    );
     notifications = new NotificationsListener(prefModel);
     reviews = new ReviewsListener(reviewModel, establishmentModel);
   });

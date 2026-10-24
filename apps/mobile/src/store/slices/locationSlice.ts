@@ -578,6 +578,7 @@ export const reverseGeocodeAsync = createAsyncThunk<
       return { city: '', country: 'Tunisia' };
     }
 
+    // i18n-exempt: reverseGeocodeAsync.rejected only logs it.
     const errorMessage = error instanceof Error ? error.message : 'Failed to resolve location name';
     Logger.warn('Reverse geocoding failed', { error: errorMessage });
     return rejectWithValue(errorMessage);
@@ -899,7 +900,30 @@ export const selectShouldShowPrompt = (state: { location: LocationState }): bool
 };
 
 /**
- * Select location source display name (memoized)
+ * Where the location comes from, for display. GPS and "off" carry an i18n key
+ * (`t(labelKey)` where rendered); a manual location carries the place name the
+ * user picked, which is shown as is.
+ *
+ * Not text: the memo only recomputes when location state changes, so a string
+ * translated here would keep the old language after a language switch.
+ */
+export type LocationSourceDisplay =
+  | { mode: 'gps'; labelKey: 'location.sourceGps' }
+  | { mode: 'off'; labelKey: 'location.sourceOff' }
+  | { mode: 'manual'; label: string };
+
+const GPS_SOURCE_DISPLAY: LocationSourceDisplay = Object.freeze({
+  mode: 'gps',
+  labelKey: 'location.sourceGps',
+});
+
+const OFF_SOURCE_DISPLAY: LocationSourceDisplay = Object.freeze({
+  mode: 'off',
+  labelKey: 'location.sourceOff',
+});
+
+/**
+ * Select location source display (memoized)
  * ✅ PERFORMANCE: Memoized to prevent unnecessary re-renders
  */
 export const selectLocationSourceDisplay = createSelector(
@@ -907,14 +931,14 @@ export const selectLocationSourceDisplay = createSelector(
     (state: { location: LocationState }) => state.location.source,
     (state: { location: LocationState }) => state.location.manualLocationName,
   ],
-  (source, manualLocationName): { mode: 'gps' | 'manual' | 'off'; label: string } => {
+  (source, manualLocationName): LocationSourceDisplay => {
     if (source === 'gps') {
-      return { mode: 'gps', label: 'Using GPS' };
+      return GPS_SOURCE_DISPLAY;
     }
     if (source === 'manual' && manualLocationName) {
       return { mode: 'manual', label: manualLocationName };
     }
-    return { mode: 'off', label: 'Location off' };
+    return OFF_SOURCE_DISPLAY;
   },
 );
 

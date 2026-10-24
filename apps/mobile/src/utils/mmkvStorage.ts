@@ -7,132 +7,25 @@
  * Use Case: UI state cache ONLY (not authoritative for auth tokens)
  * Authoritative auth data stored in Keychain/Keystore (SecureStorage)
  *
- * Performance:
- * - AsyncStorage: ~30ms per read (async, SQLite-backed)
- * - MMKV: ~0.3ms per read (sync, mmap-backed)
+ * The store is opened by storage/bootstrap with the install key before the
+ * app's modules load. There is deliberately no AsyncStorage fallback: the
+ * persisted slices hold the user profile and home coordinates, and AsyncStorage
+ * is plaintext. When the encrypted store cannot be used, storage is in recovery
+ * and this adapter writes to an in-memory store for the session instead.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-import { resolveEncryptionKey } from '@/storage/encryptionKey';
+import { reduxStorage } from '@/storage/mmkv';
+import { isStorageDurable } from '@/storage/storageRuntime';
 
 import { Logger } from './logger';
 
 import type { Storage } from 'redux-persist';
 
-interface MMKVInstance {
-  set(key: string, value: string): void;
-  getString(key: string): string | undefined;
-  remove(key: string): void;
-  clearAll(): void;
-  getAllKeys(): string[];
-}
+/** True when persisted state reaches the encrypted file and survives a restart. */
+export const isMMKVAvailable = (): boolean => isStorageDurable();
 
-/**
- * Storage Strategy: MMKV with AsyncStorage Fallback
- *
- * MMKV (Nitro Module) initialization can fail for several reasons:
- * - Nitro Module not initialized before Redux store
- * - Native module linking issues
- * - Android architecture mismatches
- *
- * Fallback to AsyncStorage ensures app always works, albeit slower.
- *
- * Performance Comparison:
- * - MMKV: ~0.3ms per read (synchronous, encrypted)
- * - AsyncStorage: ~30ms per read (async, SQLite-backed)
- *
- * For 99% of users MMKV will work. AsyncStorage is insurance for edge cases.
- */
-
-// Flag to track which storage backend we're using
-let usingMMKV = false;
-let mmkvInstance: MMKVInstance | null = null;
-let initializationAttempted = false;
-
-/**
- * Try to initialize MMKV (only once)
- * Returns null if MMKV unavailable (Nitro Module not ready)
- *
- * ✅ V4 API: Uses createMMKV() function (not new MMKV() class)
- * @see https://github.com/mrousavy/react-native-mmkv/blob/main/docs/V4_UPGRADE_GUIDE.md
- */
-function tryInitializeMMKV(): MMKVInstance | null {
-  if (initializationAttempted) {
-    return mmkvInstance;
-  }
-
-  initializationAttempted = true;
-
-  // ────────────────────────────────────────────────────────────────────────
-  // Encryption key gate — deliberately OUTSIDE the try/catch below.
-  //
-  // Fail CLOSED: the redux-persist whitelist holds the user profile and precise
-  // home coordinates, so a misconfigured build secret must not silently
-  // downgrade every user to plaintext-at-rest PII. This must not be swallowed
-  // by the AsyncStorage fallback handler — AsyncStorage is unencrypted too, so
-  // catching here would defeat the entire guard.
-  //
-  // The gate itself lives in storage/encryptionKey so the `app` store cannot
-  // drift away from it again.
-  // ────────────────────────────────────────────────────────────────────────
-  const encryptionKey = resolveEncryptionKey();
-  const hasValidKey = encryptionKey !== undefined;
-
-  try {
-    // ✅ V4 API: Lazy require — MMKV native module must not load until Nitro is ready
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { createMMKV } = require('react-native-mmkv');
-
-    if (typeof createMMKV === 'function') {
-      mmkvInstance = createMMKV({
-        id: 'redux-persist-storage',
-        ...(hasValidKey ? { encryptionKey } : {}),
-      }) as MMKVInstance;
-      usingMMKV = true;
-      Logger.info('[Storage] Using MMKV V4 (Nitro, fast)', { encrypted: hasValidKey });
-      return mmkvInstance;
-    }
-    Logger.warn('[Storage] createMMKV not available, using AsyncStorage fallback');
-    return null;
-  } catch (error) {
-    Logger.warn('[Storage] MMKV initialization failed, using AsyncStorage fallback', {
-      error: (error as Error).message,
-    });
-    return null;
-  }
-}
-
-/**
- * Get storage backend (MMKV or AsyncStorage)
- */
-function getStorageBackend(): 'mmkv' | 'async' {
-  const mmkv = tryInitializeMMKV();
-  return mmkv !== null ? 'mmkv' : 'async';
-}
-
-// For external checks
-export const isMMKVAvailable = (): boolean => {
-  tryInitializeMMKV();
-  return usingMMKV;
-};
-
-// Expose mmkv for backward compatibility (may be null)
-export const mmkv = new Proxy({} as Partial<MMKVInstance>, {
-  get(_target, prop: string) {
-    const instance = tryInitializeMMKV();
-    if (instance !== null && prop in instance) {
-      const value = (instance as unknown as Record<string, unknown>)[prop];
-      return typeof value === 'function'
-        ? (value as (...a: unknown[]) => unknown).bind(instance)
-        : value;
-    }
-    // Return no-op for unavailable MMKV
-    return () => {
-      Logger.warn('[MMKV] Attempted to use MMKV but it is not available');
-    };
-  },
-});
+/** The redux-persist store, for the few callers that read it directly. */
+export const mmkv = reduxStorage;
 
 /**
  * Redux Persist storage adapter
@@ -140,71 +33,33 @@ export const mmkv = new Proxy({} as Partial<MMKVInstance>, {
  */
 export const mmkvStorage: Storage = {
   setItem: async (key: string, value: string): Promise<void> => {
-    const backend = getStorageBackend();
-
-    if (backend === 'mmkv' && mmkvInstance) {
-      try {
-        mmkvInstance.set(key, value);
-        Logger.debug('[Storage:MMKV] Set item', { key, size: value.length });
-      } catch (error) {
-        Logger.error('[Storage:MMKV] Failed to set item', { key }, error as Error);
-        throw error;
-      }
-    } else {
-      try {
-        await AsyncStorage.setItem(key, value);
-        Logger.debug('[Storage:AsyncStorage] Set item', { key, size: value.length });
-      } catch (error) {
-        Logger.error('[Storage:AsyncStorage] Failed to set item', { key }, error as Error);
-        throw error;
-      }
+    try {
+      reduxStorage.set(key, value);
+      Logger.debug('[Storage:MMKV] Set item', { key, size: value.length });
+    } catch (error) {
+      Logger.error('[Storage:MMKV] Failed to set item', { key }, error as Error);
+      throw error;
     }
   },
 
   getItem: async (key: string): Promise<string | null> => {
-    const backend = getStorageBackend();
-
-    if (backend === 'mmkv' && mmkvInstance) {
-      try {
-        const value = mmkvInstance.getString(key);
-        Logger.debug('[Storage:MMKV] Get item', { key, found: value !== undefined });
-        return value ?? null;
-      } catch (error) {
-        Logger.error('[Storage:MMKV] Failed to get item', { key }, error as Error);
-        throw error;
-      }
-    } else {
-      try {
-        const value = await AsyncStorage.getItem(key);
-        Logger.debug('[Storage:AsyncStorage] Get item', { key, found: value !== null });
-        return value;
-      } catch (error) {
-        Logger.error('[Storage:AsyncStorage] Failed to get item', { key }, error as Error);
-        throw error;
-      }
+    try {
+      const value = reduxStorage.getString(key);
+      Logger.debug('[Storage:MMKV] Get item', { key, found: value !== undefined });
+      return value ?? null;
+    } catch (error) {
+      Logger.error('[Storage:MMKV] Failed to get item', { key }, error as Error);
+      throw error;
     }
   },
 
   removeItem: async (key: string): Promise<void> => {
-    const backend = getStorageBackend();
-
-    if (backend === 'mmkv' && mmkvInstance) {
-      try {
-        // ✅ V4 API: Use remove() (not delete() - reserved keyword in C++)
-        mmkvInstance.remove(key);
-        Logger.debug('[Storage:MMKV] Remove item', { key });
-      } catch (error) {
-        Logger.error('[Storage:MMKV] Failed to remove item', { key }, error as Error);
-        throw error;
-      }
-    } else {
-      try {
-        await AsyncStorage.removeItem(key);
-        Logger.debug('[Storage:AsyncStorage] Remove item', { key });
-      } catch (error) {
-        Logger.error('[Storage:AsyncStorage] Failed to remove item', { key }, error as Error);
-        throw error;
-      }
+    try {
+      reduxStorage.remove(key);
+      Logger.debug('[Storage:MMKV] Remove item', { key });
+    } catch (error) {
+      Logger.error('[Storage:MMKV] Failed to remove item', { key }, error as Error);
+      throw error;
     }
   },
 };

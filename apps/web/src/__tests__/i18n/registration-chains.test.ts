@@ -20,11 +20,12 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
 import fr from '@/messages/fr.json';
+import { clientNamespacesOf } from '@/test-support/client-namespaces';
 
 const ROOT = join(__dirname, '..', '..', '..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
@@ -191,20 +192,66 @@ describe('route-group layouts register the namespaces their pages use', () => {
     { name: 'merchant', layout: 'src/app/[locale]/(merchant)/layout.tsx' },
   ] as const;
 
-  it.each(GROUPS)('$name registers every namespace it declares', ({ layout }) => {
-    const source = read(layout);
-    const block = source.match(/_NAMESPACES = \[([\s\S]*?)\] as const;/);
-
+  /** `const X_NAMESPACES = [...] as const` in a group layout. */
+  const declaredIn = (layout: string): string[] => {
+    const block = read(layout).match(/_NAMESPACES = \[([\s\S]*?)\] as const;/);
     expect(block).not.toBeNull();
+    return [...block![1]!.matchAll(/'([^']+)'/g)].map(m => m[1]!);
+  };
 
-    const declared = [...block![1]!.matchAll(/'([^']+)'/g)].map(m => m[1]!);
+  it.each(GROUPS)('$name registers every namespace it declares', ({ layout }) => {
+    const declared = declaredIn(layout);
     expect(declared.length).toBeGreaterThan(3);
 
     // A namespace registered but absent from the messages is dead weight that
-    // silently ships nothing; one that is present but unregistered is the
-    // raw-key bug. This catches the first; the locale-parity suite catches keys.
+    // silently ships nothing. The opposite direction, a namespace the pages
+    // read but the layout never registered, is the next test.
     const unknown = declared.filter(ns => !(ns in (en as Record<string, unknown>)));
     expect(unknown).toEqual([]);
+  });
+
+  /**
+   * Every group whose layout hands its client code a picked subset of the
+   * messages. A client component reading a namespace outside that subset
+   * renders raw keys: PasswordStrengthIndicator read `auth` on the merchant
+   * security page and the merchant signup page, and neither group carried it.
+   * `(marketing)` is per route and has its own suite (marketing-messages).
+   */
+  const PICKING_GROUPS = ['(admin)', '(auth)', '(legal)', '(merchant)', '(merchant-onboarding)'];
+  const ROUTE_FILE = /^(page|layout|error|loading|not-found|template)\.tsx$/;
+
+  const routeFilesUnder = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === '__tests__' ? [] : routeFilesUnder(path);
+      return ROUTE_FILE.test(entry.name) ? [path] : [];
+    });
+
+  it('every picking group is listed, so a new one cannot go unchecked', () => {
+    const picking = readdirSync(join(ROOT, 'src/app/[locale]'), { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && /^\(.+\)$/.test(entry.name))
+      .filter(entry => {
+        try {
+          return /_NAMESPACES = \[/.test(read(`src/app/[locale]/${entry.name}/layout.tsx`));
+        } catch {
+          return false;
+        }
+      })
+      .map(entry => entry.name);
+    expect(picking.sort()).toEqual([...PICKING_GROUPS].sort());
+  });
+
+  it.each(PICKING_GROUPS)('%s registers every namespace its client code reads', group => {
+    const declared = new Set(declaredIn(`src/app/[locale]/${group}/layout.tsx`));
+    const files = routeFilesUnder(join(ROOT, 'src/app/[locale]', group));
+    expect(files.length).toBeGreaterThan(0);
+
+    const unregistered = files.flatMap(file =>
+      clientNamespacesOf(file)
+        .filter(ns => !declared.has(ns))
+        .map(ns => `${relative(ROOT, file).split(sep).join('/')} reads '${ns}'`),
+    );
+    expect(unregistered).toEqual([]);
   });
 });
 

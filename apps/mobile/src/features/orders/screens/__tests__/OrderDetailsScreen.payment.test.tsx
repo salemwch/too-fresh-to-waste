@@ -75,6 +75,7 @@ const mockFlags = new Set<string>();
 jest.mock('../../hooks/useOncePerOrderFlag', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
   return {
+    REVIEWED_ORDERS_KEY: 'reviewed_orders',
     useOncePerOrderFlag: (key: string, id: string): [boolean, () => void] => {
       const [value, setValue] = mockReact.useState(() => mockFlags.has(`${key}:${id}`));
       const mark = mockReact.useCallback(() => {

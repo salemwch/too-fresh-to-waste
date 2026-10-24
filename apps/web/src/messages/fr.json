@@ -79,6 +79,14 @@
       "title": "Impossible de joindre le serveur",
       "body": "Nous n’avons pas pu vérifier votre session : le serveur ne répond pas. Nous réessayons automatiquement.",
       "retry": "Réessayer"
+    },
+    "passwordStrength": {
+      "veryWeak": "Très faible",
+      "weak": "Faible",
+      "fair": "Moyen",
+      "good": "Bon",
+      "strong": "Fort",
+      "veryStrong": "Très fort"
     }
   },
   "nav": {
@@ -726,14 +734,6 @@
     "verifyEmailFailedMessage": "Le lien de vérification est invalide ou a expiré. Veuillez demander un nouvel email de vérification.",
     "verifyEmailFailedBackToLogin": "Retour à la connexion",
     "verifyEmailMissingToken": "Lien de vérification invalide. Veuillez vérifier votre email et réessayer.",
-    "passwordStrength": {
-      "veryWeak": "Très faible",
-      "weak": "Faible",
-      "fair": "Moyen",
-      "good": "Bon",
-      "strong": "Fort",
-      "veryStrong": "Très fort"
-    },
     "loginNotice": {
       "expired": "Votre session a pris fin. Reconnectez-vous.",
       "suspended": "Votre compte a été désactivé, vous avez donc été déconnecté. Contactez-nous si vous pensez qu’il s’agit d’une erreur.",
@@ -859,32 +859,16 @@
       "stats": {
         "averageRating": "Note moyenne",
         "totalReviews": "Total des avis",
-        "responseRate": "Taux de réponse",
         "ratingDistribution": "Répartition des notes"
       },
       "filters": {
         "allRatings": "Toutes les notes",
         "allEstablishments": "Tous les établissements",
-        "allStatuses": "Tous",
-        "responded": "Répondu",
-        "notResponded": "Sans réponse",
         "stars": "{count} Étoiles"
       },
       "card": {
         "verifiedPurchase": "Achat vérifié",
-        "reply": "Répondre",
-        "report": "Signaler",
-        "merchantResponse": "Votre réponse",
-        "respondedOn": "Répondu le {date}"
-      },
-      "replyDialog": {
-        "title": "Répondre à l'avis",
-        "placeholder": "Écrivez votre réponse...",
-        "submit": "Envoyer la réponse",
-        "submitting": "Envoi...",
-        "success": "Réponse envoyée avec succès",
-        "error": "Échec de l'envoi. Veuillez réessayer.",
-        "charLimit": "{count}/1000 caractères"
+        "report": "Signaler"
       },
       "reportDialog": {
         "title": "Signaler l'avis",
@@ -917,6 +901,24 @@
         "previous": "Précédent",
         "next": "Suivant",
         "page": "Page {current} sur {total}"
+      }
+    },
+    "reviewText": {
+      "commentGreat": "Super expérience ! J’ai vraiment apprécié ce panier surprise.",
+      "commentOkay": "Expérience correcte. Le panier était bien dans l’ensemble.",
+      "commentPoor": "Expérience décevante. Le panier n’était pas à la hauteur de mes attentes.",
+      "commentGreatWith": "{highlights} ! J’ai vraiment apprécié ce panier surprise.",
+      "commentOkayWith": "J’ai aimé : {highlights}. Le panier était correct dans l’ensemble.",
+      "commentPoorWith": "J’ai aimé : {highlights}, mais le panier n’était pas à la hauteur de mes attentes.",
+      "listSeparator": ", ",
+      "listAnd": "{head} et {last}",
+      "highlights": {
+        "food": "Nourriture délicieuse",
+        "value": "Bon rapport qualité-prix",
+        "staff": "Personnel sympathique",
+        "packaged": "Bien emballé",
+        "pickup": "Retrait rapide",
+        "eco": "Écoresponsable"
       }
     },
     "inventory": {
@@ -1046,7 +1048,8 @@
         "bagsSaved": "Sacs sauvés",
         "ordersCount": "Nombre de commandes",
         "availablePoints": "Disponibles",
-        "referrals": "Parrainages"
+        "referrals": "Parrainages",
+        "nextTier": "Niveau suivant"
       },
       "badges": {
         "title": "Badges",
@@ -1066,13 +1069,32 @@
         "loginStreak": "Série de connexions",
         "purchaseStreak": "Série d'achats",
         "reviewsWritten": "Avis rédigés",
-        "days": "jours"
+        "subtitle": "Séries, parrainages et avis qui vous rapportent des points",
+        "streakDays": "{count, plural, one {# jour} other {# jours}}",
+        "best": "Record : {count, plural, one {# jour} other {# jours}}",
+        "bagsProgress": "{current, number} / {target, plural, one {# sac} other {# sacs}}",
+        "daysLeft": "{count, plural, =0 {Se termine aujourd’hui} one {# jour restant} other {# jours restants}}",
+        "seasonDone": "Tous les bonus de la saison sont obtenus",
+        "pending": "{count, plural, =0 {Aucun en attente} other {# en attente}}",
+        "pointsEarned": "{count, plural, one {+# point} other {+# points}}",
+        "loadError": "Impossible de charger votre progression."
       },
       "donations": {
         "title": "Historique des dons",
         "subtitle": "Vos points donnés",
         "noDonations": "Aucun don pour le moment",
-        "meals": "{count} repas financés"
+        "emptyDescription": "Donnez des points pour aider à financer des repas pour des familles dans le besoin.",
+        "loadError": "Impossible de charger vos dons.",
+        "points": "{count, plural, one {# point} other {# points}}",
+        "quote": "« {message} »",
+        "donate": "Donner des points",
+        "amount": "Points à donner",
+        "anonymous": "Faire un don anonyme",
+        "message": "Message (facultatif)",
+        "submit": "Donner",
+        "submitting": "Don en cours…",
+        "success": "Merci ! Vos points aideront à nourrir des familles dans le besoin.",
+        "error": "Impossible de donner vos points. Vérifiez votre solde disponible et réessayez."
       },
       "empty": {
         "title": "Programme de fidélité",
@@ -1081,9 +1103,15 @@
       "error": "Échec du chargement de la fidélité. Veuillez réessayer.",
       "tier": {
         "title": "Progression du niveau",
-        "nextTier": "Niveau suivant : {tier} à {points} pts",
         "maxTier": "Vous avez atteint le niveau le plus élevé !",
-        "multiplier": "Multiplicateur de {multiplier}x"
+        "multiplier": "Multiplicateur de {multiplier}x",
+        "progress": "{current, number} / {target, plural, one {# point} other {# points}}",
+        "names": {
+          "bronze": "Bronze",
+          "silver": "Argent",
+          "gold": "Or",
+          "platinum": "Platine"
+        }
       }
     },
     "quickActions": "Actions rapides",
@@ -2050,6 +2078,7 @@
       "cancelDismiss": "Conserver",
       "cancelSuccess": "Commande annulée avec succès",
       "cancelError": "Échec de l'annulation de la commande",
+      "orderNotFound": "Commande introuvable",
       "expiresAt": "Expire {time}",
       "placedAt": "Passée {time}",
       "noPickupCode": "Aucun code assigné",
@@ -2805,6 +2834,7 @@
     "proOnly": "Fonctionnalité Pro",
     "proOnlyDescription": "Cette fonctionnalité est disponible exclusivement avec le plan Pro. Passez au Pro pour débloquer les analytiques avancées, les rapports ESG et plus encore.",
     "upgradeToPro": "Passer au Pro",
+    "proCheckFailed": "Impossible de vérifier votre plan. Veuillez réessayer.",
     "errorGeneric": "Une erreur est survenue. Veuillez réessayer.",
     "tnd": "TND"
   },
@@ -3240,6 +3270,7 @@
       "feature_request": "Demande de fonctionnalité",
       "other": "Autre"
     },
+    "categoryLabel": "Catégorie",
     "priorityLabel": "Priorité",
     "statusLabel": "Statut",
     "actions": "Actions",

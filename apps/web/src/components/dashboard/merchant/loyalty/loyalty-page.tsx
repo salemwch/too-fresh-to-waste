@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion } from 'framer-motion';
 import {
@@ -19,6 +19,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
+import { PointReasonCode, type PointTransaction } from '@foodwaste/shared';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
@@ -40,8 +41,9 @@ import {
   useDonationHistory,
   useDonatePoints,
 } from '@/hooks/use-loyalty';
-import { TIER_CONFIG, type LoyaltyTier, type DonationHistoryItem } from '@/types/loyalty';
+import { TIER_CONFIG, toLoyaltyTier, type LoyaltyTier } from '@/types/loyalty';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { seasonBonusesUsedUp } from '@/lib/streak-season';
 
 // ─── Skeletons ──────────────────────────────────────────────────────────────
 
@@ -65,17 +67,18 @@ function LoyaltySkeleton() {
   );
 }
 
-// ─── Error state ────────────────────────────────────────────────────────────
+// ─── Error states ───────────────────────────────────────────────────────────
 
 function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const tCommon = useTranslations('common');
   return (
     <div className='glass rounded-2xl p-[24px] shadow-soft'>
       <div className='flex flex-col items-center justify-center py-6xl gap-md text-center'>
-        <CircleAlert className='size-12 text-muted-foreground' />
+        <CircleAlert className='size-12 text-muted-foreground' aria-hidden='true' />
         <p className='text-sm text-muted-foreground'>{message}</p>
         {onRetry && (
           <Button variant='outline' size='sm' onClick={onRetry}>
-            Retry
+            {tCommon('retry')}
           </Button>
         )}
       </div>
@@ -83,9 +86,31 @@ function ErrorState({ message, onRetry }: { message: string; onRetry?: () => voi
   );
 }
 
+/** A section that failed on its own: the rest of the page keeps working (DESIGN.md §15.4). */
+function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const tCommon = useTranslations('common');
+  return (
+    <div
+      role='alert'
+      className='flex flex-col items-center justify-center py-lg gap-sm text-center'
+    >
+      <CircleAlert className='size-10 text-muted-foreground' aria-hidden='true' />
+      <p className='text-sm text-muted-foreground'>{message}</p>
+      <Button variant='outline' size='sm' onClick={onRetry}>
+        {tCommon('retry')}
+      </Button>
+    </div>
+  );
+}
+
 // ─── Tier Progress ──────────────────────────────────────────────────────────
 
 const TIER_ORDER: LoyaltyTier[] = ['Bronze', 'Silver', 'Gold', 'Platinum'];
+
+type TierKey = 'bronze' | 'silver' | 'gold' | 'platinum';
+
+/** The message key of a tier's name under `tier.names`: `Gold` -> `gold`. */
+const tierKey = (tier: LoyaltyTier): TierKey => tier.toLowerCase() as TierKey;
 
 function TierProgress({
   currentTier,
@@ -95,21 +120,27 @@ function TierProgress({
   totalPoints: number;
 }) {
   const t = useTranslations('dashboard.loyalty');
+  const labelId = useId();
   const currentIdx = TIER_ORDER.indexOf(currentTier);
   const nextTier = currentIdx < TIER_ORDER.length - 1 ? TIER_ORDER[currentIdx + 1] : null;
   const nextThreshold = nextTier
     ? TIER_CONFIG[nextTier].threshold
     : TIER_CONFIG[currentTier].threshold;
   const currentThreshold = TIER_CONFIG[currentTier].threshold;
-  const progress = nextTier
-    ? Math.min(100, ((totalPoints - currentThreshold) / (nextThreshold - currentThreshold)) * 100)
-    : 100;
+  const share = ((totalPoints - currentThreshold) / (nextThreshold - currentThreshold)) * 100;
+  // Clamped both ways: points below the tier's threshold (a tier kept after
+  // points were spent) read 0, never a negative width, and a missing total
+  // reads 0, never NaN.
+  const clamped = Number.isFinite(share) ? Math.max(0, Math.min(100, share)) : 0;
+  const progress = nextTier ? clamped : 100;
 
   return (
     <div className='glass rounded-2xl p-[24px] shadow-soft'>
       <div className='flex items-center justify-between mb-lg'>
         <div>
-          <h3 className='font-semibold text-sm'>{t('stats.currentTier')}</h3>
+          <h3 id={labelId} className='font-semibold text-sm'>
+            {t('stats.currentTier')}
+          </h3>
           <div className='flex items-center gap-sm mt-xs'>
             <div
               className='size-6 rounded-full flex items-center justify-center'
@@ -121,7 +152,7 @@ function TierProgress({
               className='font-display text-xl font-bold'
               style={{ color: TIER_CONFIG[currentTier].color }}
             >
-              {t(`tiers.${currentTier.toLowerCase() as 'bronze' | 'silver' | 'gold' | 'platinum'}`)}
+              {t(`tier.names.${tierKey(currentTier)}`)}
             </span>
           </div>
         </div>
@@ -129,14 +160,21 @@ function TierProgress({
           <div className='text-end'>
             <p className='text-xs text-muted-foreground'>{t('stats.nextTier')}</p>
             <p className='text-sm font-semibold' style={{ color: TIER_CONFIG[nextTier].color }}>
-              {t(`tiers.${nextTier.toLowerCase() as 'bronze' | 'silver' | 'gold' | 'platinum'}`)}
+              {t(`tier.names.${tierKey(nextTier)}`)}
             </p>
           </div>
         )}
       </div>
 
       {/* Progress bar */}
-      <div className='w-full h-3 rounded-full bg-muted overflow-hidden'>
+      <div
+        className='w-full h-3 rounded-full bg-muted overflow-hidden'
+        role='progressbar'
+        aria-labelledby={labelId}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress)}
+      >
         <motion.div
           initial={{ width: 0 }}
           animate={{ width: `${progress}%` }}
@@ -147,14 +185,8 @@ function TierProgress({
       </div>
       <p className='text-xs text-muted-foreground mt-sm'>
         {nextTier
-          ? t('tiers.progress', {
-              current: totalPoints.toString(),
-              target: nextThreshold.toString(),
-              tier: t(
-                `tiers.${nextTier.toLowerCase() as 'bronze' | 'silver' | 'gold' | 'platinum'}`,
-              ),
-            })
-          : t('tiers.reached')}
+          ? t('tier.progress', { current: totalPoints, target: nextThreshold })
+          : t('tier.maxTier')}
       </p>
 
       {/* Tier milestones */}
@@ -183,7 +215,7 @@ function TierProgress({
                 )}
               </div>
               <span className={`text-xs ${isReached ? 'font-medium' : 'text-muted-foreground'}`}>
-                {t(`tiers.${tier.toLowerCase() as 'bronze' | 'silver' | 'gold' | 'platinum'}`)}
+                {t(`tier.names.${tierKey(tier)}`)}
               </span>
             </div>
           );
@@ -279,9 +311,10 @@ function ReferralSection() {
 
 // ─── Gamification Section ───────────────────────────────────────────────────
 
-function GamificationSection() {
-  const t = useTranslations('dashboard.loyalty.gamification');
-  const { data: gamification, isLoading } = useGamification();
+export function GamificationSection() {
+  const fmt = useFormat();
+  const t = useTranslations('dashboard.loyalty');
+  const { data: gamification, isLoading, isError, refetch } = useGamification();
 
   if (isLoading) {
     return (
@@ -296,34 +329,55 @@ function GamificationSection() {
     );
   }
 
+  if (isError && !gamification) {
+    return (
+      <div className='glass rounded-2xl p-[24px] shadow-soft'>
+        <h3 className='font-display text-lg text-primary-500 font-semibold'>
+          {t('gamification.title')}
+        </h3>
+        <SectionError message={t('gamification.loadError')} onRetry={() => void refetch()} />
+      </div>
+    );
+  }
+
   if (!gamification) return null;
 
+  // GET /loyalty/gamification (GamificationService.getGamificationStats).
+  const { loginStreak, purchaseStreak, friendReferrals, businessReferrals, reviews } = gamification;
   const progressCards = [
     {
-      label: t('streak'),
-      value: t('streakDays', { count: gamification.loginStreak.current }),
-      sub: `Best: ${gamification.loginStreak.longest}`,
+      label: t('gamification.loginStreak'),
+      value: t('gamification.streakDays', { count: loginStreak.currentStreak }),
+      sub: t('gamification.best', { count: loginStreak.longestStreak }),
       icon: Flame,
       color: 'text-orange-500',
     },
     {
-      label: t('weeklyGoal'),
-      value: `${gamification.purchaseStreak.current}`,
-      sub: `Best: ${gamification.purchaseStreak.longest}`,
+      label: t('gamification.purchaseStreak'),
+      value: t('gamification.bagsProgress', {
+        current: purchaseStreak.bagsThisPeriod,
+        target: purchaseStreak.bagsRequired,
+      }),
+      // Once the season's six bonuses are paid, no window can pay another.
+      sub: seasonBonusesUsedUp(purchaseStreak)
+        ? t('gamification.seasonDone')
+        : t('gamification.daysLeft', { count: purchaseStreak.daysRemaining }),
       icon: Target,
       color: 'text-blue-500',
     },
     {
-      label: 'Referrals',
-      value: gamification.friendReferrals.count,
-      sub: `+${gamification.friendReferrals.pointsEarned} pts`,
+      label: t('stats.referrals'),
+      value: fmt.count(friendReferrals.completed + businessReferrals.completed),
+      sub: t('gamification.pending', {
+        count: friendReferrals.pending + businessReferrals.pending,
+      }),
       icon: Users,
       color: 'text-violet-500',
     },
     {
-      label: 'Reviews',
-      value: gamification.reviewTracking.count,
-      sub: `+${gamification.reviewTracking.pointsEarned} pts`,
+      label: t('gamification.reviewsWritten'),
+      value: fmt.count(reviews.totalReviews),
+      sub: t('gamification.pointsEarned', { count: reviews.totalPointsFromReviews }),
       icon: Zap,
       color: 'text-amber-500',
     },
@@ -331,8 +385,10 @@ function GamificationSection() {
 
   return (
     <div className='glass rounded-2xl p-[24px] shadow-soft'>
-      <h3 className='font-display text-lg text-primary-500 font-semibold mb-xs'>{t('title')}</h3>
-      <p className='text-xs text-muted-foreground mb-lg'>{t('subtitle')}</p>
+      <h3 className='font-display text-lg text-primary-500 font-semibold mb-xs'>
+        {t('gamification.title')}
+      </h3>
+      <p className='text-xs text-muted-foreground mb-lg'>{t('gamification.subtitle')}</p>
 
       <div className='grid grid-cols-2 gap-md'>
         {progressCards.map((card, i) => {
@@ -361,15 +417,90 @@ function GamificationSection() {
 
 // ─── Donation Section ───────────────────────────────────────────────────────
 
-function DonationSection() {
+/** How many donations the section lists, newest first. */
+const RECENT_DONATIONS = 5;
+const NO_DONATIONS: readonly PointTransaction[] = Object.freeze([]);
+
+/** Sort time of a row; an unparseable date sorts as the oldest, never as NaN. */
+function donatedAt(row: PointTransaction): number {
+  const time = Date.parse(row.createdAt);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+/**
+ * What the backend has stored in `reason` for a donation with no message,
+ * unchanged since the first release.
+ */
+const DONATION_DEFAULT_REASON = 'Donated to community food relief';
+
+/**
+ * What the donor wrote, or null. A `DONATION_MESSAGE` row carries the donor's
+ * words in `reason`; a `DONATION` row holds the English default there, which
+ * is not a message. A row stored before reason codes existed holds either one,
+ * so it is the donor's words unless it is that default.
+ */
+function donationMessage(row: PointTransaction): string | null {
+  const text = typeof row.reason === 'string' ? row.reason.trim() : '';
+  if (text === '') return null;
+  if (row.reasonCode === PointReasonCode.DONATION_MESSAGE) return text;
+  if (row.reasonCode === undefined || row.reasonCode === null) {
+    return text === DONATION_DEFAULT_REASON ? null : text;
+  }
+  return null;
+}
+
+function DonationRow({ donation }: { donation: PointTransaction }) {
   const fmt = useFormat();
   const t = useTranslations('dashboard.loyalty.donations');
-  const { data: donations, isLoading } = useDonationHistory();
+  const message = donationMessage(donation);
+  // A donation is stored as a negative amount: the points left the balance.
+  const points = Number.isFinite(donation.amount) ? Math.abs(donation.amount) : null;
+
+  return (
+    <li className='flex items-center justify-between gap-md rounded-lg border border-border p-md'>
+      <div className='flex items-center gap-md min-w-0'>
+        <div className='size-8 shrink-0 rounded-full bg-pink-500/10 flex items-center justify-center'>
+          <Heart className='size-4 text-pink-500' aria-hidden='true' />
+        </div>
+        <div className='min-w-0'>
+          <p className='text-sm font-medium'>
+            {points === null ? MISSING_COUNT : t('points', { count: points })}
+          </p>
+          <p className='text-xs text-muted-foreground'>
+            {fmt.date(donation.createdAt) ?? MISSING_COUNT}
+          </p>
+        </div>
+      </div>
+      {message !== null && (
+        <p className='text-xs text-muted-foreground italic max-w-[200px] truncate' title={message}>
+          {t('quote', { message })}
+        </p>
+      )}
+    </li>
+  );
+}
+
+export function DonationSection() {
+  const t = useTranslations('dashboard.loyalty.donations');
+  const { data: donations, isLoading, isError, refetch } = useDonationHistory();
+  const { data: stats } = useLoyaltyStats();
   const donatePoints = useDonatePoints();
   const [donateDialogOpen, setDonateDialogOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [message, setMessage] = useState('');
+  const amountId = useId();
+  const anonymousId = useId();
+  const messageId = useId();
+
+  // The backend returns the history oldest first; the section shows the latest.
+  const recent = useMemo(
+    () =>
+      donations
+        ? [...donations].sort((a, b) => donatedAt(b) - donatedAt(a)).slice(0, RECENT_DONATIONS)
+        : NO_DONATIONS,
+    [donations],
+  );
 
   function handleDonate(e: FormEvent) {
     e.preventDefault();
@@ -412,30 +543,35 @@ function DonationSection() {
             </DialogHeader>
             <form onSubmit={handleDonate} className='space-y-lg'>
               <div className='space-y-sm'>
-                <Label>{t('amount')}</Label>
+                <Label htmlFor={amountId}>{t('amount')}</Label>
                 <Input
+                  id={amountId}
                   type='number'
+                  inputMode='numeric'
                   value={amount}
                   onChange={e => setAmount(e.target.value)}
                   required
                   min={1}
+                  step={1}
+                  // The balance caps the amount here, before the server refuses it.
+                  {...(stats ? { max: stats.availablePoints } : {})}
                 />
               </div>
               <div className='flex items-center gap-sm'>
                 <input
                   type='checkbox'
-                  id='anonymous'
+                  id={anonymousId}
                   checked={isAnonymous}
                   onChange={e => setIsAnonymous(e.target.checked)}
                   className='rounded'
                 />
-                <Label htmlFor='anonymous' className='text-sm cursor-pointer'>
+                <Label htmlFor={anonymousId} className='text-sm cursor-pointer'>
                   {t('anonymous')}
                 </Label>
               </div>
               <div className='space-y-sm'>
-                <Label>{t('message')}</Label>
-                <Input value={message} onChange={e => setMessage(e.target.value)} />
+                <Label htmlFor={messageId}>{t('message')}</Label>
+                <Input id={messageId} value={message} onChange={e => setMessage(e.target.value)} />
               </div>
               <DialogFooter>
                 <Button
@@ -452,45 +588,31 @@ function DonationSection() {
       </div>
 
       {isLoading ? (
-        <div className='space-y-sm'>
+        <ul className='space-y-sm' aria-hidden='true' data-testid='donations-skeleton'>
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className='h-12 w-full rounded-lg' />
-          ))}
-        </div>
-      ) : !donations || donations.length === 0 ? (
-        <p className='text-sm text-muted-foreground text-center py-lg'>{t('empty')}</p>
-      ) : (
-        <div className='space-y-sm'>
-          {donations.slice(0, 5).map((donation: DonationHistoryItem) => (
-            <div
-              key={donation.id}
-              className='flex items-center justify-between rounded-lg border border-border p-md'
-            >
-              <div className='flex items-center gap-md'>
-                <div className='size-8 rounded-full bg-pink-500/10 flex items-center justify-center'>
-                  <Heart className='size-4 text-pink-500' />
-                </div>
-                <div>
-                  <p className='text-sm font-medium'>
-                    {donation.donationAmount} pts
-                    {donation.isAnonymous && (
-                      <span className='text-xs text-muted-foreground ms-xs'>(anonymous)</span>
-                    )}
-                  </p>
-                  <p className='text-xs text-muted-foreground'>
-                    ~{donation.estimatedMeals} meals ·{' '}
-                    {fmt.date(donation.createdAt) ?? MISSING_COUNT}
-                  </p>
-                </div>
+            <li key={i} className='flex items-center gap-md rounded-lg border border-border p-md'>
+              <Skeleton className='size-8 shrink-0 rounded-full' />
+              <div className='space-y-xs'>
+                <Skeleton className='h-4 w-24' />
+                <Skeleton className='h-3 w-16' />
               </div>
-              {donation.message && (
-                <p className='text-xs text-muted-foreground italic max-w-[200px] truncate'>
-                  &ldquo;{donation.message}&rdquo;
-                </p>
-              )}
-            </div>
+            </li>
           ))}
+        </ul>
+      ) : isError && !donations ? (
+        <SectionError message={t('loadError')} onRetry={() => void refetch()} />
+      ) : recent.length === 0 ? (
+        <div className='flex flex-col items-center justify-center py-lg gap-sm text-center'>
+          <Heart className='size-10 text-muted-foreground' aria-hidden='true' />
+          <h4 className='text-md font-semibold'>{t('noDonations')}</h4>
+          <p className='text-sm text-muted-foreground max-w-xs'>{t('emptyDescription')}</p>
         </div>
+      ) : (
+        <ul className='space-y-sm'>
+          {recent.map((donation, index) => (
+            <DonationRow key={`${donation.createdAt}-${index}`} donation={donation} />
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -517,12 +639,13 @@ export function LoyaltyPage() {
     );
   }
 
+  const currentTier = toLoyaltyTier(stats.currentTier);
   const statCards = [
     { label: t('stats.totalPoints'), value: fmt.count(stats.totalPoints), icon: Star },
-    { label: t('stats.bagsSaved'), value: stats.totalBagsSaved, icon: ShoppingBag },
-    { label: t('stats.ordersCount'), value: stats.totalOrdersCount, icon: Gift },
+    { label: t('stats.bagsSaved'), value: fmt.count(stats.totalBagsSaved), icon: ShoppingBag },
+    { label: t('stats.ordersCount'), value: fmt.count(stats.totalOrdersCount), icon: Gift },
     {
-      label: t('stats.pointsThisMonth'),
+      label: t('stats.availablePoints'),
       value: fmt.count(stats.availablePoints),
       icon: Award,
     },
@@ -569,8 +692,10 @@ export function LoyaltyPage() {
         })}
       </div>
 
-      {/* Tier progress */}
-      <TierProgress currentTier={stats.currentTier} totalPoints={stats.totalPoints} />
+      {/* Tier progress: left out for a tier this build does not know */}
+      {currentTier !== null && (
+        <TierProgress currentTier={currentTier} totalPoints={stats.totalPoints} />
+      )}
 
       {/* Two-column layout for badges + referral */}
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-2xl'>

@@ -13,6 +13,17 @@ const LOYALTY_SCORES = 'leaderboard:loyalty:scores';
 const MERCHANT_WARMED = 'leaderboard:merchant:warmed';
 const LOYALTY_WARMED = 'leaderboard:loyalty:warmed';
 const WARM_TTL_SECONDS = 3600;
+
+/** Per-order markers for `incrementMerchantScore`. */
+const MERCHANT_COUNTED_PREFIX = 'leaderboard:merchant:counted:';
+/** Longer than any redelivery: the order queue's messages live 24 hours. */
+const MERCHANT_COUNTED_TTL_SECONDS = 7 * 24 * 3600;
+/** Sets the order's marker and adds the bags, both or neither. */
+const INCREMENT_ONCE_SCRIPT = `
+if redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[3]) then
+  return redis.call('ZINCRBY', KEYS[1], ARGV[1], ARGV[2])
+end
+return false`;
 const CHAMPION_CACHE_KEY = 'leaderboard:loyalty:champion';
 const CHAMPION_TTL_SECONDS = 300;
 
@@ -119,10 +130,22 @@ export class LeaderboardCacheService implements OnModuleInit {
   // Merchant writes
   // ---------------------------------------------------------------------------
 
-  async incrementMerchantScore(merchantId: string, bags: number): Promise<void> {
+  /**
+   * With `orderId`, an order adds its bags once: a marker key per order is
+   * set in the same Lua script as the increment, so a redelivered
+   * `order.completed` adds nothing.
+   */
+  async incrementMerchantScore(merchantId: string, bags: number, orderId?: string): Promise<void> {
     try {
       const client = await this.redisService.getClient();
-      await client.zIncrBy(MERCHANT_SCORES, bags, merchantId);
+      if (orderId === undefined) {
+        await client.zIncrBy(MERCHANT_SCORES, bags, merchantId);
+        return;
+      }
+      await client.eval(INCREMENT_ONCE_SCRIPT, {
+        keys: [MERCHANT_SCORES, `${MERCHANT_COUNTED_PREFIX}${orderId}`],
+        arguments: [String(bags), merchantId, String(MERCHANT_COUNTED_TTL_SECONDS)],
+      });
     } catch (error) {
       this.logger.warn(`Failed to update merchant cache: ${(error as Error).message}`);
     }

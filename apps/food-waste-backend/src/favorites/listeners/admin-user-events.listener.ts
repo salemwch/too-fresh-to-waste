@@ -1,34 +1,24 @@
 import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { InjectModel } from '@nestjs/mongoose';
 import { plainToClass } from 'class-transformer';
-import { Model, Types } from 'mongoose';
 
 import {
   AdminUserDeletedEvent,
   AdminUserRestoredEvent,
 } from '../../common/events/admin-user.events';
-import { Favorite, FavoriteDocument } from '../schemas/favorite.schema';
-import { FavoriteList, FavoriteListDocument } from '../schemas/favorite-list.schema';
+import { FavoritesService } from '../favorites.service';
 
 /**
- * Marks what the deletion cascade switched off. Without it a restore could not
- * tell those favourites from the ones the person removed themselves (removal
- * is also `isActive: false`), and would bring those back too.
+ * A closed account's favourites and lists go off, and come back on a restore.
+ * The work is FavoritesService's, the only writer of `offer.favoriteCount`:
+ * the counts move with the favourites, in one transaction.
  */
-const CASCADE_DEACTIVATION_REASON = 'user_account_deleted';
-
 @Injectable()
 export class AdminUserEventsListener {
   private readonly logger = new Logger('FavoritesAdminUserEventsListener');
 
-  constructor(
-    @InjectModel(Favorite.name)
-    private readonly favoriteModel: Model<FavoriteDocument>,
-    @InjectModel(FavoriteList.name)
-    private readonly favoriteListModel: Model<FavoriteListDocument>,
-  ) {}
+  constructor(private readonly favoritesService: FavoritesService) {}
 
   // ============================================
   // USER DELETED HANDLERS
@@ -98,62 +88,40 @@ export class AdminUserEventsListener {
 
   private async deactivateUserFavorites(userId: string): Promise<void> {
     try {
-      // The event carries the id as a string, and `userId` is a Mixed path
-      // (@Prop({ type: Types.ObjectId }) is not cast by @nestjs/mongoose), so a
-      // string filter never matches the stored ObjectId. Cast it here; an id
-      // that is not an ObjectId throws into the catch below and touches nothing.
-      const owner = new Types.ObjectId(userId);
-      const [favResult, listResult] = await Promise.all([
-        this.favoriteModel.updateMany(
-          { userId: owner, isActive: true },
-          { $set: { isActive: false, deactivationReason: CASCADE_DEACTIVATION_REASON } },
-        ),
-        this.favoriteListModel.updateMany(
-          { userId: owner, isActive: true },
-          { $set: { isActive: false, deactivationReason: CASCADE_DEACTIVATION_REASON } },
-        ),
-      ]);
-
-      const total = favResult.modifiedCount + listResult.modifiedCount;
-      if (total > 0) {
+      // The event carries the id as a string; the service casts it (a Mixed
+      // path never matches a string), and one that is not an ObjectId throws
+      // into the catch below having touched nothing.
+      const { favorites, lists } = await this.favoritesService.closeAccountFavorites(userId);
+      if (favorites + lists > 0) {
         this.logger.log(
-          `Deactivated ${favResult.modifiedCount} favorite(s) and ${listResult.modifiedCount} list(s) for user ${userId}`,
+          `Deactivated ${favorites} favorite(s) and ${lists} list(s) for user ${userId}`,
         );
       }
     } catch (error) {
-      this.logger.error(`Failed to deactivate favorites for user ${userId}`, error);
+      this.logger.error(
+        `Failed to deactivate favorites for user ${userId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
   }
 
   private async reactivateUserFavorites(userId: string): Promise<void> {
     try {
-      const owner = new Types.ObjectId(userId);
-      // Only what the cascade switched off. Offer favourite counts were never
-      // decremented for these, so bringing back the same set keeps them right.
-      const switchedOffByCascade = {
-        userId: owner,
-        isActive: false,
-        deactivationReason: CASCADE_DEACTIVATION_REASON,
-      };
-      const [favResult, listResult] = await Promise.all([
-        this.favoriteModel.updateMany(switchedOffByCascade, {
-          $set: { isActive: true },
-          $unset: { deactivationReason: 1 },
-        }),
-        this.favoriteListModel.updateMany(switchedOffByCascade, {
-          $set: { isActive: true },
-          $unset: { deactivationReason: 1 },
-        }),
-      ]);
-
-      const total = favResult.modifiedCount + listResult.modifiedCount;
-      if (total > 0) {
+      const { favorites, lists } = await this.favoritesService.reopenAccountFavorites(userId);
+      if (favorites + lists > 0) {
         this.logger.log(
-          `Reactivated ${favResult.modifiedCount} favorite(s) and ${listResult.modifiedCount} list(s) for user ${userId}`,
+          `Reactivated ${favorites} favorite(s) and ${lists} list(s) for user ${userId}`,
         );
       }
     } catch (error) {
-      this.logger.error(`Failed to reactivate favorites for user ${userId}`, error);
+      this.logger.error(
+        `Failed to reactivate favorites for user ${userId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
   }
 }

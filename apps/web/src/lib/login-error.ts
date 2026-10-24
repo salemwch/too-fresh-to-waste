@@ -9,11 +9,18 @@ import { readApiError } from '@foodwaste/shared';
  * used to map each error type to a hardcoded English sentence, which every
  * French and Arabic user saw. Translated fallbacks cover a response with no
  * message at all (the server never answered, or a proxy error page).
+ *
+ * Returns the fallback as a key, not as text, so the page translates it with
+ * a literal key the i18n key check can see (a `t` passed in from another file
+ * hid both keys from it).
  */
-export function parseLoginError(error: unknown, t: (key: string) => string): string {
+export type LoginErrorMessage = { text: string } | { key: 'networkError' | 'loginError' };
+
+export function loginErrorMessage(error: unknown): LoginErrorMessage {
   const response = (error as { response?: { status?: number; data?: unknown } } | null)?.response;
   if (!response?.status) {
-    return t('networkError');
+    return { key: 'networkError' };
   }
-  return readApiError(response.data).message ?? t('loginError');
+  const message = readApiError(response.data).message ?? null;
+  return message === null ? { key: 'loginError' } : { text: message };
 }

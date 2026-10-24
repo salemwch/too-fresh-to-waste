@@ -693,7 +693,6 @@ export function MerchantOffersView() {
               { onSuccess: () => setEditTarget(null) },
             );
           }}
-          t={t}
         />
       )}
 

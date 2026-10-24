@@ -199,7 +199,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   LOYALTY_ACCOUNT_EXISTS: 'Ce compte a déjà un compte fidélité.',
   LOYALTY_ACCOUNT_NOT_FOUND: 'Votre compte fidélité n’est pas encore créé.',
   CHALLENGE_NOT_ENDED: 'Aucun défi n’est encore terminé : il n’y a pas de prix à réclamer.',
-  LOYALTY_TIERS_MISSING: 'Les niveaux de fidélité ne sont pas configurés.',
   REFERRER_NOT_FOUND: 'Ce lien de parrainage n’est pas valide.',
   LEADERBOARD_NOT_LISTED: 'Vous n’êtes pas dans le classement.',
   LEADERBOARD_CLAIM_GRAND_PRIZE:
@@ -237,6 +236,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   OFFER_EXPIRED: 'Cette offre a expiré.',
   OFFER_NOT_ACTIVE: 'Cette offre n’est pas disponible pour le moment.',
   OFFER_NOT_YOURS: 'Vous ne pouvez gérer que les offres de votre établissement.',
+  OFFER_STATUS_NOT_ALLOWED:
+    'Vous pouvez seulement mettre une offre en ligne, en brouillon, l’annuler ou la marquer épuisée.',
   ORDER_NEEDS_OFFER: 'Ajoutez au moins une offre à votre commande.',
   PICKUP_EXTENSION_NOT_ALLOWED:
     'L’heure de retrait ne peut pas être prolongée pour cette commande.',
@@ -297,21 +298,23 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   COMMUNITY_FUND_NO_ESTABLISHMENT:
     'Nous n’avons pas trouvé l’établissement lié à votre compte : il n’y a pas encore de fonds communautaire à afficher.',
   REVIEW_NOT_YOURS: 'Vous ne pouvez modifier que vos propres avis.',
-  REVIEW_RESPONSE_NOT_ALLOWED: 'Vous ne pouvez répondre qu’aux avis de votre établissement.',
-  REVIEW_ORDER_NOT_COMPLETED: 'Vous pourrez donner votre avis une fois la commande récupérée.',
+  REVIEW_ORDER_NOT_COMPLETED:
+    'Vous pourrez donner votre avis une fois la commande récupérée ou livrée.',
   REVIEW_ORDER_NOT_YOURS: 'Vous ne pouvez évaluer que vos propres commandes.',
-  REVIEW_TOO_OLD: 'Les avis ne peuvent être modifiés que pendant 30 jours.',
   REVIEW_ESTABLISHMENT_INACTIVE:
     'Cet établissement n’est pas actif et ne peut donc pas être évalué.',
   REVIEW_OWN_ESTABLISHMENT: 'Vous ne pouvez pas évaluer votre propre établissement.',
   REVIEW_FAILED: 'Impossible d’enregistrer l’avis. Veuillez réessayer.',
   REVIEWS_LOAD_FAILED: 'Impossible de charger les avis. Veuillez réessayer.',
   REVIEW_OFFER_MISMATCH: 'Cette offre n’appartient pas à l’établissement évalué.',
+  REVIEW_ORDER_MISMATCH: 'Cette commande ne vient pas de l’établissement évalué.',
+  REVIEW_OFFER_NOT_IN_ORDER: 'Cette offre ne fait pas partie de la commande évaluée.',
+  REVIEW_ORDER_REQUIRED: 'Choisissez la commande que vous voulez évaluer.',
+  REVIEW_OFFER_REQUIRED: 'Choisissez l’offre que vous voulez évaluer.',
   REVIEW_NOT_FOUND: 'Nous n’avons pas trouvé cet avis.',
   REVIEWER_INACTIVE: 'Ce compte ne peut pas publier d’avis.',
   REVIEW_ALREADY_REPORTED: 'Vous avez déjà signalé cet avis.',
-  REVIEW_ALREADY_RESPONDED: 'Vous avez déjà répondu à cet avis.',
-  REVIEW_ALREADY_EXISTS: 'Vous avez déjà évalué cette commande.',
+  REVIEW_ALREADY_EXISTS: 'Vous avez déjà laissé un avis.',
   PASSWORD_OAUTH_ACCOUNT:
     'Ce compte se connecte avec Google : il n’a pas de mot de passe à définir.',
   CURRENT_PASSWORD_INCORRECT: 'Votre mot de passe actuel est incorrect.',
@@ -399,6 +402,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Seules les offres expirées, annulées ou épuisées peuvent être réactivées.',
   OFFER_CANNOT_TOGGLE:
     'Seules les offres actives ou en brouillon peuvent être activées ou désactivées.',
+  OFFER_SUSPENDED: 'Notre équipe a suspendu cette offre, son statut ne peut donc pas être modifié.',
+  OFFER_WINDOW_PASSED:
+    'Cette offre est terminée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Votre établissement est en attente d’approbation. Vous pourrez publier des offres une fois qu’il aura été approuvé.',
   ESTABLISHMENT_SUSPENDED:

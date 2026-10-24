@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, PipelineStage } from 'mongoose';
 
 import { LeanDocument } from '../../common/types/mongoose.types';
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import { GetAuditLogsQueryDto } from '../dto/admin-analytics.dto';
 import { AdminAction } from '../interfaces/admin-analytics.interface';
 import { AdminAuditLog, AdminAuditLogDocument } from '../schemas/admin-audit-log.schema';
@@ -354,8 +355,13 @@ export class AdminAuditService {
             dailyActivity: [
               {
                 $group: {
+                  // The Tunis day the action happened on, not the UTC one.
                   _id: {
-                    $dateToString: { format: '%Y-%m-%d', date: '$timestamp' },
+                    $dateToString: {
+                      format: '%Y-%m-%d',
+                      date: '$timestamp',
+                      timezone: BUSINESS_TIMEZONE,
+                    },
                   },
                   count: { $sum: 1 },
                 },

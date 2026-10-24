@@ -4,13 +4,51 @@
 
 The Reviews module provides a comprehensive review and rating system for the Too
 Fresh To Waste food waste reduction marketplace. It enables customers to review
-establishments, orders, and offers with AI-powered sentiment analysis, automated
-moderation, analytics, and gamification integration.
+establishments, orders, and offers, with moderation, analytics, and gamification
+integration.
+
+### A review is stars plus highlights (2026-10-24)
+
+Owner decision, recorded in `.claude/work/structured-reviews.md`. Where an older
+section below disagrees, this one is current.
+
+- **Input** (`POST /reviews`, JSON only): `establishmentId`, `orderId?`,
+  `offerId?`, `type?`, `overallRating` (whole stars, 1-5) and `tags?`, the
+  highlights picked: a closed set
+  `food | value | staff | packaged | pickup | eco`, each kept once
+  (`utils/review-highlights.ts`). `title`, `images`, `reviewerLocation` and
+  `metadata` are refused (400).
+- **Accepted and ignored**, for app versions already installed: `comment`,
+  `detailedRatings`, `isRecommended`. Nothing the client wrote is stored. The
+  server sets `detailedRatings` (each picked highlight scored with the rating)
+  and `isRecommended` (rating >= 4).
+- **No free text, so no word filter**: a new review is `approved` at once.
+  Reports (3 flag it), `PATCH /reviews/:id/moderate` and bulk moderation still
+  apply. The merchant is emailed once when a review is public: on creation, or
+  when a moderator approves it (`ReviewOwnerNotifier`, via
+  `ReviewEventListener`). The email quotes the sentence the apps show, written
+  from the rating and the highlights in the recipient's language
+  (`reviewSentence` in `notifications/i18n/notification-copy.ts`, kept equal to
+  the mobile and web wording by `notification-copy.spec.ts`). An older review
+  with a stored comment and no highlight is quoted by that comment, as the apps
+  do, but as an excerpt (whitespace collapsed, cut at 140 characters) where the
+  apps show it whole.
+- **Removed**: `PATCH /reviews/:id` (reviews are not edited) and
+  `POST /reviews/:id/response` (no merchant replies). Stored `comment`, `title`,
+  `responses` and `sentimentAnalysis` on older reviews are kept and still read;
+  nothing writes them.
+- **Points**: every reviewed order earns `REVIEW_POINTS` (10) once, text or not
+  (`GamificationService.awardReviewPoints`). Reviews written before were
+  credited by migration `20261024-01-review-points-backfill`.
+- **Trending**: `GET /reviews/trending/keywords` returns `[{ keyword, count }]`,
+  keyword a highlight key, most picked first.
+- **Errors**: `POST /reviews` answers the error it hit (409
+  `REVIEW_ALREADY_EXISTS`, 403 `REVIEW_ORDER_NOT_YOURS`, ...) instead of a
+  blanket 500.
 
 **Module Path:** `src/reviews/`
 
-**Stack:** NestJS 11 | MongoDB (Mongoose) | Bull Queues | Redis | Firebase
-Storage
+**Stack:** NestJS 11 | MongoDB (Mongoose)
 
 ---
 
@@ -20,14 +58,19 @@ Storage
 
 ```
 reviews/
+├── __tests__/                      # Integration specs (real MongoDB)
 ├── dto/
-│   ├── create-review.dto.ts        # DTOs for review operations
-│   └── update-review.dto.ts
+│   └── create-review.dto.ts        # Request DTOs (create, query, moderation, report)
+├── listeners/
+│   └── admin-user-events.listener.ts
 ├── schemas/
-│   └─��� review.schema.ts            # Mongoose schema with indexes
+│   └── review.schema.ts            # Mongoose schema with indexes
+├── utils/
+│   ├── establishment-review-stats.ts
+│   └── review-highlights.ts        # The closed set of highlight tags
+├── review-owner-notifier.service.ts # Emails the merchant once a review is public
 ├── reviews.controller.ts           # REST API endpoints
 ├── reviews.service.ts              # Core business logic
-├── review-analytics.service.ts     # Analytics and insights generation
 ├── reviews.module.ts               # Module configuration
 └── reviews.md                      # This documentation
 ```
@@ -40,29 +83,18 @@ The module integrates with:
 - `OrdersModule` - Order verification for reviews
 - `OffersModule` - Offer-specific reviews
 - `UsersModule` - Reviewer profiles and permissions
-- `EmailModule` - Review notifications
+- `NotificationsModule` - The merchant's new-review email
 - `LoyaltyModule` - Gamification points for reviews
 - `CommonModule` - Shared services (logging, validation, storage)
 
 ### Background Processing
 
-Four Bull queues handle asynchronous tasks:
-
-1. **review-processing** - New review validation and AI analysis
-   - 3 attempts with exponential backoff (2s delay)
-   - Retains last 100 completed, 50 failed jobs
-
-2. **review-analytics** - Analytics computation
-   - 2 attempts with exponential backoff (5s delay)
-   - Retains last 50 completed, 25 failed jobs
-
-3. **review-moderation** - Content moderation workflows
-   - 5 attempts with exponential backoff (3s delay)
-   - Retains last 200 completed, 100 failed jobs
-
-4. **notification-processing** - Email/push notifications for reviews
-   - 3 attempts with exponential backoff (1s delay)
-   - Retains last 50 completed, 25 failed jobs
+The module registers no Bull queue. The `review-processing` and
+`review-moderation` queues, and their processors, were removed with the word
+filter on 2026-10-24. The `review-analytics` queue, its processor and
+`ReviewAnalyticsService` followed the same day: their three crons computed
+establishment insights, benchmarks and industry reports that only reached the
+log.
 
 ---
 
@@ -83,9 +115,9 @@ Four Bull queues handle asynchronous tasks:
 | `offerId`         | ObjectId | No       | Reference to Offer                                             |
 | `type`            | Enum     | Yes      | `ORDER`, `ESTABLISHMENT`, `OFFER`                              |
 | `overallRating`   | Number   | Yes      | 1-5 star rating                                                |
-| `comment`         | String   | Yes      | Review text (10-2000 chars)                                    |
-| `title`           | String   | No       | Review title (3-100 chars)                                     |
-| `images`          | Array    | No       | Up to 10 images (ReviewImages[])                               |
+| `comment`         | String   | No       | Legacy free text; new reviews store none                       |
+| `title`           | String   | No       | Legacy; never written by new reviews                           |
+| `images`          | Array    | No       | Legacy; never written by new reviews                           |
 | `status`          | Enum     | Yes      | `PENDING`, `APPROVED`, `REJECTED`, `FLAGGED`, `SPAM`, `HIDDEN` |
 
 #### Detailed Ratings (Optional)
@@ -111,7 +143,7 @@ metrics: {
 }
 ```
 
-#### Sentiment Analysis (AI-Powered)
+#### Sentiment Analysis (legacy, no longer written)
 
 ```typescript
 sentimentAnalysis: {
@@ -138,7 +170,7 @@ moderationInfo: {
 }
 ```
 
-#### Responses (Merchant/Admin replies)
+#### Responses (legacy, no longer written: merchants do not reply)
 
 ```typescript
 responses: [{
@@ -157,7 +189,6 @@ Extensive metadata tracking for analytics and fraud detection (see
 
 - Processing info (IP, user agent, device fingerprint)
 - Analytics (read time, scroll depth, UTM parameters)
-- AI processing results
 - Review context (order value, account age)
 - Quality scores
 - Technical metadata
@@ -215,7 +246,7 @@ Get all reviews with filtering and pagination.
 
 ```json
 {
-  "success": true,
+  "status": 200,
   "message": "Reviews retrieved successfully",
   "data": [...],
   "meta": {
@@ -226,12 +257,17 @@ Get all reviews with filtering and pagination.
     "hasNextPage": true,
     "hasPrevPage": false
   },
-  "analytics": {
-    "averageRating": 4.2,
-    "totalReviews": 100
-  }
+  "timestamp": "2026-10-24T10:00:00.000Z"
 }
 ```
+
+The review lists (`GET /reviews`, `GET /reviews/establishment/:id`,
+`GET /reviews/merchant/reviews`) send this envelope and nothing else. They no
+longer compute an `analytics` block (average, count, star bars): the global
+`TransformInterceptor` dropped it, so no client ever received it, and it cost an
+aggregation on every request. The figures come from `GET /reviews/analytics` and
+`GET /reviews/establishment/:id/summary`. Pinned by
+`__tests__/review-analytics-scope.integration.spec.ts`.
 
 #### GET `/reviews/:id`
 
@@ -254,9 +290,9 @@ Get aggregated review statistics for an establishment.
 - Total reviews and average rating
 - Rating breakdown (1-5 stars)
 - Average detailed ratings
-- Sentiment breakdown
-- Response rate
 - Average helpfulness score
+
+No response rate: merchants cannot reply (owner, 2026-10-24).
 
 ---
 
@@ -268,28 +304,18 @@ Get aggregated review statistics for an establishment.
 
 Create a new review.
 
-**Body:** `CreateReviewDto` (multipart/form-data for images)
-
-- Maximum 10 images, 10MB each
-- Allowed formats: JPEG, PNG, WebP
-- Images uploaded to Firebase Storage under `reviews/` folder
+**Body:** `CreateReviewDto`, JSON: stars and highlights (see the 2026-10-24
+section at the top).
 
 **Validations:**
 
 - Cannot review own establishment
-- Cannot duplicate review for same order/establishment
-- Order must be completed (`PICKED_UP` status)
+- Cannot duplicate review for same order/establishment (409
+  `REVIEW_ALREADY_EXISTS`)
+- Order must be the caller's and completed (`PICKED_UP` or `COMPLETED`)
 - Offer must belong to establishment
-- Comment length: 10-2000 characters
 
-**Auto-moderation triggers:**
-
-- Spam detection (URLs, repeated characters, phone numbers)
-- Inappropriate content
-- Fake review patterns
-- Low-quality content (< 20 chars)
-
-**Gamification:** Awards points if order-based review with comment.
+**Gamification:** every order-based review earns `REVIEW_POINTS` once.
 
 #### GET `/reviews/my-reviews`
 
@@ -297,17 +323,7 @@ Get current user's reviews with pagination.
 
 **Query:** `page`, `limit`, `status`
 
-#### PATCH `/reviews/:id`
-
-Update own review (within 30 days for consumers).
-
-**Body:** `UpdateReviewDto` (multipart/form-data)
-
-**Behavior:**
-
-- Re-analyzes sentiment if comment changed
-- May require re-moderation
-- Sets `isEdited` flag and `lastEditedAt`
+`PATCH /reviews/:id` was removed on 2026-10-24: reviews are not edited.
 
 #### DELETE `/reviews/:id`
 
@@ -327,13 +343,8 @@ Get all reviews for merchant's establishments.
 
 **Query:** Standard `ReviewQueryDto` parameters
 
-#### POST `/reviews/:id/response`
-
-Add response to a review of merchant's establishment.
-
-**Body:** `ReviewResponseDto` (5-1000 chars)
-
-**Restrictions:** One response per user per review
+`POST /reviews/:id/response` was removed on 2026-10-24: merchants do not reply
+to reviews.
 
 #### GET `/reviews/analytics`
 
@@ -348,10 +359,8 @@ Get comprehensive analytics for merchant's establishments.
 **Returns:**
 
 - Total reviews and average rating
-- Rating distribution
-- Sentiment distribution
+- Rating distribution (keyed `rating_<stars>`)
 - Review trends over time
-- Top keywords
 - Engagement metrics
 
 ---
@@ -462,7 +471,8 @@ Get trending keywords from reviews.
 - `establishmentId` (optional)
 - `days` (default: 30)
 
-**Returns:** Keywords with count and trend direction (positive/negative/neutral)
+**Returns:** `[{ keyword, count }]`: how often each highlight (`food`, `value`,
+...) was picked on public reviews, most picked first.
 
 ---
 
@@ -478,14 +488,14 @@ Core business logic for review CRUD operations.
 
 ##### `create(createReviewDto, reviewerId)`
 
-Creates a new review with validation and AI analysis.
+Creates a new review: stars and highlights, validated, approved at once.
 
 **Transaction steps:**
 
 1. Validate reviewer, establishment, order, offer
 2. Check for duplicates
-3. Perform AI sentiment analysis
-4. Run auto-moderation
+3. Derive `detailedRatings` and `isRecommended`; status `approved`
+4. (no text, so no analysis or word filter)
 5. Save review
 6. Update establishment stats
 7. Mark order as rated
@@ -496,11 +506,11 @@ Creates a new review with validation and AI analysis.
 
 ##### `findAll(queryDto)`
 
-Retrieves reviews with advanced filtering, pagination, and analytics.
+Retrieves reviews with filtering and pagination.
 
 Uses MongoDB aggregation for efficient queries.
 
-**Returns:** `{ reviews, total, analytics }`
+**Returns:** `{ reviews, total }`
 
 ##### `findOne(id, userId?, userRole?)`
 
@@ -511,27 +521,6 @@ Gets single review with access control.
 - Approved reviews: Public
 - Pending/flagged reviews: Reviewer + establishment owner + admin
 - Increments view count
-
-##### `update(id, updateReviewDto, userId, userRole)`
-
-Updates review with re-analysis and moderation.
-
-**Business rules:**
-
-- Consumers: Can edit own reviews within 30 days
-- Admins: Can edit any review anytime
-- Re-analyzes sentiment if comment changed
-- May require re-moderation
-
-##### `addResponse(reviewId, responseDto, userId, userRole)`
-
-Adds merchant/admin response to review.
-
-**Rules:**
-
-- Merchants: Can respond to own establishment reviews
-- Admins: Can respond to any review
-- One response per user per review
 
 ##### `handleInteraction(reviewId, interactionDto, userId)`
 
@@ -563,13 +552,11 @@ Soft-deletes review.
 - `isDeleted: true`
 - `deletedAt`, `deletedBy`, `deletionReason`
 
-##### `getMerchantEstablishments(merchantId)`
-
-Fetches establishments owned by merchant.
-
 ##### `getMerchantReviews(establishmentIds, queryDto)`
 
-Retrieves reviews for multiple establishments (merchant dashboard).
+Retrieves reviews for multiple establishments (merchant dashboard). The
+controller passes the caller's scope (`resolveAnalyticsScope`): every
+establishment a merchant owns, or the one a location manager is assigned to.
 
 ##### `getEstablishmentReviewSummary(establishmentId)`
 
@@ -581,33 +568,13 @@ Generates user review statistics (admin tool).
 
 ##### `getTrendingKeywords(establishmentId?, days?)`
 
-Extracts trending keywords with sentiment.
+Counts the highlights picked on public reviews: `[{ keyword, count }]`.
 
 ##### `incrementShareCount(reviewId, platform)`
 
 Tracks social shares.
 
 #### Private Methods
-
-##### `analyzeReviewContent(comment)`
-
-AI-powered sentiment analysis (mock implementation).
-
-**TODO:** Integrate with real AI services (AWS Comprehend, Google NL, Azure Text
-Analytics, OpenAI)
-
-##### `performAutoModeration(reviewData)`
-
-Automated content moderation.
-
-**Checks:**
-
-- Spam patterns (URLs, discount keywords, phone numbers, repeated chars)
-- Inappropriate content (configurable word list)
-- Fake review indicators (velocity, patterns, geo inconsistencies)
-- Low quality (< 20 chars)
-
-**Returns:** `{ requiresManualReview, flags }`
 
 ##### `updateEstablishmentStats(establishmentId, session?)`
 
@@ -639,163 +606,13 @@ Checks for reviews requiring manual moderation and emits alert event.
 
 ---
 
-### ReviewAnalyticsService
-
-**File:** `review-analytics.service.ts`
-
-Advanced analytics and insights generation.
-
-#### Key Methods
-
-##### `generateEstablishmentInsights(establishmentId, timeframe?)`
-
-Generates comprehensive insights for establishment.
-
-**Parameters:**
-
-- `establishmentId` - Target establishment
-- `timeframe` (default: 90 days) - Analysis period
-
-**Returns:** `ReviewInsights` object with:
-
-- **Overall Metrics**: Total reviews, average rating, growth rate, engagement
-  rate
-- **Sentiment Analysis**: Distribution, trends over time, keyword analysis
-- **Rating Analysis**: Distribution, trends, category breakdown
-- **Competitive Analysis**: Industry average, percentile rank, top performers
-- **Actionable Insights**: Prioritized recommendations
-
-##### `getEstablishmentBenchmark(establishmentId)`
-
-Compares establishment against industry benchmarks.
-
-**Returns:** `EstablishmentBenchmark` with:
-
-- Metrics (rating, reviews, response rate, sentiment score, engagement)
-- Rankings (overall, category, local, percentile)
-- Trends (rating, volume, sentiment)
-
-##### `generateIndustryReport(industryType, timeframe?)`
-
-Aggregates industry-wide statistics.
-
-**Industry types:** `restaurant`, `bakery`, `grocery_store`, `cafe`,
-`fast_food`, `supermarket`
-
-##### Private Methods
-
-##### `calculateOverallMetrics(establishmentId, startDate)`
-
-Computes current vs. previous period metrics.
-
-##### `analyzeSentimentTrends(establishmentId, startDate)`
-
-Tracks sentiment distribution and keyword impacts over time.
-
-##### `analyzeRatingTrends(establishmentId, startDate)`
-
-Analyzes rating patterns and category performance.
-
-##### `performCompetitiveAnalysis(establishmentId)`
-
-Benchmarks against industry averages and top performers.
-
-##### `generateActionableInsights(establishmentId, analytics)`
-
-AI-driven insight generation with prioritization.
-
-**Insight Types:**
-
-- **Alerts** (high priority) - Critical issues (low rating, declining reviews)
-- **Improvements** (medium/high priority) - Areas needing attention
-- **Strengths** (medium priority) - Positive aspects to leverage
-
-**Recommendations include:**
-
-- Category-specific improvements (food quality, service, packaging, etc.)
-- Response rate optimization
-- Engagement strategies
-
-##### `calculateEstablishmentMetrics(establishmentId)`
-
-Computes metrics for benchmarking:
-
-- Response rate and average response time
-- Sentiment score (0-100 scale, 50 = neutral)
-- Engagement score (weighted: helpful votes 25%, shares 30%, responses 35%,
-  views 10%)
-
-##### `analyzeEstablishmentTrends(establishmentId)`
-
-Compares last 30 days vs. previous 30 days.
-
-**Trend indicators:**
-
-- Rating: `up` | `down` | `stable` (±10% threshold)
-- Volume: `up` | `down` | `stable` (±5% threshold)
-- Sentiment: `improving` | `declining` | `stable` (±5% threshold)
-
-#### Cron Jobs
-
-##### `@Cron(EVERY_DAY_AT_2AM) scheduleAnalyticsUpdates()`
-
-Queues analytics updates for 1000 active establishments (staggered delays).
-
-##### `@Cron(EVERY_WEEK) generateWeeklyReports()`
-
-Queues industry reports for all categories.
-
-##### `@Cron(EVERY_12_HOURS) updateEstablishmentBenchmarks()`
-
-Updates benchmarks for establishments with 5+ reviews (max 500).
-
----
-
 ## Configuration
 
 ### Module Configuration (reviews.module.ts)
 
-#### Review Config Provider
-
-```typescript
-{
-  provide: 'REVIEW_CONFIG',
-  useFactory: () => ({
-    maxImagesPerReview: 10,
-    maxImageSize: 10 * 1024 * 1024,  // 10MB
-    allowedImageTypes: ['image/jpeg', 'image/png', 'image/webp'],
-    autoModerationEnabled: true,
-    sentimentAnalysisEnabled: true,
-    maxReviewsPerDay: 10,
-    maxResponsesPerReview: 3,
-    reviewEditTimeLimit: 30 * 24 * 60 * 60 * 1000,  // 30 days
-    minimumReviewLength: 10,
-    maximumReviewLength: 2000,
-  })
-}
-```
-
-#### AI Sentiment Service Provider
-
-Mock implementation - replace with actual AI service integration.
-
-**Recommended services:**
-
-- AWS Comprehend
-- Google Cloud Natural Language
-- Azure Text Analytics
-- OpenAI GPT API
-
-#### Content Moderation Service Provider
-
-Mock implementation - replace with actual moderation APIs.
-
-**Recommended services:**
-
-- AWS Rekognition
-- Google Cloud Vision
-- Microsoft Azure Content Moderator
-- OpenAI Moderation API
+No config provider and no AI or moderation provider: a review carries no text to
+analyse (2026-10-24). Limits live in the DTOs and in
+`utils/review-highlights.ts`.
 
 ---
 
@@ -814,9 +631,7 @@ All endpoints protected by JWT authentication except:
 | Endpoint          | Consumer | Merchant | Admin   |
 | ----------------- | -------- | -------- | ------- |
 | Create review     | ✓        | ✗        | ✗       |
-| Update own review | ✓        | ✗        | ✗       |
-| Delete own review | ✓        | ✗        | ✗       |
-| Add response      | ✗        | ✓ (own)  | ✓ (all) |
+| Delete own review | ✓        | ✗        | ✓ (all) |
 | Moderate review   | ✗        | ✗        | ✓       |
 | View analytics    | ✗        | ✓ (own)  | ✓ (all) |
 
@@ -840,10 +655,8 @@ Via `RateLimitGuard` from `common` module.
 
 ### Content Security
 
-- Images validated for type and size
-- Firebase Storage with public read, authenticated write
-- Review content analyzed for spam, profanity, PII
-- Auto-moderation flags suspicious patterns
+- No free text, image or title is accepted, so there is nothing to scan
+- Three reports flag a review for a moderator (`FLAGGED`)
 
 ---
 
@@ -882,14 +695,11 @@ End-to-end testing of review workflows.
 
 **Test scenarios:**
 
-1. Consumer creates order-based review
-2. AI sentiment analysis processes review
-3. Auto-moderation flags inappropriate content
-4. Admin moderates review
-5. Merchant responds to review
-6. User marks review as helpful
-7. User reports review
-8. Establishment stats update
+1. Consumer reviews a picked-up order: stars and highlights, approved at once
+2. The merchant is emailed once, in their language
+3. User marks review as helpful
+4. Three reports flag it; admin moderates it
+5. Establishment stats update
 
 **Run tests:**
 
@@ -909,16 +719,14 @@ Navigate to "Reviews" tag to test endpoints interactively.
 
 The module emits events for real-time features:
 
-| Event                         | Payload                                                        | Listeners                |
-| ----------------------------- | -------------------------------------------------------------- | ------------------------ |
-| `review.created`              | `{ review, reviewerId, establishmentId }`                      | Notifications, Analytics |
-| `review.updated`              | `{ review, userId, changes }`                                  | Notifications            |
-| `review.response_added`       | `{ review, response, responderId }`                            | Notifications            |
-| `review.interaction`          | `{ reviewId, userId, interactionType }`                        | Analytics                |
-| `review.reported`             | `{ reviewId, reporterId, reason, reportCount }`                | Moderation queue         |
-| `review.moderated`            | `{ reviewId, moderatorId, previousStatus, newStatus, reason }` | Notifications, Analytics |
-| `review.deleted`              | `{ reviewId, deletedBy, reason }`                              | Analytics                |
-| `reviews.moderation_required` | `{ count, reviews[] }`                                         | Admin alerts             |
+| Event                         | Payload                                                        | Listeners               |
+| ----------------------------- | -------------------------------------------------------------- | ----------------------- |
+| `review.created`              | `{ review, reviewerId, establishmentId }`                      | Owner email             |
+| `review.interaction`          | `{ reviewId, userId, interactionType }`                        | Analytics               |
+| `review.reported`             | `{ reviewId, reporterId, reason, reportCount }`                | Moderation queue        |
+| `review.moderated`            | `{ reviewId, moderatorId, previousStatus, newStatus, reason }` | Owner email (if public) |
+| `review.deleted`              | `{ reviewId, deletedBy, reason }`                              | Analytics               |
+| `reviews.moderation_required` | `{ count, reviews[] }`                                         | Admin alerts            |
 
 **Usage:**
 
@@ -937,8 +745,6 @@ Track these KPIs:
 - Review creation rate (per day/week)
 - Average rating by establishment
 - Moderation queue size
-- Auto-moderation accuracy
-- Response rate by merchants
 - Engagement metrics (helpful votes, shares)
 
 ### Logging
@@ -954,58 +760,22 @@ All operations logged via `AppLoggerService` with:
 Reviews module health checked indirectly via:
 
 - MongoDB connection health
-- Redis connection health (queues)
-- Queue job processing rates
 
 ---
 
 ## Known Issues
 
-1. **Mock AI services**: Sentiment analysis and content moderation use
-   placeholder logic
+None recorded. Open items live in `.claude/work/structured-reviews.md`.
 
 ---
 
 ## Future Enhancements
-
-### Planned Features
-
-1. **Real AI Integration**
-   - AWS Comprehend for sentiment analysis
-   - Azure Content Moderator for image/text moderation
-   - Toxicity scoring
-   - Multi-language support
-
-2. **Advanced Analytics**
-   - ML-based fake review detection
-   - Competitor analysis dashboard
-   - Predictive review volume forecasting
-   - Sentiment trend alerts
-
-3. **Enhanced User Experience**
-   - Review templates for common feedback
-   - Photo guidelines and editing tools
-   - Review draft auto-save
-   - Reward badges for helpful reviewers
-
-4. **Merchant Tools**
-   - Review response templates
-   - Automated response suggestions (AI)
-   - Review sentiment alerts
-   - Competitive benchmarking dashboard
-
-5. **Integration Improvements**
-   - Social media sharing with Open Graph
-   - Review syndication to Google/Yelp
-   - WhatsApp/SMS review requests
-   - Email digest for new reviews
 
 ### Performance Optimizations
 
 1. **Caching Strategy**
    - Redis cache for establishment review summaries (TTL: 1 hour)
    - Cache trending keywords (TTL: 6 hours)
-   - Cache industry reports (TTL: 24 hours)
 
 2. **Query Optimization**
    - Add covering indexes for common queries
@@ -1014,8 +784,6 @@ Reviews module health checked indirectly via:
 
 3. **Scalability**
    - Implement sharding on `establishmentId` for large deployments
-   - Move image processing to serverless (AWS Lambda / Cloud Functions)
-   - Implement CDN caching for review images
 
 ---
 
@@ -1027,25 +795,14 @@ Reviews module health checked indirectly via:
 
 ```http
 POST /api/v1/reviews
-Content-Type: multipart/form-data
+Content-Type: application/json
 Authorization: Bearer <token>
 
 {
   "establishmentId": "507f1f77bcf86cd799439011",
   "orderId": "507f1f77bcf86cd799439012",
   "overallRating": 5,
-  "comment": "Amazing food quality! Fresh ingredients and great value. The pickup experience was smooth and staff were friendly.",
-  "title": "Outstanding experience!",
-  "detailedRatings": {
-    "foodQuality": 5,
-    "serviceQuality": 5,
-    "valueForMoney": 4,
-    "packaging": 4,
-    "pickupExperience": 5,
-    "sustainability": 5
-  },
-  "isRecommended": true,
-  "tags": ["fresh", "healthy", "sustainable"]
+  "tags": ["food", "value", "staff"]
 }
 ```
 
@@ -1071,15 +828,15 @@ Authorization: Bearer <token>
       "totalReviews": 123
     },
     "overallRating": 5,
-    "comment": "Amazing food quality! Fresh ingredients...",
-    "title": "Outstanding experience!",
+    "tags": ["food", "value", "staff"],
+    "detailedRatings": {
+      "foodQuality": 5,
+      "valueForMoney": 5,
+      "serviceQuality": 5
+    },
+    "isRecommended": true,
     "status": "approved",
     "isVerifiedPurchase": true,
-    "sentimentAnalysis": {
-      "sentiment": "positive",
-      "confidence": 0.92,
-      "keywords": ["amazing", "fresh", "great", "smooth", "friendly"]
-    },
     "metrics": {
       "helpfulCount": 0,
       "notHelpfulCount": 0,
@@ -1118,11 +875,6 @@ Authorization: Bearer <merchant_token>
       "rating_4": 45,
       "rating_5": 75
     },
-    "sentimentDistribution": {
-      "positive": 102,
-      "neutral": 28,
-      "negative": 15
-    },
     "reviewTrends": [
       {
         "date": "2024-W34",
@@ -1134,11 +886,6 @@ Authorization: Bearer <merchant_token>
         "count": 15,
         "averageRating": 4.2
       }
-    ],
-    "topKeywords": [
-      { "keyword": "fresh", "count": 67 },
-      { "keyword": "quality", "count": 54 },
-      { "keyword": "value", "count": 42 }
     ],
     "engagementMetrics": {
       "totalViews": 2450,
@@ -1158,8 +905,9 @@ Authorization: Bearer <merchant_token>
 
 #### Issue: Reviews not appearing after creation
 
-**Cause:** Auto-moderation flagged review as `PENDING` **Solution:** Check
-`moderationInfo.autoModerationFlags`. Admin must manually approve.
+**Cause:** A new review is approved at once, so this means a moderator set it to
+another status, or three reports flagged it **Solution:** Check `moderationInfo`
+and the reports; an admin can approve it again.
 
 #### Issue: Establishment stats not updating
 
@@ -1169,14 +917,6 @@ Authorization: Bearer <merchant_token>
 2. Manually trigger: `pnpm backend seed:verify-reviews`
 3. Verify cron job: `recalculateEstablishmentRatings()`
 
-#### Issue: Images not uploading
-
-**Cause:** Firebase Storage credentials missing or invalid **Solution:**
-
-1. Verify `FIREBASE_STORAGE_BUCKET` in `.env`
-2. Check Firebase service account key
-3. Verify file size < 10MB and type in allowlist
-
 #### Issue: High memory usage from analytics
 
 **Cause:** Large aggregation pipelines without limits **Solution:**
@@ -1184,15 +924,6 @@ Authorization: Bearer <merchant_token>
 1. Add pagination to analytics queries
 2. Implement result caching with Redis
 3. Consider pre-computing daily summaries
-
-#### Issue: Queue jobs failing
-
-**Cause:** Redis connection issues or job timeout **Solution:**
-
-1. Check Redis connection: `redis-cli ping`
-2. Increase job timeout in queue config
-3. Review failed jobs in Bull dashboard
-4. Check queue processors are registered correctly
 
 ---
 
@@ -1213,24 +944,16 @@ For questions or issues:
 
 ### Current Version
 
-- Full review CRUD with soft delete
-- AI-powered sentiment analysis (mock)
-- Auto-moderation with configurable rules
-- Merchant response capability
-- Comprehensive analytics dashboard
-- Gamification integration
-- Image upload to Firebase Storage
-- Real-time event system
+- Structured reviews: stars plus highlight chips, no free text (2026-10-24)
+- No merchant replies, no edits, no automatic moderation (2026-10-24)
+- The merchant is emailed once when a review is public, in their language
+- Review points for every reviewed order, past reviews credited by migration
+- Soft delete, reports, moderator and bulk moderation
+- Analytics and trending highlights scoped to the merchant's establishments
 - Advanced filtering and pagination
-- Competitive benchmarking
-- Actionable insights generation
 
 ### TODO
 
-- Migrate to real AI services
-- Implement review response templates
-- Add review photo moderation
-- Build merchant analytics dashboard UI
 - Implement review syndication
 - Add review request automation
 - Build review translation feature

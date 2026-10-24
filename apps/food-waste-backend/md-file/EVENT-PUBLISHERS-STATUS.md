@@ -198,8 +198,8 @@ export class UserService {
 
 **✅ Favorites:**
 
-- User favorites offer → `favorite.added` event → Offers listener increments
-  count
+- User favorites offer → `favorite.added` event. Since 2026-10-23 (c2cd99b1) the
+  count changes in the favourite's own transaction, and no listener counts
 
 **✅ Reviews:**
 

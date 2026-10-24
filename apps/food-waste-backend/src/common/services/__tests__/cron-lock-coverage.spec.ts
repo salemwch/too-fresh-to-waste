@@ -198,6 +198,20 @@ describe('@Cron lock coverage', () => {
     expect(shared).toEqual([]);
   });
 
+  it('every lock name is used by some job', () => {
+    // A name left behind by a deleted job documents a job that no longer
+    // exists.
+    const usage = collectSourceFiles(SRC_ROOT)
+      .filter(file => !file.endsWith('cron-lock.constant.ts'))
+      .map(file => readFileSync(file, 'utf8'))
+      .join('\n');
+    const unused = Object.keys(CronLockName).filter(
+      key => !new RegExp(`\\bCronLockName\\.${key}\\b`).test(usage),
+    );
+
+    expect(unused).toEqual([]);
+  });
+
   it('lock names are unique — no two jobs share a key', () => {
     // Two jobs sharing a name would mutually exclude each other, so one would
     // never run on a tick the other won.

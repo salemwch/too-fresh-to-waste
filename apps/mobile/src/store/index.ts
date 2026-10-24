@@ -80,7 +80,7 @@ export const store = configureStore({
 setAppStore(store);
 
 export const persistor = persistStore(store, undefined, () => {
-  const backend = isMMKVAvailable() ? 'MMKV' : 'AsyncStorage';
+  const backend = isMMKVAvailable() ? 'MMKV' : 'memory (storage recovery)';
   const state = store.getState();
 
   Logger.info(`[Redux Persist] Rehydration complete using ${backend}`, {
