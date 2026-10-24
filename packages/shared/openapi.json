@@ -6183,19 +6183,18 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "success": true,
+                    "status": 200,
                     "message": "Reviews retrieved successfully",
                     "data": [],
                     "meta": {
                       "page": 1,
                       "limit": 10,
                       "total": 100,
-                      "totalPages": 10
+                      "totalPages": 10,
+                      "hasNextPage": true,
+                      "hasPrevPage": false
                     },
-                    "analytics": {
-                      "averageRating": 4.2,
-                      "totalReviews": 100
-                    }
+                    "timestamp": "2026-10-24T10:00:00.000Z"
                   }
                 }
               }
