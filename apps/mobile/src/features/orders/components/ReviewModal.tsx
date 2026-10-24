@@ -251,12 +251,7 @@ export const ReviewModal: React.FC<Props> = ({
 
           {/* Inline error */}
           {submitError !== null && (
-            <View
-              style={[
-                styles.errorRow,
-                { backgroundColor: theme.colors.errorContainer ?? '#FEE2E2' },
-              ]}
-            >
+            <View style={[styles.errorRow, { backgroundColor: theme.colors.errorContainer }]}>
               <IoniconsIcon
                 name='alert-circle-outline'
                 size={16}

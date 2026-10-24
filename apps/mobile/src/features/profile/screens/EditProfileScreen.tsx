@@ -556,7 +556,7 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ navigation
             style={[
               styles.inlineError,
               {
-                backgroundColor: theme.colors.errorContainer ?? '#FEE2E2',
+                backgroundColor: theme.colors.errorContainer,
                 borderColor: theme.colors.error,
               },
             ]}

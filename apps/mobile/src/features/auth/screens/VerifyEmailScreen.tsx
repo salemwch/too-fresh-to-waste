@@ -350,7 +350,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
               style={[
                 styles.inlineErrorBox,
                 {
-                  backgroundColor: theme.colors.errorContainer ?? '#FEE2E2',
+                  backgroundColor: theme.colors.errorContainer,
                   borderColor: theme.colors.error,
                 },
               ]}

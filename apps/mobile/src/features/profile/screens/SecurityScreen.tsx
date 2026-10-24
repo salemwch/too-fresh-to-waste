@@ -326,7 +326,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
               style={[
                 styles.errorBox,
                 {
-                  backgroundColor: theme.colors.errorContainer ?? '#FEE2E2',
+                  backgroundColor: theme.colors.errorContainer,
                   borderColor: theme.colors.error,
                 },
               ]}
