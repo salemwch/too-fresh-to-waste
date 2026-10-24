@@ -644,10 +644,14 @@ const routes = [
       referralCode: 'DEVCODE',
       friendReferrals: { pending: 1, completed: 2, pointsReward: 50, pendingDetails: [] },
       businessReferrals: { pending: 0, completed: 0, pointsReward: 100, pendingDetails: [] },
+      // Season fields first, as the backend sends them since 2026-10-24; the
+      // month names carry the same values for installed app versions.
       loginStreak: {
         currentStreak: 4,
+        pointsEarnedThisSeason: 40,
+        maxPointsPerSeason: 120,
         pointsEarnedThisMonth: 40,
-        maxPointsPerMonth: 100,
+        maxPointsPerMonth: 120,
         daysRequired: 7,
         longestStreak: 9,
       },
@@ -655,6 +659,8 @@ const routes = [
         bagsThisPeriod: 2,
         bagsRequired: 3,
         daysRemaining: 5,
+        completionsThisSeason: 3,
+        maxCompletionsPerSeason: 6,
         completedThisMonth: false,
         totalStreaksCompleted: 3,
       },

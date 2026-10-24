@@ -1084,6 +1084,7 @@
         "best": "Best: {count, plural, one {# day} other {# days}}",
         "bagsProgress": "{current, number} / {target, plural, one {# bag} other {# bags}}",
         "daysLeft": "{count, plural, =0 {Ends today} one {# day left} other {# days left}}",
+        "seasonDone": "All bonuses earned this season",
         "pending": "{count, plural, =0 {None pending} other {# pending}}",
         "pointsEarned": "{count, plural, one {+# point} other {+# points}}",
         "loadError": "We couldn’t load your progress."

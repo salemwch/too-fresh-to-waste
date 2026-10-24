@@ -1,7 +1,7 @@
 /**
  * useLoginStreak Hook
  * Fire-and-forget: records a daily login on mount.
- * Silently awards streak points (2 pts/day, max 20/month).
+ * Silently awards streak points (2 pts/day, max 120 per season).
  *
  * On success with pointsAwarded > 0, optimistically updates the
  * TanStack Query cache for instant UI feedback, then invalidates
@@ -19,6 +19,7 @@ import { Logger } from '@/utils/logger';
 import { loyaltyService } from '../services/loyaltyService';
 
 import type { LoyaltyAccount, GamificationStats } from '../types/loyalty.types';
+import { loginPointsThisSeason } from '../utils/streakSeason';
 
 // Must match the keys in useLoyalty.ts — TanStack Query matches by value.
 const LOYALTY_ACCOUNT_KEY = ['loyalty', 'account'] as const;
@@ -60,8 +61,10 @@ export function useLoginStreak(): void {
                 ...prev.loginStreak,
                 currentStreak: result.streakDays,
                 lastLoginDate: new Date().toISOString(),
-                pointsEarnedThisMonth:
-                  prev.loginStreak.pointsEarnedThisMonth + result.pointsAwarded,
+                pointsEarnedThisSeason:
+                  (prev.loginStreak.pointsEarnedThisSeason ??
+                    prev.loginStreak.pointsEarnedThisMonth ??
+                    0) + result.pointsAwarded,
               },
             };
           });
@@ -73,8 +76,8 @@ export function useLoginStreak(): void {
               loginStreak: {
                 ...prev.loginStreak,
                 currentStreak: result.streakDays,
-                pointsEarnedThisMonth:
-                  prev.loginStreak.pointsEarnedThisMonth + result.pointsAwarded,
+                pointsEarnedThisSeason:
+                  loginPointsThisSeason(prev.loginStreak) + result.pointsAwarded,
               },
             };
           });

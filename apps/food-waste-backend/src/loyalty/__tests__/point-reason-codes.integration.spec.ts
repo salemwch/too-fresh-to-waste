@@ -33,6 +33,10 @@ import type { LeaderboardCacheService } from '../../leaderboard/leaderboard-cach
 import type { OrderDocument } from '../../orders/schemas/order.schema';
 import type { ReferredIdentityDocument } from '../schemas/referred-identity.schema';
 import type { UserDocument } from '../../users/schemas/user.schema';
+import {
+  VotingCycleSchema,
+  type VotingCycleDocument,
+} from '../../voting/schemas/voting-cycle.schema';
 import type { VotingService } from '../../voting/voting.service';
 import type { AddPointsDto } from '../dto/loyalty-account.dto';
 import { OrderEventsListener } from '../listeners/order-events.listener';
@@ -59,6 +63,7 @@ type Row = Record<string, unknown>;
 describe('Points transaction reason codes - against a real MongoDB replica set', () => {
   let connection: Connection;
   let accounts: Model<LoyaltyAccountDocument>;
+  let seasons: Model<VotingCycleDocument>;
   let loyalty: LoyaltyService;
   let gamification: GamificationService;
   let listener: OrderEventsListener;
@@ -115,6 +120,11 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
       LoyaltyAccountSchema,
     ) as unknown as Model<LoyaltyAccountDocument>;
     await accounts.init();
+    // No cycle is ever stored here: no season, so the streak caps never reset.
+    seasons = connection.model(
+      'VotingCycle',
+      VotingCycleSchema,
+    ) as unknown as Model<VotingCycleDocument>;
   }, 60_000);
 
   beforeEach(async () => {
@@ -137,6 +147,7 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
       {} as unknown as Model<UserDocument>,
       loyalty,
       {} as unknown as CronLockService,
+      seasons,
     );
     listener = new OrderEventsListener(
       loyalty,
@@ -285,8 +296,6 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
         loginStreak: {
           currentStreak: 4,
           lastLoginDate: new Date(now.getTime() - 30 * HOUR_MS),
-          pointsEarnedThisMonth: 0,
-          monthlyResetDate: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
           longestStreak: 4,
         },
       });

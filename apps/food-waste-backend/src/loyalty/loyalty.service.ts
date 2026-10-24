@@ -270,7 +270,13 @@ export class LoyaltyService {
           ? addPointsDto.amount
           : Math.floor(addPointsDto.amount * currentTier.multiplier);
 
-      const pointTransaction: PointTransaction = {
+      // An order's points row carries the purchase-streak marker (see the
+      // schema's `streakBagsCounted`); the streak flips it when it counts the bags.
+      const countsTowardPurchaseStreak =
+        addPointsDto.orderId !== undefined &&
+        (reason.code === PointReasonCode.ORDER_PICKUP ||
+          reason.code === PointReasonCode.ORDER_DELIVERY);
+      const pointTransaction: PointTransaction & { streakBagsCounted?: boolean } = {
         amount: multipliedPoints,
         type: 'earned',
         reason: addPointsDto.reason,
@@ -283,6 +289,7 @@ export class LoyaltyService {
           ? new Date(addPointsDto.expiresAt)
           : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
         ...(addPointsDto.bagCount ? { bagCount: addPointsDto.bagCount } : {}),
+        ...(countsTowardPurchaseStreak ? { streakBagsCounted: false } : {}),
       };
 
       // Only increment order/bag counters for actual order completions (identified by orderId)

@@ -146,9 +146,13 @@ export class OrderEventsListener {
 
       // Update gamification tracking
       await this.gamificationService.updateFriendBagCount(event.userId, totalBags, completedAt);
+      // The purchase streak is judged in the season the order completed in,
+      // and counts this order's bags once, however often the event arrives.
       const streakResult = await this.gamificationService.updatePurchaseStreak(
         event.userId,
         totalBags,
+        completedAt,
+        event.orderId,
       );
 
       if (streakResult.completed) {

@@ -26,6 +26,7 @@ import { createTranslator, NextIntlClientProvider, type IntlError } from 'next-i
 import type { GamificationStats, PointTransaction } from '@foodwaste/shared';
 import ar from '@/messages/ar.json';
 import en from '@/messages/en.json';
+import fr from '@/messages/fr.json';
 import { loyaltyService } from '@/services/loyalty.service';
 
 import { DonationSection, GamificationSection } from '../loyalty-page';
@@ -43,9 +44,11 @@ const mockHistory = loyaltyService.getDonationHistory as jest.Mock;
 const mockStats = loyaltyService.getStats as jest.Mock;
 const mockGamification = loyaltyService.getGamification as jest.Mock;
 
-const MESSAGES = { en, ar } as const;
+const MESSAGES = { en, fr, ar } as const;
 type Locale = keyof typeof MESSAGES;
 const LOCALES: Locale[] = ['en', 'ar'];
+/** The season-done line is new copy, so it is checked in every locale. */
+const ALL_LOCALES: Locale[] = ['en', 'fr', 'ar'];
 
 const envelope = <T,>(data: T) => Promise.resolve({ data: { data } });
 
@@ -250,8 +253,10 @@ const GAMIFICATION: GamificationStats = {
   businessReferrals: { pending: 2, completed: 4, pointsReward: 100, pendingDetails: [] },
   loginStreak: {
     currentStreak: 4,
+    pointsEarnedThisSeason: 10,
+    maxPointsPerSeason: 120,
     pointsEarnedThisMonth: 10,
-    maxPointsPerMonth: 30,
+    maxPointsPerMonth: 120,
     daysRequired: 7,
     longestStreak: 9,
   },
@@ -259,6 +264,8 @@ const GAMIFICATION: GamificationStats = {
     bagsThisPeriod: 6,
     bagsRequired: 15,
     daysRemaining: 12,
+    completionsThisSeason: 0,
+    maxCompletionsPerSeason: 6,
     completedThisMonth: false,
     totalStreaksCompleted: 0,
   },
@@ -314,5 +321,61 @@ describe.each(LOCALES)('GamificationSection (%s)', locale => {
     fireEvent.click(screen.getByRole('button', { name: tCommon('retry') }));
 
     expect(await screen.findByText(t('gamification.streakDays', { count: 4 }))).toBeInTheDocument();
+  });
+});
+
+/*
+ * The purchase-streak bonus is capped at 6 a season (2026-10-24). Once the
+ * sixth is paid no window can pay another, so the card says the season is
+ * done instead of counting down to a bonus, as the mobile app does.
+ */
+describe.each(ALL_LOCALES)('GamificationSection purchase streak (%s)', locale => {
+  const t = tr(locale, 'dashboard.loyalty');
+
+  const withPurchase = (
+    purchase: Partial<GamificationStats['purchaseStreak']>,
+  ): GamificationStats => ({
+    ...GAMIFICATION,
+    purchaseStreak: { ...GAMIFICATION.purchaseStreak, daysRemaining: 5, ...purchase },
+  });
+
+  it('says the season is done once all six bonuses are paid', async () => {
+    mockGamification.mockReturnValue(
+      envelope(withPurchase({ completionsThisSeason: 6, completedThisMonth: true })),
+    );
+    renderSection(<GamificationSection />, locale);
+
+    const card = cardOf(await screen.findByText(t('gamification.purchaseStreak')));
+    expect(within(card).getByText(t('gamification.seasonDone'))).toBeInTheDocument();
+    expect(within(card).queryByText(t('gamification.daysLeft', { count: 5 }))).toBeNull();
+  });
+
+  it('still counts down to the bonus at five of six', async () => {
+    mockGamification.mockReturnValue(envelope(withPurchase({ completionsThisSeason: 5 })));
+    renderSection(<GamificationSection />, locale);
+
+    const card = cardOf(await screen.findByText(t('gamification.purchaseStreak')));
+    expect(within(card).getByText(t('gamification.daysLeft', { count: 5 }))).toBeInTheDocument();
+    expect(within(card).queryByText(t('gamification.seasonDone'))).toBeNull();
+  });
+
+  // A backend from before the per-season caps sends no season fields: the
+  // state is unknown, so the usual line shows, never a false done.
+  it('keeps the usual line when the backend sends no season fields', async () => {
+    const {
+      completionsThisSeason: _c,
+      maxCompletionsPerSeason: _m,
+      ...oldBackend
+    } = {
+      ...GAMIFICATION.purchaseStreak,
+      daysRemaining: 5,
+      completedThisMonth: true,
+    };
+    mockGamification.mockReturnValue(envelope({ ...GAMIFICATION, purchaseStreak: oldBackend }));
+    renderSection(<GamificationSection />, locale);
+
+    const card = cardOf(await screen.findByText(t('gamification.purchaseStreak')));
+    expect(within(card).getByText(t('gamification.daysLeft', { count: 5 }))).toBeInTheDocument();
+    expect(within(card).queryByText(t('gamification.seasonDone'))).toBeNull();
   });
 });

@@ -1072,6 +1072,7 @@
         "best": "Record : {count, plural, one {# jour} other {# jours}}",
         "bagsProgress": "{current, number} / {target, plural, one {# sac} other {# sacs}}",
         "daysLeft": "{count, plural, =0 {Se termine aujourd’hui} one {# jour restant} other {# jours restants}}",
+        "seasonDone": "Tous les bonus de la saison sont obtenus",
         "pending": "{count, plural, =0 {Aucun en attente} other {# en attente}}",
         "pointsEarned": "{count, plural, one {+# point} other {+# points}}",
         "loadError": "Impossible de charger votre progression."

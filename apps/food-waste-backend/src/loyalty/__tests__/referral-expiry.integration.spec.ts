@@ -26,6 +26,10 @@ import {
   type LoyaltyAccountDocument,
 } from '../schemas/loyalty-account.schema';
 import { GAMIFICATION_CONSTANTS, GamificationService } from '../services/gamification.service';
+import {
+  VotingCycleSchema,
+  type VotingCycleDocument,
+} from '../../voting/schemas/voting-cycle.schema';
 
 const MONGO_URI = requireMongoTestUri();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,6 +39,7 @@ const BUSINESS_BAGS = GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_ORDERS_REQUIRED;
 describe('Referral windows - against a real MongoDB replica set', () => {
   let connection: Connection;
   let accounts: Model<LoyaltyAccountDocument>;
+  let seasons: Model<VotingCycleDocument>;
   let service: GamificationService;
   let addPoints: jest.Mock;
   let logError: jest.Mock;
@@ -91,6 +96,11 @@ describe('Referral windows - against a real MongoDB replica set', () => {
       'LoyaltyAccount',
       LoyaltyAccountSchema,
     ) as unknown as Model<LoyaltyAccountDocument>;
+    // The stats read the season for the streak caps; none is stored here.
+    seasons = connection.model(
+      'VotingCycle',
+      VotingCycleSchema,
+    ) as unknown as Model<VotingCycleDocument>;
   }, 60_000);
 
   beforeEach(async () => {
@@ -100,6 +110,7 @@ describe('Referral windows - against a real MongoDB replica set', () => {
     service = Object.create(GamificationService.prototype) as GamificationService;
     Object.assign(service, {
       loyaltyModel: accounts,
+      seasonModel: seasons,
       loyaltyService: { addPoints },
       logger: { log: jest.fn(), warn: jest.fn(), error: logError },
     });

@@ -104,6 +104,17 @@ export class PointTransaction {
 
   @Prop({ type: Number })
   bagCount?: number | undefined;
+
+  /**
+   * On an order's points row only: whether its bags were counted toward the
+   * purchase streak. Written `false` with the row and flipped to `true` by
+   * the update that counts the bags, so a redelivered `order.completed`
+   * counts them once, ever, also when the first delivery stopped between the
+   * points and the streak. Absent on rows stored before 2026-10-24, whose bags
+   * were counted then: absent never matches, so they are never counted again.
+   */
+  @Prop({ type: Boolean })
+  streakBagsCounted?: boolean | undefined;
 }
 
 @Schema({ _id: false })
@@ -207,14 +218,40 @@ export class LoginStreak {
   @Prop()
   lastLoginDate?: Date; // Last login date (used to check if streak continues)
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop({ default: 0 })
-  pointsEarnedThisMonth!: number; // Max 20 points/month (10 days × 2 pts)
+  pointsEarnedThisMonth!: number;
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop()
-  monthlyResetDate?: Date; // When this month's streak points reset
+  monthlyResetDate?: Date;
 
   @Prop({ default: 0 })
   longestStreak!: number; // Historical best
+
+  /**
+   * Streak points earned in the season that started at `seasonStartDate`
+   * (max `LOGIN_STREAK_MAX_POINTS_PER_SEASON`). Trusted only for that season;
+   * otherwise recounted from `pointsHistory` (utils/streak-season.util.ts).
+   */
+  @Prop({ type: Number, default: 0 })
+  pointsEarnedThisSeason!: number;
+
+  /**
+   * `cycleStartDate` of the season the counter above belongs to; the epoch
+   * when no season had started. null = never counted (stored before seasons).
+   */
+  @Prop({ type: Date, default: null })
+  seasonStartDate!: Date | null;
+
+  /**
+   * The `lastLoginDate` the season counter was written with. A version that
+   * pays a login without knowing the counter (a rollback) moves
+   * `lastLoginDate` alone, and the mismatch makes the next read recount from
+   * the ledger instead of trusting a stale counter.
+   */
+  @Prop({ type: Date, default: null })
+  seasonCountedAt!: Date | null;
 }
 
 // =============================================================================
@@ -229,14 +266,31 @@ export class PurchaseStreak {
   @Prop()
   periodStartDate?: Date; // When current 15-day period started
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop({ default: false })
-  completedThisMonth!: boolean; // Already earned 10 pts this month?
+  completedThisMonth!: boolean;
 
+  /** @deprecated No longer written: the cap is per season. Kept until the contract step. */
   @Prop()
-  monthlyResetDate?: Date; // When monthly completion flag resets
+  monthlyResetDate?: Date;
 
   @Prop({ default: 0 })
   totalStreaksCompleted!: number; // Historical count
+
+  /**
+   * Bonuses paid in the season that started at `seasonStartDate` (max
+   * `PURCHASE_STREAK_MAX_PER_SEASON`). Trusted only for that season;
+   * otherwise recounted from `pointsHistory` (utils/streak-season.util.ts).
+   */
+  @Prop({ type: Number, default: 0 })
+  completionsThisSeason!: number;
+
+  /**
+   * `cycleStartDate` of the season the count above belongs to; the epoch when
+   * no season had started. null = never counted (stored before seasons).
+   */
+  @Prop({ type: Date, default: null })
+  seasonStartDate!: Date | null;
 }
 
 // =============================================================================

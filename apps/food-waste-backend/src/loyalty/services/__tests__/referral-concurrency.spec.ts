@@ -5,6 +5,7 @@ import { Types } from 'mongoose';
 
 import { CronLockService } from '../../../common/services/cron-lock.service';
 import { User } from '../../../users/schemas/user.schema';
+import { VotingCycle } from '../../../voting/schemas/voting-cycle.schema';
 import { LoyaltyAccount, FriendReferralStatus } from '../../schemas/loyalty-account.schema';
 import { ReferredIdentity } from '../../schemas/referred-identity.schema';
 import { LoyaltyService } from '../../loyalty.service';
@@ -57,6 +58,7 @@ describe('friend referral under concurrency', () => {
         { provide: getModelToken(LoyaltyAccount.name), useValue: loyaltyModel },
         { provide: getModelToken(ReferredIdentity.name), useValue: { findOne: jest.fn() } },
         { provide: getModelToken(User.name), useValue: { findById: jest.fn() } },
+        { provide: getModelToken(VotingCycle.name), useValue: {} },
         { provide: LoyaltyService, useValue: { addPoints } },
         { provide: CronLockService, useValue: { runExclusive: jest.fn() } },
       ],

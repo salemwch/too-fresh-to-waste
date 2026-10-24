@@ -148,8 +148,10 @@ pointsAwarded: number        // 30 points when completed
 ```typescript
 currentStreak: number        // Current consecutive days
 lastLoginDate?: Date
-pointsEarnedThisMonth: number  // Max 20 points/month
-monthlyResetDate?: Date
+pointsEarnedThisSeason: number // Max 120 points/season (resets when a new season starts)
+seasonStartDate: Date | null   // Season the count belongs to; null = not counted yet
+pointsEarnedThisMonth: number  // Deprecated, no longer written
+monthlyResetDate?: Date        // Deprecated, no longer written
 longestStreak: number        // Historical best
 ```
 
@@ -158,8 +160,10 @@ longestStreak: number        // Historical best
 ```typescript
 bagsThisPeriod: number       // Bags in current 15-day period
 periodStartDate?: Date
-completedThisMonth: boolean  // Already earned 10 pts this month?
-monthlyResetDate?: Date
+completionsThisSeason: number // Bonuses this season, max 6
+seasonStartDate: Date | null  // Season the count belongs to; null = not counted yet
+completedThisMonth: boolean   // Deprecated, no longer written
+monthlyResetDate?: Date       // Deprecated, no longer written
 totalStreaksCompleted: number
 ```
 
@@ -306,7 +310,8 @@ confirmation
 **Rules:**
 
 - **2 points/day** for first **10 consecutive login days**
-- **Max 20 points/month** (resets monthly)
+- **Max 120 points per season** (resets when a new season - `VotingCycle` -
+  starts)
 - Streak breaks if user doesn't log in for >1 day
 
 **Implementation** (`gamification.service.ts:324`)
@@ -314,7 +319,10 @@ confirmation
 - Called when user logs in: `recordDailyLogin(userId)`
 - Checks if already logged in today (no double points)
 - Checks if yesterday's login exists (streak continues or resets)
-- Awards points if within 10-day window and under monthly cap
+- Awards points if within 10-day window and under the season cap
+- The season count is recounted from `pointsHistory` whenever the stored
+  `seasonStartDate` is not the current season's (see
+  `utils/streak-season.util.ts`)
 - Tracks `longestStreak` for historical stats
 
 **Integration Point:** AuthService should call
@@ -325,14 +333,15 @@ confirmation
 **Rules:**
 
 - Buy **15 bags within 15 days** → **10 points**
-- Can only earn once per month
+- Up to **6 bonuses per season**; a bonus starts a new 15-day window
 - Period resets if 15 days pass without completion
 
 **Implementation** (`gamification.service.ts:410`)
 
 - Called on order pickup: `updatePurchaseStreak(userId, bagsCount)`
 - Tracks `bagsThisPeriod` and `periodStartDate`
-- Awards points when threshold reached and not already completed this month
+- Awards points when threshold reached and the season has bonuses left; the
+  claim is a conditional update, so concurrent pickups pay once
 - Resets period if 15 days expire
 
 **Integration Point:** OrderService must call
@@ -490,7 +499,7 @@ authentication required.
 
 - Summary: Record daily login for streak
 - Response: 200 - `{ streakDays, pointsAwarded, message }`
-- Awards 2 pts/day for 10-day streaks (max 20 pts/month)
+- Awards 2 pts/day for 10-day streaks (max 120 pts per season)
 - Idempotent: Returns 0 points if already logged in today
 
 ### Heroes Wall
@@ -741,8 +750,8 @@ loyaltyModel.updateMany(
 **GamificationService:**
 
 - `generateReferralCode()` - Uniqueness, format, collision handling
-- `recordDailyLogin()` - Streak continuation, monthly cap, idempotency
-- `updatePurchaseStreak()` - Period reset, monthly limit
+- `recordDailyLogin()` - Streak continuation, season cap, idempotency
+- `updatePurchaseStreak()` - Period reset, season limit, atomic claim
 - `awardReviewPoints()` - Word count, duplicate prevention
 - `updateFriendBagCount()` - Threshold detection, points award
 - `expireStaleReferrals()` - Cron job logic
@@ -752,7 +761,7 @@ loyaltyModel.updateMany(
 - Create account → Add points → Check tier progression
 - Donate points → Verify pool update → Check transaction history
 - Friend signup → Purchase 10 bags → Verify referrer points
-- Login 10 days → Verify streak points and monthly cap
+- Login 10 days → Verify streak points and the per-season cap (120)
 - Submit review → Verify word count → Check points awarded
 
 ### E2E Tests

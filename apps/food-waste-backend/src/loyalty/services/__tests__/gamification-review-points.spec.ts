@@ -21,6 +21,7 @@ import { Types } from 'mongoose';
 import { LOYALTY_REVIEWED_ORDER_IDS_MAX } from '../../../common/constants/document-limits.constant';
 import { CronLockService } from '../../../common/services/cron-lock.service';
 import { User } from '../../../users/schemas/user.schema';
+import { VotingCycle } from '../../../voting/schemas/voting-cycle.schema';
 import { LoyaltyService } from '../../loyalty.service';
 import { LoyaltyAccount } from '../../schemas/loyalty-account.schema';
 import { ReferredIdentity } from '../../schemas/referred-identity.schema';
@@ -56,6 +57,7 @@ describe('GamificationService.awardReviewPoints', () => {
         { provide: getModelToken(LoyaltyAccount.name), useValue: loyaltyModel },
         { provide: getModelToken(ReferredIdentity.name), useValue: {} },
         { provide: getModelToken(User.name), useValue: {} },
+        { provide: getModelToken(VotingCycle.name), useValue: {} },
         { provide: LoyaltyService, useValue: loyaltyService },
         { provide: CronLockService, useValue: { runExclusive: jest.fn() } },
       ],

@@ -1255,7 +1255,8 @@
     "streakDays_other": "{{count}} days",
     "streakBags_one": "{{count}} bag",
     "streakBags_other": "{{count}} bags",
-    "loginStreakDetails": "+2 pts/day • {{used}}/{{max}} pts month",
+    "loginStreakDetails": "+2 pts/day • {{used}}/{{max}} pts this season",
+    "purchaseStreakSeasonDone": "All bonuses earned this season",
     "purchaseStreakDetails_one": "{{count}} day left • +10 pts bonus",
     "purchaseStreakDetails_other": "{{count}} days left • +10 pts bonus",
     "activity": {

@@ -49,7 +49,7 @@ export const loyaltyService = {
   },
 
   /**
-   * Record a daily login (fire-and-forget, awards 2 pts/day up to 20/month)
+   * Record a daily login (fire-and-forget, awards 2 pts/day up to 120 per season)
    */
   async recordLoginStreak(signal?: AbortSignal): Promise<LoginStreakResponse> {
     try {

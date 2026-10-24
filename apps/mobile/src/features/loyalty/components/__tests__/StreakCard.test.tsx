@@ -38,8 +38,10 @@ const stats = ({ loginDays, bags, daysLeft }: Counts): GamificationStats => ({
   businessReferrals: { pending: 0, completed: 0, pointsReward: 0, pendingDetails: [] },
   loginStreak: {
     currentStreak: loginDays,
+    pointsEarnedThisSeason: 4,
+    maxPointsPerSeason: 120,
     pointsEarnedThisMonth: 4,
-    maxPointsPerMonth: 20,
+    maxPointsPerMonth: 120,
     daysRequired: 10,
     longestStreak: loginDays,
   },
@@ -47,6 +49,8 @@ const stats = ({ loginDays, bags, daysLeft }: Counts): GamificationStats => ({
     bagsThisPeriod: bags,
     bagsRequired: 15,
     daysRemaining: daysLeft,
+    completionsThisSeason: 0,
+    maxCompletionsPerSeason: 6,
     completedThisMonth: false,
     totalStreaksCompleted: 0,
   },
@@ -136,4 +140,108 @@ it('in fr, a single day left is singular and several are plural', async () => {
   expect(many.getByText(fill(fr.loyalty.purchaseStreakDetails_other, 6))).toBeTruthy();
   expect(many.getByText(fill(fr.loyalty.streakDays_other, 4))).toBeTruthy();
   expect(many.getByText(fill(fr.loyalty.streakBags_other, 5))).toBeTruthy();
+});
+
+/*
+ * The login cap is per season (2026-10-24): the row reads the season count and
+ * the season cap, not the deprecated month names the backend still sends for
+ * older app versions. The fixture gives the two different values, so reading
+ * the wrong one shows the wrong numbers.
+ */
+describe.each(['en', 'fr', 'ar'] as const)('in %s, the login streak details', locale => {
+  it('show the points earned this season out of the season cap', async () => {
+    await i18n.changeLanguage(locale);
+    const base = stats({ loginDays: 3, bags: 0, daysLeft: 5 });
+    const gamification: GamificationStats = {
+      ...base,
+      loginStreak: {
+        ...base.loginStreak,
+        pointsEarnedThisSeason: 46,
+        maxPointsPerSeason: 120,
+        pointsEarnedThisMonth: 6,
+        maxPointsPerMonth: 20,
+      },
+    };
+
+    const { getByText, queryByText } = render(<StreakCard gamification={gamification} />);
+
+    expect(getByText(i18n.t('loyalty.loginStreakDetails', { used: 46, max: 120 }))).toBeTruthy();
+    expect(queryByText(/46\/120/u)).toBeTruthy();
+    expect(queryByText(/6\/20/u)).toBeNull();
+    expect(queryByText(RAW_KEY)).toBeNull();
+  });
+});
+
+/*
+ * A new app can meet a backend from before the per-season caps (a failed
+ * release step, a rollback). Its stats carry only the month names, and the
+ * card must read them rather than show "undefined/undefined".
+ */
+describe.each(['en', 'fr', 'ar'] as const)(
+  'in %s, against a backend without season fields',
+  locale => {
+    it('the login row falls back to the month count and cap', async () => {
+      await i18n.changeLanguage(locale);
+      const base = stats({ loginDays: 3, bags: 0, daysLeft: 5 });
+      const gamification: GamificationStats = {
+        ...base,
+        loginStreak: {
+          currentStreak: 3,
+          pointsEarnedThisMonth: 6,
+          maxPointsPerMonth: 20,
+          daysRequired: 10,
+          longestStreak: 3,
+        },
+        purchaseStreak: {
+          bagsThisPeriod: 0,
+          bagsRequired: 15,
+          daysRemaining: 5,
+          completedThisMonth: true,
+          totalStreaksCompleted: 1,
+        },
+      };
+
+      const { getByText, queryByText } = render(<StreakCard gamification={gamification} />);
+
+      expect(getByText(i18n.t('loyalty.loginStreakDetails', { used: 6, max: 20 }))).toBeTruthy();
+      expect(queryByText(/undefined|NaN/u)).toBeNull();
+      // Without the season count the season state is unknown: the usual line.
+      expect(getByText(i18n.t('loyalty.purchaseStreakDetails', { count: 5 }))).toBeTruthy();
+      expect(queryByText(i18n.t('loyalty.purchaseStreakSeasonDone'))).toBeNull();
+    });
+  },
+);
+
+/*
+ * After the sixth bonus of the season the row must not keep promising
+ * "+10 pts bonus": no further bonus can be paid until the next season.
+ */
+describe.each([
+  ['en', 'All bonuses earned this season'],
+  ['fr', fr.loyalty.purchaseStreakSeasonDone],
+  ['ar', ar.loyalty.purchaseStreakSeasonDone],
+] as const)('in %s, the purchase row', (locale, doneText) => {
+  const withCompletions = (completionsThisSeason: number): GamificationStats => {
+    const base = stats({ loginDays: 3, bags: 4, daysLeft: 5 });
+    return { ...base, purchaseStreak: { ...base.purchaseStreak, completionsThisSeason } };
+  };
+
+  it('says the season is done once all six bonuses are paid', async () => {
+    await i18n.changeLanguage(locale);
+
+    const { getByText, queryByText } = render(<StreakCard gamification={withCompletions(6)} />);
+
+    expect(getByText(doneText)).toBeTruthy();
+    expect(queryByText(i18n.t('loyalty.purchaseStreakDetails', { count: 5 }))).toBeNull();
+    expect(queryByText(RAW_KEY)).toBeNull();
+  });
+
+  it('still offers the bonus at five of six', async () => {
+    await i18n.changeLanguage(locale);
+
+    const { getByText, queryByText } = render(<StreakCard gamification={withCompletions(5)} />);
+
+    expect(getByText(i18n.t('loyalty.purchaseStreakDetails', { count: 5 }))).toBeTruthy();
+    expect(queryByText(doneText)).toBeNull();
+  });
 });

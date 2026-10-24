@@ -194,7 +194,7 @@ export class LoyaltyController {
   @ApiOperation({
     summary: 'Record daily login for streak',
     description:
-      'Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 20 pts/month)',
+      'Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 120 pts per season)',
   })
   @ApiResponse({ status: 200, description: 'Login recorded' })
   async recordLogin(@GetUser('id') userId: string) {

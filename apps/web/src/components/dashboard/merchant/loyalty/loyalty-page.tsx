@@ -43,6 +43,7 @@ import {
 } from '@/hooks/use-loyalty';
 import { TIER_CONFIG, toLoyaltyTier, type LoyaltyTier } from '@/types/loyalty';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
+import { seasonBonusesUsedUp } from '@/lib/streak-season';
 
 // ─── Skeletons ──────────────────────────────────────────────────────────────
 
@@ -357,7 +358,10 @@ export function GamificationSection() {
         current: purchaseStreak.bagsThisPeriod,
         target: purchaseStreak.bagsRequired,
       }),
-      sub: t('gamification.daysLeft', { count: purchaseStreak.daysRemaining }),
+      // Once the season's six bonuses are paid, no window can pay another.
+      sub: seasonBonusesUsedUp(purchaseStreak)
+        ? t('gamification.seasonDone')
+        : t('gamification.daysLeft', { count: purchaseStreak.daysRemaining }),
       icon: Target,
       color: 'text-blue-500',
     },
