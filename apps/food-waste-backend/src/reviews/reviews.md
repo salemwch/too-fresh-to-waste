@@ -29,7 +29,10 @@ section below disagrees, this one is current.
   `ReviewEventListener`). The email quotes the sentence the apps show, written
   from the rating and the highlights in the recipient's language
   (`reviewSentence` in `notifications/i18n/notification-copy.ts`, kept equal to
-  the mobile and web wording by `notification-copy.spec.ts`).
+  the mobile and web wording by `notification-copy.spec.ts`). An older review
+  with a stored comment and no highlight is quoted by that comment, as the apps
+  do, but as an excerpt (whitespace collapsed, cut at 140 characters) where the
+  apps show it whole.
 - **Removed**: `PATCH /reviews/:id` (reviews are not edited) and
   `POST /reviews/:id/response` (no merchant replies). Stored `comment`, `title`,
   `responses` and `sentimentAnalysis` on older reviews are kept and still read;
@@ -243,7 +246,7 @@ Get all reviews with filtering and pagination.
 
 ```json
 {
-  "success": true,
+  "status": 200,
   "message": "Reviews retrieved successfully",
   "data": [...],
   "meta": {
@@ -254,12 +257,17 @@ Get all reviews with filtering and pagination.
     "hasNextPage": true,
     "hasPrevPage": false
   },
-  "analytics": {
-    "averageRating": 4.2,
-    "totalReviews": 100
-  }
+  "timestamp": "2026-10-24T10:00:00.000Z"
 }
 ```
+
+The review lists (`GET /reviews`, `GET /reviews/establishment/:id`,
+`GET /reviews/merchant/reviews`) send this envelope and nothing else. They no
+longer compute an `analytics` block (average, count, star bars): the global
+`TransformInterceptor` dropped it, so no client ever received it, and it cost an
+aggregation on every request. The figures come from `GET /reviews/analytics` and
+`GET /reviews/establishment/:id/summary`. Pinned by
+`__tests__/review-analytics-scope.integration.spec.ts`.
 
 #### GET `/reviews/:id`
 
@@ -498,11 +506,11 @@ Creates a new review: stars and highlights, validated, approved at once.
 
 ##### `findAll(queryDto)`
 
-Retrieves reviews with advanced filtering, pagination, and analytics.
+Retrieves reviews with filtering and pagination.
 
 Uses MongoDB aggregation for efficient queries.
 
-**Returns:** `{ reviews, total, analytics }`
+**Returns:** `{ reviews, total }`
 
 ##### `findOne(id, userId?, userRole?)`
 

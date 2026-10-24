@@ -1,4 +1,4 @@
-import { UserRole } from '@foodwaste/shared';
+import { REVIEWABLE_ORDER_STATUSES, UserRole } from '@foodwaste/shared';
 import type { ReviewSummary } from '@foodwaste/shared';
 import {
   Injectable,
@@ -33,7 +33,6 @@ import {
 } from '../establishments/utils/establishment-scope.util';
 import { GamificationService } from '../loyalty/services/gamification.service';
 import { Offer, OfferDocument } from '../offers/schemas/offer.schema';
-import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument, OrderStatus } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 
@@ -84,7 +83,6 @@ interface ReviewFacetCountResult {
 interface ReviewListAggregationResult {
   reviews: ReviewDocument[];
   total: ReviewFacetCountResult[];
-  analytics: Partial<ReviewAnalytics>[];
 }
 
 interface ReviewAnalyticsOverviewAggregationResult {
@@ -128,7 +126,6 @@ interface TrendingKeywordAggregationResult {
 const EMPTY_REVIEW_LIST_AGGREGATION: ReviewListAggregationResult = {
   reviews: [],
   total: [],
-  analytics: [],
 };
 
 const EMPTY_REVIEW_ANALYTICS_OVERVIEW: ReviewAnalyticsOverviewAggregationResult = {
@@ -257,7 +254,8 @@ export class ReviewsService {
           }
 
           // Picked up, completed, or delivered: the food reached the customer.
-          if (!FULFILLED_STATUSES.includes(order.status as OrderStatus)) {
+          // The same list the app offers a review on (`canReviewOrder`).
+          if (!REVIEWABLE_ORDER_STATUSES.includes(order.status as OrderStatus)) {
             throw new BadRequestException(appError('REVIEW_ORDER_NOT_COMPLETED'));
           }
 
@@ -406,7 +404,6 @@ export class ReviewsService {
   async findAll(queryDto: ReviewQueryDto): Promise<{
     reviews: ReviewDocument[];
     total: number;
-    analytics: Partial<ReviewAnalytics>;
   }> {
     try {
       const { page = 1, limit = 10, ...filters } = queryDto;
@@ -445,29 +442,6 @@ export class ReviewsService {
               { $unwind: '$establishmentId' },
             ],
             total: [{ $count: 'count' }],
-            analytics: [
-              {
-                $group: {
-                  _id: null,
-                  averageRating: { $avg: '$overallRating' },
-                  totalReviews: { $sum: 1 },
-                  ratingDistribution: {
-                    $push: {
-                      $switch: {
-                        branches: [
-                          { case: { $eq: ['$overallRating', 1] }, then: 'one' },
-                          { case: { $eq: ['$overallRating', 2] }, then: 'two' },
-                          { case: { $eq: ['$overallRating', 3] }, then: 'three' },
-                          { case: { $eq: ['$overallRating', 4] }, then: 'four' },
-                          { case: { $eq: ['$overallRating', 5] }, then: 'five' },
-                        ],
-                        default: 'unknown',
-                      },
-                    },
-                  },
-                },
-              },
-            ],
           },
         },
       ]);
@@ -475,9 +449,8 @@ export class ReviewsService {
 
       const reviews = reviewList.reviews;
       const total = reviewList.total[0]?.count ?? 0;
-      const analytics = reviewList.analytics[0] ?? {};
 
-      return { reviews, total, analytics };
+      return { reviews, total };
     } catch (error) {
       this.logger.error('Failed to fetch reviews:', error);
       throw new InternalServerErrorException(appError('REVIEWS_LOAD_FAILED'));
@@ -912,7 +885,6 @@ export class ReviewsService {
   ): Promise<{
     reviews: ReviewDocument[];
     total: number;
-    analytics: Partial<ReviewAnalytics>;
   }> {
     try {
       const objectIds = establishmentIds.map(id => new Types.ObjectId(id));
@@ -957,15 +929,6 @@ export class ReviewsService {
               { $unwind: '$establishmentId' },
             ],
             total: [{ $count: 'count' }],
-            analytics: [
-              {
-                $group: {
-                  _id: null,
-                  averageRating: { $avg: '$overallRating' },
-                  totalReviews: { $sum: 1 },
-                },
-              },
-            ],
           },
         },
       ]);
@@ -974,7 +937,6 @@ export class ReviewsService {
       return {
         reviews: merchantReviewList.reviews,
         total: merchantReviewList.total[0]?.count ?? 0,
-        analytics: merchantReviewList.analytics[0] ?? {},
       };
     } catch (error) {
       this.logger.error('Failed to get merchant reviews:', error);

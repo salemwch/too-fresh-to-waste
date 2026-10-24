@@ -12,8 +12,8 @@
  * A review is stars plus highlights (owner, 2026-10-24): public the moment it
  * is written, and the email quotes the sentence the apps show, written from
  * the rating and the highlights in the recipient's language. A review from
- * before then with a stored comment and no highlight is quoted by that comment,
- * as the apps show it.
+ * before then with a stored comment and no highlight is quoted by that comment
+ * (the rule the apps use), as an excerpt: the apps show it whole.
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
@@ -407,7 +407,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     });
 
     describe('a review from before structured reviews, with a stored comment and no highlight', () => {
-      it('quotes the stored comment, as the apps show it, through the same sanitising and escaping as every notice', async () => {
+      it('quotes the stored comment, by the rule the apps use, through the same sanitising and escaping as every notice', async () => {
         const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
         const id = await review(establishmentId, {
           tags: ['delicious'],

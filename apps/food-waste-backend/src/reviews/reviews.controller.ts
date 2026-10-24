@@ -104,8 +104,10 @@ export class ReviewsController {
     status: 200,
     description: 'Reviews retrieved successfully',
     schema: {
+      // What the client receives after the global TransformInterceptor: the
+      // envelope only (pinned by review-analytics-scope.integration.spec.ts).
       example: {
-        success: true,
+        status: 200,
         message: 'Reviews retrieved successfully',
         data: [],
         meta: {
@@ -113,11 +115,10 @@ export class ReviewsController {
           limit: 10,
           total: 100,
           totalPages: 10,
+          hasNextPage: true,
+          hasPrevPage: false,
         },
-        analytics: {
-          averageRating: 4.2,
-          totalReviews: 100,
-        },
+        timestamp: '2026-10-24T10:00:00.000Z',
       },
     },
   })
@@ -144,7 +145,6 @@ export class ReviewsController {
           hasNextPage: page < Math.ceil(result.total / limit),
           hasPrevPage: page > 1,
         },
-        analytics: result.analytics,
       };
     } catch (error) {
       this.logger.error('Failed to fetch reviews:', error);
@@ -222,7 +222,6 @@ export class ReviewsController {
           total: result.total,
           totalPages: Math.ceil(result.total / limit),
         },
-        analytics: result.analytics,
       };
     } catch (error) {
       this.logger.error(`Failed to fetch establishment reviews:`, error);
@@ -260,7 +259,6 @@ export class ReviewsController {
           message: 'No reviews found',
           data: [],
           meta: { page: 1, limit, total: 0, totalPages: 0 },
-          analytics: {},
         };
       }
 
@@ -280,7 +278,6 @@ export class ReviewsController {
           total: result.total,
           totalPages: Math.ceil(result.total / limit),
         },
-        analytics: result.analytics,
       };
     } catch (error) {
       this.logger.error('Failed to fetch merchant reviews:', error);

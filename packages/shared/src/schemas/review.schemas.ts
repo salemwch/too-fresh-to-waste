@@ -28,8 +28,9 @@ const DetailedRatingsSchema = z.object({
 
 /**
  * The highlights a consumer can pick. A review is stars plus these chips: no
- * free text, no merchant reply (owner decision, 2026-10-24). Same set as the
- * backend `REVIEW_HIGHLIGHTS` and the mobile `HIGHLIGHT_OPTIONS`.
+ * free text, no merchant reply (owner decision, 2026-10-24). The backend's
+ * `REVIEW_HIGHLIGHTS` is this constant, and the mobile `HIGHLIGHT_OPTIONS` is
+ * built from it.
  */
 export const REVIEW_HIGHLIGHT_TAGS = [
   'food',

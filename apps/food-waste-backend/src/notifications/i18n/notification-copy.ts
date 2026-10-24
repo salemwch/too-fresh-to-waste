@@ -547,14 +547,14 @@ export function reviewSentence(
 }
 
 /** A quoted stored comment is cut at about this many characters. */
-export const REVIEW_EXCERPT_MAX = 140;
+const REVIEW_EXCERPT_MAX = 140;
 
 /**
  * A stored comment's words, cut at a word boundary when they are long.
  * Whitespace runs collapse so a multi-line review reads as one line. Plain
  * text: the email escapes it where it renders the body.
  */
-export function reviewExcerpt(comment: string): string {
+function reviewExcerpt(comment: string): string {
   const text = comment.replace(/\s+/gu, ' ').trim();
   if (text.length <= REVIEW_EXCERPT_MAX) {
     return text;
@@ -573,7 +573,7 @@ export function reviewExcerpt(comment: string): string {
  * comment stored next to highlights was composed by the app from them, so the
  * sentence says the same thing in the reader's language.
  */
-export function reviewQuote(
+function reviewQuote(
   locale: AppLocale,
   p: { rating: number; highlights: readonly ReviewHighlight[]; comment?: string | null },
 ): string {
@@ -586,8 +586,9 @@ export function reviewQuote(
 
 /**
  * To the owner (and assigned manager) when a customer's review goes public.
- * Points to the Reviews page to read it. The review is quoted as the apps show
- * it (`reviewQuote`).
+ * Points to the Reviews page to read it. The review is quoted by the rule the
+ * apps use (`reviewQuote`): its sentence, or a stored comment when it has no
+ * highlight, collapsed and cut to an excerpt where the apps show it whole.
  */
 export function newReviewCopy(
   locale: AppLocale,

@@ -127,8 +127,6 @@ export enum ReviewRating {
   FIVE = 5,
 }
 
-const REVIEW_RATING_LABELS = ['unknown', 'one', 'two', 'three', 'four', 'five'] as const;
-
 export interface ReviewMetrics {
   helpfulCount: number;
   notHelpfulCount: number;
@@ -472,32 +470,4 @@ ReviewSchema.statics['findByEstablishment'] = function (
     status: ReviewStatus.APPROVED,
     ...options,
   }).populate('reviewerId', 'firstName lastName avatar');
-};
-
-ReviewSchema.statics['getAverageRating'] = function (establishmentId: string) {
-  return this.aggregate([
-    {
-      $match: {
-        establishmentId: new Types.ObjectId(establishmentId),
-        status: ReviewStatus.APPROVED,
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        averageRating: { $avg: '$overallRating' },
-        totalReviews: { $sum: 1 },
-        ratingDistribution: {
-          $push: {
-            $ifNull: [
-              {
-                $arrayElemAt: [REVIEW_RATING_LABELS, '$overallRating'],
-              },
-              'unknown',
-            ],
-          },
-        },
-      },
-    },
-  ]);
 };

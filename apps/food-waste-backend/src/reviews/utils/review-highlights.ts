@@ -1,19 +1,24 @@
+import { REVIEW_HIGHLIGHT_TAGS, type ReviewHighlightTag } from '@foodwaste/shared';
+
 /**
  * A review is stars plus highlight chips (owner decision, 2026-10-24): the
- * consumer writes no text. The chips are a closed set, the same six the
- * mobile review sheet offers (`HIGHLIGHT_OPTIONS` in
- * apps/mobile/src/features/orders/components/ReviewModal.tsx), stored as the
- * review's `tags`.
+ * consumer writes no text. The chips are a closed set, stored as the review's
+ * `tags`.
  *
  * Everything else a review used to carry from the client is now derived here
  * from the rating and the highlights, so no client can claim a value the
  * product never asked for.
  */
 
-/** The highlight keys, in the order the review sheet shows them. */
-export const REVIEW_HIGHLIGHTS = ['food', 'value', 'staff', 'packaged', 'pickup', 'eco'] as const;
+/**
+ * The highlight keys, in the order the review sheet shows them: the shared
+ * `REVIEW_HIGHLIGHT_TAGS`, which the mobile sheet and the web page read too.
+ * Not a copy, so the API cannot refuse a chip the apps offer
+ * (`review-highlights-shared.spec.ts`).
+ */
+export const REVIEW_HIGHLIGHTS: readonly ReviewHighlightTag[] = REVIEW_HIGHLIGHT_TAGS;
 
-export type ReviewHighlight = (typeof REVIEW_HIGHLIGHTS)[number];
+export type ReviewHighlight = ReviewHighlightTag;
 
 /** The `detailedRatings` key each highlight scores, as the app always mapped it. */
 const HIGHLIGHT_DETAILED_RATING = Object.freeze({

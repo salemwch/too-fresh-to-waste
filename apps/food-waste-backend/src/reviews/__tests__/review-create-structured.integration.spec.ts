@@ -473,6 +473,207 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
     });
   });
 
+  const establishmentOf = async (s: Scene): Promise<Json> => {
+    const doc = await db()
+      .collection('establishments')
+      .findOne({ _id: new Types.ObjectId(s.establishmentId) });
+    return (doc ?? {}) as Json;
+  };
+
+  describe("the establishment's rating follows its public reviews", () => {
+    it('a new review moves averageRating and totalReviews to the approved, live reviews of the shop', async () => {
+      const s = await scene();
+      const shop = new Types.ObjectId(s.establishmentId);
+      // Stale figures the recompute must overwrite, not add to.
+      await db()
+        .collection('establishments')
+        .updateOne({ _id: shop }, { $set: { averageRating: 1, totalReviews: 40 } });
+      const prior = (overallRating: number, over: Json = {}): Json => ({
+        establishmentId: shop,
+        reviewerId: new Types.ObjectId(),
+        type: 'establishment',
+        overallRating,
+        status: ReviewStatus.APPROVED,
+        isDeleted: false,
+        ...over,
+      });
+      await db()
+        .collection('reviews')
+        .insertMany([
+          prior(4),
+          prior(4),
+          // None of these count: held by moderation, deleted, another shop.
+          prior(1, { status: ReviewStatus.PENDING }),
+          prior(1, { status: ReviewStatus.REJECTED }),
+          prior(1, { isDeleted: true }),
+          prior(1, { establishmentId: new Types.ObjectId() }),
+        ]);
+
+      const a = await post(minimal(s, { overallRating: 5 }));
+
+      expect(a.status).toBe(201);
+      // (4 + 4 + 5) / 3 = 4.333..., stored to two decimals.
+      expect(await establishmentOf(s)).toMatchObject({ averageRating: 4.33, totalReviews: 3 });
+    });
+
+    it('the first review of a shop sets its rating to that review', async () => {
+      const s = await scene();
+
+      const a = await post(minimal(s, { overallRating: 2 }));
+
+      expect(a.status).toBe(201);
+      expect(await establishmentOf(s)).toMatchObject({ averageRating: 2, totalReviews: 1 });
+    });
+
+    it('a refused review leaves the rating as it was', async () => {
+      const s = await scene();
+      expect((await post(minimal(s, { overallRating: 4 }))).status).toBe(201);
+
+      const again = await post(minimal(s, { overallRating: 1 }));
+
+      expect(again.status).toBe(409);
+      expect(await establishmentOf(s)).toMatchObject({ averageRating: 4, totalReviews: 1 });
+    });
+  });
+
+  /**
+   * Every refusal `create` can give, by status and code, with nothing
+   * written. The 404s matter most: the service catches every error and
+   * rethrows only the HTTP ones it lists, so one dropped from that list
+   * would reach the client as a 500 REVIEW_FAILED.
+   */
+  describe('what cannot be reviewed is refused with its own code, and nothing is written', () => {
+    const nothingWritten = async (s: Scene): Promise<void> => {
+      expect(await reviewsBy(s)).toHaveLength(0);
+      expect(await reviewRows(s)).toHaveLength(0);
+      expect((await orderOf(s))['isRated']).not.toBe(true);
+      expect(queued).toHaveLength(0);
+    };
+
+    it('an order that does not exist: 404 ORDER_NOT_FOUND', async () => {
+      const s = await scene();
+
+      const a = await post(minimal(s, { orderId: new Types.ObjectId().toHexString() }));
+
+      expect({ status: a.status, code: a.code }).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
+      await nothingWritten(s);
+    });
+
+    it('an establishment that does not exist: 404 ESTABLISHMENT_NOT_FOUND', async () => {
+      const s = await scene();
+
+      const a = await post(minimal(s, { establishmentId: new Types.ObjectId().toHexString() }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 404,
+        code: 'ESTABLISHMENT_NOT_FOUND',
+      });
+      await nothingWritten(s);
+    });
+
+    it('an offer that does not exist: 404 OFFER_NOT_FOUND', async () => {
+      const s = await scene();
+
+      const a = await post(
+        minimal(s, {
+          type: 'offer',
+          orderId: undefined,
+          offerId: new Types.ObjectId().toHexString(),
+        }),
+      );
+
+      expect({ status: a.status, code: a.code }).toEqual({ status: 404, code: 'OFFER_NOT_FOUND' });
+      await nothingWritten(s);
+    });
+
+    it.each([
+      UserStatus.PENDING,
+      UserStatus.SUSPENDED,
+      UserStatus.BLOCKED,
+      UserStatus.DELETED,
+      UserStatus.ANONYMIZED,
+    ])('a reviewer whose account is %s: 404 REVIEWER_INACTIVE', async status => {
+      const s = await scene();
+      await db()
+        .collection('users')
+        .updateOne({ _id: new Types.ObjectId(s.reviewerId) }, { $set: { status } });
+
+      const a = await post(minimal(s));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 404,
+        code: 'REVIEWER_INACTIVE',
+      });
+      await nothingWritten(s);
+    });
+
+    it('a reviewer with no user row: 404 REVIEWER_INACTIVE', async () => {
+      const s = await scene();
+      await db()
+        .collection('users')
+        .deleteOne({ _id: new Types.ObjectId(s.reviewerId) });
+
+      const a = await post(minimal(s));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 404,
+        code: 'REVIEWER_INACTIVE',
+      });
+      await nothingWritten(s);
+    });
+
+    it.each(['pending', 'suspended', 'rejected', 'inactive'])(
+      'a shop that is %s: 400 REVIEW_ESTABLISHMENT_INACTIVE',
+      async status => {
+        const s = await scene();
+        await db()
+          .collection('establishments')
+          .updateOne({ _id: new Types.ObjectId(s.establishmentId) }, { $set: { status } });
+
+        const a = await post(minimal(s));
+
+        expect({ status: a.status, code: a.code }).toEqual({
+          status: 400,
+          code: 'REVIEW_ESTABLISHMENT_INACTIVE',
+        });
+        await nothingWritten(s);
+      },
+    );
+
+    it("the shop's owner reviewing their own shop: 403 REVIEW_OWN_ESTABLISHMENT", async () => {
+      const s = await scene();
+      const shop = await establishmentOf(s);
+      // The role guard keeps a merchant token out; this is an owner account
+      // whose token says consumer, which only the service check stops.
+      const owner = new Types.ObjectId(String(shop['ownerId']));
+      callerId = owner.toHexString();
+
+      const a = await post(minimal(s, { type: 'establishment', orderId: undefined }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 403,
+        code: 'REVIEW_OWN_ESTABLISHMENT',
+      });
+      expect(await db().collection('reviews').countDocuments({ reviewerId: owner })).toBe(0);
+      await nothingWritten(s);
+    });
+
+    it("an offer review, with no order, of another shop's offer: 400 REVIEW_OFFER_MISMATCH", async () => {
+      const s = await scene();
+      const elsewhere = await otherShop();
+
+      const a = await post(
+        minimal(s, { type: 'offer', orderId: undefined, offerId: elsewhere.offerId }),
+      );
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_OFFER_MISMATCH',
+      });
+      await nothingWritten(s);
+    });
+  });
+
   /** Another active shop with an offer, owned by someone else. */
   async function otherShop(): Promise<{ establishmentId: string; offerId: string }> {
     const establishment = new Types.ObjectId();
@@ -628,6 +829,63 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
         code: 'REVIEW_ORDER_NOT_COMPLETED',
       });
       expect(await reviewRows(s)).toHaveLength(0);
+    });
+  });
+
+  /**
+   * Every OrderStatus, decided by hand rather than read from the constant the
+   * server uses (`REVIEWABLE_ORDER_STATUSES`), so a change to that constant
+   * fails here. Keyed by the whole enum, so a status added later fails the
+   * coverage check until someone decides it. The mobile `canReviewOrder` test
+   * holds the same table.
+   */
+  describe('which order statuses can be reviewed, every one of them', () => {
+    const CAN_REVIEW: Record<OrderStatus, boolean> = {
+      [OrderStatus.PENDING]: false,
+      [OrderStatus.PENDING_PAYMENT]: false,
+      [OrderStatus.RESERVED]: false,
+      [OrderStatus.CONFIRMED]: false,
+      [OrderStatus.READY_FOR_PICKUP]: false,
+      [OrderStatus.PICKED_UP]: true,
+      [OrderStatus.COMPLETED]: true,
+      [OrderStatus.DRIVER_ASSIGNED]: false,
+      [OrderStatus.OUT_FOR_DELIVERY]: false,
+      [OrderStatus.DELIVERED]: true,
+      [OrderStatus.CANCELLED]: false,
+      [OrderStatus.EXPIRED]: false,
+      [OrderStatus.REFUNDED]: false,
+    };
+    const DELIVERY_ONLY = new Set<OrderStatus>([
+      OrderStatus.DRIVER_ASSIGNED,
+      OrderStatus.OUT_FOR_DELIVERY,
+      OrderStatus.DELIVERED,
+    ]);
+
+    it('the table covers every OrderStatus', () => {
+      expect(Object.keys(CAN_REVIEW).sort()).toEqual(Object.values(OrderStatus).sort());
+    });
+
+    it.each(Object.values(OrderStatus))('%s', async status => {
+      const deliveryMode = DELIVERY_ONLY.has(status) ? 'delivery' : 'pickup';
+      const s = await scene('fr', { status, deliveryMode });
+
+      const a = await post(minimal(s));
+
+      if (CAN_REVIEW[status]) {
+        expect(a.status).toBe(201);
+        const [review] = await storedReviews(s);
+        expect(review?.['isVerifiedPurchase']).toBe(true);
+        expect((await orderOf(s))['isRated']).toBe(true);
+        expect(await reviewRows(s)).toHaveLength(1);
+      } else {
+        expect({ status: a.status, code: a.code }).toEqual({
+          status: 400,
+          code: 'REVIEW_ORDER_NOT_COMPLETED',
+        });
+        expect(await storedReviews(s)).toHaveLength(0);
+        expect((await orderOf(s))['isRated']).not.toBe(true);
+        expect(await reviewRows(s)).toHaveLength(0);
+      }
     });
   });
 

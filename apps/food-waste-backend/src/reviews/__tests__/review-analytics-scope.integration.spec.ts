@@ -397,4 +397,71 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       expect((json['meta'] as Json)['total']).toBe(B_TOTAL);
     });
   });
+
+  /**
+   * What the review lists send is the standard envelope and nothing else. The
+   * lists used to compute an `analytics` facet (average, count, star bars) on
+   * every request, which the global TransformInterceptor dropped: no client
+   * ever received it. The shop's figures come from `GET /reviews/analytics`
+   * and the establishment summary. These pin the envelope exactly, so a change
+   * that starts leaking a field (or needs one back) is visible here.
+   *
+   * The controller's "no establishment" branch of the merchant list is not
+   * reached over HTTP: ProSubscriptionGuard lets a merchant in only when they
+   * own a Pro establishment, and a manager only with an assigned one.
+   */
+  describe('the review lists answer the standard envelope, with no extra field', () => {
+    const ENVELOPE_KEYS = ['data', 'message', 'meta', 'status', 'timestamp'];
+
+    function establishmentsOf(json: Json): string[] {
+      const rows = json['data'] as Array<{ establishmentId: { _id: string } }>;
+      return rows.map(r => String(r.establishmentId._id));
+    }
+
+    it('GET /reviews: data, meta with page flags, and only the envelope keys', async () => {
+      const { status, json } = await get(
+        `/reviews?establishmentId=${establishmentB.toHexString()}&limit=2`,
+        someone(UserRole.CONSUMER),
+      );
+
+      expect(status).toBe(200);
+      expect(Object.keys(json).sort()).toEqual(ENVELOPE_KEYS);
+      expect(json['status']).toBe(200);
+      expect(json['meta']).toEqual({
+        page: 1,
+        limit: 2,
+        total: B_TOTAL,
+        totalPages: 2,
+        hasNextPage: true,
+        hasPrevPage: false,
+      });
+      expect(establishmentsOf(json)).toEqual([
+        establishmentB.toHexString(),
+        establishmentB.toHexString(),
+      ]);
+    });
+
+    it('GET /reviews/establishment/:id: the approved reviews of that shop, only the envelope keys', async () => {
+      const { status, json } = await get(
+        `/reviews/establishment/${establishmentC.toHexString()}`,
+        someone(UserRole.CONSUMER),
+      );
+
+      expect(status).toBe(200);
+      expect(Object.keys(json).sort()).toEqual(ENVELOPE_KEYS);
+      expect(json['meta']).toEqual({ page: 1, limit: 10, total: C_TOTAL, totalPages: 1 });
+      expect(establishmentsOf(json)).toEqual(Array(C_TOTAL).fill(establishmentC.toHexString()));
+    });
+
+    it("GET /reviews/merchant/reviews: the merchant's reviews, only the envelope keys", async () => {
+      const { status, json } = await get('/reviews/merchant/reviews', merchant(merchantA));
+
+      expect(status).toBe(200);
+      expect(Object.keys(json).sort()).toEqual(ENVELOPE_KEYS);
+      expect(json['meta']).toEqual({ page: 1, limit: 10, total: A_TOTAL, totalPages: 1 });
+      expect(new Set(establishmentsOf(json))).toEqual(
+        new Set([establishmentA1.toHexString(), establishmentA2.toHexString()]),
+      );
+    });
+  });
 });

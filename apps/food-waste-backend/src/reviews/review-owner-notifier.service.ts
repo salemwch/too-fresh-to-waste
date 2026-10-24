@@ -50,10 +50,10 @@ interface Recipient {
  * Called wherever a review can become APPROVED, both from
  * `ReviewEventListener`: when a review is written (it is public at once,
  * there being no text to moderate) and after a moderator's decision. The
- * email quotes the review as the apps show it (`reviewQuote`): the sentence
+ * email quotes the review by the rule the apps use (`reviewQuote`): the sentence
  * written from the rating and the highlights in the recipient's language, or,
  * for a review from before structured reviews with no highlight, its stored
- * comment (an old review a moderator approves inside the window). The review
+ * comment as an excerpt (an old review a moderator approves inside the window). The review
  * is claimed first with one atomic update on `ownerNotifiedAt`, so it is
  * announced at most once however many of those paths run, in whatever order,
  * on however many workers. A pending, rejected,

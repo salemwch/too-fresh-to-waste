@@ -397,6 +397,96 @@ describe('Migration 20261024-01 review points backfill (real MongoDB replica set
     expect(logs.join('\n')).toContain('1 without a loyalty account');
   });
 
+  /**
+   * The migration reads reviews in batches of 200 (`BATCH_SIZE`) and flushes
+   * a batch inside the loop as it fills; only the remainder is flushed after
+   * it. Every case above stays under one batch, so only this one runs the
+   * in-loop flush and the reset after it.
+   */
+  describe('more reviews than one batch', () => {
+    const ACTIVE_ACCOUNTS = 5;
+    const PER_ACTIVE = 90;
+    const PER_CLOSED = 30;
+    // 5 x 90 + 30 = 480 reviews: batches of 200, 200 and 80.
+    const PAID = ACTIVE_ACCOUNTS * PER_ACTIVE;
+
+    it('pays every review once, each account exactly, and a rerun pays nothing', async () => {
+      const active: Types.ObjectId[] = [];
+      for (let i = 0; i < ACTIVE_ACCOUNTS; i += 1) {
+        const user = await addUser();
+        await addAccount(user);
+        active.push(user);
+      }
+      const closed = await addUser(UserStatus.DELETED);
+      await addAccount(closed);
+      // Round robin, in _id order (the order the migration reads): every
+      // batch holds reviews of every account, so each batch's user lookup
+      // and each account's running total cross the batch boundaries.
+      const rows: Record<string, unknown>[] = [];
+      for (let n = 0; n < PER_ACTIVE; n += 1) {
+        for (const user of active) {
+          rows.push({ _id: new Types.ObjectId(), reviewerId: user, orderId: new Types.ObjectId() });
+        }
+        if (n < PER_CLOSED) {
+          rows.push({
+            _id: new Types.ObjectId(),
+            reviewerId: closed,
+            orderId: new Types.ObjectId(),
+          });
+        }
+      }
+      expect(rows).toHaveLength(480);
+      const createdAt = new Date(Date.now() - DAY);
+      await db()
+        .collection('reviews')
+        .insertMany(rows.map(r => ({ ...r, rating: 5, status: 'approved', createdAt })));
+      const closedBefore = await account(closed);
+
+      await run();
+
+      for (const user of active) {
+        const doc = await account(user);
+        expect({
+          availablePoints: doc.availablePoints,
+          lifetimePointsEarned: doc.lifetimePointsEarned,
+          totalPoints: doc.totalPoints,
+          rows: doc.pointsHistory.filter(r => r.reasonCode === PointReasonCode.REVIEW_SUBMITTED)
+            .length,
+          orders: new Set(doc.pointsHistory.map(r => String(r.orderId))).size,
+          reviewedOrderIds: doc.reviewTracking?.reviewedOrderIds.length,
+          totalReviewsCount: doc.reviewTracking?.totalReviewsCount,
+          totalReviewPoints: doc.reviewTracking?.totalReviewPoints,
+        }).toEqual({
+          availablePoints: 10 * PER_ACTIVE,
+          lifetimePointsEarned: 10 * PER_ACTIVE,
+          // No season in play: the leaderboard score does not move.
+          totalPoints: 0,
+          rows: PER_ACTIVE,
+          orders: PER_ACTIVE,
+          reviewedOrderIds: PER_ACTIVE,
+          totalReviewsCount: PER_ACTIVE,
+          totalReviewPoints: 10 * PER_ACTIVE,
+        });
+      }
+      expect(await account(closed)).toEqual(closedBefore);
+      // Each review handled once: a batch processed twice would report the
+      // second pass as "already paid".
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toContain(
+        `${PAID} order(s) credited, 0 already paid, ${PER_CLOSED} skipped (closed or missing account), 0 without a loyalty account`,
+      );
+
+      const afterFirst = await Promise.all(active.map(account));
+      logs.length = 0;
+      await run();
+
+      expect(await Promise.all(active.map(account))).toEqual(afterFirst);
+      expect(logs[0]).toContain(
+        `0 order(s) credited, ${PAID} already paid, ${PER_CLOSED} skipped (closed or missing account)`,
+      );
+    }, 120_000);
+  });
+
   describe('the leaderboard score (totalPoints) and the tier', () => {
     it('moves for a review written in the season in play, and the tier follows it', async () => {
       await addSeason(CycleStatus.ACTIVE, 10);
