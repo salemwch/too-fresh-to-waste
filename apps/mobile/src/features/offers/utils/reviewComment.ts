@@ -1,20 +1,23 @@
 /**
- * The comment attached to a one-tap review.
+ * The sentence a reader sees for a review.
  *
- * The backend requires a 10-2000 character `comment` (CreateReviewDto), but the
- * review sheet only asks for stars and optional highlights. So the comment is
- * composed from those two answers, in the reviewer's own language - it is their
- * review, and the merchant reads it as written.
+ * A review is stars plus highlight chips, nothing else: the consumer writes no
+ * text (.claude/work/structured-reviews.md). So the sentence is written here,
+ * from the rating and the highlights, in the VIEWER's language - a French
+ * reader sees French whatever language the reviewer used.
  *
- * It used to be English whatever the app language, and it said "Really enjoyed
- * this surprise bag" whenever a highlight was ticked - including on a one-star
- * review. The sentence now follows the rating, and the highlights are listed as
- * what the reviewer liked.
+ * Reviews stored before that change keep their `comment` (expand/contract). One
+ * with a stored comment and no highlight tags shows that comment as written;
+ * every other review is written from rating + tags. See `reviewDisplayText`.
+ *
+ * The sentence follows the rating: it once said "Really enjoyed this surprise
+ * bag" whenever a highlight was ticked, including on a one-star review. The
+ * highlights are listed as what the reviewer liked.
  */
 
 import type { Translate } from '@/i18n/translate';
 
-/** Detailed-rating keys the backend accepts, in the order the chips show. */
+/** Detailed-rating keys, in the order the chips show. */
 export const REVIEW_HIGHLIGHT_KEYS = [
   'foodQuality',
   'valueForMoney',
@@ -39,6 +42,41 @@ export const HIGHLIGHT_LABEL_KEYS: Readonly<Record<ReviewHighlightKey, string>> 
 export const isReviewHighlightKey = (key: string): key is ReviewHighlightKey =>
   Object.prototype.hasOwnProperty.call(HIGHLIGHT_LABEL_KEYS, key);
 
+/** The tags a review stores, one per highlight chip: the closed set the backend accepts. */
+export type ReviewTag = 'food' | 'value' | 'staff' | 'packaged' | 'pickup' | 'eco';
+
+/** Each tag (what ReviewModal sends) mapped to its highlight key. */
+export const REVIEW_TAG_HIGHLIGHTS: Readonly<Record<ReviewTag, ReviewHighlightKey>> = Object.freeze(
+  {
+    food: 'foodQuality',
+    value: 'valueForMoney',
+    staff: 'serviceQuality',
+    packaged: 'packaging',
+    pickup: 'pickupExperience',
+    eco: 'sustainability',
+  },
+);
+
+const isReviewTag = (tag: string): tag is ReviewTag =>
+  Object.prototype.hasOwnProperty.call(REVIEW_TAG_HIGHLIGHTS, tag);
+
+/**
+ * The highlights a review's tags name, in the order given, once each. A tag
+ * outside the closed set (an old or foreign value) is ignored rather than shown
+ * raw. Own-property lookup, so "toString" is not a tag.
+ */
+export function highlightsFromTags(
+  tags: readonly string[] | null | undefined,
+): ReviewHighlightKey[] {
+  const out: ReviewHighlightKey[] = [];
+  for (const tag of tags ?? []) {
+    if (!isReviewTag(tag)) continue;
+    const key = REVIEW_TAG_HIGHLIGHTS[tag];
+    if (!out.includes(key)) out.push(key);
+  }
+  return out;
+}
+
 /** "a", "a and b", "a, b and c" - separators come from the locale. */
 export function joinHighlights(labels: readonly string[], t: Translate): string {
   if (labels.length <= 1) return labels[0] ?? '';
@@ -49,9 +87,10 @@ export function joinHighlights(labels: readonly string[], t: Translate): string 
 
 type Tone = 'great' | 'okay' | 'poor';
 
+/** 4-5 great, 3 okay, below 3 poor. A fractional 3.5 is okay, not poor. */
 const toneFor = (rating: number): Tone => {
   if (rating >= 4) return 'great';
-  if (rating === 3) return 'okay';
+  if (rating >= 3) return 'okay';
   return 'poor';
 };
 
@@ -77,4 +116,30 @@ export function buildReviewComment(
 
   const labels = highlights.map(key => t(HIGHLIGHT_LABEL_KEYS[key], {}));
   return t(WITH_HIGHLIGHTS_KEYS[tone], { highlights: joinHighlights(labels, t) });
+}
+
+/** The fields of a review the sentence is written from. */
+export interface ReviewTextSource {
+  overallRating: number;
+  tags?: readonly string[] | null;
+  comment?: string | null;
+}
+
+/**
+ * The text to show for a review, in the viewer's language (`t`).
+ *
+ * - No recognised highlight tag and a stored comment: the stored comment, as
+ *   written (a review from before structured reviews).
+ * - Otherwise: written from rating + highlights. No highlights gives the plain
+ *   sentence for the rating's tone.
+ *
+ * A stored comment next to highlight tags is ignored: those comments were
+ * composed by the app from the same answers, in the reviewer's language, so the
+ * viewer's own-language sentence says the same thing.
+ */
+export function reviewDisplayText(review: ReviewTextSource, t: Translate): string {
+  const highlights = highlightsFromTags(review.tags);
+  const stored = review.comment?.trim() ?? '';
+  if (highlights.length === 0 && stored.length > 0) return stored;
+  return buildReviewComment(review.overallRating, highlights, t);
 }

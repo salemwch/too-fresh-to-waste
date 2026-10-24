@@ -6,7 +6,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import i18next from 'i18next';
 import React from 'react';
 
@@ -19,8 +19,9 @@ const mockEnqueue = jest.fn((..._args: unknown[]): string => 'queued');
 jest.mock('@/services/OfflineWriteQueue', () => ({
   offlineWriteQueue: { enqueue: (...args: unknown[]) => mockEnqueue(...args) },
 }));
+let mockOffline = true;
 jest.mock('@/utils/offlineManager', () => ({
-  offlineManager: { isOffline: () => true },
+  offlineManager: { isOffline: () => mockOffline },
 }));
 const mockCreateReview = jest.fn();
 jest.mock('@/features/offers/services/reviewsService', () => ({
@@ -63,7 +64,9 @@ function rateAndSubmit(): void {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOffline = true;
   mockEnqueue.mockReturnValue('queued');
+  mockCreateReview.mockResolvedValue({});
 });
 
 describe('ReviewModal while offline', () => {
@@ -105,5 +108,47 @@ describe('ReviewModal while offline', () => {
     expect(mockShowSuccess).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(screen.getByText(en.reviews.submit)).toBeOnTheScreen();
+  });
+});
+
+/**
+ * A review is stars plus highlight tags (.claude/work/structured-reviews.md).
+ * The body posted live and the one queued offline come from one builder, so
+ * they must be equal, and neither carries text or a field the server derives.
+ */
+describe('ReviewModal request body', () => {
+  function rateTagAndSubmit(): void {
+    fireEvent.press(screen.getByLabelText(i18next.t('orders.a11yRateStar', { count: 4 })));
+    fireEvent.press(screen.getByText(en.reviews.highlights.foodQuality));
+    fireEvent.press(screen.getByText(en.reviews.highlights.sustainability));
+    fireEvent.press(screen.getByText(en.reviews.submit));
+  }
+
+  const EXPECTED = {
+    type: 'order',
+    establishmentId: 'est-1',
+    orderId: 'order-9',
+    overallRating: 4,
+    tags: ['food', 'eco'],
+  };
+
+  it('posts only rating, tags, ids and type when online', async () => {
+    mockOffline = false;
+    renderModal();
+
+    rateTagAndSubmit();
+
+    await waitFor(() => expect(mockCreateReview).toHaveBeenCalledTimes(1));
+    expect(mockCreateReview.mock.calls[0]?.[0]).toStrictEqual(EXPECTED);
+  });
+
+  it('queues exactly the body it would have posted when offline', () => {
+    renderModal();
+
+    rateTagAndSubmit();
+
+    expect(mockEnqueue).toHaveBeenCalledTimes(1);
+    const item = mockEnqueue.mock.calls[0]?.[0] as { payload: unknown };
+    expect(item.payload).toStrictEqual(EXPECTED);
   });
 });

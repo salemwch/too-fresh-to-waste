@@ -15,7 +15,6 @@ export const reviewsService = {
     limit?: number;
     rating?: number;
     establishmentId?: string;
-    hasResponse?: boolean;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
   }) {
@@ -25,7 +24,6 @@ export const reviewsService = {
         limit: params.limit ?? 10,
         ...(params.rating ? { rating: params.rating } : {}),
         ...(params.establishmentId ? { establishmentId: params.establishmentId } : {}),
-        ...(params.hasResponse !== undefined ? { hasResponse: params.hasResponse } : {}),
         ...(params.sortBy ? { sortBy: params.sortBy } : {}),
         ...(params.sortOrder ? { sortOrder: params.sortOrder } : {}),
       },
@@ -48,12 +46,6 @@ export const reviewsService = {
         ...(establishmentId ? { establishmentId } : {}),
         ...(days ? { days } : {}),
       },
-    });
-  },
-
-  respondToReview(reviewId: string, responseText: string) {
-    return apiClient.post<BackendEnvelope<Review>>(`${REVIEWS_BASE}/${reviewId}/response`, {
-      responseText,
     });
   },
 

@@ -91,10 +91,9 @@ import { storage } from '@/storage/mmkv';
 import { isStorageDurable, subscribeStorage } from '@/storage/storageRuntime';
 import { apiErrorCodeOf, httpStatusOf } from '@/utils/errorChain';
 import { Logger } from '@/utils/logger';
+import type { ReviewSubmission } from '@/features/offers/services/reviewsService';
 
 import { replayOutcome } from './offlineReplayOutcome';
-
-import type { CreateReviewRequest } from '@foodwaste/shared';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -128,10 +127,11 @@ interface QueueOperations {
    * Submit an order review. Collapses by order, so re-submitting replaces the
    * earlier draft rather than posting twice.
    *
-   * Carries the request DTO itself instead of re-describing its fields — the
-   * shape then cannot drift from what the endpoint accepts.
+   * Carries the request the app posts (`ReviewSubmission`) instead of
+   * re-describing its fields, so the two cannot drift. An item queued by an
+   * older build may still carry `comment`; the backend accepts and ignores it.
    */
-  REVIEW_SUBMIT: CreateReviewRequest;
+  REVIEW_SUBMIT: ReviewSubmission;
 }
 
 type QueueItemType = keyof QueueOperations;

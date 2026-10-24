@@ -859,32 +859,16 @@
       "stats": {
         "averageRating": "Average Rating",
         "totalReviews": "Total Reviews",
-        "responseRate": "Response Rate",
         "ratingDistribution": "Rating Distribution"
       },
       "filters": {
         "allRatings": "All Ratings",
         "allEstablishments": "All Establishments",
-        "allStatuses": "All",
-        "responded": "Responded",
-        "notResponded": "Not Responded",
         "stars": "{count} Stars"
       },
       "card": {
         "verifiedPurchase": "Verified Purchase",
-        "reply": "Reply",
-        "report": "Report",
-        "merchantResponse": "Your Response",
-        "respondedOn": "Responded on {date}"
-      },
-      "replyDialog": {
-        "title": "Reply to Review",
-        "placeholder": "Write your response...",
-        "submit": "Submit Response",
-        "submitting": "Submitting...",
-        "success": "Response submitted successfully",
-        "error": "Failed to submit response. Please try again.",
-        "charLimit": "{count}/1000 characters"
+        "report": "Report"
       },
       "reportDialog": {
         "title": "Report Review",
@@ -917,6 +901,24 @@
         "previous": "Previous",
         "next": "Next",
         "page": "Page {current} of {total}"
+      }
+    },
+    "reviewText": {
+      "commentGreat": "Great experience! Really enjoyed this surprise bag.",
+      "commentOkay": "Decent experience. The bag was okay overall.",
+      "commentPoor": "Disappointing experience. The bag did not meet my expectations.",
+      "commentGreatWith": "{highlights}! Really enjoyed this surprise bag.",
+      "commentOkayWith": "Liked: {highlights}. The bag was okay overall.",
+      "commentPoorWith": "Liked: {highlights}, but the bag did not meet my expectations.",
+      "listSeparator": ", ",
+      "listAnd": "{head} and {last}",
+      "highlights": {
+        "food": "Delicious food",
+        "value": "Great value",
+        "staff": "Friendly staff",
+        "packaged": "Well packaged",
+        "pickup": "Quick pickup",
+        "eco": "Eco-friendly"
       }
     },
     "inventory": {
@@ -2827,6 +2829,7 @@
     "proOnly": "Pro Feature",
     "proOnlyDescription": "This feature is available exclusively with the Pro plan. Upgrade to unlock advanced analytics, ESG reports, and more.",
     "upgradeToPro": "Upgrade to Pro",
+    "proCheckFailed": "We could not check your plan. Please try again.",
     "errorGeneric": "Something went wrong. Please try again.",
     "tnd": "TND"
   },

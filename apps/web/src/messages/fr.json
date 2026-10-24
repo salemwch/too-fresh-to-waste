@@ -859,32 +859,16 @@
       "stats": {
         "averageRating": "Note moyenne",
         "totalReviews": "Total des avis",
-        "responseRate": "Taux de réponse",
         "ratingDistribution": "Répartition des notes"
       },
       "filters": {
         "allRatings": "Toutes les notes",
         "allEstablishments": "Tous les établissements",
-        "allStatuses": "Tous",
-        "responded": "Répondu",
-        "notResponded": "Sans réponse",
         "stars": "{count} Étoiles"
       },
       "card": {
         "verifiedPurchase": "Achat vérifié",
-        "reply": "Répondre",
-        "report": "Signaler",
-        "merchantResponse": "Votre réponse",
-        "respondedOn": "Répondu le {date}"
-      },
-      "replyDialog": {
-        "title": "Répondre à l'avis",
-        "placeholder": "Écrivez votre réponse...",
-        "submit": "Envoyer la réponse",
-        "submitting": "Envoi...",
-        "success": "Réponse envoyée avec succès",
-        "error": "Échec de l'envoi. Veuillez réessayer.",
-        "charLimit": "{count}/1000 caractères"
+        "report": "Signaler"
       },
       "reportDialog": {
         "title": "Signaler l'avis",
@@ -917,6 +901,24 @@
         "previous": "Précédent",
         "next": "Suivant",
         "page": "Page {current} sur {total}"
+      }
+    },
+    "reviewText": {
+      "commentGreat": "Super expérience ! J’ai vraiment apprécié ce panier surprise.",
+      "commentOkay": "Expérience correcte. Le panier était bien dans l’ensemble.",
+      "commentPoor": "Expérience décevante. Le panier n’était pas à la hauteur de mes attentes.",
+      "commentGreatWith": "{highlights} ! J’ai vraiment apprécié ce panier surprise.",
+      "commentOkayWith": "J’ai aimé : {highlights}. Le panier était correct dans l’ensemble.",
+      "commentPoorWith": "J’ai aimé : {highlights}, mais le panier n’était pas à la hauteur de mes attentes.",
+      "listSeparator": ", ",
+      "listAnd": "{head} et {last}",
+      "highlights": {
+        "food": "Nourriture délicieuse",
+        "value": "Bon rapport qualité-prix",
+        "staff": "Personnel sympathique",
+        "packaged": "Bien emballé",
+        "pickup": "Retrait rapide",
+        "eco": "Écoresponsable"
       }
     },
     "inventory": {
@@ -2832,6 +2834,7 @@
     "proOnly": "Fonctionnalité Pro",
     "proOnlyDescription": "Cette fonctionnalité est disponible exclusivement avec le plan Pro. Passez au Pro pour débloquer les analytiques avancées, les rapports ESG et plus encore.",
     "upgradeToPro": "Passer au Pro",
+    "proCheckFailed": "Impossible de vérifier votre plan. Veuillez réessayer.",
     "errorGeneric": "Une erreur est survenue. Veuillez réessayer.",
     "tnd": "TND"
   },

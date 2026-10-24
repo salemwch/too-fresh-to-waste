@@ -10,6 +10,7 @@ import { AdminErrorState } from '@/components/dashboard/admin/admin-error-state'
 import { AdminModuleHeader } from '@/components/dashboard/admin/admin-module-header';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
 import { useModerateReview, useModerationReviews } from '@/hooks/use-admin';
+import { useReviewText } from '@/hooks/use-review-text';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AdminReviewRow } from '@/types/admin';
@@ -43,6 +44,7 @@ const NO_REVIEWS: readonly AdminReviewRow[] = Object.freeze([]) as readonly Admi
 export default function AdminReviewsPage() {
   const t = useTranslations('adminReviews');
   const locale = useLocale();
+  const reviewText = useReviewText();
 
   const [tab, setTab] = useState<Tab>('pending');
   const [page, setPage] = useState(1);
@@ -95,14 +97,14 @@ export default function AdminReviewsPage() {
             <div className='flex items-center gap-xs'>
               {/* Rating as filled stars, not a bare number: a moderator scans
                   for 1-star outliers, and a digit does not pop. */}
-              <span className='flex' aria-label={t('stars', { count: row.rating })}>
+              <span className='flex' aria-label={t('stars', { count: row.overallRating })}>
                 {[1, 2, 3, 4, 5].map(n => (
                   <Star
                     key={n}
                     aria-hidden='true'
                     className={cn(
                       'size-3.5',
-                      n <= row.rating
+                      n <= row.overallRating
                         ? 'fill-secondary text-secondary'
                         : 'text-muted-foreground/30',
                     )}
@@ -111,9 +113,11 @@ export default function AdminReviewsPage() {
               </span>
               {row.title && <span className='truncate text-sm font-semibold'>{row.title}</span>}
             </div>
-            {row.comment && (
-              <p className='text-muted-foreground mt-xxs line-clamp-2 text-sm'>{row.comment}</p>
-            )}
+            {/* Rating + highlights in the moderator's language; a review from
+                before structured reviews shows its stored comment. */}
+            <p className='text-muted-foreground mt-xxs line-clamp-2 text-sm'>
+              {reviewText.text(row)}
+            </p>
           </div>
         ),
       },
@@ -121,13 +125,11 @@ export default function AdminReviewsPage() {
         key: 'author',
         header: t('col.author'),
         render: row => {
-          // Populated or raw id - the same duality the orders code handles.
-          const user = typeof row.userId === 'object' ? row.userId : null;
-          const name = user
-            ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email
-            : null;
+          // Populated, raw id, or null - the same duality the orders code handles.
+          const user = row.reviewerId && typeof row.reviewerId === 'object' ? row.reviewerId : null;
+          const name = user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() : '';
 
-          return <span className='text-sm'>{name ?? t('unknownAuthor')}</span>;
+          return <span className='text-sm'>{name || t('unknownAuthor')}</span>;
         },
       },
       {
@@ -177,7 +179,7 @@ export default function AdminReviewsPage() {
         ),
       },
     ],
-    [t, locale],
+    [t, locale, reviewText],
   );
 
   // `AdminDataTable` keys rows on `id`; reviews carry `_id`.

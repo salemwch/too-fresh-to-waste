@@ -859,32 +859,16 @@
       "stats": {
         "averageRating": "متوسط التقييم",
         "totalReviews": "إجمالي التقييمات",
-        "responseRate": "معدل الاستجابة",
         "ratingDistribution": "توزيع التقييمات"
       },
       "filters": {
         "allRatings": "جميع التقييمات",
         "allEstablishments": "جميع المنشآت",
-        "allStatuses": "الكل",
-        "responded": "تم الرد",
-        "notResponded": "بدون رد",
         "stars": "{count} نجوم"
       },
       "card": {
         "verifiedPurchase": "عملية شراء موثقة",
-        "reply": "رد",
-        "report": "إبلاغ",
-        "merchantResponse": "ردك",
-        "respondedOn": "تم الرد في {date}"
-      },
-      "replyDialog": {
-        "title": "الرد على التقييم",
-        "placeholder": "اكتب ردك...",
-        "submit": "إرسال الرد",
-        "submitting": "جارٍ الإرسال...",
-        "success": "تم إرسال الرد بنجاح",
-        "error": "فشل إرسال الرد. يرجى المحاولة مرة أخرى.",
-        "charLimit": "{count}/١٠٠٠ حرف"
+        "report": "إبلاغ"
       },
       "reportDialog": {
         "title": "الإبلاغ عن التقييم",
@@ -917,6 +901,24 @@
         "previous": "السابق",
         "next": "التالي",
         "page": "صفحة {current} من {total}"
+      }
+    },
+    "reviewText": {
+      "commentGreat": "تجربة رائعة! أعجبتني هذه السلة المفاجئة كثيرًا.",
+      "commentOkay": "تجربة مقبولة. كانت السلة جيدة إجمالًا.",
+      "commentPoor": "تجربة مخيبة. لم تكن السلة في مستوى توقعاتي.",
+      "commentGreatWith": "{highlights}! أعجبتني هذه السلة المفاجئة كثيرًا.",
+      "commentOkayWith": "أعجبني: {highlights}. كانت السلة جيدة إجمالًا.",
+      "commentPoorWith": "أعجبني: {highlights}، لكن السلة لم تكن في مستوى توقعاتي.",
+      "listSeparator": "، ",
+      "listAnd": "{head} و{last}",
+      "highlights": {
+        "food": "طعام لذيذ",
+        "value": "قيمة ممتازة",
+        "staff": "فريق ودود",
+        "packaged": "تغليف جيد",
+        "pickup": "استلام سريع",
+        "eco": "صديق للبيئة"
       }
     },
     "inventory": {
@@ -2827,6 +2829,7 @@
     "proOnly": "ميزة Pro",
     "proOnlyDescription": "هذه الميزة متاحة حصريًا مع خطة Pro. قم بالترقية لفتح التحليلات المتقدمة وتقارير ESG والمزيد.",
     "upgradeToPro": "الترقية إلى Pro",
+    "proCheckFailed": "تعذّر التحقق من خطتك. يُرجى المحاولة مرة أخرى.",
     "errorGeneric": "حدث خطأ. يرجى المحاولة مرة أخرى.",
     "tnd": "د.ت"
   },

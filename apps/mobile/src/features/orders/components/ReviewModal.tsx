@@ -8,11 +8,12 @@ import { View, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
 
 import { Text, Button } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
-import { reviewsService } from '@/features/offers/services/reviewsService';
+import { reviewsService, type ReviewSubmission } from '@/features/offers/services/reviewsService';
 import {
   HIGHLIGHT_LABEL_KEYS,
-  buildReviewComment,
+  REVIEW_TAG_HIGHLIGHTS,
   type ReviewHighlightKey,
+  type ReviewTag,
 } from '@/features/offers/utils/reviewComment';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { offlineManager } from '@/utils/offlineManager';
@@ -20,7 +21,6 @@ import { showErrorToast, showSuccessToast } from '@/utils/toast';
 
 import { ReviewType } from '@foodwaste/shared';
 
-import type { CreateReviewRequest } from '@foodwaste/shared';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -31,19 +31,24 @@ const { base: sp } = spacingTokens;
 
 interface HighlightOption {
   /** Sent as the review tag. */
-  key: string;
+  key: ReviewTag;
   icon: IconName;
   detailedKey: ReviewHighlightKey;
 }
 
-const HIGHLIGHT_OPTIONS: HighlightOption[] = [
-  { key: 'food', icon: 'restaurant-outline', detailedKey: 'foodQuality' },
-  { key: 'value', icon: 'cash-outline', detailedKey: 'valueForMoney' },
-  { key: 'staff', icon: 'happy-outline', detailedKey: 'serviceQuality' },
-  { key: 'packaged', icon: 'cube-outline', detailedKey: 'packaging' },
-  { key: 'pickup', icon: 'flash-outline', detailedKey: 'pickupExperience' },
-  { key: 'eco', icon: 'leaf-outline', detailedKey: 'sustainability' },
-];
+// The tag -> highlight mapping comes from the one table every review screen
+// reads (`REVIEW_TAG_HIGHLIGHTS`), so a chip and the sentence written from its
+// tag cannot disagree.
+const HIGHLIGHT_OPTIONS: HighlightOption[] = (
+  [
+    ['food', 'restaurant-outline'],
+    ['value', 'cash-outline'],
+    ['staff', 'happy-outline'],
+    ['packaged', 'cube-outline'],
+    ['pickup', 'flash-outline'],
+    ['eco', 'leaf-outline'],
+  ] as const
+).map(([key, icon]) => ({ key, icon, detailedKey: REVIEW_TAG_HIGHLIGHTS[key] }));
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -78,28 +83,22 @@ export const ReviewModal: React.FC<Props> = ({
 
   // Built once and shared by the online and offline paths, so a queued review
   // is byte-identical to one submitted live.
-  const buildRequest = useCallback((): CreateReviewRequest => {
-    const detailedRatings = selected.reduce<Record<string, number>>((acc, h) => {
-      acc[h.detailedKey] = rating;
-      return acc;
-    }, {});
-
-    return {
+  //
+  // A review is stars plus highlight tags, nothing else. No `comment`: every
+  // screen writes the sentence from rating + tags in the reader's language
+  // (`reviewDisplayText`). No `detailedRatings` or `isRecommended`: the server
+  // derives both from the rating and the tags (.claude/work/structured-reviews.md).
+  const buildRequest = useCallback(
+    (): ReviewSubmission => ({
       type: ReviewType.ORDER,
       establishmentId,
       orderId,
       ...(offerId ? { offerId } : {}),
       overallRating: rating,
-      ...(selected.length > 0 ? { detailedRatings } : {}),
-      comment: buildReviewComment(
-        rating,
-        selected.map(h => h.detailedKey),
-        t,
-      ),
       tags: selected.map(h => h.key),
-      isRecommended: rating >= 4,
-    };
-  }, [selected, rating, establishmentId, orderId, offerId, t]);
+    }),
+    [selected, rating, establishmentId, orderId, offerId],
+  );
 
   const { mutate: submitReview, isPending } = useMutation({
     mutationFn: () => reviewsService.createReview(buildRequest()),
