@@ -194,11 +194,16 @@ export class AdminAnalyticsService {
   async getPlatformAnalytics(query: GetAnalyticsQueryDto): Promise<PlatformAnalytics> {
     const periodType = query.period ?? AnalyticsPeriodType.WEEK;
     const ttl = AdminAnalyticsService.ANALYTICS_TTL[periodType];
-    // Custom date ranges include the dates in the key so different ranges don't collide
+    // Custom date ranges include the dates in the key so different ranges don't collide.
+    // Every key names the Tunis day it was computed on: today, this month and
+    // the fixed today/month/year windows all move at Tunis midnight, and a
+    // key without the day served the previous day's answer until its TTL ran
+    // out (up to an hour for a quarter or a year).
+    const tunisDay = TimezoneUtil.getCalendarDay(new Date()) ?? '';
     const cacheKey =
       periodType === AnalyticsPeriodType.CUSTOM
-        ? `admin:analytics:${periodType}:${query.startDate ?? ''}:${query.endDate ?? ''}:${String(query.includeDetails ?? false)}`
-        : `admin:analytics:${periodType}:${String(query.includeDetails ?? false)}`;
+        ? `admin:analytics:${tunisDay}:${periodType}:${query.startDate ?? ''}:${query.endDate ?? ''}:${String(query.includeDetails ?? false)}`
+        : `admin:analytics:${tunisDay}:${periodType}:${String(query.includeDetails ?? false)}`;
 
     const result = await this.redisCache.getOrSet(
       cacheKey,
@@ -915,10 +920,13 @@ export class AdminAnalyticsService {
           $group: {
             _id: {
               userId: '$userId',
+              // The Tunis day: a UTC day joined a Tunis evening to the hour
+              // after Tunis midnight and called it one session.
               date: {
                 $dateToString: {
                   format: '%Y-%m-%d',
                   date: '$createdAt',
+                  timezone: BUSINESS_TIMEZONE,
                 },
               },
             },
@@ -1471,10 +1479,17 @@ export class AdminAnalyticsService {
           endDate: TimezoneUtil.addDays(period.endDate, -1),
         };
 
+      /*
+       * WEEK and CUSTOM: the same length, ending 1 ms before the current
+       * period starts. Both windows are matched inclusively (`$gte`/`$lte` in
+       * getRevenueForPeriod), so ending at exactly `startDate` counted an
+       * order at that instant in both - the precedent is
+       * AnalyticsUtil.getComparisonDateRange.
+       */
       case AnalyticsPeriodType.WEEK:
         return {
           startDate: new Date(period.startDate.getTime() - 7 * 24 * 60 * 60 * 1000),
-          endDate: new Date(period.endDate.getTime() - 7 * 24 * 60 * 60 * 1000),
+          endDate: new Date(period.startDate.getTime() - 1),
         };
 
       case AnalyticsPeriodType.MONTH:
@@ -1500,7 +1515,7 @@ export class AdminAnalyticsService {
         // For custom periods, use the same length as the current period
         return {
           startDate: new Date(period.startDate.getTime() - periodLength),
-          endDate: period.startDate,
+          endDate: new Date(period.startDate.getTime() - 1),
         };
     }
   }
@@ -1710,7 +1725,9 @@ export class AdminAnalyticsService {
         $group: {
           _id: {
             merchantId: '$merchantId',
-            hour: { $hour: '$createdAt' },
+            // The Tunis hour: the night is 00:00-05:00 in Tunis, and the alert
+            // text names this hour to an admin reading Tunis time.
+            hour: { $hour: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
           },
           count: { $sum: 1 },
         },

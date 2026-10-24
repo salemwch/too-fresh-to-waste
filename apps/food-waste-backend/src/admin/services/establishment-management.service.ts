@@ -30,6 +30,7 @@ import { EstablishmentMapper } from '../../common/mappers/establishment.mapper';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { LeanDocument } from '../../common/types/mongoose.types';
 import { RegexSecurityUtil, type WordCondition } from '../../common/utils/regex-security.util';
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import {
   Establishment,
   EstablishmentDocument,
@@ -982,9 +983,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       const pipeline: EstablishmentPipeline = [
         this.pipelineBuilder.buildMatchStage(matchFilter),
         this.pipelineBuilder.buildGroupStage({
+          // Tunis months: in UTC the first hour of each went to the previous one.
           _id: {
-            year: { $year: '$createdAt' },
-            month: { $month: '$createdAt' },
+            year: { $year: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
+            month: { $month: { date: '$createdAt', timezone: BUSINESS_TIMEZONE } },
           },
           revenue: { $sum: '$pricing.total' },
           orders: { $sum: 1 },

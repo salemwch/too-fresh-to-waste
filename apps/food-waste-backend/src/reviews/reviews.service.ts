@@ -52,6 +52,7 @@ import { recomputeEstablishmentReviewStats } from './utils/establishment-review-
 
 import { appError } from '../common/errors';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
+import { BUSINESS_TIMEZONE } from '../common/utils/timezone.util';
 
 /** Stateless; module scope so specs building the class by prototype still have it. */
 const searchRegex = new RegexSecurityUtil();
@@ -890,9 +891,11 @@ export class ReviewsService {
             {
               $group: {
                 _id: {
+                  // Tunis days and months, not UTC ones.
                   $dateToString: {
                     format: this.getDateFormat(analyticsDto.groupBy),
                     date: '$createdAt',
+                    timezone: BUSINESS_TIMEZONE,
                   },
                 },
                 count: { $sum: 1 },
@@ -1294,7 +1297,8 @@ export class ReviewsService {
             statusBreakdown: { $push: '$status' },
             monthlyReviews: {
               $push: {
-                $dateToString: { format: '%Y-%m', date: '$createdAt' },
+                // The Tunis month, not the UTC one.
+                $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: BUSINESS_TIMEZONE },
               },
             },
           },

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
+import { DateTime } from 'luxon';
 import { Model } from 'mongoose';
 
 import {
@@ -22,6 +23,7 @@ import { UserMapper } from '../../common/mappers/user.mapper';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { LeanDocument } from '../../common/types/mongoose.types';
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationTrigger } from '../../notifications/types/notification.types';
 import {
@@ -932,7 +934,13 @@ export class UserManagementService {
     // Group events by day to find most active day
     const eventsByDay = events.reduce(
       (acc, event) => {
-        const day = event.timestamp.toDateString();
+        // The Tunis day, in `Date.toDateString()`'s format ("Mon Mar 02 2026"),
+        // which the admin screen shows as is. `toDateString()` itself reads
+        // the server's zone (UTC in production).
+        const day = DateTime.fromJSDate(event.timestamp, { zone: BUSINESS_TIMEZONE }).toFormat(
+          'ccc LLL dd yyyy',
+          { locale: 'en-US' },
+        );
         acc[day] = (acc[day] ?? 0) + 1;
         return acc;
       },

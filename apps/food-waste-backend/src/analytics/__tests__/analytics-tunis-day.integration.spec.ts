@@ -13,9 +13,12 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
+import { UserRole } from '@foodwaste/shared';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import type { AuthenticatedRequest } from '../../common/decorators/get-user.decorator';
+import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { MerchantSalesService } from '../../merchant-sales/merchant-sales.service';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { OrderSchema, OrderStatus, type OrderDocument } from '../../orders/schemas/order.schema';
@@ -29,6 +32,14 @@ import { AnalyticsController } from '../controllers/analytics.controller';
 import { AnalyticsService } from '../services/analytics.service';
 
 const MONGO_URI = requireMongoTestUri();
+
+// Quick-stats answers about the caller's own establishments: every order
+// below is this merchant's.
+const MERCHANT_ID = new Types.ObjectId();
+const ESTABLISHMENT_ID = new Types.ObjectId();
+const asMerchant = {
+  user: { userId: MERCHANT_ID.toHexString(), email: 'm@test.tn', role: UserRole.MERCHANT },
+} as AuthenticatedRequest;
 
 function freezeDate(now: string): void {
   jest.useFakeTimers({
@@ -65,6 +76,12 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
     paymentModel = connection.model('Payment', PaymentSchema) as unknown as Model<PaymentDocument>;
     const userModel = connection.model('User', UserSchema);
     const offerModel = connection.model('Offer', OfferSchema);
+    const establishmentModel = connection.model('Establishment', EstablishmentSchema);
+    await establishmentModel.collection.insertOne({
+      _id: ESTABLISHMENT_ID,
+      ownerId: MERCHANT_ID,
+      subscriptionTier: 'pro',
+    });
 
     // The real earnings calculation, as business-metrics-earnings.integration.spec.ts builds it.
     const merchantSalesService = Object.create(
@@ -81,6 +98,7 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
     service = Object.create(AnalyticsService.prototype) as AnalyticsService;
     Object.assign(service, {
       userModel,
+      establishmentModel,
       offerModel,
       orderModel,
       paymentModel,
@@ -120,8 +138,8 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
       _id,
       orderNumber: `ORD-${_id.toHexString()}`,
       customerId: new Types.ObjectId(),
-      merchantId: new Types.ObjectId(),
-      establishmentId: new Types.ObjectId(),
+      merchantId: MERCHANT_ID,
+      establishmentId: ESTABLISHMENT_ID,
       status: OrderStatus.PICKED_UP,
       pickupDetails: { qrCode: `QR-${_id.toHexString()}` },
       createdAt: new Date(createdAt),
@@ -186,7 +204,7 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
       await ordered('2026-03-01T23:10:00.000Z'); // 2 March 00:10 in Tunis
 
       freezeDate('2026-03-01T23:30:00.000Z');
-      const stats = await controller.getQuickStats('user', 'today');
+      const stats = await controller.getQuickStats(asMerchant, 'today');
 
       expect(stats.orders).toBe(1);
     });
@@ -195,7 +213,7 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
       await ordered('2026-03-01T22:30:00.000Z');
 
       freezeDate('2026-03-01T23:00:00.000Z');
-      const stats = await controller.getQuickStats('user', 'today');
+      const stats = await controller.getQuickStats(asMerchant, 'today');
 
       expect(stats.orders).toBe(0);
     });
@@ -205,7 +223,7 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
       await ordered('2026-02-28T23:10:00.000Z'); // 1 March 00:10 in Tunis
 
       freezeDate('2026-02-28T23:30:00.000Z'); // 1 March 00:30 in Tunis, still February in UTC
-      const stats = await controller.getQuickStats('user', 'month');
+      const stats = await controller.getQuickStats(asMerchant, 'month');
 
       expect(stats.orders).toBe(1);
     });
@@ -215,7 +233,7 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
       await ordered('2026-01-31T23:10:00.000Z'); // 1 February 00:10 in Tunis
 
       freezeDate('2026-02-28T22:30:00.000Z'); // 28 February 23:30 in Tunis
-      const stats = await controller.getQuickStats('user', 'month');
+      const stats = await controller.getQuickStats(asMerchant, 'month');
 
       expect(stats.orders).toBe(1);
     });
@@ -225,7 +243,7 @@ describe('Analytics periods are Tunis periods (real MongoDB)', () => {
       await ordered('2026-03-31T23:10:00.000Z'); // 1 April 00:10 in Tunis: Q2
 
       freezeDate('2026-03-31T23:30:00.000Z'); // 1 April 00:30 in Tunis, still March in UTC
-      const stats = await controller.getQuickStats('user', 'quarter');
+      const stats = await controller.getQuickStats(asMerchant, 'quarter');
 
       expect(stats.orders).toBe(1);
     });

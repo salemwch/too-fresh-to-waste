@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../common/constants/cron-lock.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
+import { BUSINESS_TIMEZONE } from '../common/utils/timezone.util';
 import { Queue } from 'bull';
 import { Model, Types, PipelineStage } from 'mongoose';
 
@@ -936,6 +937,7 @@ export class ReviewAnalyticsService {
                   $dateToString: {
                     format: '%Y-%m-%d',
                     date: '$createdAt',
+                    timezone: BUSINESS_TIMEZONE, // the Tunis day
                   },
                 },
                 positive: {
@@ -1052,6 +1054,7 @@ export class ReviewAnalyticsService {
                   $dateToString: {
                     format: '%Y-%m-%d',
                     date: '$createdAt',
+                    timezone: BUSINESS_TIMEZONE, // the Tunis day
                   },
                 },
                 averageRating: { $avg: '$overallRating' },

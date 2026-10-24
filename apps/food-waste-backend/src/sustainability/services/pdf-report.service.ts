@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PDFDocument, StandardFonts, rgb, PageSizes } from 'pdf-lib';
+
+import { BUSINESS_TIMEZONE } from '../../common/utils/timezone.util';
 import type {
   CarbonMetricsResponse,
   SocialImpactResponse,
@@ -73,7 +75,11 @@ export class PdfReportService {
       color: rgb(1, 1, 1),
     });
 
-    page.drawText(sanitizeForPdf(`Généré le ${data.generatedAt.toLocaleDateString('fr-FR')}`), {
+    // The Tunis day; `toLocaleDateString` alone reads the server's zone (UTC).
+    const generatedOn = data.generatedAt.toLocaleDateString('fr-FR', {
+      timeZone: BUSINESS_TIMEZONE,
+    });
+    page.drawText(sanitizeForPdf(`Généré le ${generatedOn}`), {
       x: width - margin - 130,
       y: height - 58,
       size: 10,
