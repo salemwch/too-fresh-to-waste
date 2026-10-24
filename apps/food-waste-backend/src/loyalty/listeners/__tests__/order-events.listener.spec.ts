@@ -85,7 +85,12 @@ describe('OrderEventsListener - order completion time', () => {
       expect(time).toBeInstanceOf(Date);
       expect((time as Date).toISOString()).toBe(completedAt.toISOString());
     }
-    expect(gamification.updateFriendBagCount).toHaveBeenCalledWith('user-1', 2, expect.any(Date));
+    expect(gamification.updateFriendBagCount).toHaveBeenCalledWith(
+      'user-1',
+      2,
+      expect.any(Date),
+      'order-1',
+    );
     expect(gamification.updatePurchaseStreak).toHaveBeenCalledWith(
       'user-1',
       2,
@@ -96,7 +101,13 @@ describe('OrderEventsListener - order completion time', () => {
       'merchant-1',
       2,
       expect.any(Date),
+      'order-1',
     );
-    expect(voting.incrementSeasonBagProgress).toHaveBeenCalledWith(2, expect.any(Date));
+    // The season count takes the order's claim, so it counts once per order.
+    expect(voting.incrementSeasonBagProgress).toHaveBeenCalledWith(
+      2,
+      expect.any(Date),
+      expect.any(Function),
+    );
   });
 });

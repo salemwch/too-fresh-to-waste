@@ -115,6 +115,15 @@ export class PointTransaction {
    */
   @Prop({ type: Boolean })
   streakBagsCounted?: boolean | undefined;
+
+  /**
+   * On an order's points row only: the once-per-order work its
+   * `order.completed` still owes (`ORDER_EFFECTS`). Each is taken off by the
+   * transaction that does it, so a redelivery finds it gone. Absent on rows
+   * stored before 2026-10-24, whose work was done then: nothing to take off.
+   */
+  @Prop({ type: [String], default: undefined })
+  orderEffectsPending?: string[] | undefined;
 }
 
 @Schema({ _id: false })
@@ -156,6 +165,14 @@ export class FriendReferral {
   @Prop({ required: true, default: 0 })
   friendBagCount!: number;
 
+  /**
+   * The orders already counted in `friendBagCount`, so a redelivered
+   * `order.completed` counts nothing. Bounded: counting stops when the
+   * referral leaves PENDING, a few orders in.
+   */
+  @Prop({ type: [Types.ObjectId], default: undefined })
+  countedOrderIds?: Types.ObjectId[] | undefined;
+
   @Prop({ required: true, enum: FriendReferralStatus, default: FriendReferralStatus.PENDING })
   status!: FriendReferralStatus;
 
@@ -192,6 +209,13 @@ export class BusinessReferral {
 
   @Prop({ required: true, default: 0 })
   businessOrderCount!: number;
+
+  /**
+   * The orders already counted in `businessOrderCount`, so a redelivered
+   * `order.completed` counts nothing. Bounded like the friend referral's.
+   */
+  @Prop({ type: [Types.ObjectId], default: undefined })
+  countedOrderIds?: Types.ObjectId[] | undefined;
 
   @Prop({ type: Date })
   firstSaleAt?: Date;

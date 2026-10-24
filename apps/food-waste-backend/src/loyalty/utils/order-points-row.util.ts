@@ -1,0 +1,79 @@
+/**
+ * The rows an order leaves in `pointsHistory`, and the work its
+ * `order.completed` still owes.
+ *
+ * One order can hold two rows that both carry its `orderId`: the order's own
+ * points (pickup or delivery) and, later, the points for its review. They are
+ * two different awards, so the duplicate guard in `addPoints` keys on the
+ * order AND the kind of row, and the counts of orders and bags read only the
+ * order's own row.
+ */
+
+import { PointReasonCode } from '@foodwaste/shared';
+import type { ClientSession } from 'mongoose';
+
+/** The codes of the row an order's completion writes. */
+export const ORDER_COMPLETION_CODES: readonly PointReasonCode[] = [
+  PointReasonCode.ORDER_PICKUP,
+  PointReasonCode.ORDER_DELIVERY,
+];
+
+/**
+ * The text of a review row. Unchanged since the initial commit (9336a782);
+ * rows stored before reason codes (13252cf7) carry only this.
+ */
+export const LEGACY_REVIEW_REASON = 'Review submitted for order';
+
+export const isOrderCompletionCode = (code: PointReasonCode): boolean =>
+  ORDER_COMPLETION_CODES.includes(code);
+
+/**
+ * Inside a `pointsHistory` element: the rows of the same kind as a new row
+ * with `code`. A row stored before reason codes has none, and is told apart by
+ * its text: the review text is a review, anything else on an order is the
+ * order's own row.
+ */
+export function sameKindAs(code: PointReasonCode): Array<Record<string, unknown>> {
+  if (isOrderCompletionCode(code)) {
+    return [
+      { reasonCode: { $in: ORDER_COMPLETION_CODES } },
+      { reasonCode: null, reason: { $ne: LEGACY_REVIEW_REASON } },
+    ];
+  }
+  if (code === PointReasonCode.REVIEW_SUBMITTED) {
+    return [{ reasonCode: code }, { reasonCode: null, reason: LEGACY_REVIEW_REASON }];
+  }
+  return [{ reasonCode: code }];
+}
+
+/**
+ * For a `$match` after `$unwind: '$pointsHistory'`: the order's own rows,
+ * whose `bagCount` is bags saved. A review row carries the order's id too and
+ * must not count as a second order.
+ */
+export const ORDER_COMPLETION_ROW_MATCH: Record<string, unknown> = {
+  'pointsHistory.orderId': { $exists: true, $ne: null },
+  $or: [
+    { 'pointsHistory.reasonCode': { $in: ORDER_COMPLETION_CODES } },
+    { 'pointsHistory.reasonCode': null, 'pointsHistory.reason': { $ne: LEGACY_REVIEW_REASON } },
+  ],
+};
+
+/**
+ * Work an `order.completed` owes once per order, listed on the order's row
+ * (`orderEffectsPending`) when its points are written, and taken off by the
+ * one transaction that does it.
+ */
+export const ORDER_EFFECTS = {
+  COMMUNITY_GOAL: 'communityGoal',
+  SEASON_BAGS: 'seasonBags',
+} as const;
+
+export type OrderEffect = (typeof ORDER_EFFECTS)[keyof typeof ORDER_EFFECTS];
+
+/**
+ * Takes one order's effect off its row inside `session`; true only for the
+ * one caller that took it. The effect's own write joins the same transaction,
+ * so the two commit together or not at all.
+ */
+export type OrderEffectClaim = (session: ClientSession) => Promise<boolean>;

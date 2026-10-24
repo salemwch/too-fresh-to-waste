@@ -359,12 +359,18 @@ export class GamificationService {
    * instance can miss its tick) an overdue referral is still PENDING, so the
    * window is checked here, in every filter, rather than trusted to the sweep.
    *
+   * With `orderId`, an order counts once per referral (`countedOrderIds`, in
+   * the same update as the count), so a redelivered `order.completed` adds
+   * nothing; it still runs the completion claim, which a delivery that
+   * stopped after the count never reached.
+   *
    * @param pickedUpAt - When the order completed; an unreadable one counts as now.
    */
   async updateFriendBagCount(
     friendUserId: string,
     bagsCount: number,
     pickedUpAt: Date = new Date(),
+    orderId?: string,
   ): Promise<void> {
     const friendObjectId = new Types.ObjectId(friendUserId);
     const at = readableTime(pickedUpAt);
@@ -388,11 +394,38 @@ export class GamificationService {
       // outside any guard and then wrote the sum back with `.save()`, so two
       // pickups confirmed together both derived the same total from the same
       // stale value and one of the two increments was lost.
-      const incremented = await this.loyaltyModel.findOneAndUpdate(
-        { _id: referrer._id, friendReferrals: pendingMatch },
-        { $inc: { 'friendReferrals.$.friendBagCount': bagsCount } },
-        { new: true },
-      );
+      const orderObjectId = orderId === undefined ? null : new Types.ObjectId(orderId);
+      const incremented =
+        (await this.loyaltyModel.findOneAndUpdate(
+          {
+            _id: referrer._id,
+            friendReferrals:
+              orderObjectId === null
+                ? pendingMatch
+                : {
+                    $elemMatch: {
+                      ...pendingMatch.$elemMatch,
+                      countedOrderIds: { $ne: orderObjectId },
+                    },
+                  },
+          },
+          orderObjectId === null
+            ? { $inc: { 'friendReferrals.$.friendBagCount': bagsCount } }
+            : {
+                $inc: { 'friendReferrals.$.friendBagCount': bagsCount },
+                $push: { 'friendReferrals.$.countedOrderIds': orderObjectId },
+              },
+          { new: true },
+        )) ??
+        // Already counted for this order: go on to the completion claim.
+        (orderObjectId === null
+          ? null
+          : await this.loyaltyModel.findOne({
+              _id: referrer._id,
+              friendReferrals: {
+                $elemMatch: { ...pendingMatch.$elemMatch, countedOrderIds: orderObjectId },
+              },
+            }));
 
       if (!incremented) {
         continue;
@@ -415,8 +448,8 @@ export class GamificationService {
       //
       // This transition is the *sole* protection against paying the referral
       // bonus twice: addPoints is only idempotent when given an `orderId`, and
-      // a referral award has none, so its `pointsHistory.orderId` filter does
-      // not apply here.
+      // a referral award has none, so its per-order filter does not apply
+      // here.
       //
       // Claiming first means a failed addPoints under-awards rather than
       // double-awards: awardReferralBonus logs the unpaid bonus with the ids
@@ -517,12 +550,16 @@ export class GamificationService {
    * count is `$inc`ed, and PENDING -> COMPLETED is claimed before the points
    * are paid, so two sales confirmed together pay the bonus once.
    *
+   * With `orderId`, an order counts once per referral (`countedOrderIds`),
+   * as in `updateFriendBagCount`.
+   *
    * @param soldAt - When the order completed; an unreadable one counts as now.
    */
   async updateBusinessOrderCount(
     businessUserId: string,
     bagsCount = 1,
     soldAt: Date = new Date(),
+    orderId?: string,
   ): Promise<void> {
     const businessObjectId = new Types.ObjectId(businessUserId);
     const at = readableTime(soldAt);
@@ -558,11 +595,33 @@ export class GamificationService {
         },
       );
 
-      const incremented = await this.loyaltyModel.findOneAndUpdate(
-        { _id: referrer._id, businessReferrals: { $elemMatch: open } },
-        { $inc: { 'businessReferrals.$.businessOrderCount': bagsCount } },
-        { new: true },
-      );
+      const orderObjectId = orderId === undefined ? null : new Types.ObjectId(orderId);
+      const incremented =
+        (await this.loyaltyModel.findOneAndUpdate(
+          {
+            _id: referrer._id,
+            businessReferrals: {
+              $elemMatch:
+                orderObjectId === null
+                  ? open
+                  : { ...open, countedOrderIds: { $ne: orderObjectId } },
+            },
+          },
+          orderObjectId === null
+            ? { $inc: { 'businessReferrals.$.businessOrderCount': bagsCount } }
+            : {
+                $inc: { 'businessReferrals.$.businessOrderCount': bagsCount },
+                $push: { 'businessReferrals.$.countedOrderIds': orderObjectId },
+              },
+          { new: true },
+        )) ??
+        // Already counted for this order: go on to the completion claim.
+        (orderObjectId === null
+          ? null
+          : await this.loyaltyModel.findOne({
+              _id: referrer._id,
+              businessReferrals: { $elemMatch: { ...open, countedOrderIds: orderObjectId } },
+            }));
       const referral = incremented?.businessReferrals.find(
         r =>
           r.businessUserId.toString() === businessUserId &&
@@ -664,6 +723,29 @@ export class GamificationService {
     const account = await this.loyaltyModel.findOne({ userId: userIdObj });
     if (!account) {
       throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
+    }
+
+    // A null parent makes the dotted login update below fail ("Cannot create
+    // field ... in element {loginStreak: null}"). Repair it first, under a
+    // filter on the null so a concurrent repair is a no-op, as the purchase
+    // streak does. The season stays unset, so the points are recounted from
+    // the ledger; the streak itself starts again.
+    if (account.loginStreak === null) {
+      await this.loyaltyModel.updateOne(
+        { _id: account._id, loginStreak: { $type: 'null' } },
+        {
+          $set: {
+            loginStreak: {
+              currentStreak: 0,
+              longestStreak: 0,
+              lastLoginDate: null,
+              pointsEarnedThisSeason: 0,
+              seasonStartDate: null,
+              seasonCountedAt: null,
+            },
+          },
+        },
+      );
     }
 
     const now = new Date();

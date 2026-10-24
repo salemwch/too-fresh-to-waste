@@ -24,6 +24,11 @@ import type { AddPointsDto } from '../dto/loyalty-account.dto';
 import { LoyaltyService } from '../loyalty.service';
 import type { PointReason } from '../schemas/loyalty-account.schema';
 import { GamificationService } from '../services/gamification.service';
+import {
+  ORDER_EFFECTS,
+  type OrderEffect,
+  type OrderEffectClaim,
+} from '../utils/order-points-row.util';
 
 @Injectable()
 export class OrderEventsListener {
@@ -144,8 +149,28 @@ export class OrderEventsListener {
       // sweep waits out the queue TTL, the season cron does not.
       const completedAt = new Date(event.completedAt);
 
+      // Everything below counts once per order, however often the event
+      // arrives: each step keys on the order, and a delivery that stopped part
+      // way is finished by the next one. See .claude/work/streak-caps-per-season.md.
+      const once =
+        (effect: OrderEffect): OrderEffectClaim =>
+        async session => {
+          const claimed = await this.loyaltyService.claimOrderEffect(
+            event.userId,
+            event.orderId,
+            effect,
+            session,
+          );
+          return claimed;
+        };
+
       // Update gamification tracking
-      await this.gamificationService.updateFriendBagCount(event.userId, totalBags, completedAt);
+      await this.gamificationService.updateFriendBagCount(
+        event.userId,
+        totalBags,
+        completedAt,
+        event.orderId,
+      );
       // The purchase streak is judged in the season the order completed in,
       // and counts this order's bags once, however often the event arrives.
       const streakResult = await this.gamificationService.updatePurchaseStreak(
@@ -166,11 +191,16 @@ export class OrderEventsListener {
         event.merchantId,
         event.metadata?.itemCount ?? 1,
         completedAt,
+        event.orderId,
       );
 
       // Increment community bag goal (non-blocking — must NOT fail loyalty flow)
       try {
-        await this.monthlyBagGoalService.incrementBagCount(totalBags, event.userId);
+        await this.monthlyBagGoalService.incrementBagCount(
+          totalBags,
+          event.userId,
+          once(ORDER_EFFECTS.COMMUNITY_GOAL),
+        );
       } catch (goalError) {
         this.logger.warn(
           `Community goal increment failed for order ${event.orderId}: ${(goalError as Error).message}`,
@@ -179,7 +209,11 @@ export class OrderEventsListener {
 
       // Increment voting cycle season bag progress (non-blocking)
       try {
-        await this.votingService.incrementSeasonBagProgress(totalBags, completedAt);
+        await this.votingService.incrementSeasonBagProgress(
+          totalBags,
+          completedAt,
+          once(ORDER_EFFECTS.SEASON_BAGS),
+        );
       } catch (votingError) {
         this.logger.warn(
           `Voting goal increment failed for order ${event.orderId}: ${(votingError as Error).message}`,
@@ -188,7 +222,11 @@ export class OrderEventsListener {
 
       // Update merchant leaderboard cache (non-blocking)
       try {
-        await this.leaderboardCache.incrementMerchantScore(event.merchantId, totalBags);
+        await this.leaderboardCache.incrementMerchantScore(
+          event.merchantId,
+          totalBags,
+          event.orderId,
+        );
       } catch (cacheError) {
         this.logger.warn(
           `Merchant leaderboard cache update failed for order ${event.orderId}: ${(cacheError as Error).message}`,

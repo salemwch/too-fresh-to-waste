@@ -1624,4 +1624,31 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       expect(await purchaseStreakOf(userId)).toMatchObject({ completionsThisSeason: 3 });
     });
   });
+
+  // The same failure on the login side: a `loginStreak: null` parent makes
+  // the dotted login update fail, so the account never earned a streak again.
+  describe('a stored loginStreak of null', () => {
+    it('is repaired, and the login pays with the season recounted from the ledger', async () => {
+      const now = new Date('2026-12-15T10:00:00.000Z');
+      freezeAt(now);
+      await season(S2_START, S2_END, 'ACTIVE');
+      const userId = await accountWith({
+        loginStreak: null,
+        pointsHistory: rowsFrom(new Date('2026-10-02T09:00:00.000Z'), 59, at => loginRow(at)),
+      });
+
+      // 59 x 2 = 118 this season: one more login reaches the cap.
+      expect(await login(userId)).toBe(2);
+      expect(await loginStreakOf(userId)).toMatchObject({
+        currentStreak: 1,
+        lastLoginDate: now,
+        pointsEarnedThisSeason: LOGIN_CAP,
+        seasonStartDate: S2_START,
+      });
+
+      moveTo(later(25 * HOUR_MS));
+      expect(await login(userId)).toBe(0);
+      expect(await loginStreakOf(userId)).toMatchObject({ currentStreak: 2 });
+    });
+  });
 });

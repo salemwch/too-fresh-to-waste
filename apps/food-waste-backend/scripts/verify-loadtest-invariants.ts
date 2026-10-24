@@ -20,6 +20,7 @@ import { DonationPool, DonationPoolStatus } from '../src/donations/schemas/donat
 import { UserDonation } from '../src/donations/schemas/user-donation.schema';
 import { Establishment } from '../src/establishments/schemas/establishment.schema';
 import { LoyaltyAccount } from '../src/loyalty/schemas/loyalty-account.schema';
+import { ORDER_COMPLETION_ROW_MATCH } from '../src/loyalty/utils/order-points-row.util';
 import { Notification } from '../src/notifications/schemas/notification.schema';
 import { NotificationStatus } from '../src/notifications/types/notification.types';
 import { Offer } from '../src/offers/schemas/offer.schema';
@@ -140,11 +141,12 @@ async function bootstrap(): Promise<void> {
     // ---------------------------------------------------------------------
     // 3. Points credited once per order.
     // ---------------------------------------------------------------------
-    // addPoints filters on `pointsHistory.orderId $ne` inside a single
-    // findOneAndUpdate, so a repeated pickup confirmation must not compound.
+    // addPoints refuses a second row of the same kind for an order inside a
+    // single findOneAndUpdate, so a repeated pickup confirmation must not
+    // compound. Only the order's own rows: its review row carries its id too.
     const duplicatePointAwards = await loyaltyModel.aggregate<{ _id: unknown; count: number }>([
       { $unwind: '$pointsHistory' },
-      { $match: { 'pointsHistory.orderId': { $exists: true, $ne: null } } },
+      { $match: ORDER_COMPLETION_ROW_MATCH },
       {
         $group: {
           _id: { account: '$_id', order: '$pointsHistory.orderId' },

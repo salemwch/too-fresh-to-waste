@@ -14,6 +14,10 @@ import {
   LoyaltyAccount,
   type LoyaltyAccountDocument,
 } from '../loyalty/schemas/loyalty-account.schema';
+import {
+  ORDER_COMPLETION_ROW_MATCH,
+  type OrderEffectClaim,
+} from '../loyalty/utils/order-points-row.util';
 
 import { CastVoteDto } from './dto/cast-vote.dto';
 import { CreateCycleDto } from './dto/create-cycle.dto';
@@ -599,7 +603,7 @@ export class VotingService {
       { $unwind: '$pointsHistory' },
       {
         $match: {
-          'pointsHistory.orderId': { $exists: true, $ne: null },
+          ...ORDER_COMPLETION_ROW_MATCH,
           'pointsHistory.createdAt': {
             $gte: cycleStartDate,
             $lt: ballotOpensAt,
@@ -634,7 +638,7 @@ export class VotingService {
       { $unwind: '$pointsHistory' },
       {
         $match: {
-          'pointsHistory.orderId': { $exists: true, $ne: null },
+          ...ORDER_COMPLETION_ROW_MATCH,
           'pointsHistory.createdAt': {
             $gte: cycleStartDate,
             $lt: endDate,
@@ -791,7 +795,7 @@ export class VotingService {
         { $unwind: '$pointsHistory' },
         {
           $match: {
-            'pointsHistory.orderId': { $exists: true, $ne: null },
+            ...ORDER_COMPLETION_ROW_MATCH,
             'pointsHistory.createdAt': { $gte: cycle.cycleStartDate },
           },
         },
@@ -957,11 +961,39 @@ export class VotingService {
    * expires it; bags saved in that window must not meet a goal after the fact.
    * `savedAt` is when the order completed; an unreadable one counts as now.
    */
-  async incrementSeasonBagProgress(bagCount: number, savedAt: Date = new Date()): Promise<void> {
+  /**
+   * `once`, when given, makes this count once per order: it takes the order's
+   * claim in the same transaction as the `$inc`, so the two commit together
+   * and a redelivered order counts nothing.
+   */
+  async incrementSeasonBagProgress(
+    bagCount: number,
+    savedAt: Date = new Date(),
+    once?: OrderEffectClaim,
+  ): Promise<void> {
     const at = Number.isNaN(savedAt.getTime()) ? new Date() : savedAt;
-    await this.cycleModel.updateOne(
-      { status: CycleStatus.ACTIVE, cycleStartDate: { $lte: at }, cycleEndDate: { $gt: at } },
-      { $inc: { seasonBagProgress: bagCount } },
-    );
+    const filter = {
+      status: CycleStatus.ACTIVE,
+      cycleStartDate: { $lte: at },
+      cycleEndDate: { $gt: at },
+    };
+    if (once === undefined) {
+      await this.cycleModel.updateOne(filter, { $inc: { seasonBagProgress: bagCount } });
+      return;
+    }
+    const session = await this.cycleModel.db.startSession();
+    try {
+      await session.withTransaction(async () => {
+        if (await once(session)) {
+          await this.cycleModel.updateOne(
+            filter,
+            { $inc: { seasonBagProgress: bagCount } },
+            { session },
+          );
+        }
+      });
+    } finally {
+      await session.endSession();
+    }
   }
 }

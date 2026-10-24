@@ -316,6 +316,96 @@ with `cmp`.
   ignores the marker) 4 red; L1b (listener passes no orderId) 4 red; L1c
   (`addPoints` writes no marker) 3 red; L2 (no repair) 1 red.
 
+### Review points, login null, once-per-order effects, 2026-10-24
+
+- 2026-10-24: review points were never paid for a picked-up order. Confirmed on
+  the replica set before any fix: `awardReviewPoints` claims the review
+  (`reviewTracking.reviewedOrderIds`, `totalReviewsCount`, `totalReviewPoints`
+  all move), then calls `addPoints` with the order's id, and `addPoints` refused
+  any second row carrying that id (`pointsHistory.orderId $ne`). The order's own
+  pickup or delivery row already holds it, so the review row was logged as a
+  duplicate and skipped, and `awardReviewPoints` still answered `awarded: true`.
+  History: the initial commit (9336a782) already passed the order id; the atomic
+  `$ne` guard (daa70442, 2026-08-07) kept the same semantics as the in-memory
+  check before it. So every review of a picked-up order since review points were
+  wired up has gone unpaid.
+- 2026-10-24: fix, in `utils/order-points-row.util.ts`: the duplicate guard keys
+  on the order AND the kind of row (`sameKindAs`): order completion
+  (ORDER_PICKUP / ORDER_DELIVERY, or a legacy row with no code whose text is not
+  the review text) and review (REVIEW_SUBMITTED, or the legacy review text) are
+  separate awards, each paid once per order. Every other caller that passes an
+  order id was checked: only the listener (order completion) and the review do;
+  welcome, both referral bonuses, login and purchase streak pass none, and
+  nothing outside src/loyalty calls `addPoints`; the admin `AddPointsDto` takes
+  an optional one under ADMIN_ADJUSTMENT, which is now its own kind (an
+  adjustment on an order no longer collides with the order's points). Rejected:
+  a synthetic review id as `orderId` (the review row would lose its link to the
+  order the apps show).
+- 2026-10-24: `isOrderCompletion` (counts an order and its bags) is now by code,
+  not `!!orderId`: once the review row exists it carries an order id too, and
+  would have counted a second order and its bags. For the same reason the three
+  `VotingService` bag aggregations and the load-test invariant match only
+  order-completion rows (`ORDER_COMPLETION_ROW_MATCH`).
+- 2026-10-24: backfill, described, not written. Owed per account: 10 x (reviews
+  claimed) minus 10 x (review rows in the ledger), i.e.
+  `reviewTracking.totalReviewPoints - 10 * count(rows of review kind)`. Per
+  order: the user's reviews (reviews collection, by `userId` and `orderId`) with
+  no review-kind row for that order; `reviewedOrderIds` alone is capped
+  (`LOYALTY_REVIEWED_ORDER_IDS_MAX`), so the reviews collection is the per-order
+  source and the total is the cross-check. A migration would append one
+  REVIEW_SUBMITTED row per such order with `$inc` of the three point totals,
+  under the same `$not $elemMatch` per-kind filter so a rerun adds nothing, and
+  no tier multiplier (`bypassMultiplier`). Needs an owner call first (crediting
+  months-old reviews moves leaderboard and tiers), and a read-only production
+  count of the gap before deciding.
+- 2026-10-24: `loginStreak: null` repaired the same way as `purchaseStreak`:
+  `recordDailyLogin` sets a fresh object under a filter on the null, so a
+  concurrent repair is a no-op; the season stays unset, so the season's points
+  are recounted from the ledger. Before the fix the dotted login update threw
+  "Cannot create field 'currentStreak' in element {loginStreak: null}".
+- 2026-10-24: every other effect of `order.completed` now counts once per order.
+  One atomic claim per order and effect, each in the same write or transaction
+  as its effect, so a crash between effects leaves the rest to the redelivery:
+  - friend and business referral counts: the referral entry records
+    `countedOrderIds`; the `$inc` matches only when the order is not in it and
+    pushes it in the same update. When the order was already counted but the
+    referral is still pending (the process stopped between the count and the
+    completion), the entry is re-read and the completion claim runs, so the
+    bonus is still paid, once. Bounded: counting stops when the referral leaves
+    PENDING.
+  - community bag goal and season bag progress: the order's points row lists
+    `orderEffectsPending: ['communityGoal', 'seasonBags']`; each effect runs a
+    transaction that `$pull`s its name (`LoyaltyService.claimOrderEffect`) and
+    applies its `$inc`, so both commit or neither. No active goal aborts the
+    transaction (the claim is not taken), the default goal is created and the
+    count retried, as before. Rows stored before this change have no list: a
+    redelivery of such an order counts nothing, which is right because it was
+    counted when first processed.
+  - merchant leaderboard score (Redis): a Lua script sets
+    `leaderboard:merchant:counted:<orderId>` with NX and a 7-day TTL and only
+    then `ZINCRBY`s, atomically. The cache is rebuilt from orders when its warm
+    flag expires anyway. Rejected: "skip the effects when `addPoints` was a
+    duplicate" (a delivery that stopped after the points would never finish the
+    rest), and one claim for all effects (a crash after the first would lose the
+    others).
+- 2026-10-24: tests. `loyalty/__tests__/order-once.integration.spec.ts` (9
+  cases, real replica set and Redis, through `OrderEventsListener`) and one new
+  case in the streak spec. On the code before these fixes 9 failed: the login
+  null case, the three review cases, the two "processed twice / at the same
+  moment" cases, the stopped-part-way case and both referral recovery cases.
+  "does not count as bags saved toward the season" passes on the old code only
+  because the review row was never written; it guards the voting aggregation.
+  Mutations, each restored and checked with `cmp`: M1 dedup on the order alone 3
+  red; M2 any order-id row counts an order 3 red; M3 season aggregation reads
+  every order-id row 1 red; M4 no login repair 1 red; M5/M6 the referral count
+  does not record the order 4/3 red; M7/M8 no re-read of a counted order 1/1
+  red; M9 goal ignores its claim 3 red; M10 season ignores its claim 3 red; M11
+  Lua without NX 3 red; M12 no pending effects written 3 red.
+- Note: `orderEffectsPending` (ledger row) and `countedOrderIds` (referral
+  entries) are stored fields, so they appear in the account response like
+  `streakBagsCounted`. Not in the shared type or the OpenAPI schema; the apps
+  ignore them.
+
 ### PR note: what installed app builds show
 
 Installed mobile builds (HEAD before this change and older) read the deprecated
@@ -383,3 +473,11 @@ Nothing is paid wrongly; the labels are wrong until the user updates.
 - Note: `streakBagsCounted` is a field on the stored ledger row, so it appears
   in the account response's `pointsHistory`. It is not in the shared type or the
   OpenAPI schema, and the apps ignore it.
+
+### Added 2026-10-24 (review points, once-per-order effects)
+
+- Resolved 2026-10-24 (the two deletion-check items above): review points are
+  paid once per review, and every effect of a redelivered `order.completed`
+  counts once per order; see Decisions.
+- Open, needs an owner call: backfilling the review points never paid (see
+  Decisions for the computation). Nothing is written yet.

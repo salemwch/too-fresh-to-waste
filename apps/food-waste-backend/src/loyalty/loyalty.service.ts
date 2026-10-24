@@ -7,7 +7,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 
 import { DonationsService } from '../donations/donations.service';
 import { DEFAULT_CURRENCY, PointReasonCode } from '@foodwaste/shared';
@@ -39,6 +39,12 @@ import {
 import { LeaderboardNotificationService } from './services/leaderboard-notification.service';
 
 import { appError } from '../common/errors';
+import {
+  ORDER_EFFECTS,
+  isOrderCompletionCode,
+  sameKindAs,
+  type OrderEffect,
+} from './utils/order-points-row.util';
 interface TotalBagsResult {
   totalBags: number;
 }
@@ -270,13 +276,16 @@ export class LoyaltyService {
           ? addPointsDto.amount
           : Math.floor(addPointsDto.amount * currentTier.multiplier);
 
-      // An order's points row carries the purchase-streak marker (see the
-      // schema's `streakBagsCounted`); the streak flips it when it counts the bags.
-      const countsTowardPurchaseStreak =
-        addPointsDto.orderId !== undefined &&
-        (reason.code === PointReasonCode.ORDER_PICKUP ||
-          reason.code === PointReasonCode.ORDER_DELIVERY);
-      const pointTransaction: PointTransaction & { streakBagsCounted?: boolean } = {
+      // The order's own row (pickup or delivery), not any row that carries an
+      // order id: a review row carries one too. Only this row counts an order
+      // and its bags, and it lists the work the order still owes: the
+      // purchase-streak marker (`streakBagsCounted`) and `orderEffectsPending`.
+      const isOrderCompletion =
+        addPointsDto.orderId !== undefined && isOrderCompletionCode(reason.code);
+      const pointTransaction: PointTransaction & {
+        streakBagsCounted?: boolean;
+        orderEffectsPending?: string[];
+      } = {
         amount: multipliedPoints,
         type: 'earned',
         reason: addPointsDto.reason,
@@ -289,11 +298,11 @@ export class LoyaltyService {
           ? new Date(addPointsDto.expiresAt)
           : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
         ...(addPointsDto.bagCount ? { bagCount: addPointsDto.bagCount } : {}),
-        ...(countsTowardPurchaseStreak ? { streakBagsCounted: false } : {}),
+        ...(isOrderCompletion
+          ? { streakBagsCounted: false, orderEffectsPending: Object.values(ORDER_EFFECTS) }
+          : {}),
       };
 
-      // Only increment order/bag counters for actual order completions (identified by orderId)
-      const isOrderCompletion = !!addPointsDto.orderId;
       const bagCount = addPointsDto.bagCount ?? 1;
       const orderIdForLog =
         addPointsDto.orderId !== null &&
@@ -303,12 +312,22 @@ export class LoyaltyService {
           : 'N/A';
 
       // Atomic idempotency: when an orderId is provided, the filter rejects the
-      // update if pointsHistory already contains that orderId. Two concurrent
-      // calls race on this single findOneAndUpdate — only one can match, so
-      // points are never awarded twice for the same order.
+      // update if pointsHistory already holds a row of the same kind for that
+      // order (`sameKindAs`). Keyed on the kind as well as the order: the
+      // order's points and its review's points are two awards, and keying on
+      // the order alone refused every review of a picked-up order. Two
+      // concurrent calls race on this single findOneAndUpdate - only one can
+      // match, so an award is never paid twice.
       const filter: FilterQuery<LoyaltyAccount> = { userId: new Types.ObjectId(userId) };
       if (addPointsDto.orderId) {
-        filter['pointsHistory.orderId'] = { $ne: new Types.ObjectId(addPointsDto.orderId) };
+        filter['pointsHistory'] = {
+          $not: {
+            $elemMatch: {
+              orderId: new Types.ObjectId(addPointsDto.orderId),
+              $or: sameKindAs(reason.code),
+            },
+          },
+        };
       }
 
       const updatedAccount = await this.loyaltyModel.findOneAndUpdate(
@@ -367,6 +386,31 @@ export class LoyaltyService {
       );
       throw error;
     }
+  }
+
+  /**
+   * Takes one order's `effect` off the order's points row, inside `session`.
+   * True only for the one caller that took it; the caller's own write joins
+   * the same transaction. False once it was taken, and for an order whose row
+   * predates the list (its work was done when it was stored).
+   */
+  async claimOrderEffect(
+    userId: string,
+    orderId: string,
+    effect: OrderEffect,
+    session: ClientSession,
+  ): Promise<boolean> {
+    const result = await this.loyaltyModel.updateOne(
+      {
+        userId: new Types.ObjectId(userId),
+        pointsHistory: {
+          $elemMatch: { orderId: new Types.ObjectId(orderId), orderEffectsPending: effect },
+        },
+      },
+      { $pull: { 'pointsHistory.$.orderEffectsPending': effect } },
+      { session },
+    );
+    return result.modifiedCount === 1;
   }
 
   /**
