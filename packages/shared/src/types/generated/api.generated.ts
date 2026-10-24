@@ -2825,7 +2825,7 @@ export interface paths {
     /** Get all reviews with filtering and pagination */
     get: operations['ReviewsController_findAll_api/v1'];
     put?: never;
-    /** Create a new review */
+    /** Create a review: stars and highlights */
     post: operations['ReviewsController_create_api/v1'];
     delete?: never;
     options?: never;
@@ -2950,24 +2950,6 @@ export interface paths {
     delete: operations['ReviewsController_remove_api/v1'];
     options?: never;
     head?: never;
-    /** Update a review */
-    patch: operations['ReviewsController_update_api/v1'];
-    trace?: never;
-  };
-  '/api/v1/reviews/{id}/response': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Add response to a review (Merchant/Admin only) */
-    post: operations['ReviewsController_addResponse_api/v1'];
-    delete?: never;
-    options?: never;
-    head?: never;
     patch?: never;
     trace?: never;
   };
@@ -3080,7 +3062,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get trending keywords from reviews */
+    /** The highlights picked most: [{ keyword, count }], keyword a highlight key */
     get: operations['ReviewsController_getTrendingKeywords_api/v1'];
     put?: never;
     post?: never;
@@ -3270,7 +3252,7 @@ export interface paths {
     put?: never;
     /**
      * Record daily login for streak
-     * @description Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 20 pts/month)
+     * @description Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 120 pts per season)
      */
     post: operations['LoyaltyController_recordLogin_api/v1'];
     delete?: never;
@@ -4477,8 +4459,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Get user analytics and behavior insights
-     * @description Retrieve user growth, demographics, location data, and behavior patterns
+     * Get user analytics and behavior insights (admin only)
+     * @description Retrieve user growth, demographics, location data, and behavior patterns. Platform-wide, so restricted to administrators.
      */
     post: operations['AnalyticsController_getUserAnalytics_api/v1'];
     delete?: never;
@@ -4516,7 +4498,7 @@ export interface paths {
     };
     /**
      * Get quick overview statistics
-     * @description Retrieve key metrics for dashboard widgets and quick overview displays
+     * @description Key metrics for the caller's own establishments (a location manager: the assigned one)
      */
     get: operations['AnalyticsController_getQuickStats_api/v1'];
     put?: never;
@@ -8610,75 +8592,33 @@ export interface components {
        */
       type: 'order' | 'establishment' | 'offer';
       /**
-       * @description Overall rating from 1 to 5
+       * @description Overall rating, whole stars from 1 to 5
        * @example 4
        */
       overallRating: number;
-      /** @description Detailed ratings for different aspects */
+      /**
+       * @description Highlights the reviewer picked, each once. One of: food, value, staff, packaged, pickup, eco.
+       * @example [
+       *       "food",
+       *       "value"
+       *     ]
+       */
+      tags?: ('food' | 'value' | 'staff' | 'packaged' | 'pickup' | 'eco')[];
+      /**
+       * @deprecated
+       * @description Deprecated, ignored. Sent by app versions before structured reviews; never stored. The sentence readers see is written from the rating and the highlights, in their language.
+       */
+      comment?: string;
+      /**
+       * @deprecated
+       * @description Deprecated, ignored. The server scores each picked highlight with the overall rating.
+       */
       detailedRatings?: components['schemas']['DetailedRatingsDto'];
       /**
-       * @description Review comment text
-       * @example Great food, excellent service, and amazing value for money!
+       * @deprecated
+       * @description Deprecated, ignored. The server sets it: true from 4 stars.
        */
-      comment: string;
-      /**
-       * @description Review title/summary
-       * @example Outstanding experience!
-       */
-      title?: string;
-      /**
-       * @description Array of image URLs or files
-       * @example [
-       *       "https://example.com/image1.jpg",
-       *       "https://example.com/image2.jpg"
-       *     ]
-       */
-      images?: string[];
-      /**
-       * @description Location where review was written
-       * @example Paris, France
-       */
-      reviewerLocation?: string;
-      /**
-       * @description Tags associated with the review
-       * @example [
-       *       "fresh",
-       *       "healthy",
-       *       "sustainable",
-       *       "delicious"
-       *     ]
-       */
-      tags?: string[];
-      /**
-       * @description Whether the reviewer recommends this establishment
-       * @default false
-       * @example true
-       */
-      isRecommended: boolean;
-      /**
-       * @description Additional metadata for the review
-       * @example {
-       *       "deviceType": "mobile",
-       *       "browserType": "chrome"
-       *     }
-       */
-      metadata?: {
-        [key: string]: unknown;
-      };
-    };
-    UpdateReviewDto: {
-      /**
-       * @description Reason for updating the review
-       * @example Updated after second visit
-       */
-      updateReason?: string;
-    };
-    ReviewResponseDto: {
-      /**
-       * @description Response text to the review
-       * @example Thank you for your wonderful feedback! We are delighted you enjoyed your experience.
-       */
-      responseText: string;
+      isRecommended?: boolean;
     };
     ReviewInteractionDto: {
       /**
@@ -9395,16 +9335,11 @@ export interface components {
     };
     DateGranularityDto: {
       /**
-       * @description Time period granularity
+       * @description Time period granularity. Buckets are counted in Tunis time (Africa/Tunis).
        * @example day
        * @enum {string}
        */
       period: 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
-      /**
-       * @description Timezone for date calculations
-       * @example UTC
-       */
-      timezone?: string;
     };
     AnalyticsFiltersDto: {
       /** @description Date range for analytics */
@@ -9822,15 +9757,15 @@ export interface components {
         [key: string]: number;
       };
       /**
-       * @description User retention rate as percentage
+       * @description The share of the previous period's customers (an order that reached them) who bought again in this one, as a percentage. The previous period is as long as this one and ends where it starts. 0 when it had no customers.
        * @example 78.5
        */
       retentionRate: number;
       /**
-       * @description Average session duration in minutes
+       * @description An estimate, in minutes: the time between a customer's first and last order on one Tunis day, averaged over days with two or more orders (1 minute to 8 hours). Null when the period has no such day.
        * @example 24.7
        */
-      averageSessionDuration: number;
+      averageSessionDuration: number | null;
     };
     EstablishmentAnalyticsResponseDto: {
       /**
@@ -10024,11 +9959,6 @@ export interface components {
        * @example 12
        */
       reviewsModerationQueue: number;
-      /**
-       * @description Establishment response rate to reviews as percentage
-       * @example 87.5
-       */
-      responseRate: number;
     };
     RevenueAnalyticsResponseDto: {
       /**
@@ -10984,6 +10914,13 @@ export interface components {
       notes?: string;
       isActive?: boolean;
     };
+    ToggleFavoriteDto: {
+      /** @enum {string} */
+      type: 'establishment' | 'offer' | 'category';
+      itemId: string;
+      itemName?: string;
+      itemImage?: string;
+    };
     CreateFavoriteListDto: {
       name: string;
       description?: string;
@@ -11059,9 +10996,15 @@ export interface components {
       totalTrends: number;
       /** Format: date-time */
       generatedAt: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description First instant of the period (inclusive)
+       */
       periodStartDate: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description First instant after the period (exclusive): the next Tunis midnight for `day`, the time of the request otherwise
+       */
       periodEndDate: string;
     };
     LocationDto: {
@@ -15898,11 +15841,11 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'multipart/form-data': components['schemas']['CreateReviewDto'];
+        'application/json': components['schemas']['CreateReviewDto'];
       };
     };
     responses: {
-      /** @description Review created successfully */
+      /** @description Review created and public */
       201: {
         headers: {
           [name: string]: unknown;
@@ -16196,82 +16139,6 @@ export interface operations {
       };
     };
   };
-  'ReviewsController_update_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'multipart/form-data': components['schemas']['UpdateReviewDto'];
-      };
-    };
-    responses: {
-      /** @description Review updated successfully */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Can only update your own reviews */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Review not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  'ReviewsController_addResponse_api/v1': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ReviewResponseDto'];
-      };
-    };
-    responses: {
-      /** @description Response added successfully */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Can only respond to reviews of your establishments */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description You have already responded to this review */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   'ReviewsController_handleInteraction_api/v1': {
     parameters: {
       query?: never;
@@ -16447,6 +16314,13 @@ export interface operations {
     responses: {
       /** @description Review shared successfully */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Review not found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -19016,6 +18890,13 @@ export interface operations {
           };
         };
       };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   'AnalyticsController_getRealTimeMetrics_api/v1': {
@@ -19095,6 +18976,13 @@ export interface operations {
             };
           };
         };
+      };
+      /** @description Merchant or location manager access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -20352,8 +20240,6 @@ export interface operations {
         endDate?: string;
         /** @description Include detailed breakdown */
         includeDetails?: boolean;
-        /** @description Timezone for date calculations */
-        timezone?: string;
       };
       header?: never;
       path?: never;
@@ -23485,6 +23371,13 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: the item does not exist, was deleted, or was never public (a draft offer, an establishment not approved) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description Item is already in favorites */
       409: {
         headers: {
@@ -23628,7 +23521,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ToggleFavoriteDto'];
+      };
+    };
     responses: {
       /** @description Favorite toggled successfully */
       200: {
@@ -23639,8 +23536,15 @@ export interface operations {
           'application/json': unknown;
         };
       };
-      /** @description Invalid input */
+      /** @description VALIDATION_FAILED: unknown type, itemId not an ObjectId, or an unknown field */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: adding an item that does not exist, was deleted, or was never public (a draft offer, an establishment not approved). Removing is never refused. */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -23963,14 +23867,22 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
+    /** @description At most 50 items */
     requestBody: {
       content: {
-        'application/json': string[];
+        'application/json': components['schemas']['AddFavoriteDto'][];
       };
     };
     responses: {
       /** @description Items added to favorites successfully */
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description VALIDATION_FAILED: not an array, more than 50 items, or an invalid item */
+      400: {
         headers: {
           [name: string]: unknown;
         };

@@ -5961,7 +5961,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateReviewDto"
               }
@@ -5970,7 +5970,7 @@
         },
         "responses": {
           "201": {
-            "description": "Review created successfully",
+            "description": "Review created and public",
             "content": {
               "application/json": {
                 "schema": {
@@ -5980,7 +5980,7 @@
                     "data": {
                       "id": "507f1f77bcf86cd799439011",
                       "overallRating": 5,
-                      "comment": "Excellent food and service!",
+                      "tags": ["food", "value"],
                       "status": "approved",
                       "createdAt": "2024-08-30T10:00:00.000Z"
                     }
@@ -6002,7 +6002,7 @@
             "description": "Review already exists"
           }
         },
-        "summary": "Create a new review",
+        "summary": "Create a review: stars and highlights",
         "tags": ["Reviews"]
       },
       "get": {
@@ -6831,42 +6831,6 @@
         "summary": "Get a specific review by ID",
         "tags": ["Reviews"]
       },
-      "patch": {
-        "operationId": "ReviewsController_update_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateReviewDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Review updated successfully"
-          },
-          "403": {
-            "description": "Can only update your own reviews"
-          },
-          "404": {
-            "description": "Review not found"
-          }
-        },
-        "summary": "Update a review",
-        "tags": ["Reviews"]
-      },
       "delete": {
         "operationId": "ReviewsController_remove_api/v1",
         "parameters": [
@@ -6888,44 +6852,6 @@
           }
         },
         "summary": "Delete a review (soft delete)",
-        "tags": ["Reviews"]
-      }
-    },
-    "/api/v1/reviews/{id}/response": {
-      "post": {
-        "operationId": "ReviewsController_addResponse_api/v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewResponseDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Response added successfully"
-          },
-          "403": {
-            "description": "Can only respond to reviews of your establishments"
-          },
-          "409": {
-            "description": "You have already responded to this review"
-          }
-        },
-        "summary": "Add response to a review (Merchant/Admin only)",
         "tags": ["Reviews"]
       }
     },
@@ -7121,7 +7047,7 @@
             "description": "Trending keywords retrieved successfully"
           }
         },
-        "summary": "Get trending keywords from reviews",
+        "summary": "The highlights picked most: [{ keyword, count }], keyword a highlight key",
         "tags": ["Reviews"]
       }
     },
@@ -7141,6 +7067,9 @@
         "responses": {
           "200": {
             "description": "Review shared successfully"
+          },
+          "404": {
+            "description": "Review not found"
           }
         },
         "summary": "Share a review (increments share count)",
@@ -7378,7 +7307,7 @@
     },
     "/api/v1/loyalty/login-streak": {
       "post": {
-        "description": "Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 20 pts/month)",
+        "description": "Record a login for daily streak tracking. Awards 2 pts/day for 10-day streaks (max 120 pts per season)",
         "operationId": "LoyaltyController_recordLogin_api/v1",
         "parameters": [],
         "responses": {
@@ -10610,7 +10539,7 @@
     },
     "/api/v1/analytics/user-analytics": {
       "post": {
-        "description": "Retrieve user growth, demographics, location data, and behavior patterns",
+        "description": "Retrieve user growth, demographics, location data, and behavior patterns. Platform-wide, so restricted to administrators.",
         "operationId": "AnalyticsController_getUserAnalytics_api/v1",
         "parameters": [],
         "requestBody": {
@@ -10744,6 +10673,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Admin access required"
           }
         },
         "security": [
@@ -10751,7 +10683,7 @@
             "bearer": []
           }
         ],
-        "summary": "Get user analytics and behavior insights",
+        "summary": "Get user analytics and behavior insights (admin only)",
         "tags": ["Analytics"]
       }
     },
@@ -10829,7 +10761,7 @@
     },
     "/api/v1/analytics/quick-stats": {
       "get": {
-        "description": "Retrieve key metrics for dashboard widgets and quick overview displays",
+        "description": "Key metrics for the caller's own establishments (a location manager: the assigned one)",
         "operationId": "AnalyticsController_getQuickStats_api/v1",
         "parameters": [
           {
@@ -10885,6 +10817,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Merchant or location manager access required"
           }
         },
         "security": [
@@ -12591,16 +12526,6 @@
             "schema": {
               "example": true,
               "type": "boolean"
-            }
-          },
-          {
-            "name": "timezone",
-            "required": false,
-            "in": "query",
-            "description": "Timezone for date calculations",
-            "schema": {
-              "example": "UTC",
-              "type": "string"
             }
           }
         ],
@@ -17220,6 +17145,9 @@
           "201": {
             "description": "Item added to favorites successfully"
           },
+          "404": {
+            "description": "OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: the item does not exist, was deleted, or was never public (a draft offer, an establishment not approved)"
+          },
           "409": {
             "description": "Item is already in favorites"
           }
@@ -17508,6 +17436,16 @@
         "description": "Atomic operation that adds or removes favorite with transaction support. Returns new status. Optimized for optimistic UI updates. Rate limited to 10 requests/minute.",
         "operationId": "FavoritesController_toggleFavorite_api/v1",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleFavoriteDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Favorite toggled successfully",
@@ -17523,7 +17461,10 @@
             }
           },
           "400": {
-            "description": "Invalid input"
+            "description": "VALIDATION_FAILED: unknown type, itemId not an ObjectId, or an unknown field"
+          },
+          "404": {
+            "description": "OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: adding an item that does not exist, was deleted, or was never public (a draft offer, an establishment not approved). Removing is never refused."
           },
           "429": {
             "description": "Too many requests (rate limit exceeded)"
@@ -17974,12 +17915,13 @@
         "parameters": [],
         "requestBody": {
           "required": true,
+          "description": "At most 50 items",
           "content": {
             "application/json": {
               "schema": {
                 "type": "array",
                 "items": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AddFavoriteDto"
                 }
               }
             }
@@ -17988,6 +17930,9 @@
         "responses": {
           "201": {
             "description": "Items added to favorites successfully"
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: not an array, more than 50 items, or an invalid item"
           }
         },
         "security": [
@@ -20583,98 +20528,43 @@
           },
           "overallRating": {
             "type": "number",
-            "description": "Overall rating from 1 to 5",
+            "description": "Overall rating, whole stars from 1 to 5",
             "minimum": 1,
             "maximum": 5,
             "example": 4
           },
+          "tags": {
+            "type": "array",
+            "description": "Highlights the reviewer picked, each once. One of: food, value, staff, packaged, pickup, eco.",
+            "maxItems": 6,
+            "example": ["food", "value"],
+            "items": {
+              "type": "string",
+              "enum": ["food", "value", "staff", "packaged", "pickup", "eco"]
+            }
+          },
+          "comment": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated, ignored. Sent by app versions before structured reviews; never stored. The sentence readers see is written from the rating and the highlights, in their language.",
+            "maxLength": 2000
+          },
           "detailedRatings": {
-            "description": "Detailed ratings for different aspects",
+            "deprecated": true,
+            "description": "Deprecated, ignored. The server scores each picked highlight with the overall rating.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/DetailedRatingsDto"
               }
             ]
           },
-          "comment": {
-            "type": "string",
-            "description": "Review comment text",
-            "minLength": 10,
-            "maxLength": 2000,
-            "example": "Great food, excellent service, and amazing value for money!"
-          },
-          "title": {
-            "type": "string",
-            "description": "Review title/summary",
-            "minLength": 3,
-            "maxLength": 100,
-            "example": "Outstanding experience!"
-          },
-          "images": {
-            "description": "Array of image URLs or files",
-            "maxItems": 10,
-            "example": ["https://example.com/image1.jpg", "https://example.com/image2.jpg"],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reviewerLocation": {
-            "type": "string",
-            "description": "Location where review was written",
-            "maxLength": 100,
-            "example": "Paris, France"
-          },
-          "tags": {
-            "description": "Tags associated with the review",
-            "maxItems": 10,
-            "example": ["fresh", "healthy", "sustainable", "delicious"],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "isRecommended": {
             "type": "boolean",
-            "description": "Whether the reviewer recommends this establishment",
-            "default": false,
-            "example": true
-          },
-          "metadata": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "Additional metadata for the review",
-            "example": {
-              "deviceType": "mobile",
-              "browserType": "chrome"
-            }
+            "deprecated": true,
+            "description": "Deprecated, ignored. The server sets it: true from 4 stars."
           }
         },
-        "required": ["establishmentId", "type", "overallRating", "comment"]
-      },
-      "UpdateReviewDto": {
-        "type": "object",
-        "properties": {
-          "updateReason": {
-            "type": "string",
-            "description": "Reason for updating the review",
-            "maxLength": 500,
-            "example": "Updated after second visit"
-          }
-        }
-      },
-      "ReviewResponseDto": {
-        "type": "object",
-        "properties": {
-          "responseText": {
-            "type": "string",
-            "description": "Response text to the review",
-            "minLength": 5,
-            "maxLength": 1000,
-            "example": "Thank you for your wonderful feedback! We are delighted you enjoyed your experience."
-          }
-        },
-        "required": ["responseText"]
+        "required": ["establishmentId", "type", "overallRating"]
       },
       "ReviewInteractionDto": {
         "type": "object",
@@ -21976,14 +21866,9 @@
         "properties": {
           "period": {
             "type": "string",
-            "description": "Time period granularity",
+            "description": "Time period granularity. Buckets are counted in Tunis time (Africa/Tunis).",
             "enum": ["hour", "day", "week", "month", "quarter", "year"],
             "example": "day"
-          },
-          "timezone": {
-            "type": "string",
-            "description": "Timezone for date calculations",
-            "example": "UTC"
           }
         },
         "required": ["period"]
@@ -22547,14 +22432,15 @@
           },
           "retentionRate": {
             "type": "number",
-            "description": "User retention rate as percentage",
+            "description": "The share of the previous period's customers (an order that reached them) who bought again in this one, as a percentage. The previous period is as long as this one and ends where it starts. 0 when it had no customers.",
             "example": 78.5,
             "minimum": 0,
             "maximum": 100
           },
           "averageSessionDuration": {
             "type": "number",
-            "description": "Average session duration in minutes",
+            "nullable": true,
+            "description": "An estimate, in minutes: the time between a customer's first and last order on one Tunis day, averaged over days with two or more orders (1 minute to 8 hours). Null when the period has no such day.",
             "example": 24.7,
             "minimum": 0
           }
@@ -22879,13 +22765,6 @@
             "description": "Reviews in moderation queue",
             "example": 12,
             "minimum": 0
-          },
-          "responseRate": {
-            "type": "number",
-            "description": "Establishment response rate to reviews as percentage",
-            "example": 87.5,
-            "minimum": 0,
-            "maximum": 100
           }
         },
         "required": [
@@ -22893,8 +22772,7 @@
           "averageRating",
           "ratingDistribution",
           "flaggedReviews",
-          "reviewsModerationQueue",
-          "responseRate"
+          "reviewsModerationQueue"
         ]
       },
       "RevenueAnalyticsResponseDto": {
@@ -24596,6 +24474,25 @@
           }
         }
       },
+      "ToggleFavoriteDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["establishment", "offer", "category"]
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "itemImage": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "itemId"]
+      },
       "CreateFavoriteListDto": {
         "type": "object",
         "properties": {
@@ -24848,11 +24745,13 @@
           },
           "periodStartDate": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "description": "First instant of the period (inclusive)"
           },
           "periodEndDate": {
             "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "description": "First instant after the period (exclusive): the next Tunis midnight for `day`, the time of the request otherwise"
           }
         },
         "required": [
