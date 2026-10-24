@@ -1,26 +1,31 @@
 /**
  * =========================================
- * DELETE THE DEAD `notification-processing` BULL QUEUE FROM REDIS
+ * DELETE DEAD BULL QUEUES FROM REDIS
  * =========================================
  *
- * Until ee3ecff8 the review listener queued notification jobs on
- * `notification-processing`, a queue no processor ever consumed. A Bull job
- * nobody takes waits in the `wait` list for ever: `removeOnComplete` and
- * `removeOnFail` only apply to jobs that ran. Every review created, updated,
- * moderated or deleted in production left one or more such jobs behind, each a
- * hash holding the job payload (review text and user ids among it).
+ * A queue whose name the app no longer registers is never read again, and a
+ * Bull job nobody takes waits in Redis for ever: `removeOnComplete` and
+ * `removeOnFail` only apply to jobs that ran. DEAD_QUEUES lists them:
  *
- * Nothing produces into the queue any more and nothing ever read it, so every
- * key under `bull:notification-processing:` can go. Only keys that are
- * unmistakably Bull's are deleted: the queue's own structures (`wait`, `id`,
- * `failed`, ...) and job keys (`<numeric id>`, `<id>:lock`, `<id>:logs`).
- * Anything else under the prefix is counted and left alone. Values are never
- * printed.
+ * - `notification-processing`: until ee3ecff8 the review listener queued
+ *   notification jobs on it and no processor ever consumed it. Every review
+ *   created, updated, moderated or deleted left jobs behind, each a hash with
+ *   the payload (review text and user ids among it).
+ * - `review-processing`, `review-moderation`, `review-analytics`: retired
+ *   with structured reviews (2026-10-24, see .claude/work/structured-reviews.md).
+ *   What remains is whatever was waiting, delayed, stalled or finished when the
+ *   release went out.
  *
- * A guard refuses to delete when the newest job is less than
- * FRESH_JOB_GUARD_MS old: something would still be producing into the queue
- * (the release that removed the producers is not deployed yet), and deleting
- * under it would only race it.
+ * Only keys that are unmistakably Bull's are deleted: a queue's own structures
+ * (`wait`, `id`, `failed`, ...) and job keys (`<numeric id>`, `<id>:lock`,
+ * `<id>:logs`). Anything else under a prefix is counted and left alone.
+ * Values are never printed.
+ *
+ * A guard, per queue, refuses to delete when its newest job is less than
+ * FRESH_JOB_GUARD_MS old: something would still be producing into it (the
+ * release that removed its producers is not deployed yet, or an old instance
+ * is still draining), and deleting under it would only race it. The other
+ * queues are still cleaned; run again later for the refused one.
  *
  * Usage (reads REDIS_* from apps/food-waste-backend/.env unless already set):
  *   pnpm maintenance:dead-queue-keys            # Dry run (counts only)
@@ -37,8 +42,18 @@ import {
 } from '../../src/redis/redis.config';
 import { scanKeys } from '../../src/common/utils/redis-scan.util';
 
+/** Queues no release registers any more. Never add one the app still registers. */
+export const DEAD_QUEUES: readonly string[] = Object.freeze([
+  'notification-processing',
+  'review-processing',
+  'review-moderation',
+  'review-analytics',
+]);
+
 /** The default Bull prefix; the app sets no other (app.module BullModule.forRootAsync). */
-export const DEAD_QUEUE_PREFIX = 'bull:notification-processing:';
+export function queuePrefix(queue: string): string {
+  return `bull:${queue}:`;
+}
 const DELETE_BATCH = 100;
 export const FRESH_JOB_GUARD_MS = 15 * 60 * 1000;
 
@@ -97,8 +112,12 @@ export function isBullQueueKey(suffix: string): boolean {
   return QUEUE_STRUCTURES.has(suffix) || JOB_KEY.test(suffix);
 }
 
-/** Finds the keys to delete. Reads only. */
-export async function planDeadQueueCleanup(client: DeadQueueRedisClient): Promise<DeadQueuePlan> {
+/** Finds the keys to delete for one queue. Reads only. */
+export async function planDeadQueueCleanup(
+  client: DeadQueueRedisClient,
+  queue: string,
+): Promise<DeadQueuePlan> {
+  const prefix = queuePrefix(queue);
   const plan: DeadQueuePlan = {
     keys: [],
     jobs: 0,
@@ -107,10 +126,10 @@ export async function planDeadQueueCleanup(client: DeadQueueRedisClient): Promis
     skipped: 0,
   };
   // SCAN may return a key twice; count each once.
-  const seen = new Set(await scanKeys(client, `${DEAD_QUEUE_PREFIX}*`));
+  const seen = new Set(await scanKeys(client, `${prefix}*`));
   let newestId = -1;
   for (const key of seen) {
-    const suffix = key.slice(DEAD_QUEUE_PREFIX.length);
+    const suffix = key.slice(prefix.length);
     if (!isBullQueueKey(suffix)) {
       plan.skipped += 1;
       continue;
@@ -121,11 +140,11 @@ export async function planDeadQueueCleanup(client: DeadQueueRedisClient): Promis
       newestId = Math.max(newestId, Number(suffix));
     }
   }
-  if (seen.has(`${DEAD_QUEUE_PREFIX}wait`)) {
-    plan.waiting = await client.lLen(`${DEAD_QUEUE_PREFIX}wait`);
+  if (seen.has(`${prefix}wait`)) {
+    plan.waiting = await client.lLen(`${prefix}wait`);
   }
   if (newestId >= 0) {
-    const stamp = Number(await client.hGet(`${DEAD_QUEUE_PREFIX}${newestId}`, 'timestamp'));
+    const stamp = Number(await client.hGet(`${prefix}${newestId}`, 'timestamp'));
     plan.newestJobAt = Number.isFinite(stamp) && stamp > 0 ? new Date(stamp) : undefined;
   }
   return plan;
@@ -144,37 +163,48 @@ export async function applyDeadQueueCleanup(
 }
 
 /**
- * One cleanup: always reports what it found, deletes only with `execute`, and
- * never while the queue is still being written to. Separate from run() so the
- * dry-run gate and the guard are tested against a real Redis.
+ * One cleanup per queue: always reports what it found, deletes only with
+ * `execute`, and never a queue that is still being written to. Separate from
+ * run() so the dry-run gate and the guard are tested against a real Redis.
+ * Returns the number of keys Redis removed across all queues.
  */
 export async function runDeadQueueCleanup(
   client: DeadQueueRedisClient,
   execute: boolean,
   log: (line: string) => void,
   now: Date = new Date(),
+  queues: readonly string[] = DEAD_QUEUES,
 ): Promise<number> {
-  const plan = await planDeadQueueCleanup(client);
-  log(`Keys under ${DEAD_QUEUE_PREFIX}*:  ${plan.keys.length} (Bull's, to delete)`);
-  log(`Stranded jobs:                         ${plan.jobs} (${plan.waiting} in the wait list)`);
-  log(`Newest job added:                      ${plan.newestJobAt?.toISOString() ?? 'none'}`);
-  log(`Other keys under the prefix:           ${plan.skipped} (left alone)`);
-  if (
-    plan.newestJobAt !== undefined &&
-    now.getTime() - plan.newestJobAt.getTime() < FRESH_JOB_GUARD_MS
-  ) {
-    log(
-      'REFUSED - a job was added in the last 15 minutes, so something still produces into ' +
-        'this queue. Deploy the release without the producers (ee3ecff8) first, then run again.',
-    );
-    return 0;
+  let deleted = 0;
+  for (const queue of queues) {
+    const prefix = queuePrefix(queue);
+    const plan = await planDeadQueueCleanup(client, queue);
+    log(`Keys under ${prefix}*:  ${plan.keys.length} (Bull's, to delete)`);
+    log(`  Stranded jobs:         ${plan.jobs} (${plan.waiting} in the wait list)`);
+    log(`  Newest job added:      ${plan.newestJobAt?.toISOString() ?? 'none'}`);
+    log(`  Other keys:            ${plan.skipped} (left alone)`);
+    if (
+      plan.newestJobAt !== undefined &&
+      now.getTime() - plan.newestJobAt.getTime() < FRESH_JOB_GUARD_MS
+    ) {
+      log(
+        `REFUSED ${queue} - a job was added in the last 15 minutes, so something still ` +
+          'produces into it. Deploy the release without its producers first, then run again.',
+      );
+      continue;
+    }
+    if (!execute) {
+      continue;
+    }
+    const removed = await applyDeadQueueCleanup(client, plan);
+    log(`  Deleted:               ${removed}`);
+    deleted += removed;
   }
-  if (!execute) {
-    log('DRY RUN - nothing deleted. Run with --execute to delete the keys above.');
-    return 0;
-  }
-  const deleted = await applyDeadQueueCleanup(client, plan);
-  log(`EXECUTED: ${deleted} keys deleted`);
+  log(
+    execute
+      ? `EXECUTED: ${deleted} keys deleted`
+      : 'DRY RUN - nothing deleted. Run with --execute to delete the keys above.',
+  );
   return deleted;
 }
 
