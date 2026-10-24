@@ -207,6 +207,16 @@ Adversarial review fixes (2026-10-23):
   ECONNREFUSED, ERR_NETWORK; statuses 500, 502, 503, 504), not for "no reply or
   a 5xx": every other failure, 501 included, is the raw AxiosError. The
   classifier's decisions do not change (it reads the status from either).
+- 2026-10-24 (correction to the c2cd99b1 commit message, which says "19 of the
+  26 write cases failed on the old code with the real listener wired in"): no
+  record of that run exists. The run's output was not kept, and the review on
+  2026-10-23 could not reproduce the count:
+  `favorite-writes.integration.spec.ts` as committed in c2cd99b1 has 22 `it` /
+  `it.each` entries (four `it.each` tables), so "26 cases" depends on how the
+  tables expand, and no one re-ran it against c2cd99b1^. Treat the count as
+  unverified. What is verified is the current state: the favourites suites pass
+  on real MongoDB (9 suites / 209 tests with `admin-user-cascade`, 2026-10-24),
+  and the later rounds (23dd5429, ec678220) recorded their fail-first runs.
 
 ## Not fixed here (found by the review, outside this change)
 
