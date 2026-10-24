@@ -3,9 +3,10 @@
  * change it, over real HTTP against a real MongoDB, through the real
  * `RolesGuard`, exception filter and validation pipe.
  *
- * Who works on an offer: its creator (a merchant), the owner of its
- * establishment, the location manager assigned there, and administrators.
- * Moderators may read every offer but change none.
+ * Who works on an offer: the owner of its establishment, the location
+ * manager assigned there, and administrators. An offer belongs to its
+ * establishment: the merchant who created it in a shop they do not own is
+ * not one of them. Moderators may read every offer but change none.
  *
  * What was wrong:
  * - `PATCH /offers/:id/status` checked ownership only when publishing, so any
@@ -22,6 +23,14 @@
  *   the caller's files to storage before checking they may change the offer.
  * - The owner of an establishment could not edit a draft their location
  *   manager created.
+ * - A merchant who created an offer in a shop they do not own still managed
+ *   it (and listed its drafts) through `merchantId`.
+ * - `PATCH /offers/:id` with files uploaded them before refusing a status
+ *   the caller may not set.
+ * - A status change looked only at the status asked for: a merchant lifted
+ *   a moderation suspension, put an offer whose window had passed back on
+ *   sale, and cancelled or unpublished an offer customers had reserved.
+ * - Publishing an offer with no establishment answered 400 INVALID_ID.
  *
  * Unauthenticated callers never reach these routes: the class-level
  * `JwtAuthGuard` answers 401 first (replaced here by a signed-in stub).
@@ -96,6 +105,12 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
     reserved: new Types.ObjectId(),
     expired: new Types.ObjectId(),
     pendingDraft: new Types.ObjectId(),
+    suspended: new Types.ObjectId(),
+    /** Created in establishment A by a merchant who does not own it. */
+    strangerDraft: new Types.ObjectId(),
+    strangerActive: new Types.ObjectId(),
+    /** A draft whose establishment reference is missing. */
+    orphanDraft: new Types.ObjectId(),
   };
 
   beforeAll(async () => {
@@ -110,6 +125,7 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
     await connection.collection('users').insertMany([
       { _id: owner, role: 'merchant', firstName: 'Amel', lastName: 'Owner' },
       { _id: manager, role: 'location_manager', firstName: 'Mehdi', lastName: 'Manager' },
+      { _id: otherMerchant, role: 'merchant', firstName: 'Bilel', lastName: 'Other' },
     ]);
 
     const establishmentsService = Object.create(
@@ -212,7 +228,17 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
       offer(ids.pendingDraft, OfferStatus.DRAFT, owner, {
         establishmentId: pendingEstablishment,
       }),
+      offer(ids.suspended, OfferStatus.SUSPENDED, owner),
+      offer(ids.strangerDraft, OfferStatus.DRAFT, otherMerchant),
+      offer(ids.strangerActive, OfferStatus.ACTIVE, otherMerchant),
+      offer(ids.orphanDraft, OfferStatus.DRAFT, owner),
     ] as never[]);
+    await offerModel.collection.updateOne(
+      { _id: ids.orphanDraft } as never,
+      {
+        $unset: { establishmentId: '' },
+      } as never,
+    );
   }
 
   beforeEach(async () => {
@@ -468,6 +494,239 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
       expect(((await stored(ids.pendingDraft)) as { status: string }).status).toBe(
         OfferStatus.DRAFT,
       );
+    });
+  });
+
+  const statusOf = async (id: Types.ObjectId): Promise<unknown> =>
+    ((await stored(id)) as { status: unknown }).status;
+
+  async function answer(send: Send, id: Types.ObjectId, who: Caller): Promise<Reply> {
+    const r = await reply(send, id, who);
+    return r;
+  }
+
+  const imageWith =
+    (fields: Record<string, string>): Send =>
+    async id => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) {
+        form.append(key, value);
+      }
+      form.append('images', new Blob([Buffer.from('fake-jpeg')], { type: 'image/jpeg' }), 'a.jpg');
+      const res = await fetch(`${base}/offers/${id.toHexString()}`, {
+        method: 'PATCH',
+        body: form,
+      });
+      return res;
+    };
+
+  describe('PATCH /offers/:id with files checks the status asked for before uploading', () => {
+    it.each([
+      [
+        'a status only the platform sets',
+        OWNER,
+        'active',
+        OfferStatus.SUSPENDED,
+        403,
+        'OFFER_STATUS_NOT_ALLOWED',
+      ],
+      [
+        'leaving a moderation suspension',
+        OWNER,
+        'suspended',
+        OfferStatus.ACTIVE,
+        403,
+        'OFFER_SUSPENDED',
+      ],
+      [
+        'putting back on sale an offer whose window passed',
+        MANAGER,
+        'expired',
+        OfferStatus.ACTIVE,
+        400,
+        'OFFER_WINDOW_PASSED',
+      ],
+      [
+        'cancelling an offer customers reserved',
+        OWNER,
+        'reserved',
+        OfferStatus.CANCELLED,
+        400,
+        'OFFER_HAS_RESERVATIONS',
+      ],
+    ] as const)(
+      '%s is refused, nothing uploaded or written',
+      async (_what, who, target, status, code, errorCode) => {
+        const id = ids[target];
+        const before = await stored(id);
+        const r = await answer(imageWith({ status }), id, who);
+
+        expect(r).toEqual({ status: code, code: errorCode });
+        expect(uploadFiles).not.toHaveBeenCalled();
+        expect(await stored(id)).toEqual(before);
+      },
+    );
+  });
+
+  describe('a status change looks at the status the offer is in', () => {
+    describe.each([
+      ['PATCH /offers/:id/status', (status: OfferStatus) => json('PATCH', '/status', { status })],
+      ['PATCH /offers/:id', (status: OfferStatus) => json('PATCH', '', { status })],
+    ])('%s', (_route, send) => {
+      it.each([OfferStatus.ACTIVE, OfferStatus.DRAFT, OfferStatus.CANCELLED, OfferStatus.SOLD_OUT])(
+        'the owner and the manager cannot lift a moderation suspension (to %s)',
+        async status => {
+          for (const who of [OWNER, MANAGER]) {
+            const r = await answer(send(status), ids.suspended, who);
+            expect({ who: label(who), ...r }).toEqual({
+              who: label(who),
+              status: 403,
+              code: 'OFFER_SUSPENDED',
+            });
+            expect(await statusOf(ids.suspended)).toBe(OfferStatus.SUSPENDED);
+          }
+        },
+      );
+
+      it('an offer whose window passed cannot go back on sale', async () => {
+        for (const who of [OWNER, MANAGER, ADMIN]) {
+          const r = await answer(send(OfferStatus.ACTIVE), ids.expired, who);
+          expect({ who: label(who), ...r }).toEqual({
+            who: label(who),
+            status: 400,
+            code: 'OFFER_WINDOW_PASSED',
+          });
+          expect(await statusOf(ids.expired)).toBe(OfferStatus.EXPIRED);
+        }
+      });
+
+      it.each([OfferStatus.CANCELLED, OfferStatus.DRAFT])(
+        'the owner and the manager cannot move an offer customers reserved to %s',
+        async status => {
+          for (const who of [OWNER, MANAGER]) {
+            const r = await answer(send(status), ids.reserved, who);
+            expect({ who: label(who), ...r }).toEqual({
+              who: label(who),
+              status: 400,
+              code: 'OFFER_HAS_RESERVATIONS',
+            });
+            expect(await statusOf(ids.reserved)).toBe(OfferStatus.ACTIVE);
+          }
+        },
+      );
+    });
+
+    it('an administrator lifts a suspension', async () => {
+      const r = await answer(
+        json('PATCH', '/status', { status: OfferStatus.ACTIVE }),
+        ids.suspended,
+        ADMIN,
+      );
+      expect(r).toEqual({ status: 200, code: undefined });
+      expect(await statusOf(ids.suspended)).toBe(OfferStatus.ACTIVE);
+    });
+
+    it('an offer customers reserved may be marked sold out: it only stops new sales', async () => {
+      const r = await answer(
+        json('PATCH', '/status', { status: OfferStatus.SOLD_OUT }),
+        ids.reserved,
+        OWNER,
+      );
+      expect(r).toEqual({ status: 200, code: undefined });
+      expect(await statusOf(ids.reserved)).toBe(OfferStatus.SOLD_OUT);
+    });
+
+    it('an administrator may still cancel an offer customers reserved', async () => {
+      const r = await answer(
+        json('PATCH', '/status', { status: OfferStatus.CANCELLED }),
+        ids.reserved,
+        ADMIN,
+      );
+      expect(r).toEqual({ status: 200, code: undefined });
+      expect(await statusOf(ids.reserved)).toBe(OfferStatus.CANCELLED);
+    });
+
+    it('PATCH /offers/:id judges the window it leaves, so new dates may go with going on sale', async () => {
+      const r = await answer(
+        json('PATCH', '', {
+          status: OfferStatus.ACTIVE,
+          availableUntil: new Date(Date.now() + 3 * HOUR_MS).toISOString(),
+        }),
+        ids.expired,
+        OWNER,
+      );
+      expect(r).toEqual({ status: 200, code: undefined });
+      expect(await statusOf(ids.expired)).toBe(OfferStatus.ACTIVE);
+    });
+
+    it('an offer still in its window goes back on sale', async () => {
+      await offerModel.collection.updateOne(
+        { _id: ids.active } as never,
+        {
+          $set: { status: OfferStatus.CANCELLED },
+        } as never,
+      );
+      const r = await answer(
+        json('PATCH', '/status', { status: OfferStatus.ACTIVE }),
+        ids.active,
+        OWNER,
+      );
+      expect(r).toEqual({ status: 200, code: undefined });
+      expect(await statusOf(ids.active)).toBe(OfferStatus.ACTIVE);
+    });
+  });
+
+  describe('an offer belongs to its establishment, not to the merchant who created it', () => {
+    const STRANGER = OTHER_MERCHANT;
+
+    it('the creator who does not own the shop gets the unknown-id answer for its draft', async () => {
+      const before = await stored(ids.strangerDraft);
+      const unknown = await answer(
+        json('PATCH', '', { title: 'Mon panier' }),
+        new Types.ObjectId(),
+        STRANGER,
+      );
+      const draft = await answer(
+        json('PATCH', '', { title: 'Mon panier' }),
+        ids.strangerDraft,
+        STRANGER,
+      );
+
+      expect(draft).toEqual(unknown);
+      expect(draft).toEqual({ status: 404, code: 'OFFER_NOT_FOUND' });
+      expect(await stored(ids.strangerDraft)).toEqual(before);
+    });
+
+    it('the creator who does not own the shop cannot change its active offer', async () => {
+      const r = await answer(
+        json('PATCH', '/status', { status: OfferStatus.CANCELLED }),
+        ids.strangerActive,
+        STRANGER,
+      );
+      expect(r).toEqual({ status: 403, code: 'OFFER_NOT_YOURS' });
+      expect(await statusOf(ids.strangerActive)).toBe(OfferStatus.ACTIVE);
+    });
+
+    it('the owner of the shop manages it', async () => {
+      const r = await answer(
+        json('PATCH', '/status', { status: OfferStatus.CANCELLED }),
+        ids.strangerActive,
+        OWNER,
+      );
+      expect(r).toEqual({ status: 200, code: undefined });
+      expect(await statusOf(ids.strangerActive)).toBe(OfferStatus.CANCELLED);
+    });
+  });
+
+  describe('an offer with no establishment', () => {
+    it('publishing it is answered with a domain error, not INVALID_ID', async () => {
+      const r = await answer(
+        json('PATCH', '/status', { status: OfferStatus.ACTIVE }),
+        ids.orphanDraft,
+        OWNER,
+      );
+      expect(r).toEqual({ status: 404, code: 'OFFER_NOT_FOUND' });
+      expect(await statusOf(ids.orphanDraft)).toBe(OfferStatus.DRAFT);
     });
   });
 });

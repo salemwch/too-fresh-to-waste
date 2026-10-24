@@ -11,6 +11,12 @@
  *   403 where an unknown id gets 404 (`GET`, `PATCH`, `DELETE`,
  *   `POST :id/response`), and `POST :id/interact` / `POST :id/report` acted on
  *   it, so the answer told anyone the id existed.
+ * - `POST :id/share` checked nothing: anyone bumped the share count of a
+ *   hidden review, and an unknown id answered 200.
+ * - Only `GET` told the visibility rule which establishment the caller is
+ *   assigned to; the sibling routes left it out, so the location manager of
+ *   the shop was a stranger to its pending review there (404 where `GET`
+ *   showed it), and `PATCH` answered 403 with files and 404 without.
  *
  * A review moderation has not approved is seen by staff, its author, and the
  * people who work on the reviewed establishment (its owner, its assigned
@@ -19,6 +25,7 @@
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
 import { UserRole } from '@foodwaste/shared';
+import { HttpException } from '@nestjs/common';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -26,6 +33,7 @@ import mongoose, { Collection, Connection, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../../common/decorators/get-user.decorator';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
@@ -414,6 +422,148 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
       );
       expect(shape(a)).toEqual({ status: 200, code: undefined });
       expect((await stored(approvedId))[field]).toHaveLength(1);
+    });
+  });
+
+  describe('POST /reviews/:id/share', () => {
+    const body = { platform: 'whatsapp' };
+
+    it.each(['OTHER_CONSUMER', 'OTHER_MERCHANT'])(
+      '%s gets what an unknown id gets on a review awaiting moderation and shares nothing',
+      async name => {
+        const who = ACTORS[name] as Caller;
+        const hidden = await call('POST', `/reviews/${pendingId.toHexString()}/share`, who, body);
+        const unknown = await call('POST', `/reviews/${unknownId.toHexString()}/share`, who, body);
+        expect(shape(hidden)).toEqual(shape(unknown));
+        expect(shape(hidden)).toEqual({ status: 404, code: 'REVIEW_NOT_FOUND' });
+        const doc = await stored(pendingId);
+        expect((doc['metrics'] as Json)['shareCount']).toBe(0);
+        expect(doc['metadata']).toBeUndefined();
+      },
+    );
+
+    it.each(['REVIEWER', 'OWNER'])('%s shares a review awaiting moderation', async name => {
+      const a = await call(
+        'POST',
+        `/reviews/${pendingId.toHexString()}/share`,
+        ACTORS[name] as Caller,
+        body,
+      );
+      expect(shape(a)).toEqual({ status: 200, code: undefined });
+      expect(((await stored(pendingId))['metrics'] as Json)['shareCount']).toBe(1);
+    });
+
+    it('another consumer shares an approved review', async () => {
+      const a = await call(
+        'POST',
+        `/reviews/${approvedId.toHexString()}/share`,
+        OTHER_CONSUMER,
+        body,
+      );
+      expect(shape(a)).toEqual({ status: 200, code: undefined });
+      expect(((await stored(approvedId))['metrics'] as Json)['shareCount']).toBe(1);
+    });
+  });
+
+  /*
+   * A location manager is refused these routes by role today (RolesGuard), so
+   * this calls the controller methods past the guard. What it checks is that
+   * each one hands the visibility rule the same caller `GET` does, so the
+   * manager of the shop is treated alike on every route, whatever roles a
+   * route admits later.
+   */
+  describe('the sibling routes see the caller as GET /reviews/:id does', () => {
+    let controller: ReviewsController;
+    beforeAll(() => {
+      controller = app.get(ReviewsController);
+    });
+
+    const req = (who: Caller): AuthenticatedRequest =>
+      ({ user: { email: 'caller@test.tn', ...who } }) as unknown as AuthenticatedRequest;
+
+    async function outcome(run: Promise<unknown>): Promise<{ status: number; code: unknown }> {
+      try {
+        await run;
+        return { status: 200, code: undefined };
+      } catch (error) {
+        if (error instanceof HttpException) {
+          return { status: error.getStatus(), code: (error.getResponse() as Json)['code'] };
+        }
+        throw error;
+      }
+    }
+
+    const imageFile = (): Express.Multer.File =>
+      ({
+        originalname: 'a.jpg',
+        mimetype: 'image/jpeg',
+        size: 3,
+        buffer: Buffer.from([1, 2, 3]),
+      }) as Express.Multer.File;
+
+    it('the assigned manager sees the pending review on GET', async () => {
+      const a = await outcome(controller.findOne(pendingId.toHexString(), req(MANAGER)));
+      expect(a).toEqual({ status: 200, code: undefined });
+    });
+
+    it('PATCH: the assigned manager is refused as one who can see it, with or without files', async () => {
+      const id = pendingId.toHexString();
+      const withFiles = await outcome(
+        controller.update(id, { comment: 'Written by the shop.' }, [imageFile()], req(MANAGER)),
+      );
+      const withoutFiles = await outcome(
+        controller.update(id, { comment: 'Written by the shop.' }, undefined, req(MANAGER)),
+      );
+      expect(withoutFiles).toEqual(withFiles);
+      expect(withoutFiles).toEqual({ status: 403, code: 'REVIEW_NOT_YOURS' });
+      expect(uploadFiles).not.toHaveBeenCalled();
+      expect((await stored(pendingId))['isEdited']).toBe(false);
+    });
+
+    it('DELETE: the assigned manager is refused as one who can see it', async () => {
+      const a = await outcome(controller.remove(pendingId.toHexString(), req(MANAGER)));
+      expect(a).toEqual({ status: 403, code: 'REVIEW_NOT_YOURS' });
+      expect((await stored(pendingId))['isDeleted']).toBe(false);
+    });
+
+    it('POST :id/response: the assigned manager is refused as one who can see it', async () => {
+      const a = await outcome(
+        controller.addResponse(pendingId.toHexString(), { responseText: 'Merci !' }, req(MANAGER)),
+      );
+      expect(a).toEqual({ status: 403, code: 'REVIEW_RESPONSE_NOT_ALLOWED' });
+      expect((await stored(pendingId))['responses']).toEqual([]);
+    });
+
+    it('POST :id/interact: the assigned manager acts on the pending review', async () => {
+      const a = await outcome(
+        controller.handleInteraction(
+          pendingId.toHexString(),
+          { interactionType: 'helpful' } as never,
+          req(MANAGER),
+        ),
+      );
+      expect(a).toEqual({ status: 200, code: undefined });
+      expect((await stored(pendingId))['helpfulVoters']).toHaveLength(1);
+    });
+
+    it('POST :id/report: the assigned manager acts on the pending review', async () => {
+      const a = await outcome(
+        controller.reportReview(pendingId.toHexString(), { reason: 'spam' } as never, req(MANAGER)),
+      );
+      expect(a).toEqual({ status: 200, code: undefined });
+      expect((await stored(pendingId))['reports']).toHaveLength(1);
+    });
+
+    it("another shop's manager still gets what an unknown id gets", async () => {
+      const a = await outcome(
+        controller.handleInteraction(
+          pendingId.toHexString(),
+          { interactionType: 'helpful' } as never,
+          req(OTHER_MANAGER),
+        ),
+      );
+      expect(a).toEqual({ status: 404, code: 'REVIEW_NOT_FOUND' });
+      expect((await stored(pendingId))['helpfulVoters']).toEqual([]);
     });
   });
 });

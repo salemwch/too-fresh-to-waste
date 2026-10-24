@@ -401,6 +401,9 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Seules les offres expirées, annulées ou épuisées peuvent être réactivées.',
   OFFER_CANNOT_TOGGLE:
     'Seules les offres actives ou en brouillon peuvent être activées ou désactivées.',
+  OFFER_SUSPENDED: 'Notre équipe a suspendu cette offre, son statut ne peut donc pas être modifié.',
+  OFFER_WINDOW_PASSED:
+    'Cette offre est terminée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Votre établissement est en attente d’approbation. Vous pourrez publier des offres une fois qu’il aura été approuvé.',
   ESTABLISHMENT_SUSPENDED:

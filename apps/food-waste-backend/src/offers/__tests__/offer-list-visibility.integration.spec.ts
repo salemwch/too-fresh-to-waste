@@ -12,14 +12,20 @@
  * those drafts (404).
  *
  * Who works on an establishment's offers: staff (administrator, moderator),
- * the establishment owner, the location manager assigned there, and a
- * merchant listing their own offers (`merchantId` = themselves). They see
- * what they ask for, as before. Everyone else sees offers that are visible
- * (`isActive`) in a public status (active, sold out, expired), active ones
- * when they name no status; asking for another status lists nothing.
+ * the establishment owner and the location manager assigned there. An offer
+ * belongs to its establishment, so the merchant who created it is not an
+ * insider once the shop is not theirs, and naming yourself as `merchantId`
+ * makes no one an insider. Insiders see what they ask for, as before.
+ * Everyone else sees offers that are visible (`isActive`) in a public status
+ * (active, sold out, expired), active ones when they name no status; asking
+ * for another status lists nothing. The active offers an outsider sees are
+ * those inside their availability window, whatever else the query names
+ * (the window was skipped as soon as a shop, merchant or status was named).
  *
- * The web merchant dashboard reads `GET /offers/my-offers`, which still
- * returns the caller's drafts (checked below).
+ * The web merchant dashboard reads `GET /offers/my-offers`: every offer of
+ * the shops the caller works on, drafts included, whoever created them; a
+ * location manager with no shop gets none (it used to get every shop's
+ * public offers).
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
@@ -87,6 +93,12 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
     hidden: new Types.ObjectId(),
     activeB: new Types.ObjectId(),
     draftB: new Types.ObjectId(),
+    /** Created in shop A by a merchant who does not own it. */
+    strangerDraft: new Types.ObjectId(),
+    /** Active, but its window opens later. */
+    upcoming: new Types.ObjectId(),
+    /** Active, its window passed, the expiry job has not run yet. */
+    lapsed: new Types.ObjectId(),
   };
   const hex = (...list: Types.ObjectId[]) => list.map(i => i.toHexString()).sort();
   const ALL_OF_A = hex(
@@ -98,6 +110,9 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
     ids.cancelled,
     ids.suspended,
     ids.hidden,
+    ids.strangerDraft,
+    ids.upcoming,
+    ids.lapsed,
   );
 
   const as = (
@@ -238,6 +253,15 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
       offer(ids.hidden, OfferStatus.ACTIVE, owner, { isActive: false }),
       offer(ids.activeB, OfferStatus.ACTIVE, otherMerchant, { establishmentId: shopB }),
       offer(ids.draftB, OfferStatus.DRAFT, otherMerchant, { establishmentId: shopB }),
+      offer(ids.strangerDraft, OfferStatus.DRAFT, otherMerchant),
+      offer(ids.upcoming, OfferStatus.ACTIVE, owner, {
+        availableFrom: new Date(now + 2 * HOUR_MS),
+        availableUntil: new Date(now + 6 * HOUR_MS),
+      }),
+      offer(ids.lapsed, OfferStatus.ACTIVE, owner, {
+        availableFrom: new Date(now - 6 * HOUR_MS),
+        availableUntil: new Date(now - HOUR_MS),
+      }),
     ] as never[]);
   }, 60_000);
 
@@ -278,7 +302,7 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
   describe('GET /offers?establishmentId=', () => {
     it.each(INSIDERS)('%s lists the shop’s drafts', async (_who, who) => {
       const { ids: got } = await list(`/offers?establishmentId=${A}&status=draft`, who);
-      expect(got).toEqual(hex(ids.draft, ids.managerDraft));
+      expect(got).toEqual(hex(ids.draft, ids.managerDraft, ids.strangerDraft));
     });
 
     it.each(OUTSIDERS)('%s lists no drafts', async (_who, who) => {
@@ -326,15 +350,23 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
 
     it('an admin lists every draft', async () => {
       const { ids: got } = await list('/offers?status=draft&limit=50', as(UserRole.ADMIN));
-      expect(got).toEqual(hex(ids.draft, ids.managerDraft, ids.draftB));
+      expect(got).toEqual(hex(ids.draft, ids.managerDraft, ids.draftB, ids.strangerDraft));
     });
 
-    it('a merchant listing their own offers sees their drafts, not anyone else’s', async () => {
+    it('naming themselves as merchantId lists no drafts: those are on my-offers', async () => {
       const { ids: got } = await list(
         `/offers?merchantId=${owner.toHexString()}&status=draft`,
         OWNER,
       );
-      expect(got).toEqual(hex(ids.draft));
+      expect(got).toEqual([]);
+    });
+
+    it('the merchant who created a draft in a shop they do not own does not list it', async () => {
+      const { ids: got } = await list(
+        `/offers?merchantId=${otherMerchant.toHexString()}&status=draft&limit=50`,
+        as(UserRole.MERCHANT, otherMerchant),
+      );
+      expect(got).toEqual([]);
     });
 
     it('a merchant naming another merchant sees none of their drafts', async () => {
@@ -346,6 +378,34 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
     });
   });
 
+  describe('an outsider sees active offers inside their window only', () => {
+    it.each([
+      ['naming the shop', `/offers?establishmentId=${A}&limit=50`],
+      ['naming the shop and active', `/offers?establishmentId=${A}&status=active&limit=50`],
+      ['naming active only', '/offers?status=active&limit=50'],
+      ['naming the merchant', `/offers?merchantId=${owner.toHexString()}&limit=50`],
+      ['through the shop route', `/offers/establishment/${A}?limit=50`],
+    ])('%s', async (_how, path) => {
+      for (const [who, caller] of OUTSIDERS) {
+        const { ids: got } = await list(path, caller);
+        expect({ who, upcoming: got.includes(ids.upcoming.toHexString()) }).toEqual({
+          who,
+          upcoming: false,
+        });
+        expect({ who, lapsed: got.includes(ids.lapsed.toHexString()) }).toEqual({
+          who,
+          lapsed: false,
+        });
+        expect({ who, live: got.includes(ids.active.toHexString()) }).toEqual({ who, live: true });
+      }
+    });
+
+    it.each(INSIDERS)('%s still sees them, to manage them', async (_who, who) => {
+      const { ids: got } = await list(`/offers?establishmentId=${A}&status=active&limit=50`, who);
+      expect(got).toEqual(hex(ids.active, ids.hidden, ids.upcoming, ids.lapsed));
+    });
+  });
+
   describe('GET /offers (the consumer feed) is unchanged', () => {
     it('lists live offers of every shop', async () => {
       const { ids: got } = await list('/offers?limit=50', as(UserRole.CONSUMER));
@@ -354,9 +414,52 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
   });
 
   describe('GET /offers/my-offers (the merchant dashboard) still returns drafts', () => {
-    it('the owner gets their own offers, drafts included', async () => {
+    it('the owner gets every draft of their shop, whoever created it', async () => {
       const { ids: got } = await list('/offers/my-offers?limit=50&status=draft', OWNER);
-      expect(got).toEqual(hex(ids.draft));
+      expect(got).toEqual(hex(ids.draft, ids.managerDraft, ids.strangerDraft));
+    });
+
+    it('the owner gets every offer of their shop', async () => {
+      const { ids: got, total } = await list('/offers/my-offers?limit=50', OWNER);
+      expect(got).toEqual(ALL_OF_A);
+      expect(total).toBe(ALL_OF_A.length);
+    });
+
+    it('the owner naming their shop gets it', async () => {
+      const { ids: got } = await list(`/offers/my-offers?limit=50&establishmentId=${A}`, OWNER);
+      expect(got).toEqual(ALL_OF_A);
+    });
+
+    it('a merchant gets the offers of the shop they own, not one they created elsewhere', async () => {
+      const { ids: got } = await list(
+        '/offers/my-offers?limit=50',
+        as(UserRole.MERCHANT, otherMerchant),
+      );
+      expect(got).toEqual(hex(ids.activeB, ids.draftB));
+    });
+
+    it('a merchant naming a shop they do not own gets nothing', async () => {
+      const { ids: got, total } = await list(
+        `/offers/my-offers?limit=50&establishmentId=${A}`,
+        as(UserRole.MERCHANT, otherMerchant),
+      );
+      expect(got).toEqual([]);
+      expect(total).toBe(0);
+    });
+
+    it('a merchant who owns no shop gets nothing', async () => {
+      const { ids: got, total } = await list('/offers/my-offers?limit=50', as(UserRole.MERCHANT));
+      expect(got).toEqual([]);
+      expect(total).toBe(0);
+    });
+
+    it('a location manager with no shop gets nothing', async () => {
+      const { ids: got, total } = await list(
+        '/offers/my-offers?limit=50',
+        as(UserRole.LOCATION_MANAGER),
+      );
+      expect(got).toEqual([]);
+      expect(total).toBe(0);
     });
 
     it('the assigned location manager gets every offer of the shop', async () => {

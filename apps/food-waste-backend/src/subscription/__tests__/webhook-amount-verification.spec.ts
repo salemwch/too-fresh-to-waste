@@ -23,6 +23,7 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 
+import { CacheService } from '../../common/services/cache.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { Establishment } from '../../establishments/schemas/establishment.schema';
 import { User } from '../../users/schemas/user.schema';
@@ -81,6 +82,7 @@ describe('SubscriptionService.handleWebhook — amount verification', () => {
         { provide: getModelToken(User.name), useValue: {} },
         { provide: KonnectService, useValue: { getPaymentDetails } },
         { provide: EventBusService, useValue: { emit } },
+        { provide: CacheService, useValue: { del: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

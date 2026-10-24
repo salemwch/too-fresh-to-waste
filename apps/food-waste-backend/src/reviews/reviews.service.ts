@@ -179,6 +179,20 @@ export interface ReviewViewer {
   assignedEstablishmentId?: string | null | undefined;
 }
 
+/**
+ * The caller as the review rules see them, built the same way on every
+ * route from `req.user`. Each route used to build its own, and only `GET`
+ * kept the location manager's assignment, so the manager of a shop could
+ * read its pending review there and was a stranger to it everywhere else.
+ */
+export function reviewViewerOf(user: ReviewViewer): ReviewViewer {
+  return {
+    userId: user.userId,
+    role: user.role,
+    assignedEstablishmentId: user.assignedEstablishmentId,
+  };
+}
+
 /** The fields of a review that decide who may see it. */
 interface ReviewRefs {
   status?: unknown;
@@ -474,12 +488,7 @@ export class ReviewsService {
     }
   }
 
-  async findOne(
-    id: string,
-    userId?: string,
-    userRole?: UserRole,
-    assignedEstablishmentId?: string,
-  ): Promise<ReviewDocument> {
+  async findOne(id: string, viewer?: ReviewViewer): Promise<ReviewDocument> {
     try {
       if (!Types.ObjectId.isValid(id)) {
         throw new BadRequestException(appError('INVALID_ID'));
@@ -504,19 +513,12 @@ export class ReviewsService {
       // A review moderation has not approved is visible only to the people
       // checkReviewAccess names; anyone else gets the answer an unknown id
       // gets, so the response does not reveal that it exists.
-      if (userId) {
-        const canAccess = await this.checkReviewAccess(review, {
-          userId,
-          role: userRole ?? UserRole.CONSUMER,
-          assignedEstablishmentId,
-        });
-        if (!canAccess) {
-          throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
-        }
+      if (viewer?.userId) {
+        await this.assertMaySeeReview(review, viewer);
       }
 
       // Increment view count
-      if (userId) {
+      if (viewer?.userId) {
         await this.incrementViewCount(id);
       }
 
@@ -540,9 +542,9 @@ export class ReviewsService {
   async update(
     id: string,
     updateReviewDto: UpdateReviewDto,
-    userId: string,
-    userRole: UserRole,
+    viewer: ReviewViewer,
   ): Promise<ReviewDocument> {
+    const { userId, role: userRole } = viewer;
     const session = await this.reviewModel.db.startSession();
 
     try {
@@ -555,7 +557,7 @@ export class ReviewsService {
         }
 
         // Check permissions
-        await this.assertIsReviewerOrAdmin(review, { userId, role: userRole });
+        await this.assertIsReviewerOrAdmin(review, viewer);
 
         // Check if review can be edited
         const daysSinceCreation = Math.floor(
@@ -621,7 +623,7 @@ export class ReviewsService {
         changes: updateReviewDto,
       });
 
-      return this.findOne(id, userId, userRole);
+      return this.findOne(id, viewer);
     } catch (error) {
       this.logger.error(`Failed to update review ${id}:`, error);
       if (
@@ -643,9 +645,9 @@ export class ReviewsService {
   async addResponse(
     reviewId: string,
     responseDto: ReviewResponseDto,
-    userId: string,
-    userRole: UserRole,
+    viewer: ReviewViewer,
   ): Promise<ReviewDocument> {
+    const { userId, role: userRole } = viewer;
     try {
       const review = await this.reviewModel.findById(reviewId);
       if (!review) {
@@ -660,7 +662,7 @@ export class ReviewsService {
         (userRole === UserRole.MERCHANT &&
           (await this.ownsEstablishment(refIdOf(review.establishmentId), userId)));
       if (!mayRespond) {
-        await this.assertMaySeeReview(review, { userId, role: userRole });
+        await this.assertMaySeeReview(review, viewer);
         throw new ForbiddenException(appError('REVIEW_RESPONSE_NOT_ALLOWED'));
       }
 
@@ -690,7 +692,7 @@ export class ReviewsService {
         responderId: userId,
       });
 
-      return this.findOne(reviewId, userId, userRole);
+      return this.findOne(reviewId, viewer);
     } catch (error) {
       this.logger.error(`Failed to add response to review ${reviewId}:`, error);
       if (
@@ -711,15 +713,15 @@ export class ReviewsService {
   async handleInteraction(
     reviewId: string,
     interactionDto: ReviewInteractionDto,
-    userId: string,
-    userRole: UserRole | string,
+    viewer: ReviewViewer,
   ): Promise<ReviewDocument> {
+    const { userId } = viewer;
     try {
       const review = await this.reviewModel.findById(reviewId);
       if (!review) {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
-      await this.assertMaySeeReview(review, { userId, role: userRole });
+      await this.assertMaySeeReview(review, viewer);
 
       const userObjectId = new Types.ObjectId(userId);
 
@@ -760,15 +762,15 @@ export class ReviewsService {
   async reportReview(
     reviewId: string,
     reportDto: ReviewReportDto,
-    userId: string,
-    userRole: UserRole | string,
+    viewer: ReviewViewer,
   ): Promise<{ message: string }> {
+    const { userId } = viewer;
     try {
       const review = await this.reviewModel.findById(reviewId);
       if (!review) {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
-      await this.assertMaySeeReview(review, { userId, role: userRole });
+      await this.assertMaySeeReview(review, viewer);
       const existingReport = review.reports.find(report => report.reportedBy.toString() === userId);
       if (existingReport) {
         throw new ConflictException(appError('REVIEW_ALREADY_REPORTED'));
@@ -1060,12 +1062,8 @@ export class ReviewsService {
     return { processed: processed.length, failed };
   }
 
-  async remove(
-    id: string,
-    userId: string,
-    userRole: UserRole,
-    reason?: string,
-  ): Promise<{ message: string }> {
+  async remove(id: string, viewer: ReviewViewer, reason?: string): Promise<{ message: string }> {
+    const { userId } = viewer;
     const session = await this.reviewModel.db.startSession();
 
     try {
@@ -1076,7 +1074,7 @@ export class ReviewsService {
         }
 
         // Check permissions
-        await this.assertIsReviewerOrAdmin(review, { userId, role: userRole });
+        await this.assertIsReviewerOrAdmin(review, viewer);
 
         // Soft delete
         await this.reviewModel.findByIdAndUpdate(
@@ -1466,7 +1464,24 @@ export class ReviewsService {
     }
   }
 
-  async incrementShareCount(reviewId: string, platform: string): Promise<void> {
+  /**
+   * Counts a share. Same rule as voting and reporting: a review the caller
+   * may not see, like an unknown id, answers 404 and is not counted.
+   */
+  async incrementShareCount(
+    reviewId: string,
+    platform: string,
+    viewer: ReviewViewer,
+  ): Promise<void> {
+    const review = await this.reviewModel
+      .findById(reviewId)
+      .select('status reviewerId establishmentId')
+      .lean<ReviewRefs>()
+      .exec();
+    if (!review) {
+      throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
+    }
+    await this.assertMaySeeReview(review, viewer);
     try {
       await this.reviewModel.findByIdAndUpdate(reviewId, {
         $inc: { 'metrics.shareCount': 1 },

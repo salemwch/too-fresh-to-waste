@@ -8,7 +8,9 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { CacheService } from '../../common/services/cache.service';
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
+import { establishmentDetailCacheKey } from '../../establishments/utils/establishment-cache-key.util';
 import {
   Establishment,
   EstablishmentDocument,
@@ -41,6 +43,7 @@ export class SubscriptionService {
     private readonly userModel: Model<UserDocument>,
     private readonly konnectService: KonnectService,
     private readonly eventBus: EventBusService,
+    private readonly cacheService: CacheService,
   ) {}
 
   async getStatus(
@@ -120,6 +123,8 @@ export class SubscriptionService {
         $set: { lastPaymentRef: result.paymentRef },
       })
       .exec();
+    // The owner's `GET /establishments/:id` shows the pending plan; never throws.
+    await this.cacheService.del(establishmentDetailCacheKey(establishment._id.toString()));
 
     this.logger.log(
       `Payment initiated for establishment ${establishment._id.toString()}: tier=${tier}, cycle=${cycle}, ref=${result.paymentRef}`,
@@ -211,6 +216,9 @@ export class SubscriptionService {
         $unset: { pendingTier: 1, pendingCycle: 1 },
       })
       .exec();
+    // The shop reopens (`isActive`) on `GET /establishments/:id` at once,
+    // not when the cached read expires. `CacheService.del` never throws.
+    await this.cacheService.del(establishmentDetailCacheKey(establishment._id.toString()));
 
     await this.eventBus.emit('establishment.subscription.activated', {
       establishmentId: establishment._id.toString(),

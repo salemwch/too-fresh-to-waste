@@ -471,23 +471,14 @@ export class OffersController {
     @Query('status') status?: OfferStatus,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
   ) {
-    const isLM = (user as { role?: string }).role === UserRole.LOCATION_MANAGER;
-
-    // LM: scope to their assigned establishment only — ignore merchantId so
-    // offers created by the merchant owner are also visible.
-    // MERCHANT: scope to their own offers, optionally filtered by establishment.
-    const effectiveMerchantId = isLM ? undefined : user.userId;
-    const effectiveEstablishmentId = isLM
-      ? (user as { assignedEstablishmentId?: string }).assignedEstablishmentId
-      : establishmentId;
-
-    const result = await this.offersService.findByMerchant(
-      effectiveMerchantId,
+    // Every offer of the shops the caller works on, whoever created it: the
+    // shops a merchant owns, the shop a location manager is assigned to.
+    const result = await this.offersService.findMyOffers(
+      user,
       page,
       limit,
-      user,
       status,
-      effectiveEstablishmentId,
+      establishmentId,
     );
 
     return {
@@ -767,7 +758,7 @@ export class OffersController {
       // caller is known to work on this offer, so nobody stores files
       // against an offer they cannot change.
       if (uploadedFiles.length > 0) {
-        await this.offersService.assertCanManageOffer(id, req.user);
+        await this.offersService.assertCanUpdateOffer(id, req.user, updateOfferDto);
         const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
           folder: 'offers',
           makePublic: true,
@@ -845,7 +836,7 @@ export class OffersController {
       }
 
       // Refuse before uploading, not after: see update().
-      await this.offersService.assertCanManageOffer(id, req.user);
+      await this.offersService.assertCanUpdateOffer(id, req.user, {});
 
       // Upload images to Supabase Storage
       const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {

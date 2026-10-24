@@ -6,7 +6,11 @@
  * (`estab:owner:<id>`). `EstablishmentsService.updateStatus` deleted it, but
  * the admin module's own writes did not: after an approval the shop still
  * answered 404 to customers, a suspended shop still showed as active, and a
- * verified one as unverified, until the entry expired.
+ * verified one as unverified, until the entry expired. The same held for the
+ * trial-expiry job, the subscription webhook and legal-document uploads,
+ * verifications and deletions. A suspension with a reactivation date
+ * cleared the entry before writing the schedule, so a read in between cached
+ * the shop without it.
  *
  * The cache here stands in for Redis: shared by every caller, values
  * round-trip through JSON, nothing expires during a test.
@@ -35,8 +39,12 @@ import {
 } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { OrderSchema } from '../../orders/schemas/order.schema';
+import { User, UserSchema } from '../../users/schemas/user.schema';
+import { DocumentType } from '../../establishments/DTO/upload-documents.dto';
+import { SubscriptionService } from '../../subscription/services/subscription.service';
 import type { UpdateEstablishmentStatusDto } from '../dto/establishment-management.dto';
 import { EstablishmentManagementService } from '../services/establishment-management.service';
+import { TrialExpiryTask } from '../tasks/trial-expiry.task';
 
 const MONGO_URI = requireMongoTestUri();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -97,6 +105,8 @@ describe('Admin changes to an establishment show on its detail read at once (rea
       Establishment.name,
       EstablishmentSchema,
     ) as unknown as Model<EstablishmentDocument>;
+    // The trial-expiry job populates the owner.
+    connection.model(User.name, UserSchema);
     await connection.collection('users').insertOne({
       _id: owner,
       role: 'merchant',
@@ -286,5 +296,199 @@ describe('Admin changes to an establishment show on its detail read at once (rea
     await admin.markAsPaid(id, { cycle: 'monthly' }, ADMIN_ID, ADMIN_EMAIL, '127.0.0.1', 'jest');
 
     expect((await read(id, CONSUMER)).data['status']).toBe(EstablishmentStatus.ACTIVE);
+  });
+
+  describe('writes outside the admin status routes', () => {
+    const ADMIN: Caller = { userId: ADMIN_ID, role: UserRole.ADMIN };
+
+    it('the trial-expiry job suspending a lapsed trial shows at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, {
+        subscriptionStatus: 'trial',
+        trialEndsAt: new Date(Date.now() - DAY_MS),
+      });
+      expect((await read(id, ADMIN)).data['subscriptionStatus']).toBe('trial');
+
+      const task = Object.create(TrialExpiryTask.prototype) as TrialExpiryTask;
+      Object.assign(task, {
+        establishmentModel,
+        eventBus: { emit: jest.fn().mockResolvedValue(undefined) },
+        cronLock: {
+          runExclusive: async (_n: unknown, _t: unknown, run: () => Promise<void>) => {
+            await run();
+          },
+        },
+        cacheService,
+        logger: new Logger('TrialExpiryTaskSpec'),
+      });
+      await task.handleTrialExpiryScan();
+
+      const after = await read(id, ADMIN);
+      expect(after.data['subscriptionStatus']).toBe('suspended');
+      expect(after.data['isActive']).toBe(false);
+    });
+
+    it('the trial-expiry job suspending a lapsed paid subscription shows at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, {
+        subscriptionStatus: 'paid',
+        subscriptionExpiresAt: new Date(Date.now() - DAY_MS),
+      });
+      expect((await read(id, ADMIN)).data['subscriptionStatus']).toBe('paid');
+
+      const task = Object.create(TrialExpiryTask.prototype) as TrialExpiryTask;
+      Object.assign(task, {
+        establishmentModel,
+        eventBus: { emit: jest.fn().mockResolvedValue(undefined) },
+        cronLock: {
+          runExclusive: async (_n: unknown, _t: unknown, run: () => Promise<void>) => {
+            await run();
+          },
+        },
+        cacheService,
+        logger: new Logger('TrialExpiryTaskSpec'),
+      });
+      await task.handleTrialExpiryScan();
+
+      expect((await read(id, ADMIN)).data['subscriptionStatus']).toBe('suspended');
+    });
+
+    it('a paid subscription (Konnect webhook) reopens the shop at once', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE, {
+        isActive: false,
+        subscriptionStatus: 'suspended',
+        lastPaymentRef: 'KONNECT-CACHE-1',
+        pendingTier: 'standard',
+        pendingCycle: 'monthly',
+      });
+      expect((await read(id, ADMIN)).data['isActive']).toBe(false);
+
+      const subscriptions = Object.create(SubscriptionService.prototype) as SubscriptionService;
+      Object.assign(subscriptions, {
+        establishmentModel,
+        userModel: {},
+        konnectService: {
+          getPaymentDetails: jest
+            .fn()
+            .mockResolvedValue({ payment: { status: 'completed', amount: 15_500 } }),
+        },
+        eventBus: { emit: jest.fn().mockResolvedValue(undefined) },
+        cacheService,
+        logger: new Logger('SubscriptionServiceSpec'),
+      });
+      await subscriptions.handleWebhook({ payment_ref: 'KONNECT-CACHE-1' });
+
+      const after = await read(id, ADMIN);
+      expect(after.data['subscriptionStatus']).toBe('paid');
+      expect(after.data['isActive']).toBe(true);
+    });
+
+    describe('legal documents', () => {
+      const establishments = (): EstablishmentsService => {
+        const service = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
+        Object.assign(service, {
+          establishmentModel,
+          cacheService,
+          eventEmitter: { emit: jest.fn() },
+          logger: new Logger('EstablishmentsServiceSpec'),
+        });
+        return service;
+      };
+      const meta = {
+        fileName: 'licence.pdf',
+        fileSize: 3,
+        mimeType: 'application/pdf',
+        uploadedBy: owner.toHexString(),
+      };
+      const docs = async (id: string): Promise<Json> =>
+        ((await read(id, OWNER)).data['legalDocuments'] ?? {}) as Json;
+
+      it('an upload shows to the owner at once', async () => {
+        const id = await shop(EstablishmentStatus.ACTIVE);
+        expect((await docs(id))['businessLicenseUrl']).toBeUndefined();
+
+        await establishments().uploadDocument(
+          id,
+          DocumentType.BUSINESS_LICENSE,
+          'https://storage.test/licence.pdf',
+          meta,
+          owner.toHexString(),
+          UserRole.MERCHANT,
+        );
+
+        expect((await docs(id))['businessLicenseUrl']).toBe('https://storage.test/licence.pdf');
+      });
+
+      it('a verification shows to the owner at once', async () => {
+        const id = await shop(EstablishmentStatus.ACTIVE, {
+          legalDocuments: {
+            businessLicenseUrl: 'https://storage.test/licence.pdf',
+            businessLicenseMetadata: { ...meta, uploadedAt: new Date(), verified: false },
+          },
+        });
+        expect(((await docs(id))['businessLicenseMetadata'] as Json)['verified']).toBe(false);
+
+        await establishments().verifyDocument(id, DocumentType.BUSINESS_LICENSE, ADMIN_ID);
+
+        expect(((await docs(id))['businessLicenseMetadata'] as Json)['verified']).toBe(true);
+      });
+
+      it('a deletion shows to the owner at once', async () => {
+        const id = await shop(EstablishmentStatus.ACTIVE, {
+          legalDocuments: {
+            businessLicenseUrl: 'https://storage.test/licence.pdf',
+            businessLicenseMetadata: { ...meta, uploadedAt: new Date(), verified: false },
+          },
+        });
+        expect((await docs(id))['businessLicenseUrl']).toBe('https://storage.test/licence.pdf');
+
+        await establishments().deleteDocument(
+          id,
+          DocumentType.BUSINESS_LICENSE,
+          owner.toHexString(),
+          UserRole.MERCHANT,
+        );
+
+        expect((await docs(id))['businessLicenseUrl']).toBeUndefined();
+      });
+    });
+
+    it('a suspension with a reactivation date shows its schedule, even when read mid-change', async () => {
+      const id = await shop(EstablishmentStatus.ACTIVE);
+      // A customer or the admin page reading the shop while the change is
+      // still being written: here, while the audit entry is recorded.
+      const audit = admin as unknown as {
+        auditService: { logEstablishmentAction: jest.Mock };
+      };
+      const original = audit.auditService.logEstablishmentAction;
+      audit.auditService.logEstablishmentAction = jest.fn(async () => {
+        await read(id, ADMIN);
+      });
+      const reactivationDate = new Date(Date.now() + 3 * DAY_MS);
+      try {
+        await admin.updateEstablishmentStatus(
+          id,
+          {
+            status: EstablishmentStatus.SUSPENDED,
+            reason: 'Hygiene inspection',
+            sendNotification: false,
+            reactivationDate,
+          } as UpdateEstablishmentStatusDto,
+          ADMIN_ID,
+          ADMIN_EMAIL,
+          '127.0.0.1',
+          'jest',
+        );
+      } finally {
+        audit.auditService.logEstablishmentAction = original;
+      }
+
+      const after = await read(id, ADMIN);
+      expect(after.data['status']).toBe(EstablishmentStatus.SUSPENDED);
+      const schedule = (after.data['metadata'] as Json | undefined)?.['scheduledReactivation'] as
+        Json | undefined;
+      expect(schedule?.['status']).toBe('pending');
+      expect(new Date(String(schedule?.['scheduledFor'])).getTime()).toBe(
+        reactivationDate.getTime(),
+      );
+    });
   });
 });

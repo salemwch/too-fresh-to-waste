@@ -389,6 +389,8 @@ export const EN = {
     'Your pickup slots allow {capacity} orders but only {quantity} bags are available. Lower the orders per slot or add bags.',
   OFFER_CANNOT_REACTIVATE: 'Only expired, cancelled or sold-out offers can be reactivated.',
   OFFER_CANNOT_TOGGLE: 'Only active or draft offers can be turned on or off.',
+  OFFER_SUSPENDED: 'Our team suspended this offer, so its status cannot be changed.',
+  OFFER_WINDOW_PASSED: 'This offer has ended. Reactivate it with new dates to sell it again.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Your establishment is waiting for approval. You can publish offers once our team has approved it.',
   ESTABLISHMENT_SUSPENDED:

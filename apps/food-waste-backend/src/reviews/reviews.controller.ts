@@ -44,7 +44,7 @@ import {
   ReviewAnalyticsDto,
   BulkReviewModerationDto,
 } from './dto/create-review.dto';
-import { ReviewsService } from './reviews.service';
+import { ReviewsService, reviewViewerOf } from './reviews.service';
 import { ReviewImages, ReviewStatus } from './schemas/review.schema';
 
 import { appError } from '../common/errors';
@@ -451,12 +451,7 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const review = await this.reviewsService.findOne(
-        id,
-        req.user.userId,
-        req.user.role,
-        req.user.assignedEstablishmentId,
-      );
+      const review = await this.reviewsService.findOne(id, reviewViewerOf(req.user));
 
       return {
         success: true,
@@ -495,7 +490,7 @@ export class ReviewsController {
       // caller is known to be the author, so nobody stores files against a
       // review they cannot change.
       if (uploadedFiles.length > 0) {
-        await this.reviewsService.assertCanEditReview(id, req.user);
+        await this.reviewsService.assertCanEditReview(id, reviewViewerOf(req.user));
         const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
           folder: 'reviews',
           makePublic: true,
@@ -532,8 +527,7 @@ export class ReviewsController {
       const updatedReview = await this.reviewsService.update(
         id,
         reviewData,
-        req.user.userId,
-        req.user.role,
+        reviewViewerOf(req.user),
       );
 
       return {
@@ -567,8 +561,7 @@ export class ReviewsController {
       const review = await this.reviewsService.addResponse(
         reviewId,
         responseDto,
-        req.user.userId,
-        req.user.role,
+        reviewViewerOf(req.user),
       );
 
       return {
@@ -601,8 +594,7 @@ export class ReviewsController {
       const review = await this.reviewsService.handleInteraction(
         reviewId,
         interactionDto,
-        req.user.userId,
-        req.user.role,
+        reviewViewerOf(req.user),
       );
 
       return {
@@ -641,8 +633,7 @@ export class ReviewsController {
       const result = await this.reviewsService.reportReview(
         reviewId,
         reportDto,
-        req.user.userId,
-        req.user.role,
+        reviewViewerOf(req.user),
       );
 
       return {
@@ -733,7 +724,7 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const result = await this.reviewsService.remove(id, req.user.userId, req.user.role, reason);
+      const result = await this.reviewsService.remove(id, reviewViewerOf(req.user), reason);
       return {
         success: true,
         message: result.message,
@@ -808,9 +799,14 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Share a review (increments share count)' })
   @ApiResponse({ status: 200, description: 'Review shared successfully' })
   @HttpCode(HttpStatus.OK)
-  async shareReview(@ObjectIdParam('id') reviewId: string, @Body('platform') platform: string) {
+  @ApiResponse({ status: 404, description: 'Review not found' })
+  async shareReview(
+    @ObjectIdParam('id') reviewId: string,
+    @Body('platform') platform: string,
+    @Request() req: AuthenticatedRequest,
+  ) {
     try {
-      await this.reviewsService.incrementShareCount(reviewId, platform);
+      await this.reviewsService.incrementShareCount(reviewId, platform, reviewViewerOf(req.user));
 
       return {
         success: true,

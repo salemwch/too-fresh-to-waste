@@ -13,7 +13,10 @@
  *
  * - Administrator / moderator: any status they ask for (all when they name
  *   none), whole rows.
- * - Anyone else: ACTIVE only (a request for another status lists nothing);
+ * - Anyone else: ACTIVE and open (`isActive`) only, as `/nearby` already
+ *   was; a shop whose trial or subscription lapsed stays ACTIVE with
+ *   `isActive: false` and used to be listed (a request for another status
+ *   lists nothing);
  *   their own establishment as `GET /establishments/:id` would show it to
  *   them, every other one as the public card.
  *
@@ -93,8 +96,10 @@ describe('Establishment lists show each caller only what is theirs to see (real 
     [EstablishmentStatus.INACTIVE]: new Types.ObjectId(),
   };
   const theirs = new Types.ObjectId();
+  /** ACTIVE, but closed: the other merchant's trial lapsed. */
+  const lapsed = new Types.ObjectId();
   const ACTIVE_IDS = [mine[EstablishmentStatus.ACTIVE], theirs].map(i => i.toHexString()).sort();
-  const ALL_IDS = [...Object.values(mine), theirs].map(i => i.toHexString()).sort();
+  const ALL_IDS = [...Object.values(mine), theirs, lapsed].map(i => i.toHexString()).sort();
 
   const as = (
     role: UserRole,
@@ -219,6 +224,11 @@ describe('Establishment lists show each caller only what is theirs to see (real 
         shop(_id, owner, status as EstablishmentStatus),
       ),
       shop(theirs, otherMerchant, EstablishmentStatus.ACTIVE),
+      {
+        ...shop(lapsed, otherMerchant, EstablishmentStatus.ACTIVE),
+        isActive: false,
+        subscriptionStatus: 'suspended',
+      },
     ] as never[]);
   }, 60_000);
 

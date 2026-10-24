@@ -735,6 +735,10 @@ export class EstablishmentManagementService implements IEstablishmentManagementS
       } else {
         await this.cancelScheduledReactivation(establishmentId);
       }
+      // Cleared again after the last write: the clear after `save()` lets the
+      // status show at once, but a read since then (the audit, the events and
+      // the notification run in between) cached the shop without its schedule.
+      await this.forgetCachedEstablishment(establishmentId);
 
       return EstablishmentMapper.toInterface(
         updatedEstablishment as unknown as Parameters<typeof EstablishmentMapper.toInterface>[0],

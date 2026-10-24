@@ -198,7 +198,8 @@ interface MongoQuery {
   isFeaturedManual?: boolean;
   isFeaturedAuto?: boolean;
   $or?: Array<{ isFeaturedManual?: boolean; isFeaturedAuto?: boolean }>;
-  establishmentId?: Types.ObjectId;
+  /** `{ $in: [...] }`: the shops `GET /offers/my-offers` lists. */
+  establishmentId?: Types.ObjectId | { $in: Types.ObjectId[] };
   merchantId?: Types.ObjectId;
   categories?: { $in: string[] };
   tags?: { $in: string[] };
@@ -311,6 +312,18 @@ function isStaff(viewer: OfferViewer): boolean {
 }
 
 /**
+ * Whether an offer's availability window has not ended yet. A missing or
+ * unreadable end counts as ended: an offer cannot be on sale with no window.
+ */
+function windowStillOpen(availableUntil: unknown): boolean {
+  if (!(availableUntil instanceof Date) && typeof availableUntil !== 'string') {
+    return false;
+  }
+  const end = new Date(availableUntil).getTime();
+  return Number.isFinite(end) && end > Date.now();
+}
+
+/**
  * The statuses a merchant or location manager may put an offer in. The rest
  * are set by the platform: EXPIRED by the expiry job, SUSPENDED by
  * moderation and establishment suspension. Only an administrator sets those
@@ -334,12 +347,32 @@ const PUBLIC_LIST_STATUSES: ReadonlySet<string> = new Set([
   OfferStatus.EXPIRED,
 ]);
 
+/**
+ * The statuses that take an offer away from customers who already reserved
+ * it: a cancelled offer is not collected, and a draft is hidden from them
+ * (`GET /offers/:id` answers 404 to anyone outside the shop). SOLD_OUT only
+ * stops new sales, so a merchant may set it with reservations open.
+ */
+const STATUSES_THAT_STRAND_RESERVATIONS: ReadonlySet<string> = new Set([
+  OfferStatus.CANCELLED,
+  OfferStatus.DRAFT,
+]);
+
 /** The fields of an offer that decide who works on it. */
 interface OfferRefs {
   status?: unknown;
   merchantId?: unknown;
   establishmentId?: unknown;
 }
+
+/** The fields of an offer that decide which status it may move to. */
+interface OfferStatusRefs extends OfferRefs {
+  availableUntil?: unknown;
+  reservedQuantity?: unknown;
+}
+
+/** The fields `assertCanUpdateOffer` reads before anything is uploaded or written. */
+const STATUS_REF_FIELDS = 'status merchantId establishmentId availableUntil reservedQuantity';
 
 @Injectable()
 export class OffersService {
@@ -684,13 +717,19 @@ export class OffersService {
    * One page of offer cards. A caller who works on the offers asked for (see
    * `listsAsInsider`) sees what they ask for. Anyone else sees visible
    * offers in a public status only: active ones when they name no status,
-   * none when they name a status that is not public.
+   * none when they name a status that is not public, and active ones only
+   * inside their availability window.
+   *
+   * `workedOnEstablishments` is for `GET /offers/my-offers`: the
+   * establishments the caller works on, resolved by `findMyOffers`. The list
+   * is narrowed to them and the caller sees it as an insider.
    */
   async findAll(
     page: number,
     limit: number,
     filters: SearchOffersDto,
     viewer: OfferViewer,
+    workedOnEstablishments?: readonly string[],
   ): Promise<{ data: OfferCardDto[]; total: number }> {
     const userId = viewer.userId; // for isFavorite
     // ✅ ENTERPRISE: DOS protection - limit max page size
@@ -730,13 +769,14 @@ export class OffersService {
       sort['createdAt'] = -1;
     }
 
-    // Only apply the public "active offers only" filter when there is no
-    // merchant/establishment context (i.e. this is a consumer-facing query).
-    if (
+    // A query naming no merchant, shop, status or scope is the consumer feed:
+    // live, visible offers in their window, for everyone, staff included.
+    const consumerFeed =
       (filters.merchantId === null || filters.merchantId === undefined) &&
       (filters.establishmentId === null || filters.establishmentId === undefined) &&
-      (filters.status === null || filters.status === undefined)
-    ) {
+      (filters.status === null || filters.status === undefined) &&
+      workedOnEstablishments === undefined;
+    if (consumerFeed) {
       query.status = OfferStatus.ACTIVE;
       query.isActive = true;
     }
@@ -749,8 +789,8 @@ export class OffersService {
        * after the soft-delete middleware's `$match`, failed with a 500.
        * For a consumer query the set is first narrowed to live offers in their
        * time window (and the location, when given), so the scan is over
-       * today's offers. With an explicit `status` filter that narrowing is
-       * skipped and the scan covers every offer in that status; it stops once
+       * today's offers. For an insider, or a status other than active, that
+       * narrowing is skipped and the scan covers every offer in that status; it stops once
        * the page is full, but a rare word reads them all. Fine at today's
        * volume; an indexed search field is the step if that grows.
        *
@@ -793,7 +833,13 @@ export class OffersService {
       }
       query.merchantId = new Types.ObjectId(filters.merchantId);
     }
-    const insider = await this.listsAsInsider(filters, viewer);
+    if (workedOnEstablishments !== undefined) {
+      query.establishmentId = {
+        $in: workedOnEstablishments.map(id => new Types.ObjectId(id)),
+      };
+    }
+    const insider =
+      workedOnEstablishments !== undefined || (await this.listsAsInsider(filters, viewer));
     if (!insider) {
       query.isActive = true;
       const requested = filters.status;
@@ -827,13 +873,13 @@ export class OffersService {
       query['pricing.discountPercentage'] = { $gte: filters.minDiscount };
     }
 
-    // Time-window filter applies only to public (consumer-facing) queries.
-    // Skip when any merchant/establishment context is present.
-    if (
-      (filters.merchantId === null || filters.merchantId === undefined) &&
-      (filters.establishmentId === null || filters.establishmentId === undefined) &&
-      (filters.status === null || filters.status === undefined)
-    ) {
+    // The availability window: always on the consumer feed, and on every list
+    // of active offers for a caller who does not work on them, whatever the
+    // query names. Only insiders see active offers outside it (scheduled ones,
+    // and ones the expiry job has not reached yet), to manage them. Sold-out
+    // and expired offers are past history, not on sale, so the window does
+    // not apply to them: an expired offer is outside it by definition.
+    if (consumerFeed || (!insider && query.status === OfferStatus.ACTIVE)) {
       const now = new Date();
       query.availableFrom = { $lte: now };
       query.availableUntil = { $gte: now };
@@ -1256,26 +1302,28 @@ export class OffersService {
   }
 
   /**
-   * Whether the viewer is one of the people a draft belongs to. The
-   * establishment owner is looked up only when nothing cheaper decided it,
-   * so a consumer costs one indexed read at most.
+   * Whether the viewer is one of the people an offer belongs to: staff, the
+   * owner of its establishment, or the location manager assigned there. An
+   * offer belongs to its establishment, so the merchant who created it is
+   * not one of them once the shop is not theirs (`merchantId` records who
+   * created it, nothing more), and an offer with no establishment belongs to
+   * staff alone. `listsAsInsider` applies the same rule to lists. The owner
+   * is looked up only when nothing cheaper decided it, so a consumer costs
+   * one indexed read at most.
    */
   private async worksOnOffer(offer: OfferRefs, viewer: OfferViewer): Promise<boolean> {
     if (isStaff(viewer)) {
       return true;
     }
     const establishmentId = refIdOf(offer.establishmentId);
-    if (viewer.role === UserRole.LOCATION_MANAGER) {
-      // By assignment only: a manager moved to another shop leaves its offers behind.
-      return establishmentId !== undefined && viewer.assignedEstablishmentId === establishmentId;
-    }
-    if (viewer.role !== UserRole.MERCHANT) {
+    if (establishmentId === undefined) {
       return false;
     }
-    if (refIdOf(offer.merchantId) === viewer.userId) {
-      return true;
+    if (viewer.role === UserRole.LOCATION_MANAGER) {
+      // By assignment only: a manager moved to another shop leaves its offers behind.
+      return viewer.assignedEstablishmentId === establishmentId;
     }
-    if (establishmentId === undefined) {
+    if (viewer.role !== UserRole.MERCHANT) {
       return false;
     }
     const owns = await this.ownsEstablishment(establishmentId, viewer.userId);
@@ -1337,11 +1385,99 @@ export class OffersService {
     await this.assertMayManage(offer, actor);
   }
 
-  /** Refuses a status only the platform sets, for anyone but an administrator. */
-  private assertMaySetStatus(status: unknown, actor: OfferViewer): void {
-    if (actor.role !== UserRole.ADMIN && !MERCHANT_SETTABLE_STATUSES.has(String(status))) {
+  /**
+   * Whether `actor` may move this offer to `target`, judged on the status the
+   * offer is in as well as the one asked for. The same rules as
+   * `reactivateOffer`, which refuses a suspended offer and needs a window
+   * that has not passed:
+   *
+   * - Only an administrator sets a status the platform sets
+   *   (MERCHANT_SETTABLE_STATUSES) or lifts a moderation suspension.
+   * - No one puts on sale an offer whose window has passed: the expiry job
+   *   would take it off again, and selling it again goes through
+   *   `reactivateOffer`, which sets new dates and resets the counts.
+   *   `availableUntil` is the window the change leaves (an update may move it).
+   * - A merchant or manager does not cancel or unpublish an offer customers
+   *   reserved (STATUSES_THAT_STRAND_RESERVATIONS), the rule `update()` and
+   *   `remove()` apply. An administrator may, as in `update()`.
+   */
+  private assertMayChangeStatus(
+    offer: OfferStatusRefs,
+    target: unknown,
+    actor: OfferViewer,
+    availableUntil: unknown = offer.availableUntil,
+  ): void {
+    const isAdmin = actor.role === UserRole.ADMIN;
+    if (!isAdmin && !MERCHANT_SETTABLE_STATUSES.has(String(target))) {
       throw new ForbiddenException(appError('OFFER_STATUS_NOT_ALLOWED'));
     }
+    if (!isAdmin && offer.status === OfferStatus.SUSPENDED) {
+      throw new ForbiddenException(appError('OFFER_SUSPENDED'));
+    }
+    if (target === OfferStatus.ACTIVE && !windowStillOpen(availableUntil)) {
+      throw new BadRequestException(appError('OFFER_WINDOW_PASSED'));
+    }
+    if (
+      !isAdmin &&
+      STATUSES_THAT_STRAND_RESERVATIONS.has(String(target)) &&
+      Number(offer.reservedQuantity ?? 0) > 0
+    ) {
+      throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
+    }
+  }
+
+  /**
+   * What `update()` refuses before it writes: a status change `actor` may
+   * not make (see `assertMayChangeStatus`), and, for anyone but an
+   * administrator, any change while customers hold reservations.
+   */
+  private assertMayUpdate(offer: OfferStatusRefs, dto: UpdateOfferDto, actor: OfferViewer): void {
+    if (dto.status !== undefined) {
+      const availableUntil = dto.availableUntil
+        ? TimezoneUtil.toUTC(dto.availableUntil, dto.timezone ?? 'Africa/Tunis')
+        : offer.availableUntil;
+      this.assertMayChangeStatus(offer, dto.status, actor, availableUntil);
+    }
+    if (Number(offer.reservedQuantity ?? 0) > 0 && actor.role !== UserRole.ADMIN) {
+      throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
+    }
+  }
+
+  /**
+   * Every check `update()` makes before writing, for a route that must
+   * refuse before it uploads the caller's files (`PATCH /offers/:id` with
+   * files, `PATCH /offers/:id/images`), so nothing is stored for a change
+   * that would be refused.
+   */
+  async assertCanUpdateOffer(id: string, actor: OfferViewer, dto: UpdateOfferDto): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException(appError('INVALID_ID'));
+    }
+    const offer = await this.offerModel
+      .findById(id)
+      .select(STATUS_REF_FIELDS)
+      .lean<OfferStatusRefs>()
+      .exec();
+    if (!offer) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    await this.assertMayManage(offer, actor);
+    this.assertMayUpdate(offer, dto, actor);
+  }
+
+  /**
+   * The establishment an offer belongs to. Only staff work on an offer with
+   * none (`worksOnOffer`), and staff skip the establishment checks, so a
+   * merchant or manager never gets here with one missing; the error is the
+   * domain answer should that change, where `findById('')` answered 400
+   * INVALID_ID.
+   */
+  private establishmentIdOf(offer: OfferRefs): string {
+    const establishmentId = refIdOf(offer.establishmentId);
+    if (establishmentId === undefined) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    return establishmentId;
   }
 
   /** Drops the creator's personal email and phone from a looked-up offer. */
@@ -1370,16 +1506,16 @@ export class OffersService {
 
   /**
    * Whether the caller works on every offer a list query can return, and so
-   * may see drafts and the other statuses a shop keeps to itself: staff; a
-   * merchant naming themselves as `merchantId`; the owner or the assigned
-   * location manager of the `establishmentId` named. A query naming neither
-   * spans shops, so no one but staff is an insider there.
+   * may see drafts and the other statuses a shop keeps to itself: staff, or
+   * the owner or the assigned location manager of the `establishmentId`
+   * named, the same people `worksOnOffer` names for one offer. Naming
+   * yourself as `merchantId` does not make you one: it selects the offers
+   * you created, and some may be in a shop that is not yours. A query naming
+   * no establishment spans shops, so no one but staff is an insider there;
+   * `GET /offers/my-offers` lists the shops a caller works on (`findMyOffers`).
    */
   private async listsAsInsider(filters: SearchOffersDto, viewer: OfferViewer): Promise<boolean> {
     if (isStaff(viewer)) {
-      return true;
-    }
-    if (viewer.role === UserRole.MERCHANT && filters.merchantId === viewer.userId) {
       return true;
     }
     const establishmentId = filters.establishmentId;
@@ -1396,25 +1532,40 @@ export class OffersService {
     return owns;
   }
 
-  async findByMerchant(
-    merchantId: string | undefined,
+  /**
+   * `GET /offers/my-offers`: every offer of the establishments the caller
+   * works on, drafts included, whoever created them. A merchant gets the
+   * shops they own (narrowed to `establishmentId` when they name one); a
+   * location manager gets the shop they are assigned to (`establishmentId`
+   * is ignored for them). A caller who works on no shop gets an empty page:
+   * an unassigned manager used to get every shop's public offers here.
+   */
+  async findMyOffers(
+    viewer: OfferViewer,
     page: number,
     limit: number,
-    viewer: OfferViewer,
     status?: OfferStatus,
     establishmentId?: string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const filters: SearchOffersDto = { page, limit };
-    if (merchantId) {
-      filters.merchantId = merchantId;
+    let shops: string[] = [];
+    if (viewer.role === UserRole.LOCATION_MANAGER) {
+      shops = viewer.assignedEstablishmentId ? [viewer.assignedEstablishmentId] : [];
+    } else if (viewer.role === UserRole.MERCHANT) {
+      const owned = await this.establishmentsService.findIdsOwnedBy(viewer.userId);
+      shops =
+        establishmentId === null || establishmentId === undefined
+          ? owned
+          : owned.filter(id => id === establishmentId);
     }
-    if (status !== null && status !== undefined) {
-      filters.status = status;
+    if (shops.length === 0) {
+      return { data: [], total: 0 };
     }
-    if (establishmentId !== null && establishmentId !== undefined) {
-      filters.establishmentId = establishmentId;
-    }
-    const result = await this.findAll(page, limit, filters, viewer);
+    const filters: SearchOffersDto = {
+      page,
+      limit,
+      ...(status !== null && status !== undefined ? { status } : {}),
+    };
+    const result = await this.findAll(page, limit, filters, viewer, shops);
     return result;
   }
 
@@ -1432,14 +1583,7 @@ export class OffersService {
       ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
     };
     await this.assertMayManage(offer, actor);
-
-    if (updateOfferDto.status !== undefined) {
-      this.assertMaySetStatus(updateOfferDto.status, actor);
-    }
-
-    if (offer.reservedQuantity > 0 && userRole !== 'admin') {
-      throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
-    }
+    this.assertMayUpdate(offer, updateOfferDto, actor);
 
     /*
      * Publishing via the generic update route.
@@ -1454,14 +1598,8 @@ export class OffersService {
      * action has to check, not just the obvious one.
      */
     if (updateOfferDto.status === OfferStatus.ACTIVE && userRole !== 'admin') {
-      const estId: unknown = offer.establishmentId;
-      const offerEstId =
-        typeof estId === 'object' && estId !== null && '_id' in estId
-          ? (estId as { _id: Types.ObjectId })._id.toString()
-          : String(estId ?? '');
-
       await this.validateEstablishmentOwnership(
-        offerEstId,
+        this.establishmentIdOf(offer),
         userId,
         userRole,
         assignedEstablishmentId,
@@ -1519,7 +1657,8 @@ export class OffersService {
    * Changes an offer's status. The caller must work on the offer (see
    * `assertMayManage`), checked before anything is written; a merchant or
    * location manager may only choose a status in MERCHANT_SETTABLE_STATUSES,
-   * and publishing also passes the establishment approval and plan gate.
+   * judged on the status the offer is in (see `assertMayChangeStatus`), and
+   * publishing also passes the establishment approval and plan gate.
    */
   async updateStatus(id: string, status: OfferStatus, actor: OfferViewer): Promise<OfferDocument> {
     if (!Types.ObjectId.isValid(id)) {
@@ -1527,19 +1666,19 @@ export class OffersService {
     }
     const offer = await this.offerModel
       .findById(id)
-      .select('status merchantId establishmentId')
-      .lean<OfferRefs>()
+      .select(STATUS_REF_FIELDS)
+      .lean<OfferStatusRefs>()
       .exec();
     if (!offer) {
       throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
     await this.assertMayManage(offer, actor);
-    this.assertMaySetStatus(status, actor);
+    this.assertMayChangeStatus(offer, status, actor);
 
     const isAdmin = actor.role === UserRole.ADMIN;
     if (status === OfferStatus.ACTIVE && !isAdmin) {
       await this.validateEstablishmentOwnership(
-        refIdOf(offer.establishmentId) ?? '',
+        this.establishmentIdOf(offer),
         actor.userId,
         actor.role,
         actor.assignedEstablishmentId,
@@ -1552,12 +1691,23 @@ export class OffersService {
       updateData.publishedAt = new Date();
     }
 
+    // A customer may reserve between the check above and this write, so the
+    // write itself requires no reservation when the change would strand one.
+    const keepsReservationsSafe = !isAdmin && STATUSES_THAT_STRAND_RESERVATIONS.has(status);
     const updatedOffer = await this.offerModel
-      .findByIdAndUpdate(id, updateData, { new: true })
+      .findOneAndUpdate(
+        { _id: id, ...(keepsReservationsSafe ? { reservedQuantity: { $lte: 0 } } : {}) },
+        updateData,
+        { new: true },
+      )
       .select('_id status publishedAt updatedAt')
       .exec();
 
     if (!updatedOffer) {
+      const stillThere = keepsReservationsSafe && (await this.offerModel.exists({ _id: id }));
+      if (stillThere) {
+        throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
+      }
       throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
 
@@ -2832,7 +2982,7 @@ export class OffersService {
     // so refIdOf() unwraps it.
     if (userRole !== 'admin') {
       await this.validateEstablishmentOwnership(
-        refIdOf(offer.establishmentId) ?? '',
+        this.establishmentIdOf(offer),
         userId,
         userRole,
         assignedEstablishmentId,

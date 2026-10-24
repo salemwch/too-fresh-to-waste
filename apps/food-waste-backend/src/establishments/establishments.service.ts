@@ -353,6 +353,9 @@ export class EstablishmentsService {
       filter['type'] = filters.type;
     }
     if (!staff) {
+      // Open shops only, as `getNearby` lists: a shop whose trial or
+      // subscription lapsed keeps status ACTIVE with `isActive: false`.
+      filter['isActive'] = true;
       filter['status'] =
         filters.status === null ||
         filters.status === undefined ||
@@ -449,6 +452,23 @@ export class EstablishmentsService {
     }
 
     return establishment;
+  }
+
+  /**
+   * The ids of every establishment `ownerId` owns, for scoping a list to the
+   * owner's shops (`GET /offers/my-offers`). One indexed read of `_id` only;
+   * soft-deleted establishments are left out by the schema's query hook.
+   */
+  async findIdsOwnedBy(ownerId: string): Promise<string[]> {
+    if (!Types.ObjectId.isValid(ownerId)) {
+      return [];
+    }
+    const rows = await this.establishmentModel
+      .find({ ownerId: new Types.ObjectId(ownerId) })
+      .select('_id')
+      .lean<Array<{ _id: Types.ObjectId }>>()
+      .exec();
+    return rows.map(row => row._id.toHexString());
   }
 
   /**
@@ -895,6 +915,8 @@ export class EstablishmentsService {
 
     // Save and return updated establishment
     await establishment.save();
+    // The owner's `GET /establishments/:id` shows the legal documents.
+    await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
 
     // ✅ EVENT: Emit document uploaded event
     try {
@@ -1002,6 +1024,8 @@ export class EstablishmentsService {
     }
 
     await establishment.save();
+    // The owner's `GET /establishments/:id` shows the legal documents.
+    await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
 
     // Check if all required documents are verified
     const allDocumentsVerified =
@@ -1091,6 +1115,8 @@ export class EstablishmentsService {
     }
 
     await establishment.save();
+    // The owner's `GET /establishments/:id` shows the legal documents.
+    await this.cacheService.del(establishmentDetailCacheKey(establishmentId));
 
     // ✅ EVENT: Emit document deleted event
     try {
