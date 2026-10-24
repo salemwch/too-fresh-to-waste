@@ -12,7 +12,8 @@
 #    run of all: master cannot read the pull request's caches, so it re-ran
 #    every suite cold (about 48 billed minutes per merge).
 # 2. Otherwise only the areas a change touches. A file under one app counts
-#    for that app; root documentation (*.md outside apps, .claude/, docs/)
+#    for that app, and also for any app whose tests read it (the cross-read
+#    arms in classify_diff); root documentation (*.md outside apps, .claude/, docs/)
 #    counts for nothing; any other file (packages/, root config, CI, scripts,
 #    anything unknown) counts for everything, so a mistake here can only cost
 #    minutes, never skip a check that was needed.
@@ -58,6 +59,32 @@ classify_diff() {
   while IFS= read -r path; do
     case "$path" in
       '') ;;
+      # Files another workspace's tests read (cross-app parity checks): a
+      # change here also runs the reader's suite, or a backend-only change
+      # could break a mobile test that no run executes. One arm per reader,
+      # before the per-app arms because `case` stops at the first match.
+      # scripts/__tests__/plan.test.mjs scans every test for such reads and
+      # fails when one is missing here.
+      apps/food-waste-backend/src/common/errors/catalog/en.ts | \
+        apps/food-waste-backend/src/reviews/reviews.controller.ts | \
+        apps/food-waste-backend/src/reviews/reviews.service.ts | \
+        apps/food-waste-backend/src/config/env.validation.ts | \
+        apps/food-waste-backend/src/payments/services/konnect-order.service.ts)
+        backend=true
+        mobile=true
+        ;;
+      apps/web/src/lib/mobile-app-link.ts | apps/web/public/.well-known/apple-app-site-association)
+        web=true
+        mobile=true
+        ;;
+      apps/mobile/src/i18n/locales/*)
+        mobile=true
+        backend=true
+        ;;
+      apps/web/src/messages/*)
+        web=true
+        backend=true
+        ;;
       apps/food-waste-backend/*) backend=true ;;
       apps/mobile/*) mobile=true ;;
       apps/web/*) web=true ;;

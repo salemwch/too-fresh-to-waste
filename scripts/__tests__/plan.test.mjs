@@ -8,9 +8,18 @@
 // "classifies a pull request" cases are the ones that caught it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -281,5 +290,124 @@ describe('plan.sh on a push to master that merges a tested pull request', () => 
 
     assert.equal(p.reuse, 'false');
     assert.deepEqual(p.scopes, ['web']);
+  });
+});
+
+describe('plan.sh runs the suites that read a changed file of another workspace', () => {
+  // Cross-app parity tests (a mobile test reading the backend's error
+  // catalog, a backend spec reading the apps' locale files) run only with
+  // their own workspace's suite. plan.sh lists the files they read so a
+  // change to one also runs the reader. This scans the repository's tests for
+  // such reads and drives plan.sh with each, so a new cross-read that the
+  // table misses fails here rather than in a run that never executes it.
+  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  /** Workspace directory name -> the reader name used below. */
+  const APPS = { 'food-waste-backend': 'backend', mobile: 'mobile', web: 'web' };
+  /** Reader -> the unit-matrix scope that runs its tests. */
+  const SCOPE = { backend: 'backend-1', mobile: 'mobile', web: 'web', rest: 'rest' };
+  const SKIP_DIRS = new Set([
+    'node_modules',
+    'dist',
+    '.next',
+    'coverage',
+    'android',
+    'ios',
+    '.turbo',
+  ]);
+  const TEST_FILE = /\.(test|spec)\.(c|m)?[jt]sx?$/;
+  // A string literal that starts with a path into an app, optionally behind
+  // `../` segments or `apps/`. A path written as separate join() segments is
+  // not seen, so that form is refused below.
+  const PATH_LITERAL =
+    /['"`](?:\.\.\/)*(?:apps\/)?(food-waste-backend|mobile|web)\/((?:src|public|android|ios|test|scripts)\/[^'"`\s]*)/g;
+  const SEGMENTS = /['"]apps['"]\s*,\s*['"](food-waste-backend|mobile|web)['"]/g;
+
+  /** @param {string} dir @returns {string[]} */
+  const testFilesIn = dir => {
+    /** @type {string[]} */
+    const out = [];
+    if (!existsSync(dir)) return out;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) out.push(...testFilesIn(join(dir, entry.name)));
+      } else if (TEST_FILE.test(entry.name)) {
+        out.push(join(dir, entry.name));
+      }
+    }
+    return out;
+  };
+
+  /** Every [reader, path read, test file] where a test names another app's file. */
+  function scan() {
+    /** @type {Array<[string, string]>} */
+    const workspaces = Object.entries(APPS).map(([dir, reader]) => [`apps/${dir}`, reader]);
+    for (const pkg of readdirSync(join(ROOT, 'packages')))
+      workspaces.push([`packages/${pkg}`, 'rest']);
+    /** @type {Array<{ reader: string, path: string, file: string }>} */
+    const reads = [];
+    /** @type {string[]} */
+    const segmented = [];
+    for (const [workspace, reader] of workspaces) {
+      for (const file of testFilesIn(join(ROOT, workspace))) {
+        const where = relative(ROOT, file).split(sep).join('/');
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .forEach((line, i) => {
+            const code = line.trim();
+            // Comments name files for the reader, they do not read them.
+            if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) return;
+            for (const [, app, rest] of line.matchAll(PATH_LITERAL)) {
+              if (APPS[app] === reader) continue;
+              // A templated tail (`${locale}.json`) leaves the directory.
+              reads.push({ reader, path: `apps/${app}/${rest.split('${')[0]}`, file: where });
+            }
+            for (const [, app] of line.matchAll(SEGMENTS)) {
+              if (APPS[app] !== reader) segmented.push(`${where}:${i + 1}`);
+            }
+          });
+      }
+    }
+    return { reads, segmented };
+  }
+
+  const { reads, segmented } = scan();
+
+  it('finds the cross-reads it is meant to see (the scan is not blind)', () => {
+    const seen = reads.map(r => `${r.reader} <- ${r.path}`);
+    for (const known of [
+      'mobile <- apps/food-waste-backend/src/common/errors/catalog/en.ts',
+      'mobile <- apps/food-waste-backend/src/reviews/reviews.service.ts',
+      'mobile <- apps/web/src/lib/mobile-app-link.ts',
+      'backend <- apps/mobile/src/i18n/locales/',
+      'backend <- apps/web/src/messages/',
+    ]) {
+      assert.ok(seen.includes(known), `scan missed ${known}; found:\n${seen.join('\n')}`);
+    }
+  });
+
+  it('finds no read of another app written as path segments, which it cannot follow', () => {
+    assert.deepEqual(segmented, [], 'write the path as one string literal so the scan sees it');
+  });
+
+  const unique = [...new Map(reads.map(r => [`${r.reader} ${r.path}`, r])).values()];
+  for (const { reader, path, file } of unique) {
+    it(`runs ${reader} when ${path} changes (read by ${file})`, () => {
+      const changed = path.endsWith('/') ? `${path}probe.json` : path;
+      const { cwd } = pullRequest([changed]);
+      const p = plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' });
+
+      assert.ok(p.scopes.includes(SCOPE[reader]), `${changed}: ran only ${p.scopes.join(', ')}`);
+      assert.notDeepEqual(p.scopes, ALL, `${changed} ran everything; the table should name it`);
+    });
+  }
+
+  it('keeps the table narrow: another file of the same backend module runs only the backend', () => {
+    const { cwd } = pullRequest(['apps/food-waste-backend/src/reviews/dto/create-review.dto.ts']);
+
+    assert.deepEqual(plan(cwd, { GITHUB_EVENT_NAME: 'pull_request' }).scopes, [
+      'backend-1',
+      'backend-2',
+      'backend-3',
+    ]);
   });
 });

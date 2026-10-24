@@ -8,7 +8,8 @@
  * The backend message is not shown: it is in the request's language, but its
  * wording belongs to the API, and a 5xx or a proxy page carries no usable
  * text. Each code the review endpoint refuses with has its own key, in en / fr
- * / ar (`reviewErrors.test.ts` checks all three).
+ * / ar, unless it is listed as deliberately generic in `reviewErrors.test.ts`,
+ * which reads the codes from the backend's create path and checks both.
  *
  * A leaf module (errorChain only), so the queue can load it without the
  * review screen's UI.
@@ -40,6 +41,10 @@ export const REVIEW_ERROR_KEYS: ReadonlyMap<string, string> = new Map([
   ['REVIEW_ORDER_NOT_YOURS', 'reviews.errors.orderNotYours'],
   ['REVIEWER_INACTIVE', 'reviews.errors.reviewerInactive'],
   ['REVIEW_OFFER_MISMATCH', 'reviews.errors.offerMismatch'],
+  ['REVIEW_ORDER_MISMATCH', 'reviews.errors.orderMismatch'],
+  ['REVIEW_OFFER_NOT_IN_ORDER', 'reviews.errors.offerNotInOrder'],
+  ['REVIEW_ORDER_REQUIRED', 'reviews.errors.orderRequired'],
+  ['REVIEW_OFFER_REQUIRED', 'reviews.errors.offerRequired'],
   ['REVIEW_ESTABLISHMENT_INACTIVE', 'reviews.errors.establishmentInactive'],
   ['REVIEW_OWN_ESTABLISHMENT', 'reviews.errors.ownEstablishment'],
   ['ORDER_NOT_FOUND', 'reviews.errors.orderNotFound'],
