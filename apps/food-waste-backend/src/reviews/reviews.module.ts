@@ -23,7 +23,6 @@ import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { ReviewAnalyticsProcessor } from '../processors/review-analytics.processor';
 import { ReviewModerationProcessor } from '../processors/review-moderation.processor';
 import { ReviewProcessor } from '../processors/review.processor';
-import { ReviewCacheService } from '../services/review-cache.service';
 import { ReviewModerationService } from '../services/review-moderation.service';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
@@ -82,18 +81,6 @@ import { Review, ReviewSchema } from './schemas/review.schema';
           },
         },
       },
-      {
-        name: 'notification-processing',
-        defaultJobOptions: {
-          removeOnComplete: 50,
-          removeOnFail: 25,
-          attempts: 3,
-          backoff: {
-            type: 'exponential',
-            delay: 1000,
-          },
-        },
-      },
     ),
     forwardRef(() => EstablishmentsModule),
     forwardRef(() => OrdersModule),
@@ -106,7 +93,6 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     ReviewsService,
     ReviewAnalyticsService,
     ReviewModerationService,
-    ReviewCacheService,
     ReviewProcessor,
     ReviewAnalyticsProcessor,
     ReviewModerationProcessor,
@@ -196,12 +182,6 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     },
   ],
 
-  exports: [
-    ReviewsService,
-    ReviewAnalyticsService,
-    ReviewModerationService,
-    ReviewCacheService,
-    MongooseModule,
-  ],
+  exports: [ReviewsService, ReviewAnalyticsService, ReviewModerationService, MongooseModule],
 })
 export class ReviewsModule {}
