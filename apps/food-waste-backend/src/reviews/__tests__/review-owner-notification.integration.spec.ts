@@ -3,11 +3,16 @@
  *
  * Before this spec no merchant was ever told: the review processor emitted
  * `notification.new_review`, which nothing listened to. These cases drive the
- * real ReviewOwnerNotifier, ReviewProcessor (content pass), ReviewEventListener
- * (moderator decision), NotificationService, NotificationProcessor and
+ * real ReviewOwnerNotifier, ReviewEventListener (a review written, a
+ * moderator's decision), NotificationService, NotificationProcessor and
  * EmailNotificationService over real models. Stubbed: the Resend HTTP client,
  * push and SMS providers, and the Bull queues (notification jobs are captured
  * and run through the real NotificationProcessor).
+ *
+ * A review is stars plus highlights (owner, 2026-10-24): public the moment it
+ * is written, and the email quotes the sentence the apps show, written from
+ * the rating and the highlights in the recipient's language, never a stored
+ * comment.
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
@@ -46,8 +51,6 @@ import type { SmsNotificationService } from '../../notifications/services/sms-no
 import type { TemplateService } from '../../notifications/services/template.service';
 import type { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationTrigger } from '../../notifications/types/notification.types';
-import { ReviewProcessor, type ReviewJobData } from '../../processors/review.processor';
-import { ReviewModerationService } from '../../services/review-moderation.service';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import { NEW_REVIEW_NOTICE_WINDOW_MS, ReviewOwnerNotifier } from '../review-owner-notifier.service';
 import { ReviewSchema, ReviewStatus, type ReviewDocument } from '../schemas/review.schema';
@@ -62,6 +65,7 @@ const CONFIG: Record<string, string> = {
   EMAIL_FROM_ADDRESS: 'noreply@toofreshtowaste.com',
   WEB_FRONTEND_URL: `${WEB}/`,
 };
+/** A comment an old app version stored; the email never quotes it. */
 const COMMENT = 'Great bread, the croissants were still warm and the staff were lovely.';
 
 interface Mail {
@@ -79,7 +83,6 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
   let notificationModel: Model<Notification>;
   let notifier: ReviewOwnerNotifier;
   let notificationProcessor: NotificationProcessor;
-  let reviewProcessor: ReviewProcessor;
   let listener: ReviewEventListener;
   let config: ConfigService;
   const notificationQueueAdd = jest.fn();
@@ -140,15 +143,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       notifications,
       config,
     );
-    reviewProcessor = new ReviewProcessor(
-      reviewModel,
-      establishmentModel,
-      userModel,
-      new ReviewModerationService(),
-      new EventEmitter2(),
-      notifier,
-    );
-    listener = new ReviewEventListener({ add: jest.fn() } as unknown as Queue, notifier);
+    listener = new ReviewEventListener(notifier);
   });
 
   afterAll(async () => {
@@ -216,6 +211,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       establishmentId,
       type: 'establishment',
       overallRating: 4,
+      tags: ['food', 'pickup'],
       comment: COMMENT,
       status: ReviewStatus.APPROVED,
       isDeleted: false,
@@ -247,7 +243,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     return doc?.['ownerNotifiedAt'] as Date | null | undefined;
   };
 
-  it('emails the owner and the assigned manager, each in their language, with the review and a link', async () => {
+  it('emails the owner and the assigned manager, each in their language, with the review sentence and a link', async () => {
     const owner = await user({ email: 'owner@lac.tn', preferences: { language: 'ar' } });
     const establishmentId = await shop(owner);
     await user({
@@ -274,7 +270,12 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     const toManager = mails.find(m => m.to[0] === 'manager@lac.tn');
     expect(toOwner?.subject).toBe('تقييم جديد 4/5 لـ «Boulangerie Lac»');
     expect(toManager?.subject).toBe('Nouvel avis 4/5 pour « Boulangerie Lac »');
-    expect(toOwner?.html).toContain('the croissants were still warm');
+    expect(toOwner?.html).toContain('طعام لذيذ واستلام سريع! أعجبتني هذه السلة المفاجئة كثيرًا.');
+    expect(toManager?.html).toContain(
+      'Nourriture délicieuse et Retrait rapide ! J’ai vraiment apprécié ce panier surprise.',
+    );
+    // A stored comment is never quoted: the apps no longer show it either.
+    expect(mails.some(m => m.html.includes('the croissants were still warm'))).toBe(false);
     expect(toOwner?.html).toContain(`${WEB}/merchant/reviews`);
     expect(queued().every(r => r.trigger === NotificationTrigger.NEW_REVIEW)).toBe(true);
     expect(queued().every(r => r.priority === 'medium')).toBe(true);
@@ -372,32 +373,41 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
   });
 
   describe('the paths that make a review public', () => {
-    const job = (reviewId: string): Job<ReviewJobData> =>
-      ({ data: { reviewId, action: 'create' } }) as unknown as Job<ReviewJobData>;
+    const created = (reviewId: string, establishmentId: Types.ObjectId) => ({
+      review: { _id: new Types.ObjectId(reviewId) } as unknown as ReviewDocument,
+      establishmentId: establishmentId.toHexString(),
+      reviewerId: new Types.ObjectId().toHexString(),
+    });
 
-    it('the content pass of an approved review announces it', async () => {
+    it('a review is announced when it is written, once, however it is delivered', async () => {
       const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
       const id = await review(establishmentId);
 
-      await reviewProcessor.handleReview(job(id));
+      await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
+      // Redelivered over RabbitMQ: still once.
+      await expect(
+        listener.handleReviewCreatedEventRabbitMQ(created(id, establishmentId)),
+      ).resolves.toBeUndefined();
       const mails = await deliver();
 
       expect(mails.map(m => m.to[0])).toEqual(['owner@lac.tn']);
     });
 
-    it('a review the content pass rejects is never announced', async () => {
-      const establishmentId = await shop(await user());
-      // The pass rejects only at three flags (each check overwrites the
-      // previous status): profanity in the text and the title, and all caps.
-      const id = await review(establishmentId, {
-        title: 'Total scam',
-        comment: 'THE CASHIER WAS AN IDIOT AND THIS PLACE IS A SCAM.',
-      });
+    it('a review with no highlight is announced with the plain sentence for its rating', async () => {
+      const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
+      const id = await review(establishmentId, { tags: [], overallRating: 2 });
 
-      await reviewProcessor.handleReview(job(id));
+      await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
+      const [mail] = await deliver();
 
-      const stored = await reviewModel.collection.findOne({ _id: new Types.ObjectId(id) });
-      expect(stored?.['status']).toBe(ReviewStatus.REJECTED);
+      expect(mail?.html).toContain(
+        'Disappointing experience. The bag did not meet my expectations.',
+      );
+    });
+
+    it('a malformed created event is acknowledged and announces nothing', async () => {
+      await expect(listener.handleReviewCreatedEventRabbitMQ({})).resolves.toBeUndefined();
+      await expect(listener.handleReviewCreatedEventRabbitMQ(null)).resolves.toBeUndefined();
       expect(queued()).toEqual([]);
     });
 
@@ -405,7 +415,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
       const id = await review(establishmentId, { status: ReviewStatus.PENDING });
 
-      await reviewProcessor.handleReview(job(id));
+      await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
       expect(queued()).toEqual([]);
 
       await reviewModel.collection.updateOne(

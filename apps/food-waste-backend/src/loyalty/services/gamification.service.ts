@@ -7,6 +7,7 @@ import { LOYALTY_REVIEWED_ORDER_IDS_MAX } from '../../common/constants/document-
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { Model, Types } from 'mongoose';
 
+import { REVIEW_POINTS } from '../constants/review-points';
 import { LoyaltyService } from '../loyalty.service';
 import {
   LoyaltyAccount,
@@ -55,9 +56,9 @@ export const GAMIFICATION_CONSTANTS = {
   PURCHASE_STREAK_POINTS: 10,
   PURCHASE_STREAK_MAX_PER_SEASON: 6,
 
-  // Review Points: 1 review per order (6+ words) → 10 points
-  REVIEW_MIN_WORDS: 6,
-  REVIEW_POINTS: 10,
+  // Review Points: 10 per reviewed order, once. No word count: a review is
+  // stars plus highlights, no text (owner decision 2026-10-24).
+  REVIEW_POINTS,
 } as const;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1218,24 +1219,9 @@ export class GamificationService {
   async awardReviewPoints(
     userId: string,
     orderId: string,
-    reviewText: string,
   ): Promise<{ awarded: boolean; pointsAwarded: number; reason?: string }> {
-    /*
-     * Validate before touching the database. A too-short review is the common
-     * rejection and costs nothing to detect, so it should not consume a write.
-     */
-    const wordCount = reviewText
-      .trim()
-      .split(/\s+/)
-      .filter(w => w.length > 0).length;
-    if (wordCount < GAMIFICATION_CONSTANTS.REVIEW_MIN_WORDS) {
-      return {
-        awarded: false,
-        pointsAwarded: 0,
-        reason: `Review must have at least ${GAMIFICATION_CONSTANTS.REVIEW_MIN_WORDS} words (you have ${wordCount})`,
-      };
-    }
-
+    // No word count: a review is stars plus highlights, no text (owner,
+    // 2026-10-24). Every reviewed order is paid, once.
     const orderObjectId = new Types.ObjectId(orderId);
     const pointsAwarded = GAMIFICATION_CONSTANTS.REVIEW_POINTS;
 
@@ -1404,7 +1390,9 @@ export class GamificationService {
         totalReviews: account.reviewTracking?.totalReviewsCount || 0,
         totalPointsFromReviews: account.reviewTracking?.totalReviewPoints || 0,
         pointsPerReview: GAMIFICATION_CONSTANTS.REVIEW_POINTS,
-        minWordsRequired: GAMIFICATION_CONSTANTS.REVIEW_MIN_WORDS,
+        // Deprecated (expand/contract): installed apps read it. A review has no
+        // text any more, so no word is required.
+        minWordsRequired: 0,
       },
     };
   }

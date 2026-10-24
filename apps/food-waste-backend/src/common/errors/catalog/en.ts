@@ -198,7 +198,6 @@ export const EN = {
   LOYALTY_ACCOUNT_EXISTS: 'This account already has a loyalty account.',
   LOYALTY_ACCOUNT_NOT_FOUND: 'Your loyalty account is not set up yet.',
   CHALLENGE_NOT_ENDED: 'No challenge has ended yet, so there is no prize to claim.',
-  LOYALTY_TIERS_MISSING: 'Loyalty levels are not set up.',
   REFERRER_NOT_FOUND: 'This referral link is not valid.',
   LEADERBOARD_NOT_LISTED: 'You are not on the leaderboard.',
   LEADERBOARD_CLAIM_GRAND_PRIZE:
@@ -293,10 +292,8 @@ export const EN = {
   COMMUNITY_FUND_NO_ESTABLISHMENT:
     'We could not find the establishment linked to your account, so there is no community fund to show yet.',
   REVIEW_NOT_YOURS: 'You can only change your own reviews.',
-  REVIEW_RESPONSE_NOT_ALLOWED: 'You can only respond to reviews of your own establishment.',
   REVIEW_ORDER_NOT_COMPLETED: 'You can review an order once you have collected it.',
   REVIEW_ORDER_NOT_YOURS: 'You can only review your own orders.',
-  REVIEW_TOO_OLD: 'Reviews can only be edited within 30 days.',
   REVIEW_ESTABLISHMENT_INACTIVE: 'This establishment is not active, so it cannot be reviewed.',
   REVIEW_OWN_ESTABLISHMENT: 'You cannot review your own establishment.',
   REVIEW_FAILED: 'Could not save the review. Please try again.',
@@ -305,7 +302,6 @@ export const EN = {
   REVIEW_NOT_FOUND: 'We could not find this review.',
   REVIEWER_INACTIVE: 'This account cannot post reviews.',
   REVIEW_ALREADY_REPORTED: 'You have already reported this review.',
-  REVIEW_ALREADY_RESPONDED: 'You have already responded to this review.',
   REVIEW_ALREADY_EXISTS: 'You have already reviewed this order.',
   PASSWORD_OAUTH_ACCOUNT: 'This account signs in with Google, so it has no password to set.',
   CURRENT_PASSWORD_INCORRECT: 'Your current password is incorrect.',

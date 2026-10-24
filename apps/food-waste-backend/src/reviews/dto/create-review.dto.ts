@@ -1,4 +1,3 @@
-import { PartialType } from '@nestjs/mapped-types';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type, Transform } from 'class-transformer';
 import {
@@ -13,7 +12,8 @@ import {
   Max,
   Length,
   ValidateNested,
-  IsObject,
+  IsInt,
+  MaxLength,
   ArrayMaxSize,
   IsIn,
   Matches,
@@ -22,9 +22,6 @@ import {
 } from 'class-validator';
 
 import type {
-  CreateReviewInput,
-  UpdateReviewInput,
-  ReviewResponseInput,
   ReviewModerationInput,
   ReviewInteractionInput,
   ReviewReportInput,
@@ -34,34 +31,7 @@ import type {
 } from '@foodwaste/shared';
 
 import { ReviewStatus, ReviewType, SentimentType } from '../schemas/review.schema';
-
-function trimTransform({ value }: { value: unknown }): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
-
-function parseMetadataTransform({ value }: { value: unknown }): Record<string, unknown> {
-  if (value === null || value === undefined) {
-    return {};
-  }
-
-  if (typeof value === 'string') {
-    try {
-      const parsed: unknown = JSON.parse(value);
-      return parsed !== null &&
-        parsed !== undefined &&
-        typeof parsed === 'object' &&
-        !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : {};
-    } catch {
-      return {};
-    }
-  }
-
-  return value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
+import { REVIEW_HIGHLIGHTS } from '../utils/review-highlights';
 
 class DetailedRatingsDto {
   @ApiPropertyOptional({
@@ -143,7 +113,16 @@ class DetailedRatingsDto {
   sustainability?: number | undefined;
 }
 
-export class CreateReviewDto implements CreateReviewInput {
+/**
+ * A review is stars plus highlight chips (owner, 2026-10-24): the consumer
+ * writes no text, and the server derives everything else from the rating and
+ * the highlights (`reviews/utils/review-highlights.ts`).
+ *
+ * Old app versions still send `comment`, `detailedRatings` and
+ * `isRecommended`. They are accepted, so an installed app keeps working, and
+ * ignored: none of them is stored as sent.
+ */
+export class CreateReviewDto {
   @ApiProperty({
     description: 'ID of the establishment being reviewed',
     example: '507f1f77bcf86cd799439011',
@@ -181,147 +160,67 @@ export class CreateReviewDto implements CreateReviewInput {
   type: ReviewType = ReviewType.ESTABLISHMENT;
 
   @ApiProperty({
-    description: 'Overall rating from 1 to 5',
+    type: Number,
+    description: 'Overall rating, whole stars from 1 to 5',
     minimum: 1,
     maximum: 5,
     example: 4,
   })
-  @IsNumber({}, { message: 'Overall rating must be a number' })
+  @IsInt({ message: 'Overall rating must be a whole number of stars' })
   @Min(1, { message: 'Rating must be at least 1' })
   @Max(5, { message: 'Rating must be at most 5' })
-  @Transform(({ value }) => Number(value))
+  @Transform(({ value }) => (typeof value === 'string' ? Number(value) : value))
   overallRating!: number;
 
   @ApiPropertyOptional({
-    description: 'Detailed ratings for different aspects',
+    description: `Highlights the reviewer picked, each once. One of: ${REVIEW_HIGHLIGHTS.join(', ')}.`,
+    type: [String],
+    enum: REVIEW_HIGHLIGHTS,
+    maxItems: REVIEW_HIGHLIGHTS.length,
+    example: ['food', 'value'],
+  })
+  @IsOptional()
+  @IsArray({ message: 'Tags must be an array' })
+  @ArrayMaxSize(REVIEW_HIGHLIGHTS.length, { message: 'Too many highlights' })
+  @IsIn(REVIEW_HIGHLIGHTS, { each: true, message: 'Unknown highlight' })
+  @Transform(({ value }) =>
+    Array.isArray(value)
+      ? [...new Set(value.map(t => (typeof t === 'string' ? t.toLowerCase().trim() : t)))]
+      : value,
+  )
+  tags?: string[] | undefined;
+
+  @ApiPropertyOptional({
+    type: String,
+    deprecated: true,
+    description:
+      'Deprecated, ignored. Sent by app versions before structured reviews; never stored. The sentence readers see is written from the rating and the highlights, in their language.',
+    maxLength: 2000,
+  })
+  @IsOptional()
+  @IsString({ message: 'Comment must be a string' })
+  @MaxLength(2000, { message: 'Comment must be at most 2000 characters' })
+  comment?: string | undefined;
+
+  @ApiPropertyOptional({
     type: DetailedRatingsDto,
+    deprecated: true,
+    description:
+      'Deprecated, ignored. The server scores each picked highlight with the overall rating.',
   })
   @IsOptional()
   @ValidateNested()
   @Type(() => DetailedRatingsDto)
   detailedRatings?: DetailedRatingsDto | undefined;
 
-  @ApiProperty({
-    description: 'Review comment text',
-    minLength: 10,
-    maxLength: 2000,
-    example: 'Great food, excellent service, and amazing value for money!',
-  })
-  @IsString({ message: 'Comment must be a string' })
-  @Length(10, 2000, { message: 'Comment must be between 10 and 2000 characters' })
-  @Transform(trimTransform)
-  comment!: string;
-
-  @ApiPropertyOptional({
-    type: String,
-    description: 'Review title/summary',
-    minLength: 3,
-    maxLength: 100,
-    example: 'Outstanding experience!',
-  })
-  @IsOptional()
-  @IsString({ message: 'Title must be a string' })
-  @Length(3, 100, { message: 'Title must be between 3 and 100 characters' })
-  @Transform(trimTransform)
-  title?: string | undefined;
-
-  @ApiPropertyOptional({
-    description: 'Array of image URLs or files',
-    type: [String],
-    maxItems: 10,
-    example: ['https://example.com/image1.jpg', 'https://example.com/image2.jpg'],
-  })
-  @IsOptional()
-  @IsArray({ message: 'Images must be an array' })
-  @ArrayMaxSize(10, { message: 'Maximum 10 images allowed' })
-  @IsString({ each: true, message: 'Each image must be a string URL' })
-  images?: string[] | undefined;
-
-  @ApiPropertyOptional({
-    type: String,
-    description: 'Location where review was written',
-    maxLength: 100,
-    example: 'Paris, France',
-  })
-  @IsOptional()
-  @IsString({ message: 'Reviewer location must be a string' })
-  @Length(1, 100, { message: 'Reviewer location must be between 1 and 100 characters' })
-  reviewerLocation?: string | undefined;
-
-  @ApiPropertyOptional({
-    description: 'Tags associated with the review',
-    type: [String],
-    maxItems: 10,
-    example: ['fresh', 'healthy', 'sustainable', 'delicious'],
-  })
-  @IsOptional()
-  @IsArray({ message: 'Tags must be an array' })
-  @ArrayMaxSize(10, { message: 'Maximum 10 tags allowed' })
-  @IsString({ each: true, message: 'Each tag must be a string' })
-  @Transform(({ value }) => {
-    if (Array.isArray(value)) {
-      return value.map((t: string) => t.toLowerCase().trim());
-    }
-    if (typeof value === 'string') {
-      return value.split(',').map(t => t.toLowerCase().trim());
-    }
-    return [];
-  })
-  tags?: string[] | undefined;
-
   @ApiPropertyOptional({
     type: Boolean,
-    description: 'Whether the reviewer recommends this establishment',
-    default: false,
-    example: true,
+    deprecated: true,
+    description: 'Deprecated, ignored. The server sets it: true from 4 stars.',
   })
   @IsOptional()
   @IsBoolean({ message: 'Is recommended must be a boolean' })
-  @Transform(({ value }) => value === 'true')
   isRecommended?: boolean | undefined;
-
-  @ApiPropertyOptional({
-    type: 'object',
-    additionalProperties: true,
-    description: 'Additional metadata for the review',
-
-    example: { deviceType: 'mobile', browserType: 'chrome' },
-  })
-  @IsOptional()
-  @IsObject({ message: 'Metadata must be an object' })
-  @Transform(parseMetadataTransform)
-  metadata?: Record<string, unknown> | undefined;
-}
-
-export class UpdateReviewDto extends PartialType(CreateReviewDto) implements UpdateReviewInput {
-  @ApiPropertyOptional({
-    type: String,
-    description: 'Reason for updating the review',
-    maxLength: 500,
-    example: 'Updated after second visit',
-  })
-  @IsOptional()
-  @IsString({ message: 'Update reason must be a string' })
-  @Length(1, 500, { message: 'Update reason must be between 1 and 500 characters' })
-  updateReason?: string | undefined;
-
-  /** Backend-only: set by auto-moderation, not part of client input schema. */
-  @IsOptional()
-  @IsEnum(ReviewStatus, { message: 'Invalid review status' })
-  status?: ReviewStatus | undefined;
-}
-
-export class ReviewResponseDto implements ReviewResponseInput {
-  @ApiProperty({
-    description: 'Response text to the review',
-    minLength: 5,
-    maxLength: 1000,
-    example: 'Thank you for your wonderful feedback! We are delighted you enjoyed your experience.',
-  })
-  @IsString({ message: 'Response text must be a string' })
-  @Length(5, 1000, { message: 'Response must be between 5 and 1000 characters' })
-  @Transform(trimTransform)
-  responseText!: string;
 }
 
 export class ReviewModerationDto implements ReviewModerationInput {

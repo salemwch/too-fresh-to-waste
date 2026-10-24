@@ -6,17 +6,19 @@
  * - `GET /reviews/:id` compared `review.reviewerId.toString()` with the
  *   caller, but `findOne` replaces `reviewerId` with the reviewer's name and
  *   avatar, so the author of a review still awaiting moderation was refused
- *   their own review, and so was `PATCH /reviews/:id`, which re-reads it.
+ *   their own review.
  * - A caller who may not see a review that moderation has not approved got
- *   403 where an unknown id gets 404 (`GET`, `PATCH`, `DELETE`,
- *   `POST :id/response`), and `POST :id/interact` / `POST :id/report` acted on
+ *   403 where an unknown id gets 404 (`GET`, `DELETE`), and `POST :id/interact` / `POST :id/report` acted on
  *   it, so the answer told anyone the id existed.
  * - `POST :id/share` checked nothing: anyone bumped the share count of a
  *   hidden review, and an unknown id answered 200.
  * - Only `GET` told the visibility rule which establishment the caller is
  *   assigned to; the sibling routes left it out, so the location manager of
  *   the shop was a stranger to its pending review there (404 where `GET`
- *   showed it), and `PATCH` answered 403 with files and 404 without.
+ *   showed it).
+ * - A review is stars plus highlights (owner, 2026-10-24): it is not edited
+ *   and not answered, so `PATCH /reviews/:id` and `POST :id/response` are
+ *   gone for everyone, the author and the shop's owner included.
  *
  * A review moderation has not approved is seen by staff, its author, and the
  * people who work on the reviewed establishment (its owner, its assigned
@@ -38,7 +40,6 @@ import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { AppLoggerService } from '../../common/services/logger.service';
-import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
 import { RateLimitGuard } from '../../common/validators/RateLimitGuard';
 import {
   Establishment,
@@ -71,7 +72,6 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
   let base: string;
   let caller: Caller;
   let reviews: Collection;
-  const uploadFiles = jest.fn();
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
@@ -150,7 +150,6 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
       providers: [
         { provide: ReviewsService, useValue: service },
         { provide: AppLoggerService, useValue: { error: jest.fn(), log: jest.fn() } },
-        { provide: SupabaseStorageService, useValue: { uploadFiles } },
         { provide: getModelToken(Establishment.name), useValue: establishmentModel },
       ],
     })
@@ -185,16 +184,6 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
   }, 60_000);
 
   beforeEach(async () => {
-    uploadFiles.mockReset();
-    uploadFiles.mockResolvedValue([
-      {
-        downloadURL: 'https://cdn.test/review.jpg',
-        fileName: 'review.jpg',
-        size: 3,
-        mimeType: 'image/jpeg',
-        uploadedAt: new Date(),
-      },
-    ]);
     await reviews.deleteMany({});
     const review = (_id: Types.ObjectId, status: ReviewStatus) => ({
       _id,
@@ -229,17 +218,10 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
     await connection.close();
   });
 
-  async function call(
-    method: string,
-    path: string,
-    who: Caller,
-    body?: Json | FormData,
-  ): Promise<Answer> {
+  async function call(method: string, path: string, who: Caller, body?: Json): Promise<Answer> {
     caller = who;
     const init: RequestInit = { method };
-    if (body instanceof FormData) {
-      init.body = body;
-    } else if (body) {
+    if (body) {
       init.body = JSON.stringify(body);
       init.headers = { 'content-type': 'application/json' };
     }
@@ -257,12 +239,6 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
       throw new Error(`review ${id.toHexString()} is gone`);
     }
     return doc as unknown as Json;
-  }
-
-  function imageForm(): FormData {
-    const form = new FormData();
-    form.append('images', new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }), 'a.jpg');
-    return form;
   }
 
   describe('GET /reviews/:id', () => {
@@ -289,41 +265,25 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
     });
   });
 
-  describe('PATCH /reviews/:id', () => {
-    it('the author edits their review while it awaits moderation', async () => {
-      const a = await call('PATCH', `/reviews/${pendingId.toHexString()}`, REVIEWER, {
-        comment: 'Very good bread, friendly staff, fair prices.',
-      });
-      expect(shape(a)).toEqual({ status: 200, code: undefined });
-      expect((await stored(pendingId))['isEdited']).toBe(true);
-    });
-
-    it('another consumer gets what an unknown id gets, uploads nothing and changes nothing', async () => {
-      const hidden = await call(
-        'PATCH',
-        `/reviews/${pendingId.toHexString()}`,
-        OTHER_CONSUMER,
-        imageForm(),
-      );
-      const unknown = await call(
-        'PATCH',
-        `/reviews/${unknownId.toHexString()}`,
-        OTHER_CONSUMER,
-        imageForm(),
-      );
-      expect(shape(hidden)).toEqual(shape(unknown));
-      expect(shape(hidden)).toEqual({ status: 404, code: 'REVIEW_NOT_FOUND' });
-      expect(uploadFiles).not.toHaveBeenCalled();
-      expect((await stored(pendingId))['isEdited']).toBe(false);
-    });
-
-    it('another consumer is refused an approved review they can read', async () => {
-      const a = await call('PATCH', `/reviews/${approvedId.toHexString()}`, OTHER_CONSUMER, {
-        comment: 'Someone else rewriting this review.',
-      });
-      expect(shape(a)).toEqual({ status: 403, code: 'REVIEW_NOT_YOURS' });
-      expect((await stored(approvedId))['isEdited']).toBe(false);
-    });
+  describe('PATCH /reviews/:id is gone', () => {
+    it.each(['REVIEWER', 'ADMIN'])(
+      '%s cannot edit a review: no such route, nothing changes',
+      async name => {
+        const a = await call(
+          'PATCH',
+          `/reviews/${pendingId.toHexString()}`,
+          ACTORS[name] as Caller,
+          {
+            overallRating: 1,
+          },
+        );
+        expect(a.status).toBe(404);
+        expect(a.code).not.toBe('REVIEW_NOT_FOUND');
+        const doc = await stored(pendingId);
+        expect(doc['overallRating']).toBe(4);
+        expect(doc['isEdited']).toBe(false);
+      },
+    );
   });
 
   describe('DELETE /reviews/:id', () => {
@@ -348,43 +308,21 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
     });
   });
 
-  describe('POST /reviews/:id/response', () => {
-    const body = { responseText: 'Thank you for coming by!' };
-
-    it('another merchant gets what an unknown id gets and answers nothing', async () => {
-      const hidden = await call(
-        'POST',
-        `/reviews/${pendingId.toHexString()}/response`,
-        OTHER_MERCHANT,
-        body,
-      );
-      const unknown = await call(
-        'POST',
-        `/reviews/${unknownId.toHexString()}/response`,
-        OTHER_MERCHANT,
-        body,
-      );
-      expect(shape(hidden)).toEqual(shape(unknown));
-      expect(shape(hidden)).toEqual({ status: 404, code: 'REVIEW_NOT_FOUND' });
-      expect((await stored(pendingId))['responses']).toEqual([]);
-    });
-
-    it('another merchant is refused an approved review they can read', async () => {
-      const a = await call(
-        'POST',
-        `/reviews/${approvedId.toHexString()}/response`,
-        OTHER_MERCHANT,
-        body,
-      );
-      expect(shape(a)).toEqual({ status: 403, code: 'REVIEW_RESPONSE_NOT_ALLOWED' });
-      expect((await stored(approvedId))['responses']).toEqual([]);
-    });
-
-    it('the owner of the establishment answers', async () => {
-      const a = await call('POST', `/reviews/${approvedId.toHexString()}/response`, OWNER, body);
-      expect(shape(a)).toEqual({ status: 201, code: undefined });
-      expect((await stored(approvedId))['responses']).toHaveLength(1);
-    });
+  describe('POST /reviews/:id/response is gone', () => {
+    it.each(['OWNER', 'ADMIN'])(
+      '%s cannot answer a review: no such route, nothing stored',
+      async name => {
+        const a = await call(
+          'POST',
+          `/reviews/${approvedId.toHexString()}/response`,
+          ACTORS[name] as Caller,
+          { responseText: 'Thank you for coming by!' },
+        );
+        expect(a.status).toBe(404);
+        expect(a.code).not.toBe('REVIEW_NOT_FOUND');
+        expect((await stored(approvedId))['responses']).toEqual([]);
+      },
+    );
   });
 
   describe.each([
@@ -493,45 +431,15 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
       }
     }
 
-    const imageFile = (): Express.Multer.File =>
-      ({
-        originalname: 'a.jpg',
-        mimetype: 'image/jpeg',
-        size: 3,
-        buffer: Buffer.from([1, 2, 3]),
-      }) as Express.Multer.File;
-
     it('the assigned manager sees the pending review on GET', async () => {
       const a = await outcome(controller.findOne(pendingId.toHexString(), req(MANAGER)));
       expect(a).toEqual({ status: 200, code: undefined });
-    });
-
-    it('PATCH: the assigned manager is refused as one who can see it, with or without files', async () => {
-      const id = pendingId.toHexString();
-      const withFiles = await outcome(
-        controller.update(id, { comment: 'Written by the shop.' }, [imageFile()], req(MANAGER)),
-      );
-      const withoutFiles = await outcome(
-        controller.update(id, { comment: 'Written by the shop.' }, undefined, req(MANAGER)),
-      );
-      expect(withoutFiles).toEqual(withFiles);
-      expect(withoutFiles).toEqual({ status: 403, code: 'REVIEW_NOT_YOURS' });
-      expect(uploadFiles).not.toHaveBeenCalled();
-      expect((await stored(pendingId))['isEdited']).toBe(false);
     });
 
     it('DELETE: the assigned manager is refused as one who can see it', async () => {
       const a = await outcome(controller.remove(pendingId.toHexString(), req(MANAGER)));
       expect(a).toEqual({ status: 403, code: 'REVIEW_NOT_YOURS' });
       expect((await stored(pendingId))['isDeleted']).toBe(false);
-    });
-
-    it('POST :id/response: the assigned manager is refused as one who can see it', async () => {
-      const a = await outcome(
-        controller.addResponse(pendingId.toHexString(), { responseText: 'Merci !' }, req(MANAGER)),
-      );
-      expect(a).toEqual({ status: 403, code: 'REVIEW_RESPONSE_NOT_ALLOWED' });
-      expect((await stored(pendingId))['responses']).toEqual([]);
     });
 
     it('POST :id/interact: the assigned manager acts on the pending review', async () => {

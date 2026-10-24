@@ -225,14 +225,14 @@ export class Review {
     sustainability?: number;
   };
 
-  @Prop({
-    required: true,
-    type: String,
-    minlength: 10,
-    maxlength: 2000,
-    trim: true,
-  })
-  comment!: string;
+  /**
+   * Free text, written by app versions before structured reviews (owner,
+   * 2026-10-24). New reviews carry none: readers get a sentence written from
+   * the rating and the highlights (`tags`), in their language. Kept optional so
+   * the reviews already stored still read.
+   */
+  @Prop({ type: String, maxlength: 2000, trim: true })
+  comment?: string | undefined;
 
   @Prop({ type: String, minlength: 3, maxlength: 100, trim: true })
   title?: string;

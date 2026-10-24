@@ -233,8 +233,18 @@ describe('every job the backend queues', () => {
   const found = scan(files, stringConstants(files));
 
   it('reads producers and processors, so it cannot pass vacuously', () => {
-    expect(found.produced.length).toBeGreaterThan(5);
-    expect(found.handled.size).toBeGreaterThan(5);
+    // Producers known to exist, rather than a count: a scan that stops seeing
+    // them fails here, and a new producer needs no number bumped.
+    const produced = new Set(found.produced.map(p => `${p.queue} ${p.job}`));
+    for (const known of [
+      'donations post-donation',
+      'driver-delivery-timeouts auto-unassign-stale-delivery',
+      'notifications send-notification',
+      'pickup-reminders send-2h-reminder',
+    ]) {
+      expect(produced).toContain(known);
+      expect(found.handled).toContain(known);
+    }
   });
 
   it('resolves every queue and job name it meets', () => {

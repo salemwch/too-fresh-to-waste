@@ -12,16 +12,12 @@ import {
   HttpCode,
   HttpStatus,
   ValidationPipe,
-  UseInterceptors,
-  UploadedFiles,
   ParseIntPipe,
   DefaultValuePipe,
   BadRequestException,
   Logger,
-  InternalServerErrorException,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiOperation, ApiResponse, ApiConsumes } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -29,14 +25,10 @@ import { AuthenticatedRequest } from '../common/decorators/get-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ProSubscriptionGuard } from '../common/guards/pro-subscription.guard';
-import { AppLoggerService } from '../common/services/logger.service';
-import { SupabaseStorageService } from '../common/services/supabase-storage.service';
 import { RateLimitGuard } from '../common/validators/RateLimitGuard';
 
 import {
   CreateReviewDto,
-  UpdateReviewDto,
-  ReviewResponseDto,
   ReviewModerationDto,
   ReviewInteractionDto,
   ReviewReportDto,
@@ -45,7 +37,7 @@ import {
   BulkReviewModerationDto,
 } from './dto/create-review.dto';
 import { ReviewsService, reviewViewerOf } from './reviews.service';
-import { ReviewImages, ReviewStatus } from './schemas/review.schema';
+import { ReviewStatus } from './schemas/review.schema';
 
 import { appError } from '../common/errors';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
@@ -55,22 +47,22 @@ import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 export class ReviewsController {
   private readonly logger = new Logger(ReviewsController.name);
 
-  constructor(
-    private readonly reviewsService: ReviewsService,
-    private readonly appLogger: AppLoggerService,
-    private readonly supabaseStorageService: SupabaseStorageService,
-  ) {}
+  constructor(private readonly reviewsService: ReviewsService) {}
 
+  /**
+   * A review is stars plus highlights (owner, 2026-10-24): JSON only, no
+   * images, no text stored. Errors reach the client as they are thrown, so
+   * the app can tell "already reviewed" (409 REVIEW_ALREADY_EXISTS) from a
+   * failure worth retrying.
+   */
   @Post()
   @UseGuards(RolesGuard)
   @Roles(UserRole.CONSUMER)
   @UseGuards(RateLimitGuard)
-  @UseInterceptors(FilesInterceptor('images', 10))
-  @ApiOperation({ summary: 'Create a new review' })
-  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Create a review: stars and highlights' })
   @ApiResponse({
     status: 201,
-    description: 'Review created successfully',
+    description: 'Review created and public',
     schema: {
       example: {
         success: true,
@@ -78,7 +70,7 @@ export class ReviewsController {
         data: {
           id: '507f1f77bcf86cd799439011',
           overallRating: 5,
-          comment: 'Excellent food and service!',
+          tags: ['food', 'value'],
           status: 'approved',
           createdAt: '2024-08-30T10:00:00.000Z',
         },
@@ -92,64 +84,17 @@ export class ReviewsController {
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body(ValidationPipe) createReviewDto: CreateReviewDto,
-    @UploadedFiles() files: Express.Multer.File[] | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
     if (!req.user.userId) {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
-    try {
-      const uploadedFiles = files ?? [];
-      let processedImages: ReviewImages[] = [];
-
-      // Upload images to Supabase Storage if provided
-      if (uploadedFiles.length > 0) {
-        const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
-          folder: 'reviews',
-          makePublic: true,
-          imageProcessing: {
-            maxWidth: 1200,
-            maxHeight: 800,
-            quality: 85,
-            format: 'jpeg',
-          },
-          metadata: {
-            uploadedBy: req.user.userId,
-            category: 'review-image',
-            reviewId: 'pending', // Will be updated after review creation
-          },
-        });
-
-        processedImages = uploadResults.map(result => ({
-          url: result.downloadURL,
-          filename: result.fileName,
-          size: result.size,
-          mimeType: result.mimeType,
-          uploadedAt: result.uploadedAt,
-          isVerified: false,
-        }));
-      }
-
-      const reviewData = {
-        ...createReviewDto,
-        images: processedImages as unknown as string[],
-      };
-
-      const review = await this.reviewsService.create(reviewData, req.user.userId);
-
-      return {
-        success: true,
-        message: 'Review created successfully',
-        data: review,
-      };
-    } catch (error) {
-      this.appLogger.error(
-        'Failed to create review',
-        error instanceof Error ? error.stack : String(error),
-        'ReviewController',
-      );
-      throw new InternalServerErrorException(appError('REVIEW_FAILED'));
-    }
+    const review = await this.reviewsService.create(createReviewDto, req.user.userId);
+    return {
+      success: true,
+      message: 'Review created successfully',
+      data: review,
+    };
   }
 
   @Get()
@@ -464,117 +409,6 @@ export class ReviewsController {
     }
   }
 
-  @Patch(':id')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.CONSUMER, UserRole.ADMIN)
-  @UseInterceptors(FilesInterceptor('images', 10))
-  @ApiOperation({ summary: 'Update a review' })
-  @ApiConsumes('multipart/form-data')
-  @ApiResponse({ status: 200, description: 'Review updated successfully' })
-  @ApiResponse({ status: 403, description: 'Can only update your own reviews' })
-  @ApiResponse({ status: 404, description: 'Review not found' })
-  async update(
-    @ObjectIdParam('id') id: string,
-    @Body(ValidationPipe) updateReviewDto: UpdateReviewDto,
-    @UploadedFiles() files: Express.Multer.File[] | undefined,
-    @Request() req: AuthenticatedRequest,
-  ) {
-    if (!req.user.userId) {
-      throw new BadRequestException(appError('AUTH_REQUIRED'));
-    }
-    try {
-      const uploadedFiles = files ?? [];
-      let newImages: ReviewImages[] = [];
-
-      // Upload new images to Supabase Storage if provided - only once the
-      // caller is known to be the author, so nobody stores files against a
-      // review they cannot change.
-      if (uploadedFiles.length > 0) {
-        await this.reviewsService.assertCanEditReview(id, reviewViewerOf(req.user));
-        const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
-          folder: 'reviews',
-          makePublic: true,
-          imageProcessing: {
-            maxWidth: 1200,
-            maxHeight: 800,
-            quality: 85,
-            format: 'jpeg',
-          },
-          metadata: {
-            uploadedBy: req.user.userId,
-            category: 'review-image-update',
-            reviewId: id,
-          },
-        });
-
-        newImages = uploadResults.map(result => ({
-          url: result.downloadURL,
-          filename: result.fileName,
-          size: result.size,
-          mimeType: result.mimeType,
-          uploadedAt: result.uploadedAt,
-          isVerified: false,
-        }));
-      }
-
-      const reviewData: UpdateReviewDto = {
-        ...updateReviewDto,
-        ...(newImages.length > 0 && {
-          images: [...(updateReviewDto.images ?? []), ...(newImages as unknown as string[])],
-        }),
-      };
-
-      const updatedReview = await this.reviewsService.update(
-        id,
-        reviewData,
-        reviewViewerOf(req.user),
-      );
-
-      return {
-        success: true,
-        message: 'Review updated successfully',
-        data: updatedReview,
-      };
-    } catch (error) {
-      this.logger.error(`Failed to update review ${id}:`, error);
-      throw error;
-    }
-  }
-
-  @Post(':id/response')
-  @UseGuards(RolesGuard)
-  @Roles(UserRole.MERCHANT, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Add response to a review (Merchant/Admin only)' })
-  @ApiResponse({ status: 201, description: 'Response added successfully' })
-  @ApiResponse({ status: 403, description: 'Can only respond to reviews of your establishments' })
-  @ApiResponse({ status: 409, description: 'You have already responded to this review' })
-  @HttpCode(HttpStatus.CREATED)
-  async addResponse(
-    @ObjectIdParam('id') reviewId: string,
-    @Body(ValidationPipe) responseDto: ReviewResponseDto,
-    @Request() req: AuthenticatedRequest,
-  ) {
-    if (!req.user.userId) {
-      throw new BadRequestException(appError('AUTH_REQUIRED'));
-    }
-    try {
-      const review = await this.reviewsService.addResponse(
-        reviewId,
-        responseDto,
-        reviewViewerOf(req.user),
-      );
-
-      return {
-        success: true,
-        message: 'Response added successfully',
-        data: review,
-      };
-    } catch (error) {
-      this.logger.error(`Failed to add response to review ${reviewId}:`, error);
-      throw error;
-    }
-  }
-
   @Post(':id/interact')
   @UseGuards(RolesGuard)
   @Roles(UserRole.CONSUMER, UserRole.MERCHANT)
@@ -771,7 +605,9 @@ export class ReviewsController {
   @Get('trending/keywords')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
   @Roles(UserRole.ADMIN, UserRole.MERCHANT)
-  @ApiOperation({ summary: 'Get trending keywords from reviews' })
+  @ApiOperation({
+    summary: 'The highlights picked most: [{ keyword, count }], keyword a highlight key',
+  })
   @ApiResponse({ status: 200, description: 'Trending keywords retrieved successfully' })
   async getTrendingKeywords(
     @Request() req: AuthenticatedRequest,

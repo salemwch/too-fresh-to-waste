@@ -625,17 +625,6 @@ class ReviewAnalyticsResponseDto {
   @IsNumber()
   @Min(0)
   reviewsModerationQueue!: number;
-
-  @ApiProperty({
-    description: 'Establishment response rate to reviews as percentage',
-    example: 87.5,
-    minimum: 0,
-    maximum: 100,
-  })
-  @IsNumber()
-  @Min(0)
-  @Max(100)
-  responseRate!: number;
 }
 
 // Establishment Revenue DTO

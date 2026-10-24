@@ -225,13 +225,15 @@ const LISTENERS_PER_QUEUE = 4;
  * One connection factory for every Bull queue, so they share instead of each
  * opening its own set.
  *
- * Bull opens three connections *per queue* by default. There are six queues —
- * donations, pickup-reminders, review-processing, search-indexing, plus the
- * two registered under constants (DELIVERY_TIMEOUT_QUEUE, NOTIFICATION_QUEUE),
- * which is easy to undercount when grepping for string literals. That is
- * eighteen, plus two for the Socket.IO adapter, one for RedisService and one
- * for the throttler: twenty-two from a single process, against a Redis Cloud
- * free plan that allows thirty.
+ * Bull opens three connections *per queue* by default. When this was written
+ * there were six queues and so eighteen connections, plus two for the
+ * Socket.IO adapter, one for RedisService and one for the throttler:
+ * twenty-two from a single process, against a Redis Cloud free plan that
+ * allows thirty. (Today there are six: donations, pickup-reminders,
+ * search-indexing, search-analytics, plus the two registered under constants,
+ * DELIVERY_TIMEOUT_QUEUE and NOTIFICATION_QUEUE, which are easy to miss when
+ * grepping for string literals. `bull-client-factory.spec.ts` holds the list
+ * to the source.)
  *
  * One process therefore left eight connections spare, and a deploy briefly
  * runs two — forty-four. Production could not finish booting:

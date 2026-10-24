@@ -21,6 +21,7 @@ import {
   LEADERBOARD_SORT,
   outranking,
 } from './constants/leaderboard-ranking';
+import { type LoyaltyTier, loyaltyTierFor } from './constants/loyalty-tiers';
 
 import {
   CreateLoyaltyAccountDto,
@@ -97,17 +98,6 @@ export interface LeaderboardEntry {
 @Injectable()
 export class LoyaltyService {
   private readonly logger = new Logger(LoyaltyService.name);
-
-  /**
-   * Tier configuration - defines progression levels
-   * Note: Tiers provide multipliers for earning points, but no discount benefits
-   */
-  private readonly tiers = [
-    { name: 'Bronze', minPoints: 0, multiplier: 1.0 },
-    { name: 'Silver', minPoints: 400, multiplier: 1.2 },
-    { name: 'Gold', minPoints: 1200, multiplier: 1.5 },
-    { name: 'Platinum', minPoints: 2700, multiplier: 2.0 },
-  ];
 
   /**
    * Points to TND conversion rate
@@ -503,20 +493,9 @@ export class LoyaltyService {
     return account.pointsHistory.filter(tx => tx.type === 'donated');
   }
 
-  /**
-   * Calculate current tier based on total points
-   */
-  private getCurrentTier(totalPoints: number): (typeof this.tiers)[number] {
-    const defaultTier = this.tiers[0];
-    if (!defaultTier) {
-      throw new BadRequestException(appError('LOYALTY_TIERS_MISSING'));
-    }
-
-    return (
-      this.tiers
-        .filter(tier => totalPoints >= tier.minPoints)
-        .sort((a, b) => b.minPoints - a.minPoints)[0] ?? defaultTier
-    );
+  /** The tier `totalPoints` reaches (one table for this service and the migrations). */
+  private getCurrentTier(totalPoints: number): LoyaltyTier {
+    return loyaltyTierFor(totalPoints);
   }
 
   /**

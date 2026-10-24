@@ -17,6 +17,7 @@ import {
 import { User, UserDocument } from '../users/schemas/user.schema';
 
 import { Review, ReviewDocument, ReviewStatus } from './schemas/review.schema';
+import { highlightsOf } from './utils/review-highlights';
 
 /**
  * A review approved later than this after it was written is not news: a
@@ -32,7 +33,7 @@ interface ClaimedReview {
   _id: Types.ObjectId;
   establishmentId: Types.ObjectId;
   overallRating: number;
-  comment: string;
+  tags?: string[];
 }
 
 interface Recipient {
@@ -45,9 +46,11 @@ interface Recipient {
  * that a customer's review has gone public. By email: merchants work in the
  * web dashboard, which registers no push device.
  *
- * Called wherever a review can become APPROVED: after the content pass of a
- * new review (`ReviewProcessor`) and after a moderator's decision
- * (`ReviewEventListener`). The review is claimed first with one atomic update
+ * Called wherever a review can become APPROVED, both from
+ * `ReviewEventListener`: when a review is written (it is public at once,
+ * there being no text to moderate) and after a moderator's decision. The
+ * email carries the sentence the apps show, written from the rating and the
+ * highlights in the recipient's language; a review stores no text. The review is claimed first with one atomic update
  * on `ownerNotifiedAt`, so it is announced at most once however many of those
  * paths run, in whatever order, on however many workers. A pending, rejected,
  * flagged, hidden or deleted review is never claimed.
@@ -88,7 +91,7 @@ export class ReviewOwnerNotifier {
           new: true,
           // Bookkeeping, not an edit of the review.
           timestamps: false,
-          projection: { establishmentId: 1, overallRating: 1, comment: 1 },
+          projection: { establishmentId: 1, overallRating: 1, tags: 1 },
         },
       )
       .lean<ClaimedReview>()
@@ -120,11 +123,12 @@ export class ReviewOwnerNotifier {
       .exec();
 
     const clickAction = this.reviewsPageUrl();
+    const highlights = highlightsOf(review.tags);
     for (const recipient of recipients) {
       const copy = newReviewCopy(noticeLocale(recipient.preferences?.language), {
         name: establishment.name,
         rating: review.overallRating,
-        comment: review.comment,
+        highlights,
       });
       // Never throws: a failure to enqueue is logged by the service.
       await this.notificationService.queueNotification({

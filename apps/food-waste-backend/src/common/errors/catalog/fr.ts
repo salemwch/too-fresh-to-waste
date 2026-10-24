@@ -199,7 +199,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   LOYALTY_ACCOUNT_EXISTS: 'Ce compte a déjà un compte fidélité.',
   LOYALTY_ACCOUNT_NOT_FOUND: 'Votre compte fidélité n’est pas encore créé.',
   CHALLENGE_NOT_ENDED: 'Aucun défi n’est encore terminé : il n’y a pas de prix à réclamer.',
-  LOYALTY_TIERS_MISSING: 'Les niveaux de fidélité ne sont pas configurés.',
   REFERRER_NOT_FOUND: 'Ce lien de parrainage n’est pas valide.',
   LEADERBOARD_NOT_LISTED: 'Vous n’êtes pas dans le classement.',
   LEADERBOARD_CLAIM_GRAND_PRIZE:
@@ -299,10 +298,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   COMMUNITY_FUND_NO_ESTABLISHMENT:
     'Nous n’avons pas trouvé l’établissement lié à votre compte : il n’y a pas encore de fonds communautaire à afficher.',
   REVIEW_NOT_YOURS: 'Vous ne pouvez modifier que vos propres avis.',
-  REVIEW_RESPONSE_NOT_ALLOWED: 'Vous ne pouvez répondre qu’aux avis de votre établissement.',
   REVIEW_ORDER_NOT_COMPLETED: 'Vous pourrez donner votre avis une fois la commande récupérée.',
   REVIEW_ORDER_NOT_YOURS: 'Vous ne pouvez évaluer que vos propres commandes.',
-  REVIEW_TOO_OLD: 'Les avis ne peuvent être modifiés que pendant 30 jours.',
   REVIEW_ESTABLISHMENT_INACTIVE:
     'Cet établissement n’est pas actif et ne peut donc pas être évalué.',
   REVIEW_OWN_ESTABLISHMENT: 'Vous ne pouvez pas évaluer votre propre établissement.',
@@ -312,7 +309,6 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   REVIEW_NOT_FOUND: 'Nous n’avons pas trouvé cet avis.',
   REVIEWER_INACTIVE: 'Ce compte ne peut pas publier d’avis.',
   REVIEW_ALREADY_REPORTED: 'Vous avez déjà signalé cet avis.',
-  REVIEW_ALREADY_RESPONDED: 'Vous avez déjà répondu à cet avis.',
   REVIEW_ALREADY_EXISTS: 'Vous avez déjà évalué cette commande.',
   PASSWORD_OAUTH_ACCOUNT:
     'Ce compte se connecte avec Google : il n’a pas de mot de passe à définir.',

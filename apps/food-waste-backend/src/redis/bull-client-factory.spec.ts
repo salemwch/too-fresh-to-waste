@@ -43,9 +43,61 @@ jest.mock('ioredis', () => {
   return { __esModule: true, default: MockRedis, __instances: instances };
 });
 
+import { readdirSync, readFileSync, statSync } from 'fs';
+import { join } from 'path';
+
 import IORedis from 'ioredis';
 
 import { createBullClientFactory, type RedisConnectionConfig } from './redis.config';
+
+/**
+ * Every Bull queue registered in a module, as written in the source: a string
+ * literal, or the constant's name for the two registered under constants.
+ * The connection count below is derived from this list, and the source scan
+ * further down fails when a queue is added or removed without it.
+ */
+const REGISTERED_QUEUES = [
+  'DELIVERY_TIMEOUT_QUEUE',
+  'NOTIFICATION_QUEUE',
+  'donations',
+  'pickup-reminders',
+  'search-analytics',
+  'search-indexing',
+];
+
+const SRC_ROOT = join(__dirname, '..');
+
+/** Every non-test `.ts` file under `dir`. */
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap(entry => {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      return ['node_modules', 'dist', '__tests__'].includes(entry) ? [] : sourceFiles(full);
+    }
+    return entry.endsWith('.ts') && !entry.endsWith('.spec.ts') ? [full] : [];
+  });
+}
+
+/** The argument text of each `BullModule.registerQueue(...)` call, parentheses matched. */
+function registerQueueCalls(contents: string): string[] {
+  const calls: string[] = [];
+  for (const match of contents.matchAll(/BullModule\.registerQueue\(/g)) {
+    const start = (match.index ?? 0) + match[0].length;
+    let depth = 1;
+    let end = start;
+    while (end < contents.length && depth > 0) {
+      if (contents[end] === '(') {
+        depth += 1;
+      }
+      if (contents[end] === ')') {
+        depth -= 1;
+      }
+      end += 1;
+    }
+    calls.push(contents.slice(start, end - 1));
+  }
+  return calls;
+}
 
 const CONFIG: RedisConnectionConfig = {
   host: 'redis.example.com',
@@ -109,10 +161,10 @@ describe('createBullClientFactory', () => {
     });
 
     it('opens eight connections for the six real queues instead of eighteen', () => {
-      // The whole point: 3n becomes n + 2. Six is the production count —
-      // donations, pickup-reminders, review-processing, search-indexing, and
-      // the two registered under constants rather than string literals.
-      const QUEUE_COUNT = 6;
+      // The whole point: 3n becomes n + 2. Six is the production count
+      // (REGISTERED_QUEUES, held to the source by the scan below).
+      const QUEUE_COUNT = REGISTERED_QUEUES.length;
+      expect(QUEUE_COUNT).toBe(6);
       const createClient = createBullClientFactory(CONFIG);
 
       for (let queue = 0; queue < QUEUE_COUNT; queue += 1) {
@@ -242,5 +294,40 @@ describe('createBullClientFactory', () => {
     const createClient = createBullClientFactory(CONFIG);
 
     expect(() => createClient('unexpected' as 'client')).toThrow(/Unsupported Bull client type/);
+  });
+});
+
+describe('registered queues', () => {
+  const files = sourceFiles(SRC_ROOT);
+
+  it('match REGISTERED_QUEUES, so the connection count above is real', () => {
+    const registered = files
+      .flatMap(file => registerQueueCalls(readFileSync(file, 'utf8')))
+      .flatMap(call =>
+        [...call.matchAll(/\bname:\s*(?:['"]([\w-]+)['"]|([A-Z_]+))/g)].map(m => m[1] ?? m[2]),
+      )
+      .sort();
+
+    expect(registered).toEqual([...REGISTERED_QUEUES].sort());
+  });
+
+  it('every QueueConcurrency entry is read by a processor', () => {
+    // An entry left behind by a deleted queue still reads its env var and
+    // documents a queue that no longer exists.
+    const constantsFile = join(SRC_ROOT, 'common', 'constants', 'queue-concurrency.constant.ts');
+    const keys = [
+      ...(/export const QueueConcurrency = \{([\s\S]*?)\} as const/
+        .exec(readFileSync(constantsFile, 'utf8'))?.[1]
+        ?.matchAll(/^\s{2}([A-Z_]+):/gm) ?? []),
+    ].map(m => m[1]);
+    const usage = files
+      .filter(file => file !== constantsFile)
+      .map(file => readFileSync(file, 'utf8'))
+      .join('\n');
+
+    expect(keys.length).toBeGreaterThan(0);
+    const unread = keys.filter(key => !new RegExp(`\\bQueueConcurrency\\.${key}\\b`).test(usage));
+
+    expect(unread).toEqual([]);
   });
 });

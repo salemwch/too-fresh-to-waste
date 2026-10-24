@@ -71,7 +71,7 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
   const establishmentB = new Types.ObjectId();
   const reviewer = new Types.ObjectId();
 
-  // A1: 1 review, A2: 2, B: 4. Every review of A says "croissant", of B "pizza".
+  // A1: 1 review, A2: 2, B: 4. Every review of A picks the "food" highlight, of B "eco".
   const A_TOTAL = 3;
   const B_TOTAL = 4;
   const PLATFORM_TOTAL = A_TOTAL + B_TOTAL;
@@ -130,7 +130,7 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
 
     const review = (
       establishmentId: Types.ObjectId,
-      keyword: string,
+      highlight: string,
       status = ReviewStatus.APPROVED,
     ) => ({
       establishmentId,
@@ -140,20 +140,20 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       overallRating: 4,
       isDeleted: false,
       isVerifiedPurchase: true,
-      sentimentAnalysis: { sentiment: 'positive', keywords: [keyword] },
+      tags: [highlight],
       metrics: { helpfulCount: 0, shareCount: 0, viewCount: 0 },
       responses: [],
       createdAt: new Date(),
     });
     await reviewModel.collection.insertMany([
-      review(establishmentA1, 'croissant'),
-      review(establishmentA2, 'croissant'),
-      review(establishmentA2, 'croissant'),
-      review(establishmentB, 'pizza'),
-      review(establishmentB, 'pizza'),
-      review(establishmentB, 'pizza'),
+      review(establishmentA1, 'food'),
+      review(establishmentA2, 'food'),
+      review(establishmentA2, 'food'),
+      review(establishmentB, 'eco'),
+      review(establishmentB, 'eco'),
+      review(establishmentB, 'eco'),
       // Held back by moderation: counted in the owner's analytics, never public.
-      review(establishmentB, 'pizza', ReviewStatus.PENDING),
+      review(establishmentB, 'eco', ReviewStatus.PENDING),
     ] as never[]);
   }, 60_000);
 
@@ -240,15 +240,15 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
 
   describe('GET /reviews/trending/keywords', () => {
     it("a merchant who names none sees only their own establishments' keywords", async () => {
-      expect(await keywords(merchant(merchantA))).toEqual(['croissant']);
+      expect(await keywords(merchant(merchantA))).toEqual(['food']);
     });
 
     it("a merchant who names another merchant's establishment never sees its keywords", async () => {
-      expect(await keywords(merchant(merchantA), establishmentB)).toEqual(['croissant']);
+      expect(await keywords(merchant(merchantA), establishmentB)).toEqual(['food']);
     });
 
     it('an admin still sees every keyword', async () => {
-      expect(await keywords(someone(UserRole.ADMIN))).toEqual(['croissant', 'pizza']);
+      expect(await keywords(someone(UserRole.ADMIN))).toEqual(['eco', 'food']);
     });
   });
 

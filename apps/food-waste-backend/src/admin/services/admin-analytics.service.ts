@@ -84,27 +84,12 @@ interface OfferAnalyticsAggregationResult {
   averageDiscount: Array<{ avgDiscount: number | null }>;
 }
 
-interface ReviewSentimentAggregationResult {
-  _id: string;
-  count: number;
-  avgConfidence: number | null;
-}
-
 interface ReviewAnalyticsAggregationResult {
   totalReviews: CountAggregationResult[];
-  reviewsWithResponses: CountAggregationResult[];
   ratingDistribution: GroupedCountAggregationResult[];
   averageRating: Array<{ avgRating: number | null }>;
   flaggedReviews: CountAggregationResult[];
   moderationQueue: CountAggregationResult[];
-  sentimentAnalysis: ReviewSentimentAggregationResult[];
-}
-
-interface TopReviewedEstablishmentAggregationResult {
-  id: string;
-  name: string;
-  reviewCount: number;
-  avgRating: number;
 }
 
 interface RevenueSummaryAggregationResult {
@@ -238,7 +223,7 @@ export class AdminAnalyticsService {
         this.getEstablishmentAnalytics(period, query.includeDetails),
         this.getOrderAnalytics(period, query.includeDetails),
         this.getOfferAnalytics(period, query.includeDetails),
-        this.getReviewAnalytics(period, query.includeDetails),
+        this.getReviewAnalytics(period),
         this.getRevenueAnalytics(period, query.includeDetails),
       ]);
 
@@ -543,10 +528,7 @@ export class AdminAnalyticsService {
     };
   }
 
-  private async getReviewAnalytics(
-    period: AnalyticsPeriod,
-    includeDetails: boolean = false,
-  ): Promise<ReviewAnalytics> {
+  private async getReviewAnalytics(period: AnalyticsPeriod): Promise<ReviewAnalytics> {
     try {
       const matchStage = {
         createdAt: {
@@ -603,30 +585,8 @@ export class AdminAnalyticsService {
               },
               { $count: 'count' },
             ],
-
-            reviewsWithResponses: [
-              {
-                $match: {
-                  'responses.0': { $exists: true },
-                },
-              },
-              { $count: 'count' },
-            ],
-
-            sentimentAnalysis: [
-              {
-                $match: {
-                  'sentimentAnalysis.sentiment': { $exists: true },
-                },
-              },
-              {
-                $group: {
-                  _id: '$sentimentAnalysis.sentiment',
-                  count: { $sum: 1 },
-                  avgConfidence: { $avg: '$sentimentAnalysis.confidence' },
-                },
-              },
-            ],
+            // No response rate or sentiment: merchants cannot reply and no
+            // sentiment is computed (owner, 2026-10-24).
           },
         },
       ];
@@ -635,85 +595,19 @@ export class AdminAnalyticsService {
         await this.reviewModel.aggregate<ReviewAnalyticsAggregationResult>(pipeline);
 
       const totalReviews = this.getAggregateCount(analyticsResult?.totalReviews);
-      const reviewsWithResponses = this.getAggregateCount(analyticsResult?.reviewsWithResponses);
-      const responseRate =
-        totalReviews > 0 ? Math.round((reviewsWithResponses / totalReviews) * 10000) / 100 : 0;
 
       const ratingDistribution = this.formatGroupedResults(
         analyticsResult?.ratingDistribution ?? [],
       );
 
-      let topReviewedEstablishments: Array<{
-        id: string;
-        name: string;
-        reviewCount: number;
-        avgRating: number;
-      }> = [];
-      let sentimentTrends: Record<string, { count: number; avgConfidence: number }> = {};
-
-      if (includeDetails) {
-        // Get top reviewed establishments
-        const topEstablishmentsResult =
-          await this.reviewModel.aggregate<TopReviewedEstablishmentAggregationResult>([
-            { $match: { ...matchStage, status: ReviewStatus.APPROVED } },
-            {
-              $group: {
-                _id: '$establishmentId',
-                reviewCount: { $sum: 1 },
-                avgRating: { $avg: '$overallRating' },
-              },
-            },
-            {
-              $lookup: {
-                from: 'establishments',
-                localField: '_id',
-                foreignField: '_id',
-                as: 'establishment',
-              },
-            },
-            { $unwind: '$establishment' },
-            {
-              $project: {
-                id: { $toString: '$_id' },
-                name: '$establishment.name',
-                reviewCount: 1,
-                avgRating: { $round: ['$avgRating', 2] },
-              },
-            },
-            { $sort: { reviewCount: -1 } },
-            { $limit: 10 },
-          ]);
-
-        topReviewedEstablishments = topEstablishmentsResult;
-
-        // Format sentiment trends
-        sentimentTrends = (analyticsResult?.sentimentAnalysis ?? []).reduce(
-          (
-            acc: Record<string, { count: number; avgConfidence: number }>,
-            item: ReviewSentimentAggregationResult,
-          ) => {
-            acc[item._id] = {
-              count: item.count,
-              avgConfidence: this.roundTo(item.avgConfidence, 2),
-            };
-            return acc;
-          },
-          {},
-        );
-      }
-
+      // No details: the top reviewed establishments were a $lookup per call
+      // that no response ever carried (mapToResponseDto drops them).
       return {
         totalReviews,
         averageRating: this.roundTo(analyticsResult?.averageRating?.[0]?.avgRating),
         ratingDistribution,
         flaggedReviews: this.getAggregateCount(analyticsResult?.flaggedReviews),
         reviewsModerationQueue: this.getAggregateCount(analyticsResult?.moderationQueue),
-        responseRate,
-        ...(includeDetails && {
-          topReviewedEstablishments,
-          sentimentTrends,
-          totalResponseCount: reviewsWithResponses,
-        }),
       };
     } catch (error) {
       this.logger.error('Failed to generate review analytics:', error);

@@ -109,7 +109,6 @@ export interface ReviewAnalytics {
   ratingDistribution: Record<string, number>;
   flaggedReviews: number;
   reviewsModerationQueue: number;
-  responseRate: number;
 }
 
 export interface RevenueAnalytics {

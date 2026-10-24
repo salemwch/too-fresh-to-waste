@@ -53,7 +53,6 @@ const MONGO_URI = requireMongoTestUri();
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const MERCHANT_SCORES = 'leaderboard:merchant:scores';
-const REVIEW_TEXT = 'The bread was fresh and really tasty today';
 
 type Row = Record<string, unknown>;
 type Ctor<T> = new (...args: unknown[]) => T;
@@ -220,7 +219,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
         completed(userId, orderId, new Types.ObjectId().toHexString(), 2),
       );
 
-      const result = await gamification.awardReviewPoints(userId, orderId, REVIEW_TEXT);
+      const result = await gamification.awardReviewPoints(userId, orderId);
 
       expect(result.awarded).toBe(true);
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
@@ -238,8 +237,8 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       const event = completed(userId, orderId, new Types.ObjectId().toHexString(), 2);
       await listener.handleOrderCompletedLegacy(event);
 
-      await gamification.awardReviewPoints(userId, orderId, REVIEW_TEXT);
-      await gamification.awardReviewPoints(userId, orderId, REVIEW_TEXT);
+      await gamification.awardReviewPoints(userId, orderId);
+      await gamification.awardReviewPoints(userId, orderId);
       // The award itself replayed past its own claim: the ledger still refuses it.
       await loyalty.addPoints(
         userId,
@@ -275,11 +274,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       await listener.handleOrderCompletedLegacy(
         completed(userId, orderId.toHexString(), new Types.ObjectId().toHexString(), 2),
       );
-      const result = await gamification.awardReviewPoints(
-        userId,
-        orderId.toHexString(),
-        REVIEW_TEXT,
-      );
+      const result = await gamification.awardReviewPoints(userId, orderId.toHexString());
 
       expect(result.awarded).toBe(true);
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(0);
@@ -310,7 +305,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       await listener.handleOrderCompletedLegacy(
         completed(userId, orderId, new Types.ObjectId().toHexString(), 2),
       );
-      await gamification.awardReviewPoints(userId, orderId, REVIEW_TEXT);
+      await gamification.awardReviewPoints(userId, orderId);
 
       const active = await voting.getActiveCycle(userId);
 

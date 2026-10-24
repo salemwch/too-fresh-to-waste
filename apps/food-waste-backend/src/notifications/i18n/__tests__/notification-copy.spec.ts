@@ -6,14 +6,17 @@
  * accident. French and Arabic must carry the same facts (the name, the reason
  * an admin gave, the date).
  */
+import * as fs from 'fs';
+import * as path from 'path';
+
+import type { ReviewHighlight } from '../../../reviews/utils/review-highlights';
 import {
   establishmentApprovedCopy,
   establishmentRejectedCopy,
   establishmentStatusCopy,
   formatNoticeDate,
   newReviewCopy,
-  REVIEW_EXCERPT_MAX,
-  reviewExcerpt,
+  reviewSentence,
   noticeLocale,
   noticeWrapperCopy,
   trialExpiredCopy,
@@ -259,42 +262,141 @@ describe('notice copy with incomplete input', () => {
 });
 
 describe('new review notice', () => {
-  const COMMENT = 'Warm croissants and a friendly team.';
-
-  it.each(LOCALES)('%s: names the shop and the rating, and quotes the review', locale => {
-    const copy = newReviewCopy(locale, { name: NAME, rating: 4, comment: COMMENT });
+  it.each(LOCALES)('%s: names the shop and the rating, and quotes the review sentence', locale => {
+    const copy = newReviewCopy(locale, { name: NAME, rating: 4, highlights: ['food'] });
     expect(copy.title).toContain(NAME);
     expect(copy.title).toContain('4/5');
-    expect(copy.body).toContain(COMMENT);
+    expect(copy.body).toContain(reviewSentence(locale, 4, ['food']));
   });
 
   it('English wording', () => {
-    expect(newReviewCopy('en', { name: NAME, rating: 2, comment: COMMENT })).toEqual({
+    expect(newReviewCopy('en', { name: NAME, rating: 2, highlights: ['staff'] })).toEqual({
       title: 'New 2/5 review for "Boulangerie Lac"',
-      body: 'A customer reviewed Boulangerie Lac. See it on the Reviews page of your dashboard. Their words: "Warm croissants and a friendly team."',
+      body: 'A customer reviewed Boulangerie Lac. See it on the Reviews page of your dashboard. Their review: "Liked: Friendly staff, but the bag did not meet my expectations."',
     });
   });
 
-  describe('reviewExcerpt', () => {
-    it('keeps a review of exactly the limit whole', () => {
-      const text = 'a'.repeat(REVIEW_EXCERPT_MAX);
-      expect(reviewExcerpt(text)).toBe(text);
+  describe('reviewSentence', () => {
+    it.each([
+      [5, 'Great experience! Really enjoyed this surprise bag.'],
+      [4, 'Great experience! Really enjoyed this surprise bag.'],
+      [3, 'Decent experience. The bag was okay overall.'],
+      [2, 'Disappointing experience. The bag did not meet my expectations.'],
+      [1, 'Disappointing experience. The bag did not meet my expectations.'],
+    ])('%i stars, no highlight: the plain sentence for its tone', (rating, sentence) => {
+      expect(reviewSentence('en', rating, [])).toBe(sentence);
     });
 
-    it('cuts one character past the limit at the last word, with an ellipsis', () => {
-      const words = `${'word '.repeat(28)}x`; // 141 characters
-      expect(words).toHaveLength(REVIEW_EXCERPT_MAX + 1);
-      const excerpt = reviewExcerpt(words);
-      expect(excerpt.endsWith('word…')).toBe(true);
-      expect(excerpt.length).toBeLessThanOrEqual(REVIEW_EXCERPT_MAX + 1);
+    it('lists one, two and three highlights in the order picked', () => {
+      expect(reviewSentence('en', 5, ['eco'])).toBe(
+        'Eco-friendly! Really enjoyed this surprise bag.',
+      );
+      expect(reviewSentence('fr', 3, ['value', 'food'])).toBe(
+        'J’ai aimé : Bon rapport qualité-prix et Nourriture délicieuse. Le panier était correct dans l’ensemble.',
+      );
+      expect(reviewSentence('ar', 1, ['food', 'staff', 'pickup'])).toBe(
+        'أعجبني: طعام لذيذ، فريق ودود واستلام سريع، لكن السلة لم تكن في مستوى توقعاتي.',
+      );
     });
 
-    it('cuts a single over-long word where it is rather than dropping it', () => {
-      expect(reviewExcerpt('b'.repeat(200))).toBe(`${'b'.repeat(REVIEW_EXCERPT_MAX)}…`);
+    it('never says it enjoyed the bag on a low rating with highlights', () => {
+      expect(reviewSentence('en', 1, ['food'])).not.toContain('Really enjoyed');
     });
+  });
 
-    it('reads a multi-line review as one line', () => {
-      expect(reviewExcerpt('  Good\n\nbread\t and   cake  ')).toBe('Good bread and cake');
+  /**
+   * The email quotes the sentence the apps show. Mobile and web keep it in
+   * their own locale files; this reads them and compares every tone and
+   * highlight in every locale, so a wording change in one place fails here.
+   */
+  describe('says what the apps say', () => {
+    const APPS = path.resolve(__dirname, '../../../../..');
+    const read = (file: string): Record<string, unknown> =>
+      JSON.parse(fs.readFileSync(path.join(APPS, file), 'utf8')) as Record<string, unknown>;
+    const MOBILE_KEY: Record<ReviewHighlight, string> = {
+      food: 'foodQuality',
+      value: 'valueForMoney',
+      staff: 'serviceQuality',
+      packaged: 'packaging',
+      pickup: 'pickupExperience',
+      eco: 'sustainability',
+    };
+
+    interface SentenceSource {
+      plain: (tone: string) => string;
+      withH: (tone: string, h: string) => string;
+      label: (h: ReviewHighlight) => string;
+      join: (labels: string[]) => string;
+    }
+
+    const fromCopy = (
+      c: Record<string, unknown>,
+      placeholder: (n: string) => string,
+      labelKey: (h: ReviewHighlight) => string,
+    ): SentenceSource => {
+      const s = (k: string): string => String(c[k]);
+      const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+      return {
+        plain: tone => s(`comment${cap(tone)}`),
+        withH: (tone, h) => s(`comment${cap(tone)}With`).replace(placeholder('highlights'), h),
+        label: h => String((c['highlights'] as Record<string, unknown>)[labelKey(h)]),
+        join: labels =>
+          labels.length <= 1
+            ? (labels[0] ?? '')
+            : s('listAnd')
+                .replace(placeholder('head'), labels.slice(0, -1).join(s('listSeparator')))
+                .replace(placeholder('last'), labels[labels.length - 1] ?? ''),
+      };
+    };
+
+    const sources: Array<[string, (locale: string) => SentenceSource]> = [
+      [
+        'mobile',
+        locale =>
+          fromCopy(
+            read(`mobile/src/i18n/locales/${locale}.json`)['reviews'] as Record<string, unknown>,
+            n => `{{${n}}}`,
+            h => MOBILE_KEY[h],
+          ),
+      ],
+      [
+        'web',
+        locale =>
+          fromCopy(
+            (read(`web/src/messages/${locale}.json`)['dashboard'] as Record<string, unknown>)[
+              'reviewText'
+            ] as Record<string, unknown>,
+            n => `{${n}}`,
+            h => h,
+          ),
+      ],
+    ];
+    const RATINGS = [
+      [5, 'great'],
+      [3, 'okay'],
+      [1, 'poor'],
+    ] as const;
+    const PICKS: ReviewHighlight[][] = [
+      [],
+      ['food'],
+      ['value', 'eco'],
+      ['staff', 'packaged', 'pickup'],
+      ['food', 'value', 'staff', 'packaged', 'pickup', 'eco'],
+    ];
+
+    describe.each(sources)('%s', (_app, sourceFor) => {
+      it.each(LOCALES)('%s: every tone, every highlight', locale => {
+        const app = sourceFor(locale);
+        for (const [rating, tone] of RATINGS) {
+          for (const picks of PICKS) {
+            const expected =
+              picks.length === 0
+                ? app.plain(tone)
+                : app.withH(tone, app.join(picks.map(h => app.label(h))));
+            expect(reviewSentence(locale, rating, picks)).toBe(expected);
+          }
+        }
+      });
     });
   });
 });

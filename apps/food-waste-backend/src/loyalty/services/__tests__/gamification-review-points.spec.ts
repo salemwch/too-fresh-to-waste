@@ -29,9 +29,6 @@ import { GAMIFICATION_CONSTANTS, GamificationService } from '../gamification.ser
 
 import type { TestingModule } from '@nestjs/testing';
 
-/** Six words — the minimum the rules accept. */
-const VALID_REVIEW = 'the bread here was genuinely excellent';
-
 describe('GamificationService.awardReviewPoints', () => {
   let service: GamificationService;
 
@@ -74,7 +71,7 @@ describe('GamificationService.awardReviewPoints', () => {
        * one of two concurrent claims can match. Reading the array first and
        * checking it in Node cannot be made safe by any amount of care.
        */
-      await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      await service.awardReviewPoints(userId, orderId);
 
       const [filter] = loyaltyModel.updateOne.mock.calls[0];
       expect(filter).toEqual({
@@ -87,7 +84,7 @@ describe('GamificationService.awardReviewPoints', () => {
     it('claims and increments in one update', async () => {
       // Two updates would reintroduce the lost-update window they replaced,
       // just between the push and the $inc instead.
-      await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      await service.awardReviewPoints(userId, orderId);
 
       expect(loyaltyModel.updateOne).toHaveBeenCalledTimes(1);
 
@@ -102,7 +99,7 @@ describe('GamificationService.awardReviewPoints', () => {
       // A computed total is a read-modify-write wearing a different hat: two
       // concurrent reviews would each write "the count I read, plus one".
       const [, update] = (await service
-        .awardReviewPoints(userId, orderId, VALID_REVIEW)
+        .awardReviewPoints(userId, orderId)
         .then(() => loyaltyModel.updateOne.mock.calls[0])) as [unknown, Record<string, unknown>];
 
       expect(update).not.toHaveProperty('$set');
@@ -113,7 +110,7 @@ describe('GamificationService.awardReviewPoints', () => {
       // The array gains an entry per reviewed order and is never pruned by
       // anything else. Unbounded, it walks toward the 16 MB document limit,
       // which fails hard and without warning.
-      await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      await service.awardReviewPoints(userId, orderId);
 
       const [, update] = loyaltyModel.updateOne.mock.calls[0];
       expect(update.$push['reviewTracking.reviewedOrderIds'].$slice).toBe(
@@ -125,7 +122,7 @@ describe('GamificationService.awardReviewPoints', () => {
       // The field is `[Types.ObjectId]`. Pushing a string would make the $ne
       // guard never match on the next claim — silently restoring the double-award
       // bug while every test that only checks "it was pushed" still passed.
-      await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      await service.awardReviewPoints(userId, orderId);
 
       const [, update] = loyaltyModel.updateOne.mock.calls[0];
       const [pushed] = update.$push['reviewTracking.reviewedOrderIds'].$each;
@@ -143,7 +140,7 @@ describe('GamificationService.awardReviewPoints', () => {
        * closed on the money is the correct trade, and it is invisible unless
        * pinned here.
        */
-      await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      await service.awardReviewPoints(userId, orderId);
 
       // `invocationCallOrder` is a global monotonic counter across all jest
       // mocks, so comparing the two first calls gives real relative ordering
@@ -163,52 +160,30 @@ describe('GamificationService.awardReviewPoints', () => {
       // caller must not be told this succeeded, or the discrepancy is invisible.
       loyaltyService.addPoints.mockRejectedValue(new Error('points ledger unavailable'));
 
-      await expect(service.awardReviewPoints(userId, orderId, VALID_REVIEW)).rejects.toThrow(
+      await expect(service.awardReviewPoints(userId, orderId)).rejects.toThrow(
         'points ledger unavailable',
       );
     });
   });
 
   describe('rejections', () => {
-    it('rejects a review below the word minimum without writing anything', async () => {
-      const result = await service.awardReviewPoints(userId, orderId, 'too short');
+    it('pays a reviewed order with no text at all: there is no word minimum any more', async () => {
+      // A review is stars plus highlights (owner, 2026-10-24); the old six-word
+      // rule refused every one of them.
+      const result = await service.awardReviewPoints(userId, orderId);
 
-      expect(result.awarded).toBe(false);
-      expect(result.pointsAwarded).toBe(0);
-      // Validating before the write keeps the common rejection off the database
-      // entirely — and proves the guard runs first, not merely that it runs.
-      expect(loyaltyModel.updateOne).not.toHaveBeenCalled();
-      expect(loyaltyService.addPoints).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['   ', 'whitespace only'],
-      ['', 'empty'],
-      ['one two three four five', 'one word short of the minimum'],
-    ])('rejects %s review text (%s)', async text => {
-      const result = await service.awardReviewPoints(userId, orderId, text);
-
-      expect(result.awarded).toBe(false);
-      expect(loyaltyModel.updateOne).not.toHaveBeenCalled();
-    });
-
-    it('accepts a review with irregular spacing at exactly the minimum', async () => {
-      // Boundary: six words separated by newlines and doubled spaces. Splitting
-      // on /\s+/ without filtering empties would miscount this as seven.
-      const result = await service.awardReviewPoints(
-        userId,
-        orderId,
-        '  the  bread\nhere was\t genuinely excellent  ',
-      );
-
-      expect(result.awarded).toBe(true);
+      expect(result).toEqual({
+        awarded: true,
+        pointsAwarded: GAMIFICATION_CONSTANTS.REVIEW_POINTS,
+      });
+      expect(loyaltyService.addPoints).toHaveBeenCalledTimes(1);
     });
 
     it('reports a duplicate when the order was already claimed', async () => {
       loyaltyModel.updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
       loyaltyModel.exists.mockResolvedValue({ _id: new Types.ObjectId() });
 
-      const result = await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      const result = await service.awardReviewPoints(userId, orderId);
 
       expect(result).toEqual({
         awarded: false,
@@ -225,7 +200,7 @@ describe('GamificationService.awardReviewPoints', () => {
       loyaltyModel.updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
       loyaltyModel.exists.mockResolvedValue(null);
 
-      const result = await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      const result = await service.awardReviewPoints(userId, orderId);
 
       expect(result.reason).toBe('Loyalty account not found');
       expect(loyaltyService.addPoints).not.toHaveBeenCalled();
@@ -238,8 +213,8 @@ describe('GamificationService.awardReviewPoints', () => {
         .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 })
         .mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 });
 
-      const first = await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
-      const second = await service.awardReviewPoints(userId, orderId, VALID_REVIEW);
+      const first = await service.awardReviewPoints(userId, orderId);
+      const second = await service.awardReviewPoints(userId, orderId);
 
       expect(first.awarded).toBe(true);
       expect(second.awarded).toBe(false);

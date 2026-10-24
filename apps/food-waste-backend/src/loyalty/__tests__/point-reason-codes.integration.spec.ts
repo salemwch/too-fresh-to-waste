@@ -318,7 +318,6 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
       const result = await gamification.awardReviewPoints(
         userId.toHexString(),
         orderId.toHexString(),
-        'The bread was fresh and really tasty',
       );
 
       expect(result.awarded).toBe(true);
