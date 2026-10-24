@@ -15,7 +15,6 @@ import {
   ParseIntPipe,
   DefaultValuePipe,
   BadRequestException,
-  ForbiddenException,
   Logger,
   UseInterceptors,
   UploadedFiles,
@@ -203,8 +202,9 @@ export class EstablishmentsController {
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query(strictValidation()) filters: SearchEstablishmentsDto,
+    @Request() req: AuthenticatedRequest,
   ) {
-    const result = await this.establishmentsService.findAll(page, limit, filters);
+    const result = await this.establishmentsService.findAll(page, limit, filters, req.user);
 
     return {
       message: 'Establishments retrieved successfully',
@@ -239,8 +239,10 @@ export class EstablishmentsController {
     @Query('longitude', ParseFloatPipe) longitude: number,
     @Query('latitude', ParseFloatPipe) latitude: number,
     @Query('maxDistance', new DefaultValuePipe(5000), ParseIntPipe) maxDistance: number,
+    @Request() req: AuthenticatedRequest,
   ) {
     const establishments = await this.establishmentsService.getNearby(
+      req.user,
       longitude,
       latitude,
       maxDistance,
@@ -258,10 +260,14 @@ export class EstablishmentsController {
   async getPendingEstablishments(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+    @Request() req: AuthenticatedRequest,
   ) {
-    const result = await this.establishmentsService.findAll(page, limit, {
-      status: EstablishmentStatus.PENDING,
-    });
+    const result = await this.establishmentsService.findAll(
+      page,
+      limit,
+      { status: EstablishmentStatus.PENDING },
+      req.user,
+    );
 
     return {
       message: 'Pending establishments retrieved successfully',
@@ -282,12 +288,7 @@ export class EstablishmentsController {
 
   @Get(':id/stats')
   async getStats(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const establishment = await this.establishmentsService.findById(id);
-
-    if (req.user.role !== UserRole.ADMIN && establishment.ownerId.toString() !== req.user.userId) {
-      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
-    }
-
+    await this.establishmentsService.assertCanManage(id, req.user);
     const stats = await this.establishmentsService.getStats(id);
 
     return {
@@ -334,8 +335,11 @@ export class EstablishmentsController {
       const uploadedFiles = files ?? [];
       let newImageUrls: string[] = [];
 
-      // Upload new images to Supabase Storage if provided
+      // Upload new images to Supabase Storage if provided - only once the
+      // caller may change this establishment, so nobody stores files
+      // against one that is not theirs.
       if (uploadedFiles.length > 0) {
+        await this.establishmentsService.assertCanManage(id, req.user);
         const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
           folder: 'establishments',
           makePublic: true,
@@ -364,6 +368,7 @@ export class EstablishmentsController {
         updateData,
         req.user.userId,
         req.user.role,
+        req.user.assignedEstablishmentId,
       );
 
       return {
@@ -485,6 +490,9 @@ export class EstablishmentsController {
         throw new BadRequestException(appError('DOCUMENT_PDF_ONLY'));
       }
 
+      // Refuse before uploading, not after: see update().
+      await this.establishmentsService.assertCanManage(id, req.user);
+
       logger.debug(`Uploading ${documentType} for establishment ${id}`);
 
       // Upload to Supabase Storage (private — documents use signed URLs)
@@ -515,6 +523,7 @@ export class EstablishmentsController {
         },
         req.user.userId,
         req.user.role,
+        req.user.assignedEstablishmentId,
       );
 
       return {
@@ -608,6 +617,7 @@ export class EstablishmentsController {
       documentType,
       req.user.userId,
       req.user.role,
+      req.user.assignedEstablishmentId,
     );
 
     return {
@@ -619,7 +629,13 @@ export class EstablishmentsController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    await this.establishmentsService.remove(id, req.user.userId, req.user.role);
+    await this.establishmentsService.remove(
+      id,
+      req.user.userId,
+      req.user.role,
+      undefined,
+      req.user.assignedEstablishmentId,
+    );
 
     return {
       message: 'Establishment deleted successfully',

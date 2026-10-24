@@ -16,6 +16,7 @@ import { CronLockService } from '../common/services/cron-lock.service';
 import { AppLoggerService } from '../common/services/logger.service';
 import { RegexSecurityUtil, type WordCondition } from '../common/utils/regex-security.util';
 import { TimezoneUtil } from '../common/utils/timezone.util';
+import { refIdOf } from '../common/utils/mongo.utils';
 import { EstablishmentsService } from '../establishments/establishments.service';
 import { StreakService } from '../sustainability/services/streak.service';
 import {
@@ -188,7 +189,8 @@ const searchRegex = new RegexSecurityUtil();
 // Core business interfaces for type safety
 interface MongoQuery {
   isDeleted?: { $ne: boolean };
-  status?: OfferStatus;
+  /** `{ $in: [] }` matches nothing: a status the caller may not list. */
+  status?: OfferStatus | { $in: OfferStatus[] };
   isActive?: boolean;
   /** The typed search, kept apart from `$or` (the featured filter uses it). */
   $and?: WordCondition[];
@@ -303,21 +305,40 @@ export interface OfferViewer {
   assignedEstablishmentId?: string | undefined;
 }
 
-/** The id behind a reference that a `$lookup` may have replaced with its document. */
-function refIdOf(ref: unknown): string | undefined {
-  if (ref === null || ref === undefined) {
-    return undefined;
-  }
-  if (typeof ref === 'object' && '_id' in ref) {
-    const id = (ref as { _id?: unknown })._id;
-    return id === null || id === undefined ? undefined : String(id);
-  }
-  return String(ref);
-}
-
 /** Administrators and moderators see every offer and every contact. */
 function isStaff(viewer: OfferViewer): boolean {
   return viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR;
+}
+
+/**
+ * The statuses a merchant or location manager may put an offer in. The rest
+ * are set by the platform: EXPIRED by the expiry job, SUSPENDED by
+ * moderation and establishment suspension. Only an administrator sets those
+ * by hand.
+ */
+const MERCHANT_SETTABLE_STATUSES: ReadonlySet<string> = new Set([
+  OfferStatus.ACTIVE,
+  OfferStatus.DRAFT,
+  OfferStatus.CANCELLED,
+  OfferStatus.SOLD_OUT,
+]);
+
+/**
+ * The statuses anyone may list: what a shop shows the public. Drafts,
+ * cancelled and suspended offers are listed only to those who work on the
+ * shop (see `listsAsInsider`).
+ */
+const PUBLIC_LIST_STATUSES: ReadonlySet<string> = new Set([
+  OfferStatus.ACTIVE,
+  OfferStatus.SOLD_OUT,
+  OfferStatus.EXPIRED,
+]);
+
+/** The fields of an offer that decide who works on it. */
+interface OfferRefs {
+  status?: unknown;
+  merchantId?: unknown;
+  establishmentId?: unknown;
 }
 
 @Injectable()
@@ -659,12 +680,19 @@ export class OffersService {
     return savedOffer;
   }
 
+  /**
+   * One page of offer cards. A caller who works on the offers asked for (see
+   * `listsAsInsider`) sees what they ask for. Anyone else sees visible
+   * offers in a public status only: active ones when they name no status,
+   * none when they name a status that is not public.
+   */
   async findAll(
-    page: number = 1,
-    limit: number = 10,
-    filters: SearchOffersDto = { page: 1, limit: 20 },
-    userId?: string, // NEW: For isFavorite computation
+    page: number,
+    limit: number,
+    filters: SearchOffersDto,
+    viewer: OfferViewer,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
+    const userId = viewer.userId; // for isFavorite
     // ✅ ENTERPRISE: DOS protection - limit max page size
     const safeLimit = Math.min(limit, 100);
     const skip = (page - 1) * safeLimit;
@@ -764,6 +792,16 @@ export class OffersService {
         throw new BadRequestException(appError('INVALID_ID'));
       }
       query.merchantId = new Types.ObjectId(filters.merchantId);
+    }
+    const insider = await this.listsAsInsider(filters, viewer);
+    if (!insider) {
+      query.isActive = true;
+      const requested = filters.status;
+      if (requested === null || requested === undefined) {
+        query.status = OfferStatus.ACTIVE;
+      } else if (!PUBLIC_LIST_STATUSES.has(requested)) {
+        query.status = { $in: [] };
+      }
     }
     if (filters.categories && filters.categories.length > 0) {
       query.categories = { $in: filters.categories };
@@ -1222,31 +1260,87 @@ export class OffersService {
    * establishment owner is looked up only when nothing cheaper decided it,
    * so a consumer costs one indexed read at most.
    */
-  private async worksOnOffer(offer: OfferDocument, viewer: OfferViewer): Promise<boolean> {
+  private async worksOnOffer(offer: OfferRefs, viewer: OfferViewer): Promise<boolean> {
     if (isStaff(viewer)) {
       return true;
     }
-    if (refIdOf(offer.merchantId) === viewer.userId) {
-      return true;
-    }
     const establishmentId = refIdOf(offer.establishmentId);
-    if (establishmentId === undefined) {
-      return false;
-    }
     if (viewer.role === UserRole.LOCATION_MANAGER) {
-      return viewer.assignedEstablishmentId === establishmentId;
+      // By assignment only: a manager moved to another shop leaves its offers behind.
+      return establishmentId !== undefined && viewer.assignedEstablishmentId === establishmentId;
     }
     if (viewer.role !== UserRole.MERCHANT) {
       return false;
     }
+    if (refIdOf(offer.merchantId) === viewer.userId) {
+      return true;
+    }
+    if (establishmentId === undefined) {
+      return false;
+    }
+    const owns = await this.ownsEstablishment(establishmentId, viewer.userId);
+    return owns;
+  }
+
+  /** Whether `userId` owns the establishment. A missing establishment is owned by no one. */
+  private async ownsEstablishment(establishmentId: string, userId: string): Promise<boolean> {
     try {
       const establishment = await this.establishmentsService.findById(establishmentId);
-      return establishment.ownerId.toString() === viewer.userId;
+      return establishment.ownerId.toString() === userId;
     } catch (error) {
       if (error instanceof NotFoundException) {
         return false;
       }
       throw error;
+    }
+  }
+
+  /**
+   * Refuses a caller who may not change this offer, before anything is
+   * written. Administrators and everyone who works on the offer (see
+   * `worksOnOffer`) may; moderators read every offer but change none.
+   *
+   * A caller who could not even see the offer (someone else's draft) gets
+   * the 404 an unknown id gets, so the answer does not reveal the id exists.
+   * A caller who can see it but not change it gets 403.
+   */
+  private async assertMayManage(offer: OfferRefs, actor: OfferViewer): Promise<void> {
+    if (actor.role === UserRole.ADMIN) {
+      return;
+    }
+    const works = await this.worksOnOffer(offer, actor);
+    if (works && actor.role !== UserRole.MODERATOR) {
+      return;
+    }
+    if (!works && offer.status === OfferStatus.DRAFT) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
+  }
+
+  /**
+   * `assertMayManage` for a route that must check before doing anything
+   * else, such as uploading the caller's files.
+   */
+  async assertCanManageOffer(id: string, actor: OfferViewer): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException(appError('INVALID_ID'));
+    }
+    const offer = await this.offerModel
+      .findById(id)
+      .select('status merchantId establishmentId')
+      .lean<OfferRefs>()
+      .exec();
+    if (!offer) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    await this.assertMayManage(offer, actor);
+  }
+
+  /** Refuses a status only the platform sets, for anyone but an administrator. */
+  private assertMaySetStatus(status: unknown, actor: OfferViewer): void {
+    if (actor.role !== UserRole.ADMIN && !MERCHANT_SETTABLE_STATUSES.has(String(status))) {
+      throw new ForbiddenException(appError('OFFER_STATUS_NOT_ALLOWED'));
     }
   }
 
@@ -1266,19 +1360,47 @@ export class OffersService {
 
   async findByEstablishment(
     establishmentId: string,
-    page: number = 1,
-    limit: number = 10,
-    userId?: string, // NEW: For isFavorite computation
+    page: number,
+    limit: number,
+    viewer: OfferViewer,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
-    const result = await this.findAll(page, limit, { establishmentId, page, limit }, userId);
+    const result = await this.findAll(page, limit, { establishmentId, page, limit }, viewer);
     return result;
+  }
+
+  /**
+   * Whether the caller works on every offer a list query can return, and so
+   * may see drafts and the other statuses a shop keeps to itself: staff; a
+   * merchant naming themselves as `merchantId`; the owner or the assigned
+   * location manager of the `establishmentId` named. A query naming neither
+   * spans shops, so no one but staff is an insider there.
+   */
+  private async listsAsInsider(filters: SearchOffersDto, viewer: OfferViewer): Promise<boolean> {
+    if (isStaff(viewer)) {
+      return true;
+    }
+    if (viewer.role === UserRole.MERCHANT && filters.merchantId === viewer.userId) {
+      return true;
+    }
+    const establishmentId = filters.establishmentId;
+    if (establishmentId === null || establishmentId === undefined) {
+      return false;
+    }
+    if (viewer.role === UserRole.LOCATION_MANAGER) {
+      return viewer.assignedEstablishmentId === establishmentId;
+    }
+    if (viewer.role !== UserRole.MERCHANT) {
+      return false;
+    }
+    const owns = await this.ownsEstablishment(establishmentId, viewer.userId);
+    return owns;
   }
 
   async findByMerchant(
     merchantId: string | undefined,
-    page: number = 1,
-    limit: number = 10,
-    userId?: string,
+    page: number,
+    limit: number,
+    viewer: OfferViewer,
     status?: OfferStatus,
     establishmentId?: string,
   ): Promise<{ data: OfferCardDto[]; total: number }> {
@@ -1292,7 +1414,7 @@ export class OffersService {
     if (establishmentId !== null && establishmentId !== undefined) {
       filters.establishmentId = establishmentId;
     }
-    const result = await this.findAll(page, limit, filters, userId);
+    const result = await this.findAll(page, limit, filters, viewer);
     return result;
   }
 
@@ -1304,29 +1426,15 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
     const offer = await this.findById(id);
+    const actor: OfferViewer = {
+      userId,
+      role: userRole,
+      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
+    };
+    await this.assertMayManage(offer, actor);
 
-    // Check permissions
-    // Handle both ObjectId and populated merchantId
-    const merchantIdString =
-      typeof offer.merchantId === 'object' &&
-      offer.merchantId !== null &&
-      '_id' in offer.merchantId &&
-      offer.merchantId._id !== null &&
-      offer.merchantId._id !== undefined
-        ? offer.merchantId._id.toString()
-        : offer.merchantId.toString();
-
-    if (userRole === UserRole.LOCATION_MANAGER) {
-      const estId: unknown = offer.establishmentId;
-      const offerEstId =
-        typeof estId === 'object' && estId !== null && '_id' in estId
-          ? (estId as { _id: Types.ObjectId })._id.toString()
-          : String(estId ?? '');
-      if (!assignedEstablishmentId || offerEstId !== assignedEstablishmentId) {
-        throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-      }
-    } else if (userRole !== 'admin' && merchantIdString !== userId) {
-      throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
+    if (updateOfferDto.status !== undefined) {
+      this.assertMaySetStatus(updateOfferDto.status, actor);
     }
 
     if (offer.reservedQuantity > 0 && userRole !== 'admin') {
@@ -1407,41 +1515,34 @@ export class OffersService {
     return this.findById(id);
   }
 
-  async updateStatus(
-    id: string,
-    status: OfferStatus,
-    merchantId?: string,
-    userRole?: string,
-    assignedEstablishmentId?: string,
-  ): Promise<OfferDocument> {
-    // When a merchant/LM activates an offer, verify establishment ownership and approval.
-    // Admin users pass no merchantId and bypass this check intentionally.
-    const isLM = userRole === UserRole.LOCATION_MANAGER;
-    if (status === OfferStatus.ACTIVE && (merchantId || isLM)) {
-      const offer = await this.offerModel.findById(id).select('establishmentId merchantId').exec();
+  /**
+   * Changes an offer's status. The caller must work on the offer (see
+   * `assertMayManage`), checked before anything is written; a merchant or
+   * location manager may only choose a status in MERCHANT_SETTABLE_STATUSES,
+   * and publishing also passes the establishment approval and plan gate.
+   */
+  async updateStatus(id: string, status: OfferStatus, actor: OfferViewer): Promise<OfferDocument> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException(appError('INVALID_ID'));
+    }
+    const offer = await this.offerModel
+      .findById(id)
+      .select('status merchantId establishmentId')
+      .lean<OfferRefs>()
+      .exec();
+    if (!offer) {
+      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    await this.assertMayManage(offer, actor);
+    this.assertMaySetStatus(status, actor);
 
-      if (!offer) {
-        throw new NotFoundException(appError('OFFER_NOT_FOUND'));
-      }
-
-      if (isLM) {
-        const estId: unknown = offer.establishmentId;
-        const offerEstId =
-          typeof estId === 'object' && estId !== null && '_id' in estId
-            ? (estId as { _id: Types.ObjectId })._id.toString()
-            : String(estId ?? '');
-        if (!assignedEstablishmentId || offerEstId !== assignedEstablishmentId) {
-          throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-        }
-      } else if (offer.merchantId.toString() !== merchantId) {
-        throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-      }
-
+    const isAdmin = actor.role === UserRole.ADMIN;
+    if (status === OfferStatus.ACTIVE && !isAdmin) {
       await this.validateEstablishmentOwnership(
-        offer.establishmentId.toString(),
-        merchantId ?? '',
-        userRole,
-        assignedEstablishmentId,
+        refIdOf(offer.establishmentId) ?? '',
+        actor.userId,
+        actor.role,
+        actor.assignedEstablishmentId,
       );
     }
 
@@ -1467,9 +1568,9 @@ export class OffersService {
     this.invalidateDiscoveryCaches('offers:featured:', 'offers:urgent:');
 
     // Record streak only when a merchant (not admin) publishes an offer
-    if (status === OfferStatus.ACTIVE && merchantId) {
-      this.streakService.recordListing(merchantId).catch((err: unknown) => {
-        this.logger.warn(`Streak record failed for merchant ${merchantId}: ${String(err)}`);
+    if (status === OfferStatus.ACTIVE && !isAdmin) {
+      this.streakService.recordListing(actor.userId).catch((err: unknown) => {
+        this.logger.warn(`Streak record failed for merchant ${actor.userId}: ${String(err)}`);
       });
     }
 
@@ -1596,30 +1697,12 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<void> {
     const offer = await this.findById(id);
-
-    // Check permissions
-    // Handle both ObjectId and populated merchantId
-    const merchantIdString =
-      typeof offer.merchantId === 'object' &&
-      offer.merchantId !== null &&
-      '_id' in offer.merchantId &&
-      offer.merchantId._id !== null &&
-      offer.merchantId._id !== undefined
-        ? offer.merchantId._id.toString()
-        : offer.merchantId.toString();
-
-    if (userRole === UserRole.LOCATION_MANAGER) {
-      const estId: unknown = offer.establishmentId;
-      const offerEstId =
-        typeof estId === 'object' && estId !== null && '_id' in estId
-          ? (estId as { _id: Types.ObjectId })._id.toString()
-          : String(estId ?? '');
-      if (!assignedEstablishmentId || offerEstId !== assignedEstablishmentId) {
-        throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-      }
-    } else if (userRole !== 'admin' && merchantIdString !== userId) {
-      throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-    }
+    const actor: OfferViewer = {
+      userId,
+      role: userRole,
+      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
+    };
+    await this.assertMayManage(offer, actor);
     if (offer.reservedQuantity > 0) {
       throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
     }
@@ -2737,40 +2820,19 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
     const offer = await this.findById(offerId);
+    await this.assertMayManage(offer, {
+      userId,
+      role: userRole,
+      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
+    });
 
-    // Ownership check
-    const merchantIdString =
-      typeof offer.merchantId === 'object' &&
-      offer.merchantId !== null &&
-      '_id' in offer.merchantId &&
-      offer.merchantId._id !== null &&
-      offer.merchantId._id !== undefined
-        ? offer.merchantId._id.toString()
-        : offer.merchantId.toString();
-
-    // findById() replaces the ObjectId with a populated object via $lookup,
-    // so bare .toString() gives "[object Object]". Extract the hex ID safely.
-    const estRaw: unknown = offer.establishmentId;
-    const offerEstId =
-      estRaw && typeof estRaw === 'object' && '_id' in estRaw
-        ? String((estRaw as PopulatedEstRef)._id)
-        : String(offer.establishmentId);
-
-    if (userRole === UserRole.LOCATION_MANAGER) {
-      if (!assignedEstablishmentId || offerEstId !== assignedEstablishmentId) {
-        throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-      }
-    } else if (userRole !== 'admin' && merchantIdString !== userId) {
-      throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-    }
-
-    // Establishment approval guard — merchants/LMs cannot reactivate offers
+    // Establishment approval guard - merchants/LMs cannot reactivate offers
     // for establishments that have not yet been approved by an admin.
+    // findById() replaces the ObjectId with a populated object via $lookup,
+    // so refIdOf() unwraps it.
     if (userRole !== 'admin') {
-      const establishmentId = offerEstId;
-
       await this.validateEstablishmentOwnership(
-        establishmentId,
+        refIdOf(offer.establishmentId) ?? '',
         userId,
         userRole,
         assignedEstablishmentId,
@@ -2891,30 +2953,11 @@ export class OffersService {
     assignedEstablishmentId?: string,
   ): Promise<OfferDocument> {
     const offer = await this.findById(offerId);
-
-    // Ownership check
-    const merchantIdString =
-      typeof offer.merchantId === 'object' &&
-      offer.merchantId !== null &&
-      '_id' in offer.merchantId &&
-      offer.merchantId._id !== null &&
-      offer.merchantId._id !== undefined
-        ? offer.merchantId._id.toString()
-        : offer.merchantId.toString();
-
-    const estRawToggle: unknown = offer.establishmentId;
-    const offerEstId =
-      estRawToggle && typeof estRawToggle === 'object' && '_id' in estRawToggle
-        ? String((estRawToggle as PopulatedEstRef)._id)
-        : String(offer.establishmentId);
-
-    if (userRole === UserRole.LOCATION_MANAGER) {
-      if (!assignedEstablishmentId || offerEstId !== assignedEstablishmentId) {
-        throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-      }
-    } else if (userRole !== 'admin' && merchantIdString !== userId) {
-      throw new ForbiddenException(appError('OFFER_NOT_YOURS'));
-    }
+    await this.assertMayManage(offer, {
+      userId,
+      role: userRole,
+      ...(assignedEstablishmentId ? { assignedEstablishmentId } : {}),
+    });
 
     // Cannot disable offers with active reservations
     if (!enable && offer.reservedQuantity > 0) {

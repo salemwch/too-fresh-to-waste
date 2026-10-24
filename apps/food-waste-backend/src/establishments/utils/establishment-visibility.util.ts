@@ -1,5 +1,6 @@
 import { UserRole } from '@foodwaste/shared';
 
+import { refIdOf } from '../../common/utils/mongo.utils';
 import { EstablishmentStatus } from '../schemas/establishment.schema';
 
 /** The fields of `req.user` that decide what a caller may see of an establishment. */
@@ -58,22 +59,12 @@ const PUBLIC_FIELDS = [
   'acceptsReservations',
   'createdAt',
   'updatedAt',
+  // Computed by `$geoNear` on the list routes, not stored.
+  'distance',
 ] as const;
 
 /** The owner fields a location manager may see: who they work for, not how to reach them. */
 const MANAGER_OWNER_FIELDS = ['_id', 'firstName', 'lastName'] as const;
-
-/** The id behind a reference that a `$lookup` may have replaced with its document. */
-function refIdOf(ref: unknown): string | undefined {
-  if (ref === null || ref === undefined) {
-    return undefined;
-  }
-  if (typeof ref === 'object' && '_id' in ref) {
-    const id = (ref as { _id?: unknown })._id;
-    return id === null || id === undefined ? undefined : String(id);
-  }
-  return String(ref);
-}
 
 function pick(source: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
   const picked: Record<string, unknown> = {};
@@ -83,6 +74,29 @@ function pick(source: Record<string, unknown>, keys: readonly string[]): Record<
     }
   }
   return picked;
+}
+
+/** Administrators and moderators see every establishment whole, in any status. */
+export function isEstablishmentStaff(viewer: EstablishmentViewer): boolean {
+  return viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR;
+}
+
+/**
+ * Each row of a list as the caller may see it (see `establishmentViewFor`).
+ * Rows the caller may not see at all are dropped.
+ */
+export function establishmentListViewFor(
+  establishments: readonly object[],
+  viewer: EstablishmentViewer,
+): Array<Record<string, unknown>> {
+  const views: Array<Record<string, unknown>> = [];
+  for (const establishment of establishments) {
+    const view = establishmentViewFor(establishment as Record<string, unknown>, viewer);
+    if (view !== null) {
+      views.push(view);
+    }
+  }
+  return views;
 }
 
 /**

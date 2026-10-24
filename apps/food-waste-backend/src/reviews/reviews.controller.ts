@@ -451,7 +451,12 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const review = await this.reviewsService.findOne(id, req.user?.userId, req.user?.role);
+      const review = await this.reviewsService.findOne(
+        id,
+        req.user.userId,
+        req.user.role,
+        req.user.assignedEstablishmentId,
+      );
 
       return {
         success: true,
@@ -486,8 +491,11 @@ export class ReviewsController {
       const uploadedFiles = files ?? [];
       let newImages: ReviewImages[] = [];
 
-      // Upload new images to Supabase Storage if provided
+      // Upload new images to Supabase Storage if provided - only once the
+      // caller is known to be the author, so nobody stores files against a
+      // review they cannot change.
       if (uploadedFiles.length > 0) {
+        await this.reviewsService.assertCanEditReview(id, req.user);
         const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
           folder: 'reviews',
           makePublic: true,
@@ -594,6 +602,7 @@ export class ReviewsController {
         reviewId,
         interactionDto,
         req.user.userId,
+        req.user.role,
       );
 
       return {
@@ -629,7 +638,12 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const result = await this.reviewsService.reportReview(reviewId, reportDto, req.user.userId);
+      const result = await this.reviewsService.reportReview(
+        reviewId,
+        reportDto,
+        req.user.userId,
+        req.user.role,
+      );
 
       return {
         success: true,

@@ -1,0 +1,341 @@
+/**
+ * The establishment write routes and `GET /establishments/:id/stats` answer a
+ * caller who may not even see the establishment exactly as they answer an
+ * unknown id, and refuse before anything is uploaded or written, over real
+ * HTTP against a real MongoDB, through the real `RolesGuard`, exception
+ * filter and pipes.
+ *
+ * Each route found the establishment, then refused anyone but its owner or an
+ * administrator with 403 ESTABLISHMENT_NOT_YOURS, while an unknown id got 404:
+ * the answer told any signed-in caller that an establishment still awaiting
+ * approval existed, which `GET /establishments/:id` hides (404). `PATCH /:id`
+ * and `POST /:id/documents` also uploaded the caller's files to storage before
+ * that check ran.
+ *
+ * Only the owner and an administrator change an establishment. Anyone else
+ * gets 403 on one they can see, and the 404 an unknown id gets on one they
+ * cannot (a PENDING or REJECTED establishment that is not theirs).
+ *
+ *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
+ */
+import { UserRole } from '@foodwaste/shared';
+import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import mongoose, { Collection, Connection, Types } from 'mongoose';
+
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { SupabaseStorageService } from '../../common/services/supabase-storage.service';
+import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
+import { UserSchema } from '../../users/schemas/user.schema';
+import { EstablishmentsController } from '../establishments.controller';
+import { EstablishmentsService } from '../establishments.service';
+import {
+  Establishment,
+  EstablishmentSchema,
+  EstablishmentStatus,
+} from '../schemas/establishment.schema';
+
+const MONGO_URI = requireMongoTestUri();
+
+type Json = Record<string, unknown>;
+
+interface Caller {
+  userId: string;
+  role: UserRole;
+  assignedEstablishmentId?: string;
+}
+
+interface Answer {
+  status: number;
+  code: unknown;
+}
+
+describe('Establishment writes do not reveal what the caller may not see (real MongoDB, HTTP)', () => {
+  let connection: Connection;
+  let app: INestApplication;
+  let base: string;
+  let caller: Caller;
+  let establishments: Collection;
+  const uploadFiles = jest.fn();
+  const uploadFile = jest.fn();
+
+  const signedIn: CanActivate = {
+    canActivate: (ctx: ExecutionContext) => {
+      const req = ctx.switchToHttp().getRequest<{ user?: unknown }>();
+      req.user = { email: 'caller@test.tn', ...caller };
+      return true;
+    },
+  };
+
+  const owner = new Types.ObjectId();
+  const otherMerchant = new Types.ObjectId();
+  const pending = new Types.ObjectId();
+  const active = new Types.ObjectId();
+  const theirs = new Types.ObjectId();
+
+  const as = (
+    role: UserRole,
+    userId: Types.ObjectId = new Types.ObjectId(),
+    assigned?: Types.ObjectId,
+  ): Caller => ({
+    userId: userId.toHexString(),
+    role,
+    ...(assigned ? { assignedEstablishmentId: assigned.toHexString() } : {}),
+  });
+
+  const ADMIN = as(UserRole.ADMIN);
+  const OWNER = as(UserRole.MERCHANT, owner);
+
+  /** May not see `pending`: it was never approved and is not theirs. */
+  const OUTSIDERS: Array<[string, Caller]> = [
+    ['a consumer', as(UserRole.CONSUMER)],
+    ['a driver', as(UserRole.DRIVER)],
+    ['another merchant', as(UserRole.MERCHANT, otherMerchant)],
+    ["another shop's location manager", as(UserRole.LOCATION_MANAGER, undefined, theirs)],
+    ['an unassigned location manager', as(UserRole.LOCATION_MANAGER)],
+  ];
+  /** May see `pending`, may not change it. */
+  const READERS: Array<[string, Caller]> = [
+    ['a moderator', as(UserRole.MODERATOR)],
+    ['its location manager', as(UserRole.LOCATION_MANAGER, undefined, pending)],
+  ];
+
+  function pdf(): FormData {
+    const form = new FormData();
+    form.append('documentType', 'business_license');
+    form.append('document', new Blob(['%PDF-1.4'], { type: 'application/pdf' }), 'licence.pdf');
+    return form;
+  }
+  function image(): FormData {
+    const form = new FormData();
+    form.append('images', new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }), 'a.jpg');
+    return form;
+  }
+
+  interface Route {
+    name: string;
+    method: string;
+    path: (id: Types.ObjectId) => string;
+    body?: () => Json | FormData;
+    /** The stored document is unchanged after a refusal. */
+    unchanged: (doc: Json) => void;
+  }
+
+  const untouched = (doc: Json) => {
+    expect(doc['description']).toBe('Pain et viennoiseries du jour.');
+    expect(doc['isDeleted']).toBe(false);
+    expect((doc['legalDocuments'] as Json)['businessLicenseUrl']).toBe(
+      'https://storage.test/licence.pdf',
+    );
+  };
+
+  const ROUTES: Route[] = [
+    {
+      name: 'PATCH /:id',
+      method: 'PATCH',
+      path: id => `/establishments/${id.toHexString()}`,
+      body: () => ({ description: 'Rewritten by someone else.' }),
+      unchanged: untouched,
+    },
+    {
+      name: 'PATCH /:id with images',
+      method: 'PATCH',
+      path: id => `/establishments/${id.toHexString()}`,
+      body: image,
+      unchanged: untouched,
+    },
+    {
+      name: 'DELETE /:id',
+      method: 'DELETE',
+      path: id => `/establishments/${id.toHexString()}`,
+      unchanged: untouched,
+    },
+    {
+      name: 'POST /:id/documents',
+      method: 'POST',
+      path: id => `/establishments/${id.toHexString()}/documents`,
+      body: pdf,
+      unchanged: untouched,
+    },
+    {
+      name: 'DELETE /:id/documents/:type',
+      method: 'DELETE',
+      path: id => `/establishments/${id.toHexString()}/documents/business_license`,
+      unchanged: untouched,
+    },
+    {
+      name: 'GET /:id/stats',
+      method: 'GET',
+      path: id => `/establishments/${id.toHexString()}/stats`,
+      unchanged: untouched,
+    },
+  ];
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `establishment_write_oracle_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+    const establishmentModel = connection.model(Establishment.name, EstablishmentSchema);
+    establishments = establishmentModel.collection;
+    const userModel = connection.model('User', UserSchema);
+
+    const service = Object.create(EstablishmentsService.prototype) as EstablishmentsService;
+    Object.assign(service, {
+      establishmentModel,
+      regexUtil: new RegexSecurityUtil(),
+      cacheService: {
+        del: jest.fn().mockResolvedValue(undefined),
+        delByPrefix: jest.fn().mockResolvedValue(undefined),
+        getOrSet: async <T>(_key: string, load: () => Promise<T>): Promise<T> => {
+          const value = await load();
+          return value;
+        },
+      },
+      eventEmitter: { emit: jest.fn() },
+      logger: { log: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() },
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [EstablishmentsController],
+      providers: [
+        { provide: EstablishmentsService, useValue: service },
+        { provide: SupabaseStorageService, useValue: { uploadFiles, uploadFile } },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(signedIn)
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalInterceptors(new TransformInterceptor());
+    app.useGlobalPipes(createAppValidationPipe());
+    await app.listen(0, '127.0.0.1');
+    base = await app.getUrl();
+
+    await userModel.collection.insertMany([
+      { _id: owner, role: 'merchant', firstName: 'Amel', lastName: 'Owner' },
+      { _id: otherMerchant, role: 'merchant', firstName: 'Bilel', lastName: 'Other' },
+    ] as never[]);
+  }, 60_000);
+
+  beforeEach(async () => {
+    uploadFiles.mockReset();
+    uploadFiles.mockResolvedValue([{ downloadURL: 'https://cdn.test/new.jpg' }]);
+    uploadFile.mockReset();
+    uploadFile.mockResolvedValue({
+      downloadURL: 'https://storage.test/new-licence.pdf',
+      fileName: 'licence.pdf',
+      size: 8,
+      mimeType: 'application/pdf',
+    });
+    await establishments.deleteMany({});
+    const shop = (_id: Types.ObjectId, ownerId: Types.ObjectId, status: EstablishmentStatus) => ({
+      _id,
+      ownerId,
+      name: `Boulangerie ${status}`,
+      description: 'Pain et viennoiseries du jour.',
+      type: 'bakery',
+      status,
+      isActive: status === EstablishmentStatus.ACTIVE,
+      isDeleted: false,
+      phoneNumber: '+21670000001',
+      email: 'shop@test.tn',
+      images: [],
+      address: {
+        street: '1 Rue de Marseille',
+        city: 'Tunis',
+        postalCode: '1000',
+        country: 'TN',
+        coordinates: { type: 'Point', coordinates: [10.18, 36.8] },
+      },
+      legalDocuments: { businessLicenseUrl: 'https://storage.test/licence.pdf' },
+      totalOffers: 3,
+      completedOrders: 5,
+      averageRating: 4.5,
+      totalReviews: 12,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await establishments.insertMany([
+      shop(pending, owner, EstablishmentStatus.PENDING),
+      shop(active, owner, EstablishmentStatus.ACTIVE),
+      shop(theirs, otherMerchant, EstablishmentStatus.ACTIVE),
+    ] as never[]);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  async function call(route: Route, id: Types.ObjectId, who: Caller): Promise<Answer> {
+    caller = who;
+    const init: RequestInit = { method: route.method };
+    const body = route.body?.();
+    if (body instanceof FormData) {
+      init.body = body;
+    } else if (body) {
+      init.body = JSON.stringify(body);
+      init.headers = { 'content-type': 'application/json' };
+    }
+    const res = await fetch(`${base}${route.path(id)}`, init);
+    const text = await res.text();
+    const json = (text ? JSON.parse(text) : {}) as Json;
+    return { status: res.status, code: json['code'] };
+  }
+
+  async function stored(id: Types.ObjectId): Promise<Json> {
+    const doc = await establishments.findOne({ _id: id });
+    if (!doc) {
+      throw new Error(`establishment ${id.toHexString()} is gone`);
+    }
+    return doc as unknown as Json;
+  }
+
+  describe.each(ROUTES)('$name', route => {
+    it.each(OUTSIDERS)(
+      '%s gets for a pending establishment what an unknown id gets, and nothing happens',
+      async (_who, who) => {
+        const hidden = await call(route, pending, who);
+        const unknown = await call(route, new Types.ObjectId(), who);
+        expect(hidden).toEqual(unknown);
+        expect(hidden.status).not.toBeLessThan(400);
+        expect(uploadFiles).not.toHaveBeenCalled();
+        expect(uploadFile).not.toHaveBeenCalled();
+        route.unchanged(await stored(pending));
+      },
+    );
+
+    it.each(READERS)('%s, who can see it, is refused and nothing happens', async (_who, who) => {
+      const a = await call(route, pending, who);
+      expect(a.status).toBe(403);
+      expect(uploadFiles).not.toHaveBeenCalled();
+      expect(uploadFile).not.toHaveBeenCalled();
+      route.unchanged(await stored(pending));
+    });
+
+    it('another merchant is refused an approved shop with 403, and nothing happens', async () => {
+      const a = await call(route, active, as(UserRole.MERCHANT, otherMerchant));
+      expect(a).toEqual({ status: 403, code: 'ESTABLISHMENT_NOT_YOURS' });
+      expect(uploadFiles).not.toHaveBeenCalled();
+      expect(uploadFile).not.toHaveBeenCalled();
+      route.unchanged(await stored(active));
+    });
+
+    it.each([
+      ['the owner', OWNER],
+      ['an admin', ADMIN],
+    ])('%s may', async (_who, who) => {
+      const a = await call(route, pending, who);
+      expect(a.code).toBeUndefined();
+      expect(a.status).toBeLessThan(300);
+    });
+  });
+});

@@ -89,6 +89,7 @@ describe('Admin screens name Tunis days (real MongoDB)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { del: jest.fn().mockResolvedValue(undefined) } as never,
     );
   });
 

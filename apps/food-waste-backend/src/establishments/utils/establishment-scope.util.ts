@@ -29,8 +29,8 @@ export type EstablishmentScope = string[] | null;
  *   falls back to their own set, never to the foreign ids and never to "all".
  * - Anyone else: none.
  *
- * Same rule as `AnalyticsService.resolveEffectiveEstablishmentIds`, which
- * applies it to `POST /analytics/business-metrics`.
+ * `AnalyticsService.resolveEffectiveEstablishmentIds` delegates here, so the
+ * business-metrics and quick-stats routes apply the same rule.
  */
 export async function resolveEstablishmentScope(
   establishmentModel: Model<EstablishmentDocument>,

@@ -34,6 +34,9 @@ import type { PipelineStage } from 'mongoose';
 /** Every aggregation pipeline the service built during a call. */
 const captured: PipelineStage[][] = [];
 
+/** A consumer: the lists below are the public feed, which a consumer reads. */
+const CONSUMER = { userId: 'consumer-1', role: 'consumer' };
+
 const buildService = () => {
   captured.length = 0;
 
@@ -70,7 +73,12 @@ describe('findAll resolves the sort for every branch', () => {
     // The exact request that returned HTTP 500.
     const { service } = buildService();
 
-    await service.findAll(1, 10, { establishmentTypes: ['bakery', 'pastry_shop'] } as never);
+    await service.findAll(
+      1,
+      10,
+      { establishmentTypes: ['bakery', 'pastry_shop'] } as never,
+      CONSUMER,
+    );
 
     const sorts = sortStages();
     expect(sorts.length).toBeGreaterThan(0);
@@ -83,7 +91,7 @@ describe('findAll resolves the sort for every branch', () => {
   it('defaults to newest-first when no sortBy is given', async () => {
     const { service } = buildService();
 
-    await service.findAll(1, 10, { establishmentTypes: ['bakery'] } as never);
+    await service.findAll(1, 10, { establishmentTypes: ['bakery'] } as never, CONSUMER);
 
     expect(sortStages()[0]).toEqual({ createdAt: -1 });
   });
@@ -91,11 +99,16 @@ describe('findAll resolves the sort for every branch', () => {
   it('honours an explicit sortBy on the filtered branch', async () => {
     const { service } = buildService();
 
-    await service.findAll(1, 10, {
-      establishmentTypes: ['bakery'],
-      sortBy: 'pricing.discountedPrice',
-      sortOrder: 'asc',
-    } as never);
+    await service.findAll(
+      1,
+      10,
+      {
+        establishmentTypes: ['bakery'],
+        sortBy: 'pricing.discountedPrice',
+        sortOrder: 'asc',
+      } as never,
+      CONSUMER,
+    );
 
     expect(sortStages()[0]).toEqual({ 'pricing.discountedPrice': 1 });
   });
@@ -105,7 +118,7 @@ describe('findAll resolves the sort for every branch', () => {
     // silently get a different ordering.
     const { service } = buildService();
 
-    await service.findAll(1, 10, {} as never);
+    await service.findAll(1, 10, {} as never, CONSUMER);
 
     expect(sortStages()[0]).toEqual({ createdAt: -1 });
   });
@@ -115,7 +128,12 @@ describe('findAll resolves the sort for every branch', () => {
     // the filter it exists for.
     const { service } = buildService();
 
-    await service.findAll(1, 10, { establishmentTypes: ['bakery', 'pastry_shop'] } as never);
+    await service.findAll(
+      1,
+      10,
+      { establishmentTypes: ['bakery', 'pastry_shop'] } as never,
+      CONSUMER,
+    );
 
     const matches = captured
       .flat()

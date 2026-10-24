@@ -215,6 +215,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   OFFER_EXPIRED: 'انتهت صلاحية هذا العرض.',
   OFFER_NOT_ACTIVE: 'هذا العرض غير متاح حاليًا.',
   OFFER_NOT_YOURS: 'لا يمكنك إدارة إلا عروض محلك.',
+  OFFER_STATUS_NOT_ALLOWED: 'يمكنك فقط نشر العرض أو حفظه كمسودة أو إلغاؤه أو تحديده كنافد.',
   ORDER_NEEDS_OFFER: 'أضف عرضًا واحدًا على الأقل إلى طلبك.',
   PICKUP_EXTENSION_NOT_ALLOWED: 'لا يمكن تمديد وقت الاستلام لهذا الطلب.',
   ORDER_INVALID_TRANSITION: 'لا يمكن نقل هذا الطلب من {from} إلى {to}.',

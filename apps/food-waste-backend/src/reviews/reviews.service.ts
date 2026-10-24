@@ -58,6 +58,7 @@ import { recomputeEstablishmentReviewStats } from './utils/establishment-review-
 
 import { appError } from '../common/errors';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
+import { refIdOf } from '../common/utils/mongo.utils';
 import { BUSINESS_TIMEZONE } from '../common/utils/timezone.util';
 
 /** Stateless; module scope so specs building the class by prototype still have it. */
@@ -170,6 +171,20 @@ const EMPTY_REVIEW_ANALYTICS_FACET: ReviewAnalyticsFacetAggregationResult = {
   reviewTrends: [],
   topKeywords: [],
 };
+
+/** The fields of `req.user` that decide which reviews a caller may see. */
+export interface ReviewViewer {
+  userId: string;
+  role: UserRole | string;
+  assignedEstablishmentId?: string | null | undefined;
+}
+
+/** The fields of a review that decide who may see it. */
+interface ReviewRefs {
+  status?: unknown;
+  reviewerId?: unknown;
+  establishmentId?: unknown;
+}
 
 @Injectable()
 export class ReviewsService {
@@ -459,7 +474,12 @@ export class ReviewsService {
     }
   }
 
-  async findOne(id: string, userId?: string, userRole?: UserRole): Promise<ReviewDocument> {
+  async findOne(
+    id: string,
+    userId?: string,
+    userRole?: UserRole,
+    assignedEstablishmentId?: string,
+  ): Promise<ReviewDocument> {
     try {
       if (!Types.ObjectId.isValid(id)) {
         throw new BadRequestException(appError('INVALID_ID'));
@@ -481,14 +501,17 @@ export class ReviewsService {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
 
-      // Check access permissions
+      // A review moderation has not approved is visible only to the people
+      // checkReviewAccess names; anyone else gets the answer an unknown id
+      // gets, so the response does not reveal that it exists.
       if (userId) {
-        const effectiveUserRole = userRole ?? UserRole.CONSUMER;
-        if (effectiveUserRole !== UserRole.ADMIN) {
-          const canAccess = await this.checkReviewAccess(review, userId, effectiveUserRole);
-          if (!canAccess) {
-            throw new ForbiddenException(appError('ACCESS_DENIED'));
-          }
+        const canAccess = await this.checkReviewAccess(review, {
+          userId,
+          role: userRole ?? UserRole.CONSUMER,
+          assignedEstablishmentId,
+        });
+        if (!canAccess) {
+          throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
         }
       }
 
@@ -532,9 +555,7 @@ export class ReviewsService {
         }
 
         // Check permissions
-        if (userRole !== UserRole.ADMIN && review.reviewerId.toString() !== userId) {
-          throw new ForbiddenException(appError('REVIEW_NOT_YOURS'));
-        }
+        await this.assertIsReviewerOrAdmin(review, { userId, role: userRole });
 
         // Check if review can be edited
         const daysSinceCreation = Math.floor(
@@ -631,16 +652,15 @@ export class ReviewsService {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
 
-      // Check permissions
-      if (userRole === UserRole.ADMIN) {
-        // Admin can respond to any review
-      } else if (userRole === UserRole.MERCHANT) {
-        // Check if user owns the establishment
-        const establishment = await this.establishmentModel.findById(review.establishmentId);
-        if (establishment?.ownerId.toString() !== userId) {
-          throw new ForbiddenException(appError('REVIEW_RESPONSE_NOT_ALLOWED'));
-        }
-      } else {
+      // Check permissions: an administrator, or the owner of the reviewed
+      // establishment. Someone who may not even see the review gets the
+      // answer an unknown id gets.
+      const mayRespond =
+        userRole === UserRole.ADMIN ||
+        (userRole === UserRole.MERCHANT &&
+          (await this.ownsEstablishment(refIdOf(review.establishmentId), userId)));
+      if (!mayRespond) {
+        await this.assertMaySeeReview(review, { userId, role: userRole });
         throw new ForbiddenException(appError('REVIEW_RESPONSE_NOT_ALLOWED'));
       }
 
@@ -692,12 +712,14 @@ export class ReviewsService {
     reviewId: string,
     interactionDto: ReviewInteractionDto,
     userId: string,
+    userRole: UserRole | string,
   ): Promise<ReviewDocument> {
     try {
       const review = await this.reviewModel.findById(reviewId);
       if (!review) {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
+      await this.assertMaySeeReview(review, { userId, role: userRole });
 
       const userObjectId = new Types.ObjectId(userId);
 
@@ -739,12 +761,14 @@ export class ReviewsService {
     reviewId: string,
     reportDto: ReviewReportDto,
     userId: string,
+    userRole: UserRole | string,
   ): Promise<{ message: string }> {
     try {
       const review = await this.reviewModel.findById(reviewId);
       if (!review) {
         throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
       }
+      await this.assertMaySeeReview(review, { userId, role: userRole });
       const existingReport = review.reports.find(report => report.reportedBy.toString() === userId);
       if (existingReport) {
         throw new ConflictException(appError('REVIEW_ALREADY_REPORTED'));
@@ -1052,9 +1076,7 @@ export class ReviewsService {
         }
 
         // Check permissions
-        if (userRole !== UserRole.ADMIN && review.reviewerId.toString() !== userId) {
-          throw new ForbiddenException(appError('REVIEW_NOT_YOURS'));
-        }
+        await this.assertIsReviewerOrAdmin(review, { userId, role: userRole });
 
         // Soft delete
         await this.reviewModel.findByIdAndUpdate(
@@ -1579,28 +1601,84 @@ export class ReviewsService {
     ];
   }
 
-  private async checkReviewAccess(
-    review: ReviewDocument,
-    userId: string,
-    userRole: UserRole,
-  ): Promise<boolean> {
-    if (userRole === UserRole.ADMIN) {
+  /**
+   * Whether the viewer may see this review. An approved review is public.
+   * One moderation has not approved is seen by staff, its author, and the
+   * people who work on the reviewed establishment (its owner, its assigned
+   * location manager). Ids are compared through `refIdOf`, because
+   * `findOne` hands this a review whose refs a `$lookup` replaced.
+   */
+  private async checkReviewAccess(review: ReviewRefs, viewer: ReviewViewer): Promise<boolean> {
+    if (viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR) {
       return true;
     }
     if (review.status === ReviewStatus.APPROVED) {
       return true;
     }
-    if (review.reviewerId.toString() === userId) {
+    if (refIdOf(review.reviewerId) === viewer.userId) {
       return true;
     }
-    if (userRole === UserRole.MERCHANT) {
-      const establishment = await this.establishmentModel.findById(review.establishmentId);
-      if (establishment?.ownerId.toString() === userId) {
-        return true;
-      }
+    const establishmentId = refIdOf(review.establishmentId);
+    if (viewer.role === UserRole.LOCATION_MANAGER) {
+      return establishmentId !== undefined && viewer.assignedEstablishmentId === establishmentId;
     }
+    if (viewer.role !== UserRole.MERCHANT) {
+      return false;
+    }
+    const owns = await this.ownsEstablishment(establishmentId, viewer.userId);
+    return owns;
+  }
 
-    return false;
+  /** Whether `userId` owns the establishment. A missing one is owned by no one. */
+  private async ownsEstablishment(
+    establishmentId: string | undefined,
+    userId: string,
+  ): Promise<boolean> {
+    if (establishmentId === undefined || !Types.ObjectId.isValid(establishmentId)) {
+      return false;
+    }
+    const establishment = await this.establishmentModel
+      .findById(establishmentId)
+      .select('ownerId')
+      .lean<{ ownerId?: unknown }>()
+      .exec();
+    return refIdOf(establishment?.ownerId) === userId;
+  }
+
+  /** 404, as for an unknown id, when the viewer may not see the review. */
+  private async assertMaySeeReview(review: ReviewRefs, viewer: ReviewViewer): Promise<void> {
+    const mayRead = await this.checkReviewAccess(review, viewer);
+    if (!mayRead) {
+      throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
+    }
+  }
+
+  /**
+   * Only the author or an administrator changes or deletes a review. Anyone
+   * else gets 403 on a review they can see and 404 on one they cannot.
+   */
+  private async assertIsReviewerOrAdmin(review: ReviewRefs, viewer: ReviewViewer): Promise<void> {
+    if (viewer.role === UserRole.ADMIN || refIdOf(review.reviewerId) === viewer.userId) {
+      return;
+    }
+    await this.assertMaySeeReview(review, viewer);
+    throw new ForbiddenException(appError('REVIEW_NOT_YOURS'));
+  }
+
+  /**
+   * `assertIsReviewerOrAdmin` for `PATCH /reviews/:id`, run before the
+   * caller's images are uploaded.
+   */
+  async assertCanEditReview(id: string, viewer: ReviewViewer): Promise<void> {
+    const review = await this.reviewModel
+      .findById(id)
+      .select('status reviewerId establishmentId')
+      .lean<ReviewRefs>()
+      .exec();
+    if (!review) {
+      throw new NotFoundException(appError('REVIEW_NOT_FOUND'));
+    }
+    await this.assertIsReviewerOrAdmin(review, viewer);
   }
 
   private async findExistingReview(

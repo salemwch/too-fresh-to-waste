@@ -237,6 +237,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   OFFER_EXPIRED: 'Cette offre a expiré.',
   OFFER_NOT_ACTIVE: 'Cette offre n’est pas disponible pour le moment.',
   OFFER_NOT_YOURS: 'Vous ne pouvez gérer que les offres de votre établissement.',
+  OFFER_STATUS_NOT_ALLOWED:
+    'Vous pouvez seulement mettre une offre en ligne, en brouillon, l’annuler ou la marquer épuisée.',
   ORDER_NEEDS_OFFER: 'Ajoutez au moins une offre à votre commande.',
   PICKUP_EXTENSION_NOT_ALLOWED:
     'L’heure de retrait ne peut pas être prolongée pour cette commande.',

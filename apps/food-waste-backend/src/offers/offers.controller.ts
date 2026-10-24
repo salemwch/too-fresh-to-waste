@@ -143,7 +143,7 @@ export class OffersController {
   ) {
     // latitude/longitude are handled by SearchOffersDto (class-transformer)
     // and used by findAll service via filters.latitude / filters.longitude
-    const result = await this.offersService.findAll(page, limit, filters, user.userId);
+    const result = await this.offersService.findAll(page, limit, filters, user);
 
     return {
       message: 'Offers retrieved successfully',
@@ -485,7 +485,7 @@ export class OffersController {
       effectiveMerchantId,
       page,
       limit,
-      user.userId,
+      user,
       status,
       effectiveEstablishmentId,
     );
@@ -504,12 +504,7 @@ export class OffersController {
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @GetUser() user: SafeUserResponse,
   ) {
-    const result = await this.offersService.findByEstablishment(
-      establishmentId,
-      page,
-      limit,
-      user.userId,
-    );
+    const result = await this.offersService.findByEstablishment(establishmentId, page, limit, user);
 
     return {
       message: 'Establishment offers retrieved successfully',
@@ -768,8 +763,11 @@ export class OffersController {
       const uploadedFiles = files ?? [];
       let newImageUrls: string[] = [];
 
-      // Upload new images to Supabase Storage if provided
+      // Upload new images to Supabase Storage if provided - only once the
+      // caller is known to work on this offer, so nobody stores files
+      // against an offer they cannot change.
       if (uploadedFiles.length > 0) {
+        await this.offersService.assertCanManageOffer(id, req.user);
         const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
           folder: 'offers',
           makePublic: true,
@@ -846,6 +844,9 @@ export class OffersController {
         throw new BadRequestException(appError('IMAGES_REQUIRED'));
       }
 
+      // Refuse before uploading, not after: see update().
+      await this.offersService.assertCanManageOffer(id, req.user);
+
       // Upload images to Supabase Storage
       const uploadResults = await this.supabaseStorageService.uploadFiles(uploadedFiles, {
         folder: 'offers',
@@ -910,34 +911,15 @@ export class OffersController {
     @Body('status') status: OfferStatus,
     @Request() req: AuthenticatedRequest,
   ) {
-    if (req.user.role === UserRole.MERCHANT) {
-      if (
-        ![
-          OfferStatus.ACTIVE,
-          OfferStatus.DRAFT,
-          OfferStatus.CANCELLED,
-          OfferStatus.SOLD_OUT,
-        ].includes(status)
-      ) {
-        return {
-          message: 'Merchants can only set offers to active, draft, cancelled, or sold_out',
-          data: null,
-        };
-      }
+    if (!Object.values(OfferStatus).includes(status)) {
+      throw new BadRequestException(
+        appError('INVALID_STATUS', { allowed: Object.values(OfferStatus).join(', ') }),
+      );
     }
 
-    const merchantId =
-      req.user.role === UserRole.MERCHANT || req.user.role === UserRole.LOCATION_MANAGER
-        ? req.user.userId
-        : undefined;
-
-    const updatedOffer = await this.offersService.updateStatus(
-      id,
-      status,
-      merchantId,
-      req.user.role,
-      req.user.assignedEstablishmentId,
-    );
+    // Who may change this offer, and to which status, is decided in the
+    // service before anything is written.
+    const updatedOffer = await this.offersService.updateStatus(id, status, req.user);
 
     return {
       message: 'Offer status updated successfully',
@@ -971,7 +953,9 @@ export class OffersController {
   async confirmSale(
     @ObjectIdParam('id') id: string,
     @Body('quantity', ParseIntPipe) quantity: number,
+    @Request() req: AuthenticatedRequest,
   ) {
+    await this.offersService.assertCanManageOffer(id, req.user);
     const offer = await this.offersService.confirmSale(id, quantity);
 
     return {

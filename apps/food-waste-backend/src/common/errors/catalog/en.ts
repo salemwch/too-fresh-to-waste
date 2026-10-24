@@ -236,6 +236,7 @@ export const EN = {
   OFFER_EXPIRED: 'This offer has expired.',
   OFFER_NOT_ACTIVE: 'This offer is not available right now.',
   OFFER_NOT_YOURS: 'You can only manage offers for your own establishment.',
+  OFFER_STATUS_NOT_ALLOWED: 'You can set an offer to active, draft, cancelled or sold out only.',
   ORDER_NEEDS_OFFER: 'Add at least one offer to your order.',
   PICKUP_EXTENSION_NOT_ALLOWED: 'The pickup time cannot be extended for this order.',
   ORDER_INVALID_TRANSITION: 'This order cannot move from {from} to {to}.',

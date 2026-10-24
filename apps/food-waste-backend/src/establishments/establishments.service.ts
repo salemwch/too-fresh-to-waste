@@ -21,13 +21,18 @@ import {
 } from '../common/events';
 import { CacheService } from '../common/services/cache.service';
 import { RegexSecurityUtil } from '../common/utils/regex-security.util';
+import { refIdOf } from '../common/utils/mongo.utils';
+import { establishmentDetailCacheKey } from './utils/establishment-cache-key.util';
 
 import { CreateEstablishmentDto } from './DTO/create-establishment.dto';
 import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
 import { UpdateEstablishmentDto } from './DTO/update-establishment.dto';
 import { DocumentType } from './DTO/upload-documents.dto';
 import {
+  establishmentAccessFor,
+  establishmentListViewFor,
   establishmentViewFor,
+  isEstablishmentStaff,
   type EstablishmentViewer,
 } from './utils/establishment-visibility.util';
 import {
@@ -38,7 +43,7 @@ import {
   DocumentMetadata,
 } from './schemas/establishment.schema';
 
-import type { BusinessInfo } from '@foodwaste/shared';
+import { UserRole, type BusinessInfo } from '@foodwaste/shared';
 
 import { appError } from '../common/errors';
 // ESTABLISHMENT_LIST_FIELDS import removed - not currently used
@@ -54,6 +59,12 @@ export type EstablishmentLean = FlattenMaps<Establishment> & { _id: unknown };
 
 export interface FindAllResult {
   establishments: EstablishmentLean[];
+  total: number;
+}
+
+/** A page of establishments, each row cut to what the viewer may see. */
+export interface EstablishmentListResult {
+  establishments: Array<Record<string, unknown>>;
   total: number;
 }
 
@@ -312,11 +323,20 @@ export class EstablishmentsService {
     return EstablishmentType.OTHER;
   }
 
+  /**
+   * One page of establishments for `viewer`. Staff may list any status (all
+   * when they name none) and see whole rows. Anyone else lists ACTIVE shops
+   * only, a request for another status listing none, and sees each row as
+   * `GET /establishments/:id` would show it to them: their own whole, every
+   * other one as the public card.
+   */
   async findAll(
-    page: number = 1,
-    limit: number = 10,
-    filters: SearchEstablishmentsDto = {},
-  ): Promise<FindAllResult> {
+    page: number,
+    limit: number,
+    filters: SearchEstablishmentsDto,
+    viewer: EstablishmentViewer,
+  ): Promise<EstablishmentListResult> {
+    const staff = isEstablishmentStaff(viewer);
     // ✅ OPTIMIZATION: Limit max page size to prevent DOS
     const safeLimit = Math.min(limit, 100);
     const skip = (page - 1) * safeLimit;
@@ -332,7 +352,14 @@ export class EstablishmentsService {
     if (filters.type !== null && filters.type !== undefined) {
       filter['type'] = filters.type;
     }
-    if (filters.status !== null && filters.status !== undefined) {
+    if (!staff) {
+      filter['status'] =
+        filters.status === null ||
+        filters.status === undefined ||
+        filters.status === EstablishmentStatus.ACTIVE
+          ? EstablishmentStatus.ACTIVE
+          : { $in: [] };
+    } else if (filters.status !== null && filters.status !== undefined) {
       filter['status'] = filters.status;
     }
     if (filters.isVerified !== undefined) {
@@ -405,7 +432,7 @@ export class EstablishmentsService {
         : this.establishmentModel.countDocuments(filter),
     ]);
 
-    return { establishments, total };
+    return { establishments: establishmentListViewFor(establishments, viewer), total };
   }
 
   async findById(id: string): Promise<EstablishmentDocument> {
@@ -458,12 +485,11 @@ export class EstablishmentsService {
     updateEstablishmentDto: UpdateEstablishmentDto,
     userId: string,
     userRole: string,
+    assignedEstablishmentId?: string,
   ): Promise<EstablishmentLean> {
     const establishment = await this.findById(id);
 
-    if (userRole !== 'admin' && establishment.ownerId.toString() !== userId) {
-      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
-    }
+    this.assertMayManage(establishment, { userId, role: userRole, assignedEstablishmentId });
 
     if (
       userRole !== 'admin' &&
@@ -505,7 +531,7 @@ export class EstablishmentsService {
       .exec();
 
     // Invalidate stale cache so next read fetches fresh data
-    await this.cacheService.del(`estab:owner:${id}`);
+    await this.cacheService.del(establishmentDetailCacheKey(id));
 
     // Step 2: Fetch updated document with owner via $lookup (single round-trip)
     const updatedEstablishment = await this.findByIdWithOwner(id);
@@ -559,7 +585,7 @@ export class EstablishmentsService {
 
     // Invalidate stale cache entries
     await Promise.all([
-      this.cacheService.del(`estab:owner:${id}`),
+      this.cacheService.del(establishmentDetailCacheKey(id)),
       // When status becomes ACTIVE+verified, the place check result changes
       ...(status === EstablishmentStatus.ACTIVE && updateResult.googlePlaceId
         ? [this.cacheService.del(`estab:place:${updateResult.googlePlaceId}`)]
@@ -611,12 +637,11 @@ export class EstablishmentsService {
     userId: string,
     userRole: string,
     deletionReason?: string,
+    assignedEstablishmentId?: string,
   ): Promise<void> {
     const establishment = await this.findById(id);
 
-    if (userRole !== 'admin' && establishment.ownerId.toString() !== userId) {
-      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
-    }
+    this.assertMayManage(establishment, { userId, role: userRole, assignedEstablishmentId });
 
     const isAdminDeletion = userRole === 'admin';
     const finalDeletionReason =
@@ -644,7 +669,7 @@ export class EstablishmentsService {
     // handler in main.ts.
     Promise.all(
       [
-        `estab:owner:${id}`,
+        establishmentDetailCacheKey(id),
         ...(deleted?.googlePlaceId ? [`estab:place:${deleted.googlePlaceId}`] : []),
       ].map(async key => {
         await this.cacheService.del(key);
@@ -683,13 +708,18 @@ export class EstablishmentsService {
    * Get nearby establishments with pagination
    * ⚠️ ENTERPRISE FIX: Added pagination params to replace hardcoded limit=20
    */
+  /**
+   * Active, open establishments near a point, each row as `viewer` may see
+   * it (see `findAll`).
+   */
   async getNearby(
+    viewer: EstablishmentViewer,
     longitude: number,
     latitude: number,
     maxDistance: number = 5000,
     page: number = 1,
     limit: number = 20,
-  ): Promise<FindAllResult> {
+  ): Promise<EstablishmentListResult> {
     const safeLimit = Math.min(limit, 100);
     const skip = (page - 1) * safeLimit;
 
@@ -717,14 +747,53 @@ export class EstablishmentsService {
         geoNearStage,
         { $skip: skip },
         { $limit: safeLimit },
-        ...this.getOwnerLookupStages(['firstName', 'lastName']),
+        ...this.getOwnerLookupStages(['firstName', 'lastName', 'email', 'phoneNumber']),
       ]),
       this.establishmentModel
         .aggregate<AggregateCountResult>([geoNearStage, { $count: 'total' }])
         .then(r => r[0]?.total ?? 0),
     ]);
 
-    return { establishments, total };
+    return { establishments: establishmentListViewFor(establishments, viewer), total };
+  }
+
+  /**
+   * Refuses anyone but the owner or an administrator, before anything is
+   * written. A caller who may not even see the establishment (one never
+   * approved that is not theirs, see `establishmentAccessFor`) gets the 404
+   * an unknown id gets, so the answer does not reveal that it exists; one who
+   * can see it gets 403.
+   */
+  private assertMayManage(
+    establishment: { _id?: unknown; ownerId?: unknown; status?: unknown },
+    viewer: EstablishmentViewer,
+  ): void {
+    if (viewer.role === UserRole.ADMIN || refIdOf(establishment.ownerId) === viewer.userId) {
+      return;
+    }
+    if (establishmentAccessFor(establishment, viewer) === 'none') {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
+  }
+
+  /**
+   * `assertMayManage` for a route that must check before doing anything
+   * else, such as uploading the caller's files or reading private figures.
+   */
+  async assertCanManage(id: string, viewer: EstablishmentViewer): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException(appError('INVALID_ID'));
+    }
+    const establishment = await this.establishmentModel
+      .findById(id)
+      .select('ownerId status')
+      .lean<{ _id: unknown; ownerId?: unknown; status?: unknown }>()
+      .exec();
+    if (!establishment) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    this.assertMayManage(establishment, viewer);
   }
 
   async getStats(id: string): Promise<{
@@ -761,13 +830,12 @@ export class EstablishmentsService {
     },
     userId: string,
     userRole: string,
+    assignedEstablishmentId?: string,
   ): Promise<EstablishmentDocument> {
     // Validate establishment exists and user has permission
     const establishment = await this.findById(establishmentId);
 
-    if (userRole !== 'admin' && establishment.ownerId.toString() !== userId) {
-      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
-    }
+    this.assertMayManage(establishment, { userId, role: userRole, assignedEstablishmentId });
 
     // Create document metadata
     const documentMetadata: DocumentMetadata = {
@@ -976,12 +1044,11 @@ export class EstablishmentsService {
     documentType: DocumentType,
     userId: string,
     userRole: string,
+    assignedEstablishmentId?: string,
   ): Promise<EstablishmentDocument> {
     const establishment = await this.findById(establishmentId);
 
-    if (userRole !== 'admin' && establishment.ownerId.toString() !== userId) {
-      throw new ForbiddenException(appError('ESTABLISHMENT_NOT_YOURS'));
-    }
+    this.assertMayManage(establishment, { userId, role: userRole, assignedEstablishmentId });
 
     if (!establishment.legalDocuments) {
       throw new BadRequestException(appError('DOCUMENTS_NOT_FOUND'));
@@ -1095,7 +1162,7 @@ export class EstablishmentsService {
       throw new BadRequestException(appError('INVALID_ID'));
     }
 
-    const cacheKey = `estab:owner:${id}`;
+    const cacheKey = establishmentDetailCacheKey(id);
     const result = await this.cacheService.getOrSet(
       cacheKey,
       async () => {
