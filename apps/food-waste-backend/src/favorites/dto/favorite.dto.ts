@@ -22,6 +22,7 @@ import {
   IsNumber,
   Min,
   Max,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -41,36 +42,49 @@ function parseBooleanQueryValue(value: unknown): unknown {
   return value;
 }
 
+/**
+ * Optional, but never null. `@IsOptional()` skips the checks for `null` as
+ * well as for an absent field, and the pipe does no conversion, so a null went
+ * straight into the update: `{"isActive": null}` counted as turning the
+ * favourite off (`null !== true`) and stored `isActive: null`, a null `tags`
+ * broke the trends aggregation, a null `preferences` wiped them. The shared
+ * schema (`UpdateFavoriteSchema`) never allows null either; leaving a field
+ * out is how a client keeps it.
+ */
+function OptionalNotNull(): PropertyDecorator {
+  return ValidateIf((_object: object, value: unknown) => value !== undefined);
+}
+
 class FavoritePreferenceDto {
   @ApiProperty({ type: Boolean, required: false, default: true })
-  @IsOptional()
+  @OptionalNotNull()
   @IsBoolean()
   notifications?: boolean | undefined;
 
   @ApiProperty({ type: Boolean, required: false, default: true })
-  @IsOptional()
+  @OptionalNotNull()
   @IsBoolean()
   emailAlerts?: boolean | undefined;
 
   @ApiProperty({ type: Boolean, required: false, default: true })
-  @IsOptional()
+  @OptionalNotNull()
   @IsBoolean()
   pushNotifications?: boolean | undefined;
 
   @ApiProperty({ type: [String], required: false })
-  @IsOptional()
+  @OptionalNotNull()
   @IsArray()
   @IsString({ each: true })
   preferredTimes?: string[] | undefined;
 
   @ApiProperty({ type: [Number], required: false })
-  @IsOptional()
+  @OptionalNotNull()
   @IsArray()
   @IsNumber({}, { each: true })
   preferredDays?: number[] | undefined;
 
   @ApiProperty({ type: Number, required: false, default: 5 })
-  @IsOptional()
+  @OptionalNotNull()
   @IsNumber()
   @Min(0)
   @Max(50)
@@ -154,24 +168,24 @@ export class BulkAddFavoritesDto {
 
 export class UpdateFavoriteDto implements UpdateFavoriteInput {
   @ApiProperty({ type: FavoritePreferenceDto, required: false })
-  @IsOptional()
+  @OptionalNotNull()
   @ValidateNested()
   @Type(() => FavoritePreferenceDto)
   preferences?: FavoritePreferenceDto | undefined;
 
   @ApiProperty({ type: [String], required: false })
-  @IsOptional()
+  @OptionalNotNull()
   @IsArray()
   @IsString({ each: true })
   tags?: string[] | undefined;
 
   @ApiProperty({ type: String, required: false })
-  @IsOptional()
+  @OptionalNotNull()
   @IsString()
   notes?: string | undefined;
 
   @ApiProperty({ type: Boolean, required: false })
-  @IsOptional()
+  @OptionalNotNull()
   @IsBoolean()
   isActive?: boolean | undefined;
 }

@@ -12,9 +12,12 @@ import { FavoriteAddedEvent, FavoriteRemovedEvent } from '../common/events';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
 import { TimezoneUtil } from '../common/utils/timezone.util';
-import { EstablishmentDocument } from '../establishments/schemas/establishment.schema';
+import {
+  EstablishmentDocument,
+  EstablishmentStatus,
+} from '../establishments/schemas/establishment.schema';
 import { OfferPresenter } from '../offers/presenters/offer.presenter';
-import { OfferDocument } from '../offers/schemas/offer.schema';
+import { OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
 
 /**
  * Lean result types for Favorites documents
@@ -59,6 +62,36 @@ import { appError } from '../common/errors';
  */
 const ACCOUNT_CLOSURE_REASON = 'user_account_deleted';
 
+/**
+ * An establishment in these states was never shown to a consumer: approval is
+ * what makes one ACTIVE (`EstablishmentsService.updateStatus`), and the
+ * consumer listings ask for ACTIVE.
+ */
+const NEVER_APPROVED: readonly EstablishmentStatus[] = [
+  EstablishmentStatus.PENDING,
+  EstablishmentStatus.REJECTED,
+];
+
+/** The marks the account-closure cascade leaves; `$unset` when a favourite turns on. */
+const CASCADE_MARKS = { deactivationReason: 1, cascadeCountReleased: 1 } as const;
+
+/**
+ * Whether turning this switched-off favourite on (an add, a toggle, a PUT
+ * `isActive: true`) adds one to its offer's count. It does, unless the
+ * account-closure cascade switched it off before that cascade counted (until
+ * 2026-10-23): such a favourite carries the cascade's reason but no
+ * `cascadeCountReleased`, its count was never taken down, so raising it would
+ * count it twice. `reopenAccountFavorites` applies the same rule.
+ *
+ * Every path that turns a favourite on also clears both marks
+ * (`CASCADE_MARKS`), so a restore arriving later leaves it alone.
+ */
+function countsWhenTurnedOn(
+  row: Pick<Favorite, 'deactivationReason' | 'cascadeCountReleased'> | null,
+): boolean {
+  return !(row?.deactivationReason === ACCOUNT_CLOSURE_REASON && row.cascadeCountReleased !== true);
+}
+
 @Injectable()
 export class FavoritesService {
   private readonly logger = new Logger(FavoritesService.name);
@@ -72,10 +105,11 @@ export class FavoritesService {
   ) {}
 
   /**
-   * Adds an item, or brings back one the user removed. Refused for an offer or
-   * establishment that does not exist or was deleted. The favourite and
-   * `favoriteCount` change in one transaction, and `favorite.added` follows
-   * the commit.
+   * Adds an item, or brings back one that was switched off. Refused for an
+   * item no consumer could have seen (`assertCanBeFavorited`). The favourite
+   * and `favoriteCount` change in one transaction (`countsWhenTurnedOn` for
+   * one the account-closure cascade switched off), and `favorite.added`
+   * follows the commit.
    */
   async addFavorite(userId: string, addFavoriteDto: AddFavoriteDto): Promise<FavoriteDocument> {
     try {
@@ -93,12 +127,16 @@ export class FavoritesService {
           throw new ConflictException(appError('FAVORITE_ALREADY_ADDED'));
         }
         await this.assertCanBeFavorited(type, item, session);
+        const counts = countsWhenTurnedOn(existing);
 
         let saved: FavoriteDocument;
         if (existing) {
           // Reactivate existing favorite
           existing.isActive = true;
           existing.addedAt = new Date();
+          // Turned on by its owner, so no longer the restore's to bring back.
+          existing.deactivationReason = undefined;
+          existing.cascadeCountReleased = undefined;
           if (addFavoriteDto.preferences) {
             existing.preferences = {
               notifications: addFavoriteDto.preferences.notifications ?? true,
@@ -139,7 +177,9 @@ export class FavoritesService {
           }).save({ session });
         }
 
-        await this.adjustFavoriteCount(type, item, 1, session);
+        if (counts) {
+          await this.adjustFavoriteCount(type, item, 1, session);
+        }
         return { favorite: saved, created: existing === null };
       });
 
@@ -208,8 +248,8 @@ export class FavoritesService {
 
   /**
    * Updates a favourite's settings. An `isActive` that changes the state is an
-   * add or a removal like any other: refused for a deleted item when it turns
-   * the favourite on, and counted once either way.
+   * add or a removal like any other: refused, when it turns the favourite on,
+   * for an item no consumer could have seen, and counted once either way.
    */
   async updateFavorite(
     userId: string,
@@ -222,14 +262,19 @@ export class FavoritesService {
 
       const { favorite, turnedTo } = await this.inTransaction(async session => {
         const before = await this.favoriteModel
-          .findOne(filter, { type: 1, itemId: 1, isActive: 1 }, { session })
+          .findOne(
+            filter,
+            { type: 1, itemId: 1, isActive: 1, deactivationReason: 1, cascadeCountReleased: 1 },
+            { session },
+          )
           .lean();
         if (!before) {
           throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
         }
 
         const flips = isActive !== undefined && isActive !== before.isActive;
-        if (flips && isActive) {
+        const turnsOn = flips && isActive;
+        if (turnsOn) {
           await this.assertCanBeFavorited(before.type, before.itemId, session);
         }
 
@@ -240,9 +285,10 @@ export class FavoritesService {
             $set: {
               ...settings,
               ...(isActive !== undefined ? { isActive } : {}),
-              ...(flips && isActive ? { addedAt: now } : {}),
+              ...(turnsOn ? { addedAt: now } : {}),
               lastInteraction: now,
             },
+            ...(turnsOn ? { $unset: CASCADE_MARKS } : {}),
             $inc: { interactionCount: 1 },
           },
           { new: true, session },
@@ -251,8 +297,8 @@ export class FavoritesService {
           throw new NotFoundException(appError('FAVORITE_NOT_FOUND'));
         }
 
-        if (flips) {
-          await this.adjustFavoriteCount(before.type, before.itemId, isActive ? 1 : -1, session);
+        if (turnsOn ? countsWhenTurnedOn(before) : flips) {
+          await this.adjustFavoriteCount(before.type, before.itemId, turnsOn ? 1 : -1, session);
         }
         return { favorite: updated, turnedTo: flips ? isActive : undefined };
       });
@@ -283,10 +329,17 @@ export class FavoritesService {
   // ─── Favourite state: the one place that adds, removes and counts ───────
 
   /**
-   * Refuses to favourite an offer or establishment that does not exist or was
-   * deleted (soft delete, `isDeleted`), with the code the rest of the API uses
-   * for a missing one. A category has no collection to look in. Removing is
-   * never gated: a user must be able to clear a favourite whose item is gone.
+   * Refuses to favourite an offer or establishment no consumer could have
+   * seen: one that does not exist, was deleted (soft delete, `isDeleted`), or
+   * never went public - an offer still in draft (where every offer starts), an
+   * establishment never approved (pending, rejected). Each gets the 404 an
+   * unknown id gets, so the answer says nothing about what exists.
+   *
+   * An item that was public once stays favouritable: an offer sold out,
+   * expired, cancelled, suspended or switched off by its merchant, an
+   * establishment suspended or inactive. People keep those hearts. A category
+   * has no collection to look in. Removing is never gated: a user must be able
+   * to clear a favourite whose item is gone.
    */
   private async assertCanBeFavorited(
     type: FavoriteType,
@@ -295,12 +348,16 @@ export class FavoritesService {
   ): Promise<void> {
     const live = { _id: itemId, isDeleted: { $ne: true } };
     if (type === FavoriteType.OFFER) {
-      const offer = await this.offerModel.exists(live).session(session);
+      const offer = await this.offerModel
+        .exists({ ...live, status: { $ne: OfferStatus.DRAFT } })
+        .session(session);
       if (offer === null) {
         throw new NotFoundException(appError('OFFER_NOT_FOUND'));
       }
     } else if (type === FavoriteType.ESTABLISHMENT) {
-      const establishment = await this.establishmentModel.exists(live).session(session);
+      const establishment = await this.establishmentModel
+        .exists({ ...live, status: { $nin: NEVER_APPROVED } })
+        .session(session);
       if (establishment === null) {
         throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
       }
@@ -444,7 +501,7 @@ export class FavoritesService {
       if (off.length > 0) {
         await this.favoriteModel.updateMany(
           { _id: { $in: off.map(f => f._id) }, ...switchedOff },
-          { $set: { isActive: true }, $unset: { deactivationReason: 1, cascadeCountReleased: 1 } },
+          { $set: { isActive: true }, $unset: CASCADE_MARKS },
           { session },
         );
         await this.adjustFavoriteCounts(
@@ -1887,8 +1944,8 @@ export class FavoritesService {
    * - Transaction retried on a transient error, rolled back on any other
    * - Upsert to handle race conditions
    * - Prevents duplicate favorites (unique index)
-   * - Adding is refused for an offer or establishment that does not exist or
-   *   was deleted; removing never is
+   * - Adding is refused for an item no consumer could have seen
+   *   (`assertCanBeFavorited`); removing never is
    * - `favorite.added` / `favorite.removed` follow the commit, once
    *
    * @param userId - User ID
@@ -1935,10 +1992,13 @@ export class FavoritesService {
               isActive: true,
               addedAt: new Date(),
             },
+            $unset: CASCADE_MARKS,
           },
           { upsert: true, new: true, session },
         );
-        await this.adjustFavoriteCount(type, item, 1, session);
+        if (countsWhenTurnedOn(existing)) {
+          await this.adjustFavoriteCount(type, item, 1, session);
+        }
         return { added: true, favorite: upserted };
       });
 
