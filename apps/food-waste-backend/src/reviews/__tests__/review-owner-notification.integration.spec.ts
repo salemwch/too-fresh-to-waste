@@ -11,8 +11,9 @@
  *
  * A review is stars plus highlights (owner, 2026-10-24): public the moment it
  * is written, and the email quotes the sentence the apps show, written from
- * the rating and the highlights in the recipient's language, never a stored
- * comment.
+ * the rating and the highlights in the recipient's language. A review from
+ * before then with a stored comment and no highlight is quoted by that comment,
+ * as the apps show it.
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
@@ -393,9 +394,9 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       expect(mails.map(m => m.to[0])).toEqual(['owner@lac.tn']);
     });
 
-    it('a review with no highlight is announced with the plain sentence for its rating', async () => {
+    it('a review with no highlight and no text is announced with the plain sentence for its rating', async () => {
       const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
-      const id = await review(establishmentId, { tags: [], overallRating: 2 });
+      const id = await review(establishmentId, { tags: [], comment: '', overallRating: 2 });
 
       await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
       const [mail] = await deliver();
@@ -403,6 +404,49 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       expect(mail?.html).toContain(
         'Disappointing experience. The bag did not meet my expectations.',
       );
+    });
+
+    describe('a review from before structured reviews, with a stored comment and no highlight', () => {
+      it('quotes the stored comment, as the apps show it, through the same sanitising and escaping as every notice', async () => {
+        const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
+        const id = await review(establishmentId, {
+          tags: ['delicious'],
+          comment: '  Pain <b>chaud</b> &   "frais"\n  merci ',
+        });
+
+        await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
+        const [mail] = await deliver();
+
+        // NotificationService strips the markup, the email escapes what is left.
+        expect(mail?.html).toContain('Pain chaud &amp; &quot;frais&quot; merci');
+        expect(mail?.html).not.toContain('<b>chaud</b>');
+        expect(mail?.html).not.toContain('Great experience!');
+      });
+
+      it('cuts a long comment at a word boundary', async () => {
+        const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
+        const words = Array.from({ length: 60 }, (_, i) => `mot${i}`).join(' ');
+        const id = await review(establishmentId, { tags: [], comment: words });
+
+        await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
+        const [request] = queued();
+
+        expect(request?.payload.body).toContain('mot0 mot1');
+        expect(request?.payload.body).not.toContain('mot59');
+        expect(request?.payload.body).toContain('…');
+      });
+
+      it('a blank stored comment is not a review: the sentence for the rating is quoted', async () => {
+        const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
+        const id = await review(establishmentId, { tags: [], comment: '   ', overallRating: 2 });
+
+        await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
+        const [mail] = await deliver();
+
+        expect(mail?.html).toContain(
+          'Disappointing experience. The bag did not meet my expectations.',
+        );
+      });
     });
 
     it('a malformed created event is acknowledged and announces nothing', async () => {

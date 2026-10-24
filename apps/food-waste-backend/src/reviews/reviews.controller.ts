@@ -230,9 +230,15 @@ export class ReviewsController {
     }
   }
 
+  /**
+   * The reviews of the establishments the caller works on: every one a
+   * merchant owns, or the one a location manager is assigned to (the new-review
+   * email links managers here, and ProGate lets them in when that establishment
+   * is Pro). An `establishmentId` in the query never widens that set.
+   */
   @Get('merchant/reviews')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
-  @Roles(UserRole.MERCHANT)
+  @Roles(UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({ summary: 'Get reviews for merchant establishments' })
   @ApiResponse({ status: 200, description: 'Merchant reviews retrieved successfully' })
   async getMerchantReviews(
@@ -243,11 +249,8 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const getIdString = (id: unknown) =>
-        id !== null && id !== undefined && typeof id === 'object' ? id.toString() : String(id);
-
-      const establishments = await this.reviewsService.getMerchantEstablishments(req.user.userId);
-      const establishmentIds = establishments.map(est => getIdString(est._id));
+      // Owned establishments for a merchant, the assigned one for a manager.
+      const establishmentIds = (await this.reviewsService.resolveAnalyticsScope(req.user)) ?? [];
 
       if (establishmentIds.length === 0) {
         const limit = queryDto.limit ?? 10;
@@ -287,7 +290,7 @@ export class ReviewsController {
 
   @Get('analytics')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
-  @Roles(UserRole.ADMIN, UserRole.MERCHANT)
+  @Roles(UserRole.ADMIN, UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({ summary: 'Get comprehensive review analytics' })
   @ApiResponse({ status: 200, description: 'Analytics retrieved successfully' })
   async getAnalytics(
@@ -299,7 +302,8 @@ export class ReviewsController {
     }
     try {
       // A merchant sees only establishments they own, whatever the query names;
-      // with none named, all of theirs (never the platform).
+      // with none named, all of theirs (never the platform). A location
+      // manager sees the establishment they are assigned to, whatever it names.
       const scope = await this.reviewsService.resolveAnalyticsScope(
         req.user,
         analyticsDto.establishmentId,
@@ -604,7 +608,7 @@ export class ReviewsController {
 
   @Get('trending/keywords')
   @UseGuards(RolesGuard, ProSubscriptionGuard)
-  @Roles(UserRole.ADMIN, UserRole.MERCHANT)
+  @Roles(UserRole.ADMIN, UserRole.MERCHANT, UserRole.LOCATION_MANAGER)
   @ApiOperation({
     summary: 'The highlights picked most: [{ keyword, count }], keyword a highlight key',
   })

@@ -160,4 +160,23 @@ describe('AdminAnalyticsService - review figures against a real MongoDB', () => 
       aggregate.mockRestore();
     }
   });
+
+  it('a half star from the old DTO counts in the whole-star bar it rounds to (4.5 to 5, 4.4 to 4)', async () => {
+    const reviews = connection.collection('reviews');
+    const halves = [
+      review(ReviewStatus.APPROVED, { overallRating: 4.5 }),
+      review(ReviewStatus.APPROVED, { overallRating: 4.4 }),
+    ];
+    await reviews.insertMany(halves);
+    try {
+      const { reviews: figures } = await service.getPlatformAnalytics({
+        period: AnalyticsPeriodType.ALL_TIME,
+        includeDetails: false,
+      });
+
+      expect(figures.ratingDistribution).toEqual({ '4': 4, '5': 1 });
+    } finally {
+      await reviews.deleteMany({ _id: { $in: halves.map(h => h._id) } });
+    }
+  });
 });

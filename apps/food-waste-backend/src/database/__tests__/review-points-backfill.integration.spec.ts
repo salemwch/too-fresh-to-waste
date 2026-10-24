@@ -13,6 +13,7 @@ import { CycleStatus, PointReasonCode, UserStatus } from '@foodwaste/shared';
 import mongoose, { Connection, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { LOYALTY_REVIEWED_ORDER_IDS_MAX } from '../../common/constants/document-limits.constant';
 import { LEGACY_REVIEW_REASON } from '../../loyalty/utils/order-points-row.util';
 import { reviewPointsBackfill } from '../migrations/20261024-01-review-points-backfill';
 
@@ -275,6 +276,100 @@ describe('Migration 20261024-01 review points backfill (real MongoDB replica set
     await run();
 
     expect(await account(user)).toEqual(before);
+  });
+
+  it.each(['rejected', 'spam', 'hidden'])('a review moderation %s earns nothing', async status => {
+    const user = await addUser();
+    await addAccount(user);
+    await addReview(user, new Types.ObjectId(), { status });
+    const before = await account(user);
+
+    await run();
+
+    expect(await account(user)).toEqual(before);
+  });
+
+  it.each(['approved', 'pending', 'flagged'])(
+    'a %s review, which a moderator may still approve, is paid',
+    async status => {
+      const user = await addUser();
+      await addAccount(user);
+      await addReview(user, new Types.ObjectId(), { status });
+
+      await run();
+
+      expect((await account(user)).availablePoints).toBe(10);
+    },
+  );
+
+  it('past the reviewed-orders cap, an order the live claim counted and the cap dropped is not counted twice', async () => {
+    const user = await addUser();
+    // 500 later orders, each claimed and paid by the live path, fill the cap;
+    // the first order was claimed before them (counted, then sliced out), and
+    // its points row was dropped by the bug.
+    const sliced = new Types.ObjectId();
+    const later = Array.from(
+      { length: LOYALTY_REVIEWED_ORDER_IDS_MAX },
+      () => new Types.ObjectId(),
+    );
+    const paid: HistoryRow[] = later.map(orderId => ({
+      amount: 10,
+      type: 'earned',
+      reason: LEGACY_REVIEW_REASON,
+      reasonCode: PointReasonCode.REVIEW_SUBMITTED,
+      orderId,
+    }));
+    const counted = LOYALTY_REVIEWED_ORDER_IDS_MAX + 1;
+    await addAccount(user, {
+      availablePoints: 10 * LOYALTY_REVIEWED_ORDER_IDS_MAX,
+      lifetimePointsEarned: 10 * LOYALTY_REVIEWED_ORDER_IDS_MAX,
+      pointsHistory: paid,
+      reviewTracking: {
+        reviewedOrderIds: later,
+        totalReviewsCount: counted,
+        totalReviewPoints: 10 * counted,
+      },
+    });
+    await addReview(user, sliced);
+
+    await run();
+
+    const doc = await account(user);
+    expect(reviewRows(doc, sliced)).toHaveLength(1);
+    expect(doc.availablePoints).toBe(10 * counted);
+    expect(doc.reviewTracking?.totalReviewsCount).toBe(counted);
+    expect(doc.reviewTracking?.totalReviewPoints).toBe(10 * counted);
+    expect(doc.reviewTracking?.reviewedOrderIds).toHaveLength(LOYALTY_REVIEWED_ORDER_IDS_MAX);
+  });
+
+  it('the counters count every review row, a pre-code one included, and not the order rows', async () => {
+    const user = await addUser();
+    const paidLegacy = new Types.ObjectId();
+    const unpaid = new Types.ObjectId();
+    await addAccount(user, {
+      pointsHistory: [
+        { amount: 10, type: 'earned', reason: LEGACY_REVIEW_REASON, orderId: paidLegacy },
+        {
+          amount: 50,
+          type: 'earned',
+          reason: 'Order picked up',
+          reasonCode: PointReasonCode.ORDER_PICKUP,
+          orderId: unpaid,
+        },
+      ],
+      reviewTracking: {
+        reviewedOrderIds: [paidLegacy],
+        totalReviewsCount: 1,
+        totalReviewPoints: 10,
+      },
+    });
+    await addReview(user, unpaid);
+
+    await run();
+
+    const doc = await account(user);
+    expect(doc.reviewTracking?.totalReviewsCount).toBe(2);
+    expect(doc.reviewTracking?.totalReviewPoints).toBe(20);
   });
 
   it('the same order reviewed twice is paid once; two orders are paid twice', async () => {

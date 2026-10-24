@@ -9,6 +9,7 @@ import {
 import { Offer, OfferDocument } from '../../offers/schemas/offer.schema';
 import { Order, OrderDocument, OrderStatus } from '../../orders/schemas/order.schema';
 import { Review, ReviewDocument, ReviewStatus } from '../../reviews/schemas/review.schema';
+import { wholeStarExpression } from '../../reviews/utils/whole-star';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { CacheService } from '../../common/services/cache.service';
 import { BUSINESS_TIMEZONE, TimezoneUtil } from '../../common/utils/timezone.util';
@@ -552,10 +553,12 @@ export class AdminAnalyticsService {
               },
             ],
 
+            // Whole-star bars: a half star stored by the old DTO counts in the
+            // bar it rounds to (see wholeStar), never under a key of its own.
             ratingDistribution: [
               {
                 $group: {
-                  _id: '$overallRating',
+                  _id: wholeStarExpression(),
                   count: { $sum: 1 },
                 },
               },

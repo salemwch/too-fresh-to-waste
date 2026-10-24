@@ -33,6 +33,7 @@ import {
 } from '../establishments/utils/establishment-scope.util';
 import { GamificationService } from '../loyalty/services/gamification.service';
 import { Offer, OfferDocument } from '../offers/schemas/offer.schema';
+import { FULFILLED_STATUSES } from '../orders/constants/fulfilled-statuses.constant';
 import { Order, OrderDocument, OrderStatus } from '../orders/schemas/order.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 
@@ -53,14 +54,11 @@ import {
   isRecommendedFor,
   REVIEW_HIGHLIGHTS,
 } from './utils/review-highlights';
+import { wholeStar, wholeStarExpression } from './utils/whole-star';
 
 import { appError } from '../common/errors';
-import { RegexSecurityUtil } from '../common/utils/regex-security.util';
 import { refIdOf } from '../common/utils/mongo.utils';
 import { BUSINESS_TIMEZONE } from '../common/utils/timezone.util';
-
-/** Stateless; module scope so specs building the class by prototype still have it. */
-const searchRegex = new RegexSecurityUtil();
 
 export interface ReviewAnalytics {
   totalReviews: number;
@@ -199,6 +197,15 @@ export class ReviewsService {
   }
 
   async create(createReviewDto: CreateReviewDto, reviewerId: string): Promise<ReviewDocument> {
+    // What is reviewed decides the duplicate key, so it must be named: an
+    // order review without its order, or an offer review without its offer,
+    // would have no key and could be written any number of times.
+    if (createReviewDto.type === ReviewType.ORDER && !createReviewDto.orderId) {
+      throw new BadRequestException(appError('REVIEW_ORDER_REQUIRED'));
+    }
+    if (createReviewDto.type === ReviewType.OFFER && !createReviewDto.offerId) {
+      throw new BadRequestException(appError('REVIEW_OFFER_REQUIRED'));
+    }
     const session = await this.reviewModel.db.startSession();
 
     try {
@@ -225,12 +232,7 @@ export class ReviewsService {
         }
 
         // 4. Check for duplicate reviews
-        const existingReview = await this.findExistingReview(
-          reviewerId,
-          createReviewDto.establishmentId,
-          createReviewDto.orderId,
-          session,
-        );
+        const existingReview = await this.findExistingReview(reviewerId, createReviewDto, session);
         if (existingReview) {
           throw new ConflictException(appError('REVIEW_ALREADY_EXISTS'));
         }
@@ -248,10 +250,25 @@ export class ReviewsService {
             throw new ForbiddenException(appError('REVIEW_ORDER_NOT_YOURS'));
           }
 
-          if (
-            ![OrderStatus.PICKED_UP, OrderStatus.COMPLETED].includes(order.status as OrderStatus)
-          ) {
+          // A purchase at another shop does not verify a review of this one,
+          // and must not mark that order rated nor pay its review points.
+          if (!new Types.ObjectId(createReviewDto.establishmentId).equals(order.establishmentId)) {
+            throw new BadRequestException(appError('REVIEW_ORDER_MISMATCH'));
+          }
+
+          // Picked up, completed, or delivered: the food reached the customer.
+          if (!FULFILLED_STATUSES.includes(order.status as OrderStatus)) {
             throw new BadRequestException(appError('REVIEW_ORDER_NOT_COMPLETED'));
+          }
+
+          const offerObjectId = createReviewDto.offerId
+            ? new Types.ObjectId(createReviewDto.offerId)
+            : undefined;
+          if (
+            offerObjectId &&
+            !(order.items ?? []).some(item => offerObjectId.equals(item.offerId))
+          ) {
+            throw new BadRequestException(appError('REVIEW_OFFER_NOT_IN_ORDER'));
           }
 
           isVerifiedPurchase = true;
@@ -697,9 +714,13 @@ export class ReviewsService {
     try {
       const pipeline: PipelineStage[] = [];
 
-      // Match stage with filters
+      // Approved reviews only, as the public summary counts them: a review
+      // moderation held back, rejected or hid is not in the figures the
+      // merchant reviews page shows. No caller needs the other statuses here
+      // (the admin dashboard has its own figures, AdminAnalyticsService).
       const matchStage: FilterQuery<ReviewDocument> = {
         isDeleted: { $ne: true },
+        status: ReviewStatus.APPROVED,
         ...establishmentScopeMatch(scope),
       };
 
@@ -736,7 +757,7 @@ export class ReviewsService {
           ratingDistribution: [
             {
               $group: {
-                _id: '$overallRating',
+                _id: wholeStarExpression(),
                 count: { $sum: 1 },
               },
             },
@@ -885,24 +906,6 @@ export class ReviewsService {
     }
   }
 
-  async getMerchantEstablishments(merchantId: string): Promise<EstablishmentDocument[]> {
-    try {
-      return await this.establishmentModel
-        .find({ ownerId: new Types.ObjectId(merchantId) })
-        .select('_id name type')
-        .exec();
-    } catch (error) {
-      // log the error for debugging
-      this.appLogger.error(
-        'Failed to fetch establishments',
-        error instanceof Error ? error.stack : String(error),
-        'ReviewService',
-      );
-
-      throw new Error('Unable to fetch establishments for merchant');
-    }
-  }
-
   async getMerchantReviews(
     establishmentIds: string[],
     queryDto: ReviewQueryDto,
@@ -1024,7 +1027,8 @@ export class ReviewsService {
       // Process rating breakdown
       const ratingCounts = result.ratingBreakdown.reduce(
         (acc: Record<number, number>, rating: number) => {
-          acc[rating] = (acc[rating] ?? 0) + 1;
+          const star = wholeStar(rating);
+          acc[star] = (acc[star] ?? 0) + 1;
           return acc;
         },
         {},
@@ -1415,10 +1419,15 @@ export class ReviewsService {
     throw new ForbiddenException(appError('REVIEW_NOT_YOURS'));
   }
 
+  /**
+   * The review this one would duplicate. One per order, whatever its type;
+   * without an order, one per reviewed thing: the offer for an OFFER review,
+   * the establishment for an ESTABLISHMENT one. `create` refuses an ORDER
+   * review without its order and an OFFER review without its offer first.
+   */
   private async findExistingReview(
     reviewerId: string,
-    establishmentId: string,
-    orderId?: string,
+    dto: Pick<CreateReviewDto, 'establishmentId' | 'orderId' | 'offerId' | 'type'>,
     session?: ClientSession,
   ): Promise<ReviewDocument | null> {
     // ObjectIds, not strings: these paths are not cast from a string here
@@ -1426,15 +1435,18 @@ export class ReviewsService {
     // review of the same order was accepted.
     const query: FilterQuery<ReviewDocument> = {
       reviewerId: new Types.ObjectId(reviewerId),
-      establishmentId: new Types.ObjectId(establishmentId),
       isDeleted: { $ne: true },
     };
 
-    if (orderId) {
-      query.orderId = new Types.ObjectId(orderId);
+    if (dto.orderId) {
+      query.orderId = new Types.ObjectId(dto.orderId);
     } else {
-      query.type = ReviewType.ESTABLISHMENT;
+      query.establishmentId = new Types.ObjectId(dto.establishmentId);
+      query.type = dto.type;
       query.orderId = { $exists: false };
+      if (dto.type === ReviewType.OFFER && dto.offerId) {
+        query.offerId = new Types.ObjectId(dto.offerId);
+      }
     }
 
     const review = await this.reviewModel.findOne(query).session(session ?? null);
@@ -1503,10 +1515,6 @@ export class ReviewsService {
       matchStage.type = filters.type;
     }
 
-    if (filters.sentiment !== null && filters.sentiment !== undefined) {
-      matchStage['sentimentAnalysis.sentiment'] = filters.sentiment;
-    }
-
     if (filters.minRating || filters.maxRating) {
       const overallRatingFilter: { $gte?: number; $lte?: number } = {};
       if (filters.minRating) {
@@ -1542,14 +1550,6 @@ export class ReviewsService {
     if (filters.tags) {
       const tagArray = filters.tags.split(',').map(tag => tag.trim());
       matchStage.tags = { $in: tagArray };
-    }
-
-    if (filters.search) {
-      searchRegex.addWordsSearch(matchStage, filters.search, [
-        'title',
-        'comment',
-        'sentimentAnalysis.keywords',
-      ]);
     }
 
     pipeline.push({ $match: matchStage });

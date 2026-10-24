@@ -544,13 +544,11 @@ Soft-deletes review.
 - `isDeleted: true`
 - `deletedAt`, `deletedBy`, `deletionReason`
 
-##### `getMerchantEstablishments(merchantId)`
-
-Fetches establishments owned by merchant.
-
 ##### `getMerchantReviews(establishmentIds, queryDto)`
 
-Retrieves reviews for multiple establishments (merchant dashboard).
+Retrieves reviews for multiple establishments (merchant dashboard). The
+controller passes the caller's scope (`resolveAnalyticsScope`): every
+establishment a merchant owns, or the one a location manager is assigned to.
 
 ##### `getEstablishmentReviewSummary(establishmentId)`
 

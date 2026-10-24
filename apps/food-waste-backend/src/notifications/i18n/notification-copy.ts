@@ -546,17 +546,59 @@ export function reviewSentence(
   return copy.withHighlights[tone].replace('{h}', joined);
 }
 
+/** A quoted stored comment is cut at about this many characters. */
+export const REVIEW_EXCERPT_MAX = 140;
+
+/**
+ * A stored comment's words, cut at a word boundary when they are long.
+ * Whitespace runs collapse so a multi-line review reads as one line. Plain
+ * text: the email escapes it where it renders the body.
+ */
+export function reviewExcerpt(comment: string): string {
+  const text = comment.replace(/\s+/gu, ' ').trim();
+  if (text.length <= REVIEW_EXCERPT_MAX) {
+    return text;
+  }
+  const cut = text.slice(0, REVIEW_EXCERPT_MAX);
+  const lastSpace = cut.lastIndexOf(' ');
+  // A single 140-character word is cut where it is rather than dropped.
+  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+/**
+ * What the review says, by the apps' rule (web `describeReviewText`, mobile
+ * `reviewDisplayText`): a review from before structured reviews that has a
+ * stored comment and no highlight shows that comment; every other review is
+ * the sentence its stars and highlights make, in the reader's language. A
+ * comment stored next to highlights was composed by the app from them, so the
+ * sentence says the same thing in the reader's language.
+ */
+export function reviewQuote(
+  locale: AppLocale,
+  p: { rating: number; highlights: readonly ReviewHighlight[]; comment?: string | null },
+): string {
+  const stored = p.comment?.trim() ?? '';
+  if (p.highlights.length === 0 && stored.length > 0) {
+    return reviewExcerpt(stored);
+  }
+  return reviewSentence(locale, p.rating, p.highlights);
+}
+
 /**
  * To the owner (and assigned manager) when a customer's review goes public.
- * Points to the Reviews page to read it. The review is quoted as the sentence
- * its stars and highlights make, in the recipient's language, never as text a
- * client stored.
+ * Points to the Reviews page to read it. The review is quoted as the apps show
+ * it (`reviewQuote`).
  */
 export function newReviewCopy(
   locale: AppLocale,
-  p: { name: string; rating: number; highlights: readonly ReviewHighlight[] },
+  p: {
+    name: string;
+    rating: number;
+    highlights: readonly ReviewHighlight[];
+    comment?: string | null;
+  },
 ): NoticeCopy {
-  const sentence = reviewSentence(locale, p.rating, p.highlights);
+  const sentence = reviewQuote(locale, p);
   switch (locale) {
     case 'fr':
       return {

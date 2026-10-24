@@ -30,7 +30,7 @@ import type {
   BulkReviewModerationInput,
 } from '@foodwaste/shared';
 
-import { ReviewStatus, ReviewType, SentimentType } from '../schemas/review.schema';
+import { ReviewStatus, ReviewType } from '../schemas/review.schema';
 import { REVIEW_HIGHLIGHTS } from '../utils/review-highlights';
 
 class DetailedRatingsDto {
@@ -353,26 +353,6 @@ export class ReviewQueryDto implements ReviewQueryInput {
   @IsOptional()
   @IsEnum(ReviewType, { message: 'Invalid review type filter' })
   type?: ReviewType | undefined;
-
-  @ApiPropertyOptional({
-    description: 'Filter by sentiment',
-    enum: SentimentType,
-    example: SentimentType.POSITIVE,
-  })
-  @IsOptional()
-  @IsEnum(SentimentType, { message: 'Invalid sentiment filter' })
-  sentiment?: SentimentType | undefined;
-
-  @ApiPropertyOptional({
-    type: String,
-    description: 'Search term for filtering reviews',
-    maxLength: 100,
-    example: 'delicious',
-  })
-  @IsOptional()
-  @IsString({ message: 'Search term must be a string' })
-  @Length(1, 100, { message: 'Search term must be between 1 and 100 characters' })
-  search?: string | undefined;
 
   @ApiPropertyOptional({
     description: 'Sort field',

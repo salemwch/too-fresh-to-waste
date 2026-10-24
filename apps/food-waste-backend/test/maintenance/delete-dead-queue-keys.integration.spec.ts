@@ -14,6 +14,7 @@ import { createClient } from 'redis';
 
 import {
   DEAD_QUEUES,
+  deadQueueExitCode,
   FRESH_JOB_GUARD_MS,
   isBullQueueKey,
   planDeadQueueCleanup,
@@ -123,7 +124,10 @@ describe('delete-dead-queue-keys', () => {
   it('a dry run deletes nothing', async () => {
     const before = await keysUnder('bull:');
 
-    await expect(runDeadQueueCleanup(client, false, log, later())).resolves.toBe(0);
+    await expect(runDeadQueueCleanup(client, false, log, later())).resolves.toEqual({
+      deleted: 0,
+      refused: [],
+    });
 
     expect(await keysUnder('bull:')).toEqual(before);
     expect(lines.at(-1)).toMatch(/^DRY RUN/u);
@@ -132,9 +136,10 @@ describe('delete-dead-queue-keys', () => {
   it("execute removes every dead queue and nothing else: not the live queue, not a key Bull didn't write", async () => {
     const liveBefore = await keysUnder('bull:notifications:');
 
-    const deleted = await runDeadQueueCleanup(client, true, log, later());
+    const { deleted, refused } = await runDeadQueueCleanup(client, true, log, later());
 
     expect(deleted).toBeGreaterThanOrEqual(10);
+    expect(refused).toEqual([]);
     expect(await keysUnder(queuePrefix(NOTIFICATIONS))).toEqual([foreign]);
     for (const name of ['review-processing', 'review-moderation', 'review-analytics']) {
       expect(await keysUnder(queuePrefix(name))).toEqual([]);
@@ -146,7 +151,10 @@ describe('delete-dead-queue-keys', () => {
   it('refuses a queue while it has a fresh job: something still produces into it', async () => {
     const before = await keysUnder('bull:');
 
-    await expect(runDeadQueueCleanup(client, true, log, new Date())).resolves.toBe(0);
+    await expect(runDeadQueueCleanup(client, true, log, new Date())).resolves.toEqual({
+      deleted: 0,
+      refused: [...DEAD_QUEUES],
+    });
 
     expect(await keysUnder('bull:')).toEqual(before);
     expect(lines.filter(l => l.startsWith('REFUSED'))).toHaveLength(DEAD_QUEUES.length);
@@ -165,7 +173,10 @@ describe('delete-dead-queue-keys', () => {
     }
     const analyticsKeys = await keysUnder(queuePrefix('review-analytics'));
 
-    await expect(runDeadQueueCleanup(client, true, log, now)).resolves.toBeGreaterThan(0);
+    await expect(runDeadQueueCleanup(client, true, log, now)).resolves.toMatchObject({
+      deleted: expect.any(Number) as number,
+      refused: ['review-analytics'],
+    });
 
     expect(await keysUnder(queuePrefix('review-analytics'))).toEqual(analyticsKeys);
     expect(await keysUnder(queuePrefix(NOTIFICATIONS))).toEqual([foreign]);
@@ -180,7 +191,8 @@ describe('delete-dead-queue-keys', () => {
 
     await expect(
       runDeadQueueCleanup(client, true, log, justPast, [NOTIFICATIONS]),
-    ).resolves.toBeGreaterThan(0);
+    ).resolves.toMatchObject({ refused: [] });
+    expect(await keysUnder(queuePrefix(NOTIFICATIONS))).toEqual([foreign]);
   });
 
   it('only the queues asked for are touched', async () => {
@@ -192,12 +204,110 @@ describe('delete-dead-queue-keys', () => {
     expect(before.length).toBeGreaterThan(0);
   });
 
+  describe('the guard dates the newest job the id counter names', () => {
+    const PROCESSING = 'review-processing';
+
+    it('refuses when the newest job was removed and only an older one could be dated', async () => {
+      // An old instance still draining, with removeOnComplete: job 2 ran and
+      // its hash is gone, job 1 (added in beforeEach) is still there.
+      const second = await queue(PROCESSING).add('analyze-review', { reviewId: 'r6' });
+      await second.remove();
+      const before = await keysUnder(queuePrefix(PROCESSING));
+
+      await runDeadQueueCleanup(client, true, log, later(), [PROCESSING]);
+
+      expect(await keysUnder(queuePrefix(PROCESSING))).toEqual(before);
+      expect(lines.filter(l => l.startsWith(`REFUSED ${PROCESSING}`))).toHaveLength(1);
+    });
+
+    it('refuses when no job is left to date, though the id counter says jobs were added', async () => {
+      const [only] = await queue(PROCESSING).getJobs(['waiting']);
+      await only?.remove();
+      const before = await keysUnder(queuePrefix(PROCESSING));
+      expect(before).toContain(`${queuePrefix(PROCESSING)}id`);
+
+      await runDeadQueueCleanup(client, true, log, later(), [PROCESSING]);
+
+      expect(await keysUnder(queuePrefix(PROCESSING))).toEqual(before);
+      expect(lines.filter(l => l.startsWith(`REFUSED ${PROCESSING}`))).toHaveLength(1);
+    });
+
+    it.each(['processedOn', 'finishedOn'])(
+      'a job added long ago but with %s just now is fresh: refused',
+      async field => {
+        const analytics = 'review-analytics';
+        const now = new Date();
+        const { keys } = await planDeadQueueCleanup(client, analytics);
+        for (const key of keys.filter(k => /:\d+$/u.test(k))) {
+          await client.hSet(key, 'timestamp', String(now.getTime() - 2 * 60 * 60 * 1000));
+          await client.hSet(key, field, String(now.getTime() - 1_000));
+        }
+        const before = await keysUnder(queuePrefix(analytics));
+
+        await runDeadQueueCleanup(client, true, log, now, [analytics]);
+
+        expect(await keysUnder(queuePrefix(analytics))).toEqual(before);
+        expect(lines.filter(l => l.startsWith(`REFUSED ${analytics}`))).toHaveLength(1);
+      },
+    );
+
+    it('--force deletes a queue whose newest job cannot be dated', async () => {
+      const [only] = await queue(PROCESSING).getJobs(['waiting']);
+      await only?.remove();
+
+      const result = await runDeadQueueCleanup(client, true, log, later(), [PROCESSING], true);
+
+      expect(result.refused).toEqual([]);
+      expect(result.deleted).toBeGreaterThan(0);
+      expect(await keysUnder(queuePrefix(PROCESSING))).toEqual([]);
+    });
+
+    it('--force never lifts the guard on a fresh job', async () => {
+      const before = await keysUnder(queuePrefix(PROCESSING));
+
+      const result = await runDeadQueueCleanup(client, true, log, new Date(), [PROCESSING], true);
+
+      expect(result).toEqual({ deleted: 0, refused: [PROCESSING] });
+      expect(await keysUnder(queuePrefix(PROCESSING))).toEqual(before);
+    });
+  });
+
+  describe('the exit code', () => {
+    it('is 1 when any queue was refused, dry run or not', async () => {
+      const dry = await runDeadQueueCleanup(client, false, log, new Date());
+      const executed = await runDeadQueueCleanup(client, true, log, new Date());
+
+      expect(deadQueueExitCode(dry)).toBe(1);
+      expect(deadQueueExitCode(executed)).toBe(1);
+    });
+
+    it('is 0 when every queue was cleaned', async () => {
+      const result = await runDeadQueueCleanup(client, true, log, later());
+
+      expect(deadQueueExitCode(result)).toBe(0);
+      expect(lines.at(-1)).toMatch(/^EXECUTED/u);
+    });
+  });
+
+  it('a refused queue is named on the last line, which never reads as a clean run', async () => {
+    await runDeadQueueCleanup(client, true, log, new Date());
+
+    const last = lines.at(-1) ?? '';
+    expect(last).not.toMatch(/^EXECUTED/u);
+    for (const name of DEAD_QUEUES) {
+      expect(last).toContain(name);
+    }
+  });
+
   it('empty queues are reported and nothing is deleted', async () => {
     for (const q of dead.values()) {
       await q.obliterate({ force: true });
     }
 
-    await expect(runDeadQueueCleanup(client, true, log, new Date())).resolves.toBe(0);
+    await expect(runDeadQueueCleanup(client, true, log, new Date())).resolves.toEqual({
+      deleted: 0,
+      refused: [],
+    });
     expect(lines.join('\n')).toContain('none');
     expect(await keysUnder(queuePrefix(NOTIFICATIONS))).toEqual([foreign]);
   });

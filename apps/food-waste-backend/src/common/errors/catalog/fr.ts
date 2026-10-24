@@ -298,7 +298,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   COMMUNITY_FUND_NO_ESTABLISHMENT:
     'Nous n’avons pas trouvé l’établissement lié à votre compte : il n’y a pas encore de fonds communautaire à afficher.',
   REVIEW_NOT_YOURS: 'Vous ne pouvez modifier que vos propres avis.',
-  REVIEW_ORDER_NOT_COMPLETED: 'Vous pourrez donner votre avis une fois la commande récupérée.',
+  REVIEW_ORDER_NOT_COMPLETED:
+    'Vous pourrez donner votre avis une fois la commande récupérée ou livrée.',
   REVIEW_ORDER_NOT_YOURS: 'Vous ne pouvez évaluer que vos propres commandes.',
   REVIEW_ESTABLISHMENT_INACTIVE:
     'Cet établissement n’est pas actif et ne peut donc pas être évalué.',
@@ -306,10 +307,14 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   REVIEW_FAILED: 'Impossible d’enregistrer l’avis. Veuillez réessayer.',
   REVIEWS_LOAD_FAILED: 'Impossible de charger les avis. Veuillez réessayer.',
   REVIEW_OFFER_MISMATCH: 'Cette offre n’appartient pas à l’établissement évalué.',
+  REVIEW_ORDER_MISMATCH: 'Cette commande ne vient pas de l’établissement évalué.',
+  REVIEW_OFFER_NOT_IN_ORDER: 'Cette offre ne fait pas partie de la commande évaluée.',
+  REVIEW_ORDER_REQUIRED: 'Choisissez la commande que vous voulez évaluer.',
+  REVIEW_OFFER_REQUIRED: 'Choisissez l’offre que vous voulez évaluer.',
   REVIEW_NOT_FOUND: 'Nous n’avons pas trouvé cet avis.',
   REVIEWER_INACTIVE: 'Ce compte ne peut pas publier d’avis.',
   REVIEW_ALREADY_REPORTED: 'Vous avez déjà signalé cet avis.',
-  REVIEW_ALREADY_EXISTS: 'Vous avez déjà évalué cette commande.',
+  REVIEW_ALREADY_EXISTS: 'Vous avez déjà laissé un avis.',
   PASSWORD_OAUTH_ACCOUNT:
     'Ce compte se connecte avec Google : il n’a pas de mot de passe à définir.',
   CURRENT_PASSWORD_INCORRECT: 'Votre mot de passe actuel est incorrect.',

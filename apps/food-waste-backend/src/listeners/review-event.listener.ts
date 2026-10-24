@@ -41,13 +41,6 @@ export interface ReviewModeratedEvent {
   reason?: string;
 }
 
-export interface ReviewAnalyzedEvent {
-  reviewId: string;
-  sentiment: string;
-  qualityScore: number;
-  keywords?: string[];
-}
-
 /**
  * Tells the merchant when a review goes public (`ReviewOwnerNotifier`,
  * which reads the status from MongoDB and announces a review once): when a
@@ -200,7 +193,10 @@ export class ReviewEventListener {
     },
   })
   handleReviewAnalyzedEventRabbitMQ(_payload: unknown): void {
-    // Nothing consumes an analysis outcome yet.
+    // Nothing produces review.analyzed since structured reviews (2026-10-24):
+    // the content pass that emitted it is gone. This only drains messages
+    // left in the durable queue from before then; remove the subscription in
+    // a later release, once that queue is empty.
   }
 
   // ==================== HELPERS ====================

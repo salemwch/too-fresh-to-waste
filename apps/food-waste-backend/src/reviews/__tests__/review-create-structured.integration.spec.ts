@@ -207,8 +207,11 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
     reviewerId: string;
   }
 
-  /** A consumer with a loyalty account, a picked-up order, the shop and its owner. */
-  async function scene(ownerLanguage = 'fr'): Promise<Scene> {
+  /**
+   * A consumer with a loyalty account, an order of the shop's offer (picked up
+   * unless `order_` says otherwise), the shop and its owner.
+   */
+  async function scene(ownerLanguage = 'fr', order_: Json = {}): Promise<Scene> {
     queued.length = 0;
     const owner = new Types.ObjectId();
     const reviewer = new Types.ObjectId();
@@ -249,6 +252,8 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
         customerId: reviewer,
         establishmentId: establishment,
         status: OrderStatus.PICKED_UP,
+        items: [{ offerId: offer, offerTitle: 'Panier', quantity: 1 }],
+        ...order_,
       });
     await db()
       .collection('loyaltyaccounts')
@@ -465,6 +470,164 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
     expect({ status: a.status, code: a.code }).toEqual({
       status: 403,
       code: 'REVIEW_ORDER_NOT_YOURS',
+    });
+  });
+
+  /** Another active shop with an offer, owned by someone else. */
+  async function otherShop(): Promise<{ establishmentId: string; offerId: string }> {
+    const establishment = new Types.ObjectId();
+    const offer = new Types.ObjectId();
+    await db().collection('establishments').insertOne({
+      _id: establishment,
+      name: 'Pizzeria Marsa',
+      ownerId: new Types.ObjectId(),
+      status: 'active',
+    });
+    await db().collection('offers').insertOne({ _id: offer, establishmentId: establishment });
+    return { establishmentId: establishment.toHexString(), offerId: offer.toHexString() };
+  }
+
+  const orderOf = async (s: Scene): Promise<Json> => {
+    const doc = await db()
+      .collection('orders')
+      .findOne({ _id: new Types.ObjectId(s.orderId) });
+    return (doc ?? {}) as Json;
+  };
+
+  const reviewsBy = async (s: Scene): Promise<Json[]> => {
+    const docs = await db()
+      .collection('reviews')
+      .find({ reviewerId: new Types.ObjectId(s.reviewerId) })
+      .toArray();
+    return docs as unknown as Json[];
+  };
+
+  describe('the order and the offer must be of the establishment reviewed', () => {
+    it('an order from one shop cannot review another: refused, nothing written, the order not marked rated', async () => {
+      const s = await scene();
+      const elsewhere = await otherShop();
+
+      const a = await post(minimal(s, { establishmentId: elsewhere.establishmentId }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_ORDER_MISMATCH',
+      });
+      expect(await reviewsBy(s)).toHaveLength(0);
+      expect((await orderOf(s))['isRated']).not.toBe(true);
+      expect(await reviewRows(s)).toHaveLength(0);
+      expect(queued).toHaveLength(0);
+      // The order can still review its own shop.
+      expect((await post(minimal(s))).status).toBe(201);
+    });
+
+    it('an offer of the same shop that is not in the order is refused', async () => {
+      const s = await scene();
+      const otherOffer = new Types.ObjectId();
+      await db()
+        .collection('offers')
+        .insertOne({ _id: otherOffer, establishmentId: new Types.ObjectId(s.establishmentId) });
+
+      const a = await post(minimal(s, { offerId: otherOffer.toHexString() }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_OFFER_NOT_IN_ORDER',
+      });
+      expect(await reviewsBy(s)).toHaveLength(0);
+    });
+
+    it('the offer the order bought is accepted', async () => {
+      const s = await scene();
+      const a = await post(minimal(s, { offerId: s.offerId }));
+
+      expect(a.status).toBe(201);
+    });
+  });
+
+  describe('one review per thing reviewed, by its type', () => {
+    it('an order review needs the order', async () => {
+      const s = await scene();
+      const a = await post(minimal(s, { orderId: undefined }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_ORDER_REQUIRED',
+      });
+      expect(await reviewsBy(s)).toHaveLength(0);
+    });
+
+    it('an offer review needs the offer', async () => {
+      const s = await scene();
+      const a = await post(minimal(s, { type: 'offer', orderId: undefined }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_OFFER_REQUIRED',
+      });
+    });
+
+    it('an offer reviewed twice without an order is refused the second time; another offer is not', async () => {
+      const s = await scene();
+      const secondOffer = new Types.ObjectId();
+      await db()
+        .collection('offers')
+        .insertOne({ _id: secondOffer, establishmentId: new Types.ObjectId(s.establishmentId) });
+      const offerReview = (offerId: string): Json =>
+        minimal(s, { type: 'offer', orderId: undefined, offerId });
+
+      expect((await post(offerReview(s.offerId))).status).toBe(201);
+      const again = await post(offerReview(s.offerId));
+      expect({ status: again.status, code: again.code }).toEqual({
+        status: 409,
+        code: 'REVIEW_ALREADY_EXISTS',
+      });
+      expect((await post(offerReview(secondOffer.toHexString()))).status).toBe(201);
+      expect(await reviewsBy(s)).toHaveLength(2);
+    });
+
+    it('a shop review and an offer review of the same shop are different things: both accepted, each once', async () => {
+      const s = await scene();
+      const shopReview = minimal(s, { type: 'establishment', orderId: undefined });
+      const offerReview = minimal(s, { type: 'offer', orderId: undefined, offerId: s.offerId });
+
+      expect((await post(shopReview)).status).toBe(201);
+      expect((await post(offerReview)).status).toBe(201);
+      expect((await post(shopReview)).status).toBe(409);
+      expect((await post(offerReview)).status).toBe(409);
+      expect(await reviewsBy(s)).toHaveLength(2);
+    });
+  });
+
+  describe('a delivery order is reviewed once delivered', () => {
+    it('a delivered order is accepted, verified, marked rated and pays the review points', async () => {
+      const s = await scene('fr', { deliveryMode: 'delivery', status: OrderStatus.DELIVERED });
+
+      const a = await post(minimal(s));
+
+      expect(a.status).toBe(201);
+      const [review] = await storedReviews(s);
+      expect(review?.['isVerifiedPurchase']).toBe(true);
+      expect((await orderOf(s))['isRated']).toBe(true);
+      expect(await reviewRows(s)).toHaveLength(1);
+    });
+
+    it.each([
+      OrderStatus.CONFIRMED,
+      OrderStatus.DRIVER_ASSIGNED,
+      OrderStatus.OUT_FOR_DELIVERY,
+      OrderStatus.CANCELLED,
+      OrderStatus.REFUNDED,
+    ])('a delivery order still %s is refused', async status => {
+      const s = await scene('fr', { deliveryMode: 'delivery', status });
+
+      const a = await post(minimal(s));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_ORDER_NOT_COMPLETED',
+      });
+      expect(await reviewRows(s)).toHaveLength(0);
     });
   });
 

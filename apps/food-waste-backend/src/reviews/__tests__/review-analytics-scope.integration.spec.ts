@@ -63,18 +63,25 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
     },
   };
 
-  // Merchant A owns two Pro establishments, merchant B one.
+  // Merchant A owns two Pro establishments, merchant B one, merchant C one
+  // whose reviews include half stars from the old DTO. D is not Pro.
   const merchantA = new Types.ObjectId();
   const merchantB = new Types.ObjectId();
+  const merchantC = new Types.ObjectId();
   const establishmentA1 = new Types.ObjectId();
   const establishmentA2 = new Types.ObjectId();
   const establishmentB = new Types.ObjectId();
+  const establishmentC = new Types.ObjectId();
+  const establishmentD = new Types.ObjectId();
   const reviewer = new Types.ObjectId();
 
-  // A1: 1 review, A2: 2, B: 4. Every review of A picks the "food" highlight, of B "eco".
+  // Approved: A1 1, A2 2, B 3, C 4. Every review of A picks the "food"
+  // highlight, of B "eco", of C "value". B also holds one review in each
+  // status moderation has not approved, which no figure counts.
   const A_TOTAL = 3;
-  const B_TOTAL = 4;
-  const PLATFORM_TOTAL = A_TOTAL + B_TOTAL;
+  const B_TOTAL = 3;
+  const C_TOTAL = 4;
+  const PLATFORM_TOTAL = A_TOTAL + B_TOTAL + C_TOTAL;
 
   beforeAll(async () => {
     connection = mongoose.createConnection(MONGO_URI, {
@@ -119,6 +126,8 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       { _id: establishmentA1, ownerId: merchantA, name: 'Boulangerie A1', subscriptionTier: 'pro' },
       { _id: establishmentA2, ownerId: merchantA, name: 'Boulangerie A2', subscriptionTier: 'pro' },
       { _id: establishmentB, ownerId: merchantB, name: 'Pizzeria B', subscriptionTier: 'pro' },
+      { _id: establishmentC, ownerId: merchantC, name: 'Patisserie C', subscriptionTier: 'pro' },
+      { _id: establishmentD, ownerId: new Types.ObjectId(), name: 'Epicerie D' },
     ] as never[]);
     await userModel.collection.insertOne({
       _id: reviewer,
@@ -132,12 +141,13 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       establishmentId: Types.ObjectId,
       highlight: string,
       status = ReviewStatus.APPROVED,
+      overallRating = 4,
     ) => ({
       establishmentId,
       reviewerId: reviewer,
       orderId: new Types.ObjectId(),
       status,
-      overallRating: 4,
+      overallRating,
       isDeleted: false,
       isVerifiedPurchase: true,
       tags: [highlight],
@@ -152,8 +162,17 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       review(establishmentB, 'eco'),
       review(establishmentB, 'eco'),
       review(establishmentB, 'eco'),
-      // Held back by moderation: counted in the owner's analytics, never public.
-      review(establishmentB, 'eco', ReviewStatus.PENDING),
+      // Not approved: in no figure, public or the owner's.
+      review(establishmentB, 'eco', ReviewStatus.PENDING, 1),
+      review(establishmentB, 'eco', ReviewStatus.REJECTED, 1),
+      review(establishmentB, 'eco', ReviewStatus.SPAM, 1),
+      review(establishmentB, 'eco', ReviewStatus.HIDDEN, 1),
+      review(establishmentB, 'eco', ReviewStatus.FLAGGED, 1),
+      // Half stars the old DTO accepted: each counts in a whole-star bar.
+      review(establishmentC, 'value', ReviewStatus.APPROVED, 4.5),
+      review(establishmentC, 'value', ReviewStatus.APPROVED, 4.4),
+      review(establishmentC, 'value', ReviewStatus.APPROVED, 5),
+      review(establishmentC, 'value', ReviewStatus.APPROVED, 2.5),
     ] as never[]);
   }, 60_000);
 
@@ -211,8 +230,28 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       expect(await totalReviews(merchant(merchantA), establishmentA1)).toBe(1);
     });
 
-    it('a merchant with one establishment sees it, held-back reviews included', async () => {
-      expect(await totalReviews(merchant(merchantB))).toBe(B_TOTAL);
+    it('counts only approved reviews: totals, average and the rating bars, as the public summary does', async () => {
+      const { status, json } = await get('/reviews/analytics', merchant(merchantB));
+
+      expect(status).toBe(200);
+      expect(json['data']).toMatchObject({
+        totalReviews: B_TOTAL,
+        averageRating: 4,
+        ratingDistribution: { rating_4: B_TOTAL },
+      });
+      expect(Object.keys((json['data'] as Json)['ratingDistribution'] as Json)).toEqual([
+        'rating_4',
+      ]);
+    });
+
+    it('a half star counts in the whole-star bar it rounds to (4.5 to 5, 4.4 to 4)', async () => {
+      const { json } = await get('/reviews/analytics', merchant(merchantC));
+
+      expect((json['data'] as Json)['ratingDistribution']).toEqual({
+        rating_3: 1,
+        rating_4: 1,
+        rating_5: 2,
+      });
     });
 
     it('an admin still sees the platform, or any establishment they name', async () => {
@@ -221,17 +260,11 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
     });
 
     it.each([
-      ['a location manager', UserRole.LOCATION_MANAGER],
       ['a moderator', UserRole.MODERATOR],
       ['a consumer', UserRole.CONSUMER],
       ['a driver', UserRole.DRIVER],
     ])('%s is refused', async (_who, role) => {
-      const { status, json } = await get('/reviews/analytics', {
-        ...someone(role),
-        ...(role === UserRole.LOCATION_MANAGER
-          ? { assignedEstablishmentId: establishmentB.toHexString() }
-          : {}),
-      });
+      const { status, json } = await get('/reviews/analytics', someone(role));
 
       expect(status).toBe(403);
       expect(json['code']).toBe('FORBIDDEN');
@@ -248,7 +281,81 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
     });
 
     it('an admin still sees every keyword', async () => {
-      expect(await keywords(someone(UserRole.ADMIN))).toEqual(['eco', 'food']);
+      expect(await keywords(someone(UserRole.ADMIN))).toEqual(['eco', 'food', 'value']);
+    });
+  });
+
+  describe('a location manager, on the pages ProGate lets them into', () => {
+    const managerOf = (establishment: Types.ObjectId): Caller => ({
+      userId: new Types.ObjectId().toHexString(),
+      role: UserRole.LOCATION_MANAGER,
+      assignedEstablishmentId: establishment.toHexString(),
+    });
+
+    async function merchantReviews(
+      as: Caller,
+      establishmentId?: Types.ObjectId,
+    ): Promise<{ status: number; ids: string[]; total: unknown }> {
+      const query = establishmentId ? `?establishmentId=${establishmentId.toHexString()}` : '';
+      const { status, json } = await get(`/reviews/merchant/reviews${query}`, as);
+      const rows = (json['data'] ?? []) as Array<{ establishmentId: { _id: string } }>;
+      return {
+        status,
+        ids: [...new Set(rows.map(r => String(r.establishmentId._id)))],
+        total: (json['meta'] as Json | undefined)?.['total'],
+      };
+    }
+
+    it("sees the reviews of the establishment they manage, never another's, whatever they name", async () => {
+      const own = await merchantReviews(managerOf(establishmentA2));
+      const naming = await merchantReviews(managerOf(establishmentA2), establishmentB);
+
+      expect(own).toEqual({ status: 200, ids: [establishmentA2.toHexString()], total: 2 });
+      expect(naming).toEqual(own);
+    });
+
+    it('gets the analytics and the trending highlights of their establishment only', async () => {
+      expect(await totalReviews(managerOf(establishmentA1))).toBe(1);
+      expect(await totalReviews(managerOf(establishmentA1), establishmentB)).toBe(1);
+      expect(await keywords(managerOf(establishmentB))).toEqual(['eco']);
+      expect(await keywords(managerOf(establishmentB), establishmentA1)).toEqual(['eco']);
+    });
+
+    it('is refused on an establishment without Pro, as its owner would be', async () => {
+      for (const path of [
+        '/reviews/merchant/reviews',
+        '/reviews/analytics',
+        '/reviews/trending/keywords',
+      ]) {
+        const { status, json } = await get(path, managerOf(establishmentD));
+        expect({ path, status, code: json['code'] }).toEqual({
+          path,
+          status: 403,
+          code: 'PRO_PLAN_REQUIRED',
+        });
+      }
+    });
+
+    it('a merchant still lists every establishment they own', async () => {
+      const mine = await merchantReviews(merchant(merchantA));
+
+      expect(mine.status).toBe(200);
+      expect(mine.ids.sort()).toEqual([establishmentA1, establishmentA2].map(String).sort());
+      expect(mine.total).toBe(A_TOTAL);
+    });
+  });
+
+  describe('GET /reviews/establishment/:id/summary', () => {
+    it('buckets a half star into a whole-star breakdown', async () => {
+      const { status, json } = await get(
+        `/reviews/establishment/${establishmentC.toHexString()}/summary`,
+        someone(UserRole.CONSUMER),
+      );
+
+      expect(status).toBe(200);
+      const summary = (json['data'] ?? json) as Json;
+      expect(summary['ratingBreakdown']).toEqual({ '3': 1, '4': 1, '5': 2 });
+      expect(summary['totalReviews']).toBe(C_TOTAL);
     });
   });
 
@@ -265,6 +372,21 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       expect(rows.every(r => r.status === ReviewStatus.APPROVED)).toBe(true);
     });
 
+    // Nothing writes a sentiment or a review text any more, so these filters
+    // answered an empty list for every review written since. No client sends
+    // them; they are refused rather than silently matching nothing.
+    it.each([
+      ['a sentiment filter', 'sentiment=positive'],
+      ['a free-text search', 'search=pizza'],
+    ])('%s is refused, not answered with an empty list', async (_label, query) => {
+      const { status, json } = await get(
+        `/reviews?establishmentId=${establishmentB.toHexString()}&${query}`,
+        someone(UserRole.CONSUMER),
+      );
+
+      expect({ status, code: json['code'] }).toEqual({ status: 400, code: 'VALIDATION_FAILED' });
+    });
+
     it('still lists approved reviews', async () => {
       const { status, json } = await get(
         `/reviews?establishmentId=${establishmentB.toHexString()}`,
@@ -272,7 +394,7 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       );
 
       expect(status).toBe(200);
-      expect((json['meta'] as Json)['total']).toBe(3);
+      expect((json['meta'] as Json)['total']).toBe(B_TOTAL);
     });
   });
 });

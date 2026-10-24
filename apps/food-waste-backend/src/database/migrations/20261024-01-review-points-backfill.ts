@@ -23,6 +23,13 @@ interface SeasonRow {
 /** Reviews read per batch; the users behind a batch are read in one query. */
 const BATCH_SIZE = 200;
 
+/**
+ * Reviews moderation turned down. Never credited: no live path would pay
+ * them. APPROVED, PENDING and FLAGGED are: a moderator may still approve the
+ * last two, as a review is public on creation since structured reviews.
+ */
+const REFUSED_BY_MODERATION: readonly string[] = ['rejected', 'spam', 'hidden'];
+
 /** A closed account is never credited: the person asked to leave. */
 const CLOSED_ACCOUNT = new Set<string>([UserStatus.DELETED, UserStatus.ANONYMIZED]);
 
@@ -73,9 +80,18 @@ function tierExpression(totalPoints: unknown): Record<string, unknown> {
  *   follow: only for a review written in the season still in play.
  * - `currentTier`: recomputed from the resulting `totalPoints`, as the live
  *   path does on every credit.
- * - `reviewTracking`: the order is recorded as reviewed and the counters move,
- *   unless the order is already recorded (the live claim ran but its points
- *   row was dropped: that was the bug this repairs).
+ * - `reviewTracking.reviewedOrderIds`: the order is appended unless already
+ *   there, capped as the live claim caps it.
+ * - `reviewTracking.totalReviewsCount` / `totalReviewPoints`: set from the
+ *   review rows of the ledger once this row is in, not incremented. Whether
+ *   the live claim already counted an order cannot be read from
+ *   `reviewedOrderIds`: it keeps the last LOYALTY_REVIEWED_ORDER_IDS_MAX
+ *   orders, so an older one claimed (counted, its points row dropped by the
+ *   bug) and then sliced out looks unclaimed and would be counted twice.
+ *   `pointsHistory` is never capped, and after this credit holds one review
+ *   row per paid review, which is what the counters count from now on (the
+ *   live claim and its row move together). A count a claim made for a review
+ *   this never pays (deleted, refused by moderation) is not carried on.
  */
 function creditUpdate(orderId: mongo.ObjectId, countsTowardSeason: boolean, now: Date) {
   const totalPointsAfter = countsTowardSeason
@@ -83,6 +99,23 @@ function creditUpdate(orderId: mongo.ObjectId, countsTowardSeason: boolean, now:
     : orDefault('$totalPoints', 0);
   const reviewedOrderIds = orDefault('$reviewTracking.reviewedOrderIds', []);
   const alreadyRecorded = { $in: [orderId, reviewedOrderIds] };
+  const reviewRows = {
+    $filter: {
+      input: '$pointsHistory',
+      as: 'row',
+      cond: {
+        $or: [
+          { $eq: ['$$row.reasonCode', PointReasonCode.REVIEW_SUBMITTED] },
+          {
+            $and: [
+              { $eq: [{ $ifNull: ['$$row.reasonCode', null] }, null] },
+              { $eq: ['$$row.reason', LEGACY_REVIEW_REASON] },
+            ],
+          },
+        ],
+      },
+    },
+  };
   const row = {
     amount: REVIEW_POINTS,
     type: 'earned',
@@ -100,33 +133,26 @@ function creditUpdate(orderId: mongo.ObjectId, countsTowardSeason: boolean, now:
         totalPoints: totalPointsAfter,
         currentTier: tierExpression(totalPointsAfter),
         pointsHistory: { $concatArrays: [orDefault('$pointsHistory', []), [row]] },
-        reviewTracking: {
-          reviewedOrderIds: {
-            $cond: [
-              alreadyRecorded,
-              reviewedOrderIds,
-              {
-                $slice: [
-                  { $concatArrays: [reviewedOrderIds, [orderId]] },
-                  -LOYALTY_REVIEWED_ORDER_IDS_MAX,
-                ],
-              },
-            ],
-          },
-          totalReviewsCount: {
-            $cond: [
-              alreadyRecorded,
-              orDefault('$reviewTracking.totalReviewsCount', 0),
-              { $add: [orDefault('$reviewTracking.totalReviewsCount', 0), 1] },
-            ],
-          },
-          totalReviewPoints: {
-            $cond: [
-              alreadyRecorded,
-              orDefault('$reviewTracking.totalReviewPoints', 0),
-              { $add: [orDefault('$reviewTracking.totalReviewPoints', 0), REVIEW_POINTS] },
-            ],
-          },
+        'reviewTracking.reviewedOrderIds': {
+          $cond: [
+            alreadyRecorded,
+            reviewedOrderIds,
+            {
+              $slice: [
+                { $concatArrays: [reviewedOrderIds, [orderId]] },
+                -LOYALTY_REVIEWED_ORDER_IDS_MAX,
+              ],
+            },
+          ],
+        },
+      },
+    },
+    // A second stage, so the counters read the ledger with this row in it.
+    {
+      $set: {
+        'reviewTracking.totalReviewsCount': { $size: reviewRows },
+        'reviewTracking.totalReviewPoints': {
+          $sum: { $map: { input: reviewRows, as: 'row', in: orDefault('$$row.amount', 0) } },
         },
       },
     },
@@ -140,9 +166,10 @@ function creditUpdate(orderId: mongo.ObjectId, countsTowardSeason: boolean, now:
  * reviewed order now earns `REVIEW_POINTS` once (owner, 2026-10-24); this
  * credits the reviews written before.
  *
- * Who is credited: each live review (not soft-deleted) with an order and a
- * reviewer, once per order, when the reviewer's account is not closed
- * (DELETED / ANONYMIZED) and has a loyalty account. Reviews with no order
+ * Who is credited: each live review (not soft-deleted, not rejected, spam or
+ * hidden by moderation) with an order and a reviewer, once per order, when
+ * the reviewer's account is not closed (DELETED / ANONYMIZED) and has a
+ * loyalty account. Reviews with no order
  * earn nothing live either.
  *
  * What moves, and why (owner, 2026-10-24: balances and lifetime points, never
@@ -242,6 +269,7 @@ export const reviewPointsBackfill: Migration = {
           orderId: { $type: 'objectId' },
           reviewerId: { $type: 'objectId' },
           isDeleted: { $ne: true },
+          status: { $nin: [...REFUSED_BY_MODERATION] },
         },
         { projection: { reviewerId: 1, orderId: 1, createdAt: 1 } },
       )

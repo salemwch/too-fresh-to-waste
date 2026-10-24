@@ -27,9 +27,21 @@
  * is still draining), and deleting under it would only race it. The other
  * queues are still cleaned; run again later for the refused one.
  *
+ * The newest job is the one Bull's id counter (`bull:<queue>:id`) last
+ * handed out, dated by the latest of its `timestamp`, `processedOn` and
+ * `finishedOn`. When that job's hash is gone (removeOnComplete on an
+ * instance still draining, or removed between the scan and the read), its age
+ * cannot be known, so the queue is refused as well, unless `--force` is
+ * given: use it only once you know nothing produces into the queue any more
+ * (the counter outlives every job of a queue drained long ago). `--force`
+ * never lifts the refusal of a queue with a fresh job.
+ *
+ * Any refused queue is named on the last line and makes the command exit 1.
+ *
  * Usage (reads REDIS_* from apps/food-waste-backend/.env unless already set):
- *   pnpm maintenance:dead-queue-keys            # Dry run (counts only)
- *   pnpm maintenance:dead-queue-keys:execute    # Delete
+ *   pnpm maintenance:dead-queue-keys                      # Dry run (counts only)
+ *   pnpm maintenance:dead-queue-keys:execute              # Delete
+ *   pnpm maintenance:dead-queue-keys:execute -- --force   # Also an undatable queue
  */
 import * as path from 'path';
 
@@ -82,6 +94,8 @@ const QUEUE_STRUCTURES: ReadonlySet<string> = new Set([
 /** A job hash, its lock and logs, or a debounce key `de:<id>`. */
 const JOB_KEY = /^(?:\d+(?::lock|:logs)?|de:.+)$/u;
 const JOB_HASH = /^\d+$/u;
+/** The job hash fields Bull stamps: added, started, finished (epoch ms). */
+const JOB_TIME_FIELDS = ['timestamp', 'processedOn', 'finishedOn'] as const;
 
 /** The node-redis surface this script uses, structural so a test can pass a real client. */
 export interface DeadQueueRedisClient {
@@ -91,6 +105,7 @@ export interface DeadQueueRedisClient {
   ): Promise<{ cursor: string | number; keys: string[] }>;
   del(keys: string[]): Promise<number>;
   hGet(key: string, field: string): Promise<string | null | undefined>;
+  get(key: string): Promise<string | null | undefined>;
   lLen(key: string): Promise<number>;
 }
 
@@ -101,8 +116,12 @@ export interface DeadQueuePlan {
   jobs: number;
   /** Jobs still in the `wait` list. */
   waiting: number;
-  /** When the newest job was added, if any job has a timestamp. */
+  /** The newest job's id: Bull's id counter, else the highest job hash found. */
+  newestJobId: number | undefined;
+  /** The latest of the newest job's added / started / finished times. */
   newestJobAt: Date | undefined;
+  /** A newest job exists but its hash is gone, so its age is unknown. */
+  newestJobUndated: boolean;
   /** Keys under the prefix that are not Bull's: never deleted. */
   skipped: number;
 }
@@ -122,7 +141,9 @@ export async function planDeadQueueCleanup(
     keys: [],
     jobs: 0,
     waiting: 0,
+    newestJobId: undefined,
     newestJobAt: undefined,
+    newestJobUndated: false,
     skipped: 0,
   };
   // SCAN may return a key twice; count each once.
@@ -143,11 +164,33 @@ export async function planDeadQueueCleanup(
   if (seen.has(`${prefix}wait`)) {
     plan.waiting = await client.lLen(`${prefix}wait`);
   }
-  if (newestId >= 0) {
-    const stamp = Number(await client.hGet(`${prefix}${newestId}`, 'timestamp'));
-    plan.newestJobAt = Number.isFinite(stamp) && stamp > 0 ? new Date(stamp) : undefined;
+  // The counter, not the scan: the highest hash the scan saw may be an older
+  // job when the newest one was already removed.
+  const counter = Number(await client.get(`${prefix}id`));
+  if (Number.isSafeInteger(counter) && counter > 0) {
+    newestId = Math.max(newestId, counter);
+  }
+  if (newestId > 0) {
+    plan.newestJobId = newestId;
+    plan.newestJobAt = await jobLastTouched(client, `${prefix}${newestId}`);
+    plan.newestJobUndated = plan.newestJobAt === undefined;
   }
   return plan;
+}
+
+/** The latest of a job's added / started / finished stamps; undefined when the hash has none. */
+async function jobLastTouched(
+  client: DeadQueueRedisClient,
+  jobKey: string,
+): Promise<Date | undefined> {
+  let latest = 0;
+  for (const field of JOB_TIME_FIELDS) {
+    const stamp = Number(await client.hGet(jobKey, field));
+    if (Number.isFinite(stamp) && stamp > latest) {
+      latest = stamp;
+    }
+  }
+  return latest > 0 ? new Date(latest) : undefined;
 }
 
 /** Deletes what the plan found, in batches. Returns the number Redis removed. */
@@ -162,11 +205,22 @@ export async function applyDeadQueueCleanup(
   return deleted;
 }
 
+export interface DeadQueueRunResult {
+  /** Keys Redis removed across all queues. */
+  deleted: number;
+  /** Queues a guard left untouched: run again later (or with --force for an undatable one). */
+  refused: string[];
+}
+
+/** Non-zero when any queue was refused: the run did not finish its job. */
+export const deadQueueExitCode = (result: DeadQueueRunResult): number =>
+  result.refused.length > 0 ? 1 : 0;
+
 /**
  * One cleanup per queue: always reports what it found, deletes only with
- * `execute`, and never a queue that is still being written to. Separate from
- * run() so the dry-run gate and the guard are tested against a real Redis.
- * Returns the number of keys Redis removed across all queues.
+ * `execute`, and never a queue that is still being written to, nor one
+ * whose newest job cannot be dated unless `force`. Separate from run() so
+ * the dry-run gate and the guards are tested against a real Redis.
  */
 export async function runDeadQueueCleanup(
   client: DeadQueueRedisClient,
@@ -174,23 +228,38 @@ export async function runDeadQueueCleanup(
   log: (line: string) => void,
   now: Date = new Date(),
   queues: readonly string[] = DEAD_QUEUES,
-): Promise<number> {
+  force = false,
+): Promise<DeadQueueRunResult> {
   let deleted = 0;
+  const refused: string[] = [];
   for (const queue of queues) {
     const prefix = queuePrefix(queue);
     const plan = await planDeadQueueCleanup(client, queue);
     log(`Keys under ${prefix}*:  ${plan.keys.length} (Bull's, to delete)`);
     log(`  Stranded jobs:         ${plan.jobs} (${plan.waiting} in the wait list)`);
-    log(`  Newest job added:      ${plan.newestJobAt?.toISOString() ?? 'none'}`);
+    const newest =
+      plan.newestJobId === undefined
+        ? 'none'
+        : `#${plan.newestJobId}, ${plan.newestJobAt?.toISOString() ?? 'unknown (job gone)'}`;
+    log(`  Newest job:            ${newest}`);
     log(`  Other keys:            ${plan.skipped} (left alone)`);
     if (
       plan.newestJobAt !== undefined &&
       now.getTime() - plan.newestJobAt.getTime() < FRESH_JOB_GUARD_MS
     ) {
       log(
-        `REFUSED ${queue} - a job was added in the last 15 minutes, so something still ` +
+        `REFUSED ${queue} - a job was added or ran in the last 15 minutes, so something still ` +
           'produces into it. Deploy the release without its producers first, then run again.',
       );
+      refused.push(queue);
+      continue;
+    }
+    if (plan.newestJobUndated && !force) {
+      log(
+        `REFUSED ${queue} - its newest job (#${plan.newestJobId}) is gone, so when it last ran ` +
+          'is unknown. Run again later, or with --force once nothing produces into it.',
+      );
+      refused.push(queue);
       continue;
     }
     if (!execute) {
@@ -200,17 +269,17 @@ export async function runDeadQueueCleanup(
     log(`  Deleted:               ${removed}`);
     deleted += removed;
   }
-  log(
-    execute
-      ? `EXECUTED: ${deleted} keys deleted`
-      : 'DRY RUN - nothing deleted. Run with --execute to delete the keys above.',
-  );
-  return deleted;
+  const outcome = execute
+    ? `EXECUTED: ${deleted} keys deleted`
+    : 'DRY RUN - nothing deleted. Run with --execute to delete the keys above.';
+  log(refused.length > 0 ? `INCOMPLETE - REFUSED: ${refused.join(', ')}. ${outcome}` : outcome);
+  return { deleted, refused };
 }
 
 async function run(): Promise<void> {
   const config = getRedisConnectionConfigFromEnv(process.env);
   const execute = process.argv.includes('--execute');
+  const force = process.argv.includes('--force');
   const tls = buildRedisTlsOptions(config);
   const client = createClient({
     socket: {
@@ -227,7 +296,15 @@ async function run(): Promise<void> {
     // Printed before anything is read or written, without credentials, so the
     // operator can stop if this is not the Redis they meant.
     console.log(`Target: ${config.host}:${config.port} (TLS: ${config.useTls})`);
-    await runDeadQueueCleanup(client, execute, line => console.log(line));
+    const result = await runDeadQueueCleanup(
+      client,
+      execute,
+      line => console.log(line),
+      new Date(),
+      DEAD_QUEUES,
+      force,
+    );
+    process.exitCode = deadQueueExitCode(result);
   } finally {
     await client.quit();
   }

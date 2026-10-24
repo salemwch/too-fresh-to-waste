@@ -34,6 +34,7 @@ interface ClaimedReview {
   establishmentId: Types.ObjectId;
   overallRating: number;
   tags?: string[];
+  comment?: string | null;
 }
 
 interface Recipient {
@@ -49,10 +50,13 @@ interface Recipient {
  * Called wherever a review can become APPROVED, both from
  * `ReviewEventListener`: when a review is written (it is public at once,
  * there being no text to moderate) and after a moderator's decision. The
- * email carries the sentence the apps show, written from the rating and the
- * highlights in the recipient's language; a review stores no text. The review is claimed first with one atomic update
- * on `ownerNotifiedAt`, so it is announced at most once however many of those
- * paths run, in whatever order, on however many workers. A pending, rejected,
+ * email quotes the review as the apps show it (`reviewQuote`): the sentence
+ * written from the rating and the highlights in the recipient's language, or,
+ * for a review from before structured reviews with no highlight, its stored
+ * comment (an old review a moderator approves inside the window). The review
+ * is claimed first with one atomic update on `ownerNotifiedAt`, so it is
+ * announced at most once however many of those paths run, in whatever order,
+ * on however many workers. A pending, rejected,
  * flagged, hidden or deleted review is never claimed.
  *
  * The user's email preference still applies (`NEW_REVIEW` is not an account
@@ -91,7 +95,7 @@ export class ReviewOwnerNotifier {
           new: true,
           // Bookkeeping, not an edit of the review.
           timestamps: false,
-          projection: { establishmentId: 1, overallRating: 1, tags: 1 },
+          projection: { establishmentId: 1, overallRating: 1, tags: 1, comment: 1 },
         },
       )
       .lean<ClaimedReview>()
@@ -129,6 +133,7 @@ export class ReviewOwnerNotifier {
         name: establishment.name,
         rating: review.overallRating,
         highlights,
+        comment: review.comment ?? null,
       });
       // Never throws: a failure to enqueue is logged by the service.
       await this.notificationService.queueNotification({

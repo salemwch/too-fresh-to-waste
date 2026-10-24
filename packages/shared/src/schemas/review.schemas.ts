@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 
-import { ReviewStatus, ReviewType, SentimentType } from '../enums';
+import { ReviewStatus, ReviewType } from '../enums';
 
 // ============================================================================
 // Nested schemas
@@ -122,8 +122,6 @@ export const ReviewQuerySchema = z.object({
   minRating: z.coerce.number().min(1).max(5).optional(),
   maxRating: z.coerce.number().min(1).max(5).optional(),
   type: z.nativeEnum(ReviewType).optional(),
-  sentiment: z.nativeEnum(SentimentType).optional(),
-  search: z.string().min(1).max(100).optional(),
   sortBy: z.enum(REVIEW_SORT_FIELDS).optional().default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),
   establishmentId: z.string().optional(),

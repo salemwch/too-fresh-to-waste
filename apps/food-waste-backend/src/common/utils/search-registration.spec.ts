@@ -128,9 +128,6 @@ const SITES: Record<string, string[]> = {
   ],
   'establishments/establishments.service.ts': ["addWordsSearch(filter, filters.search, ['name'])"],
   'offers/offers.service.ts': ["buildWordsSearch(filters.search, ['title', 'description'])"],
-  'reviews/reviews.service.ts': [
-    "addWordsSearch(matchStage, filters.search, ['title', 'comment', 'sentimentAnalysis.keywords',])",
-  ],
   'notifications/services/opt-out-manager.service.ts': [
     "addWordsSearch(filter, query.search, ['phoneNumber', 'reason', 'source'])",
   ],
