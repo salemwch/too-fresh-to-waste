@@ -40,7 +40,7 @@
  * comfortably below `MONGO_MAX_POOL_SIZE`, or queue jobs exhaust the pool and
  * HTTP requests start timing out in `waitQueueTimeoutMS` — presenting as a
  * mysterious API outage whose real cause is a queue burst. The defaults below
- * sum to 48, against a default pool of 100.
+ * sum to 45, against a default pool of 100.
  */
 
 /** Reads a positive integer override, falling back to the reviewed default. */
