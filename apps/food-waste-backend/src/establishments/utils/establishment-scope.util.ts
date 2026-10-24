@@ -1,0 +1,87 @@
+import { UserRole } from '@foodwaste/shared';
+import { Model, Types } from 'mongoose';
+
+import type { EstablishmentDocument } from '../schemas/establishment.schema';
+
+/** The fields of `req.user` that decide which establishments a caller may see. */
+export interface EstablishmentScopeCaller {
+  userId: string;
+  role: UserRole | string;
+  assignedEstablishmentId?: string | null | undefined;
+}
+
+/**
+ * The establishments a query may read: a list of ids, or `null` for "every
+ * establishment", which only an administrator or a moderator ever gets.
+ * An empty list means "none" and must match nothing, never everything.
+ */
+export type EstablishmentScope = string[] | null;
+
+/**
+ * Which establishments the caller may see figures for, given the ones the
+ * request named.
+ *
+ * - Administrator / moderator: what they named, or every establishment.
+ * - Location manager: only the establishment they are assigned to, whatever
+ *   the request named (they have exactly one by construction).
+ * - Merchant: the establishments they own. A request naming some of them
+ *   narrows to those; a request naming only establishments they do not own
+ *   falls back to their own set, never to the foreign ids and never to "all".
+ * - Anyone else: none.
+ *
+ * Same rule as `AnalyticsService.resolveEffectiveEstablishmentIds`, which
+ * applies it to `POST /analytics/business-metrics`.
+ */
+export async function resolveEstablishmentScope(
+  establishmentModel: Model<EstablishmentDocument>,
+  caller: EstablishmentScopeCaller,
+  requestedEstablishmentIds?: readonly string[],
+): Promise<EstablishmentScope> {
+  const requested = requestedEstablishmentIds?.filter(id => Types.ObjectId.isValid(id)) ?? [];
+
+  switch (caller.role) {
+    case UserRole.ADMIN:
+    case UserRole.MODERATOR:
+      return requested.length > 0 ? [...requested] : null;
+
+    case UserRole.LOCATION_MANAGER:
+      return caller.assignedEstablishmentId &&
+        Types.ObjectId.isValid(caller.assignedEstablishmentId)
+        ? [caller.assignedEstablishmentId]
+        : [];
+
+    case UserRole.MERCHANT: {
+      if (!Types.ObjectId.isValid(caller.userId)) {
+        return [];
+      }
+      const owned = await establishmentModel
+        .find({ ownerId: new Types.ObjectId(caller.userId) })
+        .select('_id')
+        .lean();
+      const ownedIds = owned.map(e => String(e._id));
+      if (requested.length === 0) {
+        return ownedIds;
+      }
+      const ownedSet = new Set(ownedIds);
+      const intersected = requested.filter(id => ownedSet.has(id));
+      return intersected.length > 0 ? intersected : ownedIds;
+    }
+
+    default:
+      return [];
+  }
+}
+
+/**
+ * The `$match` fragment for a scope: nothing for "every establishment", an
+ * `$in` otherwise. An empty scope yields `$in: []`, which matches nothing.
+ */
+export function establishmentScopeMatch(
+  scope: EstablishmentScope,
+  field = 'establishmentId',
+): Record<string, { $in: Types.ObjectId[] }> {
+  if (scope === null) {
+    return {};
+  }
+  return { [field]: { $in: scope.map(id => new Types.ObjectId(id)) } };
+}

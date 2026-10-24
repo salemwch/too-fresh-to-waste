@@ -271,8 +271,8 @@ export class EstablishmentsController {
   }
 
   @Get(':id')
-  async findOne(@ObjectIdParam('id') id: string) {
-    const establishment = await this.establishmentsService.findByIdWithOwner(id);
+  async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
+    const establishment = await this.establishmentsService.findByIdForViewer(id, req.user);
 
     return {
       message: 'Establishment retrieved successfully',

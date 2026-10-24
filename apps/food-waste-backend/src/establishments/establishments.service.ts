@@ -27,6 +27,10 @@ import { SearchEstablishmentsDto } from './DTO/search-establishments.dto';
 import { UpdateEstablishmentDto } from './DTO/update-establishment.dto';
 import { DocumentType } from './DTO/upload-documents.dto';
 import {
+  establishmentViewFor,
+  type EstablishmentViewer,
+} from './utils/establishment-visibility.util';
+import {
   Establishment,
   EstablishmentDocument,
   EstablishmentStatus,
@@ -1110,6 +1114,27 @@ export class EstablishmentsService {
       EstablishmentsService.TTL_ESTABLISHMENT,
     );
     return result;
+  }
+
+  /**
+   * `GET /establishments/:id`: the establishment as this caller may see it
+   * (see `establishmentViewFor`). The lookup is cached once per establishment
+   * for every caller; the caller's view is cut from that copy per request and
+   * never written back, so the cache key carries no viewer.
+   *
+   * A never-approved establishment the caller may not see is answered exactly
+   * like an unknown id.
+   */
+  async findByIdForViewer(
+    id: string,
+    viewer: EstablishmentViewer,
+  ): Promise<Record<string, unknown>> {
+    const establishment = await this.findByIdWithOwner(id);
+    const view = establishmentViewFor(establishment as Record<string, unknown>, viewer);
+    if (view === null) {
+      throw new NotFoundException(appError('ESTABLISHMENT_NOT_FOUND'));
+    }
+    return view;
   }
 
   /**

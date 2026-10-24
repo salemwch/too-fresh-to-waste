@@ -108,10 +108,10 @@ describe('Review trends are Tunis days and months (real MongoDB)', () => {
   }
 
   const analytics = async (groupBy: 'day' | 'month') => {
-    const result = await reviews.getAnalytics({
-      establishmentId: establishmentId.toHexString(),
-      groupBy,
-    } as ReviewAnalyticsDto);
+    const result = await reviews.getAnalytics(
+      { establishmentId: establishmentId.toHexString(), groupBy } as ReviewAnalyticsDto,
+      [establishmentId.toHexString()],
+    );
     return result;
   };
 

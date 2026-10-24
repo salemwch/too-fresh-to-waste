@@ -178,7 +178,12 @@ export class ReviewsController {
   })
   async findAll(@Query(ValidationPipe) queryDto: ReviewQueryDto) {
     try {
-      const result = await this.reviewsService.findAll(queryDto);
+      // Public: only what moderation approved. A `status` in the query is not
+      // a way to read held-back, rejected or spam reviews.
+      const result = await this.reviewsService.findAll({
+        ...queryDto,
+        status: ReviewStatus.APPROVED,
+      });
       const page = queryDto.page ?? 1;
       const limit = queryDto.limit ?? 10;
 
@@ -348,19 +353,13 @@ export class ReviewsController {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
     try {
-      const getIdString = (id: unknown) =>
-        id !== null && id !== undefined && typeof id === 'object' ? id.toString() : String(id);
-      if (req.user.role === UserRole.MERCHANT && !analyticsDto.establishmentId) {
-        const establishments = await this.reviewsService.getMerchantEstablishments(req.user.userId);
-        if (establishments.length === 1) {
-          const establishment = establishments[0];
-          if (establishment) {
-            analyticsDto.establishmentId = getIdString(establishment._id);
-          }
-        }
-      }
-
-      const analytics = await this.reviewsService.getAnalytics(analyticsDto);
+      // A merchant sees only establishments they own, whatever the query names;
+      // with none named, all of theirs (never the platform).
+      const scope = await this.reviewsService.resolveAnalyticsScope(
+        req.user,
+        analyticsDto.establishmentId,
+      );
+      const analytics = await this.reviewsService.getAnalytics(analyticsDto, scope);
 
       return {
         success: true,
@@ -770,11 +769,13 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Get trending keywords from reviews' })
   @ApiResponse({ status: 200, description: 'Trending keywords retrieved successfully' })
   async getTrendingKeywords(
+    @Request() req: AuthenticatedRequest,
     @ObjectIdQuery('establishmentId', { optional: true }) establishmentId?: string,
     @Query('days', new DefaultValuePipe(30), ParseIntPipe) days?: number,
   ) {
     try {
-      const keywords = await this.reviewsService.getTrendingKeywords(establishmentId, days);
+      const scope = await this.reviewsService.resolveAnalyticsScope(req.user, establishmentId);
+      const keywords = await this.reviewsService.getTrendingKeywords(scope, days);
 
       return {
         success: true,

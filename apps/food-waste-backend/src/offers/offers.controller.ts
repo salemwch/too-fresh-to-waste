@@ -722,7 +722,7 @@ export class OffersController {
 
   @Get(':id')
   async findOne(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
-    const offer = await this.offersService.findById(id, req.user.userId);
+    const offer = await this.offersService.findById(id, req.user);
 
     return {
       message: 'Offer retrieved successfully',

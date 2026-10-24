@@ -296,6 +296,30 @@ interface CachedOfferPage {
   coordinates: Record<string, [number, number]>;
 }
 
+/** The signed-in caller of `GET /offers/:id`, as `req.user` carries it. */
+export interface OfferViewer {
+  userId: string;
+  role: UserRole | string;
+  assignedEstablishmentId?: string | undefined;
+}
+
+/** The id behind a reference that a `$lookup` may have replaced with its document. */
+function refIdOf(ref: unknown): string | undefined {
+  if (ref === null || ref === undefined) {
+    return undefined;
+  }
+  if (typeof ref === 'object' && '_id' in ref) {
+    const id = (ref as { _id?: unknown })._id;
+    return id === null || id === undefined ? undefined : String(id);
+  }
+  return String(ref);
+}
+
+/** Administrators and moderators see every offer and every contact. */
+function isStaff(viewer: OfferViewer): boolean {
+  return viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR;
+}
+
 @Injectable()
 export class OffersService {
   // Cache TTL constants (seconds)
@@ -1120,7 +1144,24 @@ export class OffersService {
     return { data, total };
   }
 
-  async findById(id: string, viewerUserId?: string): Promise<OfferDocument> {
+  /**
+   * One offer with its establishment and creator.
+   *
+   * With no `viewer` (internal callers: update, status, reactivate) it is the
+   * offer as stored. With a `viewer` (`GET /offers/:id`) it is what that
+   * caller may see:
+   *
+   * - A DRAFT exists only for those who work on it: its creator, the owner of
+   *   its establishment, the location manager assigned there, administrators
+   *   and moderators. Anyone else gets the 404 an unknown id gets, so the
+   *   answer does not say whether the id exists, and is not counted as a view.
+   * - Every other status was public once and stays readable: the app opens
+   *   sold-out, expired, cancelled and suspended offers from favourites,
+   *   notifications and deep links.
+   * - The creator's personal email and phone are shown only to the creator
+   *   and to staff. The establishment's business contact stays.
+   */
+  async findById(id: string, viewer?: OfferViewer): Promise<OfferDocument> {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException(appError('INVALID_ID'));
     }
@@ -1149,17 +1190,78 @@ export class OffersService {
       throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
 
+    if (!viewer) {
+      return offer;
+    }
+
+    if (offer.status === OfferStatus.DRAFT) {
+      const mayDraft = await this.worksOnOffer(offer, viewer);
+      if (!mayDraft) {
+        throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+      }
+    }
+
+    const creatorId = refIdOf(offer.merchantId);
+    if (!isStaff(viewer) && creatorId !== viewer.userId) {
+      this.withoutCreatorContact(offer);
+    }
+
     // Unique-view increment: atomic single op.
     // Filter $ne ensures the update only matches when this user hasn't viewed before.
     // If they have, filter misses → zero writes → viewCount unchanged.
-    if (viewerUserId) {
-      await this.offerModel.findOneAndUpdate(
-        { _id: id, viewedBy: { $ne: viewerUserId } },
-        { $inc: { viewCount: 1 }, $addToSet: { viewedBy: viewerUserId } },
-      );
-    }
+    await this.offerModel.findOneAndUpdate(
+      { _id: id, viewedBy: { $ne: viewer.userId } },
+      { $inc: { viewCount: 1 }, $addToSet: { viewedBy: viewer.userId } },
+    );
 
     return offer;
+  }
+
+  /**
+   * Whether the viewer is one of the people a draft belongs to. The
+   * establishment owner is looked up only when nothing cheaper decided it,
+   * so a consumer costs one indexed read at most.
+   */
+  private async worksOnOffer(offer: OfferDocument, viewer: OfferViewer): Promise<boolean> {
+    if (isStaff(viewer)) {
+      return true;
+    }
+    if (refIdOf(offer.merchantId) === viewer.userId) {
+      return true;
+    }
+    const establishmentId = refIdOf(offer.establishmentId);
+    if (establishmentId === undefined) {
+      return false;
+    }
+    if (viewer.role === UserRole.LOCATION_MANAGER) {
+      return viewer.assignedEstablishmentId === establishmentId;
+    }
+    if (viewer.role !== UserRole.MERCHANT) {
+      return false;
+    }
+    try {
+      const establishment = await this.establishmentsService.findById(establishmentId);
+      return establishment.ownerId.toString() === viewer.userId;
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  /** Drops the creator's personal email and phone from a looked-up offer. */
+  private withoutCreatorContact(offer: OfferDocument): void {
+    const creator: unknown = offer.merchantId;
+    if (creator === null || typeof creator !== 'object' || !('_id' in creator)) {
+      return;
+    }
+    const {
+      email: _email,
+      phoneNumber: _phoneNumber,
+      ...publicFields
+    } = creator as Record<string, unknown>;
+    (offer as unknown as { merchantId: unknown }).merchantId = publicFields;
   }
 
   async findByEstablishment(

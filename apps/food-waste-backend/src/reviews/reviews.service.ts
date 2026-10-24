@@ -25,6 +25,12 @@ import {
   Establishment,
   EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
+import {
+  establishmentScopeMatch,
+  resolveEstablishmentScope,
+  type EstablishmentScope,
+  type EstablishmentScopeCaller,
+} from '../establishments/utils/establishment-scope.util';
 import { GamificationService } from '../loyalty/services/gamification.service';
 import { Offer, OfferDocument } from '../offers/schemas/offer.schema';
 import { Order, OrderDocument, OrderStatus } from '../orders/schemas/order.schema';
@@ -829,16 +835,39 @@ export class ReviewsService {
     }
   }
 
-  async getAnalytics(analyticsDto: ReviewAnalyticsDto): Promise<ReviewAnalytics> {
+  /**
+   * The establishments a caller may see review figures for. `requestedEstablishmentId`
+   * narrows the set; it never widens it (see `resolveEstablishmentScope`).
+   */
+  async resolveAnalyticsScope(
+    caller: EstablishmentScopeCaller,
+    requestedEstablishmentId?: string,
+  ): Promise<EstablishmentScope> {
+    const scope = await resolveEstablishmentScope(
+      this.establishmentModel,
+      caller,
+      requestedEstablishmentId ? [requestedEstablishmentId] : undefined,
+    );
+    return scope;
+  }
+
+  /**
+   * @param scope the establishments to count, from `resolveAnalyticsScope`;
+   *   `null` counts every establishment. `analyticsDto.establishmentId` is
+   *   not read here: it is a request, and the scope is the answer to it.
+   */
+  async getAnalytics(
+    analyticsDto: ReviewAnalyticsDto,
+    scope: EstablishmentScope,
+  ): Promise<ReviewAnalytics> {
     try {
       const pipeline: PipelineStage[] = [];
 
       // Match stage with filters
-      const matchStage: FilterQuery<ReviewDocument> = { isDeleted: { $ne: true } };
-
-      if (analyticsDto.establishmentId) {
-        matchStage.establishmentId = new Types.ObjectId(analyticsDto.establishmentId);
-      }
+      const matchStage: FilterQuery<ReviewDocument> = {
+        isDeleted: { $ne: true },
+        ...establishmentScopeMatch(scope),
+      };
 
       if (analyticsDto.startDate || analyticsDto.endDate) {
         const createdAtFilter: { $gte?: Date; $lte?: Date } = {};
@@ -1358,8 +1387,9 @@ export class ReviewsService {
     }
   }
 
+  /** @param scope as for `getAnalytics`: `null` reads every establishment. */
   async getTrendingKeywords(
-    establishmentId?: string,
+    scope: EstablishmentScope,
     days: number = 30,
   ): Promise<Array<{ keyword: string; count: number; trend: string }>> {
     try {
@@ -1368,11 +1398,8 @@ export class ReviewsService {
         status: ReviewStatus.APPROVED,
         isDeleted: { $ne: true },
         createdAt: { $gte: startDate },
+        ...establishmentScopeMatch(scope),
       };
-
-      if (establishmentId) {
-        matchStage.establishmentId = new Types.ObjectId(establishmentId);
-      }
       const pipeline: PipelineStage[] = [
         { $match: matchStage },
         {
