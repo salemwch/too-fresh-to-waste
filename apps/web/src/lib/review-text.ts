@@ -12,35 +12,23 @@
  * where the key scanner can see its namespace.
  */
 
-/** The tags a review stores, one per highlight chip: the closed set the backend accepts. */
-const REVIEW_TAGS = ['food', 'value', 'staff', 'packaged', 'pickup', 'eco'] as const;
-
-export type ReviewTag = (typeof REVIEW_TAGS)[number];
+import { REVIEW_HIGHLIGHT_TAGS, type ReviewHighlightTag } from '@foodwaste/shared';
 
 /**
- * The detailed-rating key the mobile app pairs with each tag (`HIGHLIGHT_OPTIONS`
- * in ReviewModal). Accepted as a synonym, so a highlight count keyed either way
- * resolves to the same label.
+ * The tags a review stores, one per highlight chip: the closed set from
+ * `@foodwaste/shared`, the one the backend (`highlightsOf`, its trending
+ * aggregation) and the mobile app (`highlightsFromTags`) read too.
  */
-const DETAILED_KEY_TAGS: Readonly<Record<string, ReviewTag>> = Object.freeze({
-  foodQuality: 'food',
-  valueForMoney: 'value',
-  serviceQuality: 'staff',
-  packaging: 'packaged',
-  pickupExperience: 'pickup',
-  sustainability: 'eco',
-});
-
-const own = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
+export type ReviewTag = ReviewHighlightTag;
 
 /**
- * The highlight a tag or detailed-rating key names, or null for anything outside
- * the closed set (an old free-text keyword, a typo, "toString"). Never shown raw.
+ * The highlight a tag names, or null for anything outside the closed set (an
+ * old free-text keyword, a detailed-rating key such as `foodQuality`, a typo,
+ * "toString"). Never shown raw. Read exactly as the backend and the app read
+ * tags, so one stored review reads the same in every client.
  */
 export function toReviewTag(key: string): ReviewTag | null {
-  if ((REVIEW_TAGS as readonly string[]).includes(key)) return key as ReviewTag;
-  if (own(DETAILED_KEY_TAGS, key)) return DETAILED_KEY_TAGS[key] ?? null;
-  return null;
+  return (REVIEW_HIGHLIGHT_TAGS as readonly string[]).includes(key) ? (key as ReviewTag) : null;
 }
 
 /** The known highlights among `tags`, in the order given, once each. */
@@ -97,8 +85,8 @@ export interface HighlightCount {
 
 /**
  * Trending keywords reduced to known highlights. Unknown keywords are dropped
- * rather than shown untranslated; a highlight named twice (by tag and by
- * detailed key) keeps its first, highest-ranked entry.
+ * rather than shown untranslated; a highlight named twice keeps its first,
+ * highest-ranked entry.
  */
 export function highlightCounts(
   keywords: ReadonlyArray<{ keyword: string; count: number }>,

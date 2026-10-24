@@ -344,7 +344,7 @@ describe('a write the server refuses for good', () => {
     ['400', { status: 400, code: 'REVIEW_ORDER_NOT_COMPLETED' }],
     ['403', { status: 403, code: 'REVIEW_ORDER_NOT_YOURS' }],
     ['404', { status: 404, code: 'ORDER_NOT_FOUND' }],
-    ['409 with another code', { status: 409, code: 'REVIEW_ALREADY_RESPONDED' }],
+    ['409 with another code', { status: 409, code: 'REVIEW_ALREADY_REPORTED' }],
     ['410 with no code', { status: 410 }],
     ['422 with no code', { status: 422 }],
   ])('a review answered %s is removed, reported and the user told', async (_case, failure) => {

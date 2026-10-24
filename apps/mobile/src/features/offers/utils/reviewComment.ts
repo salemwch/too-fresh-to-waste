@@ -16,6 +16,7 @@
  */
 
 import type { Translate } from '@/i18n/translate';
+import type { ReviewHighlightTag } from '@foodwaste/shared';
 
 /** Detailed-rating keys, in the order the chips show. */
 export const REVIEW_HIGHLIGHT_KEYS = [
@@ -42,8 +43,12 @@ export const HIGHLIGHT_LABEL_KEYS: Readonly<Record<ReviewHighlightKey, string>> 
 export const isReviewHighlightKey = (key: string): key is ReviewHighlightKey =>
   Object.prototype.hasOwnProperty.call(HIGHLIGHT_LABEL_KEYS, key);
 
-/** The tags a review stores, one per highlight chip: the closed set the backend accepts. */
-export type ReviewTag = 'food' | 'value' | 'staff' | 'packaged' | 'pickup' | 'eco';
+/**
+ * The tags a review stores, one per highlight chip: the closed set from
+ * @foodwaste/shared (REVIEW_HIGHLIGHT_TAGS), which the backend and the web read
+ * too. A tag added there does not compile here until it has a highlight below.
+ */
+export type ReviewTag = ReviewHighlightTag;
 
 /** Each tag (what ReviewModal sends) mapped to its highlight key. */
 export const REVIEW_TAG_HIGHLIGHTS: Readonly<Record<ReviewTag, ReviewHighlightKey>> = Object.freeze(

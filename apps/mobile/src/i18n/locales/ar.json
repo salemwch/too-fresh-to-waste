@@ -2065,7 +2065,20 @@
       "sustainability": "صديق للبيئة"
     },
     "offlineNotSaved": "تعذّر حفظ تقييمك دون اتصال",
-    "offlineNotSavedHint": "أبقِ هذه الشاشة مفتوحة وأرسله عند عودة الاتصال."
+    "offlineNotSavedHint": "أبقِ هذه الشاشة مفتوحة وأرسله عند عودة الاتصال.",
+    "errors": {
+      "alreadyReviewed": "لقد قيّمت هذا الطلب بالفعل.",
+      "orderNotCompleted": "يمكنك تقييم الطلب بعد استلامه.",
+      "orderNotYours": "لا يمكنك تقييم إلا طلباتك.",
+      "reviewerInactive": "لا يمكن لهذا الحساب نشر تقييمات.",
+      "offerMismatch": "هذا العرض لا ينتمي إلى المحل الذي تقيّمه.",
+      "establishmentInactive": "هذا المحل غير نشط، لذا لا يمكن تقييمه.",
+      "ownEstablishment": "لا يمكنك تقييم محلك.",
+      "orderNotFound": "لم نعثر على هذا الطلب.",
+      "offerNotFound": "هذا العرض لم يعد متاحًا.",
+      "establishmentNotFound": "لم نعثر على هذا المحل.",
+      "tooManyAttempts": "محاولات كثيرة جدًا. انتظر قليلًا ثم حاول مجددًا."
+    }
   },
   "validation": {
     "emailRequired": "البريد الإلكتروني مطلوب",

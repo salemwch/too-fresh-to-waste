@@ -1,3 +1,4 @@
+import { REVIEW_HIGHLIGHT_TAGS } from '@foodwaste/shared';
 import { renderHook } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 
@@ -109,26 +110,40 @@ describe('describeReviewText', () => {
   });
 });
 
+/**
+ * The highlights are a closed set, the same in every reader: the backend
+ * (`highlightsOf`, the trending aggregation) and the mobile app
+ * (`highlightsFromTags`) accept exactly these six tags and ignore anything
+ * else. A detailed-rating key (`foodQuality`) is not a tag: accepting it here
+ * alone made the same stored review read differently on the web.
+ */
 describe('toReviewTag / reviewTagsOf', () => {
-  it('accepts a tag or the detailed-rating key the mobile app pairs with it', () => {
+  const TAGS = ['food', 'value', 'staff', 'packaged', 'pickup', 'eco'];
+
+  it('the closed set is the shared one, written out by hand', () => {
+    expect([...REVIEW_HIGHLIGHT_TAGS]).toEqual(TAGS);
+  });
+
+  it('accepts exactly the six tags', () => {
+    expect(TAGS.map(toReviewTag)).toEqual(TAGS);
+  });
+
+  it.each([
+    'foodQuality',
+    'valueForMoney',
+    'serviceQuality',
+    'packaging',
+    'pickupExperience',
+    'sustainability',
+  ])('ignores the detailed-rating key %s, as the backend and the app do', key => {
+    expect(toReviewTag(key)).toBeNull();
+    expect(reviewTagsOf([key])).toEqual([]);
+  });
+
+  it('a review tagged only with detailed-rating keys reads as its stored comment, as elsewhere', () => {
     expect(
-      [
-        'foodQuality',
-        'valueForMoney',
-        'serviceQuality',
-        'packaging',
-        'pickupExperience',
-        'sustainability',
-      ].map(toReviewTag),
-    ).toEqual(['food', 'value', 'staff', 'packaged', 'pickup', 'eco']);
-    expect(['food', 'value', 'staff', 'packaged', 'pickup', 'eco'].map(toReviewTag)).toEqual([
-      'food',
-      'value',
-      'staff',
-      'packaged',
-      'pickup',
-      'eco',
-    ]);
+      describeReviewText({ overallRating: 5, tags: ['foodQuality'], comment: 'Bon pain' }),
+    ).toEqual({ kind: 'stored', text: 'Bon pain' });
   });
 
   it('rejects free text and inherited names', () => {
@@ -138,24 +153,28 @@ describe('toReviewTag / reviewTagsOf', () => {
   });
 
   it('keeps order, drops repeats and unknowns, tolerates absent tags', () => {
-    expect(reviewTagsOf(['eco', 'bogus', 'sustainability', 'food'])).toEqual(['eco', 'food']);
+    expect(reviewTagsOf(['eco', 'bogus', 'sustainability', 'food', 'eco'])).toEqual([
+      'eco',
+      'food',
+    ]);
     expect(reviewTagsOf(undefined)).toEqual([]);
     expect(reviewTagsOf(null)).toEqual([]);
   });
 });
 
 describe('highlightCounts', () => {
-  it('keeps known highlights in rank order and drops raw keywords', () => {
+  it('keeps known highlights in rank order and drops raw keywords and detailed keys', () => {
     expect(
       highlightCounts([
         { keyword: 'delicious', count: 9 },
         { keyword: 'foodQuality', count: 7 },
         { keyword: 'eco', count: 4 },
         { keyword: 'food', count: 2 },
+        { keyword: 'eco', count: 1 },
       ]),
     ).toEqual([
-      { tag: 'food', count: 7 },
       { tag: 'eco', count: 4 },
+      { tag: 'food', count: 2 },
     ]);
   });
 

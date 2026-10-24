@@ -1891,7 +1891,20 @@
       "sustainability": "Écoresponsable"
     },
     "offlineNotSaved": "Votre avis n’a pas pu être enregistré hors ligne",
-    "offlineNotSavedHint": "Gardez cet écran ouvert et envoyez-le dès que vous serez de nouveau en ligne."
+    "offlineNotSavedHint": "Gardez cet écran ouvert et envoyez-le dès que vous serez de nouveau en ligne.",
+    "errors": {
+      "alreadyReviewed": "Vous avez déjà évalué cette commande.",
+      "orderNotCompleted": "Vous pourrez donner votre avis une fois la commande reçue.",
+      "orderNotYours": "Vous ne pouvez évaluer que vos propres commandes.",
+      "reviewerInactive": "Ce compte ne peut pas publier d’avis.",
+      "offerMismatch": "Cette offre n’appartient pas à l’établissement évalué.",
+      "establishmentInactive": "Cet établissement n’est pas actif et ne peut donc pas être évalué.",
+      "ownEstablishment": "Vous ne pouvez pas évaluer votre propre établissement.",
+      "orderNotFound": "Nous n’avons pas trouvé cette commande.",
+      "offerNotFound": "Cette offre n’est plus disponible.",
+      "establishmentNotFound": "Nous n’avons pas trouvé cet établissement.",
+      "tooManyAttempts": "Trop de tentatives. Patientez un instant puis réessayez."
+    }
   },
   "validation": {
     "emailRequired": "L’adresse e-mail est obligatoire",

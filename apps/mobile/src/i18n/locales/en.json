@@ -1833,7 +1833,20 @@
       "sustainability": "Eco-friendly"
     },
     "offlineNotSaved": "Your review could not be saved offline",
-    "offlineNotSavedHint": "Keep this screen open and send it when you are back online."
+    "offlineNotSavedHint": "Keep this screen open and send it when you are back online.",
+    "errors": {
+      "alreadyReviewed": "You have already reviewed this order.",
+      "orderNotCompleted": "You can review an order once you have received it.",
+      "orderNotYours": "You can only review your own orders.",
+      "reviewerInactive": "This account cannot post reviews.",
+      "offerMismatch": "This offer does not belong to the store you are reviewing.",
+      "establishmentInactive": "This store is not active, so it cannot be reviewed.",
+      "ownEstablishment": "You cannot review your own store.",
+      "orderNotFound": "We could not find this order.",
+      "offerNotFound": "This offer is no longer available.",
+      "establishmentNotFound": "We could not find this store.",
+      "tooManyAttempts": "Too many attempts. Please wait a moment and try again."
+    }
   },
   "validation": {
     "emailRequired": "Email is required",

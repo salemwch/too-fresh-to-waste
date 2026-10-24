@@ -74,6 +74,23 @@ export function isPickedUp(status: string): boolean {
 }
 
 /**
+ * The order reached the customer, so it can be reviewed: picked up (or
+ * completed) on the pickup chain, delivered on the delivery chain. The backend
+ * must accept the same three (ReviewsService.create, which answers
+ * REVIEW_ORDER_NOT_COMPLETED otherwise). Every other status, terminal or not,
+ * has nothing to review yet or never will.
+ */
+const REVIEWABLE_STATUSES: ReadonlySet<string> = new Set<string>([
+  OrderStatus.PICKED_UP,
+  OrderStatus.COMPLETED,
+  OrderStatus.DELIVERED,
+]);
+
+export function canReviewOrder(status: string): boolean {
+  return REVIEWABLE_STATUSES.has(status);
+}
+
+/**
  * Whether the pickup window has closed.
  *
  * Two independent signals: the backend may have already marked the order

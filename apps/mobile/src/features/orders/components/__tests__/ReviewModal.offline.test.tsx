@@ -7,13 +7,17 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AxiosError } from 'axios';
 import i18next from 'i18next';
 import React from 'react';
 
 import { ThemeProvider } from '@/design-system/providers';
 import en from '@/i18n/locales/en.json';
+import { categorizeError } from '@/utils/errorCategorization';
 
 import { ReviewModal } from '../ReviewModal';
+
+import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 
 const mockEnqueue = jest.fn((..._args: unknown[]): string => 'queued');
 jest.mock('@/services/OfflineWriteQueue', () => ({
@@ -29,11 +33,16 @@ jest.mock('@/features/offers/services/reviewsService', () => ({
 }));
 const mockShowError = jest.fn();
 const mockShowSuccess = jest.fn();
+const mockShowInfo = jest.fn();
 jest.mock('@/utils/toast', () => ({
   // The lasting kind (DESIGN.md §13.10); StorageRecoveryBanner.test checks what
   // it shows.
   showErrorToast: (...args: unknown[]) => mockShowError(...args),
   showSuccessToast: (...args: unknown[]) => mockShowSuccess(...args),
+  showInfoToast: (...args: unknown[]) => mockShowInfo(...args),
+}));
+jest.mock('@/utils/logger', () => ({
+  Logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
 
 function renderModal() {
@@ -150,5 +159,108 @@ describe('ReviewModal request body', () => {
     expect(mockEnqueue).toHaveBeenCalledTimes(1);
     const item = mockEnqueue.mock.calls[0]?.[0] as { payload: unknown };
     expect(item.payload).toStrictEqual(EXPECTED);
+  });
+});
+
+/**
+ * A live submit the server refuses. `hasReviewed` is a flag on this phone, not
+ * the order's `isRated`, so a second device or a reinstall can submit a review
+ * that already exists: that answer means the order is reviewed, and the sheet
+ * closes the way the offline replay drops the same answer (offlineHandlers).
+ * Every other refusal is said in the user's language and keeps the sheet open
+ * with the stars still picked; only an unknown code, a 5xx or no reply at all
+ * gets the generic "could not submit".
+ */
+describe('ReviewModal online errors', () => {
+  const config = { url: '/reviews', headers: {} } as InternalAxiosRequestConfig;
+
+  /** What apiClient rejects with: categorized for no reply and 500/502/503/504. */
+  function rejection(status: number | null, code?: string): unknown {
+    const response: AxiosResponse | undefined =
+      status === null
+        ? undefined
+        : {
+            data: { status, ...(code !== undefined ? { code } : {}), message: 'Refusé' },
+            status,
+            statusText: '',
+            headers: {},
+            config,
+          };
+    const error = new AxiosError(
+      status === null ? 'Network Error' : `status ${status}`,
+      status === null ? 'ERR_NETWORK' : 'ERR_BAD_REQUEST',
+      config,
+      null,
+      response,
+    );
+    const categorized = categorizeError(error);
+    return categorized.shouldShowOfflineBanner ? categorized : error;
+  }
+
+  beforeEach(() => {
+    mockOffline = false;
+  });
+
+  it('closes as reviewed and says so when the order was already reviewed (409 REVIEW_ALREADY_EXISTS)', async () => {
+    mockCreateReview.mockRejectedValue(rejection(409, 'REVIEW_ALREADY_EXISTS'));
+    const { onSuccess } = renderModal();
+
+    rateAndSubmit();
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(mockShowInfo).toHaveBeenCalledWith(en.reviews.errors.alreadyReviewed);
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+    expect(screen.queryByText(en.reviews.submitFailed)).toBeNull();
+  });
+
+  it.each<[string, number, string]>([
+    ['REVIEW_ORDER_NOT_COMPLETED', 400, en.reviews.errors.orderNotCompleted],
+    ['REVIEW_ORDER_NOT_YOURS', 403, en.reviews.errors.orderNotYours],
+    ['REVIEWER_INACTIVE', 404, en.reviews.errors.reviewerInactive],
+    ['REVIEW_OFFER_MISMATCH', 400, en.reviews.errors.offerMismatch],
+    ['REVIEW_ESTABLISHMENT_INACTIVE', 400, en.reviews.errors.establishmentInactive],
+    ['REVIEW_OWN_ESTABLISHMENT', 403, en.reviews.errors.ownEstablishment],
+    ['ORDER_NOT_FOUND', 404, en.reviews.errors.orderNotFound],
+    ['OFFER_NOT_FOUND', 404, en.reviews.errors.offerNotFound],
+    ['ESTABLISHMENT_NOT_FOUND', 404, en.reviews.errors.establishmentNotFound],
+    ['RATE_LIMITED', 429, en.reviews.errors.tooManyAttempts],
+    ['TOO_MANY_REQUESTS', 429, en.reviews.errors.tooManyAttempts],
+  ])('%s (%i): says why, in the app copy, and stays open', async (code, status, text) => {
+    mockCreateReview.mockRejectedValue(rejection(status, code));
+    const { onSuccess } = renderModal();
+
+    rateAndSubmit();
+
+    expect(await screen.findByText(text)).toBeOnTheScreen();
+    expect(screen.queryByText(en.reviews.submitFailed)).toBeNull();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(mockShowInfo).not.toHaveBeenCalled();
+    expect(screen.getByText(en.reviews.submit)).toBeOnTheScreen();
+  });
+
+  it.each<[string, number | null, string | undefined]>([
+    ['an unknown code', 400, 'VALIDATION_ERROR'],
+    ['a 409 that is not "already reviewed"', 409, 'REVIEW_ALREADY_REPORTED'],
+    ['a 500', 500, undefined],
+    ['a 501 with no code', 501, undefined],
+    ['no reply at all', null, undefined],
+  ])('%s: the generic message, and stays open', async (_case, status, code) => {
+    mockCreateReview.mockRejectedValue(rejection(status, code));
+    const { onSuccess } = renderModal();
+
+    rateAndSubmit();
+
+    expect(await screen.findByText(en.reviews.submitFailed)).toBeOnTheScreen();
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(mockShowInfo).not.toHaveBeenCalled();
+  });
+
+  it('a 429 from a proxy, with no code, is still "too many attempts"', async () => {
+    mockCreateReview.mockRejectedValue(rejection(429));
+    renderModal();
+
+    rateAndSubmit();
+
+    expect(await screen.findByText(en.reviews.errors.tooManyAttempts)).toBeOnTheScreen();
   });
 });

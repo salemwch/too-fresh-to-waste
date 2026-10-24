@@ -26,6 +26,7 @@ import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
 import { favoritesService } from '@/features/favorites/services';
 import { reviewsService } from '@/features/offers/services/reviewsService';
 import { forgetOrderFlag, REVIEWED_ORDERS_KEY } from '@/features/orders/hooks/useOncePerOrderFlag';
+import { REVIEW_ALREADY_DONE_CODES } from '@/features/orders/utils/reviewErrors';
 import i18n from '@/i18n';
 import { queryClient } from '@/lib/react-query/queryClient';
 import { ERROR_TOAST_STAYS } from '@/utils/toastTiming';
@@ -95,7 +96,8 @@ export function registerOfflineHandlers(): void {
       // (a retry whose first reply was lost) or written elsewhere (another
       // device). One review per order, so this one could never be posted;
       // the order is reviewed either way, so it is removed with nothing said.
-      alreadyDone: ['REVIEW_ALREADY_EXISTS'],
+      // The same list ReviewModal closes on when it meets this answer live.
+      alreadyDone: REVIEW_ALREADY_DONE_CODES,
       // Queuing it marked the order reviewed, which hid "Rate your bag"
       // (OrderDetailsScreen). It was never posted: show the button again.
       revert: item => {

@@ -60,7 +60,7 @@ describe('replayOutcome', () => {
       [401, 'SESSION_EXPIRED', 'retry'],
       [409, 'REVIEW_ALREADY_EXISTS', 'delivered'],
       [400, 'REVIEW_ALREADY_EXISTS', 'delivered'],
-      [409, 'REVIEW_ALREADY_RESPONDED', 'refused'],
+      [409, 'REVIEW_ALREADY_REPORTED', 'refused'],
       [409, undefined, 'refused'],
       [400, 'VALIDATION_ERROR', 'refused'],
       [403, 'REVIEW_ORDER_NOT_YOURS', 'refused'],

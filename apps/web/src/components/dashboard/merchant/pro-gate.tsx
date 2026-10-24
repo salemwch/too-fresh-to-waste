@@ -61,8 +61,9 @@ function PlaceholderSkeleton() {
  *
  * Until the establishment has loaded, neither the page nor the upsell is shown,
  * only the page-shaped skeleton: the upsell would flash at a Pro merchant, and
- * the page would flash at everyone else. A failed lookup is an error with a
- * retry, not the upsell, since the plan is unknown. The backend's
+ * the page would flash at everyone else. A lookup that failed with nothing
+ * loaded is an error with a retry, not the upsell, since the plan is unknown;
+ * a refetch that failed after a load keeps rendering by the loaded data. The backend's
  * `ProSubscriptionGuard` enforces the same rule on the data itself.
  */
 export function ProGate({ children }: { children: React.ReactNode }) {
@@ -82,7 +83,11 @@ export function ProGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (isError) {
+  // Only when there is no answer at all. TanStack Query v5 keeps the last data
+  // when a background refetch fails and sets `isError` beside it; the plan is
+  // still known from that data, so a Pro merchant keeps the page. `null` is an
+  // answer (no establishment), so it is rendered by the data too.
+  if (isError && establishment === undefined) {
     return (
       <div
         role='alert'

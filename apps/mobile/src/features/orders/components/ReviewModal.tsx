@@ -15,11 +15,16 @@ import {
   type ReviewHighlightKey,
   type ReviewTag,
 } from '@/features/offers/utils/reviewComment';
+import {
+  isReviewAlreadyDone,
+  REVIEW_ALREADY_REVIEWED_KEY,
+  reviewErrorKey,
+} from '@/features/orders/utils/reviewErrors';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { offlineManager } from '@/utils/offlineManager';
-import { showErrorToast, showSuccessToast } from '@/utils/toast';
+import { showErrorToast, showInfoToast, showSuccessToast } from '@/utils/toast';
 
-import { ReviewType } from '@foodwaste/shared';
+import { REVIEW_HIGHLIGHT_TAGS, ReviewType } from '@foodwaste/shared';
 
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -36,19 +41,25 @@ interface HighlightOption {
   detailedKey: ReviewHighlightKey;
 }
 
-// The tag -> highlight mapping comes from the one table every review screen
-// reads (`REVIEW_TAG_HIGHLIGHTS`), so a chip and the sentence written from its
-// tag cannot disagree.
-const HIGHLIGHT_OPTIONS: HighlightOption[] = (
-  [
-    ['food', 'restaurant-outline'],
-    ['value', 'cash-outline'],
-    ['staff', 'happy-outline'],
-    ['packaged', 'cube-outline'],
-    ['pickup', 'flash-outline'],
-    ['eco', 'leaf-outline'],
-  ] as const
-).map(([key, icon]) => ({ key, icon, detailedKey: REVIEW_TAG_HIGHLIGHTS[key] }));
+/** One icon per tag; keyed by the shared tag type, so a new tag does not compile without one. */
+const HIGHLIGHT_ICONS: Readonly<Record<ReviewTag, IconName>> = Object.freeze({
+  food: 'restaurant-outline',
+  value: 'cash-outline',
+  staff: 'happy-outline',
+  packaged: 'cube-outline',
+  pickup: 'flash-outline',
+  eco: 'leaf-outline',
+});
+
+// The chips are the shared closed set (`REVIEW_HIGHLIGHT_TAGS`, the one the
+// backend and the web read), in its order. The tag -> highlight mapping comes
+// from the one table every review screen reads (`REVIEW_TAG_HIGHLIGHTS`), so a
+// chip and the sentence written from its tag cannot disagree.
+const HIGHLIGHT_OPTIONS: readonly HighlightOption[] = REVIEW_HIGHLIGHT_TAGS.map(key => ({
+  key,
+  icon: HIGHLIGHT_ICONS[key],
+  detailedKey: REVIEW_TAG_HIGHLIGHTS[key],
+}));
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -59,6 +70,7 @@ interface Props {
   offerId?: string;
   storeName?: string;
   onClose: () => void;
+  /** The order is reviewed now: posted, queued offline, or already reviewed. */
   onSuccess: () => void;
 }
 
@@ -110,8 +122,18 @@ export const ReviewModal: React.FC<Props> = ({
       showSuccessToast(t('reviews.thankYou'));
       onSuccess();
     },
-    onError: () => {
-      setSubmitError(t('reviews.submitFailed'));
+    onError: (error: unknown) => {
+      // "Reviewed" is a flag on this phone, so a second device or a reinstall
+      // can submit an order that already has the user's review. The order is
+      // reviewed: close and mark it, as the offline replay does for the same
+      // answer (offlineHandlers), rather than ask to retry what cannot succeed.
+      if (isReviewAlreadyDone(error)) {
+        setSubmitError(null);
+        showInfoToast(t(REVIEW_ALREADY_REVIEWED_KEY));
+        onSuccess();
+        return;
+      }
+      setSubmitError(t(reviewErrorKey(error)));
     },
   });
 

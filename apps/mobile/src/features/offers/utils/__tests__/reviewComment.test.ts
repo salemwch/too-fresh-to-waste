@@ -6,6 +6,7 @@
  * path and fails here rather than on a device.
  */
 
+import { REVIEW_HIGHLIGHT_TAGS } from '@foodwaste/shared';
 import i18next from 'i18next';
 
 import ar from '../../../../i18n/locales/ar.json';
@@ -73,6 +74,17 @@ describe('highlightsFromTags', () => {
     expect([...Object.values(REVIEW_TAG_HIGHLIGHTS)].sort()).toEqual(
       [...REVIEW_HIGHLIGHT_KEYS].sort(),
     );
+  });
+
+  // The web (lib/review-text) and the backend (highlightsOf) accept exactly the
+  // shared set; a tag only this app knows, or one it misses, reads differently
+  // per client.
+  it('knows exactly the shared highlight tags', () => {
+    expect(Object.keys(REVIEW_TAG_HIGHLIGHTS).sort()).toEqual([...REVIEW_HIGHLIGHT_TAGS].sort());
+  });
+
+  it('ignores detailed-rating keys: they are not tags', () => {
+    expect(highlightsFromTags([...REVIEW_HIGHLIGHT_KEYS])).toEqual([]);
   });
 
   it('ignores unknown and inherited names, and repeats', () => {
