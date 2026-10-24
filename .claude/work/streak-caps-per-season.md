@@ -419,6 +419,12 @@ month names, which now carry season values:
 
 Nothing is paid wrongly; the labels are wrong until the user updates.
 
+- 2026-10-24 (owner): the backfill above is written, crediting balance and
+  lifetime points (so tiers move) once per reviewed order, and the current
+  season only for reviews written in it. Closed seasons' rankings stay as they
+  were decided. Rejected: no backfill (past reviewers stay unpaid); a full
+  backfill rewriting closed seasons (prizes were already decided on them).
+
 ## Open questions
 
 - Non-blocking: a DRAFT cycle with a past `cycleStartDate` counts as a season
@@ -481,3 +487,12 @@ Nothing is paid wrongly; the labels are wrong until the user updates.
   counts once per order; see Decisions.
 - Open, needs an owner call: backfilling the review points never paid (see
   Decisions for the computation). Nothing is written yet.
+
+### Added 2026-10-24 (backfill decided)
+
+- Resolved 2026-10-24 (the backfill question above): owner chose to credit
+  balances and lifetime points, not closed seasons. Written as the data
+  migration `20261024-01-review-points-backfill` (registry, idempotent,
+  batched), proved by
+  `database/__tests__/review-points-backfill.integration.spec.ts` on a replica
+  set. Tracked in `structured-reviews.md`.
