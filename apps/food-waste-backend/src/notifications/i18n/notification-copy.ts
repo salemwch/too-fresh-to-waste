@@ -619,6 +619,47 @@ export function newReviewCopy(
   }
 }
 
+// ── Season prizes ───────────────────────────────────────────────────────────
+
+/**
+ * The push to a closed season's prize winner. "On the leaderboard", not "in
+ * the vote": the vote chose the prize, the leaderboard chose the winners.
+ *
+ * `prizeName` is the prize as the winner reads it (the admin's variant in
+ * their language, else the default name); without one the copy says "the
+ * grand prize". The English with a name is the copy this push carried before
+ * localisation, unchanged.
+ */
+export function seasonWinnerCopy(
+  locale: AppLocale,
+  p: { rank: number; prizeName: string | undefined },
+): NoticeCopy {
+  const named = p.prizeName?.trim() ? p.prizeName.trim() : undefined;
+  switch (locale) {
+    case 'fr':
+      return {
+        title: '🎉 Vous avez gagné un prix !',
+        body: named
+          ? `Vous avez terminé n° ${p.rank} du classement et gagné : ${named}. Réclamez votre prix dès maintenant !`
+          : `Vous avez terminé n° ${p.rank} du classement et gagné le grand prix. Réclamez-le dès maintenant !`,
+      };
+    case 'ar':
+      return {
+        title: '🎉 لقد ربحت جائزة!',
+        body: named
+          ? `أنهيت الموسم في المرتبة ${p.rank} في الترتيب وربحت: ${named}. اطلب جائزتك الآن!`
+          : `أنهيت الموسم في المرتبة ${p.rank} في الترتيب وربحت الجائزة الكبرى. اطلبها الآن!`,
+      };
+    default:
+      return {
+        title: '🎉 You won a prize!',
+        body: named
+          ? `You finished #${p.rank} on the leaderboard and won the ${named}. Claim your prize now!`
+          : `You finished #${p.rank} on the leaderboard and won the grand prize. Claim it now!`,
+      };
+  }
+}
+
 // ── The HTML wrapper around these notices ──────────────────────────────────
 
 export interface NoticeWrapperCopy {
