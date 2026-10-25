@@ -57,6 +57,19 @@ import type {
 import { REPORT_REASONS } from '@/types/reviews';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 
+const STARS = [1, 2, 3, 4, 5] as const;
+
+/**
+ * Reviews counted at `star` in `GET /reviews/analytics`. The API keys the
+ * counts by whole star, `'1'..'5'`, like the public summary (2026-10-25).
+ * Until then it sent `rating_<stars>`, and Vercel ships the web before Render
+ * ships the API, so the old key is read as well. Remove the `rating_` fallback
+ * (and its test) in the release after the API change is live.
+ */
+function starCount(distribution: Record<string, number> | undefined, star: number): number {
+  return distribution?.[String(star)] ?? distribution?.[`rating_${star}`] ?? 0;
+}
+
 // ─── Star Rating Display ────────────────────────────────────────────────────
 
 function StarRating({ rating, size = 14 }: { rating: number; size?: number }) {
@@ -155,10 +168,9 @@ function StatsHeader({
               {stat.distribution && (
                 <div className='space-y-1.5 mt-xs' data-testid='rating-distribution'>
                   {[5, 4, 3, 2, 1].map(rating => {
-                    // GET /reviews/analytics keys the counts `rating_<stars>`.
-                    const count = stat.distribution?.[`rating_${rating}`] ?? 0;
-                    const total = Object.values(stat.distribution ?? {}).reduce(
-                      (sum: number, v) => sum + (v as number),
+                    const count = starCount(stat.distribution, rating);
+                    const total = STARS.reduce(
+                      (sum, star) => sum + starCount(stat.distribution, star),
                       0,
                     );
                     const pct = total > 0 ? (count / total) * 100 : 0;

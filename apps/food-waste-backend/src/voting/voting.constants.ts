@@ -27,3 +27,29 @@ export const VOTING_AUDIT_ACTIONS = {
   EXPIRE: 'EXPIRE',
   RETRY_SNAPSHOT: 'RETRY_SNAPSHOT',
 } as const;
+
+/**
+ * How long a cycle may sit in TALLYING before the ballot-close cron finishes
+ * the tally itself. A tally takes seconds; one older than this died between
+ * TALLYING and the close (a crash, or a close transaction that failed), and
+ * nothing else would ever pick it up.
+ */
+export const STUCK_TALLY_AFTER_MS = 10 * 60 * 1000;
+
+/** The job, on the notifications queue, that sends a closed season's winner pushes. */
+export const SEASON_WINNER_NOTICE_JOB = 'season-winner-notice';
+
+/**
+ * A winner push not sent within this long after the close is dropped. Long
+ * enough to outlast a weekend of push trouble (expired Firebase credentials,
+ * Redis down) fixed on the next working day; short enough that "You won,
+ * claim your prize now!" still announces news, not a season the winner has
+ * long since seen settled on the prize screen.
+ */
+export const SEASON_WINNER_NOTICE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * How long a fresh close is left to its own job before the sweep queues the
+ * pushes again; the job normally runs within seconds of the commit.
+ */
+export const SEASON_WINNER_NOTICE_GRACE_MS = 5 * 60 * 1000;

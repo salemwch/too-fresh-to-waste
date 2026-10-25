@@ -28,16 +28,33 @@ const makeGoal = (overrides: Record<string, unknown> = {}) => ({
   _id: new Types.ObjectId(),
   cycleNumber: 1,
   cycleEndDate: new Date('2025-01-01'),
+  // Closed before standings were frozen, so ranked live: the path these tests
+  // exercise with the ranking mock below. A season closed with frozen
+  // standings is covered against a real database in
+  // voting/__tests__/season-standings.integration.spec.ts.
+  status: 'COMPLETED',
+  standingsFrozenAt: null,
   seasonBagProgress: 30_000,
   seasonBagTarget: 30_000,
   // How many top ranks win — admin-set per cycle, no longer hardcoded.
   recipientCount: 3,
+  // The ballot elected a prize: the goal was met and people voted.
+  winnerPrizeId: new Types.ObjectId(),
   ...overrides,
 });
 
-/** A season that ended short of its target — no grand prize is unlocked. */
+/**
+ * A season that ended short of its target: it expired at its end date with no
+ * ballot, so no grand prize was elected.
+ */
 const makeMissedGoal = (overrides: Record<string, unknown> = {}) =>
-  makeGoal({ seasonBagProgress: 22_000, seasonBagTarget: 30_000, ...overrides });
+  makeGoal({
+    status: 'EXPIRED',
+    winnerPrizeId: null,
+    seasonBagProgress: 22_000,
+    seasonBagTarget: 30_000,
+    ...overrides,
+  });
 
 const makeClaim = (overrides: Record<string, unknown> = {}) => ({
   _id: new Types.ObjectId(),
@@ -190,11 +207,15 @@ const buildMocks = (accounts: FakeAccount[] = defaultAccounts()) => {
     findById: jest.fn().mockResolvedValue({ _id: EST_ID, name: 'Test Restaurant' }),
   };
 
+  // Never consulted for a season without frozen standings.
+  const seasonStandings = { standingOf: jest.fn() };
+
   return {
     prizeClaimModel,
     loyaltyModel,
     seasonModel,
     establishmentModel,
+    seasonStandings,
   };
 };
 
@@ -204,6 +225,7 @@ const buildService = (mocks: ReturnType<typeof buildMocks>) =>
     mocks.loyaltyModel as never,
     mocks.seasonModel as never,
     mocks.establishmentModel as never,
+    mocks.seasonStandings as never,
   );
 
 describe('PrizeClaimService', () => {
@@ -232,6 +254,7 @@ describe('PrizeClaimService', () => {
         rank: null,
         targetReached: false,
         recipientCount: 0,
+        discountPercent: 10,
       });
     });
 
@@ -456,11 +479,16 @@ describe('PrizeClaimService', () => {
     });
 
     it('ranks a lone participant first', async () => {
-      expect(await rankWithSingle()).toBe(1);
+      expect(await rankWithSingle(10)).toBe(1);
     });
 
-    async function rankWithSingle() {
-      const scoped = buildMocks([account(1, 0)]);
+    // Prizes go to players who earned points: alone on the board, still nothing.
+    it('does not rank a lone participant with 0 points', async () => {
+      expect(await rankWithSingle(0)).toBeNull();
+    });
+
+    async function rankWithSingle(points: number) {
+      const scoped = buildMocks([account(1, points)]);
       return (await buildService(scoped).getClaimStatus(USER_ID)).rank;
     }
   });
@@ -601,11 +629,14 @@ describe('PrizeClaimService', () => {
       nearly.seasonModel.findOne.mockReturnValue({
         sort: jest
           .fn()
-          .mockResolvedValue(makeGoal({ seasonBagProgress: 29_999, seasonBagTarget: 30_000 })),
+          .mockResolvedValue(
+            makeMissedGoal({ seasonBagProgress: 29_999, seasonBagTarget: 30_000 }),
+          ),
       });
 
       const result = await buildService(nearly).getClaimStatus(USER_ID);
 
+      expect(result.targetReached).toBe(false);
       expect(result.eligiblePrizeType).toBe(PrizeType.DISCOUNT);
     });
 
@@ -644,7 +675,7 @@ describe('PrizeClaimService', () => {
         // Past the 500 mini-goal, nowhere near the 30,000 season target.
         sort: jest
           .fn()
-          .mockResolvedValue(makeGoal({ seasonBagProgress: 600, seasonBagTarget: 30_000 })),
+          .mockResolvedValue(makeMissedGoal({ seasonBagProgress: 600, seasonBagTarget: 30_000 })),
       });
 
       const result = await buildService(scoped).getClaimStatus(USER_ID);
@@ -678,14 +709,33 @@ describe('PrizeClaimService', () => {
       expect(result.targetReached).toBe(false);
     });
 
-    it('ends the season on cycleEndDate', async () => {
+    /*
+     * The season is over when it has closed, not on its end date: one that met
+     * its goal early closes before it, and the grand prize reads the same
+     * season (voting/utils/claimable-season.util.ts).
+     */
+    it('reads the latest closed season, not the latest past its end date', async () => {
       const scoped = buildMocks();
 
       await buildService(scoped).getClaimStatus(USER_ID);
 
-      expect(scoped.seasonModel.findOne).toHaveBeenCalledWith(
-        expect.objectContaining({ cycleEndDate: expect.anything() }),
-      );
+      expect(scoped.seasonModel.findOne).toHaveBeenCalledWith({
+        status: { $in: ['COMPLETED', 'EXPIRED', 'ARCHIVED'] },
+      });
+    });
+
+    // A completed season nobody voted in elected no prize: everyone,
+    // the top ranks included, is offered the discount.
+    it('offers the top rank a discount when the season elected no prize', async () => {
+      const scoped = buildMocks();
+      scoped.seasonModel.findOne.mockReturnValue({
+        sort: jest.fn().mockResolvedValue(makeGoal({ winnerPrizeId: null })),
+      });
+
+      const result = await buildService(scoped).claimDiscount(USER_ID, EST_ID);
+
+      expect(result.prizeType).toBe(PrizeType.DISCOUNT);
+      expect(result.rank).toBe(1);
     });
   });
 

@@ -16,6 +16,7 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
+import { syncSoldOutStatus } from '../../offers/utils/offer-stock-status.util';
 import { UserSchema } from '../../users/schemas/user.schema';
 import type { CreateOrderDto } from '../DTO/create-order.dto';
 import { OrdersService } from '../order.service';
@@ -331,5 +332,78 @@ describe('Order creation: idempotency and stock - against a real MongoDB replica
     }
     expect(await reserved(offer)).toBe(1);
     expect(await orderModel.countDocuments({ 'items.offerId': offer })).toBe(1);
+  });
+  // ─── The status follows the bags left ─────────────────────────────────────
+
+  /**
+   * An order reserving bags moves the offer to SOLD_OUT by the rule every
+   * other stock move uses (`syncSoldOutStatus`). Each case is judged twice:
+   * by placing the order, and by the shared rule on an offer left with the
+   * same counts. Both must agree with the expected status and with each
+   * other, so a second copy of the rule in order creation that drifts from
+   * the shared one fails here.
+   */
+  describe('the offer status after an order, by the one stock rule', () => {
+    interface Case {
+      total: number;
+      reserved: number;
+      sold: number;
+      quantity: number;
+      expected: OfferStatus;
+    }
+    const CASES: Array<[string, Case]> = [
+      [
+        'a bag left after the order: still on sale',
+        { total: 3, reserved: 0, sold: 0, quantity: 1, expected: OfferStatus.ACTIVE },
+      ],
+      [
+        'the last bag reserved: sold out',
+        { total: 3, reserved: 2, sold: 0, quantity: 1, expected: OfferStatus.SOLD_OUT },
+      ],
+      [
+        'the last bag, the others sold or reserved: sold out',
+        { total: 3, reserved: 1, sold: 1, quantity: 1, expected: OfferStatus.SOLD_OUT },
+      ],
+      [
+        'every bag in one order: sold out',
+        { total: 2, reserved: 0, sold: 0, quantity: 2, expected: OfferStatus.SOLD_OUT },
+      ],
+    ];
+
+    const offerWith = async (
+      establishmentId: Types.ObjectId,
+      counts: { total: number; reserved: number; sold: number },
+    ): Promise<Types.ObjectId> => {
+      const id = await bag(establishmentId, counts.total);
+      await offerModel.collection.updateOne(
+        { _id: id },
+        { $set: { reservedQuantity: counts.reserved, soldQuantity: counts.sold } },
+      );
+      return id;
+    };
+
+    const statusOf = async (id: Types.ObjectId): Promise<unknown> =>
+      (await offerModel.collection.findOne({ _id: id }))?.['status'];
+
+    it.each(CASES)('%s', async (_name, c) => {
+      const [who, where] = [await customer(), await shop()];
+      const ordered = await offerWith(where, c);
+      // The same offer as the order's reservation leaves it, judged by the shared rule.
+      const twin = await offerWith(where, { ...c, reserved: c.reserved + c.quantity });
+
+      await orders.createIdempotent(
+        request(ordered, where, { items: [{ offerId: ordered.toString(), quantity: c.quantity }] }),
+        who,
+        key(),
+      );
+      const twinDoc = await offerModel.findById(twin).exec();
+      await syncSoldOutStatus(offerModel, [twinDoc]);
+
+      const byOrder = await statusOf(ordered);
+      expect({ byOrder, byRule: await statusOf(twin) }).toEqual({
+        byOrder: c.expected,
+        byRule: byOrder,
+      });
+    });
   });
 });

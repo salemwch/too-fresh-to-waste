@@ -56,8 +56,11 @@ export class NotificationsController {
     private readonly preferencesService: NotificationPreferencesService,
   ) {}
 
+  // Sends to whichever user the body names: admins only, never any session.
   @Post('send')
-  @ApiOperation({ summary: 'Send a notification' })
+  @UseGuards(AdminOnlyGuard)
+  @ApiOperation({ summary: 'Send a notification (Admin only)' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Admin access required' })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Notification sent successfully',
@@ -82,7 +85,9 @@ export class NotificationsController {
   }
 
   @Post('send/bulk')
-  @ApiOperation({ summary: 'Send multiple notifications' })
+  @UseGuards(AdminOnlyGuard)
+  @ApiOperation({ summary: 'Send multiple notifications (Admin only)' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Admin access required' })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Bulk notifications processed',
@@ -112,7 +117,9 @@ export class NotificationsController {
   }
 
   @Post('trigger/:trigger')
-  @ApiOperation({ summary: 'Send triggered notification with context' })
+  @UseGuards(AdminOnlyGuard)
+  @ApiOperation({ summary: 'Send triggered notification with context (Admin only)' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Admin access required' })
   @ApiParam({ name: 'trigger', enum: NotificationTrigger })
   @ApiResponse({
     status: HttpStatus.OK,

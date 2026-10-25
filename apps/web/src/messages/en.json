@@ -1755,12 +1755,40 @@
         "delete": "Delete",
         "clearSelection": "Clear",
         "deleteReason": "Reason for deletion",
-        "deleteReasonPlaceholder": "Explain why these offers are being removed…"
+        "deleteReasonPlaceholder": "Explain why these offers are being removed…",
+        "deleteDialog": {
+          "body": "{count, plural, one {You are about to delete <strong>#</strong> offer.} other {You are about to delete <strong>#</strong> offers.}} The deletion is recorded and can be undone from the Deleted tab.",
+          "cancel": "Cancel",
+          "deleting": "Deleting…",
+          "confirm": "{count, plural, one {Delete # offer} other {Delete # offers}}"
+        },
+        "result": {
+          "done": "{count, plural, one {# offer updated} other {# offers updated}}",
+          "error": "The action could not be applied. Check your connection and try again."
+        },
+        "refused": {
+          "title": "{count, plural, one {# offer was not changed} other {# offers were not changed}}",
+          "reasons": {
+            "reserved": "{count, plural, one {# is held by a customer's reservation: try again once that order is picked up or ends.} other {# are held by customers' reservations: try again once those orders are picked up or end.}}",
+            "statusNotAllowed": "{count, plural, one {# is neither active nor a draft, so it cannot be shown or hidden.} other {# are neither active nor drafts, so they cannot be shown or hidden.}}",
+            "changed": "{count, plural, one {# changed while the action ran: check it and try again.} other {# changed while the action ran: check them and try again.}}",
+            "notFound": "{count, plural, one {# no longer exists: it was deleted meanwhile.} other {# no longer exist: they were deleted meanwhile.}}",
+            "other": "{count, plural, one {# could not be changed.} other {# could not be changed.}}"
+          },
+          "badges": {
+            "reserved": "Reserved",
+            "statusNotAllowed": "Status not allowed",
+            "changed": "Changed meanwhile",
+            "notFound": "Not found",
+            "other": "Not changed"
+          },
+          "stillSelected": "Those that still exist stay selected, ready to try again.",
+          "dismiss": "Dismiss"
+        }
       },
       "actions": {
         "export": "Export CSV",
         "restore": "Restore",
-        "restoreConfirm": "Restore to Draft",
         "autoFeature": "Auto-Feature",
         "autoFeatureSuccess": "Auto-featuring complete: {featured} featured, {unfeatured} unfeatured",
         "updateExpired": "Update Expired",
@@ -2121,6 +2149,7 @@
       "createHint": "Create your first offer to start selling to customers.",
       "clearFilters": "Clear filters",
       "errorLoading": "Failed to load offers",
+      "actionFailed": "This change could not be saved. Please try again.",
       "pagination": "Page {page} of {totalPages} · {total} offers",
       "approvalTitle": "Establishment awaiting approval",
       "approvalMessage": "Your establishment has not been approved yet. You can create draft offers, but publishing them requires admin approval first.",
@@ -3146,6 +3175,8 @@
     "points": "Points",
     "source": "Source",
     "prizeType": "Prize Type",
+    "discountPercent": "Discount",
+    "discountValue": "{percent}%",
     "voucherCode": "Voucher Code",
     "establishment": "Establishment",
     "currentStatus": "Current Status",
@@ -3981,7 +4012,7 @@
           "Points are added instantly after each confirmed pickup",
           "Check your rank on the community leaderboard anytime",
           "The top of the leaderboard wins the grand prize, chosen by vote, when the community reaches its bag goal",
-          "Everyone else on the list receives a 10% discount at a business they choose"
+          "Everyone else on the list receives a discount of 10% or more at a business they choose"
         ],
         "tip": "The more bags you rescue, the higher you climb. Every pickup counts."
       }
@@ -4019,7 +4050,7 @@
       "Available in Tunisia",
       "Help Families",
       "Grand Prize",
-      "10% Off For Everyone Else"
+      "10% Or More Off For Everyone Else"
     ],
     "quickWins": {
       "eyebrow": "Why consumers love it",
@@ -6216,7 +6247,8 @@
     "form": {
       "editTitle": "Edit voting cycle",
       "createTitle": "Create voting cycle",
-      "lockedNotice": "This cycle is {status} - most fields are read-only. Only the end date and recipient count can be changed.",
+      "lockedNoticeActive": "This cycle is {status}: players are already working toward its goal, minimum bags and prizes, so those and the start date are fixed. You can still change the name, end date, recipients and discount.",
+      "lockedNoticeClosed": "This cycle is {status}, so its dates, goals, recipients and prizes are fixed. Only the name and discount can still change.",
       "name": "Cycle name",
       "namePlaceholder": "e.g. Q3 2026 voting cycle",
       "startDate": "Start date",
@@ -6227,6 +6259,8 @@
       "minBagsHelp": "Eligibility threshold",
       "recipients": "Recipients",
       "recipientsHelp": "Winners to select",
+      "discountPercent": "Discount (%)",
+      "discountPercentHelp": "For every rank below the winners. Locked once claimed.",
       "cancel": "Cancel",
       "saving": "Saving…",
       "update": "Update cycle",
@@ -6287,6 +6321,7 @@
       "winnerAnnounced": "Winner announced",
       "winnerStats": "{votes} weighted votes · {voters, plural, one {# voter} other {# voters}}",
       "winnerNote": "Top {count} leaderboard users receive this prize.",
+      "discountNote": "Every other ranked player receives a {percent}% discount.",
       "expired": "Cycle expired",
       "expiredDescription": "The community goal was not met. Archive this cycle to start a new one."
     },

@@ -663,10 +663,27 @@ export interface BulkOfferActionPayload {
   reason?: string;
 }
 
+/**
+ * Why a bulk action left an offer as it was: the error code its single-offer
+ * route refuses it with. Any other string is possible (a code added later);
+ * the page shows it as a generic refusal.
+ */
+type BulkOfferRefusalCode =
+  'OFFER_HAS_RESERVATIONS' | 'OFFER_CANNOT_TOGGLE' | 'OFFER_NOT_FOUND' | 'OFFER_CHANGED';
+
+/**
+ * `data` of `POST /admin/offers/bulk-action` (OfferManagementController,
+ * `BulkOfferActionResultDto`). Each offer goes through the rule of its
+ * single-offer route: `processed` counts the offers left as asked (changed,
+ * or already so); `failed` the ids left as they were, in request order, and
+ * `failedReasons` the refusal code of each. `failedReasons` is absent from an
+ * API deployed before it was added, whose only refusal was a reservation.
+ */
 export interface BulkOfferActionResult {
   processed: number;
   failed: string[];
-  action: BulkOfferAction;
+  failedCount: number;
+  failedReasons?: Record<string, BulkOfferRefusalCode | (string & {})>;
 }
 
 // ─── Admin Orders ────────────────────────────────────────────────────────────

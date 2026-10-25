@@ -34,7 +34,7 @@ const customConfig = {
    * threshold could therefore never pass: `test:ci` failed on every run even
    * with all 108 tests green, which makes the CI signal unreadable — the same
    * failure mode as the always-failing `pnpm audit --recursive` gate recorded
-   * in .claude/rules/dependencies.md.
+   * in docs/decisions/dependency-history.md.
    *
    * Set just below current so it catches a regression rather than reporting a
    * permanent one. Raise it as suites are added; it is meant to ratchet, and

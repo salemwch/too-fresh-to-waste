@@ -23,6 +23,7 @@ import {
   AdminOfferQueryDto,
   AdminOfferDeletedQueryDto,
   BulkOfferActionDto,
+  BulkOfferActionResultDto,
   LowPickupRateQueryDto,
   PriceViolationQueryDto,
   ExportOffersQueryDto,
@@ -151,11 +152,14 @@ export class OfferManagementController {
   @ApiOperation({
     summary: 'Bulk action on offers',
     description:
-      'Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason.',
+      'Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons.',
   })
-  @ApiResponse({ status: 200, description: 'Bulk action result' })
+  @ApiResponse({ status: 200, description: 'Bulk action result', type: BulkOfferActionResultDto })
   @ApiResponse({ status: 400, description: 'Invalid action or missing reason for delete' })
-  async bulkAction(@Body() dto: BulkOfferActionDto, @Request() req: AuthenticatedRequest) {
+  async bulkAction(
+    @Body() dto: BulkOfferActionDto,
+    @Request() req: AuthenticatedRequest,
+  ): Promise<{ message: string; data: BulkOfferActionResultDto }> {
     const result = await this.offerManagementService.bulkAction(dto, {
       adminId: req.user.userId,
       adminEmail: req.user.email,
@@ -169,6 +173,7 @@ export class OfferManagementController {
         processed: result.processed,
         failed: result.failed,
         failedCount: result.failed.length,
+        failedReasons: result.failedReasons,
       },
     };
   }
@@ -180,10 +185,11 @@ export class OfferManagementController {
   @ApiOperation({
     summary: 'Restore a soft-deleted offer',
     description:
-      'Restores a deleted offer back to DRAFT status. The merchant must re-review and re-publish it.',
+      'Undeletes an offer in the status the offer status machine allows: a deleted (cancelled) offer comes back cancelled with its counts, and goes back on sale through reactivation.',
   })
-  @ApiResponse({ status: 200, description: 'Offer restored to draft' })
-  @ApiResponse({ status: 404, description: 'Deleted offer not found' })
+  @ApiResponse({ status: 200, description: 'Offer restored' })
+  @ApiResponse({ status: 404, description: 'Deleted offer not found (or already restored)' })
+  @ApiResponse({ status: 409, description: 'The offer changed while it was being restored' })
   async restoreOffer(@ObjectIdParam('id') id: string, @Request() req: AuthenticatedRequest) {
     const offer = await this.offerManagementService.restoreOffer(id, {
       adminId: req.user.userId,
@@ -193,7 +199,7 @@ export class OfferManagementController {
     });
 
     return {
-      message: 'Offer restored to draft successfully',
+      message: 'Offer restored successfully',
       data: offer,
     };
   }

@@ -4,10 +4,11 @@
  * Before this spec no merchant was ever told: the review processor emitted
  * `notification.new_review`, which nothing listened to. These cases drive the
  * real ReviewOwnerNotifier, ReviewEventListener (a review written, a
- * moderator's decision), NotificationService, NotificationProcessor and
+ * moderator's decision), ReviewOwnerNoticeProcessor, NotificationService and
  * EmailNotificationService over real models. Stubbed: the Resend HTTP client,
- * push and SMS providers, and the Bull queues (notification jobs are captured
- * and run through the real NotificationProcessor).
+ * push and SMS providers, and the Bull queue (the notice jobs are captured and
+ * run through the real processor). Its durability (a lost job, the sweep, real
+ * Bull) is review-owner-notice-durability.integration.spec.ts.
  *
  * A review is stars plus highlights (owner, 2026-10-24): public the moment it
  * is written, and the email quotes the sentence the apps show, written from
@@ -32,7 +33,6 @@ import {
   type EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
 import { ReviewEventListener } from '../../listeners/review-event.listener';
-import { NotificationProcessor } from '../../notifications/processors/notification.processor';
 import {
   NotificationSchema,
   type Notification,
@@ -53,6 +53,10 @@ import type { TemplateService } from '../../notifications/services/template.serv
 import type { ISendNotificationRequest } from '../../notifications/interfaces/notification.interfaces';
 import { NotificationTrigger } from '../../notifications/types/notification.types';
 import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
+import {
+  ReviewOwnerNoticeProcessor,
+  type ReviewOwnerNoticeJob,
+} from '../processors/review-owner-notice.processor';
 import { NEW_REVIEW_NOTICE_WINDOW_MS, ReviewOwnerNotifier } from '../review-owner-notifier.service';
 import { ReviewSchema, ReviewStatus, type ReviewDocument } from '../schemas/review.schema';
 
@@ -83,10 +87,11 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
   let preferencesModel: Model<NotificationPreference>;
   let notificationModel: Model<Notification>;
   let notifier: ReviewOwnerNotifier;
-  let notificationProcessor: NotificationProcessor;
+  let notifications: NotificationService;
   let listener: ReviewEventListener;
   let config: ConfigService;
-  const notificationQueueAdd = jest.fn();
+  /** The owed-notice jobs the claims queue (one per review, as Bull's job id makes it). */
+  const noticeQueueAdd = jest.fn();
   /** Assigned, not spied: restoreMocks would put the real axios post back. */
   const resendPost = jest.fn();
 
@@ -124,7 +129,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     (email as unknown as { resendClient: Pick<AxiosInstance, 'post'> }).resendClient = {
       post: resendPost,
     } as unknown as AxiosInstance;
-    const notifications = new NotificationService(
+    notifications = new NotificationService(
       notificationModel,
       preferencesModel,
       templateModel,
@@ -134,15 +139,16 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       {} as TemplateService,
       new EventEmitter2(),
       new SanitizationUtil(),
-      { add: notificationQueueAdd } as unknown as Queue,
+      // The per-recipient queue: the review notice is sent by its own job.
+      { add: jest.fn() } as unknown as Queue,
     );
-    notificationProcessor = new NotificationProcessor(notifications);
     notifier = new ReviewOwnerNotifier(
       reviewModel,
       establishmentModel,
       userModel,
       notifications,
       config,
+      { add: noticeQueueAdd } as unknown as Queue<ReviewOwnerNoticeJob>,
     );
     listener = new ReviewEventListener(notifier);
   });
@@ -153,8 +159,10 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
   });
 
   beforeEach(async () => {
-    notificationQueueAdd.mockReset();
-    notificationQueueAdd.mockResolvedValue(undefined);
+    noticeQueueAdd.mockReset();
+    noticeQueueAdd.mockResolvedValue(undefined);
+    // Here, not in beforeAll: the shared Jest config restores spies before every test.
+    jest.spyOn(notifications, 'sendNotification');
     resendPost.mockReset();
     resendPost.mockResolvedValue({ data: { id: 'msg_test' } });
     await Promise.all([
@@ -225,19 +233,24 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     return insertedId.toString();
   }
 
-  /** Runs every notification job queued so far through the real processor. */
+  /** The reviews whose notice job was queued so far. */
+  const jobs = (): string[] =>
+    noticeQueueAdd.mock.calls.map(([, data]) => (data as ReviewOwnerNoticeJob).reviewId);
+
+  /** Runs every notice job queued so far through the real processor. */
   async function deliver(): Promise<Mail[]> {
-    const jobs = notificationQueueAdd.mock.calls.map(
-      ([, data], i) => ({ id: i + 1, data }) as unknown as Job<ISendNotificationRequest>,
-    );
-    for (const job of jobs) {
-      await notificationProcessor.handleSend(job);
+    const processor = new ReviewOwnerNoticeProcessor(notifier);
+    for (const reviewId of jobs()) {
+      await processor.handle({ data: { reviewId } } as Job<ReviewOwnerNoticeJob>);
     }
     return resendPost.mock.calls.map(([, body]) => body as Mail);
   }
 
+  /** The notifications the delivered jobs sent, one per recipient. */
   const queued = (): ISendNotificationRequest[] =>
-    notificationQueueAdd.mock.calls.map(([, data]) => data as ISendNotificationRequest);
+    (notifications.sendNotification as jest.Mock).mock.calls.map(
+      ([request]) => request as ISendNotificationRequest,
+    );
 
   const marker = async (id: string): Promise<Date | null | undefined> => {
     const doc = await reviewModel.collection.findOne({ _id: new Types.ObjectId(id) });
@@ -290,6 +303,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
   it('a low rating reaches the merchant as high priority', async () => {
     const establishmentId = await shop(await user());
     await notifier.notifyIfPublic(await review(establishmentId, { overallRating: 2 }));
+    await deliver();
 
     expect(queued().map(r => r.priority)).toEqual(['high']);
   });
@@ -321,7 +335,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     const id = await review(establishmentId, { status });
 
     await expect(notifier.notifyIfPublic(id)).resolves.toBe(false);
-    expect(queued()).toEqual([]);
+    expect(jobs()).toEqual([]);
     expect(await marker(id)).toBeUndefined();
   });
 
@@ -330,7 +344,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     const id = await review(establishmentId, { isDeleted: true, deletedAt: new Date() });
 
     await expect(notifier.notifyIfPublic(id)).resolves.toBe(false);
-    expect(queued()).toEqual([]);
+    expect(jobs()).toEqual([]);
   });
 
   it('a review older than the window is not news; one just inside it is', async () => {
@@ -370,7 +384,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
   it('an unknown or malformed id does nothing', async () => {
     await expect(notifier.notifyIfPublic(new Types.ObjectId().toString())).resolves.toBe(false);
     await expect(notifier.notifyIfPublic('not-an-id')).resolves.toBe(false);
-    expect(queued()).toEqual([]);
+    expect(jobs()).toEqual([]);
   });
 
   describe('the paths that make a review public', () => {
@@ -429,6 +443,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
         const id = await review(establishmentId, { tags: [], comment: words });
 
         await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
+        await deliver();
         const [request] = queued();
 
         expect(request?.payload.body).toContain('mot0 mot1');
@@ -452,7 +467,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     it('a malformed created event is acknowledged and announces nothing', async () => {
       await expect(listener.handleReviewCreatedEventRabbitMQ({})).resolves.toBeUndefined();
       await expect(listener.handleReviewCreatedEventRabbitMQ(null)).resolves.toBeUndefined();
-      expect(queued()).toEqual([]);
+      expect(jobs()).toEqual([]);
     });
 
     it('a pending review is announced when a moderator approves it, not before', async () => {
@@ -460,7 +475,7 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       const id = await review(establishmentId, { status: ReviewStatus.PENDING });
 
       await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
-      expect(queued()).toEqual([]);
+      expect(jobs()).toEqual([]);
 
       await reviewModel.collection.updateOne(
         { _id: new Types.ObjectId(id) },
@@ -487,13 +502,13 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
         newStatus: ReviewStatus.APPROVED,
       });
 
-      expect(queued()).toEqual([]);
+      expect(jobs()).toEqual([]);
     });
 
     it('a malformed moderation event is acknowledged and ignored', async () => {
       await expect(listener.handleReviewModeratedEventRabbitMQ({})).resolves.toBeUndefined();
       await expect(listener.handleReviewModeratedEventRabbitMQ(null)).resolves.toBeUndefined();
-      expect(queued()).toEqual([]);
+      expect(jobs()).toEqual([]);
     });
   });
 });

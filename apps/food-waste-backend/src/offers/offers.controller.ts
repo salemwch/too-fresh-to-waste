@@ -63,7 +63,10 @@ export class OffersController {
     status: 201,
     description: '✅ Offer created successfully',
     schema: {
+      // What the client receives after the global TransformInterceptor
+      // (api-response-examples.spec.ts checks every success example).
       example: {
+        status: 201,
         message: 'Offer created successfully',
         data: {
           id: '507f1f77bcf86cd799439011',
@@ -79,6 +82,7 @@ export class OffersController {
           },
           status: 'draft',
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -163,6 +167,7 @@ export class OffersController {
     description: '✅ Pickup today offers retrieved successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Pickup today offers retrieved successfully',
         data: [
           {
@@ -182,7 +187,10 @@ export class OffersController {
           limit: 20,
           total: 15,
           totalPages: 1,
+          hasNext: false,
+          hasPrev: false,
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -232,6 +240,7 @@ export class OffersController {
     description: '✅ Pickup tomorrow offers retrieved successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Pickup tomorrow offers retrieved successfully',
         data: [
           {
@@ -251,7 +260,10 @@ export class OffersController {
           limit: 20,
           total: 8,
           totalPages: 1,
+          hasNext: false,
+          hasPrev: false,
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -412,6 +424,7 @@ export class OffersController {
     description: '✅ Recommended offers retrieved successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Recommended offers retrieved successfully',
         data: [
           {
@@ -429,7 +442,7 @@ export class OffersController {
             category: 'bakery',
           },
         ],
-        count: 15,
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -607,10 +620,14 @@ export class OffersController {
   @ApiOperation({
     summary: 'Reactivate an expired/cancelled/sold-out offer with new dates',
     description:
-      'Allows the owning merchant to reactivate a terminal-state offer. Resets quantities and sets new availability window.',
+      'Allows the owning merchant to reactivate a terminal-state offer. Resets quantities and sets new availability window. Refused while customers still hold reservations on it (OFFER_HAS_RESERVATIONS).',
   })
   @ApiResponse({ status: 200, description: 'Offer reactivated successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid dates or offer cannot be reactivated' })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid dates, offer cannot be reactivated, or reservations still open',
+  })
+  @ApiResponse({ status: 409, description: 'The offer changed while it was being reactivated' })
   @ApiResponse({ status: 403, description: 'Not authorized to reactivate this offer' })
   @ApiResponse({ status: 404, description: 'Offer not found' })
   async reactivateOffer(
@@ -729,6 +746,7 @@ export class OffersController {
     description: '✅ Offer updated successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Offer updated successfully',
         data: {
           id: '507f1f77bcf86cd799439011',
@@ -738,6 +756,7 @@ export class OffersController {
             'https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097700000_def456.jpg',
           ],
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -812,11 +831,13 @@ export class OffersController {
     description: '✅ Images updated successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Offer images updated successfully',
         data: {
           id: '507f1f77bcf86cd799439011',
           images: ['http://10.0.2.2:3000/uploads/offers/bakery_items_1625097600000_abc123.jpg'],
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -887,6 +908,7 @@ export class OffersController {
     description: 'Status updated successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Offer status updated successfully',
         data: {
           id: '6973fb2e97d8708e5d8a7e41',
@@ -894,6 +916,7 @@ export class OffersController {
           publishedAt: '2026-01-23T22:51:58.088Z',
           updatedAt: '2026-01-23T22:51:58.089Z',
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })

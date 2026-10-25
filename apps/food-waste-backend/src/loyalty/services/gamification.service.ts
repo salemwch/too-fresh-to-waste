@@ -5,7 +5,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
 import { LOYALTY_REVIEWED_ORDER_IDS_MAX } from '../../common/constants/document-limits.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 
 import { REVIEW_POINTS } from '../constants/review-points';
 import { LoyaltyService } from '../loyalty.service';
@@ -66,6 +66,26 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The loyalty order-completed queue's message TTL (order-events.listener.ts). */
 const REFERRAL_EVENT_GRACE_MS = DAY_MS;
 
+/**
+ * A new user's loyalty account, less its `userId`: what registration opens
+ * (`createLoyaltyAccountForNewUser`) and what a review opens for a reviewer
+ * who has none (`awardReviewPoints`).
+ */
+function newLoyaltyAccountFields() {
+  return {
+    totalPoints: 0,
+    availablePoints: 0,
+    lifetimePointsEarned: 0,
+    totalOrdersCount: 0,
+    totalAmountSpent: 0,
+    currentTier: 'Bronze',
+    badges: [],
+    pointsHistory: [],
+    joinedAt: new Date(),
+    isActive: true,
+  };
+}
+
 /** A pickup time from an event, which may have crossed a queue as a string. */
 function readableTime(at: Date): Date {
   return Number.isNaN(at.getTime()) ? new Date() : at;
@@ -122,16 +142,7 @@ export class GamificationService {
       // Create minimal loyalty account (MVP: just points tracking)
       const newAccount = await this.loyaltyModel.create({
         userId: userIdObj,
-        totalPoints: 0,
-        availablePoints: 0,
-        lifetimePointsEarned: 0,
-        totalOrdersCount: 0,
-        totalAmountSpent: 0,
-        currentTier: 'Bronze',
-        badges: [],
-        pointsHistory: [],
-        joinedAt: new Date(),
-        isActive: true,
+        ...newLoyaltyAccountFields(),
       });
 
       this.logger.log(`✅ Loyalty account created for user: ${userId}`);
@@ -850,15 +861,32 @@ export class GamificationService {
 
     // --- Award points AFTER the atomic guard succeeded ---
     if (pointsAwarded > 0) {
-      await this.loyaltyService.addPoints(
-        userId,
-        {
-          amount: pointsAwarded,
-          reason: `Daily login streak - Day ${newStreak}`,
-          bypassMultiplier: true,
-        },
-        { code: PointReasonCode.DAILY_LOGIN_STREAK, params: { day: newStreak } },
-      );
+      try {
+        await this.loyaltyService.addPoints(
+          userId,
+          {
+            amount: pointsAwarded,
+            reason: `Daily login streak - Day ${newStreak}`,
+            bypassMultiplier: true,
+          },
+          { code: PointReasonCode.DAILY_LOGIN_STREAK, params: { day: newStreak } },
+        );
+      } catch (error) {
+        // `addPoints` throws only when nothing was credited, so the season
+        // counter written above holds points never paid. Clearing the stamp
+        // it was written with makes the next login count the season from the
+        // ledger instead; only this login's stamp, never a later one.
+        await this.loyaltyModel.updateOne(
+          { _id: updated._id, 'loginStreak.seasonCountedAt': now },
+          { $unset: { 'loginStreak.seasonCountedAt': '' } },
+        );
+        this.logger.error(
+          `Login streak ${pointsAwarded} points for user ${userId} (day ${newStreak}) were not paid; ` +
+            `the next login counts the season from the ledger`,
+          error instanceof Error ? error.stack : undefined,
+        );
+        throw error;
+      }
 
       this.logger.log(
         `Awarded ${pointsAwarded} login streak points to ${userId} (Day ${newStreak})`,
@@ -1084,6 +1112,7 @@ export class GamificationService {
     } catch (error) {
       await this.undoPurchaseStreakClaim(
         account._id,
+        seasonStart,
         beforeClaim.purchaseStreak?.periodStartDate ?? null,
         now,
       );
@@ -1101,12 +1130,16 @@ export class GamificationService {
 
   /**
    * Undo exactly what a purchase-streak claim did, in one atomic pipeline
-   * update: the 15 bags go back, both counters go down by one, and the window
-   * start returns to what it was - only if it is still the one the claim
-   * wrote, so a later window another request opened since is kept.
+   * update: the lifetime count goes down by one; and, while the stored season
+   * is still the one claimed in, the 15 bags go back, the season count goes
+   * down by one, and the window start returns to what it was - only if it is
+   * still the one the claim wrote, so a later window another request opened
+   * since is kept. A season another pickup applied in between holds none of
+   * the claim: its bags and count are left as they are.
    */
   private async undoPurchaseStreakClaim(
     accountId: Types.ObjectId,
+    claimedInSeason: Date,
     previousWindowStart: Date | null,
     claimedAt: Date,
   ): Promise<void> {
@@ -1114,28 +1147,39 @@ export class GamificationService {
       previousWindowStart !== null && previousWindowStart > claimedAt
         ? previousWindowStart
         : claimedAt;
+    const sameSeason = { $eq: ['$purchaseStreak.seasonStartDate', claimedInSeason] };
+    const inClaimedSeason = (undone: unknown, field: string): unknown => ({
+      $cond: [sameSeason, undone, `$purchaseStreak.${field}`],
+    });
     await this.loyaltyModel.updateOne({ _id: accountId }, [
       {
         $set: {
-          'purchaseStreak.bagsThisPeriod': {
-            $add: [
-              '$purchaseStreak.bagsThisPeriod',
-              GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,
-            ],
-          },
-          'purchaseStreak.completionsThisSeason': {
-            $add: ['$purchaseStreak.completionsThisSeason', -1],
-          },
+          'purchaseStreak.bagsThisPeriod': inClaimedSeason(
+            {
+              $add: [
+                '$purchaseStreak.bagsThisPeriod',
+                GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,
+              ],
+            },
+            'bagsThisPeriod',
+          ),
+          'purchaseStreak.completionsThisSeason': inClaimedSeason(
+            { $add: ['$purchaseStreak.completionsThisSeason', -1] },
+            'completionsThisSeason',
+          ),
           'purchaseStreak.totalStreaksCompleted': {
             $add: ['$purchaseStreak.totalStreaksCompleted', -1],
           },
-          'purchaseStreak.periodStartDate': {
-            $cond: [
-              { $eq: ['$purchaseStreak.periodStartDate', claimWrote] },
-              { $literal: previousWindowStart },
-              '$purchaseStreak.periodStartDate',
-            ],
-          },
+          'purchaseStreak.periodStartDate': inClaimedSeason(
+            {
+              $cond: [
+                { $eq: ['$purchaseStreak.periodStartDate', claimWrote] },
+                { $literal: previousWindowStart },
+                '$purchaseStreak.periodStartDate',
+              ],
+            },
+            'periodStartDate',
+          ),
         },
       },
     ]);
@@ -1152,12 +1196,12 @@ export class GamificationService {
    * `NO_SEASON_START` when no season has started: no reset at all.
    *
    * DRAFT is the only status excluded, because it is the only one that means
-   * the season never started (voting.service.ts): `createCycle` stores DRAFT
-   * (:119), its start stays editable only while DRAFT (:144-164) and only a
-   * DRAFT can be deleted (:199-202). `activateCycle` is the one way out of
-   * DRAFT (:222-225, to ACTIVE); every other status is reached from ACTIVE
-   * (BALLOT_OPEN :270, TALLYING :299, COMPLETED :449, EXPIRED :327-337) or
-   * from those (ARCHIVED :374-379), and the start is locked from ACTIVE on.
+   * the season never started (`VotingService`): `createCycle` stores DRAFT,
+   * the start is editable only while DRAFT (`seasonFieldsLockedIn`, shared
+   * season-field locks) and only a DRAFT can be deleted. `activateCycle` is
+   * the one way out of DRAFT (to ACTIVE); every other status is reached from
+   * ACTIVE (BALLOT_OPEN, TALLYING, COMPLETED, EXPIRED) or from those
+   * (ARCHIVED), and the start is locked from ACTIVE on.
    *
    * No index covers `cycleStartDate`; the collection holds about two cycles a
    * year, so the scan and in-memory sort cost nothing measurable.
@@ -1185,54 +1229,68 @@ export class GamificationService {
   // =============================================================================
 
   /**
-   * Award points for a review (if valid).
-   * Called from ReviewService when a review is created.
+   * Review points for `orderId`, written inside the review's own transaction
+   * (`session`), so the review and its points commit together or not at all
+   * (owner, 2026-10-25: paid the moment the review is written). They used to
+   * be paid after the review committed, with no retry: a failed award left
+   * the review standing and unpaid for good.
    *
-   * ## Why the claim is a single atomic update
+   * Three writes, all in `session`:
    *
-   * This previously read the account, checked `reviewedOrderIds` in memory,
-   * awarded the points, then wrote the whole `reviewTracking` sub-document back.
-   * Two reviews submitted close together both read the pre-write array, and the
-   * second write replaced the first — dropping an order id and leaving that
-   * order claimable again. The counters lost an increment the same way. On a
-   * single process this needs only two overlapping requests; across replicas it
-   * is routine.
+   * 1. The account, opened if the reviewer has none yet (an upsert that writes
+   *    nothing when it exists). A reviewer always has a fulfilled order, so
+   *    one nearly always exists; when it does not, the review still pays.
+   * 2. The points and their `REVIEW_SUBMITTED` row
+   *    (`LoyaltyService.creditPointsInTransaction`). Its filter refuses a
+   *    second review row for the same order, and `pointsHistory` is never
+   *    capped, so this is what makes the award once per order: a review
+   *    written again after a deletion is not paid again.
+   * 3. The `reviewTracking` ledger and counters, with the `$ne` guard and
+   *    `$slice` cap in the filter (the ledger is capped, so it is not the
+   *    once-per-order guard; step 2 is).
    *
-   * The fix is to make "has this order been claimed?" and "mark it claimed" one
-   * indivisible operation: the `$ne` guard lives in the **filter**, so MongoDB
-   * evaluates it against the current document under the document-level write
-   * lock. Exactly one of two concurrent claims can match. `$push`/`$inc` also
-   * replace the read-modify-write, so no concurrent update can be clobbered.
-   *
-   * ## Why the claim happens before the points are awarded
-   *
-   * The two writes cannot be one transaction without a session, so one of them
-   * must go first and a crash in between must be survivable.
-   *
-   * - Award first, claim second → a crash loses the claim, the user re-reviews
-   *   and is paid twice. Points are currency here; that is a money leak.
-   * - Claim first, award second → a crash costs the user one review's points,
-   *   recoverable by hand and visible in the logged error below.
-   *
-   * Failing closed on the money is the correct trade, so the claim goes first.
+   * Nothing outside MongoDB happens here. Once the transaction has committed,
+   * the caller hands the returned `account` to `afterReviewPointsCommitted`.
    */
   async awardReviewPoints(
     userId: string,
     orderId: string,
-  ): Promise<{ awarded: boolean; pointsAwarded: number; reason?: string }> {
+    session: ClientSession,
+  ): Promise<{
+    awarded: boolean;
+    pointsAwarded: number;
+    account?: LoyaltyAccountDocument;
+  }> {
     // No word count: a review is stars plus highlights, no text (owner,
     // 2026-10-24). Every reviewed order is paid, once.
+    const userObjectId = new Types.ObjectId(userId);
     const orderObjectId = new Types.ObjectId(orderId);
     const pointsAwarded = GAMIFICATION_CONSTANTS.REVIEW_POINTS;
 
-    /*
-     * Atomic claim. `$slice` bounds the array at the cap — see
-     * LOYALTY_REVIEWED_ORDER_IDS_MAX for why this ledger is capped rather than
-     * left to grow, and what the exact fix would be.
-     */
-    const claim = await this.loyaltyModel.updateOne(
+    await this.loyaltyModel.updateOne(
+      { userId: userObjectId },
+      { $setOnInsert: newLoyaltyAccountFields() },
+      { upsert: true, session },
+    );
+
+    const account = await this.loyaltyService.creditPointsInTransaction(
+      userId,
       {
-        userId: new Types.ObjectId(userId),
+        amount: pointsAwarded,
+        reason: 'Review submitted for order',
+        orderId,
+        bypassMultiplier: true,
+      },
+      { code: PointReasonCode.REVIEW_SUBMITTED },
+      session,
+    );
+    if (account === null) {
+      return { awarded: false, pointsAwarded: 0 };
+    }
+
+    await this.loyaltyModel.updateOne(
+      {
+        userId: userObjectId,
         'reviewTracking.reviewedOrderIds': { $ne: orderObjectId },
       },
       {
@@ -1247,50 +1305,25 @@ export class GamificationService {
           'reviewTracking.totalReviewPoints': pointsAwarded,
         },
       },
+      { session },
     );
 
-    if (claim.matchedCount === 0) {
-      /*
-       * Either there is no loyalty account, or this order was already claimed.
-       * Distinguishing them needs a second read, and only the "no account" case
-       * is actionable — "already reviewed" is an ordinary duplicate submission.
-       */
-      const accountExists = await this.loyaltyModel.exists({
-        userId: new Types.ObjectId(userId),
-      });
+    return { awarded: true, pointsAwarded, account };
+  }
 
-      return accountExists
-        ? { awarded: false, pointsAwarded: 0, reason: 'Already reviewed this order' }
-        : { awarded: false, pointsAwarded: 0, reason: 'Loyalty account not found' };
-    }
-
-    try {
-      await this.loyaltyService.addPoints(
-        userId,
-        {
-          amount: pointsAwarded,
-          reason: 'Review submitted for order',
-          orderId,
-          bypassMultiplier: true,
-        },
-        { code: PointReasonCode.REVIEW_SUBMITTED },
-      );
-    } catch (err) {
-      /*
-       * The claim is already committed, so the user cannot retry for these
-       * points. Log loudly with both ids: this is the one branch that needs a
-       * human, and it is invisible to the user otherwise.
-       */
-      this.logger.error(
-        `Claimed review points for order ${orderId} (user ${userId}) but addPoints failed — ` +
-          `${pointsAwarded} points owed and not credited: ${err instanceof Error ? err.message : String(err)}`,
-      );
-      throw err;
-    }
-
-    this.logger.log(`Awarded ${pointsAwarded} review points to ${userId} for order ${orderId}`);
-
-    return { awarded: true, pointsAwarded };
+  /**
+   * After the review's transaction has committed: badges, the leaderboard
+   * cache and rank notifications for the points `awardReviewPoints` wrote.
+   */
+  async afterReviewPointsCommitted(
+    userId: string,
+    orderId: string,
+    account: LoyaltyAccountDocument,
+  ): Promise<void> {
+    await this.loyaltyService.afterPointsCredited(userId, account);
+    this.logger.log(
+      `Awarded ${GAMIFICATION_CONSTANTS.REVIEW_POINTS} review points to ${userId} for order ${orderId}`,
+    );
   }
 
   // =============================================================================
@@ -1365,9 +1398,11 @@ export class GamificationService {
         longestStreak: account.loginStreak?.longestStreak || 0,
       },
       purchaseStreak: {
-        // Cap at bagsRequired so the UI shows at most 15/15. A claim takes 15
-        // bags out, so the stored count passes 15 only once the season's bonuses
-        // are used up (nothing claims them) or for the moment before a claim.
+        // Cap at bagsRequired so the UI shows at most 15/15. The stored count
+        // can pass 15: once the season's bonuses are used up (nothing claims
+        // them), after a claim that was undone, and after one pickup that
+        // brought the window to 30 or more (a pickup claims at most once; the
+        // next pickup inside the window claims the rest).
         bagsThisPeriod: Math.min(
           purchase.bagsThisPeriod,
           GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,

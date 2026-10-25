@@ -1755,12 +1755,40 @@
         "delete": "Supprimer",
         "clearSelection": "Effacer",
         "deleteReason": "Raison de la suppression",
-        "deleteReasonPlaceholder": "Expliquez pourquoi ces offres sont supprimées…"
+        "deleteReasonPlaceholder": "Expliquez pourquoi ces offres sont supprimées…",
+        "deleteDialog": {
+          "body": "{count, plural, one {Vous allez supprimer <strong>#</strong> offre.} other {Vous allez supprimer <strong>#</strong> offres.}} La suppression est enregistrée et peut être annulée depuis l’onglet Supprimées.",
+          "cancel": "Annuler",
+          "deleting": "Suppression…",
+          "confirm": "{count, plural, one {Supprimer # offre} other {Supprimer # offres}}"
+        },
+        "result": {
+          "done": "{count, plural, one {# offre mise à jour} other {# offres mises à jour}}",
+          "error": "L’action n’a pas pu être appliquée. Vérifiez votre connexion et réessayez."
+        },
+        "refused": {
+          "title": "{count, plural, one {# offre n’a pas été modifiée} other {# offres n’ont pas été modifiées}}",
+          "reasons": {
+            "reserved": "{count, plural, one {# est retenue par la réservation d’un client : réessayez une fois cette commande retirée ou terminée.} other {# sont retenues par des réservations de clients : réessayez une fois ces commandes retirées ou terminées.}}",
+            "statusNotAllowed": "{count, plural, one {# n’est ni active ni en brouillon : elle ne peut être ni affichée ni masquée.} other {# ne sont ni actives ni en brouillon : elles ne peuvent être ni affichées ni masquées.}}",
+            "changed": "{count, plural, one {# a changé pendant l’action : vérifiez-la et réessayez.} other {# ont changé pendant l’action : vérifiez-les et réessayez.}}",
+            "notFound": "{count, plural, one {# n’existe plus : elle a été supprimée entre-temps.} other {# n’existent plus : elles ont été supprimées entre-temps.}}",
+            "other": "{count, plural, one {# n’a pas pu être modifiée.} other {# n’ont pas pu être modifiées.}}"
+          },
+          "badges": {
+            "reserved": "Réservée",
+            "statusNotAllowed": "Statut non permis",
+            "changed": "Modifiée entre-temps",
+            "notFound": "Introuvable",
+            "other": "Non modifiée"
+          },
+          "stillSelected": "Celles qui existent encore restent sélectionnées, prêtes pour un nouvel essai.",
+          "dismiss": "Fermer"
+        }
       },
       "actions": {
         "export": "Exporter CSV",
         "restore": "Restaurer",
-        "restoreConfirm": "Restaurer en brouillon",
         "autoFeature": "Auto-mise en avant",
         "autoFeatureSuccess": "Auto-mise en avant terminée : {featured} mises en avant, {unfeatured} retirées",
         "updateExpired": "Mettre à jour expirées",
@@ -2121,6 +2149,7 @@
       "createHint": "Créez votre première offre pour commencer à vendre aux clients.",
       "clearFilters": "Effacer les filtres",
       "errorLoading": "Échec du chargement des offres",
+      "actionFailed": "Cette modification n'a pas pu être enregistrée. Veuillez réessayer.",
       "pagination": "Page {page} sur {totalPages} · {total} offres",
       "approvalTitle": "Établissement en attente d'approbation",
       "approvalMessage": "Votre établissement n'a pas encore été approuvé. Vous pouvez créer des brouillons, mais la publication nécessite l'approbation de l'administrateur.",
@@ -3151,6 +3180,8 @@
     "points": "Points",
     "source": "Source",
     "prizeType": "Type de prix",
+    "discountPercent": "Réduction",
+    "discountValue": "{percent} %",
     "voucherCode": "Code promo",
     "establishment": "Établissement",
     "currentStatus": "Statut actuel",
@@ -3986,7 +4017,7 @@
           "Les points sont ajoutés immédiatement après chaque retrait confirmé",
           "Consultez votre rang dans le classement communautaire à tout moment",
           "Les premiers du classement gagnent le grand prix, choisi par vote, quand la communauté atteint son objectif",
-          "Tous les autres reçoivent 10% de réduction chez un commerce de leur choix"
+          "Tous les autres reçoivent une réduction de 10% ou plus chez un commerce de leur choix"
         ],
         "tip": "Plus vous sauvez de paniers, plus vous montez. Chaque retrait compte."
       }
@@ -4024,7 +4055,7 @@
       "Disponible en Tunisie",
       "Aidez des familles",
       "Grand prix",
-      "10% pour tous les autres"
+      "10% ou plus pour tous les autres"
     ],
     "quickWins": {
       "eyebrow": "Pourquoi ils adorent",
@@ -6225,7 +6256,8 @@
     "form": {
       "editTitle": "Modifier le cycle de vote",
       "createTitle": "Créer un cycle de vote",
-      "lockedNotice": "Ce cycle est {status} - la plupart des champs sont en lecture seule. Seuls la date de fin et le nombre de bénéficiaires peuvent être modifiés.",
+      "lockedNoticeActive": "Ce cycle est {status} : les joueurs visent déjà son objectif, son minimum de sacs et ses prix, qui sont donc fixés, comme la date de début. Le nom, la date de fin, le nombre de bénéficiaires et la remise restent modifiables.",
+      "lockedNoticeClosed": "Ce cycle est {status} : ses dates, ses objectifs, ses bénéficiaires et ses prix sont fixés. Seuls le nom et la remise restent modifiables.",
       "name": "Nom du cycle",
       "namePlaceholder": "ex. Cycle de vote T3 2026",
       "startDate": "Date de début",
@@ -6236,6 +6268,8 @@
       "minBagsHelp": "Seuil d’éligibilité",
       "recipients": "Bénéficiaires",
       "recipientsHelp": "Gagnants à sélectionner",
+      "discountPercent": "Réduction (%)",
+      "discountPercentHelp": "Pour chaque rang sous les gagnants. Verrouillée dès qu’elle est réclamée.",
       "cancel": "Annuler",
       "saving": "Enregistrement…",
       "update": "Mettre à jour",
@@ -6296,6 +6330,7 @@
       "winnerAnnounced": "Gagnant annoncé",
       "winnerStats": "{votes} votes pondérés · {voters, plural, one {# votant} other {# votants}}",
       "winnerNote": "Les {count} premiers du classement reçoivent ce prix.",
+      "discountNote": "Tous les autres joueurs classés reçoivent {percent} % de réduction.",
       "expired": "Cycle expiré",
       "expiredDescription": "L’objectif communautaire n’a pas été atteint. Archivez ce cycle pour en démarrer un nouveau."
     },

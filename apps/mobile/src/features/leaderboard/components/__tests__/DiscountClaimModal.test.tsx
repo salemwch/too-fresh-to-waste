@@ -1,5 +1,5 @@
 /**
- * DiscountClaimModal - choosing the partner business for a 10% discount.
+ * DiscountClaimModal - choosing the partner business for the season discount.
  *
  * Each business row carries a small category badge. The API sends the raw
  * `EstablishmentType` ('fast_food', 'sushi_restaurant'), which is not copy:
@@ -11,13 +11,15 @@
  * The seam is the HTTP client: the real query, unwrap and render all run.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
 
 import { DiscountClaimModal } from '../DiscountClaimModal';
+
+import type { PrizeClaimResponse } from '@foodwaste/shared';
 
 const mockGet = jest.fn();
 jest.mock('@/services/apiClient', () => ({
@@ -58,19 +60,26 @@ const C = ar.establishmentCategories;
 
 let queryClient: QueryClient;
 
-const renderModal = () =>
+const renderModal = (
+  over: {
+    hasClaimed?: boolean;
+    claimData?: PrizeClaimResponse | null;
+    discountPercent?: number | undefined;
+  } = {},
+) =>
   render(
     <QueryClientProvider client={queryClient}>
       <DiscountClaimModal
         visible
         onClose={jest.fn()}
         rank={8}
-        hasClaimed={false}
-        claimData={null}
+        hasClaimed={over.hasClaimed ?? false}
+        claimData={over.claimData ?? null}
         onClaim={jest.fn()}
         isClaiming={false}
         error={null}
         firstName='Amine'
+        discountPercent={over.discountPercent}
       />
     </QueryClientProvider>,
   );
@@ -141,4 +150,72 @@ it('counts the businesses found in the Arabic dual', async () => {
   const { findByText } = renderModal();
 
   expect(await findByText(ar.leaderboard.businessesFound_two)).toBeTruthy();
+});
+
+/**
+ * The percent on the voucher and on the claim button. It is the season's,
+ * set by the admin; a claimed voucher shows the percent it was claimed at;
+ * and an API older than the field sends none, which reads as 10.
+ */
+describe('the discount percent', () => {
+  const L = ar.leaderboard;
+  const off = (percent: number): string => L.prizeDiscount.replace('{{percent}}', String(percent));
+  const claimAt = (percent: number, name: string): string =>
+    L.claimAt.replace('{{percent}}', String(percent)).replace('{{name}}', name);
+
+  const claim = (over: Partial<PrizeClaimResponse> = {}): PrizeClaimResponse =>
+    ({
+      id: 'c1',
+      userId: 'u1',
+      prizeType: 'discount',
+      status: 'pending',
+      rank: 8,
+      totalPoints: 40,
+      cycleNumber: 3,
+      establishmentName: 'Chez Ali',
+      voucherCode: 'TFW-ABC123',
+      createdAt: '2026-10-01T00:00:00.000Z',
+      ...over,
+    }) as PrizeClaimResponse;
+
+  it('shows the percent the voucher was claimed at, not the season percent now', async () => {
+    respondWith([]);
+
+    const { findByText, queryByText } = renderModal({
+      hasClaimed: true,
+      claimData: claim({ discountPercent: 20 }),
+      discountPercent: 15,
+    });
+
+    expect(await findByText(off(20))).toBeTruthy();
+    expect(queryByText(off(15))).toBeNull();
+  });
+
+  it.each([
+    ['the season percent when the claim has none', undefined, 15, 15],
+    ['10 when the API sends no percent at all', undefined, undefined, 10],
+    ['10 for a malformed percent', 0, Number.NaN, 10],
+  ])('shows %s on the voucher', async (_label, claimed, season, shown) => {
+    respondWith([]);
+
+    const { findByText } = renderModal({
+      hasClaimed: true,
+      claimData: claim(claimed === undefined ? {} : { discountPercent: claimed }),
+      discountPercent: season,
+    });
+
+    expect(await findByText(off(shown))).toBeTruthy();
+  });
+
+  it.each([
+    [15, 15],
+    [undefined, 10],
+  ])('names the season percent %s on the claim button (shows %i)', async (season, shown) => {
+    respondWith([est('e1', 'Chez Ali', 'cafe')]);
+
+    const { findByText, getByText } = renderModal({ discountPercent: season });
+    fireEvent.press(await findByText('Chez Ali'));
+
+    expect(getByText(claimAt(shown, 'Chez Ali'))).toBeTruthy();
+  });
 });

@@ -238,3 +238,7 @@ gitlab-token.md
 # Scratch files
 file.md
 image.png
+
+# StrykerJS (apps/food-waste-backend/stryker.config.mjs)
+.stryker-tmp/
+apps/food-waste-backend/reports/

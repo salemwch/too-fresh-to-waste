@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: done
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:ts && streak + loyalty test:db specs &&
@@ -53,7 +53,7 @@ pts for 15 bags inside a 15-day window.
       suites, admin-user-cascade; build:deps; mobile type-check, lint, full
       test; web type-check and loyalty tests)
 - [x] Follow-up review items 1-10 (2026-10-24): fixes, HEAD run, mutations
-- [ ] Adversarial review (`.claude/rules/adversarial-review.md`), one agent per
+- [x] Adversarial review (`.claude/rules/adversarial-review.md`), one agent per
       lens
 
 ## Decisions
@@ -425,6 +425,32 @@ Nothing is paid wrongly; the labels are wrong until the user updates.
   were decided. Rejected: no backfill (past reviewers stay unpaid); a full
   backfill rewriting closed seasons (prizes were already decided on them).
 
+### Corrections from the claims check, 2026-10-25
+
+Earlier entries stay as written; these correct them.
+
+- L3-1 corrects Constraints "every new prop has a default": `streakBagsCounted`
+  deliberately has none. Absent has to mean "already counted", because
+  `$elemMatch ... streakBagsCounted: false` never matches an absent field, so
+  rows written before the field existed are never counted twice.
+- L3-2 corrects "the old monthly DB fields are no longer written" (Constraints
+  and the 2026-10-24 entry). The service never `$set`s them, but the schema
+  keeps `default: 0` / `default: false` on whole sub-documents, so every new
+  account and every null-parent repair still stores `pointsEarnedThisMonth: 0`
+  and `completedThisMonth: false`. They are no longer _updated_, which is what
+  the rollback reasoning needs.
+- L3-3 corrects the rollback entry ("nothing is paid twice beyond what the
+  monthly rule allowed"). The old version reads a month counter this version
+  never moved, so after a rollback it can pay up to its full 20 points / 1 bonus
+  for that month on top of what this version already paid in it (up to 120 / 6
+  per season). Bounded by one month's old allowance; accepted, since a rollback
+  is an incident path, not a normal one.
+- L3-4 corrects Intent "the earning rules do not change". The claim takes 15
+  bags out and keeps the rest, so bags above 15 carry into the window that opens
+  at the claim, and one bonus can count bags bought up to about 30 days apart.
+  This is the behaviour chosen in the follow-up review; the Intent sentence was
+  not updated with it.
+
 ## Open questions
 
 - Non-blocking: a DRAFT cycle with a past `cycleStartDate` counts as a season
@@ -496,3 +522,63 @@ Nothing is paid wrongly; the labels are wrong until the user updates.
   batched), proved by
   `database/__tests__/review-points-backfill.integration.spec.ts` on a replica
   set. Tracked in `structured-reviews.md`.
+
+### Adversarial review (2026-10-25, four lenses, one agent each)
+
+Collected before any fix (`.claude/rules/adversarial-review.md`, "review once,
+fix in one wave"). Agent notes: session scratchpad `lens1..4-streak.md`.
+
+To fix in this PR:
+
+- [x] L1-1 Purchase bonus: `addPoints` can throw after its ledger row is written
+      (`afterPointsCredited` -> `checkAndAwardBadges`); the catch then undoes
+      the claim although the points were paid, so the next pickup pays again.
+- [x] L1-4 Login: same shape: `addPoints` throws after the atomic login update,
+      the stored season counter holds 2 points never paid.
+- [x] L1-2 The purchase undo has no season filter: a new season's step 0 in
+      between makes it lower the new season's `completionsThisSeason` (to -1)
+      and add 15 bags to the new window.
+- [x] L1-3 `updatePurchaseStreak` throwing is swallowed by
+      `processOrderLoyalty`: the later effects of that order (business referral
+      count, community goal, season bag progress, merchant leaderboard) are
+      skipped and nothing redelivers it.
+- [x] L1-8 Mobile `StreakCard` login row has no capped state ("2 points daily -
+      120/120"), unlike the purchase row.
+- [x] L3-1/2/3/4 Claims to correct (append-only corrections, not rewrites):
+      `streakBagsCounted` deliberately has no default; the old month fields are
+      still written as schema defaults on new accounts (no longer _updated_); a
+      rollback can pay a month's 20 / 1 on top of what this version paid; bags
+      carry over into the next window after a claim.
+- [x] L3-5/6 Code comments: the stats comment on "passes 15 only once..." is
+      wrong (one claim per call, undo); the `voting.service.ts` line citations
+      are stale (cite symbols, not lines).
+- [x] L3-8 Two review specs build `GamificationService` with `{}` as the season
+      model: give them the real model.
+- [x] L4-1 Tests at streak days 9, 10, 11 (+2, +2, 0).
+- [x] L4-2 A BALLOT_OPEN and a TALLYING season count as the current season.
+- [x] L4-3 Window boundary at 14 / 15 days and `daysRemaining` after elapsed
+      days.
+- [x] L4-4 A delivered order counts toward the purchase streak once.
+- [x] L4-5 Through the listener: a pickup of the previous season processed late
+      counts in its own season (`completedAt`, not now).
+- [x] L4-6 Pin the fr / ar "this season" wording literally, not from the same
+      locale source.
+
+Known or owner calls (not fixed here):
+
+- L1-5 Season boundary: a login or bonus decided under season S1 and stamped
+  after S2 starts counts in both (already an open question above).
+- L1-6 / L3-7 A back-dated or overlapping season, and seasons of any length: the
+  cap period runs from one non-DRAFT `cycleStartDate` to the next and ignores
+  `cycleEndDate`; nothing enforces 6 months. Owner: should `CreateCycleDto`
+  refuse a start before the previous season's end?
+- L1-7 An unbroken daily streak earns only on days 1-10, so a daily user earns
+  20 of the 120 per season unless they miss a day. Checked against `ec542832^`:
+  the monthly code did the same (the day rule never reset), so this is the
+  unchanged earning rule, not a regression. Owner: should the day count restart
+  each season (or each 10 days)?
+- L2-1 A message queued by the old version and redelivered after the deploy:
+  rows without `streakBagsCounted` never count their bags. Past: the change is
+  deployed, the window was ~24h.
+- L2-2 / L2-3 Lifetime caps with no season, installed apps' month labels:
+  already open above.

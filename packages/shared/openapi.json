@@ -84,16 +84,20 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "success": true,
-                    "message": "User registered successfully",
-                    "user": {
-                      "userId": "507f1f77bcf86cd799439011",
-                      "email": "user@example.com",
-                      "firstName": "John",
-                      "lastName": "Doe",
-                      "isEmailVerified": false,
-                      "createdAt": "2025-01-21T10:30:00.000Z"
-                    }
+                    "status": 201,
+                    "message": "Registration successful. Please check your email to verify your account before logging in.",
+                    "data": {
+                      "success": true,
+                      "user": {
+                        "userId": "507f1f77bcf86cd799439011",
+                        "email": "user@example.com",
+                        "firstName": "John",
+                        "lastName": "Doe",
+                        "isEmailVerified": false,
+                        "createdAt": "2025-01-21T10:30:00.000Z"
+                      }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -213,22 +217,27 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "success": true,
-                    "user": {
-                      "userId": "507f1f77bcf86cd799439011",
-                      "email": "user@example.com",
-                      "firstName": "John",
-                      "role": "user"
+                    "status": 200,
+                    "message": "Login successful",
+                    "data": {
+                      "success": true,
+                      "user": {
+                        "userId": "507f1f77bcf86cd799439011",
+                        "email": "user@example.com",
+                        "firstName": "John",
+                        "role": "consumer"
+                      },
+                      "tokens": {
+                        "accessToken": "<jwt-access-token>",
+                        "refreshToken": "<jwt-refresh-token>"
+                      },
+                      "sessionId": "3f2c8a8e-1b8e-4a55-9b0a-6c1d2e3f4a5b",
+                      "deviceInfo": {
+                        "platform": "Windows",
+                        "browser": "Chrome"
+                      }
                     },
-                    "tokens": {
-                      "accessToken": "<jwt-access-token>",
-                      "refreshToken": "<jwt-refresh-token>"
-                    },
-                    "sessionId": "3f2c8a8e-1b8e-4a55-9b0a-6c1d2e3f4a5b",
-                    "deviceInfo": {
-                      "platform": "Windows",
-                      "browser": "Chrome"
-                    }
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -330,12 +339,16 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Tokens refreshed successfully",
-                    "tokens": {
-                      "accessToken": "<jwt-access-token>",
-                      "refreshToken": "<jwt-refresh-token>",
-                      "expiresIn": 900
-                    }
+                    "data": {
+                      "tokens": {
+                        "accessToken": "<jwt-access-token>",
+                        "refreshToken": "<jwt-refresh-token>",
+                        "expiresIn": 900
+                      }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -434,8 +447,12 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "success": true,
-                    "message": "Account deleted successfully"
+                    "status": 200,
+                    "message": "Account deleted successfully",
+                    "data": {
+                      "success": true
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -1512,16 +1529,19 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "success": true,
+                    "status": 200,
                     "data": {
                       "defaultLocation": {
-                        "latitude": 32.0853,
-                        "longitude": 34.7818
+                        "latitude": 36.8065,
+                        "longitude": 10.1815
                       },
                       "searchRadius": 25,
-                      "manualLocationName": "Tel Aviv, Israel",
-                      "source": "gps"
-                    }
+                      "lastKnownLocation": {
+                        "latitude": 36.8065,
+                        "longitude": 10.1815
+                      }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -1893,6 +1913,9 @@
           },
           "400": {
             "description": "Invalid notification data"
+          },
+          "403": {
+            "description": "Admin access required"
           }
         },
         "security": [
@@ -1900,7 +1923,7 @@
             "bearer": []
           }
         ],
-        "summary": "Send a notification",
+        "summary": "Send a notification (Admin only)",
         "tags": ["Notifications"]
       }
     },
@@ -1931,6 +1954,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Admin access required"
           }
         },
         "security": [
@@ -1938,7 +1964,7 @@
             "bearer": []
           }
         ],
-        "summary": "Send multiple notifications",
+        "summary": "Send multiple notifications (Admin only)",
         "tags": ["Notifications"]
       }
     },
@@ -1977,6 +2003,7 @@
                 "prize_claimed",
                 "leaderboard_under_attack",
                 "leaderboard_dethroned",
+                "season_prize_won",
                 "driver_new_order_nearby",
                 "order_driver_assigned",
                 "order_picked_up_by_driver",
@@ -1996,6 +2023,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Admin access required"
           }
         },
         "security": [
@@ -2003,7 +2033,7 @@
             "bearer": []
           }
         ],
-        "summary": "Send triggered notification with context",
+        "summary": "Send triggered notification with context (Admin only)",
         "tags": ["Notifications"]
       }
     },
@@ -2586,6 +2616,7 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 201,
                     "message": "Establishment created successfully. Pending admin approval.",
                     "data": {
                       "id": "507f1f77bcf86cd799439011",
@@ -2603,7 +2634,8 @@
                         "postalCode": "75001",
                         "country": "France"
                       }
-                    }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -2778,6 +2810,7 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Establishment updated successfully",
                     "data": {
                       "id": "507f1f77bcf86cd799439011",
@@ -2786,7 +2819,8 @@
                         "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/storefront_1625097600000_abc123.jpg",
                         "https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/new_interior_1625097700000_def456.jpg"
                       ]
-                    }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -2930,17 +2964,26 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "success": true,
-                    "message": "Business license uploaded successfully",
-                    "document": {
-                      "type": "business_license",
-                      "url": "https://storage.googleapis.com/.../business_license_123.pdf",
-                      "fileName": "business_license.pdf",
-                      "fileSize": 245760,
-                      "mimeType": "application/pdf",
-                      "uploadedAt": "2025-10-26T10:30:00.000Z",
-                      "verified": false
-                    }
+                    "status": 201,
+                    "message": "business license uploaded successfully",
+                    "data": {
+                      "success": true,
+                      "document": {
+                        "type": "business_license",
+                        "url": "https://storage.googleapis.com/.../business_license_123.pdf",
+                        "fileName": "business_license.pdf",
+                        "fileSize": 245760,
+                        "mimeType": "application/pdf",
+                        "uploadedAt": "2025-10-26T10:30:00.000Z",
+                        "verified": false
+                      },
+                      "establishment": {
+                        "id": "507f1f77bcf86cd799439011",
+                        "name": "Fresh Corner Bakery",
+                        "status": "pending"
+                      }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -3066,6 +3109,7 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 201,
                     "message": "Offer created successfully",
                     "data": {
                       "id": "507f1f77bcf86cd799439011",
@@ -3080,7 +3124,8 @@
                         "discountPercentage": 60
                       },
                       "status": "draft"
-                    }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -3180,6 +3225,7 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Pickup today offers retrieved successfully",
                     "data": [
                       {
@@ -3198,8 +3244,11 @@
                       "page": 1,
                       "limit": 20,
                       "total": 15,
-                      "totalPages": 1
-                    }
+                      "totalPages": 1,
+                      "hasNext": false,
+                      "hasPrev": false
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -3263,6 +3312,7 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Pickup tomorrow offers retrieved successfully",
                     "data": [
                       {
@@ -3281,8 +3331,11 @@
                       "page": 1,
                       "limit": 20,
                       "total": 8,
-                      "totalPages": 1
-                    }
+                      "totalPages": 1,
+                      "hasNext": false,
+                      "hasPrev": false
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -3427,6 +3480,7 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Recommended offers retrieved successfully",
                     "data": [
                       {
@@ -3444,7 +3498,7 @@
                         "category": "bakery"
                       }
                     ],
-                    "count": 15
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -3651,7 +3705,7 @@
     },
     "/api/v1/offers/{id}/reactivate": {
       "patch": {
-        "description": "Allows the owning merchant to reactivate a terminal-state offer. Resets quantities and sets new availability window.",
+        "description": "Allows the owning merchant to reactivate a terminal-state offer. Resets quantities and sets new availability window. Refused while customers still hold reservations on it (OFFER_HAS_RESERVATIONS).",
         "operationId": "OffersController_reactivateOffer_api/v1",
         "parameters": [
           {
@@ -3678,13 +3732,16 @@
             "description": "Offer reactivated successfully"
           },
           "400": {
-            "description": "Invalid dates or offer cannot be reactivated"
+            "description": "Invalid dates, offer cannot be reactivated, or reservations still open"
           },
           "403": {
             "description": "Not authorized to reactivate this offer"
           },
           "404": {
             "description": "Offer not found"
+          },
+          "409": {
+            "description": "The offer changed while it was being reactivated"
           }
         },
         "summary": "Reactivate an expired/cancelled/sold-out offer with new dates",
@@ -3819,6 +3876,7 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Offer updated successfully",
                     "data": {
                       "id": "507f1f77bcf86cd799439011",
@@ -3827,7 +3885,8 @@
                         "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097600000_abc123.jpg",
                         "https://storage.googleapis.com/waste-food-d479c.appspot.com/offers/bakery_items_1625097700000_def456.jpg"
                       ]
-                    }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -3887,13 +3946,15 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Offer images updated successfully",
                     "data": {
                       "id": "507f1f77bcf86cd799439011",
                       "images": [
                         "http://10.0.2.2:3000/uploads/offers/bakery_items_1625097600000_abc123.jpg"
                       ]
-                    }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -3934,13 +3995,15 @@
               "application/json": {
                 "schema": {
                   "example": {
+                    "status": 200,
                     "message": "Offer status updated successfully",
                     "data": {
                       "id": "6973fb2e97d8708e5d8a7e41",
                       "status": "active",
                       "publishedAt": "2026-01-23T22:51:58.088Z",
                       "updatedAt": "2026-01-23T22:51:58.089Z"
-                    }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -5975,7 +6038,7 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "success": true,
+                    "status": 201,
                     "message": "Review created successfully",
                     "data": {
                       "id": "507f1f77bcf86cd799439011",
@@ -5983,7 +6046,8 @@
                       "tags": ["food", "value"],
                       "status": "approved",
                       "createdAt": "2024-08-30T10:00:00.000Z"
-                    }
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -6706,7 +6770,7 @@
             "description": "Pending reviews retrieved successfully"
           }
         },
-        "summary": "Get reviews pending moderation (Admin only)",
+        "summary": "Get reviews pending moderation (admin or moderator)",
         "tags": ["Reviews"]
       }
     },
@@ -6736,7 +6800,7 @@
             "description": "Flagged reviews retrieved successfully"
           }
         },
-        "summary": "Get flagged reviews (Admin only)",
+        "summary": "Get flagged reviews (admin or moderator)",
         "tags": ["Reviews"]
       }
     },
@@ -6883,7 +6947,7 @@
             "description": "Review moderated successfully"
           }
         },
-        "summary": "Moderate a review (Admin only)",
+        "summary": "Moderate a review (admin or moderator)",
         "tags": ["Reviews"]
       }
     },
@@ -6906,7 +6970,7 @@
             "description": "Bulk moderation completed"
           }
         },
-        "summary": "Bulk moderate multiple reviews (Admin only)",
+        "summary": "Bulk moderate multiple reviews (admin or moderator)",
         "tags": ["Reviews"]
       }
     },
@@ -6986,6 +7050,7 @@
     },
     "/api/v1/reviews/{id}/share": {
       "post": {
+        "description": "Counts one share. Any request body is ignored: no client sends one, and the platform string older versions read was never used.",
         "operationId": "ReviewsController_shareReview_api/v1",
         "parameters": [
           {
@@ -7429,7 +7494,7 @@
     },
     "/api/v1/loyalty/prize-claim/discount": {
       "post": {
-        "description": "Rank 4 and below choose a partner business to receive their 10% discount from. If the season missed its community bag target no smartphone is unlocked, so the top 3 claim a discount here too.",
+        "description": "Ranks below the season recipientCount choose a partner business to receive the season discount from (VotingCycle.discountPercent, 10 unless the admin set another); the claim stores that percent. A season without a grand prize pays its top ranks a discount here too.",
         "operationId": "LoyaltyController_claimDiscount_api/v1",
         "parameters": [],
         "requestBody": {
@@ -14325,7 +14390,7 @@
     },
     "/api/v1/admin/offers/bulk-action": {
       "post": {
-        "description": "Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason.",
+        "description": "Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons.",
         "operationId": "OfferManagementController_bulkAction_api/v1",
         "parameters": [],
         "requestBody": {
@@ -14340,7 +14405,14 @@
         },
         "responses": {
           "200": {
-            "description": "Bulk action result"
+            "description": "Bulk action result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOfferActionResultDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid action or missing reason for delete"
@@ -14352,7 +14424,7 @@
     },
     "/api/v1/admin/offers/{id}/restore": {
       "post": {
-        "description": "Restores a deleted offer back to DRAFT status. The merchant must re-review and re-publish it.",
+        "description": "Undeletes an offer in the status the offer status machine allows: a deleted (cancelled) offer comes back cancelled with its counts, and goes back on sale through reactivation.",
         "operationId": "OfferManagementController_restoreOffer_api/v1",
         "parameters": [
           {
@@ -14366,10 +14438,13 @@
         ],
         "responses": {
           "200": {
-            "description": "Offer restored to draft"
+            "description": "Offer restored"
           },
           "404": {
-            "description": "Deleted offer not found"
+            "description": "Deleted offer not found (or already restored)"
+          },
+          "409": {
+            "description": "The offer changed while it was being restored"
           }
         },
         "summary": "Restore a soft-deleted offer",
@@ -17348,7 +17423,12 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "ids": ["507f1f77bcf86cd799439011", "507f191e810c19729de860ea"]
+                    "status": 200,
+                    "message": "Favorite offer IDs retrieved successfully",
+                    "data": {
+                      "ids": ["507f1f77bcf86cd799439011", "507f191e810c19729de860ea"]
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -17386,8 +17466,12 @@
               "application/json": {
                 "schema": {
                   "example": {
-                    "isFavorite": true,
-                    "message": "Favorite added successfully"
+                    "status": 200,
+                    "message": "Favorite added successfully",
+                    "data": {
+                      "isFavorite": true
+                    },
+                    "timestamp": "2026-10-25T10:00:00.000Z"
                   }
                 }
               }
@@ -19465,6 +19549,7 @@
               "prize_claimed",
               "leaderboard_under_attack",
               "leaderboard_dethroned",
+              "season_prize_won",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -19627,6 +19712,7 @@
               "prize_claimed",
               "leaderboard_under_attack",
               "leaderboard_dethroned",
+              "season_prize_won",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -20444,7 +20530,7 @@
           },
           "orderId": {
             "type": "string",
-            "description": "ID of the order (if reviewing based on an order)",
+            "description": "The fulfilled order (picked up, delivered or completed) from this establishment that the review is about. Every review needs one, whatever its type: without it, 400 REVIEW_ORDER_REQUIRED.",
             "example": "507f1f77bcf86cd799439012"
           },
           "offerId": {
@@ -20497,7 +20583,7 @@
             "description": "Deprecated, ignored. The server sets it: true from 4 stars."
           }
         },
-        "required": ["establishmentId", "type", "overallRating"]
+        "required": ["establishmentId", "orderId", "type", "overallRating"]
       },
       "ReviewInteractionDto": {
         "type": "object",
@@ -21164,6 +21250,13 @@
             "minimum": 1,
             "maximum": 50
           },
+          "discountPercent": {
+            "type": "number",
+            "example": 10,
+            "default": 10,
+            "minimum": 10,
+            "maximum": 100
+          },
           "prizes": {
             "type": "array",
             "items": {
@@ -21205,6 +21298,11 @@
             "type": "number",
             "minimum": 1,
             "maximum": 50
+          },
+          "discountPercent": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 100
           },
           "prizes": {
             "type": "array",
@@ -23680,6 +23778,37 @@
           }
         },
         "required": ["action", "offerIds"]
+      },
+      "BulkOfferActionResultDto": {
+        "type": "object",
+        "properties": {
+          "processed": {
+            "type": "number",
+            "description": "Offers the action leaves as asked: those it changed and those already so (an offer already visible, for enable)."
+          },
+          "failed": {
+            "description": "Ids of the offers left as they were, in request order; the reason is in failedReasons.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failedCount": {
+            "type": "number",
+            "description": "failed.length"
+          },
+          "failedReasons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED.",
+            "example": {
+              "66a1b2c3d4e5f6789012ab01": "OFFER_HAS_RESERVATIONS"
+            }
+          }
+        },
+        "required": ["processed", "failed", "failedCount", "failedReasons"]
       },
       "AdminCancelOrderDto": {
         "type": "object",

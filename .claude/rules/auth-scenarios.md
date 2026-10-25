@@ -1,3 +1,14 @@
+---
+paths:
+  - '**/auth/**'
+  - '**/*auth*'
+  - '**/*login*'
+  - '**/*password*'
+  - '**/*register*'
+  - '**/*verify*'
+  - 'apps/food-waste-backend/src/users/**'
+---
+
 # Auth Flow Scenario Coverage
 
 When touching **any** auth-related code (forgot-password, reset-password,

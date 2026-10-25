@@ -17,9 +17,10 @@ import { Types } from 'mongoose';
 import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
 import { PrizeClaim, PrizeType } from '../../loyalty/schemas/prize-claim.schema';
 import { EmailNotificationService } from '../../notifications/services/email-notification.service';
-import { PushNotificationService } from '../../notifications/services/push-notification.service';
+import { SeasonStanding } from '../schemas/season-standing.schema';
 import { VotingCycle } from '../schemas/voting-cycle.schema';
 
+import { SeasonStandingsService } from './season-standings.service';
 import { VotingPrizeService } from './voting-prize.service';
 
 const PRIZE_ID = new Types.ObjectId();
@@ -81,55 +82,84 @@ const buildLoyaltyModel = (rows: typeof leaderboard = leaderboard) => {
   return { find: jest.fn(() => query), _query: query };
 };
 
-const buildMocks = (over: { cycle?: unknown; rows?: typeof leaderboard } = {}) => {
+/**
+ * The standings a close froze, as `find({ cycleId, rank: { $lte } }).sort().select().lean()`
+ * reads them. The rank bound is applied for real, for the same reason as `limit` above.
+ */
+const buildStandingModel = (rows: typeof leaderboard) => {
+  const frozen = rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
+  const find = jest.fn((filter: { rank: { $lte: number } }) => {
+    const query: { sort: jest.Mock; select: jest.Mock; lean: jest.Mock } = {
+      sort: jest.fn((): unknown => query),
+      select: jest.fn((): unknown => query),
+      lean: jest.fn().mockResolvedValue(frozen.filter(r => r.rank <= filter.rank.$lte)),
+    };
+    return query;
+  });
+  return { find };
+};
+
+const buildMocks = (
+  over: { cycle?: unknown; rows?: typeof leaderboard; frozenRows?: typeof leaderboard } = {},
+) => {
   const loyaltyModel = buildLoyaltyModel(over.rows ?? leaderboard);
+  const standingModel = buildStandingModel(over.frozenRows ?? over.rows ?? leaderboard);
   const cycle = 'cycle' in over ? over.cycle : makeCycle();
+  // The latest closed season, as `findOne({ status }).sort({ cycleNumber: -1 })`.
   const cycleModel = {
-    findOne: jest.fn(() => ({
-      sort: jest.fn(() => ({ lean: jest.fn().mockResolvedValue(cycle) })),
-    })),
+    findOne: jest.fn(() => ({ sort: jest.fn().mockResolvedValue(cycle) })),
   };
   const prizeClaimModel = {
     findOne: jest.fn().mockResolvedValue(null),
     create: jest.fn().mockResolvedValue({}),
   };
-  const push = { send: jest.fn().mockResolvedValue(undefined) };
   const email = { sendTemplateEmail: jest.fn().mockResolvedValue(undefined) };
   const config = { get: jest.fn().mockReturnValue('admin@test.com') };
 
-  return { loyaltyModel, cycleModel, prizeClaimModel, push, email, config };
+  return { loyaltyModel, standingModel, cycleModel, prizeClaimModel, email, config };
 };
 
-const buildService = async (mocks: ReturnType<typeof buildMocks>) => {
+const compile = async (mocks: ReturnType<typeof buildMocks>) => {
   const moduleRef = await Test.createTestingModule({
     providers: [
       VotingPrizeService,
+      SeasonStandingsService,
+      { provide: getModelToken(SeasonStanding.name), useValue: mocks.standingModel },
       { provide: getModelToken(VotingCycle.name), useValue: mocks.cycleModel },
       { provide: getModelToken(LoyaltyAccount.name), useValue: mocks.loyaltyModel },
       { provide: getModelToken(PrizeClaim.name), useValue: mocks.prizeClaimModel },
-      { provide: PushNotificationService, useValue: mocks.push },
       { provide: EmailNotificationService, useValue: mocks.email },
       { provide: ConfigService, useValue: mocks.config },
     ],
   }).compile();
-  return moduleRef.get(VotingPrizeService);
+  return moduleRef;
 };
+
+const buildService = async (mocks: ReturnType<typeof buildMocks>) =>
+  (await compile(mocks)).get(VotingPrizeService);
+
+const buildStandings = async (mocks: ReturnType<typeof buildMocks>) =>
+  (await compile(mocks)).get(SeasonStandingsService);
 
 describe('VotingPrizeService', () => {
   let mocks: ReturnType<typeof buildMocks>;
   let service: VotingPrizeService;
+  let standings: SeasonStandingsService;
 
   beforeEach(async () => {
     jest.clearAllMocks();
     mocks = buildMocks();
     service = await buildService(mocks);
+    standings = await buildStandings(mocks);
   });
 
   // ─── who wins ───────────────────────────────────────────────────────────────
 
-  describe('getPrizeWinners', () => {
+  // Only for a season closed before its standings were frozen (the cycles in
+  // these fixtures carry no standingsFrozenAt): see SeasonStandingsService.
+  describe('live winners', () => {
     it('takes the leaderboard top N in order', async () => {
-      const rows = await service.getPrizeWinners(3);
+      const rows = await standings.liveWinners(3);
 
       expect(rows).toEqual([
         { userId: idAt(1), rank: 1, pointsSnapshot: 5000 },
@@ -140,36 +170,40 @@ describe('VotingPrizeService', () => {
 
     // The whole point of the rewrite: nobody's vote is consulted.
     it('does not read votes at all', async () => {
-      await service.getPrizeWinners(3);
+      await standings.liveWinners(3);
 
       expect(mocks.loyaltyModel.find).toHaveBeenCalled();
     });
 
     it('ranks by the shared leaderboard predicate and sort', async () => {
-      await service.getPrizeWinners(3);
+      await standings.liveWinners(3);
 
-      expect(mocks.loyaltyModel.find).toHaveBeenCalledWith({ isActive: true });
+      // An account with 0 points earns nothing, wherever it would rank.
+      expect(mocks.loyaltyModel.find).toHaveBeenCalledWith({
+        isActive: true,
+        totalPoints: { $gt: 0 },
+      });
       // The _id tiebreak matters: without it ties resolve in an order MongoDB
       // does not guarantee, so the winner set could change under the same data.
       expect(mocks.loyaltyModel._query.sort).toHaveBeenCalledWith({ totalPoints: -1, _id: 1 });
     });
 
     it('is configurable — an admin can run a 5-winner season', async () => {
-      const rows = await service.getPrizeWinners(5);
+      const rows = await standings.liveWinners(5);
 
       expect(rows).toHaveLength(5);
       expect(rows[4]).toEqual({ userId: idAt(5), rank: 5, pointsSnapshot: 1000 });
     });
 
     it.each([0, -1])('returns nothing for a recipientCount of %i', async count => {
-      expect(await service.getPrizeWinners(count)).toEqual([]);
+      expect(await standings.liveWinners(count)).toEqual([]);
     });
 
     // Fewer players than prize slots — a young season, or a tiny community.
     it('returns everyone when there are fewer users than slots', async () => {
       const small = buildMocks({ rows: leaderboard.slice(0, 2) });
 
-      const rows = await (await buildService(small)).getPrizeWinners(3);
+      const rows = await (await buildStandings(small)).liveWinners(3);
 
       expect(rows).toHaveLength(2);
     });
@@ -177,7 +211,7 @@ describe('VotingPrizeService', () => {
     it('returns nothing when the leaderboard is empty', async () => {
       const empty = buildMocks({ rows: [] });
 
-      expect(await (await buildService(empty)).getPrizeWinners(3)).toEqual([]);
+      expect(await (await buildStandings(empty)).liveWinners(3)).toEqual([]);
     });
   });
 
@@ -387,61 +421,6 @@ describe('VotingPrizeService', () => {
 
       await expect(service.claimPrize(idAt(1))).resolves.toBeDefined();
       await flush();
-    });
-  });
-
-  // ─── notifications ──────────────────────────────────────────────────────────
-
-  describe('notifyWinners', () => {
-    it('notifies exactly the leaderboard top N', async () => {
-      await service.notifyWinners(CYCLE_ID.toString(), 3, 'Electric Scooter');
-
-      expect(mocks.push.send).toHaveBeenCalledTimes(3);
-    });
-
-    // The message must not say "in the vote" — the vote picked the prize, the
-    // leaderboard picked the winners, and telling them otherwise re-teaches the
-    // wrong rule.
-    it('credits the leaderboard, not the vote', async () => {
-      await service.notifyWinners(CYCLE_ID.toString(), 1, 'Electric Scooter');
-
-      const [payload] = mocks.push.send.mock.calls[0] as [{ body: string }];
-      expect(payload.body).toMatch(/leaderboard/i);
-      expect(payload.body).not.toMatch(/in the community vote/i);
-    });
-
-    it('names the prize that was won', async () => {
-      await service.notifyWinners(CYCLE_ID.toString(), 1, 'Electric Scooter');
-
-      const [payload] = mocks.push.send.mock.calls[0] as [{ body: string }];
-      expect(payload.body).toContain('Electric Scooter');
-    });
-
-    // Never blocks tally — one dead device token must not stop the season.
-    it('survives a push failure', async () => {
-      mocks.push.send.mockRejectedValue(new Error('no device token'));
-
-      await expect(
-        service.notifyWinners(CYCLE_ID.toString(), 3, 'Electric Scooter'),
-      ).resolves.toBeUndefined();
-    });
-
-    it('survives the winner lookup failing', async () => {
-      mocks.loyaltyModel.find.mockImplementation(() => {
-        throw new Error('db down');
-      });
-
-      await expect(
-        service.notifyWinners(CYCLE_ID.toString(), 3, 'Electric Scooter'),
-      ).resolves.toBeUndefined();
-    });
-
-    it('sends nothing when there is nobody to notify', async () => {
-      const empty = buildMocks({ rows: [] });
-
-      await (await buildService(empty)).notifyWinners(CYCLE_ID.toString(), 3, 'Scooter');
-
-      expect(empty.push.send).not.toHaveBeenCalled();
     });
   });
 });

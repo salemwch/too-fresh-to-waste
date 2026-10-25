@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import { Trophy, Crown, Medal, CircleCheck, Package, CircleX, Eye, ArrowLeft } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import {
@@ -295,6 +296,16 @@ function PrizeClaimsSection() {
                   <span className='text-muted-foreground'>{t('prizeType')}</span>
                   <p className='font-semibold'>{selectedClaim.prizeType}</p>
                 </div>
+                {selectedClaim.prizeType === 'discount' && (
+                  <div>
+                    <span className='text-muted-foreground'>{t('discountPercent')}</span>
+                    <p className='font-semibold tabular-nums'>
+                      {t('discountValue', {
+                        percent: resolveSeasonDiscountPercent(selectedClaim.discountPercent),
+                      })}
+                    </p>
+                  </div>
+                )}
                 {selectedClaim.voucherCode && (
                   <div className='col-span-2'>
                     <span className='text-muted-foreground'>{t('voucherCode')}</span>

@@ -47,7 +47,7 @@ export const ORDER_ISSUE_PHOTO_MIME_TYPES: readonly string[] = Object.freeze([
  * Every error code the API answers a problem report with
  * (`POST /orders/:orderId/issues`). Clients map each one to their own copy,
  * typed `Record<OrderIssueErrorCode, ...>` so a code added here does not
- * compile until it has one; the backend's `error-code-parity.spec.ts` fails
+ * compile until it has one; the backend's `shared-error-codes.spec.ts` fails
  * until each is in its en / fr / ar error catalogs.
  */
 export const ORDER_ISSUE_ERROR_CODES = Object.freeze([
@@ -70,3 +70,32 @@ export type OrderIssueErrorCode = (typeof ORDER_ISSUE_ERROR_CODES)[number];
 export const ORDER_CANCEL_ERROR_CODES = Object.freeze(['CANCEL_WINDOW_CLOSED'] as const);
 
 export type OrderCancelErrorCode = (typeof ORDER_CANCEL_ERROR_CODES)[number];
+
+/**
+ * API-wide codes a problem report can also be answered with (not report
+ * rules, so not `ORDER_ISSUE_*`): the upload size limit, the route's
+ * throttle, and storage refusing the photo. Clients give each its own copy;
+ * the backend's `shared-error-codes.spec.ts` fails until each is a catalog
+ * code with en / fr / ar messages.
+ */
+export const ORDER_ISSUE_API_ERROR_CODES = Object.freeze([
+  'PAYLOAD_TOO_LARGE',
+  'TOO_MANY_REQUESTS',
+  'FILE_UPLOAD_FAILED',
+] as const);
+
+export type OrderIssueApiErrorCode = (typeof ORDER_ISSUE_API_ERROR_CODES)[number];
+
+/**
+ * The codes a cancel is refused with because the order is past being
+ * cancelled (not a paid order's window, which is `ORDER_CANCEL_ERROR_CODES`).
+ * Same parity check as above.
+ */
+export const ORDER_NOT_CANCELLABLE_CODES = Object.freeze([
+  'ORDER_NOT_CANCELLABLE',
+  'ORDER_OUT_FOR_DELIVERY',
+  'CANCELLATION_WINDOW_CLOSED',
+  'CONFLICT',
+] as const);
+
+export type OrderNotCancellableCode = (typeof ORDER_NOT_CANCELLABLE_CODES)[number];

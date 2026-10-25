@@ -1,6 +1,7 @@
 /**
  * DiscountClaimModal — Bottom-sheet for rank 6+ users to select a partner
- * establishment and claim their 10% discount prize.
+ * establishment and claim the season's discount prize (its percent is the
+ * season's `discountPercent`, 10 unless the admin set another).
  *
  * UX states:
  *  1. Loading — skeleton placeholder cards while establishments load
@@ -39,7 +40,7 @@ import { Freshness } from '@/lib/react-query/freshness';
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
 
-import type { PrizeClaimResponse } from '@foodwaste/shared';
+import { resolveSeasonDiscountPercent, type PrizeClaimResponse } from '@foodwaste/shared';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 const { base: sp } = spacingTokens;
@@ -110,6 +111,12 @@ interface DiscountClaimModalProps {
   isClaiming: boolean;
   error: string | null;
   firstName: string;
+  /**
+   * The season's discount in percent, from the claim status. Optional: an API
+   * older than the field omits it, and the modal then says 10. A claimed
+   * voucher shows its own percent (`claimData.discountPercent`) first.
+   */
+  discountPercent?: number | undefined;
 }
 
 // ─── Debounce hook ──────────────────────────────────────────────────────────
@@ -133,8 +140,12 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
   isClaiming,
   error,
   firstName,
+  discountPercent,
 }) => {
   const { t } = useTranslation();
+  const seasonPercent = resolveSeasonDiscountPercent(discountPercent);
+  // The voucher is worth what it was claimed at, even if the season changed.
+  const voucherPercent = resolveSeasonDiscountPercent(claimData?.discountPercent, discountPercent);
   const insets = useSafeAreaInsets();
   const sheetBottomPad = Math.max(insets.bottom, 24);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -273,7 +284,9 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                 <View style={styles.voucherIconCircle}>
                   <Icon name='gift-outline' family='Ionicons' size={28} color={PRIMARY} />
                 </View>
-                <Text style={styles.voucherDiscount}>{t('leaderboard.prizeDiscount')}</Text>
+                <Text style={styles.voucherDiscount}>
+                  {t('leaderboard.prizeDiscount', { percent: voucherPercent })}
+                </Text>
                 <Text style={styles.voucherEstName}>
                   {claimData?.establishmentName ?? t('leaderboard.partnerBusiness')}
                 </Text>
@@ -451,17 +464,17 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
               accessibilityRole='button'
               accessibilityLabel={
                 selectedName != null
-                  ? t('leaderboard.claimAt', { name: selectedName })
+                  ? t('leaderboard.claimAt', { name: selectedName, percent: seasonPercent })
                   : t('leaderboard.selectBusinessFirst')
               }
-              accessibilityHint={t('leaderboard.a11yClaimDiscountHint')}
+              accessibilityHint={t('leaderboard.a11yClaimDiscountHint', { percent: seasonPercent })}
             >
               {isClaiming ? (
                 <ActivityIndicator size='small' color={INVERSE_TEXT} />
               ) : (
                 <Text style={styles.modalBtnTxt} numberOfLines={1}>
                   {selectedName != null
-                    ? t('leaderboard.claimAt', { name: selectedName })
+                    ? t('leaderboard.claimAt', { name: selectedName, percent: seasonPercent })
                     : t('leaderboard.selectBusiness')}
                 </Text>
               )}

@@ -3,8 +3,8 @@
  * translation key each one renders as.
  *
  * The codes are declared once, in `@foodwaste/shared`. The maps below are typed
- * `Record<code, key>`, so a code added there does not compile here until it
- * has copy; the backend's `error-code-parity.spec.ts` checks the same list
+ * `Record<code, ...>`, so a code added there does not compile here until it
+ * has copy; the backend's `shared-error-codes.spec.ts` checks the same lists
  * against its en / fr / ar catalogs; `orderIssueErrors.test.ts` checks every
  * key below against all three app locales
  * (.claude/rules/registration-chains.md).
@@ -16,8 +16,11 @@
 import {
   apiErrorCode,
   ORDER_CANCEL_ERROR_CODES,
+  ORDER_ISSUE_API_ERROR_CODES,
   ORDER_ISSUE_ERROR_CODES,
+  ORDER_NOT_CANCELLABLE_CODES,
   type OrderCancelErrorCode,
+  type OrderIssueApiErrorCode,
   type OrderIssueErrorCode,
 } from '@foodwaste/shared';
 
@@ -31,30 +34,39 @@ export const ORDER_ISSUE_ERROR_KEYS: Readonly<Record<OrderIssueErrorCode, string
   ORDER_ISSUE_DESCRIPTION_REQUIRED: 'orderIssue.errors.ORDER_ISSUE_DESCRIPTION_REQUIRED',
 });
 
+interface ApiRefusalCopy {
+  /** The HTTP status that means the same without a code, if any. */
+  status: number | null;
+  key: string;
+}
+
 /**
  * API-wide codes a report can also be refused with, outside the report's own
- * list. Mapped here rather than in `@foodwaste/shared` because they belong to
- * every endpoint, not to reports. The HTTP status backs the code up: a 413 or
- * 429 from a proxy in front of the API carries no JSON code at all.
+ * list (`ORDER_ISSUE_API_ERROR_CODES`). The HTTP status backs the code up: a
+ * 413 or 429 from a proxy in front of the API carries no JSON code at all.
  *
  * ACCESS_DENIED and ORDER_NOT_FOUND are left to the generic copy on purpose:
  * this screen loads the order through the same ownership and existence checks
  * first (and shows its own load error when they fail), so the report POST only
  * meets them if the order vanished in between.
  */
-export const ORDER_ISSUE_API_ERRORS: ReadonlyArray<{
-  code: string;
-  status: number | null;
-  key: string;
-}> = Object.freeze([
-  // Multer's limit. Reachable when the picker reports no fileSize, so the
-  // phone could not check the size before sending.
-  { code: 'PAYLOAD_TOO_LARGE', status: 413, key: 'orderIssue.errors.photoTooLarge' },
-  // The report route's throttle: 5 per 10 minutes per user.
-  { code: 'TOO_MANY_REQUESTS', status: 429, key: 'orderIssue.errors.tooManyAttempts' },
-  // Storage refused the photo; nothing was saved, so sending again is safe.
-  { code: 'FILE_UPLOAD_FAILED', status: null, key: 'orderIssue.errors.uploadFailed' },
-]);
+const ORDER_ISSUE_API_COPY: Readonly<Record<OrderIssueApiErrorCode, ApiRefusalCopy>> =
+  Object.freeze({
+    // Multer's limit. Reachable when the picker reports no fileSize, so the
+    // phone could not check the size before sending.
+    PAYLOAD_TOO_LARGE: { status: 413, key: 'orderIssue.errors.photoTooLarge' },
+    // The report route's throttle: 5 per 10 minutes per user.
+    TOO_MANY_REQUESTS: { status: 429, key: 'orderIssue.errors.tooManyAttempts' },
+    // Storage refused the photo; nothing was saved, so sending again is safe.
+    FILE_UPLOAD_FAILED: { status: null, key: 'orderIssue.errors.uploadFailed' },
+  });
+
+/** The same, as a list in the shared order (a code is matched before a status). */
+export const ORDER_ISSUE_API_ERRORS: ReadonlyArray<
+  ApiRefusalCopy & { code: OrderIssueApiErrorCode }
+> = Object.freeze(
+  ORDER_ISSUE_API_ERROR_CODES.map(code => ({ code, ...ORDER_ISSUE_API_COPY[code] })),
+);
 
 /** The request never reached the server, or its answer never came back. */
 export const ORDER_ISSUE_NETWORK_ERROR_KEY = 'orderIssue.errors.network';
@@ -66,19 +78,6 @@ export const ORDER_ISSUE_GENERIC_ERROR_KEY = 'orderIssue.errors.generic';
 export const CANCEL_ERROR_KEYS: Readonly<Record<OrderCancelErrorCode, string>> = Object.freeze({
   CANCEL_WINDOW_CLOSED: 'orders.cancelErrorWindowClosed',
 });
-
-/**
- * Refusals that mean "this order can no longer be cancelled": already past the
- * states a cancel can stop, out with a driver, a cash order inside its last
- * hour, or a cancel that lost the race to a status change (the server answers
- * one of the first two, or a 409).
- */
-export const CANCEL_NOT_CANCELLABLE_CODES: readonly string[] = Object.freeze([
-  'ORDER_NOT_CANCELLABLE',
-  'ORDER_OUT_FOR_DELIVERY',
-  'CANCELLATION_WINDOW_CLOSED',
-  'CONFLICT',
-]);
 
 export const CANCEL_ERROR_NOT_CANCELLABLE_KEY = 'orders.cancelErrorNotCancellable';
 
@@ -163,10 +162,15 @@ export function cancelErrorCode(error: unknown): OrderCancelErrorCode | null {
   return isOneOf(ORDER_CANCEL_ERROR_CODES, code) ? code : null;
 }
 
-/** True when the server refused the cancel because the order is past it. */
+/**
+ * True when the server refused the cancel because the order is past it
+ * (`ORDER_NOT_CANCELLABLE_CODES`): already past the states a cancel can stop,
+ * out with a driver, a cash order inside its last hour, or a cancel that lost
+ * the race to a status change (one of the first two, or a 409).
+ */
 function isNotCancellable(error: unknown): boolean {
   return (
-    isOneOf(CANCEL_NOT_CANCELLABLE_CODES, readErrorCode(error)) || readHttpStatus(error) === 409
+    isOneOf(ORDER_NOT_CANCELLABLE_CODES, readErrorCode(error)) || readHttpStatus(error) === 409
   );
 }
 

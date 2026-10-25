@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { getMessaging } from 'firebase-admin/messaging';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import { FirebaseAdminService } from '../../common/services/firebase-admin.service';
 import { INotificationProvider, NotificationResult } from '../interfaces/notification.interfaces';
@@ -47,9 +47,14 @@ export class PushNotificationService implements INotificationProvider {
     payload: NotificationPayload,
     target: NotificationTarget,
   ): Promise<NotificationResult> {
+    // Reported as a permanent failure, not thrown: the SDK is set up once at
+    // boot, so a queued push retried five times (or an owed one swept every
+    // five minutes) would reach the same answer each time.
+    if (!this.firebaseAdminService.isInitialized()) {
+      return { success: false, error: NotificationFailure.PUSH_UNAVAILABLE };
+    }
     let firstToken: string | undefined;
     try {
-      this.ensureFirebaseInitialized();
       const deviceTokens = await this.getDeviceTokens(target);
 
       if (deviceTokens.length === 0) {
@@ -176,10 +181,19 @@ export class PushNotificationService implements INotificationProvider {
     }
   }
 
+  /**
+   * The user's registered devices.
+   *
+   * `userId` is cast here: `@Prop({ type: Types.ObjectId })` compiles to a
+   * Mixed path under `@nestjs/mongoose` (the bson class is not a Mongoose
+   * SchemaType), so Mongoose does not cast a string id, and preferences store
+   * it as an ObjectId (`NotificationPreferencesService`). The raw string
+   * matched no row, so every push to a user answered "no device".
+   */
   private async getDeviceTokens(target: NotificationTarget): Promise<string[]> {
-    if (target.userId) {
+    if (target.userId && Types.ObjectId.isValid(target.userId)) {
       const preferences = await this.preferencesModel
-        .findOne({ userId: target.userId })
+        .findOne({ userId: new Types.ObjectId(target.userId) })
         .select('deviceTokens')
         .exec();
 

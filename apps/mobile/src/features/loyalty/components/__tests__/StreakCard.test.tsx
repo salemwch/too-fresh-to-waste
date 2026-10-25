@@ -245,3 +245,39 @@ describe.each([
     expect(queryByText(doneText)).toBeNull();
   });
 });
+
+/*
+ * At the season's 120 login points the row must not keep promising "+2 pts/day":
+ * no further login point can be paid until the next season. The wording is
+ * pinned literally, not read from the locale under test, so a locale that
+ * reverted to "this month" fails here.
+ */
+describe.each([
+  ['en', '+2 pts/day • 119/120 pts this season', '120/120 pts • all earned this season'],
+  ['fr', '+2 pts/jour • 119/120 pts cette saison', '120/120 pts • tous gagnés cette saison'],
+  ['ar', 'نقطتان يوميًا • 119/120 نقطة هذا الموسم', '120/120 نقطة • حصلت عليها كلها هذا الموسم'],
+] as const)('in %s, the login row at the season cap', (locale, openText, doneText) => {
+  const withPoints = (pointsEarnedThisSeason: number): GamificationStats => {
+    const base = stats({ loginDays: 3, bags: 0, daysLeft: 5 });
+    return { ...base, loginStreak: { ...base.loginStreak, pointsEarnedThisSeason } };
+  };
+
+  it('says the season is done once all 120 points are paid', async () => {
+    await i18n.changeLanguage(locale);
+
+    const { getByText, queryByText } = render(<StreakCard gamification={withPoints(120)} />);
+
+    expect(getByText(doneText)).toBeTruthy();
+    expect(queryByText(openText.replace('119', '120'))).toBeNull();
+    expect(queryByText(RAW_KEY)).toBeNull();
+  });
+
+  it('still offers points one below the cap', async () => {
+    await i18n.changeLanguage(locale);
+
+    const { getByText, queryByText } = render(<StreakCard gamification={withPoints(119)} />);
+
+    expect(getByText(openText)).toBeTruthy();
+    expect(queryByText(doneText)).toBeNull();
+  });
+});

@@ -39,6 +39,23 @@ export const NOTIFICATION_JOB_OPTIONS = {
 };
 
 /**
+ * Options for a job that delivers a notice owed in MongoDB (the merchant's
+ * new-review email, the season winner push), queued under a deterministic
+ * `jobId` so a second enqueue while it waits, runs or backs off is a no-op.
+ *
+ * Retries as a notification does. Removed as soon as it finishes, either way:
+ * the MongoDB record, not the job, says whether the notice went out, and a
+ * kept job would hold its id, so the catch-up sweep could not queue the notice
+ * again after the attempts ran out.
+ */
+export const OWED_NOTICE_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: 'exponential' as const, delay: 2000 },
+  removeOnComplete: true,
+  removeOnFail: true,
+};
+
+/**
  * Failures a retry cannot change. The processor completes these jobs instead
  * of throwing: retrying would reach the same answer four more times and save a
  * new notification record on each attempt.
@@ -50,6 +67,12 @@ export const NotificationFailure = {
   NO_EMAIL_RECIPIENT: 'No email address found for target',
   /** The user has no registered device. */
   NO_DEVICE_TOKENS: 'No device tokens found for target',
+  /**
+   * Push is not configured on this server: the Firebase Admin SDK did not come
+   * up (no service account, as in development). It is set up once, at boot,
+   * and never retried, so no retry inside this process can change it.
+   */
+  PUSH_UNAVAILABLE: 'Push notifications are not configured',
   /** target.userId is not an ObjectId; no retry can make it one. */
   INVALID_TARGET: 'Invalid notification target',
 } as const;

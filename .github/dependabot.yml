@@ -2,7 +2,7 @@
 #
 # Version updates arrive weekly, grouped so a week costs a handful of pull
 # requests, not dozens: minor and patch updates together per ecosystem, majors
-# on their own (.claude/rules/dependencies.md: "Majors move on their own
+# on their own (docs/decisions/dependency-history.md: "Majors move on their own
 # schedule"). Security updates are separate and immediate: they are enabled in
 # the repository settings and ignore this schedule and the cooldown.
 #
@@ -12,7 +12,7 @@
 #
 # Every update still goes through CI and the master ruleset, and pnpm
 # overrides in the root package.json still apply: read the rules in
-# .claude/rules/dependencies.md before merging one that touches an override.
+# docs/decisions/dependency-history.md before merging one that touches an override.
 #
 # Docs: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 
@@ -101,7 +101,7 @@ updates:
     # kotlin-stdlib 2.4 force ships 2.4 metadata: both fail the build (#146,
     # "compiler version 2.2.0 can read versions up to 2.3.0"). CI does not
     # build Android, so nothing else would catch it. Remove when React Native
-    # moves to Kotlin 2.4 (.claude/rules/dependencies.md, 2026-10-22).
+    # moves to Kotlin 2.4 (docs/decisions/dependency-history.md, 2026-10-22).
     ignore:
       - dependency-name: gradle-wrapper
         versions: [">= 9.7.0"]

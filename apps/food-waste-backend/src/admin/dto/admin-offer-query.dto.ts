@@ -144,6 +144,34 @@ export class BulkOfferActionDto {
   reason?: string;
 }
 
+/** `data` of `POST /admin/offers/bulk-action`. */
+export class BulkOfferActionResultDto {
+  @ApiProperty({
+    description:
+      'Offers the action leaves as asked: those it changed and those already so (an offer already visible, for enable).',
+  })
+  processed!: number;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'Ids of the offers left as they were, in request order; the reason is in failedReasons.',
+  })
+  failed!: string[];
+
+  @ApiProperty({ description: 'failed.length' })
+  failedCount!: number;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description:
+      'For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED.',
+    example: { '66a1b2c3d4e5f6789012ab01': 'OFFER_HAS_RESERVATIONS' },
+  })
+  failedReasons!: Record<string, string>;
+}
+
 export class LowPickupRateQueryDto {
   @ApiPropertyOptional({
     default: 0.2,

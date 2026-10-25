@@ -9,6 +9,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { Counter, CounterSchema } from './schemas/counter.schema';
+import { SeasonStanding, SeasonStandingSchema } from './schemas/season-standing.schema';
 import { Vote, VoteSchema } from './schemas/vote.schema';
 import { VotingAuditLog, VotingAuditLogSchema } from './schemas/voting-audit-log.schema';
 import { VotingCycle, VotingCycleSchema } from './schemas/voting-cycle.schema';
@@ -16,8 +17,12 @@ import { VotingEligibility, VotingEligibilitySchema } from './schemas/voting-eli
 import { VotingAdminController } from './voting-admin.controller';
 import { VotingController } from './voting.controller';
 import { VotingCron } from './voting.cron';
+import { SeasonWinnerNoticeProcessor } from './processors/season-winner-notice.processor';
+import { SeasonStandingsService } from './services/season-standings.service';
+import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import { VotingPrizeAdminService } from './services/voting-prize-admin.service';
 import { VotingPrizeService } from './services/voting-prize.service';
+import { SeasonWinnerNoticeSweepTask } from './tasks/season-winner-notice-sweep.task';
 import { VotingService } from './voting.service';
 
 @Module({
@@ -31,6 +36,7 @@ import { VotingService } from './voting.service';
       { name: VotingEligibility.name, schema: VotingEligibilitySchema },
       { name: VotingAuditLog.name, schema: VotingAuditLogSchema },
       { name: Counter.name, schema: CounterSchema },
+      { name: SeasonStanding.name, schema: SeasonStandingSchema },
       { name: PrizeClaim.name, schema: PrizeClaimSchema },
       { name: Establishment.name, schema: EstablishmentSchema },
       { name: User.name, schema: UserSchema },
@@ -39,7 +45,18 @@ import { VotingService } from './voting.service';
     NotificationsModule,
   ],
   controllers: [VotingController, VotingAdminController],
-  providers: [VotingService, VotingCron, VotingPrizeService, VotingPrizeAdminService],
-  exports: [VotingService, VotingPrizeService, VotingPrizeAdminService],
+  providers: [
+    VotingService,
+    VotingCron,
+    VotingPrizeService,
+    VotingPrizeAdminService,
+    SeasonStandingsService,
+    SeasonWinnerNotifier,
+    SeasonWinnerNoticeProcessor,
+    SeasonWinnerNoticeSweepTask,
+  ],
+  // SeasonStandingsService: the discount claim (LoyaltyModule) ranks a closed
+  // season from the same frozen standings as the grand prize.
+  exports: [VotingService, VotingPrizeService, VotingPrizeAdminService, SeasonStandingsService],
 })
 export class VotingModule {}

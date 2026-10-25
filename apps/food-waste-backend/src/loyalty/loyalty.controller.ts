@@ -335,7 +335,7 @@ export class LoyaltyController {
   @ApiOperation({
     summary: 'Claim discount prize (rank 4+, or everyone if the goal was missed)',
     description:
-      'Rank 4 and below choose a partner business to receive their 10% discount from. If the season missed its community bag target no smartphone is unlocked, so the top 3 claim a discount here too.',
+      'Ranks below the season recipientCount choose a partner business to receive the season discount from (VotingCycle.discountPercent, 10 unless the admin set another); the claim stores that percent. A season without a grand prize pays its top ranks a discount here too.',
   })
   @ApiResponse({ status: 201, description: 'Discount prize claimed' })
   @ApiResponse({ status: 400, description: 'Not eligible or challenge not ended' })

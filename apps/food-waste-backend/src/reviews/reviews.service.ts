@@ -31,6 +31,7 @@ import {
   type EstablishmentScope,
   type EstablishmentScopeCaller,
 } from '../establishments/utils/establishment-scope.util';
+import type { LoyaltyAccountDocument } from '../loyalty/schemas/loyalty-account.schema';
 import { GamificationService } from '../loyalty/services/gamification.service';
 import { Offer, OfferDocument } from '../offers/schemas/offer.schema';
 import { Order, OrderDocument, OrderStatus } from '../orders/schemas/order.schema';
@@ -194,21 +195,30 @@ export class ReviewsService {
   }
 
   async create(createReviewDto: CreateReviewDto, reviewerId: string): Promise<ReviewDocument> {
-    // What is reviewed decides the duplicate key, so it must be named: an
-    // order review without its order, or an offer review without its offer,
-    // would have no key and could be written any number of times.
-    if (createReviewDto.type === ReviewType.ORDER && !createReviewDto.orderId) {
+    // A customer reviews a shop only after buying from it (owner,
+    // 2026-10-25): every review names a fulfilled order of that shop,
+    // whatever its type. Before, a shop or offer review needed no purchase
+    // at all. The order is also the duplicate key: one review per order.
+    if (!createReviewDto.orderId) {
       throw new BadRequestException(appError('REVIEW_ORDER_REQUIRED'));
     }
     if (createReviewDto.type === ReviewType.OFFER && !createReviewDto.offerId) {
       throw new BadRequestException(appError('REVIEW_OFFER_REQUIRED'));
     }
+    const orderId = createReviewDto.orderId;
     const session = await this.reviewModel.db.startSession();
 
     try {
       let review: ReviewDocument | null = null;
+      // The account the points were credited to, for the after-commit step.
+      // A holder rather than a `let`: TypeScript does not see assignments made
+      // inside the callback, and would narrow a `let` to `undefined` here.
+      const paid: { account: LoyaltyAccountDocument | undefined } = { account: undefined };
 
       await session.withTransaction(async () => {
+        // A retried transaction starts again from nothing.
+        paid.account = undefined;
+
         const reviewer = await this.userModel.findById(reviewerId).session(session);
         if (reviewer?.status !== 'active') {
           throw new NotFoundException(appError('REVIEWER_INACTIVE'));
@@ -228,48 +238,43 @@ export class ReviewsService {
           throw new ForbiddenException(appError('REVIEW_OWN_ESTABLISHMENT'));
         }
 
-        // 4. Check for duplicate reviews
-        const existingReview = await this.findExistingReview(reviewerId, createReviewDto, session);
+        // 4. One review per order, whatever its type
+        const existingReview = await this.findExistingReview(orderId, session);
         if (existingReview) {
           throw new ConflictException(appError('REVIEW_ALREADY_EXISTS'));
         }
 
-        // 5. Validate order if provided
-        let isVerifiedPurchase = false;
-        if (createReviewDto.orderId) {
-          const order = await this.orderModel.findById(createReviewDto.orderId).session(session);
+        // 5. The order: the reviewer's, from this shop, fulfilled
+        const order = await this.orderModel.findById(orderId).session(session);
 
-          if (!order) {
-            throw new NotFoundException(appError('ORDER_NOT_FOUND'));
-          }
+        if (!order) {
+          throw new NotFoundException(appError('ORDER_NOT_FOUND'));
+        }
 
-          if (order.customerId.toString() !== reviewerId) {
-            throw new ForbiddenException(appError('REVIEW_ORDER_NOT_YOURS'));
-          }
+        if (order.customerId.toString() !== reviewerId) {
+          throw new ForbiddenException(appError('REVIEW_ORDER_NOT_YOURS'));
+        }
 
-          // A purchase at another shop does not verify a review of this one,
-          // and must not mark that order rated nor pay its review points.
-          if (!new Types.ObjectId(createReviewDto.establishmentId).equals(order.establishmentId)) {
-            throw new BadRequestException(appError('REVIEW_ORDER_MISMATCH'));
-          }
+        // A purchase at another shop does not verify a review of this one,
+        // and must not mark that order rated nor pay its review points.
+        if (!new Types.ObjectId(createReviewDto.establishmentId).equals(order.establishmentId)) {
+          throw new BadRequestException(appError('REVIEW_ORDER_MISMATCH'));
+        }
 
-          // Picked up, completed, or delivered: the food reached the customer.
-          // The same list the app offers a review on (`canReviewOrder`).
-          if (!REVIEWABLE_ORDER_STATUSES.includes(order.status as OrderStatus)) {
-            throw new BadRequestException(appError('REVIEW_ORDER_NOT_COMPLETED'));
-          }
+        // Picked up, completed, or delivered: the food reached the customer.
+        // The same list the app offers a review on (`canReviewOrder`).
+        if (!REVIEWABLE_ORDER_STATUSES.includes(order.status as OrderStatus)) {
+          throw new BadRequestException(appError('REVIEW_ORDER_NOT_COMPLETED'));
+        }
 
-          const offerObjectId = createReviewDto.offerId
-            ? new Types.ObjectId(createReviewDto.offerId)
-            : undefined;
-          if (
-            offerObjectId &&
-            !(order.items ?? []).some(item => offerObjectId.equals(item.offerId))
-          ) {
-            throw new BadRequestException(appError('REVIEW_OFFER_NOT_IN_ORDER'));
-          }
-
-          isVerifiedPurchase = true;
+        const offerObjectId = createReviewDto.offerId
+          ? new Types.ObjectId(createReviewDto.offerId)
+          : undefined;
+        if (
+          offerObjectId &&
+          !(order.items ?? []).some(item => offerObjectId.equals(item.offerId))
+        ) {
+          throw new BadRequestException(appError('REVIEW_OFFER_NOT_IN_ORDER'));
         }
 
         // 6. Validate offer if provided
@@ -295,9 +300,7 @@ export class ReviewsService {
         const reviewData = {
           reviewerId: new Types.ObjectId(reviewerId),
           establishmentId: new Types.ObjectId(createReviewDto.establishmentId),
-          ...(createReviewDto.orderId
-            ? { orderId: new Types.ObjectId(createReviewDto.orderId) }
-            : {}),
+          orderId: new Types.ObjectId(orderId),
           ...(createReviewDto.offerId
             ? { offerId: new Types.ObjectId(createReviewDto.offerId) }
             : {}),
@@ -306,7 +309,8 @@ export class ReviewsService {
           tags: highlights,
           detailedRatings: detailedRatingsFor(rating, highlights),
           isRecommended: isRecommendedFor(rating),
-          isVerifiedPurchase,
+          // Every review is of a fulfilled order of the shop (step 5).
+          isVerifiedPurchase: true,
           status: ReviewStatus.APPROVED,
           moderationInfo: {
             isModerated: false,
@@ -327,12 +331,23 @@ export class ReviewsService {
 
         await this.updateEstablishmentStats(createReviewDto.establishmentId, session);
 
-        if (createReviewDto.orderId) {
-          await this.orderModel.findByIdAndUpdate(
-            createReviewDto.orderId,
-            { isRated: true, reviewId: review._id },
-            { session },
+        await this.orderModel.findByIdAndUpdate(
+          orderId,
+          { isRated: true, reviewId: review._id },
+          { session },
+        );
+
+        // 8. Review points, once per reviewed order, in this transaction: the
+        // review and its points are written together or not at all (owner,
+        // 2026-10-25). A failed points write rolls the review back, so the
+        // customer is told to try again rather than left reviewed and unpaid.
+        if (this.gamificationService) {
+          const points = await this.gamificationService.awardReviewPoints(
+            reviewerId,
+            orderId,
+            session,
           );
+          paid.account = points.account;
         }
       });
 
@@ -342,37 +357,34 @@ export class ReviewsService {
       }
       const createdReviewId = (createdReview as ReviewDocument)._id;
 
-      // 11. Emit events for real-time notifications
+      // 9. After the commit: what lives outside MongoDB. The points are
+      // already paid; a failure here costs a cache refresh, not the points.
+      // `LoyaltyService.afterPointsCredited` logs its own failures and never
+      // throws, so this catch is unreachable today; it keeps a future
+      // follow-up from turning a paid review into a 500.
+      if (this.gamificationService && paid.account !== undefined) {
+        try {
+          await this.gamificationService.afterReviewPointsCommitted(
+            reviewerId,
+            orderId,
+            paid.account,
+          );
+        } catch (gamificationError) {
+          this.appLogger.error(
+            `Review points paid but the leaderboard was not refreshed: ${(gamificationError as Error).message}`,
+            'ReviewService.Gamification',
+          );
+        }
+      }
+
+      // 10. Emit events for real-time notifications
       await this.eventBus.emit('review.created', {
         review,
         reviewerId,
         establishmentId: createReviewDto.establishmentId,
       });
 
-      // 12. Review points, once per reviewed order, text or not (non-blocking)
-      if (this.gamificationService && createReviewDto.orderId) {
-        try {
-          const result = await this.gamificationService.awardReviewPoints(
-            reviewerId,
-            createReviewDto.orderId,
-          );
-
-          if (result.awarded) {
-            this.appLogger.log(
-              `Awarded ${result.pointsAwarded} points for review on order ${createReviewDto.orderId}`,
-              'ReviewService.Gamification',
-            );
-          }
-        } catch (gamificationError) {
-          // Log error but don't fail the review creation
-          this.appLogger.error(
-            `Failed to award review points: ${(gamificationError as Error).message}`,
-            'ReviewService.Gamification',
-          );
-        }
-      }
-
-      // 13. Return populated review via aggregation (2 populates → 1 round-trip)
+      // 11. Return populated review via aggregation (2 populates → 1 round-trip)
       const pipeline: PipelineStage[] = [
         { $match: { _id: createdReviewId } },
         ...this.buildReviewerLookup(),
@@ -763,9 +775,13 @@ export class ReviewsService {
 
       // Format results
       const overview = analyticsResult.overview[0] ?? EMPTY_REVIEW_ANALYTICS_OVERVIEW;
+      // Keyed by whole star, '1'..'5', like the public summary, the admin
+      // analytics and the shared `ReviewSummary.ratingBreakdown`. This route
+      // sent `rating_<n>` until 2026-10-25; the merchant page reads both
+      // until the next release (reviews-page.tsx).
       const ratingDistribution = analyticsResult.ratingDistribution.reduce(
         (acc: Record<string, number>, item) => {
-          acc[`rating_${item._id}`] = item.count;
+          acc[String(item._id)] = item.count;
           return acc;
         },
         {},
@@ -1168,12 +1184,16 @@ export class ReviewsService {
   /**
    * Counts a share. Same rule as voting and reporting: a review the caller
    * may not see, like an unknown id, answers 404 and is not counted.
+   *
+   * Only the count is kept: `metrics.shareCount` is what is read (the
+   * analytics' total shares). Each share used to be appended to
+   * `metadata.shares` with a platform string from the request body,
+   * unchecked and uncapped, which nothing read: one caller could grow a
+   * review toward the 16 MB document limit (where this `$inc` fails too),
+   * and every review read sent the list to clients. Migration
+   * 20261025-01-unset-review-metadata-shares removes the stored lists.
    */
-  async incrementShareCount(
-    reviewId: string,
-    platform: string,
-    viewer: ReviewViewer,
-  ): Promise<void> {
+  async incrementShareCount(reviewId: string, viewer: ReviewViewer): Promise<void> {
     const review = await this.reviewModel
       .findById(reviewId)
       .select('status reviewerId establishmentId')
@@ -1186,12 +1206,6 @@ export class ReviewsService {
     try {
       await this.reviewModel.findByIdAndUpdate(reviewId, {
         $inc: { 'metrics.shareCount': 1 },
-        $push: {
-          'metadata.shares': {
-            platform,
-            sharedAt: new Date(),
-          },
-        },
       });
     } catch (error) {
       this.logger.error(`Failed to increment share count for review ${reviewId}:`, error);
@@ -1382,36 +1396,30 @@ export class ReviewsService {
   }
 
   /**
-   * The review this one would duplicate. One per order, whatever its type;
-   * without an order, one per reviewed thing: the offer for an OFFER review,
-   * the establishment for an ESTABLISHMENT one. `create` refuses an ORDER
-   * review without its order and an OFFER review without its offer first.
+   * The live review this one would duplicate: one per order, whatever its
+   * type (`create` refuses a review without an order first). A review the
+   * reviewer deleted does not count, so the order can be reviewed again; its
+   * points are not paid again (`GamificationService.awardReviewPoints`).
+   */
+  /**
+   * The live review of an order, by anyone: an order has one customer, so the
+   * review belongs to the order (`ONE_LIVE_REVIEW_PER_ORDER_INDEX`, which
+   * this filter covers). A request racing this one cannot get past both: the
+   * create transaction also writes the order, so the later of two concurrent
+   * transactions hits a write conflict and `withTransaction` retries it, and
+   * the retry finds the review here. The index therefore never answers a
+   * create with a duplicate-key error; it guards every other writer.
    */
   private async findExistingReview(
-    reviewerId: string,
-    dto: Pick<CreateReviewDto, 'establishmentId' | 'orderId' | 'offerId' | 'type'>,
-    session?: ClientSession,
+    orderId: string,
+    session: ClientSession,
   ): Promise<ReviewDocument | null> {
-    // ObjectIds, not strings: these paths are not cast from a string here
+    // An ObjectId, not a string: this path is not cast from a string here
     // (backend rule 10), so a string filter matched nothing and a second
     // review of the same order was accepted.
-    const query: FilterQuery<ReviewDocument> = {
-      reviewerId: new Types.ObjectId(reviewerId),
-      isDeleted: { $ne: true },
-    };
-
-    if (dto.orderId) {
-      query.orderId = new Types.ObjectId(dto.orderId);
-    } else {
-      query.establishmentId = new Types.ObjectId(dto.establishmentId);
-      query.type = dto.type;
-      query.orderId = { $exists: false };
-      if (dto.type === ReviewType.OFFER && dto.offerId) {
-        query.offerId = new Types.ObjectId(dto.offerId);
-      }
-    }
-
-    const review = await this.reviewModel.findOne(query).session(session ?? null);
+    const review = await this.reviewModel
+      .findOne({ orderId: new Types.ObjectId(orderId), isDeleted: { $ne: true } })
+      .session(session);
     return review;
   }
 

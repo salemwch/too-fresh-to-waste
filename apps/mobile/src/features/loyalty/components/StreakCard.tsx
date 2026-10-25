@@ -24,6 +24,7 @@ import type { GamificationStats } from '../types/loyalty.types';
 import {
   loginPointsCapThisSeason,
   loginPointsThisSeason,
+  loginPointsUsedUp,
   seasonBonusesUsedUp,
 } from '../utils/streakSeason';
 
@@ -139,7 +140,10 @@ const StreakCardComponent: React.FC<StreakCardProps> = ({ gamification }) => {
 
   const loginPointsUsed = loginPointsThisSeason(loginStreak);
   const loginMaxPts = loginPointsCapThisSeason(loginStreak);
-  // Once the season's bonuses are used up, the row must not promise another.
+  // Once the season's points or bonuses are used up, a row must not promise more.
+  const loginDetails = loginPointsUsedUp(loginStreak)
+    ? t('loyalty.loginStreakSeasonDone', { max: loginMaxPts })
+    : t('loyalty.loginStreakDetails', { used: loginPointsUsed, max: loginMaxPts });
   const purchaseDetails = seasonBonusesUsedUp(purchaseStreak)
     ? t('loyalty.purchaseStreakSeasonDone')
     : t('loyalty.purchaseStreakDetails', { count: purchaseStreak.daysRemaining });
@@ -167,10 +171,7 @@ const StreakCardComponent: React.FC<StreakCardProps> = ({ gamification }) => {
           target={loginStreak.daysRequired}
           gradientColors={TEAL_GRADIENT}
           progressLabel={`${loginStreak.currentStreak}/${loginStreak.daysRequired}`}
-          detailsLabel={t('loyalty.loginStreakDetails', {
-            used: loginPointsUsed,
-            max: loginMaxPts,
-          })}
+          detailsLabel={loginDetails}
         />
 
         <View style={styles.divider} />

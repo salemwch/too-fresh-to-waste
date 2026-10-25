@@ -7,7 +7,7 @@
  * told they had won by one screen and refused by the other.
  */
 
-import { DEFAULT_PRIZE_RANKS, firstDiscountRank, getRowTier } from '../prizeTiers';
+import { DEFAULT_PRIZE_RANKS, firstDiscountRank, getRowTier, getUserTier } from '../prizeTiers';
 
 describe('getRowTier', () => {
   describe('with the season cutoff supplied', () => {
@@ -81,5 +81,42 @@ describe('firstDiscountRank', () => {
 
   it('falls back to the default cutoff', () => {
     expect(firstDiscountRank()).toBe(DEFAULT_PRIZE_RANKS + 1);
+  });
+});
+
+/*
+ * The current user's own tier, for the "your tier" marker on the tier cards.
+ *
+ * Prizes go to players who earned points: an account with 0 points wins
+ * neither the grand prize nor the discount, even ranked in the top places
+ * (a young season where fewer players than prize slots have points). The
+ * server refuses both claims (PRIZE_NO_POINTS); the card must not promise one.
+ */
+describe('getUserTier', () => {
+  const entry = (rank: number, totalPoints: number) => ({ rank, totalPoints });
+
+  it.each([
+    [1, 3, true],
+    [2, 3, true],
+    [5, 3, true],
+    [1, 3, false],
+  ])('marks no tier for a 0-point player at rank %i', (rank, cutoff, reached) => {
+    expect(getUserTier(entry(rank, 0), cutoff, reached)).toBe('none');
+  });
+
+  // The boundary: one point is enough to be in the running.
+  it('gives a 1-point top rank the grand prize tier', () => {
+    expect(getUserTier(entry(1, 1), 3, true)).toBe('grandPrize');
+  });
+
+  it('follows the rank cutoff for a player with points', () => {
+    expect(getUserTier(entry(3, 120), 3, true)).toBe('grandPrize');
+    expect(getUserTier(entry(4, 90), 3, true)).toBe('discount');
+    expect(getUserTier(entry(1, 500), 3, false)).toBe('discount');
+  });
+
+  // Not on the board yet (no entry loaded): the discount, as before.
+  it('shows the discount tier while the user has no entry', () => {
+    expect(getUserTier(null, 3, true)).toBe('discount');
   });
 });

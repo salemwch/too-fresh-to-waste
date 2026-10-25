@@ -555,6 +555,12 @@ fix rounds, not copied from the agents' reports.
     `retry-payment`, so a customer whose role changed (driver) cannot use
     either; admin cancels still emit no refund-case event (sweep within 5 min);
     `anomalous_payment` refund cases are not mailed to support.
+- 2026-10-25 (review-followups): `error-code-parity.spec.ts` moved to
+  `common/errors/__tests__/shared-error-codes.spec.ts` and now checks every
+  shared client code list; the report API codes and not-cancellable codes moved
+  to `packages/shared` (`ORDER_ISSUE_API_ERROR_CODES`,
+  `ORDER_NOT_CANCELLABLE_CODES`). See
+  `.claude/work/review-followups-2026-10.md`.
 
 ## Open questions
 

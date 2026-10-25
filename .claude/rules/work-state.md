@@ -155,3 +155,18 @@ Don't add ceremony to small work. Skip all of this for:
 
 Right-size the process to the work. A spec file for a two-line fix is overhead
 pretending to be rigour.
+
+---
+
+## 6. One session per PR; agents carry only the task
+
+- After a merge, `/clear` and start the next piece of work in a fresh session.
+  The spec file in `.claude/work/` carries the state; the transcript does not
+  need to, and every message re-sends all of it.
+- Implementation subagents use `.claude/agents/wfa-fixer.md`: the dispatch
+  prompt holds the task and its acceptance only. Never tell an agent to re-read
+  CLAUDE.md or `.claude/rules/` - they are already loaded.
+- Mechanical agents (run a gate, regenerate, write a PR body, search) run on
+  `model: sonnet`; design and tricky fixes stay on the default model.
+- At most two agents at a time; their reports follow the 40-line format, logs go
+  to a file.

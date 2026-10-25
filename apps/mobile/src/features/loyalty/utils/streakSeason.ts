@@ -21,6 +21,15 @@ export function loginPointsCapThisSeason(stats: LoginStreakStats): number {
 }
 
 /**
+ * Whether the season's login-streak points are all paid. A cap of 0 (an older
+ * backend that sent neither cap) reads as not used up.
+ */
+export function loginPointsUsedUp(stats: LoginStreakStats): boolean {
+  const max = loginPointsCapThisSeason(stats);
+  return max > 0 && loginPointsThisSeason(stats) >= max;
+}
+
+/**
  * Whether the season's purchase-streak bonuses are all paid. Unknown (an older
  * backend) reads as not used up: the card then shows the usual bonus line.
  */

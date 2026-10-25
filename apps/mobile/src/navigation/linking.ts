@@ -23,6 +23,7 @@
  *   /app               → MainStack
  */
 
+import { MOBILE_APP_SCHEME } from '@foodwaste/shared';
 import { AppState, Linking } from 'react-native';
 
 import { Logger } from '@/utils/logger';
@@ -36,7 +37,7 @@ let lastProcessedDeepLink: string | null = null;
 
 export const linkingConfig: LinkingOptions<RootNavigatorParamList> = {
   prefixes: [
-    'toofreshtowaste://',
+    `${MOBILE_APP_SCHEME}://`,
     'https://toofreshtowaste.com',
     'https://www.toofreshtowaste.com',
   ],

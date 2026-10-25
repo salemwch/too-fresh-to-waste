@@ -62,3 +62,53 @@ Rules specific to `apps/mobile`. Architecture is documented in project CLAUDE.md
     `adb shell pm revoke <pkg> android.permission.ACCESS_FINE_LOCATION` before
     testing first-run location flows. Two earlier investigations concluded "does
     not reproduce" against this rig and wrote fixes against a theory instead.
+
+## Architecture (moved from CLAUDE.md)
+
+**Provider hierarchy** (App.tsx):
+
+```
+GestureHandlerRootView → SafeAreaProvider → ReduxProvider → PersistGate (MMKV)
+  → QueryProvider (TanStack) → ThemeProvider → RootNavigator → Toast
+```
+
+**Navigation** driven by `AuthFlowState` enum in Redux (`store/authSlice`):
+
+| AuthFlowState                | Screen                           |
+| ---------------------------- | -------------------------------- |
+| `AUTHENTICATED`              | MainStack → BottomTabs           |
+| `UNAUTHENTICATED`            | AuthStack → Login                |
+| `EMAIL_VERIFICATION_PENDING` | AuthStack → VerifyEmail          |
+| `PHONE_VERIFICATION_PENDING` | AuthStack → VerifyPhone          |
+| `MFA_REQUIRED`               | AuthStack → MFAVerification      |
+| `SESSION_EXPIRED`            | AuthStack → Login (with message) |
+
+**Stack structure:**
+
+```
+RootNavigator
+├── AuthStack       (Welcome, Login, Register, ForgotPassword, ResetPassword,
+│                    VerifyEmail, VerifyPhone, MFAVerification)
+└── MainStack       (modal-style screens + BottomTabNavigator)
+    └── BottomTabs  (Home, Search, Favorites, Orders, Profile)
+        └── OrdersStack → OrdersList → OrderDetails (nested; NOT in MainStack)
+```
+
+> **Critical**: `OrderDetails` lives inside `OrdersStack`. Navigate from outside
+> via `CommonActions.reset` with nested state.
+
+**State**: Redux Toolkit (auth, location, favorites) + TanStack Query v5 (server
+state) + MMKV (persistence) + Keychain (tokens/secrets).
+
+**Feature modules**: Vertical slices under `features/<name>/` (screens,
+components, hooks, services, store, types).
+
+**Design system**: Atomic design in `design-system/` — tokens → atoms →
+molecules → organisms.
+
+- Shared package changes need a Metro cache reset: `pnpm metro:reset`.
+- Edge-to-edge: `edgeToEdgeEnabled=true`; never pass
+  `translucent`/`backgroundColor` to `<StatusBar>`.
+- iOS builds need macOS with Xcode: ask for explicit confirmation first.
+- `src/store/rehydrationOrchestrator.tsx` type-checks clean at HEAD; do not add
+  `@ts-expect-error` on its account.

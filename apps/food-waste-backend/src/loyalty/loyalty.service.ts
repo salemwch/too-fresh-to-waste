@@ -7,7 +7,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
 
 import { DonationsService } from '../donations/donations.service';
 import { DEFAULT_CURRENCY, PointReasonCode } from '@foodwaste/shared';
@@ -257,43 +257,8 @@ export class LoyaltyService {
   ): Promise<LoyaltyAccountDocument> {
     try {
       const account = await this.getLoyaltyAccount(userId);
+      const credit = this.pointsCredit(userId, account, addPointsDto, reason);
 
-      const currentTier = this.getCurrentTier(account.totalPoints);
-      // Gamification points (login streak, purchase streak, referrals, reviews) bypass the
-      // tier multiplier so the advertised flat amounts are always awarded accurately.
-      const multipliedPoints =
-        addPointsDto.bypassMultiplier === true
-          ? addPointsDto.amount
-          : Math.floor(addPointsDto.amount * currentTier.multiplier);
-
-      // The order's own row (pickup or delivery), not any row that carries an
-      // order id: a review row carries one too. Only this row counts an order
-      // and its bags, and it lists the work the order still owes: the
-      // purchase-streak marker (`streakBagsCounted`) and `orderEffectsPending`.
-      const isOrderCompletion =
-        addPointsDto.orderId !== undefined && isOrderCompletionCode(reason.code);
-      const pointTransaction: PointTransaction & {
-        streakBagsCounted?: boolean;
-        orderEffectsPending?: string[];
-      } = {
-        amount: multipliedPoints,
-        type: 'earned',
-        reason: addPointsDto.reason,
-        reasonCode: reason.code,
-        ...(reason.params ? { reasonParams: reason.params } : {}),
-        orderId: addPointsDto.orderId ? new Types.ObjectId(addPointsDto.orderId) : undefined,
-        offerId: addPointsDto.offerId ? new Types.ObjectId(addPointsDto.offerId) : undefined,
-        createdAt: new Date(),
-        expiresAt: addPointsDto.expiresAt
-          ? new Date(addPointsDto.expiresAt)
-          : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
-        ...(addPointsDto.bagCount ? { bagCount: addPointsDto.bagCount } : {}),
-        ...(isOrderCompletion
-          ? { streakBagsCounted: false, orderEffectsPending: Object.values(ORDER_EFFECTS) }
-          : {}),
-      };
-
-      const bagCount = addPointsDto.bagCount ?? 1;
       const orderIdForLog =
         addPointsDto.orderId !== null &&
         addPointsDto.orderId !== undefined &&
@@ -301,42 +266,9 @@ export class LoyaltyService {
           ? addPointsDto.orderId
           : 'N/A';
 
-      // Atomic idempotency: when an orderId is provided, the filter rejects the
-      // update if pointsHistory already holds a row of the same kind for that
-      // order (`sameKindAs`). Keyed on the kind as well as the order: the
-      // order's points and its review's points are two awards, and keying on
-      // the order alone refused every review of a picked-up order. Two
-      // concurrent calls race on this single findOneAndUpdate - only one can
-      // match, so an award is never paid twice.
-      const filter: FilterQuery<LoyaltyAccount> = { userId: new Types.ObjectId(userId) };
-      if (addPointsDto.orderId) {
-        filter['pointsHistory'] = {
-          $not: {
-            $elemMatch: {
-              orderId: new Types.ObjectId(addPointsDto.orderId),
-              $or: sameKindAs(reason.code),
-            },
-          },
-        };
-      }
-
       const updatedAccount = await this.loyaltyModel.findOneAndUpdate(
-        filter,
-        {
-          $inc: {
-            totalPoints: multipliedPoints,
-            availablePoints: multipliedPoints,
-            lifetimePointsEarned: multipliedPoints,
-            ...(isOrderCompletion ? { totalOrdersCount: 1 } : {}),
-            ...(isOrderCompletion ? { totalBagsSaved: bagCount } : {}),
-            ...(addPointsDto.orderAmount ? { totalAmountSpent: addPointsDto.orderAmount } : {}),
-          },
-          $push: { pointsHistory: pointTransaction },
-          $set: {
-            lastActivity: new Date(),
-            currentTier: this.getCurrentTier(account.totalPoints + multipliedPoints).name,
-          },
-        },
+        credit.filter,
+        credit.update,
         { new: true },
       );
 
@@ -350,6 +282,64 @@ export class LoyaltyService {
         throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
       }
 
+      await this.afterPointsCredited(userId, updatedAccount);
+
+      this.logger.log(
+        `Added ${credit.points} points to user: ${userId} for order: ${orderIdForLog}`,
+      );
+      return updatedAccount;
+    } catch (error) {
+      this.logger.error(
+        `Error adding points: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * The points write of `addPoints`, inside the caller's transaction, so the
+   * points and their row commit or roll back with the caller's own writes (a
+   * review and its points, for one). Same amount, row and once-per-order guard
+   * as `addPoints`.
+   *
+   * Null, with nothing written, when the user has no account or when this
+   * award was already paid for the order. Nothing outside MongoDB happens
+   * here: once the transaction has committed, the caller runs
+   * `afterPointsCredited` with the account this returns.
+   */
+  async creditPointsInTransaction(
+    userId: string,
+    addPointsDto: AddPointsDto,
+    reason: PointReason,
+    session: ClientSession,
+  ): Promise<LoyaltyAccountDocument | null> {
+    const account = await this.loyaltyModel
+      .findOne({ userId: new Types.ObjectId(userId) })
+      .session(session);
+    if (!account) {
+      return null;
+    }
+    const credit = this.pointsCredit(userId, account, addPointsDto, reason);
+    const updatedAccount = await this.loyaltyModel.findOneAndUpdate(credit.filter, credit.update, {
+      new: true,
+      session,
+    });
+    return updatedAccount;
+  }
+
+  /**
+   * What follows a committed credit: badges, the leaderboard cache and rank
+   * notifications. Redis and notifications are outside MongoDB, so this never
+   * runs inside a transaction: a rolled-back credit must not move a rank.
+   *
+   * Never throws. The points are already credited, so a failure here must not
+   * reach a caller that would read it as "not paid" (the purchase-streak undo
+   * gives the bonus back and the next pickup pays it again). Badges and the
+   * leaderboard score are recomputed from the account on the next credit.
+   */
+  async afterPointsCredited(userId: string, updatedAccount: LoyaltyAccountDocument): Promise<void> {
+    try {
       await this.checkAndAwardBadges(updatedAccount);
 
       if (updatedAccount.leaderboardConsent?.given) {
@@ -362,20 +352,108 @@ export class LoyaltyService {
             updatedAccount.totalPoints,
             previousRankData?.rank ?? null,
           )
-          .catch(() => {});
+          .catch((error: unknown) => {
+            // A rank notice is a courtesy; the points are already credited.
+            this.logger.warn(
+              `Rank-change notification failed for user ${userId}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          });
       }
-
-      this.logger.log(
-        `Added ${multipliedPoints} points to user: ${userId} for order: ${orderIdForLog}`,
-      );
-      return updatedAccount;
     } catch (error) {
       this.logger.error(
-        `Error adding points: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        `Points credited to user ${userId}, but badges or the leaderboard were not updated: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
-      throw error;
     }
+  }
+
+  /**
+   * The filter and update that credit `addPointsDto` to `account`, shared by
+   * `addPoints` and `creditPointsInTransaction` so both write the same row.
+   */
+  private pointsCredit(
+    userId: string,
+    account: LoyaltyAccountDocument,
+    addPointsDto: AddPointsDto,
+    reason: PointReason,
+  ): {
+    filter: FilterQuery<LoyaltyAccount>;
+    update: UpdateQuery<LoyaltyAccount>;
+    points: number;
+  } {
+    const currentTier = this.getCurrentTier(account.totalPoints);
+    // Gamification points (login streak, purchase streak, referrals, reviews) bypass the
+    // tier multiplier so the advertised flat amounts are always awarded accurately.
+    const multipliedPoints =
+      addPointsDto.bypassMultiplier === true
+        ? addPointsDto.amount
+        : Math.floor(addPointsDto.amount * currentTier.multiplier);
+
+    // The order's own row (pickup or delivery), not any row that carries an
+    // order id: a review row carries one too. Only this row counts an order
+    // and its bags, and it lists the work the order still owes: the
+    // purchase-streak marker (`streakBagsCounted`) and `orderEffectsPending`.
+    const isOrderCompletion =
+      addPointsDto.orderId !== undefined && isOrderCompletionCode(reason.code);
+    const pointTransaction: PointTransaction & {
+      streakBagsCounted?: boolean;
+      orderEffectsPending?: string[];
+    } = {
+      amount: multipliedPoints,
+      type: 'earned',
+      reason: addPointsDto.reason,
+      reasonCode: reason.code,
+      ...(reason.params ? { reasonParams: reason.params } : {}),
+      orderId: addPointsDto.orderId ? new Types.ObjectId(addPointsDto.orderId) : undefined,
+      offerId: addPointsDto.offerId ? new Types.ObjectId(addPointsDto.offerId) : undefined,
+      createdAt: new Date(),
+      expiresAt: addPointsDto.expiresAt
+        ? new Date(addPointsDto.expiresAt)
+        : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
+      ...(addPointsDto.bagCount ? { bagCount: addPointsDto.bagCount } : {}),
+      ...(isOrderCompletion
+        ? { streakBagsCounted: false, orderEffectsPending: Object.values(ORDER_EFFECTS) }
+        : {}),
+    };
+
+    const bagCount = addPointsDto.bagCount ?? 1;
+
+    // Atomic idempotency: when an orderId is provided, the filter rejects the
+    // update if pointsHistory already holds a row of the same kind for that
+    // order (`sameKindAs`). Keyed on the kind as well as the order: the
+    // order's points and its review's points are two awards, and keying on
+    // the order alone refused every review of a picked-up order. Two
+    // concurrent calls race on this single findOneAndUpdate - only one can
+    // match, so an award is never paid twice.
+    const filter: FilterQuery<LoyaltyAccount> = { userId: new Types.ObjectId(userId) };
+    if (addPointsDto.orderId) {
+      filter['pointsHistory'] = {
+        $not: {
+          $elemMatch: {
+            orderId: new Types.ObjectId(addPointsDto.orderId),
+            $or: sameKindAs(reason.code),
+          },
+        },
+      };
+    }
+
+    const update: UpdateQuery<LoyaltyAccount> = {
+      $inc: {
+        totalPoints: multipliedPoints,
+        availablePoints: multipliedPoints,
+        lifetimePointsEarned: multipliedPoints,
+        ...(isOrderCompletion ? { totalOrdersCount: 1 } : {}),
+        ...(isOrderCompletion ? { totalBagsSaved: bagCount } : {}),
+        ...(addPointsDto.orderAmount ? { totalAmountSpent: addPointsDto.orderAmount } : {}),
+      },
+      $push: { pointsHistory: pointTransaction },
+      $set: {
+        lastActivity: new Date(),
+        currentTier: this.getCurrentTier(account.totalPoints + multipliedPoints).name,
+      },
+    };
+
+    return { filter, update, points: multipliedPoints };
   }
 
   /**

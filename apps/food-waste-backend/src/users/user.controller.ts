@@ -703,14 +703,18 @@ export class UsersController {
     status: HttpStatus.OK,
     description: 'Location preferences retrieved successfully',
     schema: {
+      // What the client receives after the global TransformInterceptor
+      // (api-response-examples.spec.ts checks every success example).
       example: {
-        success: true,
+        status: 200,
+        // The handler returns `{ success, data }`: the interceptor sends that
+        // `data` and drops `success`.
         data: {
-          defaultLocation: { latitude: 32.0853, longitude: 34.7818 },
+          defaultLocation: { latitude: 36.8065, longitude: 10.1815 },
           searchRadius: 25,
-          manualLocationName: 'Tel Aviv, Israel',
-          source: 'gps',
+          lastKnownLocation: { latitude: 36.8065, longitude: 10.1815 },
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })

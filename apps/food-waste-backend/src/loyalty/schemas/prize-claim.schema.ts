@@ -54,6 +54,19 @@ export class PrizeClaim {
   @Prop({ type: String })
   prizeCategory?: string;
 
+  /**
+   * The discount, in percent, a DISCOUNT claim is worth: the season's
+   * `VotingCycle.discountPercent` at the moment it was claimed.
+   *
+   * Snapshotted for the same reason as `prizeName`: the voucher keeps the
+   * percent it was claimed at. Absent on grand prize claims, and on discount
+   * claims made before the field existed, which were all claimed at 10 and
+   * read so (`PrizeClaimService.toResponse`). No default here on purpose: a
+   * default would stamp a percent on every grand prize claim too.
+   */
+  @Prop({ type: Number, min: 1, max: 100 })
+  discountPercent?: number;
+
   @Prop({ type: String, enum: PrizeClaimStatus, default: PrizeClaimStatus.PENDING })
   status!: PrizeClaimStatus;
 

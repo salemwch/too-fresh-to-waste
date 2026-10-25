@@ -49,12 +49,13 @@ command that proves it.
 | A `package.json` edit                                  | `pnpm fix:lockfile`, same commit                                    | `check:lockfile`                                           |
 | A route or query id                                    | `@ObjectIdParam` / `@ObjectIdQuery`, or a `nosemgrep` saying why    | Semgrep `wfa-route-id-must-be-validated` (CI gate)         |
 | An error code                                          | `en.ts`, then `fr.ts` / `ar.ts` (typed `Record<ErrorCode, …>`)      | `check:ts`                                                 |
+| An error code a client maps to its own copy            | Its `packages/shared` list; each app's `Record` over that list      | backend `shared-error-codes.spec.ts`; app `type-check`     |
 | A feature flag                                         | `app-config/feature-flags.ts`, and every server path it gates       | that path's spec (e.g. `create-order-online-payment-flag`) |
 | A frequent `@Cron`                                     | A slot in `common/constants/cron-schedule.constant.ts`              | `cron-schedule.spec.ts`                                    |
 | A `sr-left` / `sr-right`                               | `overflow-x-clip` on the section that uses it                       | `scroll-reveal-clip.test.tsx` (+ `no-horizontal-overflow`) |
 | A free-text search                                     | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch`    | `search-registration.spec.ts` (backend only)               |
 | An `@ApiProperty` on a union, array or map             | An explicit `type:` (or `additionalProperties` for a map)           | `common/dto/__tests__/api-property-types.spec.ts`          |
-| A custom URL scheme (mobile `linking.ts` `prefixes`)   | Manifest + `Info.plist`; web `mobile-app-link.ts`; backend default  | mobile `navigation/__tests__/linking.test.ts`              |
+| A custom URL scheme (mobile `linking.ts` `prefixes`)   | Manifest + `Info.plist`; shared `MOBILE_APP_SCHEME` if it changes   | mobile `navigation/__tests__/linking.test.ts`              |
 | A points reason code (`PointReasonCode`)               | Mobile `REASON_LABELS` entry, its keys in en / fr / ar              | mobile `type-check`; `RecentActivityList.test.tsx`         |
 
 **What the key checks cannot see.** Web `used-keys.test.ts` checks en, fr and ar

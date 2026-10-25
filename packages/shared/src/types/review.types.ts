@@ -169,8 +169,12 @@ export interface CreateReviewRequest {
   /** Target establishment */
   establishmentId: string;
 
-  /** Associated order (required for order reviews) */
-  orderId?: string;
+  /**
+   * The fulfilled order of this establishment the review is about. Every
+   * review needs one, whatever its type (owner, 2026-10-25: no review without
+   * a purchase); without it the API answers 400 `REVIEW_ORDER_REQUIRED`.
+   */
+  orderId: string;
 
   /** Associated offer */
   offerId?: string;

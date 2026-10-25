@@ -196,8 +196,30 @@ export class SustainabilityController {
   async getStreak(
     @Request() req: AuthenticatedRequest,
   ): Promise<{ message: string; data: StreakResponse }> {
-    const data = await this.streakService.getStreakData(req.user.userId);
+    const data = await this.streakService.getStreakData(await this.streakHolderOf(req.user));
     return { message: 'Streak data retrieved successfully', data };
+  }
+
+  /**
+   * Whose listing streak `GET /sustainability/streak` shows. The streak is
+   * the shop's listing habit, recorded on the merchant who owns it whoever
+   * publishes (`OffersService.afterStatusChange`), so a location manager sees
+   * the streak of the owner of the assigned establishment, which their own
+   * listings move. A manager whose establishment resolves to no owner sees no
+   * streak (null): never their own row, which listings no longer move, nor
+   * anyone else's.
+   */
+  private async streakHolderOf(user: AuthenticatedRequest['user']): Promise<string | null> {
+    if (user.role !== UserRole.LOCATION_MANAGER) {
+      return user.userId;
+    }
+    if (!user.assignedEstablishmentId) {
+      return null;
+    }
+    const ownerId = await this.fundLedgerService.resolveEstablishmentOwnerId(
+      user.assignedEstablishmentId,
+    );
+    return ownerId;
   }
 
   @Get('fund-ledger')

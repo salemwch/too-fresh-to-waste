@@ -9,9 +9,10 @@ import {
   PrizeSource,
 } from '../../loyalty/schemas/prize-claim.schema';
 import { User, type UserDocument } from '../../users/schemas/user.schema';
-import { Vote, type VoteDocument } from '../schemas/vote.schema';
 import { VotingCycle, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
 import { UpdatePrizeClaimDto } from '../dto/update-prize-claim.dto';
+
+import { SeasonStandingsService } from './season-standings.service';
 
 import { appError } from '../../common/errors';
 export interface AdminWinnerRow {
@@ -30,10 +31,10 @@ export interface AdminWinnerRow {
 @Injectable()
 export class VotingPrizeAdminService {
   constructor(
-    @InjectModel(Vote.name) private readonly voteModel: Model<VoteDocument>,
     @InjectModel(VotingCycle.name) private readonly cycleModel: Model<VotingCycleDocument>,
     @InjectModel(PrizeClaim.name) private readonly prizeClaimModel: Model<PrizeClaimDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+    private readonly seasonStandings: SeasonStandingsService,
   ) {}
 
   async getCycleWinners(cycleId: string): Promise<AdminWinnerRow[]> {
@@ -45,26 +46,17 @@ export class VotingPrizeAdminService {
       return [];
     }
 
-    const rows = await this.voteModel.aggregate<{
-      userId: Types.ObjectId;
-      pointsSnapshot: number;
-    }>([
-      {
-        $match: {
-          cycleId: new Types.ObjectId(cycleId),
-          prizeId: new Types.ObjectId(cycle.winnerPrizeId.toString()),
-        },
-      },
-      { $sort: { pointsSnapshot: -1, votedAt: 1, _id: 1 } },
-      { $limit: cycle.recipientCount },
-      { $project: { _id: 0, userId: 1, pointsSnapshot: 1 } },
-    ]);
+    // The same winners the app tells users about and lets them claim: the
+    // standings frozen at the close (live only for a season closed before
+    // they existed). This used to list the top voters who backed the winning
+    // prize, a population no other screen used.
+    const rows = await this.seasonStandings.winners(cycle);
 
     if (rows.length === 0) {
       return [];
     }
 
-    const userIds = rows.map(r => r.userId);
+    const userIds = rows.map(r => new Types.ObjectId(r.userId));
     const [users, claims] = await Promise.all([
       this.userModel
         .find({ _id: { $in: userIds } })
@@ -82,15 +74,15 @@ export class VotingPrizeAdminService {
     const userMap = new Map(users.map(u => [u._id.toString(), u]));
     const claimMap = new Map(claims.map(c => [c.userId.toString(), c]));
 
-    return rows.map((row, idx) => {
-      const user = userMap.get(row.userId.toString());
-      const claim = claimMap.get(row.userId.toString());
+    return rows.map(row => {
+      const user = userMap.get(row.userId);
+      const claim = claimMap.get(row.userId);
       return {
-        userId: row.userId.toString(),
+        userId: row.userId,
         firstName: user?.firstName ?? '',
         lastName: user?.lastName ?? '',
         email: user?.email ?? '',
-        rank: idx + 1,
+        rank: row.rank,
         pointsSnapshot: row.pointsSnapshot,
         hasClaimed: !!claim,
         claimStatus: claim?.status ?? null,

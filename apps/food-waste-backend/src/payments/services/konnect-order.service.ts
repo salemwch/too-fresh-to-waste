@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel, InjectConnection } from '@nestjs/mongoose';
 import { Model, Types, Connection, ClientSession } from 'mongoose';
 
-import { OrderStatus, PaymentStatus } from '@foodwaste/shared';
+import { MOBILE_APP_SCHEME, OrderStatus, PaymentStatus } from '@foodwaste/shared';
 
 import { perfLog, perfStart } from '../../common/utils/perf-log.util';
 import { Establishment } from '../../establishments/schemas/establishment.schema';
@@ -77,7 +77,7 @@ export class KonnectOrderService implements OnModuleInit {
       'KONNECT_ORDER_WEBHOOK_URL',
       'http://localhost:3000/api/v1/payments/webhook/konnect',
     );
-    this.mobileDeepLink = this.configService.get<string>('MOBILE_DEEP_LINK', 'toofreshtowaste');
+    this.mobileDeepLink = this.configService.get<string>('MOBILE_DEEP_LINK', MOBILE_APP_SCHEME);
   }
 
   async onModuleInit(): Promise<void> {

@@ -22,10 +22,12 @@ import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
+import { ReviewOwnerNoticeProcessor } from './processors/review-owner-notice.processor';
 import { ReviewOwnerNotifier } from './review-owner-notifier.service';
 import { ReviewsController } from './reviews.controller';
 import { ReviewsService } from './reviews.service';
 import { Review, ReviewSchema } from './schemas/review.schema';
+import { ReviewOwnerNoticeSweepTask } from './tasks/review-owner-notice-sweep.task';
 
 @Module({
   imports: [
@@ -51,6 +53,8 @@ import { Review, ReviewSchema } from './schemas/review.schema';
     ReviewsService,
     ReviewEventListener,
     ReviewOwnerNotifier,
+    ReviewOwnerNoticeProcessor,
+    ReviewOwnerNoticeSweepTask,
     AdminUserEventsListener,
     // Guards and interceptors
     ProSubscriptionGuard,

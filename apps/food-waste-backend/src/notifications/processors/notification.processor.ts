@@ -68,6 +68,11 @@ export class NotificationProcessor {
    */
   @OnQueueFailed()
   onFailed(job: Job<ISendNotificationRequest>, error: Error): void {
+    // A queue event: it fires for the other jobs on this queue too (the owed
+    // notices), which carry no type or trigger and log their own failures.
+    if (job.name !== NOTIFICATION_JOB) {
+      return;
+    }
     const exhausted = job.attemptsMade >= (job.opts.attempts ?? 1);
 
     if (exhausted) {

@@ -1,8 +1,21 @@
-import { Injectable, Logger, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, PipelineStage, isValidObjectId } from 'mongoose';
 
+import { OffersService } from '../../offers/offers.service';
 import { Offer, OfferDocument, OfferStatus } from '../../offers/schemas/offer.schema';
+import {
+  judgedStatus,
+  ruleFor,
+  windowStillOpen,
+} from '../../offers/utils/offer-status-machine.util';
 import {
   AdminOfferQueryDto,
   AdminOfferDeletedQueryDto,
@@ -15,13 +28,41 @@ import {
 import { AdminAction } from '../interfaces/admin-analytics.interface';
 import { AdminAuditService } from './admin-audit.service';
 
-import { appError } from '../../common/errors';
+import { appError, type ErrorCode } from '../../common/errors';
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
 import { RegexSecurityUtil } from '../../common/utils/regex-security.util';
 
 /** Stateless; module scope so specs building the class by prototype still have it. */
 const searchRegex = new RegexSecurityUtil();
+
+/**
+ * What a single route answers for an offer already as asked (shown, hidden):
+ * nothing to do, so the bulk action counts it processed, not failed.
+ */
+const ALREADY_AS_ASKED: ErrorCode = 'OFFER_STATE_UNCHANGED';
+
+/**
+ * The code a request was refused with (a 4xx thrown with `appError`), or
+ * undefined for anything else: a failure, not a refusal.
+ */
+function refusalCode(error: unknown): ErrorCode | undefined {
+  if (!(error instanceof HttpException) || error.getStatus() >= 500) {
+    return undefined;
+  }
+  // `getResponse()` is the `appError` body, another object, or a plain string
+  // (whose `code` is undefined).
+  const code = (error.getResponse() as { code?: unknown }).code;
+  return typeof code === 'string' ? (code as ErrorCode) : undefined;
+}
+
+/** What `bulkAction` did; see there. */
+export interface BulkOfferOutcome {
+  processed: number;
+  failed: string[];
+  failedReasons: Record<string, ErrorCode>;
+  action: BulkOfferAction;
+}
 
 export interface OfferStats {
   countByStatus: Record<string, number>;
@@ -53,6 +94,7 @@ export class OfferManagementService {
     @InjectModel(Offer.name)
     private readonly offerModel: Model<OfferDocument>,
     private readonly auditService: AdminAuditService,
+    private readonly offersService: OffersService,
   ) {}
 
   // ── Find Single Offer ──────────────────────────────────────────────────────
@@ -495,53 +537,52 @@ export class OfferManagementService {
 
   // ── Bulk Action ────────────────────────────────────────────────────────────
 
-  async bulkAction(
-    dto: BulkOfferActionDto,
-    audit: CreateAuditParams,
-  ): Promise<{ processed: number; failed: string[]; action: BulkOfferAction }> {
+  /**
+   * Runs the action on each offer, one at a time, through the rule its
+   * single admin route runs (`OffersService.applyAdminOfferAction`), so the
+   * bulk action cannot drift from it: same guards, same stored fields, same
+   * refusals. The cached discovery lists are purged once, after the last
+   * offer, and only when an offer was written.
+   *
+   * - `processed` counts the offers the action leaves as asked: those it
+   *   wrote, and those already so (the single route answers
+   *   OFFER_STATE_UNCHANGED for them), so a retry after a partial refusal
+   *   reports them all.
+   * - `failed` lists, in request order, the offers left as they were, and
+   *   `failedReasons` the error code the single route refuses each with
+   *   (OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND for a
+   *   missing or deleted one, OFFER_CHANGED).
+   * - An id sent twice is run, and counted, once.
+   *
+   * Anything other than a refusal (the database is down) fails the request.
+   */
+  async bulkAction(dto: BulkOfferActionDto, audit: CreateAuditParams): Promise<BulkOfferOutcome> {
     if (dto.action === 'delete' && !dto.reason) {
       throw new BadRequestException(appError('REASON_REQUIRED'));
     }
 
-    const objectIds = dto.offerIds.map(id => new Types.ObjectId(id));
-    const failed: string[] = [];
     let processed = 0;
-
-    if (dto.action === 'delete') {
-      const offersWithReservations = await this.offerModel
-        .find({ _id: { $in: objectIds }, reservedQuantity: { $gt: 0 } })
-        .select('_id')
-        .lean();
-      const blockedIds = new Set(offersWithReservations.map(o => String(o._id)));
-
-      dto.offerIds.forEach(id => {
-        if (blockedIds.has(id)) {
-          failed.push(id);
+    let written = 0;
+    const failed: string[] = [];
+    const failedReasons: Record<string, ErrorCode> = {};
+    try {
+      for (const offerId of new Set(dto.offerIds)) {
+        const refusal = await this.applyToOne(offerId, dto, audit.adminId);
+        if (refusal === undefined) {
+          processed += 1;
+          written += 1;
+        } else if (refusal === ALREADY_AS_ASKED) {
+          processed += 1;
+        } else {
+          failed.push(offerId);
+          failedReasons[offerId] = refusal;
         }
-      });
-
-      const safeIds = objectIds.filter(id => !blockedIds.has(id.toString()));
-      if (safeIds.length > 0) {
-        const result = await this.offerModel.updateMany(
-          { _id: { $in: safeIds } },
-          {
-            isDeleted: true,
-            deletedAt: new Date(),
-            deletedBy: audit.adminId,
-            deletionReason: dto.reason ?? 'Admin bulk deletion',
-            status: OfferStatus.CANCELLED,
-            isActive: false,
-          },
-        );
-        processed = result.modifiedCount;
       }
-    } else {
-      const update = this.buildBulkUpdate(dto.action);
-      const result = await this.offerModel.updateMany(
-        { _id: { $in: objectIds } },
-        { $set: update },
-      );
-      processed = result.modifiedCount;
+    } finally {
+      // Also when a later offer failed the request: the ones written stay written.
+      if (written > 0) {
+        this.offersService.purgeDiscoveryListsAfter(dto.action);
+      }
     }
 
     await this.auditService.createAuditLog({
@@ -563,23 +604,24 @@ export class OfferManagementService {
       `Admin bulk action "${dto.action}" on ${processed} offers by ${audit.adminEmail}`,
     );
 
-    return { processed, failed, action: dto.action };
+    return { processed, failed, failedReasons, action: dto.action };
   }
 
-  private buildBulkUpdate(action: BulkOfferAction): Record<string, unknown> {
-    switch (action) {
-      case 'disable':
-        return { isActive: false };
-      case 'enable':
-        return { isActive: true };
-      case 'feature':
-        return { isFeaturedManual: true, featuredAt: new Date() };
-      case 'unfeature':
-        return { isFeaturedManual: false, isFeaturedAuto: false };
-      default:
-        throw new BadRequestException(
-          appError('UNKNOWN_BULK_ACTION', { action: String(action as string) }),
-        );
+  /** The code the single route refuses this offer with, or undefined once it is written. */
+  private async applyToOne(
+    offerId: string,
+    dto: BulkOfferActionDto,
+    adminId: string,
+  ): Promise<ErrorCode | undefined> {
+    try {
+      await this.offersService.applyAdminOfferAction(offerId, dto.action, adminId, dto.reason);
+      return undefined;
+    } catch (error) {
+      const code = refusalCode(error);
+      if (code === undefined) {
+        throw error;
+      }
+      return code;
     }
   }
 
@@ -634,6 +676,19 @@ export class OfferManagementService {
 
   // ── Restore Offer ──────────────────────────────────────────────────────────
 
+  /**
+   * Undoes a deletion. The offer comes back in the status the offer status
+   * machine allows (`OFFER_STATUS_RULES`): DRAFT when its row allows moving
+   * to DRAFT, otherwise the status deletion left it in. Deletion leaves an
+   * offer CANCELLED, and a cancelled offer does not become a draft: from
+   * DRAFT its window moves, which would put it back on sale with its old sold
+   * count and pickup slot counters. A restored offer goes back on sale the
+   * way any cancelled one does, through reactivation (new dates, counts
+   * reset), or by undoing the cancel inside the window it still has.
+   *
+   * The write applies only to the offer as it was read (still deleted, same
+   * status), so a concurrent restore or change is never written over.
+   */
   async restoreOffer(offerId: string, audit: CreateAuditParams): Promise<Record<string, unknown>> {
     if (!isValidObjectId(offerId)) {
       throw new BadRequestException(appError('INVALID_ID'));
@@ -648,19 +703,32 @@ export class OfferManagementService {
       throw new NotFoundException(appError('DELETED_OFFER_NOT_FOUND'));
     }
 
+    const rule = ruleFor(judgedStatus(offer.status, windowStillOpen(offer.availableUntil)));
+    const status = rule.next.has(OfferStatus.DRAFT) ? OfferStatus.DRAFT : offer.status;
+
     const restored = await this.offerModel
-      .findByIdAndUpdate(
-        offerId,
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(offerId), isDeleted: true, status: offer.status },
         {
           isDeleted: false,
           $unset: { deletedAt: '', deletedBy: '', deletionReason: '' },
-          status: OfferStatus.DRAFT,
+          status,
           isActive: false,
         },
         { new: true },
       )
       .setOptions({ includeDeleted: true } as Record<string, unknown>)
       .lean();
+
+    if (!restored) {
+      // Restored by someone else meanwhile (no longer deleted), or changed.
+      const stillDeleted = await this.offerModel
+        .exists({ _id: offerId, isDeleted: true })
+        .setOptions({ includeDeleted: true } as Record<string, unknown>);
+      throw stillDeleted
+        ? new ConflictException(appError('OFFER_CHANGED'))
+        : new NotFoundException(appError('DELETED_OFFER_NOT_FOUND'));
+    }
 
     await this.auditService.createAuditLog({
       adminId: audit.adminId,
@@ -670,7 +738,7 @@ export class OfferManagementService {
       targetId: offerId,
       reason: 'Admin restore from deletion',
       previousValue: { isDeleted: 'true', status: String(offer.status) },
-      newValue: { isDeleted: 'false', status: OfferStatus.DRAFT },
+      newValue: { isDeleted: 'false', status: String(status) },
       ipAddress: audit.ipAddress,
       userAgent: audit.userAgent,
     });

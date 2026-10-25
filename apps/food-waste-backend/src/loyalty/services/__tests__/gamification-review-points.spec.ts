@@ -1,17 +1,15 @@
 /**
- * `GamificationService.awardReviewPoints` — the idempotency of review points.
+ * `GamificationService.awardReviewPoints`: review points are currency (they
+ * buy discounts), so "paid once, with the review" is a money property.
  *
- * Loyalty points are currency: they buy discounts. So "award this once" is a
- * money property, not a nicety.
- *
- * The implementation this replaced read the account, checked `reviewedOrderIds`
- * in memory, awarded points, then wrote the whole `reviewTracking` sub-document
- * back. Two overlapping submissions both read the pre-write array and the
- * second write replaced the first, dropping an order id — after which that
- * order was claimable again, for real points. These tests pin the properties
- * that close that window, and they are written against the *shape* of the
- * database call, because the concurrency itself lives inside MongoDB and cannot
- * be observed from here.
+ * Since 2026-10-25 the award runs inside the review's own transaction
+ * (`ReviewsService.create`), so the review and its points commit together or
+ * not at all. These tests pin the shape of the database calls that makes that
+ * true: every write joins the caller's session, the once-per-order guard sits
+ * in the filters (MongoDB evaluates it under the document write lock), and
+ * nothing outside MongoDB runs before the commit. The behaviour itself, over
+ * a real replica set, is in reviews/__tests__/review-create-structured and
+ * review-moderators, and loyalty/__tests__/order-once.
  */
 
 import { getModelToken } from '@nestjs/mongoose';
@@ -28,25 +26,42 @@ import { ReferredIdentity } from '../../schemas/referred-identity.schema';
 import { GAMIFICATION_CONSTANTS, GamificationService } from '../gamification.service';
 
 import type { TestingModule } from '@nestjs/testing';
+import type { ClientSession } from 'mongoose';
 
 describe('GamificationService.awardReviewPoints', () => {
   let service: GamificationService;
 
   const userId = new Types.ObjectId().toHexString();
   const orderId = new Types.ObjectId().toHexString();
+  const session = { id: 'the-review-transaction' } as unknown as ClientSession;
+  const creditedAccount = { _id: new Types.ObjectId(), totalPoints: 40 };
 
-  const loyaltyModel = {
-    updateOne: jest.fn(),
-    exists: jest.fn(),
+  const loyaltyModel = { updateOne: jest.fn() };
+  const loyaltyService = {
+    creditPointsInTransaction: jest.fn(),
+    afterPointsCredited: jest.fn(),
   };
-  const loyaltyService = { addPoints: jest.fn() };
+
+  /** The `updateOne` calls: [0] opens the account if missing, [1] is the ledger. */
+  const openCall = () =>
+    loyaltyModel.updateOne.mock.calls[0] as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
+  const ledgerCall = () =>
+    loyaltyModel.updateOne.mock.calls[1] as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    // Default: the claim succeeds — this order had not been reviewed before.
     loyaltyModel.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
-    loyaltyModel.exists.mockResolvedValue({ _id: new Types.ObjectId() });
-    loyaltyService.addPoints.mockResolvedValue(undefined);
+    // Default: the points are credited (no review row for this order yet).
+    loyaltyService.creditPointsInTransaction.mockResolvedValue(creditedAccount);
+    loyaltyService.afterPointsCredited.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -63,162 +78,129 @@ describe('GamificationService.awardReviewPoints', () => {
     service = module.get(GamificationService);
   });
 
-  describe('the claim is atomic', () => {
-    it('puts the duplicate check in the filter, not in application code', async () => {
-      /*
-       * This is the whole fix. Evaluating "not already claimed" inside the
-       * filter makes MongoDB test it under the document write lock, so exactly
-       * one of two concurrent claims can match. Reading the array first and
-       * checking it in Node cannot be made safe by any amount of care.
-       */
-      await service.awardReviewPoints(userId, orderId);
+  describe('every write joins the review transaction', () => {
+    it('opens the account, credits the points and records the ledger in the caller session', async () => {
+      await service.awardReviewPoints(userId, orderId, session);
 
-      const [filter] = loyaltyModel.updateOne.mock.calls[0];
+      expect(openCall()[2]).toMatchObject({ session });
+      expect(loyaltyService.creditPointsInTransaction).toHaveBeenCalledWith(
+        userId,
+        {
+          amount: GAMIFICATION_CONSTANTS.REVIEW_POINTS,
+          reason: 'Review submitted for order',
+          orderId,
+          bypassMultiplier: true,
+        },
+        { code: 'REVIEW_SUBMITTED' },
+        session,
+      );
+      expect(ledgerCall()[2]).toEqual({ session });
+    });
+
+    it('opens an account only when there is none: an upsert that sets fields on insert only', async () => {
+      await service.awardReviewPoints(userId, orderId, session);
+
+      const [filter, update, options] = openCall();
+      expect(filter).toEqual({ userId: expect.any(Types.ObjectId) });
+      expect(Object.keys(update)).toEqual(['$setOnInsert']);
+      expect(update['$setOnInsert']).toMatchObject({ totalPoints: 0, availablePoints: 0 });
+      expect(options).toMatchObject({ upsert: true });
+    });
+
+    it('runs nothing outside MongoDB: the leaderboard waits for the commit', async () => {
+      await service.awardReviewPoints(userId, orderId, session);
+
+      expect(loyaltyService.afterPointsCredited).not.toHaveBeenCalled();
+    });
+
+    it('afterReviewPointsCommitted hands the credited account to the after-commit step', async () => {
+      const result = await service.awardReviewPoints(userId, orderId, session);
+      expect(result.account).toBe(creditedAccount);
+
+      await service.afterReviewPointsCommitted(userId, orderId, creditedAccount as never);
+
+      expect(loyaltyService.afterPointsCredited).toHaveBeenCalledWith(userId, creditedAccount);
+    });
+
+    it('a failed credit is thrown, so the transaction (and the review) rolls back', async () => {
+      loyaltyService.creditPointsInTransaction.mockRejectedValue(new Error('write refused'));
+
+      await expect(service.awardReviewPoints(userId, orderId, session)).rejects.toThrow(
+        'write refused',
+      );
+      expect(loyaltyModel.updateOne).toHaveBeenCalledTimes(1); // the open, not the ledger
+    });
+  });
+
+  describe('paid once per order', () => {
+    it('pays a reviewed order with no text at all: there is no word minimum', async () => {
+      const result = await service.awardReviewPoints(userId, orderId, session);
+
+      expect(result).toEqual({
+        awarded: true,
+        pointsAwarded: GAMIFICATION_CONSTANTS.REVIEW_POINTS,
+        account: creditedAccount,
+      });
+    });
+
+    it('a credit refused as already paid writes no ledger and reports nothing awarded', async () => {
+      // `pointsHistory` already holds a review row for this order (a review
+      // written again after a deletion): the credit's filter matched nothing.
+      loyaltyService.creditPointsInTransaction.mockResolvedValue(null);
+
+      const result = await service.awardReviewPoints(userId, orderId, session);
+
+      expect(result).toEqual({ awarded: false, pointsAwarded: 0 });
+      expect(loyaltyModel.updateOne).toHaveBeenCalledTimes(1); // the open, not the ledger
+    });
+
+    it('credits before the ledger: the uncapped history is the once-per-order guard', async () => {
+      await service.awardReviewPoints(userId, orderId, session);
+
+      const [creditedAt] = loyaltyService.creditPointsInTransaction.mock.invocationCallOrder;
+      const ledgerAt = loyaltyModel.updateOne.mock.invocationCallOrder[1];
+      expect(creditedAt).toBeDefined();
+      expect(ledgerAt).toBeDefined();
+      expect(Number(creditedAt)).toBeLessThan(Number(ledgerAt));
+    });
+  });
+
+  describe('the ledger update', () => {
+    it('puts the duplicate check in the filter, not in application code', async () => {
+      await service.awardReviewPoints(userId, orderId, session);
+
+      const [filter] = ledgerCall();
       expect(filter).toEqual({
         userId: expect.any(Types.ObjectId),
         'reviewTracking.reviewedOrderIds': { $ne: expect.any(Types.ObjectId) },
       });
-      expect(filter['reviewTracking.reviewedOrderIds'].$ne.toHexString()).toBe(orderId);
+      expect(
+        (filter['reviewTracking.reviewedOrderIds'] as { $ne: Types.ObjectId }).$ne.toHexString(),
+      ).toBe(orderId);
     });
 
-    it('claims and increments in one update', async () => {
-      // Two updates would reintroduce the lost-update window they replaced,
-      // just between the push and the $inc instead.
-      await service.awardReviewPoints(userId, orderId);
+    it('claims and increments in one update, with $inc rather than a computed total', async () => {
+      await service.awardReviewPoints(userId, orderId, session);
 
-      expect(loyaltyModel.updateOne).toHaveBeenCalledTimes(1);
-
-      const [, update] = loyaltyModel.updateOne.mock.calls[0];
-      expect(update.$inc).toEqual({
+      const [, update] = ledgerCall();
+      expect(update).not.toHaveProperty('$set');
+      expect(update['$inc']).toEqual({
         'reviewTracking.totalReviewsCount': 1,
         'reviewTracking.totalReviewPoints': GAMIFICATION_CONSTANTS.REVIEW_POINTS,
       });
     });
 
-    it('uses $inc rather than writing a computed total', async () => {
-      // A computed total is a read-modify-write wearing a different hat: two
-      // concurrent reviews would each write "the count I read, plus one".
-      const [, update] = (await service
-        .awardReviewPoints(userId, orderId)
-        .then(() => loyaltyModel.updateOne.mock.calls[0])) as [unknown, Record<string, unknown>];
+    it('bounds the ledger with $slice and stores the order id as an ObjectId', async () => {
+      await service.awardReviewPoints(userId, orderId, session);
 
-      expect(update).not.toHaveProperty('$set');
-      expect(update).toHaveProperty('$inc');
-    });
-
-    it('bounds the ledger with $slice so it cannot grow forever', async () => {
-      // The array gains an entry per reviewed order and is never pruned by
-      // anything else. Unbounded, it walks toward the 16 MB document limit,
-      // which fails hard and without warning.
-      await service.awardReviewPoints(userId, orderId);
-
-      const [, update] = loyaltyModel.updateOne.mock.calls[0];
-      expect(update.$push['reviewTracking.reviewedOrderIds'].$slice).toBe(
-        -LOYALTY_REVIEWED_ORDER_IDS_MAX,
-      );
-    });
-
-    it('stores the order id as an ObjectId, not a string', async () => {
-      // The field is `[Types.ObjectId]`. Pushing a string would make the $ne
-      // guard never match on the next claim — silently restoring the double-award
-      // bug while every test that only checks "it was pushed" still passed.
-      await service.awardReviewPoints(userId, orderId);
-
-      const [, update] = loyaltyModel.updateOne.mock.calls[0];
-      const [pushed] = update.$push['reviewTracking.reviewedOrderIds'].$each;
+      const [, update] = ledgerCall();
+      const push = (update['$push'] as Record<string, { $each: unknown[]; $slice: number }>)[
+        'reviewTracking.reviewedOrderIds'
+      ];
+      expect(push?.$slice).toBe(-LOYALTY_REVIEWED_ORDER_IDS_MAX);
+      const [pushed] = push?.$each ?? [];
       expect(pushed).toBeInstanceOf(Types.ObjectId);
-      expect(pushed.toHexString()).toBe(orderId);
-    });
-  });
-
-  describe('ordering of the two writes', () => {
-    it('claims before awarding, so a crash between them cannot pay twice', async () => {
-      /*
-       * The two writes are not in a transaction, so one must go first and the
-       * gap must be survivable. Claim-then-award loses a user 10 points on a
-       * crash; award-then-claim lets them re-review and be paid again. Failing
-       * closed on the money is the correct trade, and it is invisible unless
-       * pinned here.
-       */
-      await service.awardReviewPoints(userId, orderId);
-
-      // `invocationCallOrder` is a global monotonic counter across all jest
-      // mocks, so comparing the two first calls gives real relative ordering
-      // without custom mock implementations.
-      const [claimedAt] = loyaltyModel.updateOne.mock.invocationCallOrder;
-      const [awardedAt] = loyaltyService.addPoints.mock.invocationCallOrder;
-
-      // Both must exist before comparing, or an ordering assertion could pass
-      // vacuously because one of the calls never happened at all.
-      expect(claimedAt).toBeDefined();
-      expect(awardedAt).toBeDefined();
-      expect(Number(claimedAt)).toBeLessThan(Number(awardedAt));
-    });
-
-    it('propagates a failed award instead of reporting success', async () => {
-      // The claim is already committed and the points are not credited. The
-      // caller must not be told this succeeded, or the discrepancy is invisible.
-      loyaltyService.addPoints.mockRejectedValue(new Error('points ledger unavailable'));
-
-      await expect(service.awardReviewPoints(userId, orderId)).rejects.toThrow(
-        'points ledger unavailable',
-      );
-    });
-  });
-
-  describe('rejections', () => {
-    it('pays a reviewed order with no text at all: there is no word minimum any more', async () => {
-      // A review is stars plus highlights (owner, 2026-10-24); the old six-word
-      // rule refused every one of them.
-      const result = await service.awardReviewPoints(userId, orderId);
-
-      expect(result).toEqual({
-        awarded: true,
-        pointsAwarded: GAMIFICATION_CONSTANTS.REVIEW_POINTS,
-      });
-      expect(loyaltyService.addPoints).toHaveBeenCalledTimes(1);
-    });
-
-    it('reports a duplicate when the order was already claimed', async () => {
-      loyaltyModel.updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
-      loyaltyModel.exists.mockResolvedValue({ _id: new Types.ObjectId() });
-
-      const result = await service.awardReviewPoints(userId, orderId);
-
-      expect(result).toEqual({
-        awarded: false,
-        pointsAwarded: 0,
-        reason: 'Already reviewed this order',
-      });
-      // The decisive assertion: a duplicate must not reach the points ledger.
-      expect(loyaltyService.addPoints).not.toHaveBeenCalled();
-    });
-
-    it('distinguishes a missing account from a duplicate', async () => {
-      // Both surface as matchedCount 0. Collapsing them would report a genuine
-      // data problem as an ordinary duplicate submission and hide it.
-      loyaltyModel.updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
-      loyaltyModel.exists.mockResolvedValue(null);
-
-      const result = await service.awardReviewPoints(userId, orderId);
-
-      expect(result.reason).toBe('Loyalty account not found');
-      expect(loyaltyService.addPoints).not.toHaveBeenCalled();
-    });
-
-    it('does not pay a second time when the same claim is replayed', async () => {
-      // End-to-end shape of the bug this fixes: first call wins, second finds
-      // the guard already satisfied and is refused.
-      loyaltyModel.updateOne
-        .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 })
-        .mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 });
-
-      const first = await service.awardReviewPoints(userId, orderId);
-      const second = await service.awardReviewPoints(userId, orderId);
-
-      expect(first.awarded).toBe(true);
-      expect(second.awarded).toBe(false);
-      expect(loyaltyService.addPoints).toHaveBeenCalledTimes(1);
+      expect((pushed as Types.ObjectId).toHexString()).toBe(orderId);
     });
   });
 });

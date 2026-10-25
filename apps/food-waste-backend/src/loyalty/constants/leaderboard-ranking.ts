@@ -25,6 +25,28 @@ export const LEADERBOARD_PARTICIPANT_FILTER = {
 } as const;
 
 /**
+ * Who is ranked for a season's prizes: a participant who has earned points.
+ *
+ * Owner rule (2026-10-25): an account with 0 points earns nothing, neither the
+ * grand prize nor the discount, even when so few played that it would sit
+ * inside the winning ranks. So prize ranks are counted among accounts with
+ * points only.
+ *
+ * `totalPoints` is never negative (schema `min: 0`) and `LEADERBOARD_SORT`
+ * puts the most points first, so every 0-point account sorts after every
+ * account with points: leaving them out changes no other account's rank. The
+ * public leaderboard still lists them (at its tail), and the rank it shows an
+ * account with points is the rank its prize is decided on.
+ *
+ * Served by the `{ isActive, totalPoints, _id }` index (equality, then a range
+ * on the first sort key).
+ */
+export const PRIZE_RANKING_FILTER = {
+  ...LEADERBOARD_PARTICIPANT_FILTER,
+  totalPoints: { $gt: 0 },
+} as const;
+
+/**
  * Ties break on `_id`, so the older account ranks higher.
  *
  * Any stable tiebreak would do; what matters is that there *is* one. Sorting on

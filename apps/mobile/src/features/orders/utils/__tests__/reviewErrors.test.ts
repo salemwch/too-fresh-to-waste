@@ -4,14 +4,13 @@
  * type-check keys, so a code without its translation would ship as a raw key
  * path, in the locale nobody tested. This checks that chain, the mapping
  * itself (a known code gets its own message, anything else the generic one,
- * never the server's text), and that every mapped code is one the backend
- * declares, so a code renamed there fails here instead of quietly turning
- * into "could not submit".
+ * never the server's text). The codes come from `@foodwaste/shared`; that
+ * each is a backend catalog code, and that the list is what the create path
+ * throws, is checked by the backend (shared-error-codes.spec.ts,
+ * review-create-error-codes.spec.ts).
  */
 
-import { readFileSync } from 'fs';
-import { join } from 'path';
-
+import { REVIEW_CREATE_ERROR_CODES } from '@foodwaste/shared';
 import { AxiosError } from 'axios';
 
 import ar from '@/i18n/locales/ar.json';
@@ -22,10 +21,10 @@ import { toServiceError } from '@/utils/serviceError';
 
 import {
   isReviewAlreadyDone,
-  REVIEW_ALREADY_DONE_CODES,
   REVIEW_ALREADY_REVIEWED_KEY,
   REVIEW_ERROR_KEYS,
   REVIEW_GENERIC_ERROR_KEY,
+  REVIEW_REFUSAL_KEYS,
   reviewErrorKey,
 } from '../reviewErrors';
 
@@ -126,122 +125,35 @@ describe('isReviewAlreadyDone', () => {
   });
 });
 
-describe('the review codes the app maps exist in the backend catalog', () => {
-  const catalog = readFileSync(
-    join(__dirname, '../../../../../../food-waste-backend/src/common/errors/catalog/en.ts'),
-    'utf8',
-  );
-  const declared = (code: string) => new RegExp(`^\\s+${code}:`, 'm').test(catalog);
-
-  it.each([...REVIEW_ALREADY_DONE_CODES, ...REVIEW_ERROR_KEYS.keys()])('%s', code => {
-    expect(declared(code)).toBe(true);
-  });
-
-  it('the check can fail (a made-up code is not found)', () => {
-    expect(declared('NOT_A_REAL_CODE_XYZ')).toBe(false);
-  });
-});
-
-/**
- * The claim in reviewErrors.ts, made checkable: every code `POST /reviews`
- * refuses with has its own copy, unless it is listed below as deliberately
- * generic.
- *
- * A source read, not an import, because nothing else lists them: the codes
- * cross the HTTP boundary as plain strings, and neither the generated OpenAPI
- * types nor the catalog say which endpoint throws which code. So this reads
- * the controller's and the service's `create`, and every `this.<method>(` of
- * the same file they call, and collects the `appError('...')` and
- * `code: '...'` codes in them. The imported helpers create calls
- * (review-highlights, recomputeEstablishmentReviewStats) throw no coded error
- * today; a new coded throw there would not be seen by this scan.
- */
-describe('every code the review create path throws has its copy', () => {
-  // Whole paths, so scripts/ci/plan.sh's cross-read table (checked by
-  // scripts/__tests__/plan.test.mjs) sees what this suite reads.
-  const CONTROLLER = join(
-    __dirname,
-    '../../../../../../food-waste-backend/src/reviews/reviews.controller.ts',
-  );
-  const SERVICE = join(
-    __dirname,
-    '../../../../../../food-waste-backend/src/reviews/reviews.service.ts',
-  );
-
+describe('every code the create route answers with has its answer', () => {
   /**
-   * Codes the generic "could not submit, try again" is the right answer for,
-   * and why. A code here must still be thrown (checked below), so the list
-   * cannot outlive the reason.
+   * The codes the generic "could not submit, try again" is the right answer
+   * for (the reasons are on each entry in reviewErrors.ts). Pinned, so a code
+   * does not fall to the generic copy by a slip in the table.
    */
-  const DELIBERATELY_GENERIC: ReadonlyMap<string, string> = new Map([
-    ['REVIEW_FAILED', 'a 500: nothing the user did, so trying again is the advice'],
-    [
-      'REVIEWS_LOAD_FAILED',
-      'a 500 after the save; a retry answers REVIEW_ALREADY_EXISTS and the sheet closes',
-    ],
-    ['AUTH_REQUIRED', 'unreachable: the JWT guard refuses a request with no user first'],
-  ]);
+  const DELIBERATELY_GENERIC = ['AUTH_REQUIRED', 'REVIEWS_LOAD_FAILED', 'REVIEW_FAILED'];
 
-  /** The body of a class method, from its signature to the closing brace at class indent. */
-  function methodBody(source: string, name: string): string | undefined {
-    const start = new RegExp(
-      String.raw`^ {2}(?:(?:private|public|protected)\s+)?(?:async\s+)?${name}\(`,
-      'm',
-    ).exec(source);
-    if (start === null) return undefined;
-    const rest = source.slice(start.index);
-    const end = /\r?\n {2}\}\r?\n/.exec(rest);
-    return end === null ? rest : rest.slice(0, end.index + end[0].length);
-  }
-
-  /** Codes thrown by `entry` and, transitively, by the same-file methods it calls. */
-  function thrownCodes(file: string, entry: string): Set<string> {
-    const source = readFileSync(file, 'utf8');
-    const codes = new Set<string>();
-    const seen = new Set<string>();
-    const queue = [entry];
-    while (queue.length > 0) {
-      const name = queue.pop() as string;
-      if (seen.has(name)) continue;
-      seen.add(name);
-      const body = methodBody(source, name);
-      if (body === undefined) continue;
-      for (const m of body.matchAll(/appError\(\s*['"]([A-Z0-9_]+)['"]/g))
-        codes.add(m[1] as string);
-      for (const m of body.matchAll(/\bcode:\s*['"]([A-Z0-9_]+)['"]/g)) codes.add(m[1] as string);
-      for (const m of body.matchAll(/\bthis\.(\w+)\(/g)) queue.push(m[1] as string);
-    }
-    return codes;
-  }
-
-  const thrown = [
-    ...new Set([...thrownCodes(CONTROLLER, 'create'), ...thrownCodes(SERVICE, 'create')]),
-  ].sort();
-
-  it('the scan reads the create path (a code thrown first in it is found)', () => {
-    // If the method could not be found the set would be empty and every case
-    // below would pass for nothing.
-    expect(thrown).toEqual(
-      expect.arrayContaining(['REVIEW_ORDER_REQUIRED', 'REVIEW_ALREADY_EXISTS']),
-    );
-  });
-
-  it.each(thrown)('%s has its own copy, or is deliberately generic', code => {
-    const handledAs = REVIEW_ERROR_KEYS.has(code)
-      ? 'own copy'
-      : REVIEW_ALREADY_DONE_CODES.includes(code)
+  it.each([...REVIEW_CREATE_ERROR_CODES])('%s', code => {
+    const answer = isReviewAlreadyDone(answered(400, code))
+      ? 'already reviewed'
+      : reviewErrorKey(answered(400, code)) === REVIEW_GENERIC_ERROR_KEY
+        ? 'generic'
+        : 'own copy';
+    const expected =
+      code === 'REVIEW_ALREADY_EXISTS'
         ? 'already reviewed'
-        : DELIBERATELY_GENERIC.has(code)
+        : DELIBERATELY_GENERIC.includes(code)
           ? 'generic'
-          : 'UNMAPPED';
-    expect({ code, handledAs }).not.toEqual({ code, handledAs: 'UNMAPPED' });
+          : 'own copy';
+    expect({ code, answer }).toEqual({ code, answer: expected });
   });
 
-  it.each([...DELIBERATELY_GENERIC.keys()])(
-    '%s (deliberately generic) is still thrown there',
-    code => {
-      expect(thrown).toContain(code);
-      expect(REVIEW_ERROR_KEYS.has(code)).toBe(false);
-    },
-  );
+  it('answers no code outside the shared list (the table is the list)', () => {
+    expect(Object.keys(REVIEW_REFUSAL_KEYS).sort()).toEqual([...REVIEW_CREATE_ERROR_CODES].sort());
+    expect(
+      DELIBERATELY_GENERIC.every(code =>
+        (REVIEW_CREATE_ERROR_CODES as readonly string[]).includes(code),
+      ),
+    ).toBe(true);
+  });
 });

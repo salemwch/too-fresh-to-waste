@@ -1,4 +1,4 @@
-import type { LocalisedText } from '@foodwaste/shared';
+import type { CycleStatus, LocalisedText } from '@foodwaste/shared';
 
 interface PrizeOptionData {
   _id: string;
@@ -39,7 +39,7 @@ interface VotingWinnerData {
 export interface VotingCycleRow {
   _id: string;
   name: string;
-  status: string;
+  status: CycleStatus;
   cycleNumber: number;
   cycleStartDate: string;
   cycleEndDate: string;
@@ -47,6 +47,11 @@ export interface VotingCycleRow {
   seasonBagProgress?: number;
   minimumBags?: number;
   recipientCount?: number;
+  /**
+   * The season discount in percent. Absent from an API older than the field:
+   * read through `resolveSeasonDiscountPercent`, which falls back to 10.
+   */
+  discountPercent?: number;
   prizes: PrizeOptionData[];
   winner: VotingWinnerData | null;
   ballotOpensAt: string | null;
@@ -62,9 +67,13 @@ export interface CreateCyclePayload {
   seasonBagTarget: number;
   minimumBags: number;
   recipientCount: number;
+  /** Omitted unless the admin changed it: the server then keeps (or defaults to) 10. */
+  discountPercent?: number;
   prizes: Array<{
     name: string;
+    nameI18n?: LocalisedText;
     description: string;
+    descriptionI18n?: LocalisedText;
     imageUrl?: string;
     category: string;
     value: string;
@@ -78,6 +87,7 @@ export interface UpdateCyclePayload {
   seasonBagTarget?: number;
   minimumBags?: number;
   recipientCount?: number;
+  discountPercent?: number;
   prizes?: CreateCyclePayload['prizes'];
 }
 
@@ -115,6 +125,8 @@ export interface PrizeClaimRow {
   totalPoints: number;
   cycleNumber: number;
   source: 'bag_goal' | 'voting';
+  /** A discount claim's percent, kept from its season; absent on older claims (10). */
+  discountPercent?: number;
   establishmentName?: string;
   voucherCode?: string;
   adminNotes?: string;

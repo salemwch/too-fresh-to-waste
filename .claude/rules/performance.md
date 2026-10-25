@@ -1,3 +1,9 @@
+---
+paths:
+  - 'apps/**/*.ts'
+  - 'apps/**/*.tsx'
+---
+
 # Performance Standards
 
 Speed and smoothness are a **product requirement**, not an optimisation pass.

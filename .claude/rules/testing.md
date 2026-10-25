@@ -112,3 +112,20 @@ npx jest <pattern> --runInBand      # a single suite
 
 Run `tsc --noEmit` **after** the last test file is written — running it earlier
 means the type-checker never sees the new code.
+
+## Run what the change can break, then the gate once
+
+While working, run the related tests only (`jest --findRelatedTests <files>`, or
+the spec paths; real MongoDB through
+`pnpm --filter @foodwaste/backend test:db:local <path>`). The full suites run
+once, at the end, as the gate for the scope. Running every suite after every
+edit costs minutes and output without catching anything the final gate misses.
+
+## Mutation testing is a command (backend)
+
+`pnpm --filter @foodwaste/backend mutate:changed [files]` runs StrykerJS on the
+backend files the branch changed (unit suites; `STRYKER_SUITE=db` runs the
+real-MongoDB suites, one runner at a time) and prints every surviving mutant. A
+survivor is a line no test would notice breaking: add the test or say why the
+line cannot matter. Incremental: a rerun only re-tests what changed. Web and
+mobile still mutate by hand (rule 5).

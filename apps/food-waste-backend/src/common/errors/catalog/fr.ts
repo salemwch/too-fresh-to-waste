@@ -201,6 +201,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   CHALLENGE_NOT_ENDED: 'Aucun défi n’est encore terminé : il n’y a pas de prix à réclamer.',
   REFERRER_NOT_FOUND: 'Ce lien de parrainage n’est pas valide.',
   LEADERBOARD_NOT_LISTED: 'Vous n’êtes pas dans le classement.',
+  PRIZE_NO_POINTS:
+    'Les prix vont aux joueurs qui ont gagné des points cette saison. Vous n’en aviez aucun à sa fin.',
   LEADERBOARD_CLAIM_GRAND_PRIZE:
     'Vous êtes dans le haut du classement : réclamez le grand prix plutôt qu’une réduction.',
   MODERATION_CONFLICT: 'Impossible d’appliquer : le compte a déjà une action incompatible.',
@@ -346,7 +348,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   INVALID_PRIZE: 'Ce prix ne fait pas partie du vote.',
   SNAPSHOT_NOT_READY: 'Le vote est en préparation. Réessayez dans quelques minutes.',
   NO_ACTIVE_CYCLE: 'Il n’y a pas de vote communautaire en ce moment.',
-  FIELD_LOCKED_AFTER_ACTIVATION: 'Ce champ ne peut plus être modifié : le vote a commencé.',
+  FIELD_LOCKED_AFTER_ACTIVATION: 'Ce champ ne peut plus être modifié : la saison a commencé.',
   VOTE_FIRST_TO_SEE_RESULTS: 'Votez d’abord pour voir les résultats.',
   VOTING_CYCLE_EXISTS: 'Un autre vote est déjà en cours.',
   VOTING_CYCLE_CHANGED: 'Ce vote a changé pendant votre modification. Actualisez et réessayez.',
@@ -361,6 +363,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'La liste des votants ne peut être reconstruite que pendant un vote ouvert et pas encore prêt.',
   VOTING_CYCLE_NOT_FOUND: 'Nous n’avons pas trouvé ce vote.',
   VOTING_PRIZE_ALREADY_CLAIMED: 'Vous avez déjà réclamé votre prix pour ce vote.',
+  VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
+    'La réduction de cette saison ne peut plus être modifiée : des joueurs l’ont déjà réclamée.',
   VALIDATION_FAILED: 'Certaines informations ne sont pas valides. Vérifiez-les et réessayez.',
   VALIDATION_REQUIRED: 'Ce champ est obligatoire.',
   VALIDATION_EMAIL: 'Saisissez une adresse e-mail valide.',
@@ -405,6 +409,14 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   OFFER_SUSPENDED: 'Notre équipe a suspendu cette offre, son statut ne peut donc pas être modifié.',
   OFFER_WINDOW_PASSED:
     'Cette offre est terminée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
+  OFFER_CANCELLED:
+    'Cette offre a été annulée. Réactivez-la avec de nouvelles dates pour la remettre en vente.',
+  OFFER_END_IN_PAST: 'La date de fin doit être dans le futur.',
+  OFFER_CHANGED: 'Cette offre a changé pendant votre modification. Actualisez et réessayez.',
+  OFFER_QUANTITY_BELOW_COMMITTED:
+    'Des clients ont déjà réservé ou acheté {committed} paniers de cette offre. La quantité ne peut pas être inférieure.',
+  OFFER_NO_BAGS_LEFT:
+    'Tous les paniers de cette offre sont réservés ou vendus. Augmentez la quantité pour la remettre en vente.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Votre établissement est en attente d’approbation. Vous pourrez publier des offres une fois qu’il aura été approuvé.',
   ESTABLISHMENT_SUSPENDED:

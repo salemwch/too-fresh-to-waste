@@ -375,9 +375,7 @@ describe('plan.sh runs the suites that read a changed file of another workspace'
   it('finds the cross-reads it is meant to see (the scan is not blind)', () => {
     const seen = reads.map(r => `${r.reader} <- ${r.path}`);
     for (const known of [
-      'mobile <- apps/food-waste-backend/src/common/errors/catalog/en.ts',
-      'mobile <- apps/food-waste-backend/src/reviews/reviews.service.ts',
-      'mobile <- apps/web/src/lib/mobile-app-link.ts',
+      'mobile <- apps/web/public/.well-known/apple-app-site-association',
       'backend <- apps/mobile/src/i18n/locales/',
       'backend <- apps/web/src/messages/',
     ]) {

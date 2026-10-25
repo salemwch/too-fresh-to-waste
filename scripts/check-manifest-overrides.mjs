@@ -175,7 +175,7 @@ if (findings.length > 0) {
   for (const f of findings) console.error(`  ${f}`);
   console.error(
     '\nRaise the manifest to match. `pnpm audit` cannot see this - it reads the\n' +
-      'resolved tree, not the declaration. See .claude/rules/dependencies.md,\n' +
+      'resolved tree, not the declaration. See docs/decisions/dependency-history.md,\n' +
       '"An override can hide a vulnerable pin in an app manifest".\n',
   );
 }
@@ -189,7 +189,7 @@ if (openOverrides.length > 0) {
   console.error(
     '\nBound each at the major the lockfile resolves today (`^x`), not at the\n' +
       'security floor if the tree has already moved past it. See\n' +
-      '.claude/rules/dependencies.md, 2026-10-12.\n',
+      'docs/decisions/dependency-history.md, 2026-10-12.\n',
   );
 }
 

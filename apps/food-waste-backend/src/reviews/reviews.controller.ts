@@ -41,6 +41,16 @@ import { ReviewStatus } from './schemas/review.schema';
 
 import { appError } from '../common/errors';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
+
+/**
+ * Who works the review moderation queue: the routes the admin reviews page
+ * calls (pending, flagged, moderate) and bulk moderation, the same job on
+ * several reviews (owner, 2026-10-25). The web admits both roles to that page.
+ * Deleting a review stays an administrator's: hiding or rejecting it is the
+ * moderator's tool.
+ */
+const REVIEW_MODERATION_ROLES = [UserRole.ADMIN, UserRole.MODERATOR] as const;
+
 @ApiTags('Reviews')
 @Controller('reviews')
 @UseGuards(JwtAuthGuard)
@@ -64,8 +74,10 @@ export class ReviewsController {
     status: 201,
     description: 'Review created and public',
     schema: {
+      // The envelope only: the interceptor keeps `message` and `data` of what
+      // the handler returns, so its `success` never reaches the client.
       example: {
-        success: true,
+        status: 201,
         message: 'Review created successfully',
         data: {
           id: '507f1f77bcf86cd799439011',
@@ -74,6 +86,7 @@ export class ReviewsController {
           status: 'approved',
           createdAt: '2024-08-30T10:00:00.000Z',
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -320,8 +333,8 @@ export class ReviewsController {
 
   @Get('moderation/pending')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get reviews pending moderation (Admin only)' })
+  @Roles(...REVIEW_MODERATION_ROLES)
+  @ApiOperation({ summary: 'Get reviews pending moderation (admin or moderator)' })
   @ApiResponse({ status: 200, description: 'Pending reviews retrieved successfully' })
   async getPendingReviews(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
@@ -355,8 +368,8 @@ export class ReviewsController {
 
   @Get('moderation/flagged')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get flagged reviews (Admin only)' })
+  @Roles(...REVIEW_MODERATION_ROLES)
+  @ApiOperation({ summary: 'Get flagged reviews (admin or moderator)' })
   @ApiResponse({ status: 200, description: 'Flagged reviews retrieved successfully' })
   async getFlaggedReviews(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
@@ -483,8 +496,8 @@ export class ReviewsController {
 
   @Patch(':id/moderate')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Moderate a review (Admin only)' })
+  @Roles(...REVIEW_MODERATION_ROLES)
+  @ApiOperation({ summary: 'Moderate a review (admin or moderator)' })
   @ApiResponse({ status: 200, description: 'Review moderated successfully' })
   async moderateReview(
     @ObjectIdParam('id') reviewId: string,
@@ -514,8 +527,8 @@ export class ReviewsController {
 
   @Post('bulk/moderate')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Bulk moderate multiple reviews (Admin only)' })
+  @Roles(...REVIEW_MODERATION_ROLES)
+  @ApiOperation({ summary: 'Bulk moderate multiple reviews (admin or moderator)' })
   @ApiResponse({ status: 200, description: 'Bulk moderation completed' })
   @HttpCode(HttpStatus.OK)
   async bulkModerateReviews(
@@ -633,17 +646,17 @@ export class ReviewsController {
   @Post(':id/share')
   @UseGuards(RolesGuard)
   @Roles(UserRole.CONSUMER, UserRole.MERCHANT)
-  @ApiOperation({ summary: 'Share a review (increments share count)' })
+  @ApiOperation({
+    summary: 'Share a review (increments share count)',
+    description:
+      'Counts one share. Any request body is ignored: no client sends one, and the platform string older versions read was never used.',
+  })
   @ApiResponse({ status: 200, description: 'Review shared successfully' })
   @HttpCode(HttpStatus.OK)
   @ApiResponse({ status: 404, description: 'Review not found' })
-  async shareReview(
-    @ObjectIdParam('id') reviewId: string,
-    @Body('platform') platform: string,
-    @Request() req: AuthenticatedRequest,
-  ) {
+  async shareReview(@ObjectIdParam('id') reviewId: string, @Request() req: AuthenticatedRequest) {
     try {
-      await this.reviewsService.incrementShareCount(reviewId, platform, reviewViewerOf(req.user));
+      await this.reviewsService.incrementShareCount(reviewId, reviewViewerOf(req.user));
 
       return {
         success: true,

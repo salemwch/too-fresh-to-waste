@@ -1,0 +1,85 @@
+# Subscription module
+
+A merchant pays for an establishment's subscription (tier `standard` or `pro`,
+cycle `monthly` or `yearly`) through Konnect. This module starts the payment,
+confirms it from Konnect's webhook, and sets the establishment's subscription
+fields. It also owns the payment client the rest of the backend uses
+(`KonnectService`, exported, with the stub swap-in for tests).
+
+The trial and the daily expiry scan live elsewhere
+(`admin/tasks/trial-expiry.task.ts`); this module's `subscription-period.ts`
+computes the expiry the scan reads.
+
+## Routes
+
+Controller `subscriptions` (`subscription.controller.ts`).
+
+| Route                                | Guard / role               | Service                                     | Notes                                                                                                                                                 |
+| ------------------------------------ | -------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET subscriptions/status`           | `JwtAuthGuard`, `MERCHANT` | `SubscriptionService.getStatus`             | optional `establishmentId`; `canPublishOffers` is false only when `suspended`                                                                         |
+| `POST subscriptions/initiate`        | `JwtAuthGuard`, `MERCHANT` | `SubscriptionService.initiatePayment`       | body `tier`, `cycle`, optional `establishmentId`; 400 `SUBSCRIPTION_RENEW_TOO_EARLY` when more than 7 days remain; 404 `MERCHANT_NOT_FOUND`           |
+| `POST subscriptions/webhook/konnect` | none (no guard)            | `SubscriptionService.handleWebhook`         | always answers `{ received: true }`; see Rules                                                                                                        |
+| `GET subscriptions/verify`           | `JwtAuthGuard`, `MERCHANT` | `SubscriptionService.handlePaymentCallback` | `paymentRef` query; `{ success, establishmentId? }`, read only; 403 `SUBSCRIPTION_NOT_YOURS`, 404 `ESTABLISHMENT_NOT_FOUND` from the ownership lookup |
+
+The establishment lookup (`findMerchantEstablishment`) matches on `ownerId`, so
+a merchant only reaches their own establishments.
+
+## Data
+
+No schema of its own. It writes the `Establishment` document:
+`subscriptionStatus`, `subscriptionTier`, `subscriptionCycle`,
+`subscriptionExpiresAt`, `isActive`, and the in-flight `pendingTier`,
+`pendingCycle` and `lastPaymentRef`. `User` is read for the payer's name and
+email.
+
+## Jobs and events
+
+No cron or queue here. On a confirmed payment the service emits
+`establishment.subscription.activated` through `EventBusService` (payload:
+`establishmentId`, `establishmentName`, `ownerId`, `tier`, `cycle`,
+`subscriptionExpiresAt`, `paymentRef`). Both writers also drop the
+establishment's detail cache key so the owner's read is fresh at once.
+
+## Rules
+
+- **Prices** (`subscription.service.ts`, `PRICES_MILLIMES`): standard 15,500
+  millimes a month, pro 30,500; yearly is twelve times the monthly price.
+- **Webhook** (`handleWebhook`): does not trust the body. It takes only
+  `payment_ref`, re-reads the payment from Konnect (`getPaymentDetails`), and
+  acts only on status `completed` for an establishment whose `lastPaymentRef`
+  matches. Anything else is logged and ignored, never an error to the caller.
+- **Amount check**: the captured amount must equal the price of the pending tier
+  and cycle; on a mismatch nothing is granted and the pending fields stay for
+  reconciliation.
+- **Duplicate delivery**: a webhook for an establishment already `paid` with
+  more than 7 days left is skipped.
+- **Expiry** (`subscription-period.ts`, `nextSubscriptionExpiry`): a month is 30
+  days, a year 365. Renewing early extends from the current expiry; a lapsed or
+  trial subscription restarts from now. The same function serves the admin
+  mark-as-paid path so the two cannot drift.
+- **Renewal window**: a `paid` establishment can start a new payment only within
+  7 days of expiry.
+- **Provider choice** (`payment-provider.factory.ts`): Konnect by default;
+  `PAYMENT_PROVIDER=stub` selects `StubPaymentService`, and the factory throws
+  `InsecurePaymentProviderError` at bootstrap when that is set with
+  `NODE_ENV=production`.
+
+## Configuration
+
+Names only, read through `ConfigService`:
+
+- `PAYMENT_PROVIDER` (default `konnect`), `NODE_ENV`
+- `KONNECT_API_KEY`, `KONNECT_WALLET_ID` (default empty), `KONNECT_API_URL`
+  (default the Konnect preprod URL)
+- `KONNECT_SUBSCRIPTION_SUCCESS_URL`, `KONNECT_SUBSCRIPTION_FAIL_URL` (defaults
+  on `http://localhost:3001/merchant/subscription/...`)
+- `KONNECT_WEBHOOK_URL` (default
+  `http://localhost:3000/api/v1/subscriptions/webhook/konnect`)
+
+## Tests
+
+- `__tests__/subscription-period.spec.ts`
+- `__tests__/webhook-amount-verification.spec.ts`
+- `services/konnect-millimes.spec.ts`
+- Related: `admin/__tests__/establishment-status-cache.integration.spec.ts`
+  (real MongoDB)

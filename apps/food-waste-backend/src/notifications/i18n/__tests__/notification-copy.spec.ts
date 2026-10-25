@@ -18,6 +18,7 @@ import {
   newReviewCopy,
   reviewSentence,
   noticeLocale,
+  seasonWinnerCopy,
   noticeWrapperCopy,
   trialExpiredCopy,
   trialExpiringSoonCopy,
@@ -398,5 +399,39 @@ describe('new review notice', () => {
         }
       });
     });
+  });
+});
+
+describe('season winner push', () => {
+  const PRIZE = 'Electric Scooter';
+
+  it('English keeps the wording the push shipped with', () => {
+    expect(seasonWinnerCopy('en', { rank: 2, prizeName: PRIZE })).toEqual({
+      title: '🎉 You won a prize!',
+      body: `You finished #2 on the leaderboard and won the ${PRIZE}. Claim your prize now!`,
+    });
+  });
+
+  it.each(['fr', 'ar'] as const)('%s carries the rank and the prize, in that language', locale => {
+    const { title, body } = seasonWinnerCopy(locale, { rank: 3, prizeName: PRIZE });
+
+    expect(body).toContain('3');
+    expect(body).toContain(PRIZE);
+    expect(`${title} ${body}`).not.toMatch(/\b(You|won|leaderboard|Claim)\b/);
+  });
+
+  it.each(LOCALES)('%s: no prize name, or a blank one, names the grand prize', locale => {
+    const unnamed = seasonWinnerCopy(locale, { rank: 1, prizeName: undefined });
+
+    expect(seasonWinnerCopy(locale, { rank: 1, prizeName: '   ' })).toEqual(unnamed);
+    expect(unnamed.body).toContain('1');
+    expect(unnamed.body).not.toMatch(/undefined|:\s*\./);
+    expect(unnamed.title.trim()).not.toBe('');
+  });
+
+  it('pins the unnamed English body', () => {
+    expect(seasonWinnerCopy('en', { rank: 1, prizeName: undefined }).body).toBe(
+      'You finished #1 on the leaderboard and won the grand prize. Claim it now!',
+    );
   });
 });

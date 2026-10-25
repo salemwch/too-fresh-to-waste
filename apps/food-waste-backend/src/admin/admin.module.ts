@@ -6,6 +6,7 @@ import { CommonModule } from '../common/common.module';
 import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
 import { DriversModule } from '../drivers/drivers.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { OffersModule } from '../offers/offers.module';
 import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import {
@@ -81,6 +82,7 @@ import { TrialExpiryTask } from './tasks/trial-expiry.task';
     UsersModule, // Provides UsersService (for delegated soft-delete in UserManagementService)
     DriversModule, // Provides DriversService (earnings roll-up reused by the fleet dashboard)
     PaymentModule, // Provides KonnectOrderService, RefundService, CommissionService
+    OffersModule, // Provides OffersService (the single-offer rules the bulk offer actions run)
 
     MongooseModule.forFeature([
       // Admin-specific schemas

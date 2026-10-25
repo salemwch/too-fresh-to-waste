@@ -5,8 +5,9 @@
  * Through the real validation pipe, `ReviewsController`, `ReviewsService`
  * (its transaction), `GamificationService` and `LoyaltyService` (the points
  * ledger), `ReviewEventListener` and `ReviewOwnerNotifier`. Stubbed at the
- * boundary only: the notification queue (the queued notice is captured; the
- * email itself is covered by review-owner-notification.integration.spec.ts),
+ * boundary only: the notice queue (its job runs at once) and the send (what it
+ * would send is captured; the email itself is covered by
+ * review-owner-notification.integration.spec.ts),
  * the leaderboard cache and the event bus transport (it hands the event to
  * the real listener, as EventEmitter2 does).
  *
@@ -56,10 +57,17 @@ import type { NotificationService } from '../../notifications/services/notificat
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { OrderSchema, OrderStatus } from '../../orders/schemas/order.schema';
 import { UserSchema } from '../../users/schemas/user.schema';
-import { ReviewOwnerNotifier } from '../review-owner-notifier.service';
+import { VotingCycleSchema } from '../../voting/schemas/voting-cycle.schema';
+import { ReviewOwnerNotifier, type ReviewOwnerNoticeJob } from '../review-owner-notifier.service';
 import { ReviewsController } from '../reviews.controller';
 import { ReviewsService } from '../reviews.service';
-import { ReviewSchema, ReviewStatus } from '../schemas/review.schema';
+import {
+  ONE_LIVE_REVIEW_PER_ORDER_INDEX,
+  ReviewSchema,
+  ReviewStatus,
+} from '../schemas/review.schema';
+
+import type { Queue } from 'bull';
 
 const MONGO_URI = requireMongoTestUri();
 
@@ -112,6 +120,7 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
     const userModel = connection.model('User', UserSchema);
     const offerModel = connection.model('Offer', OfferSchema);
     const accounts = connection.model('LoyaltyAccount', LoyaltyAccountSchema);
+    const seasons = connection.model('VotingCycle', VotingCycleSchema);
     // Collections exist before the first transaction writes to them.
     for (const name of [
       'reviews',
@@ -123,6 +132,10 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
     ]) {
       await connection.createCollection(name);
     }
+    // The one index this suite needs as production has it: one live review per order.
+    await db()
+      .collection('reviews')
+      .createIndex(ONE_LIVE_REVIEW_PER_ORDER_INDEX.fields, ONE_LIVE_REVIEW_PER_ORDER_INDEX.options);
 
     const loyalty = new LoyaltyService(
       accounts as never,
@@ -137,19 +150,26 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       {},
       loyalty,
       {},
-      {},
+      seasons,
     );
-    const notifier = new ReviewOwnerNotifier(
+    // The notice job runs as soon as it is queued; what it would send is captured.
+    const notifier: ReviewOwnerNotifier = new ReviewOwnerNotifier(
       reviewModel as never,
       establishmentModel as never,
       userModel as never,
       {
-        queueNotification: async (request: ISendNotificationRequest) => {
+        sendNotification: async (request: ISendNotificationRequest) => {
           queued.push(request);
           await Promise.resolve();
+          return { success: true };
         },
       } as unknown as NotificationService,
       { get: () => 'https://toofreshtowaste.com' } as unknown as ConfigService,
+      {
+        add: async (_name: string, job: { reviewId: string }) => {
+          await notifier.deliver(job.reviewId);
+        },
+      } as unknown as Queue<ReviewOwnerNoticeJob>,
     );
     const listener = new (ReviewEventListener as unknown as Ctor<ReviewEventListener>)(notifier);
     const eventBus = {
@@ -442,6 +462,71 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
     });
   });
 
+  describe('one live review per order', () => {
+    it('a live review of the order stored under another reviewer id still makes it reviewed', async () => {
+      // An order has one customer, so its review is the order's, not the
+      // reviewer's: a legacy row, or one written before an account merge,
+      // still counts.
+      const s = await scene();
+      await db()
+        .collection('reviews')
+        .insertOne({
+          reviewerId: new Types.ObjectId(),
+          establishmentId: new Types.ObjectId(s.establishmentId),
+          orderId: new Types.ObjectId(s.orderId),
+          type: 'order',
+          overallRating: 4,
+          status: ReviewStatus.APPROVED,
+          isDeleted: false,
+        });
+
+      const r = await post(minimal(s));
+
+      expect({ status: r.status, code: r.code }).toEqual({
+        status: 409,
+        code: 'REVIEW_ALREADY_EXISTS',
+      });
+      expect(await storedReviews(s)).toHaveLength(1);
+      expect(await reviewRows(s)).toHaveLength(0);
+    });
+
+    it('a deleted review of the order does not count: the order can be reviewed again', async () => {
+      const s = await scene();
+      await db()
+        .collection('reviews')
+        .insertOne({
+          reviewerId: new Types.ObjectId(s.reviewerId),
+          establishmentId: new Types.ObjectId(s.establishmentId),
+          orderId: new Types.ObjectId(s.orderId),
+          type: 'order',
+          overallRating: 2,
+          status: ReviewStatus.APPROVED,
+          isDeleted: true,
+        });
+
+      expect((await post(minimal(s))).status).toBe(201);
+    });
+
+    it('many requests at once for one order: one is written and paid, every other one is told it is already reviewed', async () => {
+      const s = await scene();
+
+      const replies = await Promise.all(
+        Array.from({ length: 6 }, async () => {
+          const reply = await post(minimal(s));
+          return reply;
+        }),
+      );
+
+      const outcomes = replies.map(r =>
+        r.status === 201 ? '201' : `${r.status} ${String(r.code)}`,
+      );
+      expect(outcomes.sort()).toEqual(['201', ...Array(5).fill('409 REVIEW_ALREADY_EXISTS')]);
+      expect(await storedReviews(s)).toHaveLength(1);
+      expect(await reviewRows(s)).toHaveLength(1);
+      expect(queued).toHaveLength(1);
+    });
+  });
+
   describe('what the product does not offer is refused, and nothing is written', () => {
     it.each([
       ['a highlight outside the set', { tags: ['delicious'] }],
@@ -534,6 +619,49 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       expect(again.status).toBe(409);
       expect(await establishmentOf(s)).toMatchObject({ averageRating: 4, totalReviews: 1 });
     });
+
+    // A write to the shop from outside the transaction lands between the
+    // transaction's start and its rating write: MongoDB refuses that write
+    // (WriteConflict) and aborts the transaction. `updateEstablishmentStats`
+    // logs and goes on, but the next operation or the commit carries the
+    // TransientTransactionError label, so `withTransaction` runs it again:
+    // the review is never committed with a rating it did not write.
+    it('a concurrent write to the shop during the review: the review is written once and the rating counts it', async () => {
+      const s = await scene();
+      const shops = connection.model('Establishment');
+      const real = shops.findByIdAndUpdate.bind(shops) as (...args: unknown[]) => unknown;
+      let staged = false;
+      const spy = jest.spyOn(shops, 'findByIdAndUpdate').mockImplementation(((
+        ...args: unknown[]
+      ) => {
+        const options = args[2] as { session?: unknown } | undefined;
+        if (!staged && options?.session) {
+          staged = true;
+          const query = real(...args) as { exec: () => Promise<unknown> };
+          const exec = query.exec.bind(query);
+          query.exec = async () => {
+            await db()
+              .collection('establishments')
+              .updateOne(
+                { _id: new Types.ObjectId(s.establishmentId) },
+                { $set: { description: 'touched' } },
+              );
+            const result = await exec();
+            return result;
+          };
+          return query;
+        }
+        return real(...args);
+      }) as never);
+
+      const a = await post(minimal(s, { overallRating: 3 }));
+      spy.mockRestore();
+
+      expect(staged).toBe(true);
+      expect(a.status).toBe(201);
+      expect(await storedReviews(s)).toHaveLength(1);
+      expect(await establishmentOf(s)).toMatchObject({ averageRating: 3, totalReviews: 1 });
+    });
   });
 
   /**
@@ -571,16 +699,13 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       await nothingWritten(s);
     });
 
-    it('an offer that does not exist: 404 OFFER_NOT_FOUND', async () => {
-      const s = await scene();
+    it('an offer the order bought that no longer exists: 404 OFFER_NOT_FOUND', async () => {
+      const gone = new Types.ObjectId();
+      const s = await scene('fr', {
+        items: [{ offerId: gone, offerTitle: 'Panier', quantity: 1 }],
+      });
 
-      const a = await post(
-        minimal(s, {
-          type: 'offer',
-          orderId: undefined,
-          offerId: new Types.ObjectId().toHexString(),
-        }),
-      );
+      const a = await post(minimal(s, { type: 'offer', offerId: gone.toHexString() }));
 
       expect({ status: a.status, code: a.code }).toEqual({ status: 404, code: 'OFFER_NOT_FOUND' });
       await nothingWritten(s);
@@ -648,7 +773,7 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       const owner = new Types.ObjectId(String(shop['ownerId']));
       callerId = owner.toHexString();
 
-      const a = await post(minimal(s, { type: 'establishment', orderId: undefined }));
+      const a = await post(minimal(s, { type: 'establishment' }));
 
       expect({ status: a.status, code: a.code }).toEqual({
         status: 403,
@@ -658,13 +783,14 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       await nothingWritten(s);
     });
 
-    it("an offer review, with no order, of another shop's offer: 400 REVIEW_OFFER_MISMATCH", async () => {
-      const s = await scene();
+    it("an order line whose offer is another shop's: 400 REVIEW_OFFER_MISMATCH", async () => {
       const elsewhere = await otherShop();
+      const foreign = new Types.ObjectId(elsewhere.offerId);
+      const s = await scene('fr', {
+        items: [{ offerId: foreign, offerTitle: 'Pizza', quantity: 1 }],
+      });
 
-      const a = await post(
-        minimal(s, { type: 'offer', orderId: undefined, offerId: elsewhere.offerId }),
-      );
+      const a = await post(minimal(s, { type: 'offer', offerId: elsewhere.offerId }));
 
       expect({ status: a.status, code: a.code }).toEqual({
         status: 400,
@@ -744,59 +870,186 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
 
       expect(a.status).toBe(201);
     });
+
+    // Mutation: the check asks that every line is the offer, not that one is.
+    it('an order of two offers: either one can be reviewed', async () => {
+      const s = await scene();
+      await db()
+        .collection('orders')
+        .updateOne({ _id: new Types.ObjectId(s.orderId) }, {
+          $push: {
+            items: { offerId: new Types.ObjectId(), offerTitle: 'Pain', quantity: 1 },
+          },
+        } as never);
+
+      const a = await post(minimal(s, { offerId: s.offerId }));
+
+      expect(a.status).toBe(201);
+    });
+
+    it('an order stored without lines names no offer: an offer review of it is refused', async () => {
+      const s = await scene();
+      await db()
+        .collection('orders')
+        .updateOne({ _id: new Types.ObjectId(s.orderId) }, { $unset: { items: '' } });
+
+      const a = await post(minimal(s, { offerId: s.offerId }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_OFFER_NOT_IN_ORDER',
+      });
+      expect(await reviewsBy(s)).toHaveLength(0);
+    });
   });
 
-  describe('one review per thing reviewed, by its type', () => {
-    it('an order review needs the order', async () => {
+  /**
+   * A customer reviews a shop only after buying from it (owner, 2026-10-25):
+   * every review names a fulfilled order of that shop, whatever its type. A
+   * shop or offer review used to need no purchase at all: any active consumer
+   * could rate any shop once, unverified and unpaid.
+   */
+  describe('a shop is reviewed only by someone who bought from it', () => {
+    it.each<[string, string | undefined, boolean]>([
+      ['a shop review', 'establishment', false],
+      ['an offer review', 'offer', true],
+      ['an order review', 'order', false],
+      ['a review with no type (the DTO default)', undefined, false],
+    ])('%s with no order: 400 REVIEW_ORDER_REQUIRED, nothing written', async (_l, type, offer) => {
       const s = await scene();
-      const a = await post(minimal(s, { orderId: undefined }));
+
+      const a = await post(
+        minimal(s, { type, orderId: undefined, ...(offer ? { offerId: s.offerId } : {}) }),
+      );
 
       expect({ status: a.status, code: a.code }).toEqual({
         status: 400,
         code: 'REVIEW_ORDER_REQUIRED',
       });
       expect(await reviewsBy(s)).toHaveLength(0);
+      expect(await reviewRows(s)).toHaveLength(0);
+      expect(queued).toHaveLength(0);
+      expect(await establishmentOf(s)).not.toHaveProperty('totalReviews');
     });
 
-    it('an offer review needs the offer', async () => {
+    it.each(['establishment', 'offer'])(
+      'a %s review with a fulfilled order of the shop: verified, the order rated, paid',
+      async type => {
+        const s = await scene();
+
+        const a = await post(minimal(s, { type, offerId: s.offerId }));
+
+        expect(a.status).toBe(201);
+        const [review] = await storedReviews(s);
+        expect(review?.['type']).toBe(type);
+        expect(review?.['isVerifiedPurchase']).toBe(true);
+        expect((await orderOf(s))['isRated']).toBe(true);
+        expect(await reviewRows(s)).toHaveLength(1);
+      },
+    );
+
+    it('a shop review on an order not yet fulfilled: 400 REVIEW_ORDER_NOT_COMPLETED', async () => {
+      const s = await scene('fr', { status: OrderStatus.READY_FOR_PICKUP });
+
+      const a = await post(minimal(s, { type: 'establishment' }));
+
+      expect({ status: a.status, code: a.code }).toEqual({
+        status: 400,
+        code: 'REVIEW_ORDER_NOT_COMPLETED',
+      });
+      expect(await reviewsBy(s)).toHaveLength(0);
+    });
+
+    it('an offer review needs the offer as well as the order', async () => {
       const s = await scene();
-      const a = await post(minimal(s, { type: 'offer', orderId: undefined }));
+      const a = await post(minimal(s, { type: 'offer' }));
 
       expect({ status: a.status, code: a.code }).toEqual({
         status: 400,
         code: 'REVIEW_OFFER_REQUIRED',
       });
+      expect(await reviewsBy(s)).toHaveLength(0);
     });
 
-    it('an offer reviewed twice without an order is refused the second time; another offer is not', async () => {
+    it('one review per order, whatever its type: a second one of another type is refused and pays nothing', async () => {
       const s = await scene();
-      const secondOffer = new Types.ObjectId();
+
+      expect((await post(minimal(s, { type: 'establishment' }))).status).toBe(201);
+      const asOffer = await post(minimal(s, { type: 'offer', offerId: s.offerId }));
+      const asOrder = await post(minimal(s, { type: 'order' }));
+
+      expect([asOffer.code, asOrder.code]).toEqual([
+        'REVIEW_ALREADY_EXISTS',
+        'REVIEW_ALREADY_EXISTS',
+      ]);
+      expect(await reviewsBy(s)).toHaveLength(1);
+      expect(await reviewRows(s)).toHaveLength(1);
+    });
+  });
+
+  /**
+   * Review points are paid the moment the review is written (owner,
+   * 2026-10-25): in the review's own transaction. They used to be paid after
+   * it committed, with no retry, so a failed award left the review standing
+   * and unpaid for good.
+   */
+  describe('the review points are written with the review, or neither is', () => {
+    it('a points write the database refuses takes the review with it: 500, nothing written, and a retry is paid', async () => {
+      const s = await scene();
+      // A ledger the update cannot write into: MongoDB refuses the `$push`.
       await db()
-        .collection('offers')
-        .insertOne({ _id: secondOffer, establishmentId: new Types.ObjectId(s.establishmentId) });
-      const offerReview = (offerId: string): Json =>
-        minimal(s, { type: 'offer', orderId: undefined, offerId });
+        .collection('loyaltyaccounts')
+        .updateOne(
+          { userId: new Types.ObjectId(s.reviewerId) },
+          { $set: { reviewTracking: 'unwritable' } },
+        );
 
-      expect((await post(offerReview(s.offerId))).status).toBe(201);
-      const again = await post(offerReview(s.offerId));
-      expect({ status: again.status, code: again.code }).toEqual({
-        status: 409,
-        code: 'REVIEW_ALREADY_EXISTS',
-      });
-      expect((await post(offerReview(secondOffer.toHexString()))).status).toBe(201);
-      expect(await reviewsBy(s)).toHaveLength(2);
+      const a = await post(minimal(s));
+
+      expect({ status: a.status, code: a.code }).toEqual({ status: 500, code: 'REVIEW_FAILED' });
+      expect(await reviewsBy(s)).toHaveLength(0);
+      expect(await reviewRows(s)).toHaveLength(0);
+      expect((await orderOf(s))['isRated']).not.toBe(true);
+      expect(await account(s)).toMatchObject({ availablePoints: 30, totalPoints: 30 });
+      expect(queued).toHaveLength(0);
+
+      // Once the ledger can be written, the same review goes through, paid.
+      await db()
+        .collection('loyaltyaccounts')
+        .updateOne({ userId: new Types.ObjectId(s.reviewerId) }, { $unset: { reviewTracking: 1 } });
+      expect((await post(minimal(s))).status).toBe(201);
+      expect(await reviewRows(s)).toHaveLength(1);
+      expect(await account(s)).toMatchObject({ availablePoints: 40, totalPoints: 40 });
     });
 
-    it('a shop review and an offer review of the same shop are different things: both accepted, each once', async () => {
+    it('a reviewer with no loyalty account yet is given one and paid with the review', async () => {
       const s = await scene();
-      const shopReview = minimal(s, { type: 'establishment', orderId: undefined });
-      const offerReview = minimal(s, { type: 'offer', orderId: undefined, offerId: s.offerId });
+      await db()
+        .collection('loyaltyaccounts')
+        .deleteOne({ userId: new Types.ObjectId(s.reviewerId) });
 
-      expect((await post(shopReview)).status).toBe(201);
-      expect((await post(offerReview)).status).toBe(201);
-      expect((await post(shopReview)).status).toBe(409);
-      expect((await post(offerReview)).status).toBe(409);
-      expect(await reviewsBy(s)).toHaveLength(2);
+      const a = await post(minimal(s));
+
+      expect(a.status).toBe(201);
+      expect(await reviewRows(s)).toHaveLength(1);
+      expect(await account(s)).toMatchObject({
+        availablePoints: 10,
+        lifetimePointsEarned: 10,
+        totalPoints: 10,
+        reviewTracking: { totalReviewsCount: 1, totalReviewPoints: 10 },
+      });
+    });
+
+    it('the ledger records the order once, with the counters', async () => {
+      const s = await scene();
+
+      expect((await post(minimal(s))).status).toBe(201);
+
+      const tracking = (await account(s))['reviewTracking'] as Json;
+      expect(tracking).toMatchObject({ totalReviewsCount: 1, totalReviewPoints: 10 });
+      expect(
+        (tracking['reviewedOrderIds'] as Types.ObjectId[]).map(id => id.toHexString()),
+      ).toEqual([s.orderId]);
     });
   });
 

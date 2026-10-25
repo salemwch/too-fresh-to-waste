@@ -11,6 +11,7 @@
  * because the user plans around what it says.
  */
 
+import { resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
@@ -157,10 +158,15 @@ const TierCard: React.FC<TierCardProps> = ({
 };
 
 export interface PrizeTierCardsProps {
-  /** Which tier the current user currently qualifies for. */
+  /**
+   * Which tier the current user currently qualifies for. `none` (an account
+   * with 0 points) marks neither card.
+   */
   userTier: RowTier;
   /** How many top ranks win the grand prize this season. */
   prizeRanks?: number;
+  /** The season's discount in percent; absent from an older API, which reads as 10. */
+  discountPercent?: number | undefined;
   /**
    * The prize this season elected. Undecided seasons pass `name: null` and get
    * the generic label — the card must never name a prize the vote has not
@@ -174,6 +180,7 @@ const UNDECIDED_PRIZE: GrandPrizePresentation = { icon: '🏆', name: null };
 const PrizeTierCardsComponent: React.FC<PrizeTierCardsProps> = ({
   userTier,
   prizeRanks = DEFAULT_PRIZE_RANKS,
+  discountPercent,
   grandPrize = UNDECIDED_PRIZE,
 }) => {
   const { t } = useTranslation();
@@ -198,7 +205,9 @@ const PrizeTierCardsComponent: React.FC<PrizeTierCardsProps> = ({
       <TierCard
         variant='discount'
         icon='🎁'
-        name={t('leaderboard.prizeDiscount')}
+        name={t('leaderboard.prizeDiscount', {
+          percent: resolveSeasonDiscountPercent(discountPercent),
+        })}
         tierLabelKey='leaderboard.tierBelowPrize'
         tierLabelRank={firstDiscountRank(prizeRanks)}
         footer={t('leaderboard.keepClimbing')}

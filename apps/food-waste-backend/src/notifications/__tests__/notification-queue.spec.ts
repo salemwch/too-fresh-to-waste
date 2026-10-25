@@ -121,6 +121,7 @@ describe('NotificationProcessor', () => {
   const makeJob = (over: Partial<Job<ISendNotificationRequest>> = {}) =>
     ({
       id: 'job-1',
+      name: NOTIFICATION_JOB,
       data: request,
       attemptsMade: 1,
       opts: { attempts: 5 },
@@ -220,6 +221,20 @@ describe('NotificationProcessor', () => {
 
       expect(error).toHaveBeenCalledTimes(1);
       expect(String(error.mock.calls[0]?.[0])).toContain('permanently failed');
+    });
+
+    it('leaves the other jobs on the queue to log their own failures', () => {
+      // An owed notice (new-review email, winner push) runs on this queue and
+      // fires this queue event too; it has no type or trigger to report.
+      const logger = (processor as unknown as { logger: { warn: jest.Mock; error: jest.Mock } })
+        .logger;
+      const warn = jest.spyOn(logger, 'warn');
+      const error = jest.spyOn(logger, 'error');
+
+      processor.onFailed(makeJob({ name: 'review-owner-notice', attemptsMade: 5 }), new Error('x'));
+
+      expect(warn).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
     });
 
     it('treats a missing attempts option as a single attempt', () => {

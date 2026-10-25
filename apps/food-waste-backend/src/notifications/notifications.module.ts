@@ -78,6 +78,10 @@ import { TemplateService } from './services/template.service';
     PhoneValidatorService,
     OptOutManagerService,
     MongooseModule,
+    // The notifications queue, for the jobs other modules queue on it (the
+    // owed new-review email, the season winner push): one queue, one set of
+    // Redis connections, not a second registration per module.
+    BullModule,
   ],
 })
 export class NotificationsModule {}

@@ -1,5 +1,7 @@
 import { anonymizeClosedAccounts } from './20261022-01-anonymize-closed-accounts';
 import { reviewPointsBackfill } from './20261024-01-review-points-backfill';
+import { unsetReviewMetadataShares } from './20261025-01-unset-review-metadata-shares';
+import { oneLiveReviewPerOrder } from './20261025-02-one-live-review-per-order';
 import type { Migration } from './migration';
 
 /**
@@ -14,4 +16,9 @@ import type { Migration } from './migration';
  * The scripts in scripts/migrations/ predate this registry and were run by
  * hand; they are not repeated here.
  */
-export const MIGRATIONS: readonly Migration[] = [anonymizeClosedAccounts, reviewPointsBackfill];
+export const MIGRATIONS: readonly Migration[] = [
+  anonymizeClosedAccounts,
+  reviewPointsBackfill,
+  unsetReviewMetadataShares,
+  oneLiveReviewPerOrder,
+];

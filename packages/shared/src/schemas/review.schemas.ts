@@ -45,7 +45,8 @@ export type ReviewHighlightTag = (typeof REVIEW_HIGHLIGHT_TAGS)[number];
 
 export const CreateReviewSchema = z.object({
   establishmentId: z.string().min(1, 'Establishment ID is required'),
-  orderId: z.string().optional(),
+  /** Every review is of a fulfilled order of the establishment (2026-10-25). */
+  orderId: z.string().min(1, 'Order ID is required'),
   offerId: z.string().optional(),
   type: z.nativeEnum(ReviewType).optional().default(ReviewType.ESTABLISHMENT),
   overallRating: z.coerce
