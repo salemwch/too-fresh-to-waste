@@ -85,8 +85,9 @@ export class StreakService {
   }
 
   /**
-   * Called every time a merchant publishes an offer. Extends or starts the
-   * streak for the calendar day in Africa/Tunis, first spending freezes on any
+   * Called every time a shop publishes an offer, with the merchant who owns
+   * it (whether the merchant or a location manager published). Extends or
+   * starts the streak for the calendar day in Africa/Tunis, first spending freezes on any
    * days missed since the last listing, so the result does not depend on the
    * nightly job having run.
    */
@@ -183,9 +184,14 @@ export class StreakService {
     this.logger.log(`Settled missed days for ${result.modifiedCount} merchant(s)`);
   }
 
-  async getStreakData(merchantId: string): Promise<StreakResponse> {
+  /**
+   * The listing streak of `merchantId`, the merchant who owns the shop.
+   * Null (a location manager whose establishment has no owner on record)
+   * reads as no streak.
+   */
+  async getStreakData(merchantId: string | null): Promise<StreakResponse> {
     const today = this.getTodayTunis();
-    const stored = await this.readStreak(new Types.ObjectId(merchantId));
+    const stored = merchantId ? await this.readStreak(new Types.ObjectId(merchantId)) : null;
     // As it stands today, whether or not the nightly job has caught up yet.
     const streak = stored
       ? settleMissedDays(stored, today)

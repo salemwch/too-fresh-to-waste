@@ -170,6 +170,28 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
     );
   });
 
+  /**
+   * Review points as `ReviewsService.create` pays them since 2026-10-25:
+   * inside a transaction, then the after-commit step.
+   */
+  async function payReview(userId: string, orderId: string): Promise<{ awarded: boolean }> {
+    const session = await connection.startSession();
+    try {
+      let result = { awarded: false } as Awaited<
+        ReturnType<GamificationService['awardReviewPoints']>
+      >;
+      await session.withTransaction(async () => {
+        result = await gamification.awardReviewPoints(userId, orderId, session);
+      });
+      if (result.account !== undefined) {
+        await gamification.afterReviewPointsCommitted(userId, orderId, result.account);
+      }
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
   afterAll(async () => {
     Logger.overrideLogger(['log', 'error', 'warn', 'debug', 'verbose']);
     await connection.dropDatabase();
@@ -315,10 +337,7 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
       const userId = await accountFor();
       const orderId = new Types.ObjectId();
 
-      const result = await gamification.awardReviewPoints(
-        userId.toHexString(),
-        orderId.toHexString(),
-      );
+      const result = await payReview(userId.toHexString(), orderId.toHexString());
 
       expect(result.awarded).toBe(true);
       const row = await lastRowOf(userId);

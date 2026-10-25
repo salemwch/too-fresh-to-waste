@@ -352,21 +352,24 @@ confirmation
 
 **Rules:**
 
-- **10 points** per review (one per order)
-- Minimum **6 words** required
-- Prevents duplicate reviews for same order
+- **10 points** per reviewed order, once, whatever the review says (no word
+  count since 2026-10-24)
+- Paid the moment the review is written, never taken back by moderation (owner,
+  2026-10-25)
 
-**Implementation** (`gamification.service.ts:482`)
+**Implementation**
+(`GamificationService.awardReviewPoints(userId, orderId, session)`)
 
-- Called when review submitted: `awardReviewPoints(userId, orderId, reviewText)`
-- Validates word count:
-  `reviewText.trim().split(/\s+/).filter(w => w.length > 0).length >= 6`
-- Checks `reviewTracking.reviewedOrderIds` to prevent duplicates
-- Adds `orderId` to `reviewedOrderIds` after awarding points
-
-**Integration Point:** ReviewService must call
-`gamificationService.awardReviewPoints(userId, orderId, reviewText)` after
-review creation
+- Runs inside the review's own transaction (`ReviewsService.create`): the review
+  and its points commit together or not at all
+- Opens the account if the reviewer has none, then
+  `LoyaltyService.creditPointsInTransaction` writes the points and the
+  `REVIEW_SUBMITTED` row; its filter refuses a second review row for the order
+  (`pointsHistory` is never capped, so this is the once-per-order guard)
+- Then records the order in `reviewTracking.reviewedOrderIds` (capped) and the
+  review counters
+- After the commit, `afterReviewPointsCommitted` runs the badges and the
+  leaderboard cache (`LoyaltyService.afterPointsCredited`)
 
 ## Badge System
 
@@ -600,28 +603,25 @@ async confirmPickup(orderId: string) {
 
 ### 3. ReviewService Integration
 
-**On review creation** → Call
-`gamificationService.awardReviewPoints(userId, orderId, reviewText)`
+**On review creation**, inside the review's transaction, then after it:
 
 ```typescript
-// In review.service.ts createReview() method
-async createReview(createReviewDto: CreateReviewDto, userId: string) {
-  // ... review creation ...
-
-  // Award review points
-  const result = await this.gamificationService.awardReviewPoints(
-    userId,
-    createReviewDto.orderId,
-    createReviewDto.reviewText
+// reviews.service.ts create()
+await session.withTransaction(async () => {
+  // ... the review, the order's isRated ...
+  const points = await this.gamificationService.awardReviewPoints(
+    reviewerId,
+    orderId,
+    session,
   );
-
-  if (result.awarded) {
-    this.logger.log(`Awarded ${result.pointsAwarded} points for review`);
-  } else {
-    this.logger.warn(`Review points not awarded: ${result.reason}`);
-  }
-
-  return review;
+  pointsAccount = points.account;
+});
+if (pointsAccount !== undefined) {
+  await this.gamificationService.afterReviewPointsCommitted(
+    reviewerId,
+    orderId,
+    pointsAccount,
+  );
 }
 ```
 
@@ -752,7 +752,7 @@ loyaltyModel.updateMany(
 - `generateReferralCode()` - Uniqueness, format, collision handling
 - `recordDailyLogin()` - Streak continuation, season cap, idempotency
 - `updatePurchaseStreak()` - Period reset, season limit, atomic claim
-- `awardReviewPoints()` - Word count, duplicate prevention
+- `awardReviewPoints()` - Same transaction as the review, once per order
 - `updateFriendBagCount()` - Threshold detection, points award
 - `expireStaleReferrals()` - Cron job logic
 

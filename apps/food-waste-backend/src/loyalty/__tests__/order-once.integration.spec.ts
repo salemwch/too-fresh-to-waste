@@ -193,6 +193,28 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
     listener = new OrderEventsListener(loyalty, gamification, goal, leaderboard, voting);
   });
 
+  /**
+   * Review points as `ReviewsService.create` pays them since 2026-10-25:
+   * inside a transaction, then the after-commit step.
+   */
+  async function payReview(userId: string, orderId: string): Promise<{ awarded: boolean }> {
+    const session = await connection.startSession();
+    try {
+      let result = { awarded: false } as Awaited<
+        ReturnType<GamificationService['awardReviewPoints']>
+      >;
+      await session.withTransaction(async () => {
+        result = await gamification.awardReviewPoints(userId, orderId, session);
+      });
+      if (result.account !== undefined) {
+        await gamification.afterReviewPointsCommitted(userId, orderId, result.account);
+      }
+      return result;
+    } finally {
+      await session.endSession();
+    }
+  }
+
   afterEach(async () => {
     jest.restoreAllMocks();
     const client = await redis.getClient();
@@ -219,7 +241,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
         completed(userId, orderId, new Types.ObjectId().toHexString(), 2),
       );
 
-      const result = await gamification.awardReviewPoints(userId, orderId);
+      const result = await payReview(userId, orderId);
 
       expect(result.awarded).toBe(true);
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
@@ -237,8 +259,8 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       const event = completed(userId, orderId, new Types.ObjectId().toHexString(), 2);
       await listener.handleOrderCompletedLegacy(event);
 
-      await gamification.awardReviewPoints(userId, orderId);
-      await gamification.awardReviewPoints(userId, orderId);
+      await payReview(userId, orderId);
+      await payReview(userId, orderId);
       // The award itself replayed past its own claim: the ledger still refuses it.
       await loyalty.addPoints(
         userId,
@@ -274,7 +296,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       await listener.handleOrderCompletedLegacy(
         completed(userId, orderId.toHexString(), new Types.ObjectId().toHexString(), 2),
       );
-      const result = await gamification.awardReviewPoints(userId, orderId.toHexString());
+      const result = await payReview(userId, orderId.toHexString());
 
       expect(result.awarded).toBe(true);
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(0);
@@ -305,7 +327,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       await listener.handleOrderCompletedLegacy(
         completed(userId, orderId, new Types.ObjectId().toHexString(), 2),
       );
-      await gamification.awardReviewPoints(userId, orderId);
+      await payReview(userId, orderId);
 
       const active = await voting.getActiveCycle(userId);
 

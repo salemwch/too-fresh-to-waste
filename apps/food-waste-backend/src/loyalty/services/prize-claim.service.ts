@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 
+import { DEFAULT_SEASON_DISCOUNT_PERCENT } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -15,6 +16,11 @@ import {
   EstablishmentDocument,
 } from '../../establishments/schemas/establishment.schema';
 import { VotingCycle, type VotingCycleDocument } from '../../voting/schemas/voting-cycle.schema';
+import {
+  hasFrozenStandings,
+  SeasonStandingsService,
+} from '../../voting/services/season-standings.service';
+import { findClaimableSeason, hasGrandPrize } from '../../voting/utils/claimable-season.util';
 import { outranking } from '../constants/leaderboard-ranking';
 import { LoyaltyAccount, LoyaltyAccountDocument } from '../schemas/loyalty-account.schema';
 import {
@@ -60,14 +66,30 @@ const isDuplicateKeyError = (
  * features that both count bags; gating the grand prize on the mini-goal meant
  * it unlocked at 500. See `docs/plans/merge-two-prize-systems.md` §2.
  *
- * The season is a fixed window — see `cycle-lifecycle-scenarios.md` §4.1 — so
- * reaching the target does not end it early. The target is read once, here,
- * when the season is already over, and decides only whether the collective
- * prizes unlocked.
+ * Reported on the claim status for the app's tier cards. Whether a grand prize
+ * exists is `hasGrandPrize` (the season elected one), not this: a season that
+ * met its target but that nobody voted in has no grand prize to claim.
  */
 const targetReached = (
   season: Pick<VotingCycle, 'seasonBagProgress' | 'seasonBagTarget'>,
 ): boolean => season.seasonBagProgress >= season.seasonBagTarget;
+
+/**
+ * A user's place in the ended season, as their prize is decided on it: a rank
+ * and the points it was earned on, or why they have none.
+ *
+ * - `no_points`: 0 points that season. Owner rule (2026-10-25): an account
+ *   with 0 points earns nothing, neither the grand prize nor the discount,
+ *   however few played. A frozen season has no row for it
+ *   (`PRIZE_RANKING_FILTER`).
+ * - `not_listed`: no active loyalty account, or no bag saved that season.
+ */
+type SeasonPlace =
+  | { ranked: true; rank: number; totalPoints: number }
+  | { ranked: false; reason: 'no_points' | 'not_listed' };
+
+const NO_POINTS: SeasonPlace = { ranked: false, reason: 'no_points' };
+const NOT_LISTED: SeasonPlace = { ranked: false, reason: 'not_listed' };
 
 @Injectable()
 export class PrizeClaimService {
@@ -79,6 +101,7 @@ export class PrizeClaimService {
     @InjectModel(VotingCycle.name) private readonly seasonModel: Model<VotingCycleDocument>,
     @InjectModel(Establishment.name)
     private readonly establishmentModel: Model<EstablishmentDocument>,
+    private readonly seasonStandings: SeasonStandingsService,
   ) {}
 
   async getClaimStatus(userId: string) {
@@ -91,10 +114,13 @@ export class PrizeClaimService {
         rank: null,
         targetReached: false,
         recipientCount: 0,
+        // No season has ended: the percent a season runs at unless set.
+        discountPercent: DEFAULT_SEASON_DISCOUNT_PERCENT,
       };
     }
 
-    const rank = await this.getUserRank(userId);
+    const place = await this.getSeasonPlace(userId, season);
+    const rank = place.ranked ? place.rank : null;
     const eligiblePrizeType = this.eligiblePrizeType(rank, season);
 
     const existing = await this.prizeClaimModel.findOne({
@@ -105,29 +131,32 @@ export class PrizeClaimService {
     return {
       hasClaimed: existing !== null,
       claim: existing ? this.toResponse(existing) : null,
-      eligiblePrizeType: rank !== null ? eligiblePrizeType : null,
+      eligiblePrizeType,
       rank,
       targetReached: targetReached(season),
       // The app draws the prize cutoff at this rank rather than assuming 3.
       recipientCount: season.recipientCount,
+      // The percent the app prints on the discount; the season's, set by the admin.
+      discountPercent: season.discountPercent,
     };
   }
 
   async claimDiscount(userId: string, establishmentId: string) {
     const season = await this.requireEndedSeason();
-    const rank = await this.requireUserRank(userId);
+    const { rank, totalPoints } = await this.requireSeasonPlace(userId, season);
 
     /*
-     * Steer the top ranks to the grand prize — but only when there is one to
-     * win. A season that fell short pays everyone a discount, top ranks
-     * included.
+     * Steer the top ranks to the grand prize, but only when there is one to
+     * win: the season elected a prize (`hasGrandPrize`), the same test the
+     * grand prize claim makes. A season that fell short, or one nobody voted
+     * in, pays everyone a discount, top ranks included.
      *
      * How many rank as winners is the season's `recipientCount`, set by the
      * admin per cycle. It used to be a hardcoded 3 here while the voting path
      * read `recipientCount` (5 on every existing cycle), so ranks 4 and 5 were
      * told they had won by one screen and refused by the other.
      */
-    if (targetReached(season) && rank <= season.recipientCount) {
+    if (hasGrandPrize(season) && rank <= season.recipientCount) {
       throw new BadRequestException(appError('LEADERBOARD_CLAIM_GRAND_PRIZE'));
     }
 
@@ -137,9 +166,6 @@ export class PrizeClaimService {
     }
 
     await this.ensureNoDuplicateClaim(userId, season.cycleNumber);
-
-    const account = await this.loyaltyModel.findOne({ userId: new Types.ObjectId(userId) });
-    const totalPoints = account?.totalPoints ?? 0;
 
     const voucherCode = await this.generateVoucherCode();
 
@@ -153,10 +179,12 @@ export class PrizeClaimService {
       establishmentId: new Types.ObjectId(establishmentId),
       establishmentName: establishment.name,
       voucherCode,
+      // The voucher keeps the percent it was claimed at, whatever the season says later.
+      discountPercent: season.discountPercent,
     });
 
     this.logger.log(
-      `Discount claimed by user ${userId} at rank ${rank} for establishment ${establishment.name}`,
+      `Discount claimed by user ${userId} at rank ${rank} (${season.discountPercent}%) for establishment ${establishment.name}`,
     );
 
     return this.toResponse(claim);
@@ -165,33 +193,38 @@ export class PrizeClaimService {
   /**
    * Which prize this rank qualifies for, given how the season ended.
    *
-   * Two payouts with different rules: the smartphone is collective and needs
-   * the community target; the discount voucher is the personal payout for the
-   * points you earned yourself, so it is unconditional. A season that fell
-   * short pays everyone a discount, the top ranks included.
+   * Two payouts with different rules: the grand prize is collective and exists
+   * only when the season elected one (`hasGrandPrize`: its goal was met and
+   * the community voted); the discount voucher is the personal payout for the
+   * points you earned yourself. A season without a grand prize pays everyone
+   * a discount, the top ranks included. An unranked user qualifies for
+   * neither: null.
    */
   private eligiblePrizeType(
     rank: number | null,
-    season: Pick<VotingCycle, 'seasonBagProgress' | 'seasonBagTarget' | 'recipientCount'>,
-  ): PrizeType {
-    return rank !== null && rank <= season.recipientCount && targetReached(season)
+    season: Pick<VotingCycle, 'winnerPrizeId' | 'recipientCount'>,
+  ): PrizeType | null {
+    if (rank === null) {
+      return null;
+    }
+    return rank <= season.recipientCount && hasGrandPrize(season)
       ? PrizeType.GRAND_PRIZE
       : PrizeType.DISCOUNT;
   }
 
   /**
-   * The most recent season that has ended, or null.
+   * The season being claimed, or null: the latest closed season, the one the
+   * grand prize reads too (`findClaimableSeason`).
    *
-   * Reads `VotingCycle.cycleEndDate`, not the mini-goal's `endDate`. The
-   * mini-goal repeats every 500 bags and its end date says nothing about
-   * whether the season is over.
+   * Reads `VotingCycle`, not the mini-goal (`MonthlyBagGoal`), which repeats
+   * every 500 bags and says nothing about whether the season is over. A season
+   * is over once it has closed, not once its end date has passed: before the
+   * close its ballot may still be open or being tallied, and its ranking is
+   * not final, so neither are its prizes; a season that met its goal early is
+   * over at its close, before its end date.
    */
   private async getEndedSeason() {
-    // Assigned rather than `return await`: require-await wants the await,
-    // no-return-await forbids returning it directly.
-    const season = await this.seasonModel
-      .findOne({ cycleEndDate: { $lte: new Date() } })
-      .sort({ cycleNumber: -1 });
+    const season = await findClaimableSeason(this.seasonModel);
     return season;
   }
 
@@ -204,7 +237,45 @@ export class PrizeClaimService {
   }
 
   /**
-   * The caller's leaderboard rank, or null if they are not ranked.
+   * The caller's rank in the ended season, and the points it was earned on,
+   * or why they have none.
+   *
+   * Four ways to be unranked: no loyalty account, a deactivated one, no
+   * points (an account with 0 points earns nothing, owner rule 2026-10-25),
+   * or never having saved a bag. The last is the entry price: you take part
+   * by rescuing food, so an account that has saved nothing has not taken part.
+   *
+   * Leaderboard consent deliberately plays no part: hiding your name hides
+   * the name, not the player. A user shown as "Anonymous" still holds their
+   * rank and still wins the prize that rank earns.
+   *
+   * A season closed with frozen standings answers from the moment it closed,
+   * so points earned since move nobody. Only accounts with points were
+   * frozen, so no row means no points at the close (or no active account
+   * then). The grand prize reads the same rows (`VotingPrizeService`), so the
+   * two prizes cannot disagree on who ranked where.
+   */
+  private async getSeasonPlace(userId: string, season: VotingCycleDocument): Promise<SeasonPlace> {
+    if (hasFrozenStandings(season)) {
+      const standing = await this.seasonStandings.standingOf(season._id, userId);
+      // `totalPoints <= 0` cannot match a stored row: the freeze writes only
+      // accounts matching `PRIZE_RANKING_FILTER` (`totalPoints > 0`). Kept so
+      // a row written any other way still earns nothing.
+      if (!standing || standing.totalPoints <= 0) {
+        return NO_POINTS;
+      }
+      if (standing.totalBagsSaved < MIN_BAGS_FOR_DISCOUNT) {
+        return NOT_LISTED;
+      }
+      return { ranked: true, rank: standing.rank, totalPoints: standing.totalPoints };
+    }
+    const live = await this.getLivePlace(userId);
+    return live;
+  }
+
+  /**
+   * The live rank, for a season closed before standings were frozen: no
+   * stored record says where anyone stood at its close.
    *
    * Counts the accounts ahead rather than loading the leaderboard and calling
    * findIndex on it. The old form pulled every loyalty account into memory on
@@ -215,37 +286,49 @@ export class PrizeClaimService {
    * `resolveCurrentUserEntry` uses: a stale rank is a cosmetic problem on the
    * leaderboard and a wrong prize here.
    */
-  private async getUserRank(userId: string): Promise<number | null> {
+  private async getLivePlace(userId: string): Promise<SeasonPlace> {
     const account = await this.loyaltyModel
       .findOne({ userId: new Types.ObjectId(userId) })
       .select('_id totalPoints isActive totalBagsSaved')
       .lean();
 
-    /*
-     * Three ways to be unranked: no loyalty account, a deactivated one, or
-     * never having saved a bag. The last is the entry price — you take part by
-     * rescuing food, so an account that has saved nothing has not taken part.
-     *
-     * Leaderboard consent deliberately plays no part: hiding your name hides
-     * the name, not the player. A user shown as "Anonymous" still holds their
-     * rank and still wins the prize that rank earns.
-     */
-    if (!account?.isActive || (account.totalBagsSaved ?? 0) < MIN_BAGS_FOR_DISCOUNT) {
-      return null;
+    if (!account?.isActive) {
+      return NOT_LISTED;
+    }
+    // Checked before the bags, in the order the frozen path answers: a frozen
+    // season has no row at all for an account with 0 points.
+    if ((account.totalPoints ?? 0) <= 0) {
+      return NO_POINTS;
+    }
+    if ((account.totalBagsSaved ?? 0) < MIN_BAGS_FOR_DISCOUNT) {
+      return NOT_LISTED;
     }
 
+    // Every account this counts has more points or ties on points, so the
+    // accounts with 0 points, which earn nothing, never count ahead.
     const ahead = await this.loyaltyModel.countDocuments(
       outranking(account.totalPoints, account._id),
     );
-    return ahead + 1;
+    return { ranked: true, rank: ahead + 1, totalPoints: account.totalPoints };
   }
 
-  private async requireUserRank(userId: string): Promise<number> {
-    const rank = await this.getUserRank(userId);
-    if (rank === null) {
-      throw new BadRequestException(appError('LEADERBOARD_NOT_LISTED'));
+  /**
+   * The caller's place, or the refusal that says why they have none, before
+   * anything is looked up or written. An account with 0 points is refused here
+   * (`PRIZE_NO_POINTS`): before, it reached the claim write and failed
+   * `PrizeClaim.totalPoints` `min: 1` as a 500.
+   */
+  private async requireSeasonPlace(
+    userId: string,
+    season: VotingCycleDocument,
+  ): Promise<{ rank: number; totalPoints: number }> {
+    const place = await this.getSeasonPlace(userId, season);
+    if (!place.ranked) {
+      throw new BadRequestException(
+        appError(place.reason === 'no_points' ? 'PRIZE_NO_POINTS' : 'LEADERBOARD_NOT_LISTED'),
+      );
     }
-    return rank;
+    return { rank: place.rank, totalPoints: place.totalPoints };
   }
 
   private async ensureNoDuplicateClaim(userId: string, cycleNumber: number) {
@@ -302,6 +385,10 @@ export class PrizeClaimService {
       // than assuming a phone.
       ...(doc.prizeName ? { prizeName: doc.prizeName } : {}),
       ...(doc.prizeCategory ? { prizeCategory: doc.prizeCategory } : {}),
+      // A discount claim made before the percent was stored was claimed at 10.
+      ...(doc.prizeType === PrizeType.DISCOUNT
+        ? { discountPercent: doc.discountPercent ?? DEFAULT_SEASON_DISCOUNT_PERCENT }
+        : {}),
       status: doc.status,
       rank: doc.rank,
       totalPoints: doc.totalPoints,
