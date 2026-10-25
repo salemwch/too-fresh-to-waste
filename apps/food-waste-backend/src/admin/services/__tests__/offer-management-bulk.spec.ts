@@ -121,22 +121,47 @@ describe('OfferManagementService.bulkAction', () => {
     ['a refusal with no code', new BadRequestException('plain text')],
     ['a refusal answered as plain text', new HttpException('plain text', HttpStatus.BAD_REQUEST)],
     ['a refusal whose code is not text', new HttpException({ code: 42 }, HttpStatus.CONFLICT)],
-  ])('%s fails the request, after purging for the offers already written', async (_c, error) => {
-    const { service, applied, purgeDiscoveryListsAfter, createAuditLog } = build({ [B]: error });
+  ])(
+    '%s stops the action there: that offer and the rest are not done, the ones before are purged and audited',
+    async (_c, error) => {
+      const { service, applied, purgeDiscoveryListsAfter, createAuditLog } = build({ [B]: error });
 
-    await expect(service.bulkAction(dto('unfeature', [A, B, C]), AUDIT)).rejects.toBe(error);
+      const result = await service.bulkAction(dto('unfeature', [A, B, C, B]), AUDIT);
 
-    expect(applied.map(([id]) => id)).toEqual([A, B]);
-    expect(purgeDiscoveryListsAfter.mock.calls).toEqual([['unfeature']]);
-    expect(createAuditLog).not.toHaveBeenCalled();
-  });
+      expect(result).toEqual({
+        processed: 1,
+        failed: [B, C],
+        failedReasons: { [B]: 'BULK_ACTION_INTERRUPTED', [C]: 'BULK_ACTION_INTERRUPTED' },
+        action: 'unfeature',
+      });
+      // C is not tried.
+      expect(applied.map(([id]) => id)).toEqual([A, B]);
+      expect(purgeDiscoveryListsAfter.mock.calls).toEqual([['unfeature']]);
+      expect(createAuditLog.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            newValue: {
+              action: 'unfeature',
+              offerCount: '1',
+              offerIds: [A, B, C, B].join(','),
+              interruptedAt: B,
+            },
+          }),
+        ],
+      ]);
+    },
+  );
 
-  it('a failure before any write purges nothing', async () => {
-    const { service, purgeDiscoveryListsAfter } = build({ [A]: new Error('connection lost') });
+  it('a failure before any write purges nothing, and still audits the attempt', async () => {
+    const { service, purgeDiscoveryListsAfter, createAuditLog } = build({
+      [A]: new Error('connection lost'),
+    });
 
-    await expect(service.bulkAction(dto('feature', [A]), AUDIT)).rejects.toThrow('connection lost');
+    const result = await service.bulkAction(dto('feature', [A]), AUDIT);
 
+    expect(result.failedReasons).toEqual({ [A]: 'BULK_ACTION_INTERRUPTED' });
     expect(purgeDiscoveryListsAfter).not.toHaveBeenCalled();
+    expect(createAuditLog).toHaveBeenCalledTimes(1);
   });
 
   it('a delete with no reason is refused before any offer is touched', async () => {

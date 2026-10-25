@@ -43,6 +43,13 @@ const searchRegex = new RegexSecurityUtil();
 const ALREADY_AS_ASKED: ErrorCode = 'OFFER_STATE_UNCHANGED';
 
 /**
+ * What the bulk action lists for an offer it did not finish: the one a
+ * failure that is not a refusal stopped it at (its state is not known), and
+ * every one after it (not tried).
+ */
+const NOT_DONE: ErrorCode = 'BULK_ACTION_INTERRUPTED';
+
+/**
  * The code a request was refused with (a 4xx thrown with `appError`), or
  * undefined for anything else: a failure, not a refusal.
  */
@@ -554,7 +561,12 @@ export class OfferManagementService {
    *   missing or deleted one, OFFER_CHANGED).
    * - An id sent twice is run, and counted, once.
    *
-   * Anything other than a refusal (the database is down) fails the request.
+   * Anything other than a refusal (the database drops the connection, a
+   * 5xx) stops the action at that offer: it and every offer after it are
+   * listed in `failed` as BULK_ACTION_INTERRUPTED, and the error is logged.
+   * The offers before it stay written, so the answer still says which were
+   * applied, and they are purged and audited like any others: an error
+   * response would say nothing of them (a 5xx carries no details).
    */
   async bulkAction(dto: BulkOfferActionDto, audit: CreateAuditParams): Promise<BulkOfferOutcome> {
     if (dto.action === 'delete' && !dto.reason) {
@@ -565,24 +577,35 @@ export class OfferManagementService {
     let written = 0;
     const failed: string[] = [];
     const failedReasons: Record<string, ErrorCode> = {};
-    try {
-      for (const offerId of new Set(dto.offerIds)) {
-        const refusal = await this.applyToOne(offerId, dto, audit.adminId);
-        if (refusal === undefined) {
-          processed += 1;
-          written += 1;
-        } else if (refusal === ALREADY_AS_ASKED) {
-          processed += 1;
-        } else {
-          failed.push(offerId);
-          failedReasons[offerId] = refusal;
+    const offerIds = [...new Set(dto.offerIds)];
+    let interruptedAt: string | undefined;
+    for (const [index, offerId] of offerIds.entries()) {
+      const outcome = await this.applyToOne(offerId, dto, audit.adminId);
+      if (outcome === undefined) {
+        processed += 1;
+        written += 1;
+      } else if (outcome === ALREADY_AS_ASKED) {
+        processed += 1;
+      } else if (typeof outcome === 'string') {
+        failed.push(offerId);
+        failedReasons[offerId] = outcome;
+      } else {
+        interruptedAt = offerId;
+        this.logger.error(
+          `Admin bulk action "${dto.action}" stopped at offer ${offerId} ` +
+            `(${index} of ${offerIds.length} done): ${String(outcome.error)}`,
+          outcome.error instanceof Error ? outcome.error.stack : undefined,
+        );
+        for (const notDone of offerIds.slice(index)) {
+          failed.push(notDone);
+          failedReasons[notDone] = NOT_DONE;
         }
+        break;
       }
-    } finally {
-      // Also when a later offer failed the request: the ones written stay written.
-      if (written > 0) {
-        this.offersService.purgeDiscoveryListsAfter(dto.action);
-      }
+    }
+
+    if (written > 0) {
+      this.offersService.purgeDiscoveryListsAfter(dto.action);
     }
 
     await this.auditService.createAuditLog({
@@ -595,6 +618,7 @@ export class OfferManagementService {
         action: dto.action,
         offerCount: String(processed),
         offerIds: dto.offerIds.join(','),
+        ...(interruptedAt !== undefined ? { interruptedAt } : {}),
       },
       ipAddress: audit.ipAddress,
       userAgent: audit.userAgent,
@@ -607,21 +631,21 @@ export class OfferManagementService {
     return { processed, failed, failedReasons, action: dto.action };
   }
 
-  /** The code the single route refuses this offer with, or undefined once it is written. */
+  /**
+   * What the single route did to this offer: undefined once it is written,
+   * the code it refuses the offer with, or `{ error }` for anything that is
+   * not a refusal (the action stops there).
+   */
   private async applyToOne(
     offerId: string,
     dto: BulkOfferActionDto,
     adminId: string,
-  ): Promise<ErrorCode | undefined> {
+  ): Promise<ErrorCode | { error: unknown } | undefined> {
     try {
       await this.offersService.applyAdminOfferAction(offerId, dto.action, adminId, dto.reason);
       return undefined;
     } catch (error) {
-      const code = refusalCode(error);
-      if (code === undefined) {
-        throw error;
-      }
-      return code;
+      return refusalCode(error) ?? { error };
     }
   }
 
@@ -679,7 +703,8 @@ export class OfferManagementService {
   /**
    * Undoes a deletion. The offer comes back in the status the offer status
    * machine allows (`OFFER_STATUS_RULES`): DRAFT when its row allows moving
-   * to DRAFT, otherwise the status deletion left it in. Deletion leaves an
+   * to DRAFT, otherwise the status deletion left it in. A SUSPENDED one stays
+   * SUSPENDED: a restore does not lift moderation. Deletion leaves an
    * offer CANCELLED, and a cancelled offer does not become a draft: from
    * DRAFT its window moves, which would put it back on sale with its old sold
    * count and pickup slot counters. A restored offer goes back on sale the
@@ -704,7 +729,11 @@ export class OfferManagementService {
     }
 
     const rule = ruleFor(judgedStatus(offer.status, windowStillOpen(offer.availableUntil)));
-    const status = rule.next.has(OfferStatus.DRAFT) ? OfferStatus.DRAFT : offer.status;
+    // A suspension survives the restore: still under moderation, lifted only
+    // by an administrator's reactivation, not by coming back as a draft.
+    const keepsItsStatus =
+      offer.status === OfferStatus.SUSPENDED || !rule.next.has(OfferStatus.DRAFT);
+    const status = keepsItsStatus ? offer.status : OfferStatus.DRAFT;
 
     const restored = await this.offerModel
       .findOneAndUpdate(

@@ -1,4 +1,5 @@
 import type {
+  ApiSchemas,
   UserRole,
   UserStatus,
   EstablishmentStatus,
@@ -663,28 +664,21 @@ export interface BulkOfferActionPayload {
   reason?: string;
 }
 
-/**
- * Why a bulk action left an offer as it was: the error code its single-offer
- * route refuses it with. Any other string is possible (a code added later);
- * the page shows it as a generic refusal.
- */
-type BulkOfferRefusalCode =
-  'OFFER_HAS_RESERVATIONS' | 'OFFER_CANNOT_TOGGLE' | 'OFFER_NOT_FOUND' | 'OFFER_CHANGED';
+type BulkOfferActionResultDto = ApiSchemas['BulkOfferActionResultDto'];
 
 /**
- * `data` of `POST /admin/offers/bulk-action` (OfferManagementController,
- * `BulkOfferActionResultDto`). Each offer goes through the rule of its
- * single-offer route: `processed` counts the offers left as asked (changed,
- * or already so); `failed` the ids left as they were, in request order, and
- * `failedReasons` the refusal code of each. `failedReasons` is absent from an
- * API deployed before it was added, whose only refusal was a reservation.
+ * `data` of `POST /admin/offers/bulk-action`: the generated
+ * `BulkOfferActionResultDto`, so a field the backend renames fails
+ * type-check here. Each offer goes through the rule of its single-offer
+ * route: `processed` counts the offers left as asked (changed, or already
+ * so); `failed` the ids left as they were, in request order, and
+ * `failedReasons` the code of each (`BULK_OFFER_REFUSAL_CODES`; any other
+ * string is a code added later, shown as a generic refusal).
+ * `failedReasons` is optional here only: an API deployed before it was
+ * added does not send it.
  */
-export interface BulkOfferActionResult {
-  processed: number;
-  failed: string[];
-  failedCount: number;
-  failedReasons?: Record<string, BulkOfferRefusalCode | (string & {})>;
-}
+export type BulkOfferActionResult = Omit<BulkOfferActionResultDto, 'failedReasons'> &
+  Partial<Pick<BulkOfferActionResultDto, 'failedReasons'>>;
 
 // ─── Admin Orders ────────────────────────────────────────────────────────────
 

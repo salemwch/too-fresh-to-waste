@@ -17,7 +17,8 @@ import { OfferStatus } from '../schemas/offer.schema';
  *   stays SOLD_OUT).
  * - CANCELLED: the merchant, or deleting the offer (an administrator's
  *   restore undeletes it in the status this table allows: still CANCELLED).
- * - SUSPENDED: moderation; only an administrator lifts it.
+ * - SUSPENDED: moderation; only an administrator lifts it. Past its window
+ *   it is over like an expired offer (`judgedStatus`).
  *
  * The platform's own moves (expiry job, stock sync, deletion) do not go
  * through this table; it judges what a person asks for. Who may ask for
@@ -114,26 +115,35 @@ export function windowStillOpen(availableUntil: unknown): boolean {
 export const NO_RESERVATIONS = { reservedQuantity: { $not: { $gt: 0 } } } as const;
 
 /**
- * The statuses an offer may be shown or hidden in: `PATCH /offers/:id/enable`
- * and `/disable` (`OFFER_CANNOT_TOGGLE` otherwise), and the admin bulk
- * `enable`.
+ * The statuses an offer may be shown or hidden in, judged (`judgedStatus`):
+ * `PATCH /offers/:id/enable` and `/disable` (`OFFER_CANNOT_TOGGLE`
+ * otherwise), and the admin bulk `enable` and `disable`.
  */
 export const TOGGLABLE_STATUSES: ReadonlySet<unknown> = new Set([
   OfferStatus.ACTIVE,
   OfferStatus.DRAFT,
 ]);
 
-/** Statuses the expiry job turns into EXPIRED once the window has passed, or would. */
+/**
+ * Statuses that end with their window: an offer in one of them whose window
+ * has passed is over. ACTIVE and SOLD_OUT, which the expiry job turns into
+ * EXPIRED (or would), and SUSPENDED, which it leaves alone: a suspension does
+ * not stop the window, and lifting one past it puts the offer back on sale
+ * with the counts of a window that has ended.
+ */
 const ENDS_WITH_ITS_WINDOW: ReadonlySet<string> = new Set([
   OfferStatus.ACTIVE,
   OfferStatus.SOLD_OUT,
+  OfferStatus.SUSPENDED,
 ]);
 
 /**
- * The status an offer is judged in. An ACTIVE or SOLD_OUT offer whose window
- * has passed is over, whether or not the expiry job has run yet (it runs
- * every few minutes, and leaves a SOLD_OUT offer that sold every bag as it
- * is), so it is judged as EXPIRED.
+ * The status an offer is judged in. An ACTIVE, SOLD_OUT or SUSPENDED offer
+ * whose window has passed is over, whether or not the expiry job has run yet
+ * (it runs every few minutes, leaves a SOLD_OUT offer that sold every bag as
+ * it is, and never touches a SUSPENDED one), so it is judged as EXPIRED: it
+ * may only be ended (cancelled, expired), and goes back on sale only through
+ * reactivation, where only an administrator lifts a suspension.
  * A status this table does not know is judged as itself, and `ruleFor`
  * allows it nothing.
  */

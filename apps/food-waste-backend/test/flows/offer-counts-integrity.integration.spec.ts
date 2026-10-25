@@ -35,7 +35,7 @@
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { UserRole } from '@foodwaste/shared';
+import { BULK_OFFER_REFUSAL_CODES, UserRole } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -96,6 +96,7 @@ const CANNOT_REACTIVATE: Reply = { status: 400, code: 'OFFER_CANNOT_REACTIVATE' 
 const BELOW_COMMITTED: Reply = { status: 400, code: 'OFFER_QUANTITY_BELOW_COMMITTED' };
 const CANCELLED: Reply = { status: 400, code: 'OFFER_CANCELLED' };
 const CHANGED: Reply = { status: 409, code: 'OFFER_CHANGED' };
+const WINDOW_PASSED: Reply = { status: 400, code: 'OFFER_WINDOW_PASSED' };
 
 describe('Offer counts stay true through every write (real MongoDB, HTTP)', () => {
   let connection: Connection;
@@ -604,6 +605,77 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
         expect(createAuditLog).not.toHaveBeenCalled();
       },
     );
+
+    /*
+     * Deletion leaves an offer CANCELLED, but an offer deleted before that
+     * rule, or by another writer, is stored in another status. It comes back
+     * as a draft when its row allows a draft, otherwise as it was: an offer
+     * that is over (its window passed) does not become a draft, whose window
+     * moves.
+     */
+    const windowPassed: Json = {
+      availableFrom: new Date(Date.now() - 5 * HOUR_MS),
+      availableUntil: new Date(Date.now() - 60_000),
+    };
+    it.each([
+      ['a draft', OfferStatus.DRAFT, {}, OfferStatus.DRAFT],
+      ['an active offer in its window', OfferStatus.ACTIVE, {}, OfferStatus.DRAFT],
+      ['a sold-out offer in its window', OfferStatus.SOLD_OUT, {}, OfferStatus.DRAFT],
+      ['an active offer past its window', OfferStatus.ACTIVE, windowPassed, OfferStatus.ACTIVE],
+      [
+        'a sold-out offer past its window',
+        OfferStatus.SOLD_OUT,
+        windowPassed,
+        OfferStatus.SOLD_OUT,
+      ],
+      ['an expired offer', OfferStatus.EXPIRED, windowPassed, OfferStatus.EXPIRED],
+      // A restore keeps a suspension: still under moderation, lifted only by
+      // an administrator's reactivation, never by coming back as a draft.
+      ['a suspended offer in its window', OfferStatus.SUSPENDED, {}, OfferStatus.SUSPENDED],
+      [
+        'a suspended offer past its window',
+        OfferStatus.SUSPENDED,
+        windowPassed,
+        OfferStatus.SUSPENDED,
+      ],
+    ] as const)(
+      'deleted as %s: comes back in the status its row allows',
+      async (_what, status, extra, restoredAs) => {
+        const id = await deleted({ status, ...extra });
+
+        const r = await send(ADMIN, 'POST', `/admin/offers/${id.toHexString()}/restore`);
+
+        expect(r).toEqual(OK);
+        const after = await stored(id);
+        expect({ isDeleted: after['isDeleted'], status: after['status'] }).toEqual({
+          isDeleted: false,
+          status: restoredAs,
+        });
+        expect(createAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({
+            previousValue: { isDeleted: 'true', status },
+            newValue: { isDeleted: 'false', status: restoredAs },
+          }),
+        );
+      },
+    );
+
+    it('a status changed between the read and the write, still deleted: 409, nothing written', async () => {
+      const id = await deleted({ status: OfferStatus.ACTIVE });
+      afterRestoreReads(async () => {
+        await offerModel.collection.updateOne(
+          { _id: id } as never,
+          { $set: { status: OfferStatus.EXPIRED } } as never,
+        );
+      });
+      const before = { ...(await stored(id)), status: OfferStatus.EXPIRED };
+
+      const r = await send(ADMIN, 'POST', `/admin/offers/${id.toHexString()}/restore`);
+
+      expect(r).toEqual(CHANGED);
+      expect(await stored(id)).toEqual(before);
+      expect(createAuditLog).not.toHaveBeenCalled();
+    });
   });
 
   // ── 3. One code path for publishing ──────────────────────────────────────
@@ -1128,6 +1200,7 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
     | 'suspended'
     | 'featured'
     | 'deleted'
+    | 'lapsed'
     | 'missing';
 
   const someoneElse = new Types.ObjectId();
@@ -1166,6 +1239,11 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
         deletionReason: 'Merchant deletion',
       },
     ],
+    // On sale and visible, its window passed before the expiry job ran: over.
+    lapsed: [
+      OfferStatus.ACTIVE,
+      { availableFrom: new Date(Date.now() - 3 * HOUR_MS), availableUntil: anHourAgo() },
+    ],
     missing: null,
   };
 
@@ -1181,28 +1259,31 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
     enable: {
       visible: ALREADY, hidden: 'OK', draft: 'OK', reserved: ALREADY, soldOut: NO_TOGGLE,
       expired: NO_TOGGLE, cancelled: NO_TOGGLE, suspended: NO_TOGGLE, featured: ALREADY,
-      deleted: NOT_FOUND, missing: NOT_FOUND,
+      deleted: NOT_FOUND, lapsed: NO_TOGGLE, missing: NOT_FOUND,
     },
     // prettier-ignore
     disable: {
       visible: 'OK', hidden: ALREADY, draft: ALREADY, reserved: RESERVED, soldOut: NO_TOGGLE,
       expired: NO_TOGGLE, cancelled: NO_TOGGLE, suspended: NO_TOGGLE, featured: 'OK',
-      deleted: NOT_FOUND, missing: NOT_FOUND,
+      deleted: NOT_FOUND, lapsed: NO_TOGGLE, missing: NOT_FOUND,
     },
     // prettier-ignore
     feature: {
       visible: 'OK', hidden: 'OK', draft: 'OK', reserved: 'OK', soldOut: 'OK', expired: 'OK',
-      cancelled: 'OK', suspended: 'OK', featured: 'OK', deleted: NOT_FOUND, missing: NOT_FOUND,
+      cancelled: 'OK', suspended: 'OK', featured: 'OK', deleted: NOT_FOUND, lapsed: 'OK',
+      missing: NOT_FOUND,
     },
     // prettier-ignore
     unfeature: {
       visible: 'OK', hidden: 'OK', draft: 'OK', reserved: 'OK', soldOut: 'OK', expired: 'OK',
-      cancelled: 'OK', suspended: 'OK', featured: 'OK', deleted: NOT_FOUND, missing: NOT_FOUND,
+      cancelled: 'OK', suspended: 'OK', featured: 'OK', deleted: NOT_FOUND, lapsed: 'OK',
+      missing: NOT_FOUND,
     },
     // prettier-ignore
     delete: {
       visible: 'OK', hidden: 'OK', draft: 'OK', reserved: RESERVED, soldOut: 'OK', expired: 'OK',
-      cancelled: 'OK', suspended: 'OK', featured: 'OK', deleted: NOT_FOUND, missing: NOT_FOUND,
+      cancelled: 'OK', suspended: 'OK', featured: 'OK', deleted: NOT_FOUND, lapsed: 'OK',
+      missing: NOT_FOUND,
     },
   };
 
@@ -1285,6 +1366,10 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
             failedReasons: refused ? { [key]: expected } : {},
           },
         });
+        // Every code it answers is one the web admin maps (`BULK_OFFER_REFUSAL_CODES`).
+        for (const code of Object.values(many.data.failedReasons)) {
+          expect(BULK_OFFER_REFUSAL_CODES).toContain(code);
+        }
         // Same stored offer, same cached lists purged.
         expect(await comparable(inBulk)).toEqual(await comparable(single));
         expect(purgedByBulk).toEqual(purgedBySingle);
@@ -1371,6 +1456,82 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
         (await stored(draft))['isActive'],
         (await stored(visible))['isActive'],
       ]).toEqual([false, true, true]);
+    });
+
+    /*
+     * A failure that is not a refusal (the database drops the connection) at
+     * one offer stops the action there: the offers before it stay written,
+     * so they are purged from the cached lists and audited, and the admin
+     * is told which were not done (that one and the ones after it), rather
+     * than an error that says nothing of what was applied.
+     */
+    it('a failure part way stops there, and audits and reports what was applied', async () => {
+      const ids = [
+        await put(OfferStatus.ACTIVE),
+        await put(OfferStatus.ACTIVE),
+        await put(OfferStatus.ACTIVE),
+      ];
+      const [first, second, third] = ids.map(id => id.toHexString());
+      const apply = service.applyAdminOfferAction.bind(service);
+      jest
+        .spyOn(service, 'applyAdminOfferAction')
+        .mockImplementationOnce(apply)
+        .mockRejectedValueOnce(new mongoose.mongo.MongoNetworkError('connection reset'));
+      delByPrefix.mockClear();
+
+      const r = await bulkOf('disable', ids);
+
+      expect(r).toEqual({
+        status: 200,
+        data: {
+          processed: 1,
+          failed: [second, third],
+          failedCount: 2,
+          failedReasons: {
+            [second as string]: 'BULK_ACTION_INTERRUPTED',
+            [third as string]: 'BULK_ACTION_INTERRUPTED',
+          },
+        },
+      });
+      expect(await Promise.all(ids.map(async id => (await stored(id))['isActive']))).toEqual([
+        false,
+        true,
+        true,
+      ]);
+      expect(purged()).toEqual(['offers:featured:', 'offers:urgent:']);
+      expect(createAuditLog.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            action: 'bulk_operation',
+            newValue: {
+              action: 'disable',
+              offerCount: '1',
+              offerIds: [first, second, third].join(','),
+              interruptedAt: second,
+            },
+          }),
+        ],
+      ]);
+    });
+
+    it('a failure at the first offer writes nothing, purges nothing, and still audits the attempt', async () => {
+      const id = await put(OfferStatus.ACTIVE);
+      jest
+        .spyOn(service, 'applyAdminOfferAction')
+        .mockRejectedValueOnce(new mongoose.mongo.MongoNetworkError('connection reset'));
+      delByPrefix.mockClear();
+
+      const r = await bulkOf('disable', [id]);
+
+      expect(r.data).toEqual({
+        processed: 0,
+        failed: [id.toHexString()],
+        failedCount: 1,
+        failedReasons: { [id.toHexString()]: 'BULK_ACTION_INTERRUPTED' },
+      });
+      expect((await stored(id))['isActive']).toBe(true);
+      expect(purged()).toEqual([]);
+      expect(createAuditLog).toHaveBeenCalledTimes(1);
     });
 
     it('a deleted offer bulk-featured is not featured once restored', async () => {
@@ -1487,6 +1648,186 @@ describe('Offer counts stay true through every write (real MongoDB, HTTP)', () =
 
       expect(r).toEqual(OK);
       expect(await counts(id)).toEqual({ status: OfferStatus.SOLD_OUT, total: 6, left: 4 });
+    });
+
+    /*
+     * The move a new total makes is a status move, judged by the status
+     * machine like one sent: an offer whose window has passed is over (the
+     * expiry job leaves one that sold every bag SOLD_OUT, and an ACTIVE one
+     * is over before it runs), so more bags do not put it back on sale and
+     * fewer do not make it a sell-out.
+     */
+    describe('on an offer whose window has passed', () => {
+      const passed: Json = {
+        ...ANY_QUANTITY,
+        availableFrom: new Date(Date.now() - 5 * HOUR_MS),
+        availableUntil: new Date(Date.now() - 60_000),
+      };
+
+      it.each([
+        ['a sold-out offer that sold every bag, given more', OfferStatus.SOLD_OUT, 5, 7],
+        ['an active offer, cut to the bags sold', OfferStatus.ACTIVE, 3, 3],
+      ] as const)('%s: refused, nothing written', async (_what, status, sold, total) => {
+        for (const who of [OWNER, ADMIN]) {
+          const id = await put(status, { ...passed, soldQuantity: sold });
+          const before = await stored(id);
+
+          const r = await send(who, 'PATCH', `/offers/${id.toHexString()}`, {
+            totalQuantity: total,
+          });
+
+          expect({ who: who.role, ...r }).toEqual({ who: who.role, ...WINDOW_PASSED });
+          expect(await stored(id)).toEqual(before);
+        }
+      });
+
+      it.each([
+        ['an active offer keeping bags left', OfferStatus.ACTIVE, 1, 4, OfferStatus.ACTIVE],
+        ['an expired offer', OfferStatus.EXPIRED, 1, 4, OfferStatus.EXPIRED],
+      ] as const)(
+        '%s: a total that moves no status is an edit',
+        async (_what, status, sold, total, after) => {
+          const id = await put(status, { ...passed, soldQuantity: sold });
+
+          const r = await send(OWNER, 'PATCH', `/offers/${id.toHexString()}`, {
+            totalQuantity: total,
+          });
+
+          expect(r).toEqual(OK);
+          expect((await counts(id))['status']).toBe(after);
+          expect((await counts(id))['total']).toBe(total);
+        },
+      );
+
+      it('the status the new total was judged on changing meanwhile: 409, nothing written', async () => {
+        const id = await put(OfferStatus.SOLD_OUT, {
+          ...ANY_QUANTITY,
+          soldQuantity: 5,
+        });
+        interleave(async () => {
+          await offerModel.collection.updateOne(
+            { _id: id } as never,
+            { $set: { status: OfferStatus.EXPIRED } } as never,
+          );
+        });
+
+        const r = await send(OWNER, 'PATCH', `/offers/${id.toHexString()}`, { totalQuantity: 7 });
+
+        expect(r).toEqual(CHANGED);
+        expect(await counts(id)).toEqual({ status: OfferStatus.EXPIRED, total: 5, left: 0 });
+      });
+    });
+  });
+
+  // ── 7b. An administrator's reservation follows the stock too ─────────────
+
+  /*
+   * `PATCH /offers/:id/reserve` and `/cancel-reservation` change the bags
+   * left like an order's reservation does, so the status follows them by
+   * the same rule (`syncSoldOutStatus`).
+   */
+  describe('PATCH /offers/:id/reserve and /cancel-reservation move the offer between ACTIVE and SOLD_OUT', () => {
+    const left = async (id: Types.ObjectId): Promise<Json> => {
+      const after = await stored(id);
+      return { status: after['status'], reserved: after['reservedQuantity'] };
+    };
+
+    it('reserving the last bags sells it out; cancelling one puts it back on sale', async () => {
+      const id = await put(OfferStatus.ACTIVE, { soldQuantity: 3 });
+      delByPrefix.mockClear();
+
+      const reserved = await call(ADMIN, 'PATCH', `/offers/${id.toHexString()}/reserve`, {
+        quantity: 2,
+      });
+
+      expect({ status: reserved.status, code: reserved.code }).toEqual(OK);
+      expect((reserved.data as Json)['offer']).toMatchObject({ status: OfferStatus.SOLD_OUT });
+      expect(await left(id)).toEqual({ status: OfferStatus.SOLD_OUT, reserved: 2 });
+      expect(purged()).toEqual(['offers:featured:', 'offers:urgent:']);
+
+      delByPrefix.mockClear();
+      const cancelled = await call(
+        ADMIN,
+        'PATCH',
+        `/offers/${id.toHexString()}/cancel-reservation`,
+        { quantity: 1 },
+      );
+
+      expect({ status: cancelled.status, code: cancelled.code }).toEqual(OK);
+      expect(cancelled.data).toMatchObject({ status: OfferStatus.ACTIVE });
+      expect(await left(id)).toEqual({ status: OfferStatus.ACTIVE, reserved: 1 });
+      expect(purged()).toEqual(['offers:featured:', 'offers:urgent:']);
+    });
+
+    it('a reservation that leaves bags keeps it ACTIVE and purges nothing', async () => {
+      const id = await put(OfferStatus.ACTIVE, { soldQuantity: 1 });
+      delByPrefix.mockClear();
+
+      const r = await call(ADMIN, 'PATCH', `/offers/${id.toHexString()}/reserve`, {
+        quantity: 2,
+      });
+
+      expect({ status: r.status, code: r.code }).toEqual(OK);
+      expect(await left(id)).toEqual({ status: OfferStatus.ACTIVE, reserved: 2 });
+      expect(purged()).toEqual([]);
+    });
+
+    /*
+     * A cancel ends bags that were reserved: never more than are, so the
+     * count never goes below zero (the offer would show bags it does not
+     * have). The check is in the write, so a reservation ending meanwhile
+     * is judged on the count as it is.
+     */
+    it.each([
+      ['more than are reserved', { reservedQuantity: 1 }, 2],
+      ['none reserved', {}, 1],
+    ] as const)('cancelling %s is refused, nothing written', async (_what, extra, quantity) => {
+      const id = await put(OfferStatus.ACTIVE, extra);
+      const before = await stored(id);
+      delByPrefix.mockClear();
+
+      const r = await send(ADMIN, 'PATCH', `/offers/${id.toHexString()}/cancel-reservation`, {
+        quantity,
+      });
+
+      expect(r).toEqual({ status: 400, code: 'STOCK_RESERVATION_INVALID' });
+      expect(await stored(id)).toEqual(before);
+      expect(purged()).toEqual([]);
+    });
+
+    it.each([0, -3])('cancelling a quantity of %p is refused, nothing written', async quantity => {
+      const id = await put(OfferStatus.ACTIVE, { reservedQuantity: 2 });
+      const before = await stored(id);
+
+      const r = await send(ADMIN, 'PATCH', `/offers/${id.toHexString()}/cancel-reservation`, {
+        quantity,
+      });
+
+      expect(r).toEqual({ status: 400, code: 'QUANTITY_ABOVE_ZERO' });
+      expect(await stored(id)).toEqual(before);
+    });
+
+    it('cancelling on an offer that does not exist answers OFFER_NOT_FOUND', async () => {
+      const r = await send(
+        ADMIN,
+        'PATCH',
+        `/offers/${new Types.ObjectId().toHexString()}/cancel-reservation`,
+        { quantity: 1 },
+      );
+
+      expect(r).toEqual({ status: 404, code: 'OFFER_NOT_FOUND' });
+    });
+
+    it('cancelling the reservations that sold it out puts it back on sale', async () => {
+      // Sold out with every bag sold or reserved; the reservation ends: bags are back.
+      const id = await put(OfferStatus.SOLD_OUT, { soldQuantity: 3, reservedQuantity: 2 });
+
+      const r = await call(ADMIN, 'PATCH', `/offers/${id.toHexString()}/cancel-reservation`, {
+        quantity: 2,
+      });
+
+      expect({ status: r.status, code: r.code }).toEqual(OK);
+      expect(await left(id)).toEqual({ status: OfferStatus.ACTIVE, reserved: 0 });
     });
   });
 

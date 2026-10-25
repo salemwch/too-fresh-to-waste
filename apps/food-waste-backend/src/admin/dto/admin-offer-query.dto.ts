@@ -166,7 +166,7 @@ export class BulkOfferActionResultDto {
     type: 'object',
     additionalProperties: { type: 'string' },
     description:
-      'For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED.',
+      'For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED; or BULK_ACTION_INTERRUPTED for one the action did not finish (it stopped on an unexpected error at that offer, or before reaching it). The codes are BULK_OFFER_REFUSAL_CODES in @foodwaste/shared.',
     example: { '66a1b2c3d4e5f6789012ab01': 'OFFER_HAS_RESERVATIONS' },
   })
   failedReasons!: Record<string, string>;

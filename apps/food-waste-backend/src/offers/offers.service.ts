@@ -8,6 +8,7 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
 import {
+  ClientSession,
   Connection,
   FilterQuery,
   Model,
@@ -58,7 +59,11 @@ import {
   windowStillOpen,
   type OfferStatusRule,
 } from './utils/offer-status-machine.util';
-import { syncSoldOutStatus, type SoldOutTransition } from './utils/offer-stock-status.util';
+import {
+  stockStatusTarget,
+  syncSoldOutStatus,
+  type SoldOutTransition,
+} from './utils/offer-stock-status.util';
 import { Offer, OfferDocument, OfferStatus, OfferType, Currency } from './schemas/offer.schema';
 
 import { appError } from '../common/errors';
@@ -1591,7 +1596,8 @@ export class OffersService {
 
   /**
    * What `update()` refuses before it writes: a status change `actor` may
-   * not make (see `assertMayChangeStatus`), a window it may not set (see
+   * not make (see `assertMayChangeStatus`), sent or made by a new total
+   * (see `statusMovedByTotal`), a window it may not set (see
    * `assertMayMoveWindow`), for anyone but an administrator any change while
    * customers hold reservations, and for anyone a total quantity below the
    * bags already reserved or sold. Returns the window the update leaves.
@@ -1611,6 +1617,16 @@ export class OffersService {
         dto.totalQuantity ?? offer.totalQuantity,
       );
     }
+    const movedByTotal = this.statusMovedByTotal(offer, dto);
+    if (movedByTotal !== null) {
+      this.assertMayChangeStatus(
+        offer,
+        movedByTotal,
+        actor,
+        window?.until ?? offer.availableUntil,
+        dto.totalQuantity,
+      );
+    }
     if (window?.moved) {
       this.assertMayMoveWindow(offer, window);
     }
@@ -1628,6 +1644,34 @@ export class OffersService {
   }
 
   /**
+   * The status a new total moves the offer to through the stock sync
+   * (`stockStatusTarget`), judged on the counts read; null when the update
+   * sends no new total, sends the stored one, or sets the status itself
+   * (that is the caller's word). The move is the platform's, but the
+   * caller asked for it, so the status machine judges it like one sent: an
+   * offer past its window is over, and more bags do not put it back on sale
+   * nor fewer make it a sell-out.
+   */
+  private statusMovedByTotal(offer: OfferStatusRefs, dto: UpdateOfferDto): OfferStatus | null {
+    if (!this.statusFollowsTotal(offer, dto)) {
+      return null;
+    }
+    return stockStatusTarget(offer.status, Number(dto.totalQuantity) - committedBags(offer));
+  }
+
+  /**
+   * Whether the update's status follows its new total (`syncSoldOutStatus`):
+   * a total other than the stored one, and no status sent.
+   */
+  private statusFollowsTotal(offer: OfferStatusRefs, dto: UpdateOfferDto): boolean {
+    return (
+      dto.totalQuantity !== undefined &&
+      dto.totalQuantity !== Number(offer.totalQuantity) &&
+      dto.status === undefined
+    );
+  }
+
+  /**
    * Whether `PATCH /offers/:id/reactivate` (new window, counts reset) may
    * apply: only to an offer the status machine marks reactivatable, and only
    * once no customer holds a reservation on it. Resetting the reserved count
@@ -1636,10 +1680,16 @@ export class OffersService {
    * the offer shows bags it does not have. They end by their own `expiresAt`
    * (the old window's end + 30 minutes) at the latest, and the merchant
    * reactivates then.
+   *
+   * A suspended offer is reactivatable once its window has passed (it is
+   * over), but only an administrator lifts a suspension.
    */
-  private assertMayReactivate(offer: OfferStatusRefs): void {
+  private assertMayReactivate(offer: OfferStatusRefs, actor: OfferViewer): void {
     if (!ruleFor(this.judgedStatusOf(offer)).reactivatable) {
       throw new BadRequestException(appError('OFFER_CANNOT_REACTIVATE'));
+    }
+    if (offer.status === OfferStatus.SUSPENDED && actor.role !== UserRole.ADMIN) {
+      throw new ForbiddenException(appError('OFFER_SUSPENDED'));
     }
     if (Number(offer.reservedQuantity ?? 0) > 0) {
       throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
@@ -1664,16 +1714,17 @@ export class OffersService {
 
   /**
    * Whether `toggleOfferActive` may show (`enable`) or hide the offer: only
-   * a DRAFT or ACTIVE one, only when that changes something, and never hide
-   * one a customer holds a reservation on. Visible means `isActive: true`,
-   * what the public queries match, so a document missing the field is
-   * hidden.
+   * a DRAFT or ACTIVE one, judged (`judgedStatus`: an ACTIVE one past its
+   * window is over, before the expiry job marks it), only when that changes
+   * something, and never hide one a customer holds a reservation on.
+   * Visible means `isActive: true`, what the public queries match, so a
+   * document missing the field is hidden.
    */
   private assertMayToggle(offer: OfferStatusRefs, enable: boolean): void {
     if (!enable && Number(offer.reservedQuantity ?? 0) > 0) {
       throw new BadRequestException(appError('OFFER_HAS_RESERVATIONS'));
     }
-    if (!TOGGLABLE_STATUSES.has(offer.status)) {
+    if (!TOGGLABLE_STATUSES.has(this.judgedStatusOf(offer))) {
       throw new BadRequestException(appError('OFFER_CANNOT_TOGGLE'));
     }
     if ((offer.isActive === true) === enable) {
@@ -1955,13 +2006,13 @@ export class OffersService {
      * offer given bags back is ACTIVE again, an ACTIVE one left with none is
      * SOLD_OUT. Unless the same request sets the status: that is the
      * caller's word. The same total sent back with an edit is no change.
+     * The move it makes was judged on the status (`statusMovedByTotal`), so
+     * the write holds that status too.
      */
-    const judgedOnStatus = updateOfferDto.status !== undefined || window?.moved === true;
     const newTotal = updateOfferDto.totalQuantity;
-    const statusFollowsQuantity =
-      newTotal !== undefined &&
-      newTotal !== Number(offer.totalQuantity) &&
-      updateOfferDto.status === undefined;
+    const statusFollowsQuantity = this.statusFollowsTotal(offer, updateOfferDto);
+    const judgedOnStatus =
+      updateOfferDto.status !== undefined || window?.moved === true || statusFollowsQuantity;
     const transitions = await this.writeOfferUpdate(
       {
         _id: new Types.ObjectId(id),
@@ -1988,15 +2039,9 @@ export class OffersService {
         updateOfferDto.status,
         this.listingOwnerOf(publishingShop),
       );
-    } else if (transitions.length > 0) {
-      this.invalidateDiscoveryCaches('offers:featured:', 'offers:urgent:');
     }
-    for (const { to, available } of transitions) {
-      this.logger.log(
-        `Offer ${id} moved to ${to} by a quantity change (available=${available})`,
-        'OffersService',
-      );
-    }
+    // Empty when the update set the status: it does not follow the total then.
+    this.afterStockSync(id, transitions, 'a quantity change');
 
     // Return populated result via aggregation (reuses findById pipeline)
     return this.findById(id);
@@ -2023,23 +2068,62 @@ export class OffersService {
         .exec();
       return written ? [] : null;
     }
+    const written = await this.writeWithStockSync(async session => {
+      const offer = await this.offerModel
+        .findOneAndUpdate(filter, update, { new: true, session })
+        .select('status totalQuantity reservedQuantity soldQuantity')
+        .exec();
+      return offer;
+    });
+    return written ? written.transitions : null;
+  }
+
+  /**
+   * A write that changes the bags left, and the stock sync
+   * (`syncSoldOutStatus`) on the offer it left, in one transaction, so the
+   * status is judged on the counts written: the first write holds the
+   * document, so another stock move landing meanwhile waits for the commit
+   * and is judged on the new status. Null when `write` matched nothing;
+   * otherwise the offer with the status the sync left, and the moves it made.
+   */
+  private async writeWithStockSync(
+    write: (session: ClientSession) => Promise<OfferDocument | null>,
+  ): Promise<{ offer: OfferDocument; transitions: SoldOutTransition[] } | null> {
     const session = await this.offerModel.db.startSession();
     try {
       // Driver 6 resolves withTransaction with the callback's value.
-      const transitions = await session.withTransaction(async () => {
-        const written = await this.offerModel
-          .findOneAndUpdate(filter, update, { new: true, session })
-          .select('status totalQuantity reservedQuantity soldQuantity')
-          .exec();
-        if (!written) {
+      const result = await session.withTransaction(async () => {
+        const offer = await write(session);
+        if (!offer) {
           return null;
         }
-        const moved = await syncSoldOutStatus(this.offerModel, [written], session);
-        return moved;
+        const transitions = await syncSoldOutStatus(this.offerModel, [offer], session);
+        for (const { to } of transitions) {
+          offer.status = to;
+        }
+        return { offer, transitions };
       });
-      return transitions;
+      return result;
     } finally {
       await session.endSession();
+    }
+  }
+
+  /**
+   * What follows the stock sync moving an offer (`writeWithStockSync`): the
+   * featured and urgent lists hold only ACTIVE offers, so both are purged,
+   * and each move is logged with its `cause`. Nothing when it moved none.
+   */
+  private afterStockSync(id: string, transitions: SoldOutTransition[], cause: string): void {
+    if (transitions.length === 0) {
+      return;
+    }
+    this.invalidateDiscoveryCaches('offers:featured:', 'offers:urgent:');
+    for (const { to, available } of transitions) {
+      this.logger.log(
+        `Offer ${id} moved to ${to} by ${cause} (available=${available})`,
+        'OffersService',
+      );
     }
   }
 
@@ -2113,6 +2197,11 @@ export class OffersService {
     return updatedOffer;
   }
 
+  /**
+   * An administrator's reservation (`PATCH /offers/:id/reserve`): the bags
+   * leave the stock as an order's do, so the status follows them by the
+   * same rule (`writeWithStockSync`): the last bags sell the offer out.
+   */
   async reserveQuantity(
     id: string,
     quantity: number,
@@ -2124,27 +2213,32 @@ export class OffersService {
     const now = new Date();
 
     // Atomic update: ensure enough quantity + offer still active + not expired
-    const updatedOffer = await this.offerModel
-      .findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(id),
-          status: OfferStatus.ACTIVE,
-          isActive: true,
-          availableUntil: { $gt: now }, // 🔹 expiry check
-          $expr: {
-            $gte: [
-              { $subtract: ['$totalQuantity', { $add: ['$reservedQuantity', '$soldQuantity'] }] },
-              quantity,
-            ],
+    const written = await this.writeWithStockSync(async session => {
+      const offer = await this.offerModel
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            status: OfferStatus.ACTIVE,
+            isActive: true,
+            availableUntil: { $gt: now }, // 🔹 expiry check
+            $expr: {
+              $gte: [
+                {
+                  $subtract: ['$totalQuantity', { $add: ['$reservedQuantity', '$soldQuantity'] }],
+                },
+                quantity,
+              ],
+            },
           },
-        },
-        { $inc: { reservedQuantity: quantity } },
-        { new: true, runValidators: true },
-      )
-      .exec();
+          { $inc: { reservedQuantity: quantity } },
+          { new: true, runValidators: true, session },
+        )
+        .exec();
+      return offer;
+    });
 
     // Handle cases
-    if (!updatedOffer) {
+    if (!written) {
       const offer = await this.offerModel.findById(id).exec();
 
       if (!offer) {
@@ -2161,6 +2255,8 @@ export class OffersService {
 
       throw new BadRequestException(appError('OFFER_QUANTITY_UNAVAILABLE'));
     }
+    const { offer: updatedOffer, transitions } = written;
+    this.afterStockSync(id, transitions, 'a reservation');
 
     return {
       offer: updatedOffer.toObject({ virtuals: true }) as OfferDocument,
@@ -2209,16 +2305,41 @@ export class OffersService {
       soldQuantity: updatedOffer.soldQuantity,
     };
   }
+  /**
+   * Ends an administrator's reservation (`PATCH /offers/:id/cancel-reservation`):
+   * the bags come back, so the status follows them (`writeWithStockSync`):
+   * an offer the reservation sold out is on sale again.
+   *
+   * Never more bags than are reserved, so the count never goes below zero
+   * (the offer would show bags it does not have): the write carries the
+   * check, so a reservation ending meanwhile is judged on the count as it is.
+   * QUANTITY_ABOVE_ZERO for a quantity of 0 or less (a negative one would
+   * add reservations), STOCK_RESERVATION_INVALID when fewer are reserved.
+   */
   async cancelReservation(id: string, quantity: number): Promise<OfferDocument> {
-    const updatedOffer = await this.offerModel
-      .findByIdAndUpdate(id, { $inc: { reservedQuantity: -quantity } }, { new: true })
-      .exec();
-
-    if (!updatedOffer) {
-      throw new NotFoundException(appError('OFFER_NOT_FOUND'));
+    if (quantity <= 0) {
+      throw new BadRequestException(appError('QUANTITY_ABOVE_ZERO'));
     }
+    const written = await this.writeWithStockSync(async session => {
+      const offer = await this.offerModel
+        .findOneAndUpdate(
+          { _id: new Types.ObjectId(id), reservedQuantity: { $gte: quantity } },
+          { $inc: { reservedQuantity: -quantity } },
+          { new: true, session },
+        )
+        .exec();
+      return offer;
+    });
 
-    return updatedOffer;
+    if (!written) {
+      const exists = await this.offerModel.exists({ _id: id });
+      throw exists
+        ? new BadRequestException(appError('STOCK_RESERVATION_INVALID'))
+        : new NotFoundException(appError('OFFER_NOT_FOUND'));
+    }
+    this.afterStockSync(id, written.transitions, 'a cancelled reservation');
+
+    return written.offer;
   }
 
   /**
@@ -2866,8 +2987,11 @@ export class OffersService {
     const now = new Date();
     const expiryTime = new Date(now.getTime() + hoursUntilExpiry * 60 * 60 * 1000);
 
+    // Visible offers only, like the featured list: a hidden one is not on
+    // show, and hiding or showing one purges both (DISCOVERY_LISTS_CHANGED_BY).
     const query = {
       status: OfferStatus.ACTIVE,
+      isActive: true,
       availableUntil: { $lte: expiryTime, $gte: now },
     };
 
@@ -3463,7 +3587,7 @@ export class OffersService {
     // Status guard: only an offer the status machine marks reactivatable
     // (expired, cancelled, sold out, or active past its window: judged, so
     // not refused until the expiry job runs), with no reservation left.
-    this.assertMayReactivate(offer);
+    this.assertMayReactivate(offer, actor);
     // The status it is reactivated from, for the publication: an ACTIVE offer
     // past its window is over, so a new window is a new publication.
     const from = this.judgedStatusOf(offer);
@@ -3533,7 +3657,7 @@ export class OffersService {
 
     if (!updated) {
       throw await this.changedOfferError(offerId, current => {
-        this.assertMayReactivate(current);
+        this.assertMayReactivate(current, actor);
       });
     }
 

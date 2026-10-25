@@ -45,7 +45,7 @@ describe('offer status machine', () => {
   });
 
   describe('judgedStatus', () => {
-    it.each([OfferStatus.ACTIVE, OfferStatus.SOLD_OUT])(
+    it.each([OfferStatus.ACTIVE, OfferStatus.SOLD_OUT, OfferStatus.SUSPENDED])(
       '%s past its window is judged as expired, in its window as itself',
       status => {
         expect(judgedStatus(status, false)).toBe(OfferStatus.EXPIRED);
@@ -53,7 +53,7 @@ describe('offer status machine', () => {
       },
     );
 
-    it.each([OfferStatus.DRAFT, OfferStatus.EXPIRED, OfferStatus.CANCELLED, OfferStatus.SUSPENDED])(
+    it.each([OfferStatus.DRAFT, OfferStatus.EXPIRED, OfferStatus.CANCELLED])(
       '%s is judged as itself whatever its window',
       status => {
         expect(judgedStatus(status, false)).toBe(status);

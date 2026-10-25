@@ -78,6 +78,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   ORDER_ALREADY_REFUNDED: 'Cette commande a déjà été remboursée.',
   TICKET_NOT_FOUND: 'Nous n’avons pas trouvé ce ticket.',
   UNKNOWN_BULK_ACTION: 'Cette action groupée n’est pas prise en charge : {action}',
+  BULK_ACTION_INTERRUPTED:
+    'L’action s’est arrêtée sur une erreur inattendue avant de traiter cette offre. Vérifiez-la et réessayez.',
   OFFER_NOT_FOUND: 'Cette offre n’est plus disponible.',
   DASHBOARD_TOO_MANY_WIDGETS: 'Un tableau de bord peut contenir 20 widgets au maximum.',
   DASHBOARD_NO_WIDGETS: 'Ajoutez au moins un widget.',

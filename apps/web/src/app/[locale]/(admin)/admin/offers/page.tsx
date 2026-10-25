@@ -22,6 +22,7 @@ import {
 import { toast } from 'sonner';
 import { adminService } from '@/services/admin.service';
 import { Card, CardContent } from '@foodwaste/ui';
+import type { BulkOfferRefusalCode } from '@foodwaste/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -90,22 +91,26 @@ const EMPTY_EXPIRING: readonly ExpiringOfferItem[] = Object.freeze(
 ) as readonly ExpiringOfferItem[];
 
 /**
- * Why a bulk action refused an offer, as the page words it: one per refusal
- * code the API sends (`BulkOfferRefusalCode`), and `other` for a code this
- * page does not know, or an API that sends none (before `failedReasons`, a
- * reservation was its only refusal, but this page does not guess).
+ * Why a bulk action refused an offer, as the page words it: one per code the
+ * API sends (`BULK_OFFER_REFUSAL_CODES` in `@foodwaste/shared`, so a code
+ * added there does not compile until it has its wording here), and `other`
+ * for a code this page does not know, or an API that sends none (before
+ * `failedReasons`, a reservation was its only refusal, but this page does
+ * not guess).
  */
 const REFUSAL_BY_CODE = {
   OFFER_HAS_RESERVATIONS: 'reserved',
   OFFER_CANNOT_TOGGLE: 'statusNotAllowed',
   OFFER_CHANGED: 'changed',
   OFFER_NOT_FOUND: 'notFound',
-} as const;
+  BULK_ACTION_INTERRUPTED: 'interrupted',
+} as const satisfies Record<BulkOfferRefusalCode, string>;
 
 type Refusal = (typeof REFUSAL_BY_CODE)[keyof typeof REFUSAL_BY_CODE] | 'other';
 
 /** The order the notice lists the reasons in: the ones worth retrying first. */
 const REFUSAL_ORDER: readonly Refusal[] = Object.freeze([
+  'interrupted',
   'reserved',
   'changed',
   'statusNotAllowed',

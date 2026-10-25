@@ -5832,7 +5832,7 @@ export interface paths {
     put?: never;
     /**
      * Bulk action on offers
-     * @description Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons.
+     * @description Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons. An unexpected error at one offer stops the action there: the offers before it stay applied (processed), and that offer and the rest are listed in failed as BULK_ACTION_INTERRUPTED.
      */
     post: operations['OfferManagementController_bulkAction_api/v1'];
     delete?: never;
@@ -10627,7 +10627,7 @@ export interface components {
       /** @description failed.length */
       failedCount: number;
       /**
-       * @description For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED.
+       * @description For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED; or BULK_ACTION_INTERRUPTED for one the action did not finish (it stopped on an unexpected error at that offer, or before reaching it). The codes are BULK_OFFER_REFUSAL_CODES in @foodwaste/shared.
        * @example {
        *       "66a1b2c3d4e5f6789012ab01": "OFFER_HAS_RESERVATIONS"
        *     }

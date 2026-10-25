@@ -72,6 +72,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   ORDER_ALREADY_REFUNDED: 'تم استرداد هذا الطلب بالفعل.',
   TICKET_NOT_FOUND: 'لم نعثر على تذكرة الدعم هذه.',
   UNKNOWN_BULK_ACTION: 'هذا الإجراء الجماعي غير مدعوم: {action}',
+  BULK_ACTION_INTERRUPTED:
+    'توقّف الإجراء بسبب خطأ غير متوقع قبل إتمام هذا العرض. تحقّق منه وحاول مجددًا.',
   OFFER_NOT_FOUND: 'هذا العرض لم يعد متاحًا.',
   DASHBOARD_TOO_MANY_WIDGETS: 'تتسع لوحة المعلومات لـ20 أداة كحد أقصى.',
   DASHBOARD_NO_WIDGETS: 'أضف أداة واحدة على الأقل.',

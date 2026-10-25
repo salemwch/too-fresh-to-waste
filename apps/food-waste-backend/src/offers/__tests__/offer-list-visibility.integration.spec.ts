@@ -165,6 +165,13 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
       offerModel,
       connection,
       establishmentsService,
+      // No cache: each request runs the query.
+      cacheService: {
+        getOrSet: async (_key: string, load: () => Promise<unknown>) => {
+          const value = await load();
+          return value;
+        },
+      },
       logger: { warn: jest.fn(), log: jest.fn(), error: jest.fn(), debug: jest.fn() },
     });
 
@@ -404,6 +411,22 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
       const { ids: got } = await list(`/offers?establishmentId=${A}&status=active&limit=50`, who);
       expect(got).toEqual(hex(ids.active, ids.hidden, ids.upcoming, ids.lapsed));
     });
+  });
+
+  /*
+   * The urgent list (offers ending soon) holds only offers on sale that
+   * customers can see, like the featured one: a hidden offer (`isActive:
+   * false`) is not in it, and hiding or showing one purges both lists.
+   */
+  describe('GET /offers/urgent', () => {
+    it.each([...INSIDERS, ...OUTSIDERS])(
+      '%s gets the visible active offers ending soon, not a hidden one',
+      async (_who, who) => {
+        const { ids: got, total } = await list('/offers/urgent?hoursUntilExpiry=5&limit=50', who);
+        expect(got).toEqual(hex(ids.active, ids.activeB));
+        expect(total).toBe(2);
+      },
+    );
   });
 
   describe('GET /offers (the consumer feed) is unchanged', () => {

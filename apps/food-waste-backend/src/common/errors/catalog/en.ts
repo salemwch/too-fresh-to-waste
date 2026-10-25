@@ -84,6 +84,8 @@ export const EN = {
   ORDER_ALREADY_REFUNDED: 'This order was already refunded.',
   TICKET_NOT_FOUND: 'We could not find this support ticket.',
   UNKNOWN_BULK_ACTION: 'This bulk action is not supported: {action}',
+  BULK_ACTION_INTERRUPTED:
+    'The action stopped on an unexpected error before this offer was done. Check it and try again.',
   OFFER_NOT_FOUND: 'This offer is no longer available.',
   DASHBOARD_TOO_MANY_WIDGETS: 'A dashboard can hold up to 20 widgets.',
   DASHBOARD_NO_WIDGETS: 'Add at least one widget.',
