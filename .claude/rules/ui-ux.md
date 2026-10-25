@@ -1,3 +1,11 @@
+---
+paths:
+  - 'apps/web/**/*.tsx'
+  - 'apps/web/**/*.css'
+  - 'apps/web/tailwind.config.ts'
+  - 'packages/ui/**'
+---
+
 # UI/UX Design Standards
 
 > **[`DESIGN.md`](../../DESIGN.md) is the single source of truth.** Where this

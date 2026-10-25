@@ -1,3 +1,12 @@
+---
+paths:
+  - 'apps/web/src/app/**'
+  - 'apps/web/src/lib/seo*'
+  - 'apps/web/src/components/seo/**'
+  - 'apps/web/public/**'
+  - 'apps/web/messages/**'
+---
+
 # SEO Standards & Keyword Strategy
 
 Organic search is the cheapest acquisition channel this product has. Every

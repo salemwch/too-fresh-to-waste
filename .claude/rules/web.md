@@ -63,3 +63,57 @@ these are coding-level decisions only.
     (plan selection, payment, confirmations) should use a `<Dialog>` modal, not
     inline expansion. The trigger (button) stays in the page; the flow lives in
     the modal.
+
+## Architecture (moved from CLAUDE.md)
+
+**Framework**: Next.js 15 App Router + React 19 + next-intl 4.7 + Zustand 5 +
+TanStack Query 5.
+
+**Provider hierarchy** (app/[locale]/layout.tsx):
+
+```
+NextIntlClientProvider → QueryProvider → ThemeProvider → AuthProvider → TooltipProvider → Toaster
+```
+
+**Route groups** under `app/[locale]/`:
+
+| Group                   | Purpose                                              | Protection                              |
+| ----------------------- | ---------------------------------------------------- | --------------------------------------- |
+| `(marketing)`           | Landing, business-signup, coming-soon                | Public                                  |
+| `(auth)`                | Login, register, verify-email, forgot/reset-password | Public                                  |
+| `(merchant-onboarding)` | Merchant signup flow                                 | Public                                  |
+| `(merchant)`            | Dashboard, offers, orders, analytics, settings       | AuthGuard + RoleGuard(MERCHANT)         |
+| `(admin)`               | Admin dashboard, users, moderation, settings         | AuthGuard + RoleGuard(ADMIN, MODERATOR) |
+
+**Auth**: HttpOnly cookies (access + refresh tokens set by backend). No tokens
+in JS memory. Middleware (Edge): `jose` JWT verification. AuthProvider:
+rehydrates via `GET /auth/me`, proactive refresh every 13min, cross-tab sync.
+
+**State**: Zustand stores (`useAuthStore`, `useNotificationStore`). TanStack
+Query with centralized query key factories (`dashboardKeys`).
+
+**API client**: Axios with `withCredentials: true`. 401 interceptor triggers
+refresh + retry. Refresh mutex prevents concurrent refresh calls.
+
+**i18n**: Locales `en` (default), `fr`, `ar` (RTL). Currency: TND.
+
+**Real-time**: Socket.IO for merchant order notifications. Zod-validates
+incoming events. Patches TanStack Query cache on updates.
+
+### Web layout
+
+Dashboard layouts: `fixed inset-0` (not `h-screen`) on the outermost wrapper.
+`min-h-0` is required on both the flex row and the `main`, or the scroll
+container never forms.
+
+```tsx
+<div className='fixed inset-0 flex flex-col bg-background'>
+  <Header />
+  <div className='flex flex-1 min-h-0 overflow-hidden'>
+    <Sidebar />
+    <main className='flex-1 overflow-y-auto overscroll-contain min-h-0'>
+      {children}
+    </main>
+  </div>
+</div>
+```

@@ -196,3 +196,11 @@ finding.
 For a manual pass, dispatch each lens as its **own** agent with its own brief —
 one agent running all four collapses them into a single vague opinion, which is
 the thing this rule exists to prevent.
+
+## Review once, fix in one wave (2026-10-25)
+
+Run the lenses over a whole module **before** fixing, collect every finding,
+then fix them in one wave. Fixing as you find turns each fix agent's "noticed,
+not fixed" list into the next round: the offers work took four rounds, each
+re-reading the same module from scratch. A finding outside the agreed scope is
+recorded in the spec's open questions, not started.
