@@ -5,6 +5,7 @@ import { Types } from 'mongoose';
 
 import { CronLockService } from '../../common/services/cron-lock.service';
 import { VotingCycle } from '../schemas/voting-cycle.schema';
+import { STUCK_TALLY_AFTER_MS } from '../voting.constants';
 import { VotingCron } from '../voting.cron';
 import { VotingService } from '../voting.service';
 
@@ -15,6 +16,7 @@ describe('VotingCron', () => {
   let votingService: {
     openBallot: jest.Mock;
     closeBallotAndTally: jest.Mock;
+    resumeTally: jest.Mock;
     expireCycle: jest.Mock;
     createEligibilitySnapshots: jest.Mock;
   };
@@ -26,6 +28,7 @@ describe('VotingCron', () => {
     votingService = {
       openBallot: jest.fn(),
       closeBallotAndTally: jest.fn(),
+      resumeTally: jest.fn(),
       expireCycle: jest.fn(),
       createEligibilitySnapshots: jest.fn(),
     };
@@ -229,6 +232,53 @@ describe('VotingCron', () => {
       cycleModel.findOne.mockRejectedValueOnce(new Error('Query failed'));
 
       await expect(cron.checkBallotClose()).resolves.not.toThrow();
+    });
+
+    // The close is one transaction; a failed one leaves TALLYING behind, and
+    // nothing else ever looks for it.
+    it('finishes a tally left in TALLYING for longer than a tally takes', async () => {
+      cycleModel.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
+        _id: mockCycleId,
+        name: 'Summer 2026',
+        status: CycleStatus.TALLYING,
+      });
+      votingService.resumeTally.mockResolvedValueOnce({ _id: mockCycleId });
+
+      await cron.checkBallotClose();
+
+      expect(cycleModel.findOne).toHaveBeenLastCalledWith({
+        status: CycleStatus.TALLYING,
+        updatedAt: { $lte: expect.any(Date) },
+      });
+      const [filter] = cycleModel.findOne.mock.calls[1] as [{ updatedAt: { $lte: Date } }];
+      expect(Date.now() - filter.updatedAt.$lte.getTime()).toBeGreaterThanOrEqual(
+        STUCK_TALLY_AFTER_MS,
+      );
+      expect(votingService.resumeTally).toHaveBeenCalledWith(mockCycleId.toString());
+    });
+
+    it('still looks for a stuck tally when closing a ballot failed', async () => {
+      cycleModel.findOne.mockRejectedValueOnce(new Error('Query failed')).mockResolvedValueOnce({
+        _id: mockCycleId,
+        name: 'Summer 2026',
+        status: CycleStatus.TALLYING,
+      });
+      votingService.resumeTally.mockResolvedValueOnce(null);
+
+      await cron.checkBallotClose();
+
+      expect(votingService.resumeTally).toHaveBeenCalledWith(mockCycleId.toString());
+    });
+
+    it('survives the stuck tally failing again', async () => {
+      cycleModel.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
+        _id: mockCycleId,
+        name: 'Summer 2026',
+        status: CycleStatus.TALLYING,
+      });
+      votingService.resumeTally.mockRejectedValueOnce(new Error('Transaction aborted'));
+
+      await expect(cron.checkBallotClose()).resolves.toBeUndefined();
     });
   });
 

@@ -10,12 +10,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 
 import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
+import { PrizeClaim } from '../../loyalty/schemas/prize-claim.schema';
 import { Counter } from '../schemas/counter.schema';
 import { Vote } from '../schemas/vote.schema';
 import { VotingAuditLog } from '../schemas/voting-audit-log.schema';
 import { VotingCycle } from '../schemas/voting-cycle.schema';
 import { VotingEligibility } from '../schemas/voting-eligibility.schema';
-import { VotingPrizeService } from '../services/voting-prize.service';
+import { SeasonStandingsService } from '../services/season-standings.service';
+import { SeasonWinnerNotifier } from '../services/season-winner-notifier.service';
 import { VotingService } from '../voting.service';
 
 const mockCycleId = new Types.ObjectId();
@@ -55,6 +57,7 @@ describe('VotingService', () => {
   let auditLogModel: ReturnType<typeof createMockModel>;
   let counterModel: ReturnType<typeof createMockModel>;
   let loyaltyModel: ReturnType<typeof createMockModel>;
+  let prizeClaimModel: ReturnType<typeof createMockModel>;
 
   beforeEach(async () => {
     cycleModel = createMockModel();
@@ -63,6 +66,7 @@ describe('VotingService', () => {
     auditLogModel = createMockModel();
     counterModel = createMockModel();
     loyaltyModel = createMockModel();
+    prizeClaimModel = createMockModel();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -73,10 +77,14 @@ describe('VotingService', () => {
         { provide: getModelToken(VotingAuditLog.name), useValue: auditLogModel },
         { provide: getModelToken(Counter.name), useValue: counterModel },
         { provide: getModelToken(LoyaltyAccount.name), useValue: loyaltyModel },
+        { provide: getModelToken(PrizeClaim.name), useValue: prizeClaimModel },
         {
-          provide: VotingPrizeService,
-          useValue: { notifyWinners: jest.fn().mockResolvedValue(undefined) },
+          provide: SeasonWinnerNotifier,
+          useValue: { enqueue: jest.fn().mockResolvedValue(true) },
         },
+        // Closing a season is not exercised here: see voting.service.extended.spec.ts
+        // and season-standings.integration.spec.ts.
+        { provide: SeasonStandingsService, useValue: { closeSeason: jest.fn() } },
       ],
     }).compile();
 
@@ -371,14 +379,19 @@ describe('VotingService', () => {
         _id: mockCycleId,
         status: CycleStatus.DRAFT,
       });
-      cycleModel.findByIdAndUpdate.mockResolvedValue({
+      cycleModel.findOneAndUpdate.mockResolvedValue({
         _id: mockCycleId,
         minimumBags: 100,
       });
 
       const result = await service.updateCycle(mockCycleId.toString(), { minimumBags: 100 });
       expect(result.minimumBags).toBe(100);
-      expect(cycleModel.findByIdAndUpdate).toHaveBeenCalled();
+      // Written only while the season is still in the status the locks were read from.
+      expect(cycleModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: mockCycleId, status: CycleStatus.DRAFT },
+        { $set: { minimumBags: 100 } },
+        { new: true },
+      );
     });
 
     it('should reject locked fields (minimumBags) in ACTIVE status', async () => {
@@ -418,7 +431,7 @@ describe('VotingService', () => {
         _id: mockCycleId,
         status: CycleStatus.ACTIVE,
       });
-      cycleModel.findByIdAndUpdate.mockResolvedValue({
+      cycleModel.findOneAndUpdate.mockResolvedValue({
         _id: mockCycleId,
         name: 'Updated Name',
       });

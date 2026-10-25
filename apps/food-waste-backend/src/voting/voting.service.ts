@@ -1,4 +1,4 @@
-import { CycleStatus } from '@foodwaste/shared';
+import { CycleStatus, seasonFieldsLockedIn } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -15,6 +15,12 @@ import {
   type LoyaltyAccountDocument,
 } from '../loyalty/schemas/loyalty-account.schema';
 import {
+  PrizeClaim,
+  type PrizeClaimDocument,
+  PrizeSource,
+  PrizeType,
+} from '../loyalty/schemas/prize-claim.schema';
+import {
   ORDER_COMPLETION_ROW_MATCH,
   type OrderEffectClaim,
 } from '../loyalty/utils/order-points-row.util';
@@ -22,7 +28,8 @@ import {
 import { CastVoteDto } from './dto/cast-vote.dto';
 import { CreateCycleDto } from './dto/create-cycle.dto';
 import { UpdateCycleDto } from './dto/update-cycle.dto';
-import { VotingPrizeService } from './services/voting-prize.service';
+import { SeasonStandingsService, winnerNoticeRanks } from './services/season-standings.service';
+import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import {
   BALLOT_DURATION_MS,
   VOTING_COUNTER_ID,
@@ -81,7 +88,11 @@ export class VotingService {
     private readonly counterModel: Model<CounterDocument>,
     @InjectModel(LoyaltyAccount.name)
     private readonly loyaltyModel: Model<LoyaltyAccountDocument>,
-    private readonly votingPrizeService: VotingPrizeService,
+    private readonly winnerNotifier: SeasonWinnerNotifier,
+    private readonly seasonStandings: SeasonStandingsService,
+    // Last, so the tests that build this class by position need no change.
+    @InjectModel(PrizeClaim.name)
+    private readonly prizeClaimModel: Model<PrizeClaimDocument>,
   ) {}
 
   // ── Audit helper ──────────────────────────────────────────────────────────
@@ -118,6 +129,8 @@ export class VotingService {
       seasonBagTarget: dto.seasonBagTarget,
       minimumBags: dto.minimumBags,
       recipientCount: dto.recipientCount,
+      // Left out, the schema default (10) applies.
+      ...(dto.discountPercent !== undefined ? { discountPercent: dto.discountPercent } : {}),
       prizes: dto.prizes,
       cycleNumber: counter?.seq ?? 1,
       status: CycleStatus.DRAFT,
@@ -133,31 +146,16 @@ export class VotingService {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
     }
 
-    const lockedAfterDraft: (keyof UpdateCycleDto)[] = [
-      'prizes',
-      'minimumBags',
-      'seasonBagTarget',
-      'cycleStartDate',
-    ];
-    const lockedAfterBallot: (keyof UpdateCycleDto)[] = [
-      ...lockedAfterDraft,
-      'cycleEndDate',
-      'recipientCount',
-    ];
-
-    const fieldsToCheck =
-      cycle.status === CycleStatus.DRAFT
-        ? []
-        : cycle.status === CycleStatus.ACTIVE
-          ? lockedAfterDraft
-          : lockedAfterBallot;
-
-    for (const field of fieldsToCheck) {
+    for (const field of seasonFieldsLockedIn(cycle.status)) {
       if (dto[field] !== undefined) {
         throw new BadRequestException(
           appError(VOTING_ERROR_CODES.FIELD_LOCKED_AFTER_ACTIVATION, undefined, { field }),
         );
       }
+    }
+
+    if (dto.discountPercent !== undefined && dto.discountPercent !== cycle.discountPercent) {
+      await this.ensureNoDiscountClaimed(cycle);
     }
 
     const updateFields: Record<string, unknown> = {};
@@ -179,20 +177,55 @@ export class VotingService {
     if (dto.recipientCount !== undefined) {
       updateFields['recipientCount'] = dto.recipientCount;
     }
+    if (dto.discountPercent !== undefined) {
+      updateFields['discountPercent'] = dto.discountPercent;
+    }
     if (dto.prizes !== undefined) {
       updateFields['prizes'] = dto.prizes;
     }
 
-    const updated = await this.cycleModel.findByIdAndUpdate(
-      cycleId,
+    // The locks above were checked against the status just read. Writing only
+    // while the season is still in it keeps a status change that lands in
+    // between (activation, ballot opening) from letting a now-locked field in.
+    const updated = await this.cycleModel.findOneAndUpdate(
+      { _id: cycle._id, status: cycle.status },
       { $set: updateFields },
       { new: true },
     );
 
     if (!updated) {
-      throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
+      const stillThere = await this.cycleModel.exists({ _id: cycle._id });
+      if (!stillThere) {
+        throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
+      }
+      throw new ConflictException(appError('VOTING_CYCLE_CHANGED'));
     }
     return updated;
+  }
+
+  /**
+   * Refuses a change of the season's discount once someone has claimed it.
+   *
+   * The claim stores its own percent (`PrizeClaim.discountPercent`), so a
+   * claimed voucher keeps its value whatever happens here; this keeps the
+   * season from then telling everyone else a different percent than the
+   * vouchers already handed out. Status plays no part: before any claim, an
+   * admin may still correct the percent of a season that has closed.
+   *
+   * Discount claims are keyed by the season's `cycleNumber`; grand prize
+   * claims (`source: VOTING`) carry no percent and do not freeze it. A claim
+   * landing between this read and the write below still keeps the percent it
+   * read, which is the guarantee that matters.
+   */
+  private async ensureNoDiscountClaimed(cycle: VotingCycleDocument): Promise<void> {
+    const claimed = await this.prizeClaimModel.exists({
+      cycleNumber: cycle.cycleNumber,
+      prizeType: PrizeType.DISCOUNT,
+      source: { $ne: PrizeSource.VOTING },
+    });
+    if (claimed) {
+      throw new BadRequestException(appError('VOTING_DISCOUNT_LOCKED_AFTER_CLAIM'));
+    }
   }
 
   async deleteCycle(cycleId: string): Promise<void> {
@@ -323,24 +356,30 @@ export class VotingService {
    * Ends a season whose goal was not met. The goal is checked in the same
    * write, so a last in-season bag that lands between the caller's read and
    * this update leaves the cycle ACTIVE for the ballot to open, not EXPIRED.
+   *
+   * An expired season still pays every ranked user a discount, so its
+   * leaderboard is frozen with the close, in the same transaction.
    */
   async expireCycle(cycleId: string): Promise<VotingCycleDocument | null> {
-    const updated = await this.cycleModel.findOneAndUpdate(
-      {
-        _id: new Types.ObjectId(cycleId),
-        status: CycleStatus.ACTIVE,
-        // A cycle stored before the target existed reads the default, as
-        // Mongoose hydrates it; a missing field would never compare as short.
-        $expr: {
-          $lt: [
-            { $ifNull: ['$seasonBagProgress', 0] },
-            { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
-          ],
+    const updated = await this.seasonStandings.closeSeason(async session => {
+      const expired = await this.cycleModel.findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(cycleId),
+          status: CycleStatus.ACTIVE,
+          // A cycle stored before the target existed reads the default, as
+          // Mongoose hydrates it; a missing field would never compare as short.
+          $expr: {
+            $lt: [
+              { $ifNull: ['$seasonBagProgress', 0] },
+              { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+            ],
+          },
         },
-      },
-      { $set: { status: CycleStatus.EXPIRED, isLive: null } },
-      { new: true },
-    );
+        { $set: { status: CycleStatus.EXPIRED, isLive: null, standingsFrozenAt: new Date() } },
+        { new: true, session },
+      );
+      return expired;
+    });
 
     if (!updated) {
       return null;
@@ -450,14 +489,28 @@ export class VotingService {
       };
     }
 
-    const completed = await this.cycleModel.findOneAndUpdate(
-      { _id: new Types.ObjectId(cycleId), status: CycleStatus.TALLYING },
-      { $set: winnerUpdate },
-      { new: true },
-    );
+    // The close and the frozen leaderboard commit together: the winners
+    // notified below, and every later reader of this season, read the ranking
+    // as it stood at this write. A second tally racing this one (the cron and
+    // an admin's manual tally) finds the cycle no longer TALLYING and freezes
+    // nothing.
+    const completed = await this.seasonStandings.closeSeason(async session => {
+      const closed = await this.cycleModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(cycleId), status: CycleStatus.TALLYING },
+        { $set: { ...winnerUpdate, standingsFrozenAt: new Date() } },
+        { new: true, session },
+      );
+      return closed;
+    });
 
     if (!completed) {
-      throw new BadRequestException(appError('VOTING_CYCLE_CHANGED'));
+      throw new ConflictException(appError('VOTING_CYCLE_CHANGED'));
+    }
+
+    // The close marked its winners owed the push; queue it now (never
+    // throws). If this enqueue or the process fails, the sweep queues it.
+    if (winnerNoticeRanks(completed) > 0) {
+      void this.winnerNotifier.enqueue((completed._id as Types.ObjectId).toString());
     }
 
     await this.writeAuditLog(
@@ -467,15 +520,29 @@ export class VotingService {
       CycleStatus.COMPLETED,
     );
 
-    if (completed.winnerPrizeId) {
-      void this.votingPrizeService.notifyWinners(
-        (completed._id as Types.ObjectId).toString(),
-        completed.recipientCount,
-        completed.winner?.name ?? 'the winning prize',
-      );
-    }
-
     return completed;
+  }
+
+  /**
+   * Finishes a tally left in TALLYING: `closeBallotAndTally` moved the cycle
+   * there and then died before the close committed (a crash, or a close
+   * transaction that failed and rolled back). Run by the ballot-close cron, so
+   * the season closes, and its standings freeze, without waiting for an admin.
+   *
+   * Null when another writer closed it first: runTally's guarded close found
+   * the cycle no longer TALLYING, which is the losing side of a race, not a
+   * failure.
+   */
+  async resumeTally(cycleId: string): Promise<VotingCycleDocument | null> {
+    try {
+      const completed = await this.runTally(cycleId);
+      return completed;
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async manualTally(cycleId: string, adminId: string): Promise<VotingCycleDocument> {

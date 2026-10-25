@@ -1,4 +1,10 @@
-import { CycleStatus, PrizeCategory } from '@foodwaste/shared';
+import {
+  CycleStatus,
+  DEFAULT_SEASON_DISCOUNT_PERCENT,
+  MAX_SEASON_DISCOUNT_PERCENT,
+  MIN_SEASON_DISCOUNT_PERCENT,
+  PrizeCategory,
+} from '@foodwaste/shared';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
@@ -138,10 +144,30 @@ export class VotingCycle {
    * How many of the **leaderboard's** top ranks win the voted prize.
    *
    * Admin-configurable per cycle — the default is 3, but a season can be run
-   * with 5. Not the number of voters: see `getPrizeWinners`.
+   * with 5. Not the number of voters: see `SeasonStandingsService.winners`.
    */
   @Prop({ default: 3 })
   recipientCount!: number;
+
+  /**
+   * The discount, in percent, that every ranked player who does not win the
+   * grand prize earns this season (see `PrizeClaimService.claimDiscount`).
+   *
+   * Admin-set per season. The `default` is what makes seasons stored before
+   * the field existed read 10, the percent they were run at, with no
+   * migration: every reader of it hydrates the document (none reads it through
+   * `.lean()` or an aggregation). A claim copies the value
+   * (`PrizeClaim.discountPercent`), and once a season has a discount claim the
+   * admin can no longer change it (`VotingService.updateCycle`).
+   */
+  @Prop({
+    type: Number,
+    required: true,
+    default: DEFAULT_SEASON_DISCOUNT_PERCENT,
+    min: MIN_SEASON_DISCOUNT_PERCENT,
+    max: MAX_SEASON_DISCOUNT_PERCENT,
+  })
+  discountPercent!: number;
 
   @Prop({ type: [PrizeOptionSchema] })
   prizes!: PrizeOption[];
@@ -163,6 +189,19 @@ export class VotingCycle {
 
   @Prop({ type: Types.ObjectId })
   winnerPrizeId?: Types.ObjectId | undefined;
+
+  /**
+   * When the season's leaderboard was frozen into `SeasonStanding`: set in
+   * the same write, and the same transaction, as the status change that
+   * closes the season (COMPLETED or EXPIRED). From then on its winners and
+   * its claim ranks are read from that record, never from live points.
+   *
+   * Null on every season closed before the record existed. Those are still
+   * ranked live (`SeasonStandingsService.winners`), because no stored record
+   * says who stood where at their close.
+   */
+  @Prop({ type: Date, default: null })
+  standingsFrozenAt!: Date | null;
 }
 
 export type VotingCycleDocument = VotingCycle & Document;

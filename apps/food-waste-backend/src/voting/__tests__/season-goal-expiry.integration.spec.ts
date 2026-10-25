@@ -21,6 +21,8 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import type { CronLockService } from '../../common/services/cron-lock.service';
+import { SeasonStandingSchema } from '../schemas/season-standing.schema';
+import { SeasonStandingsService } from '../services/season-standings.service';
 import { VotingAuditLogSchema } from '../schemas/voting-audit-log.schema';
 import { VotingCycleSchema, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
 import { VotingCron } from '../voting.cron';
@@ -80,12 +82,18 @@ describe('Season goal and end date - against a real MongoDB replica set', () => 
     await cycles.syncIndexes();
     const auditLogModel = connection.model('VotingAuditLog', VotingAuditLogSchema);
     loyalty = connection.model('LoyaltyAccount', new mongoose.Schema({}, { strict: false }));
+    // An expiry freezes the standings in its transaction: the collection and
+    // its indexes exist first, as an index build takes a lock a transaction waits on.
+    const standings = connection.model('SeasonStanding', SeasonStandingSchema);
+    await standings.createCollection();
+    await standings.syncIndexes();
 
     service = Object.create(VotingService.prototype) as VotingService;
     Object.assign(service, {
       cycleModel: cycles,
       auditLogModel,
       loyaltyModel: loyalty,
+      seasonStandings: new SeasonStandingsService(standings as never, loyalty as never),
       // The snapshot needs loyalty data these tests do not build.
       createEligibilitySnapshots: jest.fn().mockResolvedValue(0),
     });

@@ -9,6 +9,7 @@ import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
 
 import { VotingCycle, type VotingCycleDocument } from './schemas/voting-cycle.schema';
+import { STUCK_TALLY_AFTER_MS } from './voting.constants';
 import { VotingService } from './voting.service';
 
 @Injectable()
@@ -100,18 +101,50 @@ export class VotingCron {
         ballotClosesAt: { $lte: now },
       });
 
-      if (!openCycle) {
-        return;
-      }
-
-      const cycleId = (openCycle._id as import('mongoose').Types.ObjectId).toString();
-      const completed = await this.votingService.closeBallotAndTally(cycleId);
-      if (completed) {
-        this.logger.log(`Ballot closed and tally completed for cycle ${openCycle.name}`);
+      if (openCycle) {
+        const cycleId = (openCycle._id as import('mongoose').Types.ObjectId).toString();
+        const completed = await this.votingService.closeBallotAndTally(cycleId);
+        if (completed) {
+          this.logger.log(`Ballot closed and tally completed for cycle ${openCycle.name}`);
+        }
       }
     } catch (error) {
       this.logger.error(
         `Ballot close check failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+
+    await this.finishStuckTally();
+  }
+
+  /**
+   * The catch-up for a tally that died after the ballot closed. The close
+   * (status, winner and frozen standings) is one transaction, so a failure
+   * leaves the cycle in TALLYING with nothing written; only this, or an
+   * admin's manual tally, moves it on. Waits STUCK_TALLY_AFTER_MS so a tally
+   * still running is never doubled; if one races anyway, its guarded close
+   * lets one of them win.
+   */
+  private async finishStuckTally(): Promise<void> {
+    try {
+      const stuck = await this.cycleModel.findOne({
+        status: CycleStatus.TALLYING,
+        updatedAt: { $lte: new Date(Date.now() - STUCK_TALLY_AFTER_MS) },
+      });
+      if (!stuck) {
+        return;
+      }
+
+      const cycleId = (stuck._id as import('mongoose').Types.ObjectId).toString();
+      this.logger.warn(`Finishing the tally left in TALLYING for cycle ${stuck.name}`);
+      const completed = await this.votingService.resumeTally(cycleId);
+      if (completed) {
+        this.logger.log(`Stuck tally completed for cycle ${stuck.name}`);
+      }
+    } catch (error) {
+      this.logger.error(
+        `Stuck tally check failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
         error instanceof Error ? error.stack : undefined,
       );
     }

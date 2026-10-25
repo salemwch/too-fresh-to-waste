@@ -15,13 +15,15 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 
 import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
+import { PrizeClaim } from '../../loyalty/schemas/prize-claim.schema';
 import { Counter } from '../schemas/counter.schema';
 import { Vote } from '../schemas/vote.schema';
 import { VotingAuditLog } from '../schemas/voting-audit-log.schema';
 import { DEFAULT_SEASON_BAG_TARGET, VotingCycle } from '../schemas/voting-cycle.schema';
 import { VotingEligibility } from '../schemas/voting-eligibility.schema';
 import { BALLOT_DURATION_MS, VOTING_AUDIT_ACTIONS, VOTING_ERROR_CODES } from '../voting.constants';
-import { VotingPrizeService } from '../services/voting-prize.service';
+import { SeasonStandingsService } from '../services/season-standings.service';
+import { SeasonWinnerNotifier } from '../services/season-winner-notifier.service';
 import { VotingService } from '../voting.service';
 
 // ── Shared IDs ────────────────────────────────────────────────────────────────
@@ -70,7 +72,19 @@ describe('VotingService (extended)', () => {
   let auditLogModel: ReturnType<typeof createMockModel>;
   let counterModel: ReturnType<typeof createMockModel>;
   let loyaltyModel: ReturnType<typeof createMockModel>;
-  let votingPrizeServiceMock: { notifyWinners: jest.Mock };
+  let prizeClaimModel: ReturnType<typeof createMockModel>;
+  let winnerNotifierMock: { enqueue: jest.Mock };
+  /**
+   * Runs the close inside a stand-in transaction. Freezing the standings
+   * needs a real replica set: season-standings.integration.spec.ts.
+   */
+  const SESSION = { id: 'test-session' };
+  const seasonStandingsMock = {
+    closeSeason: jest.fn(async (close: (session: unknown) => Promise<unknown>) => {
+      const closed = await close(SESSION);
+      return closed;
+    }),
+  };
 
   beforeEach(async () => {
     cycleModel = createMockModel();
@@ -79,7 +93,8 @@ describe('VotingService (extended)', () => {
     auditLogModel = createMockModel();
     counterModel = createMockModel();
     loyaltyModel = createMockModel();
-    votingPrizeServiceMock = { notifyWinners: jest.fn().mockResolvedValue(undefined) };
+    prizeClaimModel = createMockModel();
+    winnerNotifierMock = { enqueue: jest.fn().mockResolvedValue(true) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -90,7 +105,9 @@ describe('VotingService (extended)', () => {
         { provide: getModelToken(VotingAuditLog.name), useValue: auditLogModel },
         { provide: getModelToken(Counter.name), useValue: counterModel },
         { provide: getModelToken(LoyaltyAccount.name), useValue: loyaltyModel },
-        { provide: VotingPrizeService, useValue: votingPrizeServiceMock },
+        { provide: getModelToken(PrizeClaim.name), useValue: prizeClaimModel },
+        { provide: SeasonWinnerNotifier, useValue: winnerNotifierMock },
+        { provide: SeasonStandingsService, useValue: seasonStandingsMock },
       ],
     }).compile();
 
@@ -434,7 +451,7 @@ describe('VotingService (extended)', () => {
       });
     });
 
-    it('should call notifyWinners fire-and-forget when completed cycle has a winnerPrizeId', async () => {
+    it('queues the winner pushes when the completed cycle has a winnerPrizeId', async () => {
       const tallyingCycle = buildTallyingCycle();
       const winnerPrizeId = mockPrizeId1;
       const completedCycleWithWinner = {
@@ -456,20 +473,12 @@ describe('VotingService (extended)', () => {
       const result = await service.closeBallotAndTally(mockCycleId.toString());
 
       expect(result?.status).toBe(CycleStatus.COMPLETED);
-      /*
-       * Fire-and-forget: notifyWinners must have been called (void, no await).
-       *
-       * No winnerPrizeId argument — winners are the leaderboard top N, so which
-       * prize won is only needed for the message text, not to pick recipients.
-       */
-      expect(votingPrizeServiceMock.notifyWinners).toHaveBeenCalledWith(
-        mockCycleId.toString(),
-        3,
-        'Phone',
-      );
+      // Fire-and-forget: the close already marked the winners owed the push;
+      // the job reads them from the frozen standings.
+      expect(winnerNotifierMock.enqueue).toHaveBeenCalledWith(mockCycleId.toString());
     });
 
-    it('should NOT call notifyWinners when completed cycle has no winnerPrizeId', async () => {
+    it('queues no winner push when the completed cycle has no winnerPrizeId', async () => {
       const tallyingCycle = buildTallyingCycle();
       const completedNoWinner = buildCompletedCycle(); // no winnerPrizeId
 
@@ -482,7 +491,7 @@ describe('VotingService (extended)', () => {
 
       await service.closeBallotAndTally(mockCycleId.toString());
 
-      expect(votingPrizeServiceMock.notifyWinners).not.toHaveBeenCalled();
+      expect(winnerNotifierMock.enqueue).not.toHaveBeenCalled();
     });
   });
 
@@ -523,8 +532,10 @@ describe('VotingService (extended)', () => {
             ],
           },
         },
-        { $set: { status: CycleStatus.EXPIRED, isLive: null } },
-        { new: true },
+        {
+          $set: { status: CycleStatus.EXPIRED, isLive: null, standingsFrozenAt: expect.any(Date) },
+        },
+        { new: true, session: SESSION },
       );
     });
 
@@ -662,6 +673,52 @@ describe('VotingService (extended)', () => {
           toStatus: CycleStatus.ARCHIVED,
         }),
       );
+    });
+  });
+
+  // ── resumeTally ─────────────────────────────────────────────────────────────
+
+  describe('resumeTally', () => {
+    const tallyingCycle = {
+      _id: mockCycleId,
+      status: CycleStatus.TALLYING,
+      prizes: [{ _id: mockPrizeId1, name: 'Phone' }],
+    };
+
+    it('closes a cycle left in TALLYING', async () => {
+      const completedCycle = { _id: mockCycleId, status: CycleStatus.COMPLETED, isLive: null };
+      cycleModel.findById.mockResolvedValue(tallyingCycle);
+      voteModel.aggregate.mockResolvedValue([]);
+      cycleModel.findOneAndUpdate.mockResolvedValue(completedCycle);
+      auditLogModel.create.mockResolvedValue({});
+
+      await expect(service.resumeTally(mockCycleId.toString())).resolves.toBe(completedCycle);
+    });
+
+    // Another worker, or an admin, closed it first: the losing side of a race.
+    it('returns null when the cycle was closed by someone else meanwhile', async () => {
+      cycleModel.findById.mockResolvedValue(tallyingCycle);
+      voteModel.aggregate.mockResolvedValue([]);
+      cycleModel.findOneAndUpdate.mockResolvedValue(null);
+
+      await expect(service.resumeTally(mockCycleId.toString())).resolves.toBeNull();
+      expect(auditLogModel.create).not.toHaveBeenCalled();
+    });
+
+    it('lets any other failure surface, for the cron to log and retry', async () => {
+      cycleModel.findById.mockResolvedValue(tallyingCycle);
+      voteModel.aggregate.mockResolvedValue([]);
+      cycleModel.findOneAndUpdate.mockRejectedValue(new Error('Transaction aborted'));
+
+      await expect(service.resumeTally(mockCycleId.toString())).rejects.toThrow(
+        'Transaction aborted',
+      );
+    });
+
+    it('lets an unknown cycle surface as not found', async () => {
+      cycleModel.findById.mockResolvedValue(null);
+
+      await expect(service.resumeTally(mockCycleId.toString())).rejects.toThrow(NotFoundException);
     });
   });
 

@@ -1,0 +1,462 @@
+/**
+ * Which season fields an admin may still change, by season status, against a
+ * real MongoDB replica set, over HTTP.
+ *
+ * Players work toward the goal, the threshold and the prizes from the day a
+ * season starts, so `PATCH /voting/admin/cycles/:id` refuses those once the
+ * season is ACTIVE, and the end date and number of winners too once voting has
+ * opened: 400 `FIELD_LOCKED_AFTER_ACTIVATION`, naming the field, nothing
+ * stored. The server reads the rule from the shared `seasonFieldsLockedIn`
+ * table, which the admin form also uses. The expected values below are a
+ * literal table on purpose: computed from `seasonFieldsLockedIn`, this spec
+ * would agree with the shared table even when it is wrong.
+ *
+ * Real: VotingAdminController, VotingService, SeasonStandingsService,
+ * SeasonWinnerNotifier, every model, RolesGuard, the
+ * production exception filter, envelope interceptor and validation pipe.
+ * Stubbed: sign-in (a header names the user), the throttler, push and email,
+ * and the prize admin service (its routes are not called).
+ *
+ *   docker compose up -d mongodb mongo-init
+ *   pnpm --filter @foodwaste/backend test:db:local <this file>
+ */
+import { CycleStatus, PrizeCategory, UserRole } from '@foodwaste/shared';
+import {
+  UnauthorizedException,
+  type CanActivate,
+  type ExecutionContext,
+  type INestApplication,
+} from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bull';
+import { ConfigService } from '@nestjs/config';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import mongoose, { Connection, Model, Types } from 'mongoose';
+
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { LoyaltyAccount, LoyaltyAccountSchema } from '../../loyalty/schemas/loyalty-account.schema';
+import { PrizeClaim, PrizeClaimSchema } from '../../loyalty/schemas/prize-claim.schema';
+import { NOTIFICATION_QUEUE } from '../../notifications/notifications.constants';
+import { EmailNotificationService } from '../../notifications/services/email-notification.service';
+import { NotificationService } from '../../notifications/services/notification.service';
+import { User, UserSchema } from '../../users/schemas/user.schema';
+import { Counter, CounterSchema } from '../schemas/counter.schema';
+import { SeasonStanding, SeasonStandingSchema } from '../schemas/season-standing.schema';
+import { Vote, VoteSchema } from '../schemas/vote.schema';
+import { VotingAuditLog, VotingAuditLogSchema } from '../schemas/voting-audit-log.schema';
+import { VotingCycle, VotingCycleSchema } from '../schemas/voting-cycle.schema';
+import { VotingEligibility, VotingEligibilitySchema } from '../schemas/voting-eligibility.schema';
+import { SeasonStandingsService } from '../services/season-standings.service';
+import { SeasonWinnerNotifier } from '../services/season-winner-notifier.service';
+import { VotingPrizeAdminService } from '../services/voting-prize-admin.service';
+import { VotingAdminController } from '../voting-admin.controller';
+import { VotingService } from '../voting.service';
+
+const MONGO_URI = requireMongoTestUri();
+const ADMIN_ID = new Types.ObjectId().toHexString();
+
+type Json = Record<string, unknown>;
+interface Reply {
+  status: number;
+  json: Json;
+}
+
+type LockableField =
+  | 'prizes'
+  | 'minimumBags'
+  | 'seasonBagTarget'
+  | 'cycleStartDate'
+  | 'cycleEndDate'
+  | 'recipientCount';
+
+const LOCKABLE_FIELDS: readonly LockableField[] = [
+  'prizes',
+  'minimumBags',
+  'seasonBagTarget',
+  'cycleStartDate',
+  'cycleEndDate',
+  'recipientCount',
+];
+
+const FROM_ACTIVE: readonly LockableField[] = [
+  'prizes',
+  'minimumBags',
+  'seasonBagTarget',
+  'cycleStartDate',
+];
+
+/** The product rule, written out by hand. One row per `CycleStatus` value. */
+const EXPECTED_LOCKED: Readonly<Record<string, readonly LockableField[]>> = {
+  DRAFT: [],
+  ACTIVE: FROM_ACTIVE,
+  BALLOT_OPEN: LOCKABLE_FIELDS,
+  TALLYING: LOCKABLE_FIELDS,
+  COMPLETED: LOCKABLE_FIELDS,
+  EXPIRED: LOCKABLE_FIELDS,
+  ARCHIVED: LOCKABLE_FIELDS,
+};
+
+const STORED_START = new Date('2026-06-01T00:00:00.000Z');
+const STORED_END = new Date('2026-09-01T00:00:00.000Z');
+const STORED_PRIZES = [
+  {
+    name: 'Electric Scooter',
+    description: 'A scooter',
+    category: PrizeCategory.ELECTRIC_SCOOTER,
+    value: '2000 DT',
+  },
+  { name: 'Phone', description: 'A phone', category: PrizeCategory.PHONE, value: '1500 DT' },
+];
+
+/** A valid new value for each field, different from what the season stores. */
+const NEW_VALUE: Readonly<Record<LockableField, unknown>> = {
+  prizes: [
+    {
+      name: 'Hotel Stay',
+      description: 'Two nights',
+      category: PrizeCategory.HOTEL_STAY,
+      value: '800 DT',
+    },
+    {
+      name: 'Phone',
+      description: 'A newer phone',
+      category: PrizeCategory.PHONE,
+      value: '1800 DT',
+    },
+  ],
+  minimumBags: 40,
+  seasonBagTarget: 45000,
+  cycleStartDate: '2026-06-15T00:00:00.000Z',
+  cycleEndDate: '2026-10-01T00:00:00.000Z',
+  recipientCount: 7,
+};
+
+/** Every method is a no-op mock; never looks like a promise or lifecycle hook. */
+function sideChannel<T>(): T {
+  const fns = new Map<PropertyKey, jest.Mock>();
+  return new Proxy({} as Record<PropertyKey, unknown>, {
+    get: (_target, prop) => {
+      if (prop === 'then' || prop === 'onModuleInit' || prop === 'onModuleDestroy') {
+        return undefined;
+      }
+      if (!fns.has(prop)) {
+        fns.set(prop, jest.fn().mockResolvedValue(undefined));
+      }
+      return fns.get(prop);
+    },
+  }) as T;
+}
+
+describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', () => {
+  let connection: Connection;
+  let app: INestApplication | undefined;
+  let base: string;
+  let cycles: Model<Json>;
+  let cycleNumber = 2000;
+
+  const signedIn: CanActivate = {
+    canActivate: (ctx: ExecutionContext) => {
+      const req = ctx
+        .switchToHttp()
+        .getRequest<{ headers: Record<string, string | undefined>; user?: unknown }>();
+      const userId = req.headers['x-user-id'];
+      if (!userId) {
+        throw new UnauthorizedException();
+      }
+      req.user = {
+        userId,
+        email: 'admin@test.tn',
+        role: req.headers['x-user-role'] ?? UserRole.CONSUMER,
+      };
+      return true;
+    },
+  };
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `season_field_locks_${process.pid}_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+
+    const schemas: [string, mongoose.Schema][] = [
+      [VotingCycle.name, VotingCycleSchema],
+      [Vote.name, VoteSchema],
+      [VotingEligibility.name, VotingEligibilitySchema],
+      [VotingAuditLog.name, VotingAuditLogSchema],
+      [Counter.name, CounterSchema],
+      [PrizeClaim.name, PrizeClaimSchema],
+      [LoyaltyAccount.name, LoyaltyAccountSchema],
+      [User.name, UserSchema],
+      [SeasonStanding.name, SeasonStandingSchema],
+    ];
+    const models = new Map<string, Model<Json>>();
+    for (const [name, schema] of schemas) {
+      const model = connection.model(name, schema) as unknown as Model<Json>;
+      await model.createCollection();
+      await model.syncIndexes();
+      models.set(name, model);
+    }
+    const model = (name: string): Model<Json> => {
+      const found = models.get(name);
+      if (!found) {
+        throw new Error(`No model ${name}`);
+      }
+      return found;
+    };
+    cycles = model(VotingCycle.name);
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [VotingAdminController],
+      providers: [
+        VotingService,
+        SeasonStandingsService,
+        SeasonWinnerNotifier,
+        { provide: getQueueToken(NOTIFICATION_QUEUE), useValue: { add: jest.fn() } },
+        ...schemas.map(([name]) => ({ provide: getModelToken(name), useValue: model(name) })),
+        { provide: NotificationService, useValue: sideChannel() },
+        { provide: EmailNotificationService, useValue: sideChannel() },
+        { provide: ConfigService, useValue: { get: () => undefined } },
+        // The prize routes are not called here.
+        { provide: VotingPrizeAdminService, useValue: sideChannel() },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(signedIn)
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    app = moduleRef.createNestApplication({ logger: false });
+    app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalInterceptors(new TransformInterceptor());
+    app.useGlobalPipes(createAppValidationPipe());
+    await app.listen(0, '127.0.0.1');
+    base = await app.getUrl();
+  }, 120_000);
+
+  afterAll(async () => {
+    // A failed bootstrap leaves the app unset; closing it must not hide that error.
+    await app?.close();
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  beforeEach(async () => {
+    for (const m of Object.values(connection.models)) {
+      await m.deleteMany({});
+    }
+  });
+
+  // ── helpers ─────────────────────────────────────────────────────────────
+
+  async function patch(cycleId: string, body: unknown, lang?: string): Promise<Reply> {
+    const res = await fetch(`${base}/voting/admin/cycles/${cycleId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-user-id': ADMIN_ID,
+        'x-user-role': UserRole.ADMIN,
+        ...(lang ? { 'Accept-Language': lang } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    const json = (text ? JSON.parse(text) : {}) as Json;
+    return { status: res.status, json };
+  }
+
+  /** A season stored in this status, as the admin created and moved it. */
+  async function seasonIn(status: string): Promise<string> {
+    const _id = new Types.ObjectId();
+    cycleNumber += 1;
+    await cycles.collection.insertOne({
+      _id,
+      name: `Season ${cycleNumber}`,
+      cycleNumber,
+      status,
+      isLive: status === CycleStatus.ACTIVE || status === CycleStatus.BALLOT_OPEN ? true : null,
+      cycleStartDate: STORED_START,
+      cycleEndDate: STORED_END,
+      seasonBagTarget: 30000,
+      seasonBagProgress: 0,
+      minimumBags: 25,
+      recipientCount: 3,
+      discountPercent: 10,
+      snapshotReady: false,
+      prizes: STORED_PRIZES,
+    });
+    return _id.toHexString();
+  }
+
+  const stored = async (cycleId: string): Promise<Json | null> => {
+    const doc = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+    return doc as Json | null;
+  };
+
+  /** How the stored season must read once `field` took `NEW_VALUE[field]`. */
+  function storedShape(field: LockableField): Json {
+    const value = NEW_VALUE[field];
+    if (field === 'cycleStartDate' || field === 'cycleEndDate') {
+      return { [field]: new Date(value as string) };
+    }
+    return { [field]: value };
+  }
+
+  // ── tests ───────────────────────────────────────────────────────────────
+
+  it('the expected table covers every season status, and nothing else', () => {
+    expect(Object.keys(EXPECTED_LOCKED).sort()).toEqual(Object.values(CycleStatus).sort());
+  });
+
+  describe.each(Object.values(CycleStatus))('a season in %s', status => {
+    const locked = EXPECTED_LOCKED[status] ?? LOCKABLE_FIELDS;
+    const cases = LOCKABLE_FIELDS.map(field => [field, locked.includes(field)] as const);
+
+    it.each(cases)('%s - locked: %s', async (field, isLocked) => {
+      const cycleId = await seasonIn(status);
+      const before = await stored(cycleId);
+
+      const reply = await patch(cycleId, { [field]: NEW_VALUE[field] });
+
+      if (isLocked) {
+        expect(reply.status).toBe(400);
+        expect(reply.json['code']).toBe('FIELD_LOCKED_AFTER_ACTIVATION');
+        expect(reply.json['details']).toMatchObject({ field });
+        expect(await stored(cycleId)).toEqual(before);
+      } else {
+        expect(reply.status).toBe(200);
+        expect(await stored(cycleId)).toMatchObject(storedShape(field));
+      }
+    });
+
+    it('accepts a new name', async () => {
+      const cycleId = await seasonIn(status);
+
+      const reply = await patch(cycleId, { name: 'Renamed season' });
+
+      expect(reply.status).toBe(200);
+      expect(await stored(cycleId)).toMatchObject({ name: 'Renamed season', status });
+    });
+
+    it('accepts a new discount percent while nobody has claimed', async () => {
+      const cycleId = await seasonIn(status);
+
+      const reply = await patch(cycleId, { discountPercent: 20 });
+
+      expect(reply.status).toBe(200);
+      expect(await stored(cycleId)).toMatchObject({ discountPercent: 20, status });
+    });
+  });
+
+  it('refuses the whole request when a locked field rides along with an allowed one', async () => {
+    const cycleId = await seasonIn(CycleStatus.ACTIVE);
+    const before = await stored(cycleId);
+
+    const reply = await patch(cycleId, {
+      name: 'Renamed season',
+      discountPercent: 20,
+      minimumBags: NEW_VALUE.minimumBags,
+    });
+
+    expect(reply.status).toBe(400);
+    expect(reply.json['code']).toBe('FIELD_LOCKED_AFTER_ACTIVATION');
+    expect(reply.json['details']).toMatchObject({ field: 'minimumBags' });
+    expect(await stored(cycleId)).toEqual(before);
+  });
+
+  it.each([
+    ['fr', /la saison a commencé/],
+    ['ar', /بدأ الموسم/],
+  ])('says the season has started, in %s', async (lang, startedPattern) => {
+    const cycleId = await seasonIn(CycleStatus.ACTIVE);
+
+    const reply = await patch(cycleId, { prizes: NEW_VALUE.prizes }, lang);
+
+    expect(reply.status).toBe(400);
+    expect(reply.json['code']).toBe('FIELD_LOCKED_AFTER_ACTIVATION');
+    expect(String(reply.json['message'])).toMatch(startedPattern);
+    expect(String(reply.json['message'])).not.toMatch(/season has started/);
+  });
+
+  /**
+   * The locks are checked against the status the service read; the write must
+   * only land if the season is still in that status. Each test runs `race`
+   * against the database between that read and the write, by letting it go
+   * first inside the service's next `findOneAndUpdate`.
+   */
+  describe('a change that lands between the read and the write', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    function raceBeforeWrite(race: () => Promise<unknown>): void {
+      const original = cycles.findOneAndUpdate.bind(cycles);
+      jest.spyOn(cycles, 'findOneAndUpdate').mockImplementationOnce((async (...args: unknown[]) => {
+        await race();
+        const result: unknown = await (original as (...a: unknown[]) => Promise<unknown>)(...args);
+        return result;
+      }) as never);
+    }
+
+    it('refuses an edit the new status locks, in the caller language, and stores nothing', async () => {
+      const cycleId = await seasonIn(CycleStatus.ACTIVE);
+      raceBeforeWrite(async () => {
+        await cycles.collection.updateOne(
+          { _id: new Types.ObjectId(cycleId) },
+          { $set: { status: CycleStatus.BALLOT_OPEN } },
+        );
+      });
+
+      // cycleEndDate is open while ACTIVE and locked once the ballot opens.
+      const reply = await patch(cycleId, { cycleEndDate: NEW_VALUE.cycleEndDate }, 'fr');
+
+      expect(reply.status).toBe(409);
+      expect(reply.json['code']).toBe('VOTING_CYCLE_CHANGED');
+      expect(String(reply.json['message'])).toMatch(/a changé/);
+      expect(await stored(cycleId)).toMatchObject({
+        status: CycleStatus.BALLOT_OPEN,
+        cycleEndDate: STORED_END,
+      });
+    });
+
+    it('still applies the edit when the change left the status alone', async () => {
+      const cycleId = await seasonIn(CycleStatus.ACTIVE);
+      raceBeforeWrite(async () => {
+        await cycles.collection.updateOne(
+          { _id: new Types.ObjectId(cycleId) },
+          { $inc: { seasonBagProgress: 5 } },
+        );
+      });
+
+      const reply = await patch(cycleId, { cycleEndDate: NEW_VALUE.cycleEndDate });
+
+      expect(reply.status).toBe(200);
+      expect(await stored(cycleId)).toMatchObject({
+        status: CycleStatus.ACTIVE,
+        cycleEndDate: new Date(NEW_VALUE.cycleEndDate as string),
+        seasonBagProgress: 5,
+      });
+    });
+
+    it('answers not found when the season was deleted meanwhile, while other seasons remain', async () => {
+      // Another season stays: "not found" is about this one, not any season.
+      await seasonIn(CycleStatus.COMPLETED);
+      const cycleId = await seasonIn(CycleStatus.DRAFT);
+      raceBeforeWrite(async () => {
+        await cycles.collection.deleteOne({ _id: new Types.ObjectId(cycleId) });
+      });
+
+      const reply = await patch(cycleId, { name: 'Renamed season' });
+
+      expect(reply.status).toBe(404);
+      expect(reply.json['code']).toBe('VOTING_CYCLE_NOT_FOUND');
+      expect(await stored(cycleId)).toBeNull();
+    });
+  });
+});

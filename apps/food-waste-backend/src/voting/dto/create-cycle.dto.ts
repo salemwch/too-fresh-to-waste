@@ -1,4 +1,9 @@
-import { PrizeCategory } from '@foodwaste/shared';
+import {
+  DEFAULT_SEASON_DISCOUNT_PERCENT,
+  MAX_SEASON_DISCOUNT_PERCENT,
+  MIN_SEASON_DISCOUNT_PERCENT,
+  PrizeCategory,
+} from '@foodwaste/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -15,6 +20,7 @@ import {
   ArrayMinSize,
   ArrayMaxSize,
   IsOptional,
+  IsInt,
   MaxLength,
 } from 'class-validator';
 
@@ -116,6 +122,25 @@ export class CreateCycleDto {
   @Min(1)
   @Max(50)
   recipientCount!: number;
+
+  /**
+   * The season's discount in percent, for every ranked player who does not
+   * win the grand prize. Optional: left out, the season runs at
+   * `DEFAULT_SEASON_DISCOUNT_PERCENT` (10), the schema default.
+   */
+  @ApiProperty({
+    type: Number,
+    required: false,
+    example: 10,
+    default: DEFAULT_SEASON_DISCOUNT_PERCENT,
+    minimum: MIN_SEASON_DISCOUNT_PERCENT,
+    maximum: MAX_SEASON_DISCOUNT_PERCENT,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_SEASON_DISCOUNT_PERCENT)
+  @Max(MAX_SEASON_DISCOUNT_PERCENT)
+  discountPercent?: number;
 
   @ApiProperty({ type: [CreatePrizeOptionDto] })
   @IsArray()

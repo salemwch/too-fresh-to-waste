@@ -1,16 +1,9 @@
+import { DEFAULT_SEASON_DISCOUNT_PERCENT } from '@foodwaste/shared';
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import {
-  LEADERBOARD_PARTICIPANT_FILTER,
-  LEADERBOARD_SORT,
-} from '../../loyalty/constants/leaderboard-ranking';
-import {
-  LoyaltyAccount,
-  type LoyaltyAccountDocument,
-} from '../../loyalty/schemas/loyalty-account.schema';
 import {
   PrizeClaim,
   PrizeClaimDocument,
@@ -19,20 +12,20 @@ import {
   PrizeType,
 } from '../../loyalty/schemas/prize-claim.schema';
 import { EmailNotificationService } from '../../notifications/services/email-notification.service';
-import { PushNotificationService } from '../../notifications/services/push-notification.service';
 import { VotingCycle, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
 
+import { findClaimableSeason, hasGrandPrize } from '../utils/claimable-season.util';
+
+import { SeasonStandingsService, type VotingWinnerRow } from './season-standings.service';
+
 import { appError } from '../../common/errors';
-export interface VotingWinnerRow {
-  userId: string;
-  rank: number;
-  pointsSnapshot: number;
-}
 
 export interface VotingPrizeStatus {
   isWinner: boolean;
   rank: number | null;
   recipientCount: number;
+  /** The season's discount in percent, for the ranks that do not win the grand prize. */
+  discountPercent: number;
   cycleId: string | null;
   cycleName: string | null;
   prizeName: string | null;
@@ -46,6 +39,7 @@ const NOT_A_WINNER: VotingPrizeStatus = {
   isWinner: false,
   rank: null,
   recipientCount: 0,
+  discountPercent: DEFAULT_SEASON_DISCOUNT_PERCENT,
   cycleId: null,
   cycleName: null,
   prizeName: null,
@@ -61,77 +55,53 @@ export class VotingPrizeService {
 
   constructor(
     @InjectModel(VotingCycle.name) private readonly cycleModel: Model<VotingCycleDocument>,
-    @InjectModel(LoyaltyAccount.name)
-    private readonly loyaltyModel: Model<LoyaltyAccountDocument>,
     @InjectModel(PrizeClaim.name) private readonly prizeClaimModel: Model<PrizeClaimDocument>,
-    private readonly pushNotificationService: PushNotificationService,
     private readonly emailService: EmailNotificationService,
     private readonly configService: ConfigService,
+    private readonly seasonStandings: SeasonStandingsService,
   ) {}
 
   /**
    * The users who win the voted prize: the top `recipientCount` of the
-   * **leaderboard**.
+   * **leaderboard** as it stood when the season closed.
    *
    * The vote decides *what* the prize is. The leaderboard decides *who* gets
-   * it. Voting is not a lottery ticket.
-   *
-   * This previously ranked the top voters **who had backed the winning prize**,
-   * which is a different population and a perverse one: the #1 user in the
-   * country won nothing if they voted for the phone and the scooter won, while
-   * someone at #14 who happened to back the scooter took a prize. It punished
-   * people for voting honestly.
-   *
-   * Ranked with the shared leaderboard predicate so the winner list and the
-   * list the user was shown cannot disagree — including the `_id` tiebreak,
-   * without which ties resolve in an order MongoDB does not guarantee between
-   * calls and the winner set could change under the same data.
+   * it. Voting is not a lottery ticket. This previously ranked the top voters
+   * **who had backed the winning prize**, which punished people for voting
+   * honestly; and after that it ranked today's points, which kept moving
+   * after the close. See `SeasonStandingsService`.
    */
-  async getPrizeWinners(recipientCount: number): Promise<VotingWinnerRow[]> {
-    if (recipientCount <= 0) {
-      return [];
-    }
-
-    const rows = await this.loyaltyModel
-      .find(LEADERBOARD_PARTICIPANT_FILTER)
-      .sort(LEADERBOARD_SORT)
-      .limit(recipientCount)
-      .select('userId totalPoints')
-      .lean();
-
-    return rows.map((row, idx) => ({
-      userId: row.userId.toString(),
-      rank: idx + 1,
-      pointsSnapshot: row.totalPoints,
-    }));
+  private async winnersOf(cycle: VotingCycleDocument): Promise<VotingWinnerRow[]> {
+    const winners = await this.seasonStandings.winners(cycle);
+    return winners;
   }
 
-  /** Returns the most recently completed VotingCycle, or null if none. */
-  private async getLatestCompletedCycle(): Promise<VotingCycleDocument | null> {
-    const cycle = await this.cycleModel
-      .findOne({ status: 'COMPLETED', winnerPrizeId: { $ne: null } })
-      .sort({ cycleNumber: -1 })
-      .lean<VotingCycleDocument | null>();
-    return cycle;
-  }
-
-  /** Returns the latest completed cycle prize status for the given user. */
+  /**
+   * The user's grand prize status in the season being claimed: the latest
+   * closed season, the one the discount reads too (`findClaimableSeason`).
+   *
+   * It used to read the latest COMPLETED season *with a winning prize*, so a
+   * season nobody voted in, or one that expired, was skipped and an older
+   * season's prize was offered again, while the discount talked about the
+   * latest season. A closed season without a grand prize now answers "not a
+   * winner" for that season.
+   */
   async getMyPrize(userId: string): Promise<VotingPrizeStatus> {
-    const cycle = await this.getLatestCompletedCycle();
-    if (!cycle?.winnerPrizeId) {
+    const cycle = await findClaimableSeason(this.cycleModel);
+    if (!cycle) {
       return { ...NOT_A_WINNER };
     }
 
     const cycleId = (cycle._id as Types.ObjectId).toString();
-    const ranks = await this.getPrizeWinners(cycle.recipientCount);
+    const prizeName = hasGrandPrize(cycle) ? (cycle.winner?.name ?? null) : null;
+    const ranks = hasGrandPrize(cycle) ? await this.winnersOf(cycle) : [];
     const mine = ranks.find(r => r.userId === userId);
-
-    const prizeName = cycle.winner?.name ?? null;
 
     if (!mine) {
       return {
         ...NOT_A_WINNER,
         recipientCount: cycle.recipientCount,
+        discountPercent: cycle.discountPercent,
         cycleId,
         cycleName: cycle.name,
         prizeName,
@@ -150,6 +120,7 @@ export class VotingPrizeService {
       isWinner: true,
       rank: mine.rank,
       recipientCount: cycle.recipientCount,
+      discountPercent: cycle.discountPercent,
       cycleId,
       cycleName: cycle.name,
       prizeName,
@@ -174,13 +145,15 @@ export class VotingPrizeService {
    * that made no sense.
    */
   async claimPrize(userId: string): Promise<VotingPrizeStatus> {
-    const cycle = await this.getLatestCompletedCycle();
-    if (!cycle?.winnerPrizeId) {
+    // The season being claimed, as the discount reads it. No older season
+    // stands in when it has no grand prize.
+    const cycle = await findClaimableSeason(this.cycleModel);
+    if (!cycle || !hasGrandPrize(cycle)) {
       throw new BadRequestException(appError('VOTING_NO_COMPLETED_CYCLE'));
     }
 
     const cycleId = (cycle._id as Types.ObjectId).toString();
-    const ranks = await this.getPrizeWinners(cycle.recipientCount);
+    const ranks = await this.winnersOf(cycle);
     const mine = ranks.find(r => r.userId === userId);
     if (!mine) {
       throw new BadRequestException(
@@ -283,51 +256,6 @@ export class VotingPrizeService {
           textBody: `${prizeName} claimed — Rank #${rank}, User ${userId}, Cycle ${cycleNumber}. Status: PENDING VERIFICATION.`,
         },
         { email },
-      );
-    }
-  }
-
-  /**
-   * Fire one push notification per prize winner. Swallows all errors — never
-   * blocks tally. Call fire-and-forget with `void` from runTally.
-   */
-  async notifyWinners(cycleId: string, recipientCount: number, prizeName: string): Promise<void> {
-    try {
-      const winners = await this.getPrizeWinners(recipientCount);
-
-      const sendPromises = winners.map(async winner => {
-        const result = await this.pushNotificationService.send(
-          {
-            title: '🎉 You won a prize!',
-            // "on the leaderboard", not "in the vote": the vote chose the
-            // prize, the leaderboard chose the winners.
-            body: `You finished #${winner.rank} on the leaderboard and won the ${prizeName}. Claim your prize now!`,
-            data: { type: 'voting_prize', cycleId, rank: String(winner.rank) },
-          },
-          { userId: winner.userId },
-        );
-        return result;
-      });
-      const results = await Promise.allSettled(sendPromises);
-
-      const succeeded = results.filter(r => r.status === 'fulfilled').length;
-      const failed = results.filter(r => r.status === 'rejected').length;
-
-      this.logger.log(
-        `notifyWinners cycleId=${cycleId}: ${succeeded} sent, ${failed} failed out of ${winners.length} winners`,
-      );
-
-      results.forEach((result, idx) => {
-        if (result.status === 'rejected') {
-          this.logger.warn(
-            `Winner push failed for user ${winners[idx]?.userId ?? 'unknown'}: ${String((result as PromiseRejectedResult).reason)}`,
-          );
-        }
-      });
-    } catch (err) {
-      this.logger.error(
-        `notifyWinners failed for cycle ${cycleId}: ${(err as Error).message}`,
-        (err as Error).stack,
       );
     }
   }
