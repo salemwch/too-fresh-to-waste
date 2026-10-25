@@ -5,6 +5,7 @@
  * is a wall of explanatory text and reads better on white.
  */
 
+import { resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -145,6 +146,8 @@ export interface PrizeInfoModalProps {
   daysLeft: number | null;
   /** How many top ranks win the grand prize this season. */
   prizeRanks?: number;
+  /** The season's discount in percent; absent from an older API, which reads as 10. */
+  discountPercent?: number | undefined;
   /** The prize this season elected, or the undecided placeholder. */
   grandPrize?: GrandPrizePresentation;
   /** Everything on this season's ballot — what the user can actually win. */
@@ -159,10 +162,12 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
   onClose,
   daysLeft,
   prizeRanks = DEFAULT_PRIZE_RANKS,
+  discountPercent,
   grandPrize = UNDECIDED_PRIZE,
   ballotPrizes = NO_PRIZES,
 }) => {
   const { t } = useTranslation();
+  const percent = resolveSeasonDiscountPercent(discountPercent);
   const insets = useSafeAreaInsets();
   const sheetBottomPad = Math.max(insets.bottom, MIN_BOTTOM_PAD);
 
@@ -227,11 +232,13 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
                 <Text style={styles.tierEmoji}>🎁</Text>
               </View>
               <View style={styles.tierInfo}>
-                <Text style={styles.tierTitle}>{t('leaderboard.prizeDiscount')}</Text>
+                <Text style={styles.tierTitle}>{t('leaderboard.prizeDiscount', { percent })}</Text>
                 <Text style={styles.tierRank}>
                   {t('leaderboard.prizeDiscountRank', { rank: firstDiscountRank(prizeRanks) })}
                 </Text>
-                <Text style={styles.tierDesc}>{t('leaderboard.prizeDiscountDesc')}</Text>
+                <Text style={styles.tierDesc}>
+                  {t('leaderboard.prizeDiscountDesc', { percent })}
+                </Text>
               </View>
             </View>
 

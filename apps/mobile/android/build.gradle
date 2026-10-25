@@ -58,7 +58,7 @@ buildscript {
          *
          * 4.16.0, NOT 5.x. Glide's latest is 5.0.9, but 4 -> 5 is a cross-major
          * move inside an unmaintained wrapper whose Java calls Glide's API
-         * directly - exactly the shape `.claude/rules/dependencies.md` warns
+         * directly - exactly the shape `docs/decisions/dependency-history.md` warns
          * about. 4.16.0 is the last release on the major fast-image was built
          * against.
          */

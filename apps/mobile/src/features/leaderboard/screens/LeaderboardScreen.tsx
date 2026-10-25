@@ -13,6 +13,7 @@
  * `constants/palette.ts` still carries its dark-ground values.
  */
 
+import { resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -54,7 +55,7 @@ import {
   TEXT_MUTED,
   TEXT_PRIMARY,
 } from '../constants/palette';
-import { DEFAULT_PRIZE_RANKS, getRowTier } from '../utils/prizeTiers';
+import { DEFAULT_PRIZE_RANKS, getUserTier } from '../utils/prizeTiers';
 
 import type { LeaderboardEntry, LeaderboardNeighborhoodEntry } from '../types/leaderboard.types';
 import type { MainStackNavigationProp } from '@/navigation/types';
@@ -137,16 +138,14 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
    * `targetReached` only arrives once the challenge has ended, so before then
    * assume the goal will be met — the top ranks should see the phone tier they
    * are playing for. After a season that fell short there is no phone to win,
-   * and the tier cards must stop promising one.
+   * and the tier cards must stop promising one. An account with 0 points is
+   * on no tier at all, whatever its rank.
    */
-  const userTier =
-    userEntry != null
-      ? getRowTier(
-          userEntry.rank,
-          claimStatus?.recipientCount ?? DEFAULT_PRIZE_RANKS,
-          claimStatus?.targetReached ?? true,
-        )
-      : 'discount';
+  const userTier = getUserTier(
+    userEntry,
+    claimStatus?.recipientCount ?? DEFAULT_PRIZE_RANKS,
+    claimStatus?.targetReached ?? true,
+  );
 
   const [showPrizeModal, setShowPrizeModal] = useState(false);
   const [showWinnerModal, setShowWinnerModal] = useState(false);
@@ -180,6 +179,16 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   }, [challengeEnded, claimStatus]);
 
   const prizeRanks = claimStatus?.recipientCount ?? DEFAULT_PRIZE_RANKS;
+  /*
+   * The discount percent, from the same place as the prize cutoff: the ended
+   * season's claim status, else the season in play, else 10 (an API older
+   * than the field sends neither). A number, so the memoised children and
+   * renderItem below keep a stable input.
+   */
+  const discountPercent = resolveSeasonDiscountPercent(
+    claimStatus?.discountPercent,
+    activeCycle?.discountPercent,
+  );
   const grandPrizeClaimed = (claimStatus?.hasClaimed ?? false) || claimGrandPrize.isSuccess;
   const discountClaimed = (claimStatus?.hasClaimed ?? false) || claimDiscount.isSuccess;
   /*
@@ -256,7 +265,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.cutline}>
             <View style={styles.cutlineRule} />
             <Text style={styles.cutlineText}>
-              {t('leaderboard.discountBand', { rank: item.rank })}
+              {t('leaderboard.discountBand', { rank: item.rank, percent: discountPercent })}
             </Text>
             <View style={styles.cutlineRule} />
           </View>
@@ -266,7 +275,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     ),
     // prizeRanks is the season's real winner count, so the medals and the rule
     // follow it rather than the module default.
-    [prizeRanks, t],
+    [prizeRanks, discountPercent, t],
   );
 
   // ── List header ────────────────────────────────────────────────────────────
@@ -275,7 +284,12 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
       <View>
         <ChallengeHeader endDate={goal?.endDate} />
 
-        <PrizeTierCards userTier={userTier} prizeRanks={prizeRanks} grandPrize={grandPrize} />
+        <PrizeTierCards
+          userTier={userTier}
+          prizeRanks={prizeRanks}
+          discountPercent={discountPercent}
+          grandPrize={grandPrize}
+        />
 
         {/* Block 3: Podium */}
         {allEntries.length >= 2 && <PodiumTop3 entries={allEntries} />}
@@ -305,7 +319,18 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         )}
       </View>
     ),
-    [allEntries, goal?.endDate, isError, handleRetry, userTier, prizeRanks, grandPrize, data, t],
+    [
+      allEntries,
+      goal?.endDate,
+      isError,
+      handleRetry,
+      userTier,
+      prizeRanks,
+      discountPercent,
+      grandPrize,
+      data,
+      t,
+    ],
   );
 
   return (
@@ -323,6 +348,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
             : null
         }
         prizeRanks={prizeRanks}
+        discountPercent={discountPercent}
         grandPrize={grandPrize}
         ballotPrizes={ballotPrizes}
       />
@@ -348,6 +374,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         isClaiming={claimDiscount.isPending}
         error={claimDiscount.error instanceof Error ? claimDiscount.error.message : null}
         firstName={firstName}
+        discountPercent={discountPercent}
       />
       {__DEV__ && (
         <>

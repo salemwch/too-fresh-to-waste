@@ -8,13 +8,15 @@
  * (a 5xx, an unknown code) the translated generic one, never the server's text.
  *
  * The code lists come from `@foodwaste/shared`; that every one of them is a
- * backend catalog code is checked by the backend's error-code-parity.spec.ts.
+ * backend catalog code is checked by the backend's shared-error-codes.spec.ts.
  */
 
-import { ORDER_CANCEL_ERROR_CODES, ORDER_ISSUE_ERROR_CODES } from '@foodwaste/shared';
-
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import {
+  ORDER_CANCEL_ERROR_CODES,
+  ORDER_ISSUE_API_ERROR_CODES,
+  ORDER_ISSUE_ERROR_CODES,
+  ORDER_NOT_CANCELLABLE_CODES,
+} from '@foodwaste/shared';
 
 import ar from '@/i18n/locales/ar.json';
 import en from '@/i18n/locales/en.json';
@@ -25,7 +27,6 @@ import {
   CANCEL_ERROR_KEYS,
   CANCEL_ERROR_NETWORK_KEY,
   CANCEL_ERROR_NOT_CANCELLABLE_KEY,
-  CANCEL_NOT_CANCELLABLE_CODES,
   ORDER_ISSUE_API_ERRORS,
   ORDER_ISSUE_ERROR_KEYS,
   ORDER_ISSUE_GENERIC_ERROR_KEY,
@@ -262,27 +263,12 @@ describe('cancel refusals', () => {
   });
 });
 
-/**
- * These API-wide codes are mapped in the app, not listed in @foodwaste/shared,
- * so the backend's parity spec does not see them. A declaration check against
- * the backend catalog source: a code renamed there fails here instead of
- * silently falling back to the generic copy.
- */
-describe('the API-wide codes the app maps exist in the backend catalog', () => {
-  const catalog = readFileSync(
-    join(__dirname, '../../../../../../food-waste-backend/src/common/errors/catalog/en.ts'),
-    'utf8',
-  );
-  const declared = (code: string) => new RegExp(`^\\s+${code}:`, 'm').test(catalog);
+describe('every shared API-wide code has its copy', () => {
+  it.each([...ORDER_ISSUE_API_ERROR_CODES])('report refused with %s: its own message', code => {
+    expect(orderIssueErrorKey(serviceError(code))).not.toBe(ORDER_ISSUE_GENERIC_ERROR_KEY);
+  });
 
-  it.each([...ORDER_ISSUE_API_ERRORS.map(entry => entry.code), ...CANCEL_NOT_CANCELLABLE_CODES])(
-    '%s',
-    code => {
-      expect(declared(code)).toBe(true);
-    },
-  );
-
-  it('the check can fail (a made-up code is not found)', () => {
-    expect(declared('NOT_A_REAL_CODE_XYZ')).toBe(false);
+  it.each([...ORDER_NOT_CANCELLABLE_CODES])('cancel refused with %s: "no longer"', code => {
+    expect(cancelErrorKey(serviceError(code))).toBe(CANCEL_ERROR_NOT_CANCELLABLE_KEY);
   });
 });

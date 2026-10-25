@@ -7,7 +7,7 @@
  * getStateFromPath, which parses the query string with `query-string`, which
  * decodes each value with `decode-uri-component`. That decoder carries an
  * accepted advisory, GHSA-vcc3-ghjq-m6fr, recorded in
- * .claude/rules/dependencies.md. This suite is the evidence behind that
+ * docs/decisions/dependency-history.md. This suite is the evidence behind that
  * acceptance and the guard for the day it can be revisited.
  *
  * The patched 0.5.0 is ESM-only, and query-string 7.1.3 is CommonJS doing
@@ -49,6 +49,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { MOBILE_APP_SCHEME } from '@foodwaste/shared';
 import { getStateFromPath } from '@react-navigation/native';
 
 import { linkingConfig } from '../linking';
@@ -151,31 +152,11 @@ describe('every custom scheme the app accepts is registered with the OS', () => 
 });
 
 describe('the links the web and backend build use a scheme the app accepts', () => {
-  // These are built outside the app, so nothing else compares them with it.
-  const repoRoot = join(__dirname, '../../../../..');
-  const schemeIn = (file: string, pattern: RegExp): string | undefined =>
-    pattern.exec(readFileSync(join(repoRoot, file), 'utf8'))?.[1];
-
-  it.each([
-    [
-      'the web "open the app" links',
-      'apps/web/src/lib/mobile-app-link.ts',
-      /MOBILE_APP_SCHEME = '([^']+)'/,
-    ],
-    [
-      'the backend Konnect return default',
-      'apps/food-waste-backend/src/config/env.validation.ts',
-      /MOBILE_DEEP_LINK: Joi\.string\(\)\.default\('([^']+)'\)/,
-    ],
-    [
-      'the Konnect service fallback',
-      'apps/food-waste-backend/src/payments/services/konnect-order.service.ts',
-      /get<string>\('MOBILE_DEEP_LINK', '([^']+)'\)/,
-    ],
-  ])('%s', (_label, file, pattern) => {
-    const scheme = schemeIn(file, pattern);
-    expect(scheme).toBeDefined();
-    expect(linkingConfig.prefixes).toContain(`${scheme}://`);
+  // The web "open the app" links, the backend's MOBILE_DEEP_LINK default and
+  // the Konnect fallback all import MOBILE_APP_SCHEME; the native files are
+  // checked against `prefixes` above.
+  it('accepts the shared app scheme', () => {
+    expect(linkingConfig.prefixes).toContain(`${MOBILE_APP_SCHEME}://`);
   });
 });
 

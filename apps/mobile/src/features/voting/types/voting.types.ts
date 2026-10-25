@@ -42,6 +42,12 @@ export interface VotingCycleData {
   winner: VotingWinner | null;
   recipientCount: number;
   minimumBags: number;
+  /**
+   * The season's discount in percent, set by the admin (10 unless set).
+   * Optional: an API older than the field omits it; read it through
+   * `resolveSeasonDiscountPercent`, which falls back to 10.
+   */
+  discountPercent?: number;
 }
 
 export interface VotingEligibilityData {
