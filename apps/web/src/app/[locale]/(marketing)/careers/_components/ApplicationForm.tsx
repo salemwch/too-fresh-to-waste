@@ -98,7 +98,7 @@ const schema = z.object({
     .trim()
     .max(30, 'phoneInvalid')
     .regex(/^[\d\s+()-]*$/, 'phoneInvalid'),
-  position: z.enum(CAREER_POSITIONS, { errorMap: () => ({ message: 'positionRequired' }) }),
+  position: z.enum(CAREER_POSITIONS, { error: 'positionRequired' }),
   profileUrl: z
     .string()
     .trim()
@@ -110,7 +110,7 @@ const schema = z.object({
     else if (length < LETTER_MIN) ctx.addIssue({ code: 'custom', message: 'letterShort' });
     else if (length > LETTER_MAX) ctx.addIssue({ code: 'custom', message: 'letterLong' });
   }),
-  consent: z.literal(true, { errorMap: () => ({ message: 'consentRequired' }) }),
+  consent: z.literal(true, { error: 'consentRequired' }),
 });
 
 interface Values {

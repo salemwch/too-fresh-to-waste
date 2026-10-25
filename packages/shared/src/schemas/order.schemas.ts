@@ -211,7 +211,7 @@ export const PopulatedUserResponseSchema = z.object({
 export const PopulatedEstablishmentResponseSchema = z.object({
   _id: z.string(),
   name: z.string(),
-  address: z.record(z.unknown()).optional(),
+  address: z.record(z.string(), z.unknown()).optional(),
   phoneNumber: z.string().optional(),
   type: z.string(),
   images: z.array(z.string()).optional(),

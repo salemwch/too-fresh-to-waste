@@ -175,7 +175,7 @@ const ConsentRecordSchema = z.object({
   givenAt: z.string().datetime(),
   withdrawnAt: z.string().datetime().optional(),
   expiresAt: z.string().datetime().optional(),
-  ipAddress: z.string().ip(),
+  ipAddress: z.union([z.ipv4(), z.ipv6()]),
   userAgent: z.string().min(1).max(500),
   consentVersion: z.string().min(1).max(50),
   processingPurpose: z.string().min(1).max(200),
@@ -189,7 +189,7 @@ export const TunisianPrivacyConsentSchema = z.object({
   locationTrackingConsent: z.boolean(),
   communicationConsent: z.boolean(),
   legalBasis: z.nativeEnum(LegalBasis),
-  ipAddress: z.string().ip(),
+  ipAddress: z.union([z.ipv4(), z.ipv6()]),
   userAgent: z.string(),
   consentVersion: z.string(),
 });
@@ -224,7 +224,7 @@ export const DataDeletionRequestSchema = z.object({
 export const ConsentWithdrawalSchema = z.object({
   consentType: z.nativeEnum(ConsentType),
   reason: z.string().min(5).max(200),
-  ipAddress: z.string().ip(),
+  ipAddress: z.union([z.ipv4(), z.ipv6()]),
   userAgent: z.string(),
   stopProcessingImmediately: z.boolean().optional(),
 });
