@@ -495,6 +495,18 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
         OfferStatus.DRAFT,
       );
     });
+
+    it('a change that does not publish does not need an approved establishment', async () => {
+      caller = OWNER;
+      const edit = await json('PATCH', '', { title: 'Brouillon en attente' })(ids.pendingDraft);
+      const cancel = await json('PATCH', '/status', { status: OfferStatus.CANCELLED })(
+        ids.pendingDraft,
+      );
+
+      expect([edit.status, cancel.status]).toEqual([200, 200]);
+      const after = (await stored(ids.pendingDraft)) as { status: string; title: string };
+      expect(after).toMatchObject({ status: OfferStatus.CANCELLED, title: 'Brouillon en attente' });
+    });
   });
 
   const statusOf = async (id: Types.ObjectId): Promise<unknown> =>
@@ -646,7 +658,24 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
       expect(await statusOf(ids.reserved)).toBe(OfferStatus.CANCELLED);
     });
 
-    it('PATCH /offers/:id judges the window it leaves, so new dates may go with going on sale', async () => {
+    it('PATCH /offers/:id judges the window it leaves, so a draft may get new dates and go on sale', async () => {
+      await offerModel.collection.updateOne(
+        { _id: ids.draft } as never,
+        { $set: { availableUntil: new Date(Date.now() - HOUR_MS) } } as never,
+      );
+      const r = await answer(
+        json('PATCH', '', {
+          status: OfferStatus.ACTIVE,
+          availableUntil: new Date(Date.now() + 3 * HOUR_MS).toISOString(),
+        }),
+        ids.draft,
+        OWNER,
+      );
+      expect(r).toEqual({ status: 200, code: undefined });
+      expect(await statusOf(ids.draft)).toBe(OfferStatus.ACTIVE);
+    });
+
+    it('an expired offer does not go back on sale with new dates: that is a reactivation', async () => {
       const r = await answer(
         json('PATCH', '', {
           status: OfferStatus.ACTIVE,
@@ -655,8 +684,8 @@ describe('Offer write routes: only who works on an offer changes it (real MongoD
         ids.expired,
         OWNER,
       );
-      expect(r).toEqual({ status: 200, code: undefined });
-      expect(await statusOf(ids.expired)).toBe(OfferStatus.ACTIVE);
+      expect(r).toEqual({ status: 400, code: 'OFFER_WINDOW_PASSED' });
+      expect(await statusOf(ids.expired)).toBe(OfferStatus.EXPIRED);
     });
 
     it('an offer still in its window goes back on sale', async () => {

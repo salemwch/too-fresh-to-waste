@@ -428,7 +428,37 @@ Update existing offer with optional new images.
 
 **Restrictions:**
 
-- Cannot update offers with active reservations (merchants only)
+- Cannot update offers with active reservations (merchants and location
+  managers; `OFFER_HAS_RESERVATIONS`). The check is part of the write filter, so
+  a customer reserving between the check and the write also stops it.
+- A status in the body follows the status machine below.
+- Moving the window: the end must be in the future (`OFFER_END_IN_PAST`) and
+  after the start (`OFFER_END_BEFORE_START`); not allowed for an offer that is
+  over (expired, or active / sold out past its window: `OFFER_WINDOW_PASSED`) or
+  cancelled (`OFFER_CANCELLED`). Those go back on sale through
+  `PATCH /offers/:id/reactivate`, which resets the counts. Dates equal to the
+  stored ones are not a move. Existing orders keep their own `expiresAt`.
+- `totalQuantity` may not drop below the bags already reserved or sold, for
+  anyone, administrators included (`OFFER_QUANTITY_BELOW_COMMITTED`). The check
+  is part of the write filter (`$expr`), so a reservation landing in between is
+  counted.
+- `status: active` (here or on `PATCH /offers/:id/status`) needs a bag left to
+  sell: total, with the new `totalQuantity` when the request sets one, above the
+  bags reserved or sold. Otherwise `OFFER_NO_BAGS_LEFT`, for anyone,
+  administrators included: an offer on sale with nothing to reserve would also
+  count a publication for the listing streak. Refused rather than written and
+  moved back by the stock sync, so the caller learns why. Part of the write
+  filter too (`bagsGuard`).
+- A new `totalQuantity` moves the status the way an order's stock move does
+  (`syncSoldOutStatus`, `utils/offer-stock-status.util.ts`): SOLD_OUT given bags
+  back is ACTIVE, ACTIVE left with none is SOLD_OUT. Write and sync run in one
+  transaction, judged on the counts written. Not when the same request sets a
+  status (that one is kept), nor when the total sent is the stored one.
+- `status: active` from another status publishes exactly as
+  `PATCH /offers/:id/status` does (see its side effects).
+- If the offer changed between the check and the write (reservation, expiry job,
+  another edit) the change is judged again on the current offer; if that would
+  allow it, the answer is 409 `OFFER_CHANGED`.
 - New images are ADDED to existing images (not replaced)
 
 **Response:** Updated offer document
@@ -439,18 +469,53 @@ Update existing offer with optional new images.
 
 Update offer status.
 
-**Guards:** `JwtAuthGuard`, `RolesGuard` (MERCHANT or ADMIN)
+**Guards:** `JwtAuthGuard`, `RolesGuard` (MERCHANT, LOCATION_MANAGER or ADMIN)
 
 **Merchant Restrictions:**
 
-- Can only set: `ACTIVE`, `DRAFT`, `CANCELLED`
-- Cannot set: `EXPIRED`, `SOLD_OUT`, `SUSPENDED` (system/admin-managed)
+- Can only set: `ACTIVE`, `DRAFT`, `CANCELLED`, `SOLD_OUT`
+- Cannot set: `EXPIRED`, `SUSPENDED` (system/admin-managed)
 
-**Admin Permissions:** Can set any status
+**Admin Permissions:** Can set any status the status machine allows
 
-**Side Effects:**
+**Status machine** (`utils/offer-status-machine.util.ts`, also read by
+`PATCH /offers/:id` and `/reactivate`):
 
-- Status → ACTIVE: Sets `publishedAt = now`
+| From                              | May move to               | Window may move | Reactivatable |
+| --------------------------------- | ------------------------- | --------------- | ------------- |
+| DRAFT, ACTIVE, SOLD_OUT           | any                       | yes             | SOLD_OUT only |
+| EXPIRED (or ACTIVE/SOLD_OUT past) | CANCELLED                 | no              | yes           |
+| CANCELLED                         | ACTIVE, in its own window | no              | yes           |
+| SUSPENDED (administrator only)    | any                       | yes             | no            |
+
+Going on sale also needs an open window (`OFFER_WINDOW_PASSED`); a merchant
+cannot cancel or unpublish an offer with reservations. The write applies only to
+the status that was judged.
+
+Reactivation judges the status the offer is really in: an ACTIVE offer past its
+window reactivates before the expiry job marks it (if the job marks it between
+the check and the write, the answer is 409 `OFFER_CHANGED`). It also needs no
+reservation left (`OFFER_HAS_RESERVATIONS`, for administrators too): resetting
+the reserved count under live orders drove it below zero when they ended. Those
+orders end by their own `expiresAt` (the old window's end + 30 minutes) at the
+latest. Its write is filtered on the judged status and no reservation, so a
+concurrent reactivation, reservation or sale is never wiped.
+
+An administrator's restore of a deleted offer (`POST /admin/offers/:id/restore`)
+undeletes it in the status this table allows: DRAFT only when its row allows
+DRAFT, so a deleted (CANCELLED) offer comes back CANCELLED with its counts, and
+goes back on sale through reactivation like any cancelled offer.
+
+**Side Effects** (the same for `PATCH /offers/:id` and reactivation):
+
+- Publishing (to ACTIVE from another status): sets `publishedAt = now` and
+  `isActive: true` (an offer on sale is visible: a deleted-then-restored or
+  merchant-hidden offer put back on sale would otherwise be invisible and
+  unreservable), and records the listing streak of the merchant who owns the
+  shop, whether the merchant or a location manager published (not for an
+  administrator). ACTIVE sent to an offer already ACTIVE is not a publication,
+  so a merchant's hide stays.
+- Any status change clears the featured and urgent list caches.
 
 ---
 
@@ -685,13 +750,20 @@ Bulk update expired offers status.
 
 ```typescript
 {
-  status: ACTIVE,
-  availableUntil: { $lt: now }
+  availableUntil: { $lt: now },
+  $or: [
+    { status: ACTIVE },
+    // marked sold out with bags left unsold
+    { status: SOLD_OUT, $expr: { $gt: ['$totalQuantity', reserved + sold] } },
+  ]
 } → {
   status: EXPIRED,
   expiredAt: now
 }
 ```
+
+A SOLD_OUT offer that sold (or has reserved) every bag stays SOLD_OUT: sell-out
+analytics (pricing suggestions, the high-expiry alert) count it as a sell-out.
 
 **Response:** Number of updated offers
 
@@ -710,7 +782,45 @@ Soft delete offer.
 
 **Restrictions:**
 
-- Cannot delete offers with active reservations (`reservedQuantity > 0`)
+- Cannot delete offers with active reservations (`reservedQuantity > 0`,
+  `OFFER_HAS_RESERVATIONS`, administrators included). The check is part of the
+  write filter (`NO_RESERVATIONS`), so a customer reserving between the check
+  and the write also stops it. `PATCH /offers/:id/enable|disable` guard their
+  write the same way (status, visibility, and no reservation when hiding).
+
+**The admin bulk action is the single routes, once per offer.**
+`POST /admin/offers/bulk-action` (`enable`, `disable`, `feature`, `unfeature`,
+`delete`) runs, for each offer, the rule its single route runs:
+`OffersService.applyAdminOfferAction` calls the same private writes as
+`toggleOfferActive`, `setManualFeatured` and `remove` (`writeVisibility`,
+`writeManualFeatured`, `softDeleteOne`), with the same guards, the same stored
+fields (`featuredBy` / `featuredAt` set and cleared, `isFeaturedAuto` cleared on
+hide, `lastModifiedBy`, the deletion record) and the same refusals. It used to
+re-implement them with its own filters and drifted: bulk hide ignored
+`TOGGLABLE_STATUSES`, bulk feature set no `featuredBy`, bulk unfeature kept
+`featuredAt` / `featuredBy`, and neither purged the featured cache.
+
+- The cached discovery lists each action changes (`DISCOVERY_LISTS_CHANGED_BY`:
+  `offers:featured:` for feature / unfeature, that and `offers:urgent:` for
+  delete, enable and disable: both lists hold only visible offers) are purged
+  once per bulk call (`purgeDiscoveryListsAfter`), and only when an offer was
+  written. The single routes purge the same lists after their offer.
+- `processed` counts the offers left as asked, those already so included (the
+  single route answers `OFFER_STATE_UNCHANGED` for them), so a retry after a
+  partial refusal reports them all.
+- Every other offer is in `failed` (request order) with the code its single
+  route refuses it with in `failedReasons`: `OFFER_HAS_RESERVATIONS`,
+  `OFFER_CANNOT_TOGGLE`, `OFFER_NOT_FOUND` (missing, or deleted: a deleted offer
+  is never written), `OFFER_CHANGED`. The admin offers page counts them by
+  reason, marks each row with its reason, and keeps the ones that still exist
+  selected. `failedReasons` was added beside `failed`, so a web page deployed
+  before it keeps working.
+- An id sent twice is run once. Anything other than a refusal (the database
+  down) fails the request, after purging for the offers already written.
+- Proven by `test/flows/offer-counts-integrity.integration.spec.ts` §6b, which
+  drives every action through the single route and the bulk action from the same
+  starting states and compares the answer, the stored offer and the purged
+  lists.
 
 **Soft Delete Fields:**
 

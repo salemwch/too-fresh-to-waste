@@ -1,0 +1,163 @@
+import { OfferStatus } from '../schemas/offer.schema';
+
+/**
+ * The offer status machine: what a person may do to an offer, judged on the
+ * status it is in. The one table both `PATCH /offers/:id/status` and
+ * `PATCH /offers/:id` (and `PATCH /offers/:id/reactivate`) read.
+ *
+ * Who moves an offer between statuses:
+ *
+ * - DRAFT: where `create()` leaves it.
+ * - ACTIVE: publishing (a status change), reactivation (new dates, counts
+ *   reset, once no reservation is left), and the stock sync when a SOLD_OUT
+ *   offer gets stock back.
+ * - SOLD_OUT: the stock sync when the last bag is reserved, or the merchant.
+ * - EXPIRED: the expiry job, once the window of an ACTIVE offer has passed,
+ *   or of a SOLD_OUT one with bags left unsold (one that sold every bag
+ *   stays SOLD_OUT).
+ * - CANCELLED: the merchant, or deleting the offer (an administrator's
+ *   restore undeletes it in the status this table allows: still CANCELLED).
+ * - SUSPENDED: moderation; only an administrator lifts it.
+ *
+ * The platform's own moves (expiry job, stock sync, deletion) do not go
+ * through this table; it judges what a person asks for. Who may ask for
+ * which target (MERCHANT_SETTABLE_STATUSES), suspension, the window and
+ * reservations are checked beside it in `OffersService`.
+ */
+export interface OfferStatusRule {
+  /** The statuses a status change may move the offer to from here. */
+  readonly next: ReadonlySet<string>;
+  /** Whether `PATCH /offers/:id` may move its availability window. */
+  readonly windowMayMove: boolean;
+  /** Whether `PATCH /offers/:id/reactivate` (new dates, counts reset) applies. */
+  readonly reactivatable: boolean;
+  /**
+   * What a move or a window change this rule refuses answers. Null for a
+   * rule that refuses nothing (and for an unknown status, which then gets
+   * OFFER_STATUS_NOT_ALLOWED).
+   */
+  readonly refusal: 'OFFER_WINDOW_PASSED' | 'OFFER_CANCELLED' | null;
+}
+
+const EVERY_STATUS: ReadonlySet<string> = new Set<string>(Object.values(OfferStatus));
+
+/**
+ * An offer that is over (expired or cancelled) goes back on sale only through
+ * reactivation, which sets a new window and resets the sold and reserved
+ * counts and the pickup slot counters. Moving its window, or moving it to a
+ * status whose window may move (DRAFT, SOLD_OUT, SUSPENDED), would put it
+ * back on sale with the old counts, so neither is allowed.
+ *
+ * A cancelled offer may still go back on sale in the window it already has:
+ * that undoes the cancel, with counts that still describe that window.
+ */
+export const OFFER_STATUS_RULES: Readonly<Record<OfferStatus, OfferStatusRule>> = {
+  [OfferStatus.DRAFT]: {
+    next: EVERY_STATUS,
+    windowMayMove: true,
+    reactivatable: false,
+    refusal: null,
+  },
+  [OfferStatus.ACTIVE]: {
+    next: EVERY_STATUS,
+    windowMayMove: true,
+    reactivatable: false,
+    refusal: null,
+  },
+  [OfferStatus.SOLD_OUT]: {
+    next: EVERY_STATUS,
+    windowMayMove: true,
+    reactivatable: true,
+    refusal: null,
+  },
+  [OfferStatus.EXPIRED]: {
+    next: new Set<string>([OfferStatus.EXPIRED, OfferStatus.CANCELLED]),
+    windowMayMove: false,
+    reactivatable: true,
+    refusal: 'OFFER_WINDOW_PASSED',
+  },
+  [OfferStatus.CANCELLED]: {
+    next: new Set<string>([OfferStatus.CANCELLED, OfferStatus.ACTIVE]),
+    windowMayMove: false,
+    reactivatable: true,
+    refusal: 'OFFER_CANCELLED',
+  },
+  // Only an administrator gets past the suspension check to use this row.
+  [OfferStatus.SUSPENDED]: {
+    next: EVERY_STATUS,
+    windowMayMove: true,
+    reactivatable: false,
+    refusal: null,
+  },
+};
+
+/**
+ * Whether an offer's availability window has not ended yet. A missing or
+ * unreadable end counts as ended: an offer cannot be on sale with no window.
+ */
+export function windowStillOpen(availableUntil: unknown): boolean {
+  if (!(availableUntil instanceof Date) && typeof availableUntil !== 'string') {
+    return false;
+  }
+  const end = new Date(availableUntil).getTime();
+  return Number.isFinite(end) && end > Date.now();
+}
+
+/**
+ * The filter that matches an offer no customer holds a reservation on: the
+ * guard a write that must not strand a reservation carries (deleting,
+ * hiding, unpublishing, reactivating, a merchant's edit), so a customer who
+ * reserves after the check is still seen. `$not: { $gt: 0 }` rather than
+ * `$lte: 0`, so a document missing the field (it defaults to 0) is not
+ * refused forever.
+ */
+export const NO_RESERVATIONS = { reservedQuantity: { $not: { $gt: 0 } } } as const;
+
+/**
+ * The statuses an offer may be shown or hidden in: `PATCH /offers/:id/enable`
+ * and `/disable` (`OFFER_CANNOT_TOGGLE` otherwise), and the admin bulk
+ * `enable`.
+ */
+export const TOGGLABLE_STATUSES: ReadonlySet<unknown> = new Set([
+  OfferStatus.ACTIVE,
+  OfferStatus.DRAFT,
+]);
+
+/** Statuses the expiry job turns into EXPIRED once the window has passed, or would. */
+const ENDS_WITH_ITS_WINDOW: ReadonlySet<string> = new Set([
+  OfferStatus.ACTIVE,
+  OfferStatus.SOLD_OUT,
+]);
+
+/**
+ * The status an offer is judged in. An ACTIVE or SOLD_OUT offer whose window
+ * has passed is over, whether or not the expiry job has run yet (it runs
+ * every few minutes, and leaves a SOLD_OUT offer that sold every bag as it
+ * is), so it is judged as EXPIRED.
+ * A status this table does not know is judged as itself, and `ruleFor`
+ * allows it nothing.
+ */
+export function judgedStatus(status: unknown, windowOpen: boolean): unknown {
+  if (!windowOpen && ENDS_WITH_ITS_WINDOW.has(String(status))) {
+    return OfferStatus.EXPIRED;
+  }
+  return status;
+}
+
+/**
+ * For a stored status outside the enum (a legacy or hand-edited document;
+ * the schema refuses one on write): nothing is allowed, rather than
+ * whatever a guessed row would allow.
+ */
+const UNKNOWN_STATUS_RULE: OfferStatusRule = {
+  next: new Set<string>(),
+  windowMayMove: false,
+  reactivatable: false,
+  refusal: null,
+};
+
+/** The rule for `status`; see `UNKNOWN_STATUS_RULE` for one outside the enum. */
+export function ruleFor(status: unknown): OfferStatusRule {
+  const known = Object.values(OfferStatus).find(value => value === status);
+  return known === undefined ? UNKNOWN_STATUS_RULE : OFFER_STATUS_RULES[known];
+}

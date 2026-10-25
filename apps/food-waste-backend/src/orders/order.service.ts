@@ -63,6 +63,7 @@ import {
 import { NotificationService } from '../notifications/services/notification.service';
 import { NotificationTrigger } from '../notifications/types/notification.types';
 import { Offer, OfferDocument, OfferStatus } from '../offers/schemas/offer.schema';
+import { syncSoldOutStatus } from '../offers/utils/offer-stock-status.util';
 import { Payment, PaymentDocument, PaymentStatus } from '../payments/schemas/payment.schema';
 import {
   KONNECT_PAYMENT_TIMEOUT_DEFAULT_MINUTES,
@@ -461,40 +462,13 @@ export class OrdersService {
         }
         this.perf('reserve stock + slot increment (parallel)', tReserve);
 
-        // Sold-out status is a derived display flag. It only needs a write when an
-        // offer just crossed the availability boundary — the common case is zero
-        // writes, so this rarely adds a round-trip.
+        // The status follows the bags left, by the one rule every stock move
+        // uses (`syncSoldOutStatus`), judged on the counts the reservation
+        // wrote. It only writes when an offer just crossed the availability
+        // boundary, so the common case is zero writes.
         const tStatus = perfStart();
-        const soldOutUpdates = (reservationResults as OfferDocument[]).flatMap(offer => {
-          if (!offer) {
-            return [];
-          }
-          const available = offer.totalQuantity - offer.reservedQuantity - offer.soldQuantity;
-          if (available <= 0 && offer.status === OfferStatus.ACTIVE) {
-            return [
-              this.offerModel.findByIdAndUpdate(
-                offer._id,
-                { status: OfferStatus.SOLD_OUT },
-                { session },
-              ),
-            ];
-          }
-          if (available > 0 && offer.status === OfferStatus.SOLD_OUT) {
-            return [
-              this.offerModel.findByIdAndUpdate(
-                offer._id,
-                { status: OfferStatus.ACTIVE },
-                { session },
-              ),
-            ];
-          }
-          return [];
-        });
-
-        if (soldOutUpdates.length > 0) {
-          await Promise.all(soldOutUpdates);
-        }
-        this.perf('sold-out status', tStatus, `${soldOutUpdates.length} writes`);
+        const soldOut = await syncSoldOutStatus(this.offerModel, reservationResults, session);
+        this.perf('sold-out status', tStatus, `${soldOut.length} writes`);
 
         // 5. Calculate pricing — see orders/utils/order-pricing.util.ts.
         //
