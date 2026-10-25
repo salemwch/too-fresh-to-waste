@@ -12,7 +12,7 @@ integration.
 Owner decision, recorded in `.claude/work/structured-reviews.md`. Where an older
 section below disagrees, this one is current.
 
-- **Input** (`POST /reviews`, JSON only): `establishmentId`, `orderId?`,
+- **Input** (`POST /reviews`, JSON only): `establishmentId`, `orderId`,
   `offerId?`, `type?`, `overallRating` (whole stars, 1-5) and `tags?`, the
   highlights picked: a closed set
   `food | value | staff | packaged | pickup | eco`, each kept once
@@ -26,8 +26,12 @@ section below disagrees, this one is current.
   Reports (3 flag it), `PATCH /reviews/:id/moderate` and bulk moderation still
   apply. The merchant is emailed once when a review is public: on creation, or
   when a moderator approves it (`ReviewOwnerNotifier`, via
-  `ReviewEventListener`). The email quotes the sentence the apps show, written
-  from the rating and the highlights in the recipient's language
+  `ReviewEventListener`). At least once, sent once: the claim marks the email
+  owed (`ownerNoticePending`), one job per review (`review-owner-<id>` on the
+  notifications queue) sends it and records each recipient, and a five-minute
+  sweep (`ReviewOwnerNoticeSweepTask`) queues it again if the job was lost.
+  Never for a review older than 30 days. The email quotes the sentence the apps
+  show, written from the rating and the highlights in the recipient's language
   (`reviewSentence` in `notifications/i18n/notification-copy.ts`, kept equal to
   the mobile and web wording by `notification-copy.spec.ts`). An older review
   with a stored comment and no highlight is quoted by that comment, as the apps
@@ -40,6 +44,30 @@ section below disagrees, this one is current.
 - **Points**: every reviewed order earns `REVIEW_POINTS` (10) once, text or not
   (`GamificationService.awardReviewPoints`). Reviews written before were
   credited by migration `20261024-01-review-points-backfill`.
+
+### Bought first, paid with the review, moderators (2026-10-25)
+
+Owner decisions, recorded in `.claude/work/review-followups-2026-10.md`.
+
+- **No review without a purchase**: every review names a fulfilled order
+  (`REVIEWABLE_ORDER_STATUSES`) of the reviewed establishment, whatever its
+  `type`; without one, 400 `REVIEW_ORDER_REQUIRED`. One live review per order,
+  by anyone (409 `REVIEW_ALREADY_EXISTS`; a deleted review frees the order),
+  enforced by MongoDB too: the partial unique index
+  `ONE_LIVE_REVIEW_PER_ORDER_INDEX`, built after migration 20261025-02 removed
+  later duplicates (the first written stays). Every new review is
+  `isVerifiedPurchase: true`. Shop reviews written before without an order are
+  kept, outside the index.
+- **Points in the review's transaction**: the review, the order's `isRated` and
+  the points (account opened if missing, `REVIEW_SUBMITTED` row, ledger) commit
+  together or not at all; a failed points write answers 500 `REVIEW_FAILED` with
+  nothing written. Leaderboard cache and rank notices run after the commit.
+  Moderation never takes the points back.
+- **Moderators** reach the moderation queue: `GET /reviews/moderation/pending`,
+  `GET /reviews/moderation/flagged`, `PATCH /reviews/:id/moderate` and
+  `POST /reviews/bulk/moderate`. `DELETE /reviews/:id` stays admin (or author).
+- **`GET /reviews/analytics`** keys `ratingDistribution` by whole star,
+  `'1'..'5'`, like the public summary (it sent `rating_<stars>` before).
 - **Trending**: `GET /reviews/trending/keywords` returns `[{ keyword, count }]`,
   keyword a highlight key, most picked first.
 - **Errors**: `POST /reviews` answers the error it hit (409
@@ -111,7 +139,7 @@ log.
 | `_id`             | ObjectId | Yes      | Unique review identifier                                       |
 | `reviewerId`      | ObjectId | Yes      | Reference to User (reviewer)                                   |
 | `establishmentId` | ObjectId | Yes      | Reference to Establishment                                     |
-| `orderId`         | ObjectId | No       | Reference to Order (if order-based)                            |
+| `orderId`         | ObjectId | No       | The order reviewed; on every review since 2026-10-25           |
 | `offerId`         | ObjectId | No       | Reference to Offer                                             |
 | `type`            | Enum     | Yes      | `ORDER`, `ESTABLISHMENT`, `OFFER`                              |
 | `overallRating`   | Number   | Yes      | 1-5 star rating                                                |
@@ -310,8 +338,7 @@ section at the top).
 **Validations:**
 
 - Cannot review own establishment
-- Cannot duplicate review for same order/establishment (409
-  `REVIEW_ALREADY_EXISTS`)
+- One live review per order, whoever wrote it (409 `REVIEW_ALREADY_EXISTS`)
 - Order must be the caller's and completed (`PICKED_UP` or `COMPLETED`)
 - Offer must belong to establishment
 
@@ -359,7 +386,7 @@ Get comprehensive analytics for merchant's establishments.
 **Returns:**
 
 - Total reviews and average rating
-- Rating distribution (keyed `rating_<stars>`)
+- Rating distribution (keyed by whole star, `'1'..'5'`)
 - Review trends over time
 - Engagement metrics
 
@@ -367,7 +394,8 @@ Get comprehensive analytics for merchant's establishments.
 
 ### Admin Endpoints
 
-**Auth:** JWT + `ADMIN` role required
+**Auth:** JWT + `ADMIN` role; `MODERATOR` too on the two moderation lists,
+`PATCH /reviews/:id/moderate` and `POST /reviews/bulk/moderate`
 
 #### GET `/reviews/moderation/pending`
 
@@ -452,9 +480,11 @@ Report a review for violations.
 
 #### POST `/reviews/:id/share`
 
-Increment share count when review is shared.
-
-**Body:** `platform` (string) - Social platform name
+Increment share count when review is shared. Only the count is kept
+(`metrics.shareCount`); any request body is ignored. The per-share list
+(`metadata.shares`) that older versions appended, with an unchecked platform
+string and no cap, is gone, and migration
+`20261025-01-unset-review-metadata-shares` removes the stored lists.
 
 ---
 
@@ -570,9 +600,9 @@ Generates user review statistics (admin tool).
 
 Counts the highlights picked on public reviews: `[{ keyword, count }]`.
 
-##### `incrementShareCount(reviewId, platform)`
+##### `incrementShareCount(reviewId, viewer)`
 
-Tracks social shares.
+Counts a share (`metrics.shareCount`), for a review the caller may see.
 
 #### Private Methods
 

@@ -401,6 +401,52 @@ describe('Who may see and act on a single review (real MongoDB, HTTP)', () => {
       expect(shape(a)).toEqual({ status: 200, code: undefined });
       expect(((await stored(approvedId))['metrics'] as Json)['shareCount']).toBe(1);
     });
+
+    /*
+     * Only the count is read (`metrics.shareCount`, the analytics' total
+     * shares). Each share used to be appended to `metadata.shares` with the
+     * body's `platform` string, unchecked and uncapped, so one caller could
+     * grow a review toward the 16 MB document limit, and every review read
+     * sent the list to every client.
+     */
+    it('each share is counted and none is kept on the review', async () => {
+      for (let i = 0; i < 3; i++) {
+        const a = await call(
+          'POST',
+          `/reviews/${approvedId.toHexString()}/share`,
+          OTHER_CONSUMER,
+          body,
+        );
+        expect(shape(a)).toEqual({ status: 200, code: undefined });
+      }
+
+      const doc = await stored(approvedId);
+      expect({ shares: (doc['metrics'] as Json)['shareCount'], metadata: doc['metadata'] }).toEqual(
+        { shares: 3, metadata: undefined },
+      );
+      const read = await call('GET', `/reviews/${approvedId.toHexString()}`, OTHER_CONSUMER);
+      expect((read.json['data'] as Json)['metadata']).toBeUndefined();
+    });
+
+    it.each([
+      ['a platform no app sends', { platform: 'carrier-pigeon' }],
+      ['a 90 KB platform', { platform: 'x'.repeat(90_000) }],
+      ['a platform that is not text', { platform: { nested: ['a', 'b'] } }],
+      ['no body at all', undefined],
+    ] as const)('%s is ignored: the share counts, nothing is stored', async (_w, sent) => {
+      const a = await call(
+        'POST',
+        `/reviews/${approvedId.toHexString()}/share`,
+        OTHER_CONSUMER,
+        sent as Json | undefined,
+      );
+
+      expect(shape(a)).toEqual({ status: 200, code: undefined });
+      const doc = await stored(approvedId);
+      expect({ shares: (doc['metrics'] as Json)['shareCount'], metadata: doc['metadata'] }).toEqual(
+        { shares: 1, metadata: undefined },
+      );
+    });
   });
 
   /*

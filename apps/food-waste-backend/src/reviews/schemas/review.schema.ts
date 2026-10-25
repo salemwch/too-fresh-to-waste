@@ -380,6 +380,28 @@ export class Review {
   @Prop({ type: Date, select: false })
   ownerNotifiedAt?: Date;
 
+  /**
+   * The new-review email is owed: set by the claim above, cleared once every
+   * recipient was handled (`ownerNoticeSentAt`) or the 30-day window closed.
+   * A queued job delivers it; `ReviewOwnerNotifier.sendOwed` re-queues one
+   * whose job was lost. A review claimed before this field existed has
+   * `ownerNotifiedAt` without it, and is never mailed again.
+   */
+  @Prop({ type: Boolean, default: false, select: false })
+  ownerNoticePending?: boolean;
+
+  /** When every recipient of the new-review email was handled. */
+  @Prop({ type: Date, default: null, select: false })
+  ownerNoticeSentAt?: Date | null;
+
+  /**
+   * Recipients whose email the provider accepted (or who cannot be mailed:
+   * email turned off, no address), so a retried delivery skips them. Bounded
+   * by the shop's owner and managers.
+   */
+  @Prop({ type: [{ type: Types.ObjectId }], default: [], select: false })
+  ownerNoticeSentTo?: Types.ObjectId[];
+
   // Soft Delete
   @Prop({ default: false })
   isDeleted!: boolean;
@@ -416,6 +438,34 @@ ReviewSchema.index({ establishmentId: 1, type: 1, status: 1, overallRating: 1, c
 ReviewSchema.index({ isDeleted: 1, deletedAt: 1 }, { sparse: true });
 // Moderation queue sorted by arrival time (no manual-review-required filter)
 ReviewSchema.index({ status: 1, createdAt: -1 });
+/**
+ * One live review per order, whatever its type (`ReviewsService.create`).
+ * The create transaction checks first (`findExistingReview`, the same filter
+ * as here); this makes it a rule of the database too. Partial: a deleted
+ * review frees its order, and a shop review stored before an order was
+ * required has none. `isDeleted: false`, not `$ne: true` (a partial filter
+ * cannot negate): the schema default writes it on every review, and
+ * migration 20261025-02 wrote it on any stored without one, after removing
+ * the duplicates this index would refuse to build over.
+ */
+export const ONE_LIVE_REVIEW_PER_ORDER_INDEX = {
+  fields: { orderId: 1 },
+  options: {
+    name: 'one_live_review_per_order',
+    unique: true,
+    partialFilterExpression: { orderId: { $type: 'objectId' }, isDeleted: false },
+  },
+} as const;
+ReviewSchema.index(ONE_LIVE_REVIEW_PER_ORDER_INDEX.fields, ONE_LIVE_REVIEW_PER_ORDER_INDEX.options);
+// Owed new-review emails, oldest claim first (ReviewOwnerNotifier.sendOwed).
+// Partial: only reviews whose email is still owed, a handful at any time.
+ReviewSchema.index(
+  { ownerNotifiedAt: 1 },
+  {
+    name: 'owner_notice_pending',
+    partialFilterExpression: { ownerNoticePending: true },
+  },
+);
 
 // Virtual fields
 ReviewSchema.virtual('helpfulnessRatio').get(function () {

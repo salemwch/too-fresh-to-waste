@@ -230,27 +230,25 @@ describe('Review analytics answer only about the caller (real MongoDB, HTTP)', (
       expect(await totalReviews(merchant(merchantA), establishmentA1)).toBe(1);
     });
 
-    it('counts only approved reviews: totals, average and the rating bars, as the public summary does', async () => {
+    it('counts only approved reviews: totals, average and the rating bars, keyed by whole star as the public summary is', async () => {
       const { status, json } = await get('/reviews/analytics', merchant(merchantB));
 
       expect(status).toBe(200);
       expect(json['data']).toMatchObject({
         totalReviews: B_TOTAL,
         averageRating: 4,
-        ratingDistribution: { rating_4: B_TOTAL },
+        ratingDistribution: { '4': B_TOTAL },
       });
-      expect(Object.keys((json['data'] as Json)['ratingDistribution'] as Json)).toEqual([
-        'rating_4',
-      ]);
+      expect(Object.keys((json['data'] as Json)['ratingDistribution'] as Json)).toEqual(['4']);
     });
 
     it('a half star counts in the whole-star bar it rounds to (4.5 to 5, 4.4 to 4)', async () => {
       const { json } = await get('/reviews/analytics', merchant(merchantC));
 
       expect((json['data'] as Json)['ratingDistribution']).toEqual({
-        rating_3: 1,
-        rating_4: 1,
-        rating_5: 2,
+        '3': 1,
+        '4': 1,
+        '5': 2,
       });
     });
 

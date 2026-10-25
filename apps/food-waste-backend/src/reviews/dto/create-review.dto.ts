@@ -131,9 +131,17 @@ export class CreateReviewDto {
   @IsMongoId({ message: 'Invalid establishment ID format' })
   establishmentId!: string;
 
-  @ApiPropertyOptional({
+  /**
+   * Required (owner, 2026-10-25: no review without a purchase), but checked by
+   * `ReviewsService.create`, not by the validation pipe, so a review without
+   * one is refused with its own code, `REVIEW_ORDER_REQUIRED`, which the app
+   * translates.
+   */
+  @ApiProperty({
     type: String,
-    description: 'ID of the order (if reviewing based on an order)',
+    required: true,
+    description:
+      'The fulfilled order (picked up, delivered or completed) from this establishment that the review is about. Every review needs one, whatever its type: without it, 400 REVIEW_ORDER_REQUIRED.',
     example: '507f1f77bcf86cd799439012',
   })
   @IsOptional()
