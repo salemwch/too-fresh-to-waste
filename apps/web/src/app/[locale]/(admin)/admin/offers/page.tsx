@@ -3,6 +3,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCurrentHour, MS_PER_HOUR } from '@/hooks/useClock';
+import { serverMessage } from '@/lib/server-message';
 import {
   useOfferStats,
   useAdminOffers,
@@ -77,6 +78,7 @@ import type {
   AdminPriceViolationItem,
   AdminDeletedOfferItem,
   BulkOfferAction,
+  BulkOfferActionResult,
   ExpiringOfferItem,
 } from '@/types/admin';
 
@@ -86,6 +88,42 @@ import type {
 const EMPTY_EXPIRING: readonly ExpiringOfferItem[] = Object.freeze(
   [],
 ) as readonly ExpiringOfferItem[];
+
+/**
+ * Why a bulk action refused an offer, as the page words it: one per refusal
+ * code the API sends (`BulkOfferRefusalCode`), and `other` for a code this
+ * page does not know, or an API that sends none (before `failedReasons`, a
+ * reservation was its only refusal, but this page does not guess).
+ */
+const REFUSAL_BY_CODE = {
+  OFFER_HAS_RESERVATIONS: 'reserved',
+  OFFER_CANNOT_TOGGLE: 'statusNotAllowed',
+  OFFER_CHANGED: 'changed',
+  OFFER_NOT_FOUND: 'notFound',
+} as const;
+
+type Refusal = (typeof REFUSAL_BY_CODE)[keyof typeof REFUSAL_BY_CODE] | 'other';
+
+/** The order the notice lists the reasons in: the ones worth retrying first. */
+const REFUSAL_ORDER: readonly Refusal[] = Object.freeze([
+  'reserved',
+  'changed',
+  'statusNotAllowed',
+  'notFound',
+  'other',
+]);
+
+function refusalOf(code: string | undefined): Refusal {
+  return code !== undefined && Object.hasOwn(REFUSAL_BY_CODE, code)
+    ? REFUSAL_BY_CODE[code as keyof typeof REFUSAL_BY_CODE]
+    : 'other';
+}
+
+/** No offer refused by the last bulk action: one identity, so the table's columns stay memoised. */
+const NO_REFUSED: ReadonlyMap<string, Refusal> = new Map<string, Refusal>();
+
+/** One toast for a failed bulk action: a new failure replaces the last instead of stacking. */
+const BULK_ERROR_TOAST_ID = 'admin-offers-bulk-error';
 
 function fmtPct(v: number) {
   return `${Math.round(v * 100)}%`;
@@ -198,17 +236,75 @@ function BulkBar({
   );
 }
 
+// ─── Offers a bulk action left unchanged ──────────────────────────────────────
+
+/**
+ * Says that the last bulk action left some offers as they were, and why: one
+ * line per reason, with its count (`REFUSAL_ORDER`). Each offer went through
+ * the rule of its single-offer route, so the reasons are that route's
+ * refusals. On the page, not only in a toast (DESIGN.md §13.10), until
+ * dismissed; the offers that still exist stay selected and are marked in the
+ * table with their reason.
+ */
+function RefusedNotice({
+  refused,
+  onDismiss,
+  t,
+}: {
+  refused: ReadonlyMap<string, Refusal>;
+  onDismiss: () => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const counts = useMemo(() => {
+    const byReason = new Map<Refusal, number>();
+    for (const reason of refused.values()) {
+      byReason.set(reason, (byReason.get(reason) ?? 0) + 1);
+    }
+    return REFUSAL_ORDER.flatMap(reason => {
+      const count = byReason.get(reason);
+      return count ? [{ reason, count }] : [];
+    });
+  }, [refused]);
+  const stillThere = counts.some(({ reason }) => reason !== 'notFound');
+
+  return (
+    <div
+      role='alert'
+      className='mb-md flex items-start gap-sm rounded-lg border border-warning/30 bg-warning/5 px-md py-sm'
+    >
+      <TriangleAlert className='mt-xxs size-4 shrink-0 text-warning' aria-hidden='true' />
+      <div className='min-w-0 flex-1'>
+        <p className='text-sm font-semibold'>{t('bulk.refused.title', { count: refused.size })}</p>
+        <ul className='mt-xxs space-y-xxs text-xs text-muted-foreground'>
+          {counts.map(({ reason, count }) => (
+            <li key={reason}>{t(`bulk.refused.reasons.${reason}`, { count })}</li>
+          ))}
+        </ul>
+        {stillThere && (
+          <p className='mt-xxs text-xs text-muted-foreground'>{t('bulk.refused.stillSelected')}</p>
+        )}
+      </div>
+      <Button variant='ghost' size='sm' className='shrink-0 text-xs' onClick={onDismiss}>
+        {t('bulk.refused.dismiss')}
+      </Button>
+    </div>
+  );
+}
+
 // ─── All offers table ─────────────────────────────────────────────────────────
 
 function AllOffersTable({
   t,
   selected,
+  refused,
   onToggle,
   onToggleAll,
   onView,
 }: {
   t: ReturnType<typeof useTranslations>;
   selected: string[];
+  /** Offers the last bulk action left unchanged, marked in their row with the reason. */
+  refused: ReadonlyMap<string, Refusal>;
   onToggle: (id: string) => void;
   onToggleAll: (ids: string[]) => void;
   onView: (id: string) => void;
@@ -250,12 +346,20 @@ function AllOffersTable({
       {
         key: 'offer',
         header: t('columns.offer'),
-        render: offer => (
-          <div className='flex items-center gap-sm'>
-            {offer.isFeaturedManual && <Star className='size-3 shrink-0 text-[#FFA000]' />}
-            <p className='max-w-[200px] truncate text-sm font-medium'>{offer.title}</p>
-          </div>
-        ),
+        render: offer => {
+          const refusal = refused.get(offer._id);
+          return (
+            <div className='flex items-center gap-sm'>
+              {offer.isFeaturedManual && <Star className='size-3 shrink-0 text-[#FFA000]' />}
+              <p className='max-w-[200px] truncate text-sm font-medium'>{offer.title}</p>
+              {refusal && (
+                <Badge variant='outline' className='shrink-0 border-warning text-[10px]'>
+                  {t(`bulk.refused.badges.${refusal}`)}
+                </Badge>
+              )}
+            </div>
+          );
+        },
       },
       {
         key: 'establishment',
@@ -302,7 +406,7 @@ function AllOffersTable({
         render: offer => `${offer.soldQuantity}/${offer.totalQuantity}`,
       },
     ],
-    [t],
+    [t, refused],
   );
 
   return (
@@ -888,6 +992,7 @@ export default function AdminOffersPage() {
   const updateExpiredMutation = useUpdateExpiredOffers();
 
   const [selected, setSelected] = useState<string[]>([]);
+  const [refused, setRefused] = useState<ReadonlyMap<string, Refusal>>(NO_REFUSED);
   const [deleteDialog, setDeleteDialog] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
@@ -908,23 +1013,58 @@ export default function AdminOffersPage() {
     [selected],
   );
 
+  /**
+   * What a bulk action answered. The offers it changed leave the selection;
+   * the ones it refused (`failed`, each with its reason in `failedReasons`)
+   * are marked in the table and counted by reason in `RefusedNotice`, and
+   * stay selected for another try, except those that no longer exist.
+   */
+  const settleBulk = useCallback(
+    (result: BulkOfferActionResult) => {
+      const reasons = new Map(
+        result.failed.map(id => [id, refusalOf(result.failedReasons?.[id])] as const),
+      );
+      setSelected(result.failed.filter(id => reasons.get(id) !== 'notFound'));
+      setRefused(reasons.size > 0 ? reasons : NO_REFUSED);
+      if (result.processed > 0 || result.failed.length === 0) {
+        toast.success(t('bulk.result.done', { count: result.processed }));
+      }
+    },
+    [t],
+  );
+
+  // A failed request changed nothing: it says so until dismissed (DESIGN.md §13.10).
+  const showBulkError = useCallback(
+    (error: unknown) => {
+      toast.error(serverMessage(error) ?? t('bulk.result.error'), {
+        id: BULK_ERROR_TOAST_ID,
+        duration: Infinity,
+      });
+    },
+    [t],
+  );
+
   const handleBulkAction = (action: BulkOfferAction) => {
     if (action === 'delete') {
       setDeleteDialog(true);
       return;
     }
-    bulkMutation.mutate({ action, offerIds: selected }, { onSuccess: () => setSelected([]) });
+    bulkMutation.mutate(
+      { action, offerIds: selected },
+      { onSuccess: settleBulk, onError: showBulkError },
+    );
   };
 
   const confirmDelete = () => {
     bulkMutation.mutate(
       { action: 'delete', offerIds: selected, reason: deleteReason },
       {
-        onSuccess: () => {
-          setSelected([]);
+        onSuccess: result => {
+          settleBulk(result);
           setDeleteDialog(false);
           setDeleteReason('');
         },
+        onError: showBulkError,
       },
     );
   };
@@ -1092,9 +1232,13 @@ export default function AdminOffersPage() {
               />
 
               <TabsContent value='all' className='mt-md'>
+                {refused.size > 0 && (
+                  <RefusedNotice refused={refused} onDismiss={() => setRefused(NO_REFUSED)} t={t} />
+                )}
                 <AllOffersTable
                   t={t}
                   selected={selected}
+                  refused={refused}
                   onToggle={toggleSelect}
                   onToggleAll={toggleAll}
                   onView={setSelectedOfferId}
@@ -1132,8 +1276,10 @@ export default function AdminOffersPage() {
           </DialogHeader>
           <div className='space-y-md py-sm'>
             <p className='text-sm text-muted-foreground'>
-              You are about to delete <strong>{selected.length}</strong> offer(s). This action
-              creates a soft-delete record and can be reversed from the Deleted tab.
+              {t.rich('bulk.deleteDialog.body', {
+                count: selected.length,
+                strong: chunks => <strong>{chunks}</strong>,
+              })}
             </p>
             <div className='space-y-1.5'>
               <Label htmlFor='delete-reason'>{t('bulk.deleteReason')} *</Label>
@@ -1148,14 +1294,16 @@ export default function AdminOffersPage() {
           </div>
           <DialogFooter>
             <Button variant='outline' onClick={() => setDeleteDialog(false)}>
-              Cancel
+              {t('bulk.deleteDialog.cancel')}
             </Button>
             <Button
               variant='destructive'
               disabled={!deleteReason.trim() || bulkMutation.isPending}
               onClick={confirmDelete}
             >
-              {bulkMutation.isPending ? 'Deleting…' : `Delete ${selected.length} offer(s)`}
+              {bulkMutation.isPending
+                ? t('bulk.deleteDialog.deleting')
+                : t('bulk.deleteDialog.confirm', { count: selected.length })}
             </Button>
           </DialogFooter>
         </DialogContent>

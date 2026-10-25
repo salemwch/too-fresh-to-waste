@@ -224,8 +224,9 @@ so every baseline would fail on the first CI run for a reason that has nothing
 to do with the code.
 
 A gate that always fails is a gate nobody reads - the same failure mode as the
-`pnpm audit --recursive` invocation recorded in `.claude/rules/dependencies.md`,
-which exited non-zero on every run for months because pnpm 10 has no such flag.
+`pnpm audit --recursive` invocation recorded in
+`docs/decisions/dependency-history.md`, which exited non-zero on every run for
+months because pnpm 10 has no such flag.
 
 **To enable it properly:**
 

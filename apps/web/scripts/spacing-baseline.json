@@ -673,16 +673,18 @@
   },
   "apps/web/src/app/[locale]/(admin)/admin/offers/page.tsx": {
     "A": {
-      "px:16": 11,
+      "px:16": 12,
       "py:16": 4,
       "gap:10": 1,
       "mt:6": 2,
       "mt:4": 1,
-      "gap:8": 6,
-      "py:8": 2,
+      "gap:8": 7,
+      "py:8": 3,
       "gap:4": 6,
       "px:8": 12,
       "p:4": 1,
+      "mb:16": 1,
+      "mt:2": 5,
       "space-y:16": 7,
       "space-y:8": 8,
       "py:96": 4,
@@ -693,9 +695,8 @@
       "space-y:32": 2,
       "gap:6": 7,
       "me:4": 1,
-      "space-y:2": 4,
+      "space-y:2": 5,
       "space-y:10": 1,
-      "mt:2": 2,
       "mb:8": 1,
       "space-y:4": 2,
       "gap:24": 1,
@@ -709,7 +710,7 @@
       "space-y:6": 1
     },
     "B": {
-      "size:16": 5,
+      "size:16": 6,
       "size:12": 5,
       "size:14": 7,
       "size:44": 1,
@@ -718,10 +719,10 @@
     },
     "C": {
       "h:16": 2,
+      "min-w:0": 6,
       "h:32": 3,
       "w:144": 1,
       "h:56": 4,
-      "min-w:0": 5,
       "w:192": 1
     },
     "D": {
@@ -3549,14 +3550,14 @@
       "px:16": 1,
       "py:8": 1,
       "space-y:24": 1,
-      "space-y:6": 6,
+      "space-y:6": 7,
       "gap:24": 2,
       "gap:8": 1,
       "pt:8": 1,
       "px:24": 2
     },
     "C": {
-      "h:32": 7
+      "h:32": 8
     }
   },
   "apps/web/src/components/dashboard/admin/voting/CycleTable.tsx": {
@@ -4029,6 +4030,7 @@
       "pe:64": 1,
       "space-y:16": 2,
       "py:40": 1,
+      "mt:16": 1,
       "pt:4": 1
     },
     "B": {

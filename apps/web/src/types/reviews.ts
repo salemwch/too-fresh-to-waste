@@ -12,7 +12,10 @@ export { REPORT_REASONS } from '@foodwaste/shared';
 export interface ReviewAnalyticsResponse {
   averageRating: number;
   totalReviews: number;
-  /** Keyed `rating_<stars>`, e.g. `rating_5`. */
+  /**
+   * Keyed by whole star, `'1'..'5'`. An API from before 2026-10-25 sends
+   * `rating_<stars>`; reviews-page.tsx reads both for one release.
+   */
   ratingDistribution: Record<string, number>;
   reviewTrends: Array<{ date: string; count: number; averageRating: number }>;
   engagementMetrics: {

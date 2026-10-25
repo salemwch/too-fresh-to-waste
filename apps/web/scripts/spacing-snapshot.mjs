@@ -66,7 +66,7 @@ const SKIP_DIRS = new Set([
  * that does not parse is a hard failure rather than a silent partial read - a
  * half-read scale would make this gate lie, and a gate that lies is worse than
  * no gate (see the always-failing `pnpm audit --recursive` in
- * .claude/rules/dependencies.md).
+ * docs/decisions/dependency-history.md).
  */
 export function readSpacingScale() {
   const scale = { ...resolveConfig(defaultConfig).theme.spacing };
@@ -308,7 +308,7 @@ const canonical = bucket =>
  * than swallowed, because "the gate allows it" must never mean "nobody looked".
  * See the primitives section of the migration report.
  */
-const PRIMITIVE = new RegExp("(?:apps/web/src/components/ui|packages/ui/src)/");
+const PRIMITIVE = new RegExp('(?:apps/web/src/components/ui|packages/ui/src)/');
 
 export function compare(baseline, current) {
   const drift = [];

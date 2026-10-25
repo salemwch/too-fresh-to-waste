@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@foodwaste/ui';
-import { CycleStatus } from '@foodwaste/shared';
+import { CycleStatus, resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import { votingAdminService } from '@/services/voting.service';
 import { toast } from 'sonner';
 import type { VotingCycleRow } from '@/types/voting';
@@ -146,6 +146,9 @@ export function VotingDashboard({ cycle }: VotingDashboardProps) {
           <div className='flex flex-wrap gap-lg text-sm text-muted-foreground'>
             {countdown && <span className='font-medium text-foreground'>{countdown}</span>}
             <span>{tTable('cycleNumber', { number: cycle.cycleNumber })}</span>
+            <span>
+              {t('discountNote', { percent: resolveSeasonDiscountPercent(cycle.discountPercent) })}
+            </span>
             {cycle.ballotOpensAt && (
               <span>
                 {t('ballot')} {fmt.dateShort(cycle.ballotOpensAt) ?? MISSING_COUNT}

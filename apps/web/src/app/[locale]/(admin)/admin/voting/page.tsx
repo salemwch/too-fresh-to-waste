@@ -8,9 +8,13 @@ import { Button } from '@foodwaste/ui';
 import { Plus, RefreshCw, Vote, ChartColumn, Trophy } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import { votingAdminService } from '@/services/voting.service';
-import type { VotingCycleRow, CreateCyclePayload } from '@/types/voting';
+import type { VotingCycleRow } from '@/types/voting';
 import { CycleTable } from '@/components/dashboard/admin/voting/CycleTable';
-import { CycleFormDialog } from '@/components/dashboard/admin/voting/CycleFormDialog';
+import {
+  CycleFormDialog,
+  type CycleFormSubmission,
+} from '@/components/dashboard/admin/voting/CycleFormDialog';
+import { serverMessage } from '@/lib/server-message';
 import { toast } from 'sonner';
 
 // ─── Query key factory ────────────────────────────────────────────────────────
@@ -21,6 +25,9 @@ const votingKeys = {
 };
 
 const PAGE_LIMIT = 10;
+
+/** One toast for a failed save: a new failure replaces the last instead of stacking. */
+const SAVE_ERROR_TOAST_ID = 'admin-voting-cycle-save-error';
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -51,17 +58,24 @@ export default function VotingAdminPage() {
   // ─── Mutations ────────────────────────────────────────────────────────────
 
   const createMutation = useMutation({
-    mutationFn: (payload: CreateCyclePayload) =>
-      editingCycle
-        ? votingAdminService.updateCycle(editingCycle._id, payload)
-        : votingAdminService.createCycle(payload),
-    onSuccess: () => {
+    mutationFn: (submission: CycleFormSubmission) =>
+      submission.mode === 'update'
+        ? votingAdminService.updateCycle(submission.cycleId, submission.payload)
+        : votingAdminService.createCycle(submission.payload),
+    onSuccess: (_response, submission) => {
       void queryClient.invalidateQueries({ queryKey: votingKeys.all });
-      toast.success(editingCycle ? t('toast.updated') : t('toast.created'));
+      toast.success(submission.mode === 'update' ? t('toast.updated') : t('toast.created'));
       setDialogOpen(false);
       setEditingCycle(null);
     },
-    onError: () => toast.error(t('toast.error')),
+    // The server says what it refused (a locked field, a claimed discount) in
+    // the page's language; a failure with no answer gets the generic line. It
+    // stays until dismissed: the form is still open with the admin's changes.
+    onError: (error: unknown) =>
+      toast.error(serverMessage(error) ?? t('toast.error'), {
+        id: SAVE_ERROR_TOAST_ID,
+        duration: Infinity,
+      }),
   });
 
   const activateMutation = useMutation({
@@ -108,8 +122,8 @@ export default function VotingAdminPage() {
     if (!open) setEditingCycle(null);
   }
 
-  function handleSubmit(payload: CreateCyclePayload) {
-    createMutation.mutate(payload);
+  function handleSubmit(submission: CycleFormSubmission) {
+    createMutation.mutate(submission);
   }
 
   // ─── Render ───────────────────────────────────────────────────────────────

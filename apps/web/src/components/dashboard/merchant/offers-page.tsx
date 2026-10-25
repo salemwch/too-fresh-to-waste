@@ -2,6 +2,7 @@
 
 import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { toast } from 'sonner';
 import {
   Plus,
   Search,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@foodwaste/ui';
+import { Button } from '@/components/ui/button';
 import { OfferCard } from './offer-card';
 import { SurpriseBagPanel } from './surprise-bag-panel';
 import {
@@ -35,10 +37,14 @@ import { LocationSwitcher } from '@/components/dashboard/organization/location-s
 import { EditOfferModal } from '@/components/dashboard/merchant/edit-offer-modal';
 import { deriveUntilFromOffer } from '@/components/dashboard/merchant/reactivate-window';
 import type { ReactivateOfferPayload, MerchantOffer } from '@/types/dashboard';
+import { serverMessage } from '@/lib/server-message';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const PAGE_SIZE = 10;
+
+/** One toast for a failed offer action: a new failure replaces the last instead of stacking. */
+const ACTION_ERROR_TOAST_ID = 'merchant-offer-action-error';
 
 const TAB_KEYS = ['all', 'active', 'draft', 'sold_out', 'expired', 'cancelled'] as const;
 type TabKey = (typeof TAB_KEYS)[number];
@@ -573,6 +579,7 @@ function ReactivateModal({ offer, isPending, onClose, onConfirm, t }: Reactivate
 
 export function MerchantOffersView() {
   const t = useTranslations('dashboard');
+  const tCommon = useTranslations('common');
 
   // ── UI state ────────────────────────────────────────────────────────────────
   const [panelOpen, setPanelOpen] = useState(false);
@@ -604,6 +611,10 @@ export function MerchantOffersView() {
   // ── Data ────────────────────────────────────────────────────────────────────
   const statusParam = activeTab === 'all' ? undefined : activeTab;
   const offersQuery = useMerchantOffersFiltered(page, PAGE_SIZE, statusParam);
+  const { refetch: refetchOffers } = offersQuery;
+  const retryOffers = useCallback(() => {
+    void refetchOffers();
+  }, [refetchOffers]);
   const estabQuery = useMyEstablishment();
   const isEstablishmentApproved = estabQuery.data?.status === 'active';
   const isSuspended = estabQuery.data?.subscriptionStatus === 'suspended';
@@ -614,6 +625,19 @@ export function MerchantOffersView() {
   const reactivate = useReactivateOffer();
   const updateOffer = useUpdateOffer();
   const anyPending = updateStatus.isPending || deleteOffer.isPending || reactivate.isPending;
+
+  // A failed action says why, and stays until dismissed (DESIGN.md §13.10):
+  // the offer list does not change, so nothing else on the page records it.
+  const showActionError = useCallback(
+    (error: unknown) => {
+      toast.error(serverMessage(error) ?? t('merchantOffers.actionFailed'), {
+        id: ACTION_ERROR_TOAST_ID,
+        duration: Infinity,
+      });
+    },
+    [t],
+  );
+  const onActionError = useMemo(() => ({ onError: showActionError }), [showActionError]);
 
   // ── Client-side filter + sort (applied on top of the server-paginated list) ─
   const displayedOffers = useMemo(() => {
@@ -674,7 +698,7 @@ export function MerchantOffersView() {
           onConfirm={payload => {
             reactivate.mutate(
               { offerId: reactivateTarget.id, payload },
-              { onSuccess: () => setReactivateTarget(null) },
+              { onSuccess: () => setReactivateTarget(null), onError: showActionError },
             );
           }}
           t={t}
@@ -690,7 +714,7 @@ export function MerchantOffersView() {
           onConfirm={payload => {
             updateOffer.mutate(
               { offerId: editTarget.id, payload },
-              { onSuccess: () => setEditTarget(null) },
+              { onSuccess: () => setEditTarget(null), onError: showActionError },
             );
           }}
         />
@@ -877,9 +901,31 @@ export function MerchantOffersView() {
             ))}
           </div>
         ) : offersQuery.isError ? (
-          <div className='rounded-xl border border-red-200 bg-red-50 px-xl py-2xl text-center'>
+          // A section error (DESIGN.md §15.4): the tabs, search and the rest
+          // of the page keep working, and the list can be asked for again.
+          <div
+            role='alert'
+            className='rounded-xl border border-red-200 bg-red-50 px-xl py-2xl text-center'
+          >
             <p className='text-sm font-medium text-red-700'>{t('merchantOffers.errorLoading')}</p>
-            <p className='text-xs text-red-500 mt-xs'>{(offersQuery.error as Error).message}</p>
+            {/* The server's own message only: an Axios message ("Request failed
+                with status code 500") is technical text. */}
+            {serverMessage(offersQuery.error) !== null && (
+              <p className='text-xs text-red-500 mt-xs'>{serverMessage(offersQuery.error)}</p>
+            )}
+            <Button
+              variant='outline'
+              size='sm'
+              className='mt-md'
+              onClick={retryOffers}
+              disabled={offersQuery.isFetching}
+            >
+              <RefreshCw
+                className={cn(offersQuery.isFetching && 'motion-safe:animate-spin')}
+                aria-hidden='true'
+              />
+              {tCommon('retry')}
+            </Button>
           </div>
         ) : displayedOffers.length === 0 ? (
           <EmptyOffers hasFilters={hasFilters} onClear={handleClearFilters} t={t} />
@@ -891,12 +937,16 @@ export function MerchantOffersView() {
                 offer={offer}
                 isEstablishmentApproved={isEstablishmentApproved}
                 isPending={anyPending}
-                onPublish={() => updateStatus.mutate({ offerId: offer.id, status: 'active' })}
-                onMarkSoldOut={() => updateStatus.mutate({ offerId: offer.id, status: 'sold_out' })}
-                onCancelOffer={() =>
-                  updateStatus.mutate({ offerId: offer.id, status: 'cancelled' })
+                onPublish={() =>
+                  updateStatus.mutate({ offerId: offer.id, status: 'active' }, onActionError)
                 }
-                onDelete={() => deleteOffer.mutate(offer.id)}
+                onMarkSoldOut={() =>
+                  updateStatus.mutate({ offerId: offer.id, status: 'sold_out' }, onActionError)
+                }
+                onCancelOffer={() =>
+                  updateStatus.mutate({ offerId: offer.id, status: 'cancelled' }, onActionError)
+                }
+                onDelete={() => deleteOffer.mutate(offer.id, onActionError)}
                 onReactivate={() => setReactivateTarget(offer)}
                 onEdit={() => setEditTarget(offer)}
               />
