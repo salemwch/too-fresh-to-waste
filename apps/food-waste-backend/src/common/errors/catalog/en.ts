@@ -200,6 +200,8 @@ export const EN = {
   CHALLENGE_NOT_ENDED: 'No challenge has ended yet, so there is no prize to claim.',
   REFERRER_NOT_FOUND: 'This referral link is not valid.',
   LEADERBOARD_NOT_LISTED: 'You are not on the leaderboard.',
+  PRIZE_NO_POINTS:
+    'Prizes go to players who earned points this season. You had none when it ended.',
   LEADERBOARD_CLAIM_GRAND_PRIZE:
     'You are in the top ranks: claim the grand prize instead of a discount.',
   MODERATION_CONFLICT: 'This cannot be applied: the account already has a conflicting action.',
@@ -338,7 +340,7 @@ export const EN = {
   INVALID_PRIZE: 'This prize is not part of the vote.',
   SNAPSHOT_NOT_READY: 'Voting is being prepared. Please try again in a few minutes.',
   NO_ACTIVE_CYCLE: 'There is no community vote right now.',
-  FIELD_LOCKED_AFTER_ACTIVATION: 'This can no longer be changed: the vote has started.',
+  FIELD_LOCKED_AFTER_ACTIVATION: 'This can no longer be changed: the season has started.',
   VOTE_FIRST_TO_SEE_RESULTS: 'Vote first to see the results.',
   VOTING_CYCLE_EXISTS: 'Another vote is already running.',
   VOTING_CYCLE_CHANGED: 'This vote changed while you were editing it. Refresh and try again.',
@@ -352,6 +354,8 @@ export const EN = {
     'The voter list can only be rebuilt while voting is open and not yet ready.',
   VOTING_CYCLE_NOT_FOUND: 'We could not find this vote.',
   VOTING_PRIZE_ALREADY_CLAIMED: 'You have already claimed your prize for this vote.',
+  VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
+    'This season’s discount can no longer be changed: players have already claimed it.',
   VALIDATION_FAILED: 'Some details are not valid. Check them and try again.',
   VALIDATION_REQUIRED: 'This field is required.',
   VALIDATION_EMAIL: 'Enter a valid email address.',
@@ -392,6 +396,13 @@ export const EN = {
   OFFER_CANNOT_TOGGLE: 'Only active or draft offers can be turned on or off.',
   OFFER_SUSPENDED: 'Our team suspended this offer, so its status cannot be changed.',
   OFFER_WINDOW_PASSED: 'This offer has ended. Reactivate it with new dates to sell it again.',
+  OFFER_CANCELLED: 'This offer was cancelled. Reactivate it with new dates to sell it again.',
+  OFFER_END_IN_PAST: 'The end date must be in the future.',
+  OFFER_CHANGED: 'This offer changed while you were editing it. Refresh and try again.',
+  OFFER_QUANTITY_BELOW_COMMITTED:
+    'Customers have already reserved or bought {committed} bags of this offer. The quantity cannot be lower than that.',
+  OFFER_NO_BAGS_LEFT:
+    'Every bag of this offer is reserved or sold. Raise the quantity to put it back on sale.',
   ESTABLISHMENT_PENDING_APPROVAL:
     'Your establishment is waiting for approval. You can publish offers once our team has approved it.',
   ESTABLISHMENT_SUSPENDED:

@@ -7,6 +7,7 @@
  * @see https://docs.nestjs.com/techniques/configuration#schema-validation
  */
 
+import { MOBILE_APP_SCHEME } from '@foodwaste/shared';
 import Joi from 'joi';
 
 import { PROCESS_ROLE_VALUES, ProcessRole } from './process-role';
@@ -225,7 +226,8 @@ export const envValidationSchema = Joi.object({
     }),
     otherwise: Joi.string().default('http://localhost:3000/api/v1/payments/webhook/konnect'),
   }),
-  MOBILE_DEEP_LINK: Joi.string().default('toofreshtowaste'),
+  // The app's custom scheme (Konnect's return link opens the app with it).
+  MOBILE_DEEP_LINK: Joi.string().default(MOBILE_APP_SCHEME),
 
   // ── Privacy ──────────────────────────────────────────────────────────
   PRIVACY_ENCRYPTION_KEY: Joi.when('NODE_ENV', {

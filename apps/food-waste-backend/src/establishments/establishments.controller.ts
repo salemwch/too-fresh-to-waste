@@ -102,7 +102,10 @@ export class EstablishmentsController {
     status: 201,
     description: '✅ Establishment created successfully',
     schema: {
+      // What the client receives after the global TransformInterceptor
+      // (api-response-examples.spec.ts checks every success example).
       example: {
+        status: 201,
         message: 'Establishment created successfully. Pending admin approval.',
         data: {
           id: '507f1f77bcf86cd799439011',
@@ -121,6 +124,7 @@ export class EstablishmentsController {
             country: 'France',
           },
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -310,6 +314,7 @@ export class EstablishmentsController {
     description: '✅ Establishment updated successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Establishment updated successfully',
         data: {
           id: '507f1f77bcf86cd799439011',
@@ -319,6 +324,7 @@ export class EstablishmentsController {
             'https://storage.googleapis.com/waste-food-d479c.appspot.com/establishments/new_interior_1625097700000_def456.jpg',
           ],
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -446,17 +452,26 @@ export class EstablishmentsController {
     description: '✅ Document uploaded successfully',
     schema: {
       example: {
-        success: true,
-        message: 'Business license uploaded successfully',
-        document: {
-          type: 'business_license',
-          url: 'https://storage.googleapis.com/.../business_license_123.pdf',
-          fileName: 'business_license.pdf',
-          fileSize: 245760,
-          mimeType: 'application/pdf',
-          uploadedAt: '2025-10-26T10:30:00.000Z',
-          verified: false,
+        status: 201,
+        message: 'business license uploaded successfully',
+        data: {
+          success: true,
+          document: {
+            type: 'business_license',
+            url: 'https://storage.googleapis.com/.../business_license_123.pdf',
+            fileName: 'business_license.pdf',
+            fileSize: 245760,
+            mimeType: 'application/pdf',
+            uploadedAt: '2025-10-26T10:30:00.000Z',
+            verified: false,
+          },
+          establishment: {
+            id: '507f1f77bcf86cd799439011',
+            name: 'Fresh Corner Bakery',
+            status: 'pending',
+          },
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })

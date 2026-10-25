@@ -140,17 +140,24 @@ export class AuthController {
   @ApiCreatedResponseSwagger({
     description: 'User registered successfully. Verification email sent.',
     schema: {
+      // What the client receives after the global TransformInterceptor
+      // (api-response-examples.spec.ts checks every success example).
       example: {
-        success: true,
-        message: 'User registered successfully',
-        user: {
-          userId: '507f1f77bcf86cd799439011',
-          email: 'user@example.com',
-          firstName: 'John',
-          lastName: 'Doe',
-          isEmailVerified: false,
-          createdAt: '2025-01-21T10:30:00.000Z',
+        status: 201,
+        message:
+          'Registration successful. Please check your email to verify your account before logging in.',
+        data: {
+          success: true,
+          user: {
+            userId: '507f1f77bcf86cd799439011',
+            email: 'user@example.com',
+            firstName: 'John',
+            lastName: 'Doe',
+            isEmailVerified: false,
+            createdAt: '2025-01-21T10:30:00.000Z',
+          },
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -295,24 +302,30 @@ export class AuthController {
   @ApiOkResponse({
     description: 'Login successful. Tokens set in HTTP-only cookies.',
     schema: {
+      // The envelope, as the client receives it: tokens under `data.tokens`.
       example: {
-        success: true,
-        user: {
-          userId: '507f1f77bcf86cd799439011',
-          email: 'user@example.com',
-          firstName: 'John',
-          role: 'user',
+        status: 200,
+        message: 'Login successful',
+        data: {
+          success: true,
+          user: {
+            userId: '507f1f77bcf86cd799439011',
+            email: 'user@example.com',
+            firstName: 'John',
+            role: 'consumer',
+          },
+          tokens: {
+            accessToken: '<jwt-access-token>',
+            refreshToken: '<jwt-refresh-token>',
+          },
+          // The refresh-token family: the id GET /auth/sessions lists.
+          sessionId: '3f2c8a8e-1b8e-4a55-9b0a-6c1d2e3f4a5b',
+          deviceInfo: {
+            platform: 'Windows',
+            browser: 'Chrome',
+          },
         },
-        tokens: {
-          accessToken: '<jwt-access-token>',
-          refreshToken: '<jwt-refresh-token>',
-        },
-        // The refresh-token family: the id GET /auth/sessions lists.
-        sessionId: '3f2c8a8e-1b8e-4a55-9b0a-6c1d2e3f4a5b',
-        deviceInfo: {
-          platform: 'Windows',
-          browser: 'Chrome',
-        },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -473,12 +486,16 @@ export class AuthController {
     description: 'Tokens refreshed successfully',
     schema: {
       example: {
+        status: 200,
         message: 'Tokens refreshed successfully',
-        tokens: {
-          accessToken: '<jwt-access-token>',
-          refreshToken: '<jwt-refresh-token>',
-          expiresIn: 900,
+        data: {
+          tokens: {
+            accessToken: '<jwt-access-token>',
+            refreshToken: '<jwt-refresh-token>',
+            expiresIn: 900,
+          },
         },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -822,8 +839,10 @@ export class AuthController {
     description: 'Account deleted successfully',
     schema: {
       example: {
-        success: true,
+        status: 200,
         message: 'Account deleted successfully',
+        data: { success: true },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })

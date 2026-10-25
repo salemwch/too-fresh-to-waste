@@ -34,13 +34,28 @@
  * Every value is env-overridable so a queue can be throttled in production
  * without a deploy.
  *
+ * ## Each value is per handler, not per queue
+ *
+ * Bull starts `concurrency` job loops for every `@Process()` handler, and any
+ * loop takes any job on its queue. So a queue runs the sum of its handlers'
+ * values at once, and a handler declared without `concurrency` adds one:
+ *
+ * | Queue                      | Handlers                           | In flight |
+ * | -------------------------- | ---------------------------------- | --------- |
+ * | `notifications`            | send (20), 2 owed notices (1 each) | 22        |
+ * | `pickup-reminders`         | send-2h-reminder (10)              | 10        |
+ * | `search-indexing`          | 6 x SEARCH_INDEXING (1)            | 6         |
+ * | `donations`                | post-donation (5)                  | 5         |
+ * | `driver-delivery-timeouts` | delivery-timeout (5)               | 5         |
+ *
  * ## The constraint nobody notices until it bites
  *
- * Total concurrent DB work is `sum(concurrency) × processes`. Keep that sum
+ * Total concurrent DB work is `jobs in flight × processes`. Keep that total
  * comfortably below `MONGO_MAX_POOL_SIZE`, or queue jobs exhaust the pool and
- * HTTP requests start timing out in `waitQueueTimeoutMS` — presenting as a
- * mysterious API outage whose real cause is a queue burst. The defaults below
- * sum to 45, against a default pool of 100.
+ * HTTP requests start timing out in `waitQueueTimeoutMS`, presenting as a
+ * mysterious API outage whose real cause is a queue burst. Counted per handler,
+ * the defaults sum to 48, against a default pool of 100
+ * (`__tests__/queue-concurrency.spec.ts` counts them from the handlers).
  */
 
 /** Reads a positive integer override, falling back to the reviewed default. */
@@ -76,8 +91,11 @@ export const QueueConcurrency = {
   /**
    * Search index maintenance. Independent per document and safe to parallelise;
    * `rebuild-index` is the heavy outlier but runs rarely.
+   *
+   * Per handler: SearchProcessor has six, so the queue runs six times this
+   * (6 at the default). It was 5, which ran 30 at once while this file said 5.
    */
-  SEARCH_INDEXING: concurrencyFromEnv('QUEUE_CONCURRENCY_SEARCH_INDEXING', 5),
+  SEARCH_INDEXING: concurrencyFromEnv('QUEUE_CONCURRENCY_SEARCH_INDEXING', 1),
 
   /**
    * Post-donation bookkeeping. Money-adjacent, so kept modest: enough to clear

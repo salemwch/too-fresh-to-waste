@@ -41,6 +41,10 @@ export const CronSchedule = {
   ESTABLISHMENT_REACTIVATION: '45 2-59/5 * * * *',
   /** Every 5 minutes from minute 2, at :10. */
   SUPPORT_EMAIL_SWEEP: '10 2-59/5 * * * *',
+  /** Every 5 minutes from minute 0, at :35. */
+  REVIEW_OWNER_NOTICE_SWEEP: '35 0-59/5 * * * *',
+  /** Every 5 minutes from minute 3, at :50. */
+  SEASON_WINNER_NOTICE_SWEEP: '50 3-59/5 * * * *',
   /** Every 5 minutes from minute 3, at :25. */
   OFFER_EXPIRY: '25 3-59/5 * * * *',
   /** Every 5 minutes from minute 4, at :45. */

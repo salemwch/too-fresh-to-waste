@@ -142,8 +142,13 @@ export class FavoritesController {
     status: 200,
     description: 'Favorite offer IDs retrieved successfully',
     schema: {
+      // What the client receives after the global TransformInterceptor
+      // (api-response-examples.spec.ts checks every success example).
       example: {
-        ids: ['507f1f77bcf86cd799439011', '507f191e810c19729de860ea'],
+        status: 200,
+        message: 'Favorite offer IDs retrieved successfully',
+        data: { ids: ['507f1f77bcf86cd799439011', '507f191e810c19729de860ea'] },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
@@ -167,8 +172,10 @@ export class FavoritesController {
     description: 'Favorite toggled successfully',
     schema: {
       example: {
-        isFavorite: true,
+        status: 200,
         message: 'Favorite added successfully',
+        data: { isFavorite: true },
+        timestamp: '2026-10-25T10:00:00.000Z',
       },
     },
   })
