@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && the full real-MongoDB test:db
@@ -25,11 +25,60 @@ frontmatter passed locally.
 
 ## Tasks & Acceptance
 
-- [ ] Four lenses (`.claude/rules/adversarial-review.md`) on the merged diff
-      `86039457..<merge commit>`, one agent per lens, findings collected before
-      any fix. They ran on the streak work only; the rest of the branch
-      (reviews, seasons and prizes, offers, notices, notifications) shipped on
-      the local gates alone.
+- [x] Four lenses (`.claude/rules/adversarial-review.md`) on the merged diff
+      `86039457..7353c784`, one agent per lens, findings collected before any
+      fix: 29 edge cases, 4 deletions, 5 falsified claims of ~72, 7 verification
+      gaps. Raw output: `review-followups-2-findings.md` (L1-n is the n-th Lens
+      1 bullet; D, F, RG and MA ids are the lenses' own).
+
+### Fix wave (one wave, grouped by module; red real-MongoDB test first)
+
+- [ ] W-A Loyalty event durability: a failed in-process `order.completed` step
+      is retried, not dropped (L1-1, F3); the login streak pays the points
+      before or with the streak write, and a failed payment leaves the day
+      unclaimed (L1-3, L1-4); a failed purchase-streak undo cannot strand an
+      unpaid bonus (L1-5). Acceptance: each failure injected in a real-MongoDB
+      spec leaves the account consistent and the retry pays exactly once.
+- [ ] W-B RabbitMQ poison messages (L1-2, the RabbitMQ task below): bounded
+      redelivery with a delay, then the dead-letter queue.
+- [ ] W-C Seasons: freeze ranks only accounts whose user is ACTIVE (L1-7);
+      freeze survives the transaction time limit at scale (L1-8, the 500k task
+      below); a stuck tally is detected on its own timestamp, not `updatedAt`,
+      and retries are capped (L1-9); `PUSH_UNAVAILABLE` at the close is retried
+      inside the notice window (L1-10); the notice sweeps cannot be blocked by
+      one batch of always-failing rows (L1-16).
+- [ ] W-D Mobile leaderboard: the running season's percent wins over the claim
+      status default (L1-11, RG-4); the grand-prize tier follows `hasGrandPrize`
+      (L1-22); `NOT_LISTED` users get no discount tier (L1-23). Component tests
+      render `LeaderboardScreen` and `PrizeInfoModal`.
+- [ ] W-E Reviews: the post-commit `review.created` emit cannot turn a saved
+      review into 500 (L1-12); string `orderId` and `isDeleted: null` reviews
+      are covered by the duplicate check, a new migration and the index (L1-13,
+      L1-14; production counts first, read-only); restore after cascade delete
+      skips the order that already has a live review and still refreshes shops
+      (L1-15); remove the orphan JSDoc (D4).
+- [ ] W-F Offers: a SUSPENDED offer past its window goes back on sale only by
+      reactivation (L1-17); a `totalQuantity` change on an over offer goes
+      through the status machine (L1-18, F4); toggle judges the status (L1-19);
+      a bulk action that fails part way audits what it applied and says so
+      (L1-20); the urgent list filters `isActive` (F1);
+      reserve/cancel-reservation sync sold-out status (F2); admin restore branch
+      and its `OFFER_CHANGED` guard tested (RG-1); web bulk refusals use the
+      generated `BulkOfferActionResultDto` (MA-1).
+- [ ] W-G Notifications: a malformed `target.userId` answers `INVALID_TARGET`
+      again (L1-21).
+- [ ] W-H Web: an error toast is dismissed by the next success (L1-24, 3 sites);
+      admin winners page test for the discount percent (RG-3); client voting /
+      admin types from generated types where they exist (MA-1).
+- [ ] W-I Verification: a boot test that compiles `AppModule`'s DI graph (RG-2);
+      the cancel path throws `ORDER_NOT_CANCELLABLE` (MA-2); a backend spec ties
+      `MOBILE_DEEP_LINK` and the Konnect fallback to `MOBILE_APP_SCHEME`, and
+      `registration-chains.md` names it (D1).
+- [ ] W-J Scripts and docs: credential masking with fixed strings, not regex,
+      with a script test (L1-25, RG-5); `mutate-changed.sh` handles renames and
+      a missing merge base (L1-26); README check case rule decided (L1-27);
+      pointers to `dependency-history.md` (D2); rule path scoping gaps (D3); the
+      `plan.sh` claim corrected (F5).
 - [ ] A locked season field sent with its current value is refused (the admin
       form never sends it): keep, or accept the same value as `discountPercent`
       does. Owner call.
@@ -77,6 +126,9 @@ frontmatter passed locally.
   APIs zod 4 removed). Owner asked for the fix pushed to master without a CI
   run, gated locally. It replaces Dependabot #157 / #158 / #160. Record:
   `docs/decisions/dependency-history.md` (2026-10-25, zod 4.6.7).
+- 2026-10-25: four lenses ran on 86039457..7353c784 before any fix (owner rule
+  "review once, fix in one wave"). Findings are grouped into one wave by module
+  (W-A to W-J) rather than by lens, so each module is changed once.
 
 ## Open questions
 
@@ -93,3 +145,11 @@ Owner calls, carried from the previous spec, none blocking the tasks above:
 - Should a season be allowed to overlap the previous one or start back-dated
   (`CreateCycleDto`)? (streak spec L1-6 / L3-7)
 - Should the login-streak day count restart each season? (streak spec L1-7)
+- Blocking W-C (L1-6): an account suspended, blocked or deleted after a season's
+  standings froze can still claim that season's discount or grand prize. Refuse
+  the claim, or honour the frozen result? (Recommended: refuse while the account
+  is not ACTIVE; a restored account can claim inside the claim window.)
+- Blocking W-B: RabbitMQ retry policy. Recommended: a per-queue retry queue
+  (message TTL, dead-lettering back to the work queue) with delays 10s / 1m /
+  10m, counted from `x-death`, then the existing dead-letter queue after the
+  third failure; no in-process sleep.
