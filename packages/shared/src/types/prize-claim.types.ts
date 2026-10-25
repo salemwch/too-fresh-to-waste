@@ -34,6 +34,12 @@ export interface PrizeClaimResponse {
   prizeName?: string;
   /** `PrizeCategory` from the voting cycle — PHONE, ELECTRIC_SCOOTER, … */
   prizeCategory?: string;
+  /**
+   * The discount, in percent, a DISCOUNT claim is worth: the season's percent
+   * when it was claimed, kept on the claim. Absent on grand prize claims, and
+   * from an API older than the field: read it through a fallback of 10.
+   */
+  discountPercent?: number;
   status: PrizeClaimStatus;
   rank: number;
   totalPoints: number;
@@ -74,4 +80,10 @@ export interface PrizeClaimStatusResponse {
    * which is how the leaderboard came to say 3 while voting awarded 5.
    */
   recipientCount: number;
+  /**
+   * The ended season's discount in percent, set by the admin per season (10
+   * unless set). Optional because an API older than the field omits it: the
+   * apps fall back to 10, the percent every season ran at before.
+   */
+  discountPercent?: number;
 }

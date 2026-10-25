@@ -1025,7 +1025,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Send a notification */
+    /** Send a notification (Admin only) */
     post: operations['NotificationsController_sendNotification_api/v1'];
     delete?: never;
     options?: never;
@@ -1042,7 +1042,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Send multiple notifications */
+    /** Send multiple notifications (Admin only) */
     post: operations['NotificationsController_sendBulkNotifications_api/v1'];
     delete?: never;
     options?: never;
@@ -1059,7 +1059,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Send triggered notification with context */
+    /** Send triggered notification with context (Admin only) */
     post: operations['NotificationsController_sendTriggeredNotification_api/v1'];
     delete?: never;
     options?: never;
@@ -1725,7 +1725,7 @@ export interface paths {
     head?: never;
     /**
      * Reactivate an expired/cancelled/sold-out offer with new dates
-     * @description Allows the owning merchant to reactivate a terminal-state offer. Resets quantities and sets new availability window.
+     * @description Allows the owning merchant to reactivate a terminal-state offer. Resets quantities and sets new availability window. Refused while customers still hold reservations on it (OFFER_HAS_RESERVATIONS).
      */
     patch: operations['OffersController_reactivateOffer_api/v1'];
     trace?: never;
@@ -2908,7 +2908,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get reviews pending moderation (Admin only) */
+    /** Get reviews pending moderation (admin or moderator) */
     get: operations['ReviewsController_getPendingReviews_api/v1'];
     put?: never;
     post?: never;
@@ -2925,7 +2925,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get flagged reviews (Admin only) */
+    /** Get flagged reviews (admin or moderator) */
     get: operations['ReviewsController_getFlaggedReviews_api/v1'];
     put?: never;
     post?: never;
@@ -3000,7 +3000,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Moderate a review (Admin only) */
+    /** Moderate a review (admin or moderator) */
     patch: operations['ReviewsController_moderateReview_api/v1'];
     trace?: never;
   };
@@ -3013,7 +3013,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Bulk moderate multiple reviews (Admin only) */
+    /** Bulk moderate multiple reviews (admin or moderator) */
     post: operations['ReviewsController_bulkModerateReviews_api/v1'];
     delete?: never;
     options?: never;
@@ -3081,7 +3081,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Share a review (increments share count) */
+    /**
+     * Share a review (increments share count)
+     * @description Counts one share. Any request body is ignored: no client sends one, and the platform string older versions read was never used.
+     */
     post: operations['ReviewsController_shareReview_api/v1'];
     delete?: never;
     options?: never;
@@ -3392,7 +3395,7 @@ export interface paths {
     put?: never;
     /**
      * Claim discount prize (rank 4+, or everyone if the goal was missed)
-     * @description Rank 4 and below choose a partner business to receive their 10% discount from. If the season missed its community bag target no smartphone is unlocked, so the top 3 claim a discount here too.
+     * @description Ranks below the season recipientCount choose a partner business to receive the season discount from (VotingCycle.discountPercent, 10 unless the admin set another); the claim stores that percent. A season without a grand prize pays its top ranks a discount here too.
      */
     post: operations['LoyaltyController_claimDiscount_api/v1'];
     delete?: never;
@@ -5829,7 +5832,7 @@ export interface paths {
     put?: never;
     /**
      * Bulk action on offers
-     * @description Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason.
+     * @description Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons.
      */
     post: operations['OfferManagementController_bulkAction_api/v1'];
     delete?: never;
@@ -5849,7 +5852,7 @@ export interface paths {
     put?: never;
     /**
      * Restore a soft-deleted offer
-     * @description Restores a deleted offer back to DRAFT status. The merchant must re-review and re-publish it.
+     * @description Undeletes an offer in the status the offer status machine allows: a deleted (cancelled) offer comes back cancelled with its counts, and goes back on sale through reactivation.
      */
     post: operations['OfferManagementController_restoreOffer_api/v1'];
     delete?: never;
@@ -8029,6 +8032,7 @@ export interface components {
         | 'prize_claimed'
         | 'leaderboard_under_attack'
         | 'leaderboard_dethroned'
+        | 'season_prize_won'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8131,6 +8135,7 @@ export interface components {
         | 'prize_claimed'
         | 'leaderboard_under_attack'
         | 'leaderboard_dethroned'
+        | 'season_prize_won'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8575,10 +8580,10 @@ export interface components {
        */
       establishmentId: string;
       /**
-       * @description ID of the order (if reviewing based on an order)
+       * @description The fulfilled order (picked up, delivered or completed) from this establishment that the review is about. Every review needs one, whatever its type: without it, 400 REVIEW_ORDER_REQUIRED.
        * @example 507f1f77bcf86cd799439012
        */
-      orderId?: string;
+      orderId: string;
       /**
        * @description ID of the specific offer being reviewed
        * @example 507f1f77bcf86cd799439013
@@ -8967,6 +8972,11 @@ export interface components {
       minimumBags: number;
       /** @example 5 */
       recipientCount: number;
+      /**
+       * @default 10
+       * @example 10
+       */
+      discountPercent: number;
       prizes: components['schemas']['CreatePrizeOptionDto'][];
     };
     UpdateCycleDto: {
@@ -8976,6 +8986,7 @@ export interface components {
       seasonBagTarget?: number;
       minimumBags?: number;
       recipientCount?: number;
+      discountPercent?: number;
       prizes?: components['schemas']['CreatePrizeOptionDto'][];
     };
     UpdatePrizeClaimDto: {
@@ -10607,6 +10618,23 @@ export interface components {
       offerIds: string[];
       /** @description Reason for this action (required for delete) */
       reason?: string;
+    };
+    BulkOfferActionResultDto: {
+      /** @description Offers the action leaves as asked: those it changed and those already so (an offer already visible, for enable). */
+      processed: number;
+      /** @description Ids of the offers left as they were, in request order; the reason is in failedReasons. */
+      failed: string[];
+      /** @description failed.length */
+      failedCount: number;
+      /**
+       * @description For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED.
+       * @example {
+       *       "66a1b2c3d4e5f6789012ab01": "OFFER_HAS_RESERVATIONS"
+       *     }
+       */
+      failedReasons: {
+        [key: string]: string;
+      };
     };
     AdminCancelOrderDto: {
       /** @description Reason for admin cancellation */
@@ -12651,6 +12679,13 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   'NotificationsController_sendBulkNotifications_api/v1': {
@@ -12674,6 +12709,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['BulkNotificationResponseDto'];
         };
+      };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -12708,6 +12750,7 @@ export interface operations {
           | 'prize_claimed'
           | 'leaderboard_under_attack'
           | 'leaderboard_dethroned'
+          | 'season_prize_won'
           | 'driver_new_order_nearby'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
@@ -12725,6 +12768,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['BulkNotificationResponseDto'];
         };
+      };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -13911,7 +13961,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Invalid dates or offer cannot be reactivated */
+      /** @description Invalid dates, offer cannot be reactivated, or reservations still open */
       400: {
         headers: {
           [name: string]: unknown;
@@ -13927,6 +13977,13 @@ export interface operations {
       };
       /** @description Offer not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The offer changed while it was being reactivated */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -21433,7 +21490,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['BulkOfferActionResultDto'];
+        };
       };
       /** @description Invalid action or missing reason for delete */
       400: {
@@ -21455,15 +21514,22 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Offer restored to draft */
+      /** @description Offer restored */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content?: never;
       };
-      /** @description Deleted offer not found */
+      /** @description Deleted offer not found (or already restored) */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The offer changed while it was being restored */
+      409: {
         headers: {
           [name: string]: unknown;
         };
