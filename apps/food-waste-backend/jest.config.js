@@ -27,7 +27,7 @@ module.exports = {
    * The shared base sets 70%. Actual was ~19% across 1423 passing tests, so
    * `test:ci` failed on every run whether or not anything was broken. That is
    * the same dead-gate problem as the always-failing `pnpm audit --recursive`
-   * recorded in .claude/rules/dependencies.md: a check that cannot pass stops
+   * recorded in docs/decisions/dependency-history.md: a check that cannot pass stops
    * being read, and real failures hide inside the expected noise.
    *
    * Set just below current so a drop is caught while a green run stays green.

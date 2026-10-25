@@ -77,6 +77,12 @@ const config: KnipConfig = {
       // resolve only there. A root node --test script makes the node plugin
       // claim every *.test.js, so they are excluded from analysis outright.
       ignore: ['tests/k6/**'],
+      // Imported by nothing, on purpose: a root devDependency is what pnpm
+      // resolves an unconstrained `@babel/core` peer to. Without it, Stryker's
+      // Babel 8 became that peer for the Jest tooling and mobile's globalSetup
+      // failed ("loadPartialConfig expects a callback"). See the 2026-10-25
+      // Babel entry in docs/decisions/dependency-history.md.
+      ignoreDependencies: ['@babel/core'],
     },
 
     // ─── Backend (NestJS) ────────────────────────────────────────────────────

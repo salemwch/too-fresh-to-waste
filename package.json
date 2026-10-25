@@ -67,6 +67,7 @@
     "lint:scripts": "eslint scripts"
   },
   "devDependencies": {
+    "@babel/core": "^7.29.6",
     "@commitlint/cli": "^20.5.0",
     "@commitlint/config-conventional": "^20.5.0",
     "@eslint/eslintrc": "^3.3.1",
@@ -121,7 +122,7 @@
       "react": "19.2.3",
       "react-dom": "19.2.3",
       "handlebars": "^4.7.10",
-      "multer": "^2.4.0",
+      "multer": "^2.5.0",
       "serialize-javascript": "^7.0.5",
       "svgo": "^3.3.5",
       "flatted": "^3.4.2",
@@ -154,6 +155,7 @@
       "form-data": "^4.0.6",
       "launch-editor": "^2.14.2",
       "@babel/core": ">=7.29.6 <8.0.0",
+      "@stryker-mutator/instrumenter>@babel/core": "~8.0.9",
       "js-yaml@^4": "^4.3.2",
       "js-yaml@^3": "^3.15.2",
       "websocket-driver": "^0.7.5",
@@ -162,14 +164,14 @@
       "esbuild": "^0.28.1",
       "engine.io": "^6.6.10",
       "body-parser@^1": "^1.20.6",
-      "body-parser@^2": "^2.3.0",
+      "body-parser@^2": "^2.4.0",
       "sharp": "^0.35.5",
       "brace-expansion@^2": "^2.1.7",
       "brace-expansion@^5": "^5.0.12",
       "minimatch@^3>brace-expansion": "^2.1.7",
       "minimatch@^10>brace-expansion": "^5.0.12",
       "socket.io-parser": "^4.2.7",
-      "fast-uri": "^4.1.5",
+      "fast-uri": "^4.2.3",
       "nanoid@^3": "^3.3.17",
       "browserslist@^4": "^4.28.7",
       "postcss-selector-parser@^6": "^7.1.6",
@@ -182,7 +184,9 @@
       "compression@^1": "^1.8.2",
       "source-map-js@^1": "^1.2.2",
       "smol-toml@^1": "^1.9.0",
-      "follow-redirects@^1": "^1.16.1"
+      "follow-redirects@^1": "^1.16.1",
+      "undici@^6": "^6.29.1",
+      "zod@^4": "^4.6.6"
     },
     "peerDependencyRules": {
       "allowedVersions": {
@@ -199,7 +203,8 @@
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-vfj7-8cjw-p6xm",
-        "GHSA-hp3w-g68c-fv3c"
+        "GHSA-hp3w-g68c-fv3c",
+        "GHSA-mrhx-c7xc-m3w5"
       ]
     }
   }

@@ -3,7 +3,11 @@
 /**
  * CI/CD Script: Check for Missing Module README Files
  *
- * Purpose: Ensure all backend modules have documentation (README.md)
+ * Purpose: Ensure all backend modules have documentation: a `README.md`, or
+ * one doc named after the module (`reviews/reviews.md`, or singular as in
+ * `offers/offer.md`), the convention most modules already follow (owner,
+ * 2026-10-25). Any other `.md` (an events guide, a phase summary) does not
+ * count: it documents a part, not the module.
  * Usage: node scripts/check-module-readmes.js
  * Exit Codes:
  *   0 - All modules have READMEs
@@ -17,7 +21,8 @@ const fs = require('fs');
 const path = require('path');
 
 // Configuration
-const BACKEND_SRC_PATH = path.join(__dirname, '../apps/food-waste-backend/src');
+const BACKEND_SRC_PATH =
+  process.env.MODULE_DOCS_SRC ?? path.join(__dirname, '../apps/food-waste-backend/src');
 const IGNORE_DIRS = [
   'node_modules',
   'dist',
@@ -58,13 +63,26 @@ function isModule(dirPath) {
 }
 
 /**
- * Check if a directory has a README.md file
+ * The names a module's doc may have: README.md, `<dir>.md`, or `<dir>.md`
+ * without a plural `s` (`offers` -> `offer.md`).
+ * @param {string} dirPath - Module directory
+ * @returns {string[]} - Accepted file names
+ */
+function docNames(dirPath) {
+  const dir = path.basename(dirPath);
+  const names = ['README.md', `${dir}.md`];
+  if (dir.endsWith('s')) names.push(`${dir.slice(0, -1)}.md`);
+  return names;
+}
+
+/**
+ * Check if a directory has its module doc
  * @param {string} dirPath - Directory path to check
- * @returns {boolean} - True if README.md exists
+ * @returns {boolean} - True if one of `docNames` exists as a file
  */
 function hasReadme(dirPath) {
-  const readmePath = path.join(dirPath, 'README.md');
-  return fs.existsSync(readmePath);
+  const files = new Set(fs.readdirSync(dirPath));
+  return docNames(dirPath).some(name => files.has(name));
 }
 
 /**
@@ -181,7 +199,7 @@ function main() {
       console.log(`${colors.red}${index + 1}.${colors.reset} ${modulePath}`);
     });
     console.log(`\n${colors.yellow}Action Required:${colors.reset}`);
-    console.log(`  1. Create README.md for each missing module`);
+    console.log(`  1. Create README.md (or <module>.md) for each missing module`);
     console.log(`  2. Use template: docs/templates/MODULE_README_TEMPLATE.md`);
     console.log(`  3. Run: node scripts/check-module-readmes.js to verify\n`);
 

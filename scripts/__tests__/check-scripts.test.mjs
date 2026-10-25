@@ -216,3 +216,45 @@ describe('check-jest-floors', () => {
     assert.match(output, /no Jest configs found/);
   });
 });
+
+describe('check-module-readmes', () => {
+  const MODULE = 'import { Module } from "@nestjs/common";\n';
+  const check = src => run('check-module-readmes.js', { MODULE_DOCS_SRC: src });
+
+  for (const [label, doc] of [
+    ['a README.md', 'reviews/README.md'],
+    ['a doc named after the module', 'reviews/reviews.md'],
+  ]) {
+    it(`passes a module with ${label}`, () => {
+      const src = fixture({ 'reviews/reviews.module.ts': MODULE, [doc]: '# Reviews\n' });
+      assert.equal(check(src).status, 0);
+    });
+  }
+
+  it('passes a plural module whose doc is singular (offers/offer.md)', () => {
+    const src = fixture({ 'offers/offers.module.ts': MODULE, 'offers/offer.md': '# Offers\n' });
+    assert.equal(check(src).status, 0);
+  });
+
+  it('fails a module whose only doc documents a part of it, and names the module', () => {
+    const src = fixture({
+      'offers/offers.module.ts': MODULE,
+      'offers/offer.md': '# Offers\n',
+      'admin/admin.module.ts': MODULE,
+      'admin/EVENTS_IMPLEMENTATION_GUIDE.md': '# Events\n',
+    });
+    const { status, output } = check(src);
+    assert.equal(status, 1);
+    assert.match(output, /1\.\S* admin/);
+    assert.doesNotMatch(output, /\d\.\S* offers/);
+  });
+
+  it('fails a nested module with no doc', () => {
+    const src = fixture({
+      'reviews/reviews.module.ts': MODULE,
+      'reviews/reviews.md': '# Reviews\n',
+      'reviews/replies/replies.module.ts': MODULE,
+    });
+    assert.equal(check(src).status, 1);
+  });
+});

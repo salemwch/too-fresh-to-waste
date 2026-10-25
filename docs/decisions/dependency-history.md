@@ -1,4 +1,8 @@
-# Dependency & Vulnerability Policy
+# Dependency & Vulnerability History
+
+The dated record behind `.claude/rules/dependencies.md` (the policy, loaded when
+a manifest, the lockfile or a Dockerfile is touched). Append-only: corrections
+are added as new dated entries with the wrong reasoning left visible.
 
 ## Bumping for a security advisory
 
@@ -639,3 +643,81 @@ argon2 and zstd native addons and boots against the local replica set and Redis
 (liveness and readiness 200, zstd round trip and argon2 hash inside the
 container). The backend unit suite passes on 24.22.1 (222 suites, 3,630 tests),
 and the script tests pass with the four new cases.
+
+## body-parser, multer, undici, fast-uri, zod 4 inside their majors; zod 3 accepted (2026-10-25)
+
+The `security` job would fail `fix/review-durability-followups` on advisories
+published after the branch was cut, none caused by it: GHSA-27r3-jxmh-p828
+(`body-parser` `>=2.0.0 <2.4.0`, high), GHSA-q7qp-rjg7-q26m (`multer`
+`>=2.0.0 <2.5.0`, high), GHSA-xjj6-f33q-929c and GHSA-4qv8-2p9j-2685 (`undici`
+`<6.29.1`), four `fast-uri` `<4.2.3` (moderate / low), and GHSA-mrhx-c7xc-m3w5
+(`zod` `<4.6.6`, high).
+
+Fixed inside the majors in use, all transitive, through overrides:
+
+- `body-parser@^2` `^2.3.0` -> `^2.4.0` (backend production, via `express`).
+  2.4.0 also decodes `Content-Encoding: zstd` request bodies (it answered 415
+  before); the same `limit` applies to the decoded body.
+- `multer` `^2.4.0` -> `^2.5.0` (backend production, via
+  `@nestjs/platform-express`, which pins `2.4.0` exactly: the override is what
+  moves it). Other changes in 2.5.0: a field value exactly at `fieldSize` is
+  accepted; a failed upload is not added to the abort cleanup list.
+- `undici@^6` `^6.29.1` (new; mobile build time only,
+  `@sentry/react-native > @sentry/cli`, the source-map upload; never in the
+  APK).
+- `fast-uri` `^4.1.5` -> `^4.2.3` (root dev only, `@commitlint/cli > ajv`).
+- `zod@^4` `^4.6.6` (new; resolves 4.6.7): `knip` and
+  `eslint-plugin-react-hooks`, dev tooling. The selector leaves the zod 3 copies
+  alone.
+
+The resolved set changed in exactly those five packages (lockfile compared by
+name and version). No manifest declares any of them directly.
+
+**`zod` 3 GHSA-mrhx-c7xc-m3w5: accepted, no patched 3.x exists** (3.25.76,
+2025-07, is the last). The advisory is memory exhaustion: a very large array
+given to a `z.array()` with no `.max()` collects one issue per failing element.
+Paths, per app with `pnpm why zod -P`:
+
+- **web** - its own `zod 3.24.4`, parsing only in the browser: the admin drivers
+  form and the careers application form (values the viewer typed), and the
+  merchant orders socket events (sent by our API). A huge input exhausts only
+  the sender's own tab.
+- **backend, web, mobile** - `@foodwaste/shared > zod 3.25.76`. The shared
+  schemas are built at import but nothing parses with them outside one backend
+  test (`pickup-code-validation.spec.ts`); the backend validates requests with
+  `class-validator`, never zod.
+
+No server parses untrusted input with zod 3, so the attack has no reachable
+path. Recorded in `ignoreGhsas`. The ignore is by GHSA, so it would also hide
+the advisory on a zod 4 below 4.6.6: the `zod@^4` override above is what keeps
+that copy patched. **Re-check** when any server code (backend, a Next.js route
+handler, server action or middleware) starts parsing with zod, and remove the
+entry when the zod 4 migration lands. Owner decision 2026-10-25: accept now,
+migrate web and `packages/shared` to zod 4 in its own PR (it crosses a major,
+and `packages/shared` is bundled into the Hermes app, so it needs a device
+check).
+
+Verified: `pnpm audit --audit-level=high` (only the accepted advisories),
+`check:lockfile`, knip and web lint run on zod 4.6.7 (knip found one real unused
+export, fixed), the backend multipart and HTTP real-MongoDB suites (270 tests).
+
+**`@babel/core` 7 and 8 side by side (2026-10-25).** Stryker's instrumenter
+(`@stryker-mutator/instrumenter`) needs `@babel/core ~8.0.0`; everything else
+here (Jest via `babel-jest`, Metro, React Native's preset) needs 7. The first
+override, `"@babel/core": ">=7.29.6 <8.0.0"`, forced 7 onto the instrumenter,
+whose Babel 8 printer then failed on any `interface X extends Y` (Stryker could
+not instrument `offers.service.ts`). The next one, `"@babel/core@^7"`, freed the
+instrumenter but let its 8.0.9 become the peer for importers with no range of
+their own, and mobile's Jest `globalSetup` broke ("Starting from Babel 8.0.0,
+the 'loadPartialConfig' function expects a callback"). Final shape:
+
+- `"@babel/core": ">=7.29.6 <8.0.0"` again, for every importer;
+- `"@stryker-mutator/instrumenter>@babel/core": "~8.0.9"`, the one exception;
+- a root devDependency `@babel/core ^7.29.6`, so pnpm resolves an unconstrained
+  peer to 7. Nothing imports it; knip's root workspace ignores it, with this
+  entry as the reason.
+
+Rejected: a peer on the shared Jest config (backend and web then drew Babel 8);
+a devDependency on the Jest config package (same). Verified: the lockfile is the
+same on two regenerations, mobile and web Jest pass, Stryker instruments
+`offers.service.ts`, `check:lockfile` and knip green.

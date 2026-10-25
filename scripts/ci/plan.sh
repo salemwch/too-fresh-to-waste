@@ -64,16 +64,9 @@ classify_diff() {
       # could break a mobile test that no run executes. One arm per reader,
       # before the per-app arms because `case` stops at the first match.
       # scripts/__tests__/plan.test.mjs scans every test for such reads and
-      # fails when one is missing here.
-      apps/food-waste-backend/src/common/errors/catalog/en.ts | \
-        apps/food-waste-backend/src/reviews/reviews.controller.ts | \
-        apps/food-waste-backend/src/reviews/reviews.service.ts | \
-        apps/food-waste-backend/src/config/env.validation.ts | \
-        apps/food-waste-backend/src/payments/services/konnect-order.service.ts)
-        backend=true
-        mobile=true
-        ;;
-      apps/web/src/lib/mobile-app-link.ts | apps/web/public/.well-known/apple-app-site-association)
+      # fails when one is missing here. Codes and constants both sides need
+      # belong in packages/shared (which runs everything), not in a new arm.
+      apps/web/public/.well-known/apple-app-site-association)
         web=true
         mobile=true
         ;;

@@ -20,7 +20,9 @@ module.exports = [
       'jest*.config.js',
       'webpack*.config.js',
       '**/*.d.ts',
-      '**/migrations/**',
+      // Hand-run one-off scripts that predate the release step; the
+      // registered migrations in src/database/migrations are linted.
+      'scripts/migrations/**',
       '**/seeds/**',
     ],
   },
