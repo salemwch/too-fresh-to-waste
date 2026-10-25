@@ -62,15 +62,21 @@ frontmatter passed locally.
 - [ ] RabbitMQ: `Nack(true)` requeues at once, so a message that always fails
       spins for its 24-hour TTL before dead-lettering (every listener does
       this). Decide a retry delay or a redelivery count.
-- [ ] Follow-up PR, not this one: zod 4 for web and `packages/shared`
-      (Dependabot #157 / #158 stay open for it), then drop GHSA-mrhx-c7xc-m3w5
-      from `ignoreGhsas`. Needs a mobile device check.
+- [x] zod 4 for web and `packages/shared`, GHSA-mrhx-c7xc-m3w5 dropped from
+      `ignoreGhsas` (c9230ca6 and the commit after it, on master; see
+      Decisions).
+- [ ] Hermes device smoke test of sign-in and registration on zod 4, before the
+      next mobile release upload.
 - [ ] Later release: remove the `rating_<n>` fallback in `reviews-page.tsx`
       `starCount` and its test, once the whole-star API is live.
 
 ## Decisions
 
-(none yet)
+- 2026-10-25: zod 4 landed on master directly, ahead of this branch, because the
+  Dependabot zod 4 previews failed the Vercel install (`packages/shared` used
+  APIs zod 4 removed). Owner asked for the fix pushed to master without a CI
+  run, gated locally. It replaces Dependabot #157 / #158 / #160. Record:
+  `docs/decisions/dependency-history.md` (2026-10-25, zod 4.6.7).
 
 ## Open questions
 

@@ -721,3 +721,33 @@ Rejected: a peer on the shared Jest config (backend and web then drew Babel 8);
 a devDependency on the Jest config package (same). Verified: the lockfile is the
 same on two regenerations, mobile and web Jest pass, Stryker instruments
 `offers.service.ts`, `check:lockfile` and knip green.
+
+## zod 4.6.7 in web and `packages/shared`; GHSA-mrhx-c7xc-m3w5 no longer accepted (2026-10-25)
+
+Dependabot opened three zod 3 -> 4 bumps (root, `apps/web`, `packages/shared`)
+and every Vercel preview for them failed at install: the root `postinstall` runs
+`build:deps`, and `packages/shared` used APIs zod 4 removed. Production was
+never affected (master kept zod 3). One commit replaces the three PRs.
+
+Both manifests pin `zod` `4.6.7` exactly, the version the `zod@^4` override
+already resolved, so the lockfile now holds a single zod. The code moved off
+what zod 4 removed ([changelog](https://zod.dev/v4/changelog)):
+
+- `z.string().ip()` -> `z.union([z.ipv4(), z.ipv6()])` (three consent schemas in
+  `user.schemas.ts`);
+- `z.record(value)` -> `z.record(z.string(), value)` (`order.schemas.ts`);
+- `errorMap` -> `error` on the careers form's `z.enum` and `z.literal`. The
+  careers form test fails when the option is removed (2 tests), so the
+  translated keys are covered.
+
+The `zod@^4` override stays: it is the floor that keeps any zod 4 at a patched
+version. GHSA-mrhx-c7xc-m3w5 is removed from `ignoreGhsas`;
+`scripts/ci/deps-audit.sh` reports no known vulnerabilities without it.
+
+Verified: frozen install and `build:deps`, `pnpm type-check` (all apps), backend
+`check:ts` and the shared-schema `pickup-code-validation` spec (69), shared 904,
+web 3308 and mobile 5170 tests, `check:lockfile`, and the Vercel production
+build of the commit. **Not yet verified: a Hermes device run.** The shared
+schemas are built when the app imports `@foodwaste/shared`, and Jest runs them
+on Node, not Hermes. The mobile app ships only through a release build, so the
+next one smoke-tests sign-in and registration on a device before upload.
