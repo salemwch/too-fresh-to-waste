@@ -30,6 +30,12 @@ export function useActiveVotingCycle() {
     cycle: data?.cycle ?? null,
     eligibility: data?.eligibility ?? null,
     myVote: data?.myVote ?? null,
+    /*
+     * Whether the server has answered. `cycle: null` alone cannot tell "no
+     * season is live" from "not known yet"; a failed background refetch keeps
+     * the answer it already had, so this stays true then.
+     */
+    hasLoaded: data !== undefined,
     isLoading,
     error,
     refetch,

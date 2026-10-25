@@ -124,6 +124,52 @@ describe('useActiveVotingCycle', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.error).toBeTruthy();
   });
+
+  /*
+   * `cycle: null` means both "no season is live" and "not answered yet". A
+   * screen that treats the second as the first shows the closed season as if
+   * it were the running one, so the answer having arrived is its own field.
+   */
+  describe('hasLoaded', () => {
+    it('is false until the server answers', () => {
+      mockGetActiveCycle.mockReturnValue(new Promise(() => {}));
+      const { result } = renderHook(() => useActiveVotingCycle(), { wrapper: makeWrapper() });
+
+      expect(result.current.hasLoaded).toBe(false);
+    });
+
+    it.each([
+      ['a live season', MOCK_RESPONSE],
+      ['no live season', { cycle: null, eligibility: null, myVote: null }],
+    ])('is true once the server answers with %s', async (_label, response) => {
+      mockGetActiveCycle.mockResolvedValue(response);
+      const { result } = renderHook(() => useActiveVotingCycle(), { wrapper: makeWrapper() });
+
+      await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+    });
+
+    it('stays false when the first fetch fails', async () => {
+      mockGetActiveCycle.mockRejectedValue(new Error('Network error'));
+      const { result } = renderHook(() => useActiveVotingCycle(), { wrapper: makeWrapper() });
+
+      await waitFor(() => expect(result.current.error).toBeTruthy());
+      expect(result.current.hasLoaded).toBe(false);
+    });
+
+    // A failed background refetch keeps the answer it already had.
+    it('stays true when a later refetch fails', async () => {
+      mockGetActiveCycle.mockResolvedValueOnce(MOCK_RESPONSE);
+      const { result } = renderHook(() => useActiveVotingCycle(), { wrapper: makeWrapper() });
+      await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+
+      mockGetActiveCycle.mockRejectedValueOnce(new Error('Network error'));
+      await result.current.refetch();
+
+      await waitFor(() => expect(result.current.error).toBeTruthy());
+      expect(result.current.hasLoaded).toBe(true);
+      expect(result.current.cycle).toEqual(MOCK_RESPONSE.cycle);
+    });
+  });
 });
 
 describe('useVoteMutation', () => {

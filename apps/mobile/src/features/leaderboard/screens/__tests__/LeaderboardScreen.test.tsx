@@ -1,0 +1,697 @@
+/**
+ * LeaderboardScreen - which season each number on the screen describes.
+ *
+ * Two seasons can be on the wire at once: the one running (the live voting
+ * cycle) and the latest closed one (the prize claim status). The tier cards,
+ * the prize info sheet and the discount-band rule describe the season in
+ * play, so they print the running season's own percent; the claim status's
+ * percent belongs to the closed season's claim only. The "your tier" marker
+ * follows what the server decided (`eligiblePrizeType`, which reads
+ * `hasGrandPrize`) once a season has closed, and while one runs it marks no
+ * tier for an account the server would not list (0 points, or no bag saved).
+ *
+ * The seam is the data hooks: every child the screen passes values to
+ * (PrizeTierCards, PrizeInfoModal, DiscountClaimModal, the list rows) renders
+ * for real, so a wrong value passed down shows up as wrong text.
+ */
+import { PrizeType, type PrizeClaimStatusResponse } from '@foodwaste/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
+import React from 'react';
+
+import i18n from '@/i18n';
+import ar from '@/i18n/locales/ar.json';
+import en from '@/i18n/locales/en.json';
+
+import { LeaderboardScreen } from '../LeaderboardScreen';
+
+import type { LeaderboardEntry } from '../../types/leaderboard.types';
+import type { VotingCycleData } from '@/features/voting/types/voting.types';
+import type { MainStackNavigationProp } from '@/navigation/types';
+
+// FlashList renders nothing under the test renderer without a size; the
+// FlatList shim keeps the rows (and the discount-band rule) in the tree.
+jest.mock('@shopify/flash-list', () => {
+  const { FlatList } = jest.requireActual('react-native');
+  return { FlashList: FlatList };
+});
+
+jest.mock('@/design-system/components/atoms', () => ({ Icon: () => null }));
+
+// The shimmer runs an endless animation; the state under test is only whether it shows.
+jest.mock('../../components/SkeletonLeaderboardScreen', () => {
+  const { View } = jest.requireActual('react-native');
+  return { SkeletonLeaderboardScreen: () => <View testID='leaderboard-skeleton' /> };
+});
+
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+// DiscountClaimModal lists partner businesses over HTTP when it opens.
+jest.mock('@/services/apiClient', () => ({
+  apiClient: {
+    get: () => Promise.resolve({ data: { status: 200, data: [], meta: { total: 0 } } }),
+  },
+  unwrapBackendResponse: (r: { data: { data: unknown } }) => r.data.data,
+}));
+
+interface MockState {
+  entries: LeaderboardEntry[];
+  currentUserEntry: LeaderboardEntry | null;
+  isLoading: boolean;
+  isError: boolean;
+  goalEndDate: string | undefined;
+  claimStatus: PrizeClaimStatusResponse | undefined;
+  cycle: VotingCycleData | null;
+  account: { totalBagsSaved: number } | undefined;
+  seasonLoading: boolean;
+  seasonFailed: boolean;
+}
+
+const mockState: MockState = {
+  entries: [],
+  currentUserEntry: null,
+  isLoading: false,
+  isError: false,
+  goalEndDate: undefined,
+  claimStatus: undefined,
+  cycle: null,
+  account: undefined,
+  seasonLoading: false,
+  seasonFailed: false,
+};
+const mockRefetchSeason = jest.fn(() => Promise.resolve());
+const mockNavigate = jest.fn();
+const mockRefetch = jest.fn(() => Promise.resolve());
+
+const mockMutation = {
+  mutate: jest.fn(),
+  isPending: false,
+  isSuccess: false,
+  error: null,
+  data: undefined,
+};
+
+jest.mock('../../hooks/useLeaderboard', () => ({
+  useLeaderboard: () => ({
+    data: mockState.isLoading
+      ? undefined
+      : {
+          pages: [
+            {
+              entries: mockState.entries,
+              currentUserEntry: mockState.currentUserEntry,
+              total: mockState.entries.length,
+              hasMore: false,
+              hasSetConsent: true,
+            },
+          ],
+        },
+    isLoading: mockState.isLoading,
+    isError: mockState.isError,
+    refetch: mockRefetch,
+    fetchNextPage: jest.fn(() => Promise.resolve()),
+    hasNextPage: false,
+    isFetchingNextPage: false,
+  }),
+}));
+
+jest.mock('@/features/home/hooks/useMonthlyBagGoal', () => ({
+  useMonthlyBagGoal: () => ({
+    data: mockState.goalEndDate === undefined ? undefined : { endDate: mockState.goalEndDate },
+  }),
+}));
+
+// Honours `enabled` the way React Query does: no data until the challenge ends.
+jest.mock('../../hooks/usePrizeClaim', () => ({
+  usePrizeClaimStatus: (enabled: boolean) => ({
+    data: enabled ? mockState.claimStatus : undefined,
+  }),
+  useClaimDiscount: () => mockMutation,
+}));
+
+jest.mock('@/features/voting/hooks/useVotingPrize', () => ({
+  useVotingPrizeStatus: () => ({ data: undefined }),
+  useClaimVotingPrize: () => mockMutation,
+  votingPrizeToClaimData: () => null,
+}));
+
+jest.mock('@/features/voting/hooks/useVoting', () => ({
+  useActiveVotingCycle: () => {
+    const hasLoaded = !mockState.seasonLoading && !mockState.seasonFailed;
+    return {
+      cycle: hasLoaded ? mockState.cycle : null,
+      hasLoaded,
+      isLoading: mockState.seasonLoading,
+      error: mockState.seasonFailed ? new Error('Network Error') : null,
+      refetch: mockRefetchSeason,
+    };
+  },
+}));
+
+jest.mock('@/features/loyalty/hooks/useLoyalty', () => ({
+  useLoyaltyAccount: () => ({ data: mockState.account }),
+}));
+
+jest.mock('@/hooks/useUserProfile', () => ({
+  useUserProfile: () => ({ user: { firstName: 'Amine' } }),
+}));
+
+jest.mock('../../hooks/useUserRowTracking', () => ({
+  useUserRowTracking: () => ({
+    listRef: { current: null },
+    showFloatingBar: false,
+    userIsInList: false,
+    neighborhoodEnabled: false,
+    neighborhoodEntries: undefined,
+    neighborhoodLoading: false,
+    onViewableItemsChanged: undefined,
+    viewabilityConfig: undefined,
+    handleFloatingBarPress: jest.fn(),
+  }),
+}));
+
+// ─── Fixtures ────────────────────────────────────────────────────────────────
+
+const PAST = '2020-01-01T00:00:00.000Z';
+const FUTURE = '2999-01-01T00:00:00.000Z';
+
+const entry = (rank: number, totalPoints: number, isCurrentUser = false): LeaderboardEntry => ({
+  rank,
+  userId: `u${rank}`,
+  firstName: `Player${rank}`,
+  lastName: '',
+  profileImage: null,
+  currentBadge: null,
+  currentBadgeType: null,
+  currentTier: 'Bronze',
+  totalPoints,
+  isCurrentUser,
+});
+
+/** Ranks 1-7, so a 3-rank cutoff draws its rule above rank 4 and a 5-rank one above 6. */
+const board = (me?: { rank: number; points: number }): LeaderboardEntry[] =>
+  [1, 2, 3, 4, 5, 6, 7].map(rank =>
+    me?.rank === rank ? entry(rank, me.points, true) : entry(rank, 800 - rank * 100),
+  );
+
+/** The running season, as GET /voting/active returns it. */
+const runningSeason = (
+  discountPercent: number | undefined,
+  recipientCount = 3,
+): VotingCycleData => ({
+  _id: 'c2',
+  name: 'Season 2',
+  status: 'ACTIVE',
+  cycleStartDate: '2026-10-01T00:00:00.000Z',
+  cycleEndDate: FUTURE,
+  seasonBagTarget: 30000,
+  seasonBagProgress: 100,
+  ballotOpensAt: null,
+  ballotClosesAt: null,
+  prizes: [],
+  winner: null,
+  recipientCount,
+  minimumBags: 25,
+  ...(discountPercent !== undefined && { discountPercent }),
+});
+
+/** GET /loyalty/prize-claim/status. */
+const claimStatus = (over: Partial<PrizeClaimStatusResponse>): PrizeClaimStatusResponse => ({
+  hasClaimed: false,
+  claim: null,
+  eligiblePrizeType: null,
+  rank: null,
+  targetReached: false,
+  recipientCount: 3,
+  discountPercent: 10,
+  ...over,
+});
+
+/** What the server sends when no season has closed yet. */
+const NO_CLOSED_SEASON = claimStatus({ recipientCount: 0, discountPercent: 10 });
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const fill = (template: string, values: Record<string, string | number>): string =>
+  Object.entries(values).reduce(
+    (out, [key, value]) => out.replace(`{{${key}}}`, String(value)),
+    template,
+  );
+
+let queryClient: QueryClient;
+let setOptions: jest.Mock;
+
+const renderScreen = () => {
+  setOptions = jest.fn();
+  const navigation = { setOptions, navigate: mockNavigate } as unknown as MainStackNavigationProp;
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <LeaderboardScreen navigation={navigation} />
+    </QueryClientProvider>,
+  );
+};
+
+/** Presses the header's info button, which lives in the navigation header. */
+const openPrizeInfo = () => {
+  const options = setOptions.mock.calls.at(-1)?.[0] as { headerRight: () => React.ReactElement };
+  const header = render(options.headerRight());
+  act(() => {
+    fireEvent.press(header.getByTestId('leaderboard-info-button'));
+  });
+};
+
+beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  mockRefetch.mockClear();
+  mockRefetchSeason.mockClear();
+  mockNavigate.mockClear();
+  Object.assign(mockState, {
+    entries: board(),
+    currentUserEntry: null,
+    isLoading: false,
+    isError: false,
+    goalEndDate: FUTURE,
+    claimStatus: undefined,
+    cycle: null,
+    account: undefined,
+    seasonLoading: false,
+    seasonFailed: false,
+  });
+});
+
+afterEach(async () => {
+  queryClient.clear();
+  await i18n.changeLanguage('en');
+});
+
+// ─── L1-11: the percent each part of the screen prints ───────────────────────
+
+describe('the discount percent', () => {
+  const L = en.leaderboard;
+
+  /*
+   * The case the finding is about: no season has closed, so the claim status
+   * sends the default 10, which is a valid percent. It must not hide the
+   * running season's own 15.
+   */
+  it('prints the running season percent while the claim status sends the default', () => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = NO_CLOSED_SEASON;
+    mockState.cycle = runningSeason(15);
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.prizeDiscount, { percent: 15 }))).toBeTruthy();
+    expect(screen.getByText(fill(L.discountBand, { rank: 4, percent: 15 }))).toBeTruthy();
+    expect(screen.queryByText(fill(L.prizeDiscount, { percent: 10 }))).toBeNull();
+  });
+
+  it('prints the running season percent over an older closed season percent', () => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = claimStatus({ discountPercent: 20, hasClaimed: true });
+    mockState.cycle = runningSeason(15);
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.prizeDiscount, { percent: 15 }))).toBeTruthy();
+    expect(screen.getByText(fill(L.discountBand, { rank: 4, percent: 15 }))).toBeTruthy();
+    expect(screen.queryByText(fill(L.prizeDiscount, { percent: 20 }))).toBeNull();
+  });
+
+  it('passes the running season percent to the prize info sheet', () => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = NO_CLOSED_SEASON;
+    mockState.cycle = runningSeason(15);
+
+    const screen = renderScreen();
+    openPrizeInfo();
+
+    // Once on the tier card, once in the sheet.
+    expect(screen.getAllByText(fill(L.prizeDiscount, { percent: 15 }))).toHaveLength(2);
+    expect(screen.getByText(fill(L.prizeDiscountDesc, { percent: 15 }))).toBeTruthy();
+  });
+
+  /*
+   * The closed season's claim keeps the closed season's percent: a running
+   * season at 15 must not reprice a claim for a season that ran at 20.
+   */
+  it('offers the closed season discount at the closed season percent', () => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = claimStatus({
+      eligiblePrizeType: PrizeType.DISCOUNT,
+      rank: 8,
+      discountPercent: 20,
+    });
+    mockState.cycle = runningSeason(15);
+
+    const screen = renderScreen();
+
+    expect(screen.getByHintText(fill(L.a11yClaimDiscountHint, { percent: 20 }))).toBeTruthy();
+    expect(screen.queryByHintText(fill(L.a11yClaimDiscountHint, { percent: 15 }))).toBeNull();
+  });
+
+  // No season running: the screen describes the closed season, at its percent.
+  it('prints the closed season percent when no season is running', () => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = claimStatus({ discountPercent: 20, hasClaimed: true });
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.prizeDiscount, { percent: 20 }))).toBeTruthy();
+    expect(screen.getByText(fill(L.discountBand, { rank: 4, percent: 20 }))).toBeTruthy();
+  });
+
+  it('prints 10 when neither season sends a percent (an older API)', () => {
+    mockState.cycle = runningSeason(undefined);
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.prizeDiscount, { percent: 10 }))).toBeTruthy();
+  });
+
+  describe('in Arabic (RTL)', () => {
+    const A = ar.leaderboard;
+
+    beforeEach(async () => {
+      await i18n.changeLanguage('ar');
+    });
+
+    it('prints the running season percent on the card, the rule and the sheet', () => {
+      mockState.goalEndDate = PAST;
+      mockState.claimStatus = NO_CLOSED_SEASON;
+      mockState.cycle = runningSeason(15);
+
+      const screen = renderScreen();
+      openPrizeInfo();
+
+      expect(screen.getAllByText(fill(A.prizeDiscount, { percent: 15 }))).toHaveLength(2);
+      expect(screen.getByText(fill(A.prizeDiscountDesc, { percent: 15 }))).toBeTruthy();
+      expect(screen.getByText(fill(A.discountBand, { rank: 4, percent: 15 }))).toBeTruthy();
+      expect(screen.queryByText(fill(A.prizeDiscount, { percent: 10 }))).toBeNull();
+    });
+  });
+});
+
+// ─── L1-22 / L1-23: the "your tier" marker ───────────────────────────────────
+
+describe('the your-tier marker', () => {
+  const YOU = en.leaderboard.yourTierBadge;
+
+  const markedTier = (screen: ReturnType<typeof renderScreen>): string => {
+    const onGrand = within(screen.getByTestId('prize-tier-grand')).queryByText(YOU) !== null;
+    const onDiscount = within(screen.getByTestId('prize-tier-discount')).queryByText(YOU) !== null;
+    if (onGrand && onDiscount) return 'both';
+    if (onGrand) return 'grandPrize';
+    if (onDiscount) return 'discount';
+    return 'none';
+  };
+
+  describe('while a season is running', () => {
+    beforeEach(() => {
+      mockState.cycle = runningSeason(10);
+    });
+
+    it.each([
+      ['a top rank with points', 'grandPrize', 2, 300, 4],
+      ['the last prize rank', 'grandPrize', 3, 300, 4],
+      ['the first discount rank', 'discount', 4, 200, 4],
+      // Owner rule 2026-10-25: 0 points earns nothing, whatever the rank.
+      ['a top rank with 0 points', 'none', 1, 0, 4],
+      // The server's NOT_LISTED: points but no bag saved.
+      ['a top rank that saved no bag', 'none', 1, 300, 0],
+      ['a discount rank that saved no bag', 'none', 4, 200, 0],
+      // The boundary: one bag is the entry price.
+      ['a discount rank that saved one bag', 'discount', 4, 200, 1],
+    ])('marks %s on the %s tier', (_label, expected, rank, points, bags) => {
+      mockState.entries = board({ rank, points });
+      mockState.account = { totalBagsSaved: bags };
+
+      expect(markedTier(renderScreen())).toBe(expected);
+    });
+
+    // The bag count is unknown until the loyalty account loads: no guess.
+    it('keeps the rank tier while the loyalty account is loading', () => {
+      mockState.entries = board({ rank: 4, points: 200 });
+
+      expect(markedTier(renderScreen())).toBe('discount');
+    });
+
+    // No own entry (e.g. before consent): nothing to promise.
+    it('marks no tier for a user with no entry on the board', () => {
+      mockState.entries = board();
+      mockState.currentUserEntry = null;
+      mockState.account = { totalBagsSaved: 3 };
+
+      expect(markedTier(renderScreen())).toBe('none');
+    });
+
+    it('marks the entry the server returns for a user below the first page', () => {
+      mockState.currentUserEntry = entry(40, 50, true);
+      mockState.account = { totalBagsSaved: 0 };
+
+      expect(markedTier(renderScreen())).toBe('none');
+    });
+
+    // An older closed season's claim says nothing about the season in play.
+    it('ignores an older closed season claim status', () => {
+      mockState.goalEndDate = PAST;
+      mockState.claimStatus = claimStatus({
+        hasClaimed: true,
+        eligiblePrizeType: null,
+        targetReached: false,
+      });
+      mockState.entries = board({ rank: 1, points: 500 });
+      mockState.account = { totalBagsSaved: 3 };
+
+      expect(markedTier(renderScreen())).toBe('grandPrize');
+    });
+  });
+
+  /*
+   * After the close the server has decided, on the rank the season was frozen
+   * at: `eligiblePrizeType` is GRAND_PRIZE only when the season elected a prize
+   * (`hasGrandPrize`), and null for an account it does not list.
+   */
+  describe('once the season has closed', () => {
+    beforeEach(() => {
+      mockState.goalEndDate = PAST;
+      mockState.entries = board({ rank: 1, points: 500 });
+      mockState.account = { totalBagsSaved: 3 };
+    });
+
+    it.each([
+      // Met its target, nobody voted: no grand prize, the top ranks get the discount.
+      ['a season that met its target but elected no prize', PrizeType.DISCOUNT, true, 'discount'],
+      ['a season that elected a prize', PrizeType.GRAND_PRIZE, true, 'grandPrize'],
+      ['a claim written with the legacy spelling', PrizeType.SMARTPHONE, true, 'grandPrize'],
+      ['an account the server did not list', null, true, 'none'],
+      ['a season that fell short', PrizeType.DISCOUNT, false, 'discount'],
+    ])('follows the server for %s', (_label, eligiblePrizeType, targetReached, expected) => {
+      mockState.claimStatus = claimStatus({
+        hasClaimed: true,
+        eligiblePrizeType,
+        targetReached,
+        rank: eligiblePrizeType === null ? null : 1,
+      });
+
+      expect(markedTier(renderScreen())).toBe(expected);
+    });
+  });
+});
+
+// ─── The screen's states ─────────────────────────────────────────────────────
+
+describe('states', () => {
+  it('shows the skeleton and no header while loading', () => {
+    mockState.isLoading = true;
+
+    const screen = renderScreen();
+
+    expect(screen.queryByTestId('leaderboard-skeleton')).not.toBeNull();
+    expect(screen.queryByText(en.leaderboard.rankings)).toBeNull();
+  });
+
+  it('hides the skeleton once loaded', () => {
+    const screen = renderScreen();
+
+    expect(screen.queryByTestId('leaderboard-skeleton')).toBeNull();
+    expect(screen.getByText(en.leaderboard.rankings)).toBeTruthy();
+  });
+
+  it('offers a retry on error, in Arabic, and retries on press', async () => {
+    await i18n.changeLanguage('ar');
+    mockState.isError = true;
+    mockState.entries = [];
+
+    const screen = renderScreen();
+    fireEvent.press(screen.getByText(ar.leaderboard.tapToRetry));
+
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the prize tiers and no winning band for an empty board', () => {
+    mockState.entries = [];
+    mockState.cycle = runningSeason(15);
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(en.leaderboard.prizeDiscount, { percent: 15 }))).toBeTruthy();
+    expect(screen.queryByText(fill(en.leaderboard.winningBand_other, { count: 3 }))).toBeNull();
+    expect(screen.queryByText(en.leaderboard.tapToRetry)).toBeNull();
+  });
+});
+
+// ─── The prize cutoff while a season runs ────────────────────────────────────
+
+/*
+ * How many top ranks win is the running season's own `recipientCount`. The
+ * claim status's belongs to the closed season, and is 0 when none has closed:
+ * the screen then said "Top 0", drew the rule above rank 1 and projected every
+ * rank as the discount.
+ */
+describe('the prize cutoff', () => {
+  const L = en.leaderboard;
+
+  it.each([
+    ['no season has closed', NO_CLOSED_SEASON],
+    ['an older closed season had 3 winners', claimStatus({ recipientCount: 3, hasClaimed: true })],
+  ])('follows the running season when %s', (_label, status) => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = status;
+    mockState.cycle = runningSeason(15, 5);
+    mockState.entries = board({ rank: 5, points: 300 });
+    mockState.account = { totalBagsSaved: 2 };
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.tierTopWinners, { count: 5 }))).toBeTruthy();
+    expect(screen.getByText(fill(L.discountBand, { rank: 6, percent: 15 }))).toBeTruthy();
+    expect(screen.queryByText(fill(L.discountBand, { rank: 1, percent: 15 }))).toBeNull();
+    expect(
+      within(screen.getByTestId('prize-tier-grand')).queryByText(L.yourTierBadge),
+    ).not.toBeNull();
+  });
+
+  it('keeps the closed season cutoff when no season is running', () => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = claimStatus({ recipientCount: 5, hasClaimed: true });
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.tierTopWinners, { count: 5 }))).toBeTruthy();
+    expect(screen.getByText(fill(L.discountBand, { rank: 6, percent: 10 }))).toBeTruthy();
+  });
+});
+
+// ─── The prize section before the season is known ────────────────────────────
+
+/*
+ * Until GET /voting/active answers, the screen cannot tell a running season
+ * from none, so it must not print the closed season's percent, cutoff or tier
+ * as if they were the running season's.
+ */
+describe('the prize section before the season is known', () => {
+  beforeEach(() => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = claimStatus({
+      discountPercent: 20,
+      recipientCount: 5,
+      hasClaimed: true,
+    });
+    mockState.entries = board({ rank: 1, points: 700 });
+  });
+
+  it('shows the loading state while the season loads', () => {
+    mockState.seasonLoading = true;
+
+    const screen = renderScreen();
+
+    expect(screen.queryByTestId('leaderboard-skeleton')).not.toBeNull();
+    expect(screen.queryByTestId('prize-tier-grand')).toBeNull();
+    expect(screen.queryByText(fill(en.leaderboard.prizeDiscount, { percent: 20 }))).toBeNull();
+  });
+
+  describe('when the season failed to load', () => {
+    beforeEach(async () => {
+      await i18n.changeLanguage('ar');
+      mockState.seasonFailed = true;
+    });
+
+    const A = ar.leaderboard;
+
+    it('shows the error state in Arabic instead of the closed season values', () => {
+      const screen = renderScreen();
+
+      expect(screen.getByText(A.prizesLoadError)).toBeTruthy();
+      expect(screen.queryByTestId('prize-tier-grand')).toBeNull();
+      expect(screen.queryByTestId('prize-tier-discount')).toBeNull();
+      expect(screen.queryByText(fill(A.prizeDiscount, { percent: 20 }))).toBeNull();
+      expect(screen.queryByText(fill(A.discountBand, { rank: 6, percent: 20 }))).toBeNull();
+      // The board itself still shows.
+      expect(screen.getByText(A.rankings)).toBeTruthy();
+      expect(screen.queryByTestId('leaderboard-skeleton')).toBeNull();
+    });
+
+    it('retries the season on press', () => {
+      const screen = renderScreen();
+      fireEvent.press(screen.getByText(A.prizesLoadError));
+
+      expect(mockRefetchSeason).toHaveBeenCalledTimes(1);
+      expect(mockRefetch).not.toHaveBeenCalled();
+    });
+
+    it('offers no prize info sheet until the season is known', () => {
+      renderScreen();
+
+      const options = setOptions.mock.calls.at(-1)?.[0] as { headerRight: () => unknown };
+      expect(options.headerRight()).toBeNull();
+    });
+  });
+});
+
+// ─── The empty board ─────────────────────────────────────────────────────────
+
+describe('the empty board', () => {
+  const A = ar.leaderboard;
+
+  beforeEach(async () => {
+    await i18n.changeLanguage('ar');
+    mockState.entries = [];
+    mockState.cycle = runningSeason(15);
+  });
+
+  it('says nobody is on the board yet, in Arabic', () => {
+    const screen = renderScreen();
+
+    expect(screen.getByText(A.emptyTitle)).toBeTruthy();
+    expect(screen.getByText(A.emptyBody)).toBeTruthy();
+    expect(screen.getByText(A.emptyCta)).toBeTruthy();
+  });
+
+  it('sends the user to find a bag', () => {
+    const screen = renderScreen();
+    fireEvent.press(screen.getByText(A.emptyCta));
+
+    expect(mockNavigate).toHaveBeenCalledWith('Search');
+  });
+
+  it('shows the error state, not the empty one, when the board failed', () => {
+    mockState.isError = true;
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(A.tapToRetry)).toBeTruthy();
+    expect(screen.queryByText(A.emptyTitle)).toBeNull();
+  });
+
+  it('shows no empty state on a board with players', () => {
+    mockState.entries = board();
+
+    const screen = renderScreen();
+
+    expect(screen.queryByText(A.emptyTitle)).toBeNull();
+  });
+});
