@@ -33,43 +33,65 @@ frontmatter passed locally.
 
 ### Fix wave (one wave, grouped by module; red real-MongoDB test first)
 
-- [ ] W-A Loyalty event durability: a failed in-process `order.completed` step
-      is retried, not dropped (L1-1, F3); the login streak pays the points
-      before or with the streak write, and a failed payment leaves the day
-      unclaimed (L1-3, L1-4); a failed purchase-streak undo cannot strand an
-      unpaid bonus (L1-5). Acceptance: each failure injected in a real-MongoDB
-      spec leaves the account consistent and the retry pays exactly once.
-- [ ] W-B RabbitMQ poison messages (L1-2, the RabbitMQ task below): bounded
-      redelivery with a delay, then the dead-letter queue.
-- [ ] W-C Seasons: freeze ranks only accounts whose user is ACTIVE (L1-7);
-      freeze survives the transaction time limit at scale (L1-8, the 500k task
-      below); a stuck tally is detected on its own timestamp, not `updatedAt`,
-      and retries are capped (L1-9); `PUSH_UNAVAILABLE` at the close is retried
-      inside the notice window (L1-10); the notice sweeps cannot be blocked by
-      one batch of always-failing rows (L1-16).
-- [ ] W-D Mobile leaderboard: the running season's percent wins over the claim
-      status default (L1-11, RG-4); the grand-prize tier follows `hasGrandPrize`
-      (L1-22); `NOT_LISTED` users get no discount tier (L1-23). Component tests
-      render `LeaderboardScreen` and `PrizeInfoModal`.
-- [ ] W-E Reviews: the post-commit `review.created` emit cannot turn a saved
+- [ ] W-A Loyalty event durability (+ owner decision 6: the login-streak day
+      count restarts at each season start, real-MongoDB test across a season
+      boundary): a failed in-process `order.completed` step is retried, not
+      dropped (L1-1, F3); the login streak pays the points before or with the
+      streak write, and a failed payment leaves the day unclaimed (L1-3, L1-4);
+      a failed purchase-streak undo cannot strand an unpaid bonus (L1-5).
+      Acceptance: each failure injected in a real-MongoDB spec leaves the
+      account consistent and the retry pays exactly once.
+- [ ] W-B (revised 2026-10-26) Remove the RabbitMQ transport: production has no
+      `RABBITMQ_ENABLED` (default false), so every event already runs through
+      EventEmitter2 and the 24h requeue loop (L1-2) cannot happen there. Delete
+      every `@RabbitSubscribe` handler (the `@OnEvent` handler beside it stays),
+      `rabbitmq/rabbitmq.module.ts`, the RabbitMQ adapter, the `RABBITMQ_*` env
+      validation, `@golevelup/nestjs-rabbitmq` (+ lockfile), the docker-compose
+      broker, docs and tests that only exist for it. `EventBusService.emit`
+      keeps its signature. Acceptance: no `RabbitSubscribe` / `golevelup` /
+      `RABBITMQ_` left outside history docs; every event that had a RabbitMQ
+      handler still has an `@OnEvent` handler (checked by a test, not by
+      reading); backend `check:all`, knip and `check:lockfile` green.
+- [ ] W-C Seasons (+ owner decision 5: `CreateCycleDto` / create path refuses a
+      season that overlaps the previous one or starts in the past, with an error
+      code through its full chain and the web admin form showing it): freeze
+      ranks only accounts whose user is ACTIVE (L1-7); freeze survives the
+      transaction time limit at scale (L1-8, the 500k task below); a stuck tally
+      is detected on its own timestamp, not `updatedAt`, and retries are capped
+      (L1-9); `PUSH_UNAVAILABLE` at the close is retried inside the notice
+      window (L1-10); the notice sweeps cannot be blocked by one batch of
+      always-failing rows (L1-16); `MIN_BAGS_FOR_DISCOUNT` is exported from
+      `packages/shared` and imported by `prize-claim.service.ts` and mobile
+      `prizeTiers.ts` (W-D mirrors it as `MIN_BAGS_FOR_PRIZE` until then).
+- [x] W-D (206c229c) Mobile leaderboard: the running season's percent wins over
+      the claim status default (L1-11, RG-4); the grand-prize tier follows
+      `hasGrandPrize` (L1-22); `NOT_LISTED` users get no discount tier (L1-23).
+      Component tests render `LeaderboardScreen` and `PrizeInfoModal`.
+- [ ] W-E Reviews (+ owner decision 2, revised: a migration hard-deletes any
+      stored review without an order, refreshing the shops' ratings only when it
+      removed one; a no-op otherwise; idempotent, `database/__tests__` spec on a
+      replica set): the post-commit `review.created` emit cannot turn a saved
       review into 500 (L1-12); string `orderId` and `isDeleted: null` reviews
       are covered by the duplicate check, a new migration and the index (L1-13,
       L1-14; production counts first, read-only); restore after cascade delete
       skips the order that already has a live review and still refreshes shops
       (L1-15); remove the orphan JSDoc (D4).
-- [ ] W-F Offers: a SUSPENDED offer past its window goes back on sale only by
-      reactivation (L1-17); a `totalQuantity` change on an over offer goes
-      through the status machine (L1-18, F4); toggle judges the status (L1-19);
-      a bulk action that fails part way audits what it applied and says so
-      (L1-20); the urgent list filters `isActive` (F1);
+- [x] W-F (ba838efa, + restore keeps a suspension, cancel-reservation never
+      below zero) Offers: a SUSPENDED offer past its window goes back on sale
+      only by reactivation (L1-17); a `totalQuantity` change on an over offer
+      goes through the status machine (L1-18, F4); toggle judges the status
+      (L1-19); a bulk action that fails part way audits what it applied and says
+      so (L1-20); the urgent list filters `isActive` (F1);
       reserve/cancel-reservation sync sold-out status (F2); admin restore branch
       and its `OFFER_CHANGED` guard tested (RG-1); web bulk refusals use the
       generated `BulkOfferActionResultDto` (MA-1).
 - [ ] W-G Notifications: a malformed `target.userId` answers `INVALID_TARGET`
       again (L1-21).
-- [ ] W-H Web: an error toast is dismissed by the next success (L1-24, 3 sites);
-      admin winners page test for the discount percent (RG-3); client voting /
-      admin types from generated types where they exist (MA-1).
+- [ ] W-H Web (+ owner decision 4: no fixed "10%" copy left in web or mobile;
+      every string reads the season's percent, en / fr / ar): an error toast is
+      dismissed by the next success (L1-24, 3 sites); admin winners page test
+      for the discount percent (RG-3); client voting / admin types from
+      generated types where they exist (MA-1).
 - [ ] W-I Verification: a boot test that compiles `AppModule`'s DI graph (RG-2);
       the cancel path throws `ORDER_NOT_CANCELLABLE` (MA-2); a backend spec ties
       `MOBILE_DEEP_LINK` and the Konnect fallback to `MOBILE_APP_SCHEME`, and
@@ -78,7 +100,13 @@ frontmatter passed locally.
       with a script test (L1-25, RG-5); `mutate-changed.sh` handles renames and
       a missing merge base (L1-26); README check case rule decided (L1-27);
       pointers to `dependency-history.md` (D2); rule path scoping gaps (D3); the
-      `plan.sh` claim corrected (F5).
+      `plan.sh` claim corrected (F5). Progress 2026-10-25: D2 done (rule and
+      security-doc pointers name `docs/decisions/dependency-history.md`); D4
+      done (W-E item: the orphan JSDoc merged into `findExistingReview`'s doc);
+      F5 needs no code change: `plan.sh` has three cross-read arms by design
+      (AASA, mobile locales, web messages, each also running backend), and only
+      the 95b9c322 commit message and the closed spec call it one. Commit
+      messages are not rewritten; this line is the correction.
 - [ ] A locked season field sent with its current value is refused (the admin
       form never sends it): keep, or accept the same value as `discountPercent`
       does. Owner call.
@@ -89,11 +117,12 @@ frontmatter passed locally.
       trace each push path, gate on the preference, red test first.
 - [ ] Season freeze at about 500k accounts: a scale check (time and memory of
       `closeSeason` at that size), read-only.
-- [ ] Production index drift (read-only `db:migrate:status` against production,
-      owner runs it): the local database has `reviews.orderId_1` unique (schema:
-      sparse), `users.phoneNumber_1` unique sparse (schema: sparse) and
-      `users.email_1` unique (schema: unique partial `deletedAt: null`). If
-      production has the same, each needs a migration.
+- [x] Production index drift (closed 2026-10-25: no drift, see Decisions)
+      (read-only `db:migrate:status` against production, owner runs it): the
+      local database has `reviews.orderId_1` unique (schema: sparse),
+      `users.phoneNumber_1` unique sparse (schema: sparse) and `users.email_1`
+      unique (schema: unique partial `deletedAt: null`). If production has the
+      same, each needs a migration.
 - [ ] Noticed by the agents, check then fix or record:
   - Jest 29 `restoreAllMocks` wipes `jest.fn()` implementations: the offers
     integration specs other than `offer-update-lifecycle` carry the trap.
@@ -108,9 +137,10 @@ frontmatter passed locally.
   - Two MFA services (`users/` and `auth/`); voting's `VOTING_ERROR_CODES`
     thrown as bare strings; stale path in `merchant-earnings.md`; a TODO in
     `csp-report.controller.ts` (claims from the docs agent, unchecked).
-- [ ] RabbitMQ: `Nack(true)` requeues at once, so a message that always fails
-      spins for its 24-hour TTL before dead-lettering (every listener does
-      this). Decide a retry delay or a redelivery count.
+- [x] (superseded by W-B, 2026-10-26) RabbitMQ: `Nack(true)` requeues at once,
+      so a message that always fails spins for its 24-hour TTL before
+      dead-lettering (every listener does this). Decide a retry delay or a
+      redelivery count.
 - [x] zod 4 for web and `packages/shared`, GHSA-mrhx-c7xc-m3w5 dropped from
       `ignoreGhsas` (c9230ca6 and the commit after it, on master; see
       Decisions).
@@ -129,6 +159,45 @@ frontmatter passed locally.
 - 2026-10-25: four lenses ran on 86039457..7353c784 before any fix (owner rule
   "review once, fix in one wave"). Findings are grouped into one wave by module
   (W-A to W-J) rather than by lens, so each module is changed once.
+
+- 2026-10-25 production state (read-only, owner ran the checks):
+  `db:migrate:status` "Migrations would run: none, Indexes would create: 0";
+  `verify:indexes:strict` 71 schemas, 0 missing / mismatched / extra. Reason:
+  Render auto-deployed master on push (liveness `release.commit` 73454e22,
+  readiness database / Redis / pool up), so PR #159's release step already ran
+  the one-live-review migration and built its index. The handoff's "Render does
+  not deploy after a [skip ci] merge" is wrong: every push to master is a
+  production API release. The index-drift task is closed (no drift in
+  production).
+- 2026-10-25 owner decisions:
+  1. Backfill points paid to suspended / blocked accounts: keep.
+  2. Shop reviews written without an order: delete. Done as a migration in W-E
+     that soft-deletes them the way the app deletes a review (`isDeleted`, shop
+     rating refreshed), so it is idempotent and reversible; there is no real
+     production data yet.
+  3. Read-only production counts: approved; not needed, because production holds
+     no real data yet, so old seasons get no special handling.
+  4. The "10%" copy: show the actual season's percent everywhere.
+  5. Overlapping or back-dated seasons (`CreateCycleDto`): refuse both.
+  6. The login-streak day count restarts each season (seasons are about 6
+     months), like every other season counter. Rejected the recommendation to
+     keep it running across seasons.
+
+- 2026-10-26 owner, revising decision 2: reviews without an order should not
+  exist (create refuses them: `REVIEW_ORDER_REQUIRED`, `REVIEW_ORDER_NOT_YOURS`,
+  `REVIEW_ORDER_MISMATCH`, `REVIEW_ORDER_NOT_COMPLETED` in
+  `reviews.service.ts`); any found are deleted completely, not soft-deleted,
+  since the platform has not launched. Supersedes the soft-delete wording of
+  2026-10-25.
+- 2026-10-26 owner: W-C, a claim on a frozen season is refused while the account
+  is suspended, blocked or deleted (L1-6). W-A, W-E, W-H approved as written.
+
+- 2026-10-26 owner: W-B, RabbitMQ is not used (no `RABBITMQ_ENABLED` in Render,
+  so the default `false` routes every event through EventEmitter2). Remove the
+  transport instead of fixing its retry loop. Rejected: bounded retry with delay
+  queues (fixes code that never runs in production) and keeping it "for later"
+  (a third system beside MongoDB and Redis; Bull on Redis already gives retries
+  with backoff if a reaction ever needs one).
 
 ## Open questions
 
@@ -153,3 +222,12 @@ Owner calls, carried from the previous spec, none blocking the tasks above:
   (message TTL, dead-lettering back to the work queue) with delays 10s / 1m /
   10m, counted from `x-death`, then the existing dead-letter queue after the
   third failure; no in-process sleep.
+- Non-blocking, from W-D: with no running and no closed season the claim status
+  sends `recipientCount: 0`; the screen requests it only after the bag goal's
+  end date, so the cards could read "Top 0" in that window. Server fix belongs
+  with W-C (send null, or the next season's count, rather than 0). Also: when
+  both the board and the season fail, two retry blocks show.
+- Non-blocking, from W-F: the offer window can end between the update guard and
+  the stock-sync write, so SOLD_OUT -> ACTIVE can land just past the end until
+  the next expiry run; `PATCH /offers/:id/reserve` and `/cancel-reservation`
+  take the body quantity through `ParseIntPipe` only, no DTO and no upper bound.

@@ -160,8 +160,8 @@ order and emitted messages). Formatting, comments, pure renames, type-only
 changes, trivial pass-throughs.
 
 Treat as behavioral even when no single line looks important: dependency bumps,
-toolchain, build config, data files. See `.claude/rules/dependencies.md` — the
-`brace-expansion` override passed type-check and tests and broke ESLint
+toolchain, build config, data files. See `docs/decisions/dependency-history.md`
+— the `brace-expansion` override passed type-check and tests and broke ESLint
 entirely.
 
 ### Demonstration is required

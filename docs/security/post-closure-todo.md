@@ -66,7 +66,8 @@ severity distribution, vulnerable-path counts, and fixed/introduced deltas.
 **Do not mark OSS verified until the scan actually succeeds.** A partial or
 quota-limited run is not a pass.
 
-**Relevant files:** `.claude/rules/dependencies.md` (accepted advisories),
+**Relevant files:** `.claude/rules/dependencies.md` (policy) and
+`docs/decisions/dependency-history.md` (accepted advisories, dated),
 `docs/security/closure-2026-09-10-remediation.md` §4 (derived baseline).
 
 ---

@@ -1396,12 +1396,6 @@ export class ReviewsService {
   }
 
   /**
-   * The live review this one would duplicate: one per order, whatever its
-   * type (`create` refuses a review without an order first). A review the
-   * reviewer deleted does not count, so the order can be reviewed again; its
-   * points are not paid again (`GamificationService.awardReviewPoints`).
-   */
-  /**
    * The live review of an order, by anyone: an order has one customer, so the
    * review belongs to the order (`ONE_LIVE_REVIEW_PER_ORDER_INDEX`, which
    * this filter covers). A request racing this one cannot get past both: the
@@ -1409,6 +1403,9 @@ export class ReviewsService {
    * transactions hits a write conflict and `withTransaction` retries it, and
    * the retry finds the review here. The index therefore never answers a
    * create with a duplicate-key error; it guards every other writer.
+   *
+   * A review the reviewer deleted does not count, so the order can be reviewed
+   * again; its points are not paid again (`GamificationService.awardReviewPoints`).
    */
   private async findExistingReview(
     orderId: string,

@@ -232,10 +232,10 @@ snyk test --all-projects --severity-threshold=low \
 Compare unique vulnerability IDs, severity distribution, vulnerable-path counts,
 and fixed/introduced deltas, with Gradle and pnpm reported separately.
 
-| Ecosystem        | Independent coverage                                                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| npm / pnpm       | Covered. `pnpm audit --audit-level=high` in two CI workflows, exit 0 with 3 explicitly ignored advisories documented in `.claude/rules/dependencies.md`, plus Dependabot weekly across six directories |
-| Gradle / Android | Previously uncovered. Now monitored by the new Dependabot `gradle` entry for `/apps/mobile/android`                                                                                                    |
+| Ecosystem        | Independent coverage                                                                                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| npm / pnpm       | Covered. `pnpm audit --audit-level=high` in two CI workflows, exit 0 with 3 explicitly ignored advisories documented in `.claude/rules/dependencies.md` (since 2026-10-25 the per-advisory record is `docs/decisions/dependency-history.md`), plus Dependabot weekly across six directories |
+| Gradle / Android | Previously uncovered. Now monitored by the new Dependabot `gradle` entry for `/apps/mobile/android`                                                                                                                                                                                         |
 
 ---
 
