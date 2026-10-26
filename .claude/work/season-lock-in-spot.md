@@ -89,7 +89,7 @@ be written in the mobile (i) prize info sheet.
       next qualified player. 1 bag unlocks the {{percent}}% discount; with 0
       bags there is no prize and no discount." en / fr / ar, values from the
       season.
-- [ ] 9. Adversarial review (four lenses) before the PR.
+- [x] 9. Adversarial review (four lenses) before the PR.
 
 ## Decisions
 
@@ -156,9 +156,33 @@ be written in the mobile (i) prize info sheet.
   5316/5316 and 430 snapshots. Hand mutants killed: the consent wait in
   `showLockedIn`, the `bagsShort > 0` guard.
 
+- 2026-10-26: four lenses run on D (findings and dispositions in
+  `season-lock-in-spot-findings.md`), fixed in one wave (514ce2bb backend,
+  7c240b97 mobile). Lens 2 not run: D only adds.
+- 2026-10-26 correction: the decision above says `bagsShort` "never says '3 bags
+  short' to rank 500". Not so when fewer players qualify than there are slots:
+  `winsOnceQualified` is then true at any rank, and rank 500 with 15 bags truly
+  was 3 bags from the prize. The rule holds; the example was wrong.
+- 2026-10-26: live reads count bags to now, not to `cycleEndDate`
+  (`winners(season, liveUntil)`), because the owner's F-3 rule counts them to
+  the close and the close can come after the end. So the card stays after the
+  end date until the close, and its "Last day" is true. The reminder keeps
+  `cycleEndDate`: it acts only before the end, where the two agree, and its
+  injectable clock must not move the count.
+- 2026-10-26: the live winners rank ACTIVE accounts only, as the close does; the
+  user lookup runs after the bag match, so only qualified rows pay for it.
+- 2026-10-26: `locked-in-seen` takes `{ cycleId }` (`MarkLockedInSeenDto`) and
+  marks nothing once that season is not in play; the app sends the progress's
+  `cycleId`.
+- 2026-10-26: the discount cutline is drawn after the last row in line
+  (`prizeNow`), never above rank N; with no chips it stays after rank N.
+
 ## Open questions
 
 - Resolved 2026-10-26: the one-time "locked in" flag lives on the server
   (Decisions).
+- Non-blocking (owner): the live leaderboard rank counts suspended and pending
+  accounts with points, while the close ranks ACTIVE only, so a live rank can
+  differ from the frozen one. Pre-existing, outside D.
 - Non-blocking: the web marketing pages say nothing about the bag minimum; add
   it to the how-it-works copy? (Owner call.)
