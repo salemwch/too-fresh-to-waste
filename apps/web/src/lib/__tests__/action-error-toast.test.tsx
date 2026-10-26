@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Toaster } from 'sonner';
 
 import { actionErrorToast } from '../action-error-toast';
@@ -25,7 +25,7 @@ const freshToast = () => actionErrorToast(`test-action-error-${(n += 1)}`);
 const TOASTER_DEFAULT_MS = 100;
 
 beforeEach(() => {
-  render(<Toaster duration={TOASTER_DEFAULT_MS} />);
+  render(<Toaster duration={TOASTER_DEFAULT_MS} closeButton />);
 });
 
 describe('actionErrorToast', () => {
@@ -73,6 +73,63 @@ describe('actionErrorToast', () => {
 
     expect(screen.getByText('new refusal')).toBeInTheDocument();
     expect(screen.queryByText('old refusal')).not.toBeInTheDocument();
+  });
+
+  // sonner keeps a toast the user closed in its store through the exit
+  // animation and merges a toast sent with the same id into it. Mutation: a
+  // close by the user is not treated like `clear()`, the next failure reuses
+  // the closed toast's id and is taken down with it.
+  it('a failure right after the user closed the last one is shown and stays', async () => {
+    const error = freshToast();
+
+    act(() => error.show('closed refusal'));
+    await screen.findByText('closed refusal');
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /close toast/i }));
+      error.show('new refusal');
+    });
+    await settle(PAST_EXIT_MS);
+
+    expect(screen.getByText('new refusal')).toBeInTheDocument();
+    expect(screen.queryByText('closed refusal')).not.toBeInTheDocument();
+  });
+
+  it('a clear after the user closed it does not take down the next failure', async () => {
+    const error = freshToast();
+
+    act(() => error.show('closed refusal'));
+    await screen.findByText('closed refusal');
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /close toast/i }));
+    });
+    act(() => {
+      error.clear();
+      error.show('later refusal');
+    });
+    await settle(PAST_EXIT_MS);
+
+    expect(screen.getByText('later refusal')).toBeInTheDocument();
+  });
+
+  // A second close of the toast on its way out must not retire the next one.
+  // Mutation: the close handler drops its check on the toast it belongs to,
+  // and the next success leaves the new error up.
+  it('a toast closed twice on its way out does not stop clear from taking down the next', async () => {
+    const error = freshToast();
+
+    act(() => error.show('closed refusal'));
+    await screen.findByText('closed refusal');
+    const close = screen.getByRole('button', { name: /close toast/i });
+    act(() => {
+      fireEvent.click(close);
+      error.show('new refusal');
+      fireEvent.click(close);
+    });
+    await settle(PAST_EXIT_MS);
+    expect(screen.getByText('new refusal')).toBeInTheDocument();
+    act(() => error.clear());
+
+    await waitFor(() => expect(screen.queryByText('new refusal')).not.toBeInTheDocument());
   });
 
   it('clear with nothing shown leaves the next failure to show normally', async () => {

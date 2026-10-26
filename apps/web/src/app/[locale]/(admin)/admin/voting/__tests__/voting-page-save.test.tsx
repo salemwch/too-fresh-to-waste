@@ -123,6 +123,7 @@ describe('VotingAdminPage - saving an edited season', () => {
       expect(toast.error).toHaveBeenCalledWith(message, {
         id: 'admin-voting-cycle-save-error',
         duration: Infinity,
+        onDismiss: expect.any(Function),
       }),
     );
     expect(toast.success).not.toHaveBeenCalled();

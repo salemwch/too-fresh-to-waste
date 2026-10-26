@@ -371,10 +371,12 @@ describe('AdminOffersPage bulk actions', () => {
     expect(toast.error).toHaveBeenNthCalledWith(1, 'Server says no', {
       id: 'admin-offers-bulk-error',
       duration: Infinity,
+      onDismiss: expect.any(Function),
     });
     expect(toast.error).toHaveBeenNthCalledWith(2, t.result.error, {
       id: 'admin-offers-bulk-error',
       duration: Infinity,
+      onDismiss: expect.any(Function),
     });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('2 selected')).toBeInTheDocument();
