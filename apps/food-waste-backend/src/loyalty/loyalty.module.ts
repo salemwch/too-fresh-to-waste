@@ -30,7 +30,10 @@ import { ReferredIdentity, ReferredIdentitySchema } from './schemas/referred-ide
 import { GamificationService } from './services/gamification.service';
 import { HeroWallService } from './services/hero-wall.service';
 import { LeaderboardNotificationService } from './services/leaderboard-notification.service';
+import { OwedOrderPointsService } from './services/owed-order-points.service';
 import { PrizeClaimService } from './services/prize-claim.service';
+import { OrderCompletionSweepTask } from './tasks/order-completion-sweep.task';
+import { OwedOrderPointsSweepTask } from './tasks/owed-order-points-sweep.task';
 
 @Module({
   imports: [
@@ -67,6 +70,9 @@ import { PrizeClaimService } from './services/prize-claim.service';
     UserEventsListener,
     OrderEventsListener,
     AdminUserEventsListener,
+    OrderCompletionSweepTask,
+    OwedOrderPointsService,
+    OwedOrderPointsSweepTask,
   ],
   exports: [LoyaltyService, GamificationService, PrizeClaimService, MongooseModule],
 })

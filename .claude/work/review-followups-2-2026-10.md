@@ -33,14 +33,14 @@ frontmatter passed locally.
 
 ### Fix wave (one wave, grouped by module; red real-MongoDB test first)
 
-- [ ] W-A Loyalty event durability (+ owner decision 6: the login-streak day
-      count restarts at each season start, real-MongoDB test across a season
-      boundary): a failed in-process `order.completed` step is retried, not
-      dropped (L1-1, F3); the login streak pays the points before or with the
-      streak write, and a failed payment leaves the day unclaimed (L1-3, L1-4);
-      a failed purchase-streak undo cannot strand an unpaid bonus (L1-5).
-      Acceptance: each failure injected in a real-MongoDB spec leaves the
-      account consistent and the retry pays exactly once.
+- [x] W-A (see the W-A commit) Loyalty event durability (+ owner decision 6: the
+      login-streak day count restarts at each season start, real-MongoDB test
+      across a season boundary): a failed in-process `order.completed` step is
+      retried, not dropped (L1-1, F3); the login streak pays the points before
+      or with the streak write, and a failed payment leaves the day unclaimed
+      (L1-3, L1-4); a failed purchase-streak undo cannot strand an unpaid bonus
+      (L1-5). Acceptance: each failure injected in a real-MongoDB spec leaves
+      the account consistent and the retry pays exactly once.
 - [ ] W-B (revised 2026-10-26) Remove the RabbitMQ transport: production has no
       `RABBITMQ_ENABLED` (default false), so every event already runs through
       EventEmitter2 and the 24h requeue loop (L1-2) cannot happen there. Delete
@@ -238,3 +238,8 @@ Owner calls, carried from the previous spec, none blocking the tasks above:
   the stock-sync write, so SOLD_OUT -> ACTIVE can land just past the end until
   the next expiry run; `PATCH /offers/:id/reserve` and `/cancel-reservation`
   take the body quantity through `ParseIntPipe` only, no DTO and no upper bound.
+- Non-blocking, from W-A: a pickup's `order.completed` `completedAt` is the emit
+  time while the owed-points sweep reads `pickedUpAt`; equal in `confirmPickup`
+  today, nothing pins it. The community-goal "month" item was withdrawn: goals
+  are count-based cycles (no month field), so a late retry counting into the
+  active cycle matches the overflow carry.

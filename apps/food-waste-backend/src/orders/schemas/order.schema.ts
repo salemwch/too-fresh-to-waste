@@ -759,6 +759,15 @@ OrderSchema.index({ 'pickupDetails.scheduledDate': 1, status: 1 });
 OrderSchema.index({ isRated: 1, status: 1, pickedUpAt: 1 });
 
 /**
+ * Owed loyalty points sweep (`OwedOrderPointsService`): completed orders by
+ * completion time, a pickup (PICKED_UP / COMPLETED) at `pickedUpAt`, a
+ * delivery (DELIVERED) at `deliveredAt`.
+ * - Query pattern: find({ status: { $in: [...] }, pickedUpAt: { $gt, $lte } }).sort({ pickedUpAt: 1 })
+ */
+OrderSchema.index({ status: 1, pickedUpAt: 1 });
+OrderSchema.index({ status: 1, deliveredAt: 1 });
+
+/**
  * Establishment Filtered History Index
  * - Completes the triple compound for establishment-scoped dashboard queries
  * - Supports pagination, status filtering, and date sorting simultaneously

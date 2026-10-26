@@ -20,9 +20,17 @@ import type { PointReason } from '../schemas/loyalty-account.schema';
 import { GamificationService } from '../services/gamification.service';
 import {
   ORDER_EFFECTS,
+  type CompletedOrderWork,
+  type OrderCompletionWork,
   type OrderEffect,
   type OrderEffectClaim,
 } from '../utils/order-points-row.util';
+
+/** Orders the sweep takes per run; a run finishes well inside its lock. */
+const SWEEP_BATCH = 100;
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 @Injectable()
 export class OrderEventsListener {
@@ -42,34 +50,40 @@ export class OrderEventsListener {
   // ============================================
 
   /**
-   * EventEmitter2 handler for order completion
+   * EventEmitter2 handler for order completion. Every event runs in process
+   * (`EventBusService.emit`), so nothing redelivers it: a step that fails
+   * after the points are paid is retried from MongoDB by
+   * `retryDueOrderCompletions` (the order's row keeps `completionPending`);
+   * points that failed to pay are found from the order by `OwedOrderPointsService`.
+   * Nothing is thrown into the emitter.
    */
   @OnEvent('order.completed')
   async handleOrderCompletedLegacy(event: OrderCompletedEvent): Promise<void> {
-    // EventEmitter cannot retry and must not break the emitter's flow; the
-    // failure is logged at error level with the order id, and a replay of the
-    // same event finishes the order (every step counts once).
     try {
-      await this.processOrderLoyalty(event);
+      await this.completeOrder(event);
     } catch (error) {
       this.logger.error(
-        `Failed to process order.completed event for order ${event.orderId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        `Failed to pay the points of order ${event.orderId} (order.completed): ${messageOf(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
     }
   }
 
   /**
-   * Shared logic: Award loyalty points and update gamification
+   * Shared logic: Award loyalty points and update gamification. Also how the
+   * owed-order sweep (`OwedOrderPointsService`) pays an order the event never
+   * paid: the credit refuses a second row for the same order, so either way
+   * the order is paid once. Throws when the points could not be paid.
    *
-   * Throws on a failed step: every step counts once per order, so a replay of
-   * the event skips what was done and finishes the rest.
+   * The points are written with the rest of the order's work on their row
+   * (`completionPending`), in one update; `finishOrder` then runs that work
+   * and takes it off the row once every step succeeded.
    *
    * SAFETY FALLBACK: Creates loyalty account if it doesn't exist
    * - Primary: Account created on registration (user-events.listener)
    * - Fallback: Account created here on first order (for legacy users)
    */
-  private async processOrderLoyalty(event: OrderCompletedEvent): Promise<void> {
+  async completeOrder(event: OrderCompletedEvent): Promise<void> {
     this.logger.log(`Processing order.completed event for order: ${event.orderId}`);
 
     const totalBags = event.metadata?.itemCount ?? 1;
@@ -90,6 +104,15 @@ export class OrderEventsListener {
       code: delivered ? PointReasonCode.ORDER_DELIVERY : PointReasonCode.ORDER_PICKUP,
       params: { bags: totalBags },
     };
+    // completedAt may be a Date or an ISO string (a serialised event).
+    // Referral windows and the season are judged by when the order completed,
+    // not when this ran, as long as the referral or cycle is still open to it:
+    // the referral sweep waits out a grace period, the season cron does not.
+    const work: OrderCompletionWork = {
+      merchantId: event.merchantId,
+      completedAt: new Date(event.completedAt),
+      bags: totalBags,
+    };
 
     // SAFETY FALLBACK: Create loyalty account if it doesn't exist (lazy creation)
     // This handles edge cases:
@@ -97,7 +120,7 @@ export class OrderEventsListener {
     // 2. Race conditions during registration
     // 3. Failed registration event processing
     try {
-      await this.loyaltyService.addPoints(event.userId, pickupPoints, pickupReason);
+      await this.loyaltyService.addPoints(event.userId, pickupPoints, pickupReason, work);
 
       this.logger.log(
         `✅ Awarded ${pointsToAward} loyalty points to user ${event.userId} for order ${event.orderId} (${totalBags} bags)`,
@@ -113,7 +136,7 @@ export class OrderEventsListener {
         await this.gamificationService.createLoyaltyAccountForNewUser(event.userId);
 
         // Retry adding points
-        await this.loyaltyService.addPoints(event.userId, pickupPoints, pickupReason);
+        await this.loyaltyService.addPoints(event.userId, pickupPoints, pickupReason, work);
 
         this.logger.log(
           `✅ Created loyalty account and awarded ${pointsToAward} points to user ${event.userId}`,
@@ -123,96 +146,150 @@ export class OrderEventsListener {
       }
     }
 
-    // completedAt may be a Date or an ISO string (a serialised event).
-    // Referral windows and the season are judged by when the order completed,
-    // not when this ran, as long as the referral or cycle is still open to it:
-    // the referral sweep waits out a grace period, the season cron does not.
-    const completedAt = new Date(event.completedAt);
+    await this.finishOrder({ ...work, userId: event.userId, orderId: event.orderId });
+  }
 
-    // Everything below counts once per order, however often the event
-    // arrives: each step keys on the order, and a delivery that stopped part
-    // way is finished by the next one. See .claude/work/streak-caps-per-season.md.
+  /**
+   * Runs every step of a completed order's work, each on its own: one that
+   * fails does not stop the others. Every step counts once per order however
+   * often it runs (each keys on the order), so running them all again is how
+   * a failed one is retried. When all succeeded, the order's retry state
+   * comes off its row; otherwise it stays, and the sweep runs them again.
+   *
+   * @returns whether every step succeeded.
+   */
+  private async finishOrder(order: CompletedOrderWork): Promise<boolean> {
+    const { userId, orderId, merchantId, completedAt, bags } = order;
+
+    // Everything below counts once per order, however often it runs: each
+    // step keys on the order. See .claude/work/streak-caps-per-season.md.
     const once =
       (effect: OrderEffect): OrderEffectClaim =>
       async session => {
         const claimed = await this.loyaltyService.claimOrderEffect(
-          event.userId,
-          event.orderId,
+          userId,
+          orderId,
           effect,
           session,
         );
         return claimed;
       };
 
-    // Update gamification tracking
-    await this.gamificationService.updateFriendBagCount(
-      event.userId,
-      totalBags,
-      completedAt,
-      event.orderId,
-    );
-    // The purchase streak is judged in the season the order completed in,
-    // and counts this order's bags once, however often the event arrives.
-    const streakResult = await this.gamificationService.updatePurchaseStreak(
-      event.userId,
-      totalBags,
-      completedAt,
-      event.orderId,
-    );
+    const steps: ReadonlyArray<readonly [string, () => Promise<void>]> = [
+      [
+        'friend bag count',
+        async () => {
+          await this.gamificationService.updateFriendBagCount(userId, bags, completedAt, orderId);
+        },
+      ],
+      [
+        // Judged in the season the order completed in.
+        'purchase streak',
+        async () => {
+          const streak = await this.gamificationService.updatePurchaseStreak(
+            userId,
+            bags,
+            completedAt,
+            orderId,
+          );
+          if (streak.completed) {
+            this.logger.log(
+              `Purchase streak completed! +${streak.pointsAwarded} points for user ${userId}`,
+            );
+          }
+        },
+      ],
+      [
+        'business order count',
+        async () => {
+          await this.gamificationService.updateBusinessOrderCount(
+            merchantId,
+            bags,
+            completedAt,
+            orderId,
+          );
+        },
+      ],
+      [
+        'community goal',
+        async () => {
+          await this.monthlyBagGoalService.incrementBagCount(
+            bags,
+            userId,
+            once(ORDER_EFFECTS.COMMUNITY_GOAL),
+          );
+        },
+      ],
+      [
+        'season bags',
+        async () => {
+          await this.votingService.incrementSeasonBagProgress(
+            bags,
+            completedAt,
+            once(ORDER_EFFECTS.SEASON_BAGS),
+          );
+        },
+      ],
+      // A Redis cache, rebuilt from MongoDB on boot; it logs its own failures.
+      [
+        'merchant leaderboard',
+        async () => {
+          await this.leaderboardCache.incrementMerchantScore(merchantId, bags, orderId);
+        },
+      ],
+    ];
 
-    if (streakResult.completed) {
-      this.logger.log(
-        `Purchase streak completed! +${streakResult.pointsAwarded} points for user ${event.userId}`,
-      );
+    const failures: string[] = [];
+    for (const [name, run] of steps) {
+      try {
+        await run();
+      } catch (error) {
+        failures.push(`${name}: ${messageOf(error)}`);
+      }
     }
 
-    // Update business referral tracking for merchant
-    await this.gamificationService.updateBusinessOrderCount(
-      event.merchantId,
-      event.metadata?.itemCount ?? 1,
-      completedAt,
-      event.orderId,
-    );
+    if (failures.length > 0) {
+      this.logger.error(
+        `Order ${orderId} (user ${userId}): ${failures.join('; ')}. ` +
+          `Its points are paid; the rest is retried from MongoDB.`,
+      );
+      return false;
+    }
 
-    // Increment community bag goal (non-blocking — must NOT fail loyalty flow)
     try {
-      await this.monthlyBagGoalService.incrementBagCount(
-        totalBags,
-        event.userId,
-        once(ORDER_EFFECTS.COMMUNITY_GOAL),
-      );
-    } catch (goalError) {
+      await this.loyaltyService.finishOrderCompletion(userId, orderId);
+    } catch (error) {
+      // Every step is done; the sweep will only run them once more, idempotently.
       this.logger.warn(
-        `Community goal increment failed for order ${event.orderId}: ${(goalError as Error).message}`,
+        `Order ${orderId}: its work is done but still marked pending: ${messageOf(error)}`,
       );
     }
+    this.logger.log(`Successfully processed order completion for loyalty: ${orderId}`);
+    return true;
+  }
 
-    // Increment voting cycle season bag progress (non-blocking)
-    try {
-      await this.votingService.incrementSeasonBagProgress(
-        totalBags,
-        completedAt,
-        once(ORDER_EFFECTS.SEASON_BAGS),
-      );
-    } catch (votingError) {
-      this.logger.warn(
-        `Voting goal increment failed for order ${event.orderId}: ${(votingError as Error).message}`,
-      );
+  /**
+   * Catch-up sweep (`OrderCompletionSweepTask`): runs again the work of every
+   * order whose retry is due at `now`. Each order is leased first, so two
+   * sweeps never run it together, and its next retry is already scheduled
+   * (or it is parked, on its last) before its steps run.
+   *
+   * @returns how many orders it finished.
+   */
+  async retryDueOrderCompletions(now: Date = new Date()): Promise<number> {
+    const due = await this.loyaltyService.leaseDueOrderCompletions(now, SWEEP_BATCH);
+    let finished = 0;
+    for (const order of due) {
+      const done = await this.finishOrder(order);
+      if (done) {
+        finished += 1;
+      } else if (order.lastAttempt) {
+        this.logger.error(
+          `Order ${order.orderId} (user ${order.userId}) parked after ${order.attempt} retries: ` +
+            `its points are paid, the steps above are not. Look at pointsHistory.completionPending.`,
+        );
+      }
     }
-
-    // Update merchant leaderboard cache (non-blocking)
-    try {
-      await this.leaderboardCache.incrementMerchantScore(
-        event.merchantId,
-        totalBags,
-        event.orderId,
-      );
-    } catch (cacheError) {
-      this.logger.warn(
-        `Merchant leaderboard cache update failed for order ${event.orderId}: ${(cacheError as Error).message}`,
-      );
-    }
-
-    this.logger.log(`Successfully processed order completion for loyalty: ${event.orderId}`);
+    return finished;
   }
 }

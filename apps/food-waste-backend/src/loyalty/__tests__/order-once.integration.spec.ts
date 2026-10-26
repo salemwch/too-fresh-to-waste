@@ -438,8 +438,10 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       });
     });
 
-    // The first delivery stops after the friend count (a process exit, a
-    // failed write): the redelivery finishes the rest, and counts nothing twice.
+    // The business count fails on the first delivery (a failed write): the
+    // steps after it still run, and the redelivery finishes the one that
+    // failed, counting nothing twice. (The sweep that retries it without a
+    // redelivery: order-completion-retry.integration.spec.ts.)
     it('a redelivery after a delivery that stopped part way finishes it, counting nothing twice', async () => {
       const { userId, referrerId, merchantId, orderId } = await setUp();
       const event = completed(userId, orderId, merchantId, 1);
@@ -451,7 +453,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       expect(await countersOf(referrerId, merchantId)).toMatchObject({
         friendBagCount: 1,
         businessOrderCount: 0,
-        goalCount: 0,
+        goalCount: 1,
       });
 
       await listener.handleOrderCompletedLegacy(event);

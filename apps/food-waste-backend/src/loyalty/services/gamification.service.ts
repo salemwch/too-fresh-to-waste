@@ -5,7 +5,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLockName, CronLockTtl } from '../../common/constants/cron-lock.constant';
 import { LOYALTY_REVIEWED_ORDER_IDS_MAX } from '../../common/constants/document-limits.constant';
 import { CronLockService } from '../../common/services/cron-lock.service';
-import { ClientSession, Model, Types } from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
 
 import { REVIEW_POINTS } from '../constants/review-points';
 import { LoyaltyService } from '../loyalty.service';
@@ -22,6 +22,7 @@ import { User, UserDocument } from '../../users/schemas/user.schema';
 import { VotingCycle, type VotingCycleDocument } from '../../voting/schemas/voting-cycle.schema';
 import {
   NO_SEASON_START,
+  isNewSeason,
   isSameSeason,
   loginPointsThisSeason,
   purchaseStreakThisSeason,
@@ -63,8 +64,13 @@ export const GAMIFICATION_CONSTANTS = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The loyalty order-completed queue's message TTL (order-events.listener.ts). */
-const REFERRAL_EVENT_GRACE_MS = DAY_MS;
+/**
+ * How long past its deadline a referral stays PENDING, for an order that
+ * completed in time but whose work runs late: the order-completion retries
+ * (`ORDER_COMPLETION_RETRY_DELAYS_MS`, about 10h20m in all) must fit inside
+ * it, which `order-completion-retry.spec.ts` checks.
+ */
+export const REFERRAL_EVENT_GRACE_MS = DAY_MS;
 
 /**
  * A new user's loyalty account, less its `userId`: what registration opens
@@ -84,6 +90,19 @@ function newLoyaltyAccountFields() {
     joinedAt: new Date(),
     isActive: true,
   };
+}
+
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/**
+ * After trying every referrer of a sale: one whose bonus could not be paid
+ * fails the order's step, so the order is retried (its claim was rolled back).
+ */
+function throwIfAny(failures: readonly string[], referred: string): void {
+  if (failures.length > 0) {
+    throw new Error(`Referral bonus not paid for ${referred}: ${failures.join('; ')}`);
+  }
 }
 
 /** A pickup time from an event, which may have crossed a queue as a string. */
@@ -400,6 +419,7 @@ export class GamificationService {
 
     const referrers = await this.loyaltyModel.find({ friendReferrals: pendingMatch });
 
+    const failures: string[] = [];
     for (const referrer of referrers) {
       // Add the bags atomically and read back the post-image. The previous form
       // computed `referral.friendBagCount + bagsCount` from a document read
@@ -455,43 +475,35 @@ export class GamificationService {
         continue;
       }
 
-      // Claim the completion before awarding. Only one caller can flip
-      // PENDING -> COMPLETED, and only the winner pays out.
-      //
-      // This transition is the *sole* protection against paying the referral
-      // bonus twice: addPoints is only idempotent when given an `orderId`, and
-      // a referral award has none, so its per-order filter does not apply
-      // here.
-      //
-      // Claiming first means a failed addPoints under-awards rather than
-      // double-awards: awardReferralBonus logs the unpaid bonus with the ids
-      // an admin needs, whereas a double payout would be silent.
-      const claimed = await this.loyaltyModel.findOneAndUpdate(
-        { _id: referrer._id, friendReferrals: pendingMatch },
-        {
-          $set: {
-            'friendReferrals.$.status': FriendReferralStatus.COMPLETED,
-            // Completed when the qualifying order was, as the business path records.
-            'friendReferrals.$.completedAt': at,
-            'friendReferrals.$.pointsAwarded': GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
+      // Claim the completion and pay it, in one transaction. Only one caller
+      // can flip PENDING -> COMPLETED, and only the winner pays out: this
+      // transition is the *sole* protection against paying the bonus twice
+      // (a referral award carries no `orderId`, so the per-order filter of
+      // the credit does not apply). A payment that fails rolls the claim back,
+      // so the referral stays PENDING with its count, and the order's retry
+      // claims and pays it, once.
+      try {
+        await this.claimAndPayReferral(
+          referrer.userId.toString(),
+          { _id: referrer._id, friendReferrals: pendingMatch },
+          {
+            $set: {
+              'friendReferrals.$.status': FriendReferralStatus.COMPLETED,
+              // Completed when the qualifying order was, as the business path records.
+              'friendReferrals.$.completedAt': at,
+              'friendReferrals.$.pointsAwarded': GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
+            },
+            $inc: { friendReferralsCompleted: 1 },
           },
-          $inc: { friendReferralsCompleted: 1 },
-        },
-        { new: true },
-      );
-
-      if (!claimed) {
-        continue;
+          GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
+          `Friend referral completed: Friend bought ${referral.friendBagCount} bags`,
+          { code: PointReasonCode.FRIEND_REFERRAL, params: { bags: referral.friendBagCount } },
+        );
+      } catch (error) {
+        failures.push(`referrer ${referrer.userId.toString()}: ${errorText(error)}`);
       }
-
-      await this.awardReferralBonus(
-        referrer.userId.toString(),
-        GAMIFICATION_CONSTANTS.FRIEND_REFERRAL_POINTS,
-        `Friend referral completed: Friend bought ${referral.friendBagCount} bags`,
-        { code: PointReasonCode.FRIEND_REFERRAL, params: { bags: referral.friendBagCount } },
-        `friend ${friendUserId}`,
-      );
     }
+    throwIfAny(failures, `friend ${friendUserId}`);
   }
 
   // =============================================================================
@@ -586,6 +598,7 @@ export class GamificationService {
       .select('_id userId')
       .lean();
 
+    const failures: string[] = [];
     for (const referrer of referrers) {
       // First sale: the 30-day window runs from it. Sales can be processed out
       // of order (concurrent consumers, a requeue), so a sale earlier than the
@@ -646,61 +659,84 @@ export class GamificationService {
         continue;
       }
 
-      // Claim before paying: only one caller flips PENDING -> COMPLETED, so the
-      // bonus is never paid twice. A failed payment is logged by awardReferralBonus.
-      const claimed = await this.loyaltyModel.findOneAndUpdate(
-        { _id: referrer._id, businessReferrals: { $elemMatch: open } },
-        {
-          $set: {
-            'businessReferrals.$.status': BusinessReferralStatus.COMPLETED,
-            'businessReferrals.$.completedAt': at,
-            'businessReferrals.$.pointsAwarded': GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
+      // Claim and pay in one transaction, as the friend path does.
+      try {
+        await this.claimAndPayReferral(
+          referrer.userId.toString(),
+          { _id: referrer._id, businessReferrals: { $elemMatch: open } },
+          {
+            $set: {
+              'businessReferrals.$.status': BusinessReferralStatus.COMPLETED,
+              'businessReferrals.$.completedAt': at,
+              'businessReferrals.$.pointsAwarded': GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
+            },
+            $inc: { businessReferralsCompleted: 1 },
           },
-          $inc: { businessReferralsCompleted: 1 },
-        },
-        { new: true },
-      );
-      if (!claimed) {
-        continue;
+          GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
+          `Business referral completed: Business sold ${referral.businessOrderCount} bags`,
+          {
+            code: PointReasonCode.BUSINESS_REFERRAL,
+            params: { bags: referral.businessOrderCount },
+          },
+        );
+      } catch (error) {
+        failures.push(`referrer ${referrer.userId.toString()}: ${errorText(error)}`);
       }
-
-      await this.awardReferralBonus(
-        referrer.userId.toString(),
-        GAMIFICATION_CONSTANTS.BUSINESS_REFERRAL_POINTS,
-        `Business referral completed: Business sold ${referral.businessOrderCount} bags`,
-        { code: PointReasonCode.BUSINESS_REFERRAL, params: { bags: referral.businessOrderCount } },
-        `business ${businessUserId}`,
-      );
     }
+    throwIfAny(failures, `business ${businessUserId}`);
   }
 
   /**
-   * Pays a referral bonus whose referral is already claimed COMPLETED. The
-   * claim is what stops a second payment, so a failure here cannot be retried
-   * by running the referral again: it is logged with everything an admin needs
-   * to grant the points, and the caller carries on with its other referrers.
+   * Claims a referral (`claimFilter` matches it only while PENDING and open;
+   * `claimUpdate` completes it) and credits its bonus to the referrer, in one
+   * transaction: both commit or neither. Nothing is claimed when another
+   * caller already completed it. Throws when the payment fails, with the
+   * claim rolled back, so the caller's order is retried and pays it then.
+   *
+   * @returns whether this call claimed and paid the bonus.
    */
-  private async awardReferralBonus(
+  private async claimAndPayReferral(
     referrerUserId: string,
+    claimFilter: FilterQuery<LoyaltyAccountDocument>,
+    claimUpdate: UpdateQuery<LoyaltyAccountDocument>,
     amount: number,
     reason: string,
     pointReason: PointReason,
-    referred: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const paid: { account: LoyaltyAccountDocument | null } = { account: null };
+    const session = await this.loyaltyModel.db.startSession();
     try {
-      await this.loyaltyService.addPoints(
-        referrerUserId,
-        { amount, reason, bypassMultiplier: true },
-        pointReason,
-      );
-      this.logger.log(`Referral completed! Awarded ${amount} points to ${referrerUserId}`);
-    } catch (error) {
-      this.logger.error(
-        `Referral bonus NOT paid: referrer ${referrerUserId}, ${referred}, ${amount} points. ` +
-          `The referral is COMPLETED; grant the points by hand. ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
+      await session.withTransaction(async () => {
+        paid.account = null;
+        const claimed = await this.loyaltyModel.findOneAndUpdate(claimFilter, claimUpdate, {
+          new: true,
+          session,
+        });
+        if (!claimed) {
+          return;
+        }
+        paid.account = await this.loyaltyService.creditPointsInTransaction(
+          referrerUserId,
+          { amount, reason, bypassMultiplier: true },
+          pointReason,
+          session,
+        );
+        if (!paid.account) {
+          // The referrer's account was just claimed in this transaction;
+          // unreachable unless it was removed meanwhile. Abort the claim.
+          throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
+        }
+      });
+    } finally {
+      await session.endSession();
     }
+    if (!paid.account) {
+      return false;
+    }
+    // Badges and the leaderboard, after the commit; never throws.
+    await this.loyaltyService.afterPointsCredited(referrerUserId, paid.account);
+    this.logger.log(`Referral completed! Awarded ${amount} points to ${referrerUserId}`);
+    return true;
   }
 
   // =============================================================================
@@ -723,9 +759,12 @@ export class GamificationService {
    * Flow:
    *  1. Read current account state
    *  2. Compute 24h cooldown and streak values in memory
-   *  3. Atomically update loginStreak with a filter that rejects writes
-   *     when lastLoginDate is within the past 24 hours
-   *  4. Only AFTER the atomic write succeeds, award points via addPoints()
+   *  3. In one transaction: update loginStreak with a filter that rejects
+   *     writes when lastLoginDate is within the past 24 hours, and credit the
+   *     points, so the day and its points commit together or not at all
+   *  4. After the commit, badges and the leaderboard (`afterPointsCredited`)
+   *
+   * The day count restarts at each season start (owner decision 6, 2026-10-26).
    *
    * The cap is per season (`LOGIN_STREAK_MAX_POINTS_PER_SEASON`), counted
    * from the season's `cycleStartDate`; see `loginPointsThisSeason`.
@@ -795,8 +834,13 @@ export class GamificationService {
     );
 
     // --- Compute new streak ---
+    // The day count restarts at each season start, like every other season
+    // counter (owner decision 6, 2026-10-26): a login in a season other than
+    // the one stored is day 1. An account whose season was never stored
+    // (before the season counters) keeps its streak, as the purchase window does.
+    const newSeason = isNewSeason(loginStreak?.seasonStartDate, seasonStart);
     let newStreak: number;
-    if (streak.lastLoginDate) {
+    if (streak.lastLoginDate && !newSeason) {
       const timeSinceLastLogin = now.getTime() - streak.lastLoginDate.getTime();
       if (timeSinceLastLogin < FORTY_EIGHT_HOURS_MS) {
         // 24h ≤ gap < 48h → consecutive day, streak continues
@@ -806,7 +850,7 @@ export class GamificationService {
         newStreak = 1;
       }
     } else {
-      // First login ever
+      // First login ever, or the first of a new season
       newStreak = 1;
     }
 
@@ -824,45 +868,50 @@ export class GamificationService {
       pointsAwarded = GAMIFICATION_CONSTANTS.LOGIN_STREAK_POINTS_PER_DAY;
     }
 
-    // --- ATOMIC UPDATE: filter guarantees at most one write per 24-hour window ---
-    // The filter only matches if lastLoginDate is absent/null OR older than 24 hours.
-    // If a concurrent request already updated lastLoginDate within 24h, this
-    // findOneAndUpdate returns null → no duplicate points.
-    const updated = await this.loyaltyModel.findOneAndUpdate(
-      {
-        userId: userIdObj,
-        $or: [
-          { 'loginStreak.lastLoginDate': { $exists: false } },
-          { 'loginStreak.lastLoginDate': null },
-          { 'loginStreak.lastLoginDate': { $lt: twentyFourHoursAgo } },
-        ],
-      },
-      {
-        $set: {
-          'loginStreak.currentStreak': newStreak,
-          'loginStreak.lastLoginDate': now,
-          'loginStreak.pointsEarnedThisSeason': pointsThisSeason + pointsAwarded,
-          'loginStreak.seasonStartDate': seasonStart,
-          'loginStreak.seasonCountedAt': now,
-          'loginStreak.longestStreak': newLongest,
-          lastActivity: now,
-        },
-      },
-      { new: true },
-    );
-
-    if (!updated) {
-      // Atomic filter rejected → already logged in within 24h (concurrent request won)
-      this.logger.debug(
-        `Login streak already recorded within 24h for user ${userId} (concurrent guard)`,
-      );
-      return { streakDays: streak.currentStreak, pointsAwarded: 0 };
-    }
-
-    // --- Award points AFTER the atomic guard succeeded ---
-    if (pointsAwarded > 0) {
-      try {
-        await this.loyaltyService.addPoints(
+    // --- The day and its points, in one transaction ---
+    // The streak write and the credit commit together or not at all: a credit
+    // that fails leaves the day unclaimed (the next login, even at once, pays
+    // it) and the season counter without points that were never paid. There
+    // is nothing to compensate, so nothing that can fail a second time.
+    // The filter only matches if lastLoginDate is absent/null OR older than
+    // 24 hours, so two concurrent logins cannot both take the day: the loser
+    // conflicts, is retried by `withTransaction`, and then matches nothing.
+    // Written inside the transaction callback, which `withTransaction` may run
+    // more than once; each run starts from nothing.
+    const login: {
+      updated: LoyaltyAccountDocument | null;
+      credited: LoyaltyAccountDocument | null;
+    } = { updated: null, credited: null };
+    const session = await this.loyaltyModel.db.startSession();
+    try {
+      await session.withTransaction(async () => {
+        login.credited = null;
+        login.updated = await this.loyaltyModel.findOneAndUpdate(
+          {
+            userId: userIdObj,
+            $or: [
+              { 'loginStreak.lastLoginDate': { $exists: false } },
+              { 'loginStreak.lastLoginDate': null },
+              { 'loginStreak.lastLoginDate': { $lt: twentyFourHoursAgo } },
+            ],
+          },
+          {
+            $set: {
+              'loginStreak.currentStreak': newStreak,
+              'loginStreak.lastLoginDate': now,
+              'loginStreak.pointsEarnedThisSeason': pointsThisSeason + pointsAwarded,
+              'loginStreak.seasonStartDate': seasonStart,
+              'loginStreak.seasonCountedAt': now,
+              'loginStreak.longestStreak': newLongest,
+              lastActivity: now,
+            },
+          },
+          { new: true, session },
+        );
+        if (!login.updated || pointsAwarded === 0) {
+          return;
+        }
+        login.credited = await this.loyaltyService.creditPointsInTransaction(
           userId,
           {
             amount: pointsAwarded,
@@ -870,24 +919,36 @@ export class GamificationService {
             bypassMultiplier: true,
           },
           { code: PointReasonCode.DAILY_LOGIN_STREAK, params: { day: newStreak } },
+          session,
         );
-      } catch (error) {
-        // `addPoints` throws only when nothing was credited, so the season
-        // counter written above holds points never paid. Clearing the stamp
-        // it was written with makes the next login count the season from the
-        // ledger instead; only this login's stamp, never a later one.
-        await this.loyaltyModel.updateOne(
-          { _id: updated._id, 'loginStreak.seasonCountedAt': now },
-          { $unset: { 'loginStreak.seasonCountedAt': '' } },
-        );
-        this.logger.error(
-          `Login streak ${pointsAwarded} points for user ${userId} (day ${newStreak}) were not paid; ` +
-            `the next login counts the season from the ledger`,
-          error instanceof Error ? error.stack : undefined,
-        );
-        throw error;
-      }
+        if (!login.credited) {
+          // The account was just written in this transaction; unreachable
+          // unless it was removed meanwhile. Abort rather than keep the day.
+          throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
+        }
+      });
+    } catch (error) {
+      this.logger.error(
+        `Login streak ${pointsAwarded} points for user ${userId} (day ${newStreak}) were not paid; ` +
+          `the day was not taken, so the next login pays it`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    } finally {
+      await session.endSession();
+    }
 
+    if (!login.updated) {
+      // Atomic filter rejected → already logged in within 24h (concurrent request won)
+      this.logger.debug(
+        `Login streak already recorded within 24h for user ${userId} (concurrent guard)`,
+      );
+      return { streakDays: streak.currentStreak, pointsAwarded: 0 };
+    }
+
+    if (login.credited) {
+      // Badges and the leaderboard, after the commit; never throws.
+      await this.loyaltyService.afterPointsCredited(userId, login.credited);
       this.logger.log(
         `Awarded ${pointsAwarded} login streak points to ${userId} (Day ${newStreak})`,
       );
@@ -922,8 +983,9 @@ export class GamificationService {
    *     of the window (`$inc -15`), so bags past 15, this pickup's or a
    *     concurrent one's, carry into the new window that starts at the bonus.
    *     Only one concurrent claimer can match a given 15 bags.
-   * If the points then fail to pay, the claim is undone (one atomic update)
-   * and the failure logged, so the bonus is paid by a later pickup.
+   * The claim and its points commit in one transaction, so a failed payment
+   * claims nothing: it is logged and rethrown, the order's claim stays open
+   * (`streakClaimOpen`), and the order's retry, or a later pickup, pays it.
    * `periodStartDate` is only ever moved later (`$max`): a request's `now` is
    * taken on entry, and another request may have opened a later window since.
    *
@@ -1045,19 +1107,37 @@ export class GamificationService {
           ? { $inc: { 'purchaseStreak.bagsThisPeriod': bagsCount } }
           : {
               $inc: { 'purchaseStreak.bagsThisPeriod': bagsCount },
-              $set: { 'pointsHistory.$.streakBagsCounted': true },
+              $set: {
+                'pointsHistory.$.streakBagsCounted': true,
+                'pointsHistory.$.streakClaimOpen': true,
+              },
             },
         { new: true, projection: { purchaseStreak: 1 } },
       )
       .lean<{ purchaseStreak?: PurchaseStreak | null }>();
-    if (!counted) {
+    // Already counted: an order whose claim is still open (its bonus failed to
+    // pay) goes on to the claim; any other has nothing left to do.
+    const current =
+      counted ??
+      (orderId === undefined
+        ? null
+        : await this.loyaltyModel
+            .findOne({
+              _id: account._id,
+              pointsHistory: {
+                $elemMatch: { orderId: new Types.ObjectId(orderId), streakClaimOpen: true },
+              },
+            })
+            .select({ purchaseStreak: 1 })
+            .lean<{ purchaseStreak?: PurchaseStreak | null }>());
+    if (!current) {
       this.logger.log(
         `Purchase streak: the bags of order ${orderId ?? 'none'} for user ${userId} were already counted`,
       );
       return notCompleted;
     }
-    const bags = counted?.purchaseStreak?.bagsThisPeriod ?? 0;
-    const completions = counted?.purchaseStreak?.completionsThisSeason ?? 0;
+    const bags = current.purchaseStreak?.bagsThisPeriod ?? 0;
+    const completions = current.purchaseStreak?.completionsThisSeason ?? 0;
     if (
       bags < GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED ||
       completions >= GAMIFICATION_CONSTANTS.PURCHASE_STREAK_MAX_PER_SEASON
@@ -1065,124 +1145,93 @@ export class GamificationService {
       return notCompleted;
     }
 
-    // 3. Claim the bonus. The filter is the whole guarantee: it re-checks the
-    //    full window, the cap and the season against the account as it is now.
-    //    The account as it was before the claim is returned, for the undo.
-    const beforeClaim = await this.loyaltyModel
-      .findOneAndUpdate(
-        {
-          _id: account._id,
-          'purchaseStreak.seasonStartDate': seasonStart,
-          'purchaseStreak.bagsThisPeriod': {
-            $gte: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,
-          },
-          'purchaseStreak.completionsThisSeason': {
-            $lt: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_MAX_PER_SEASON,
-          },
-        },
-        {
-          $inc: {
-            'purchaseStreak.bagsThisPeriod': -GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,
-            'purchaseStreak.completionsThisSeason': 1,
-            'purchaseStreak.totalStreaksCompleted': 1,
-          },
-          $max: { 'purchaseStreak.periodStartDate': now },
-        },
-        { new: false, projection: { purchaseStreak: 1 } },
-      )
-      .lean<{ purchaseStreak?: PurchaseStreak | null }>();
-    if (!beforeClaim) {
-      return notCompleted;
-    }
-
+    // 3. Claim the bonus and pay it, in one transaction: a claim never commits
+    //    without its points, so a failed payment leaves nothing to undo. The
+    //    filter is the whole guarantee: it re-checks the full window, the cap
+    //    and the season against the account as it is now. With `orderId` it
+    //    also requires, and removes, the order's open claim, so one order
+    //    claims at most once, however often its work is run.
     const pointsAwarded = GAMIFICATION_CONSTANTS.PURCHASE_STREAK_POINTS;
+    const claim: { credited: LoyaltyAccountDocument | null } = { credited: null };
+    const session = await this.loyaltyModel.db.startSession();
     try {
-      await this.loyaltyService.addPoints(
-        userId,
-        {
-          amount: pointsAwarded,
-          reason: `Purchase streak completed: ${bags} bags in 15 days`,
-          bypassMultiplier: true,
-        },
-        {
-          code: PointReasonCode.PURCHASE_STREAK,
-          params: { bags, days: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_DAYS },
-        },
-      );
+      await session.withTransaction(async () => {
+        claim.credited = null;
+        const claimed = await this.loyaltyModel
+          .findOneAndUpdate(
+            {
+              _id: account._id,
+              'purchaseStreak.seasonStartDate': seasonStart,
+              'purchaseStreak.bagsThisPeriod': {
+                $gte: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,
+              },
+              'purchaseStreak.completionsThisSeason': {
+                $lt: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_MAX_PER_SEASON,
+              },
+              ...(orderId === undefined
+                ? {}
+                : {
+                    pointsHistory: {
+                      $elemMatch: { orderId: new Types.ObjectId(orderId), streakClaimOpen: true },
+                    },
+                  }),
+            },
+            {
+              $inc: {
+                'purchaseStreak.bagsThisPeriod':
+                  -GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,
+                'purchaseStreak.completionsThisSeason': 1,
+                'purchaseStreak.totalStreaksCompleted': 1,
+              },
+              $max: { 'purchaseStreak.periodStartDate': now },
+              ...(orderId === undefined
+                ? {}
+                : { $unset: { 'pointsHistory.$.streakClaimOpen': '' } }),
+            },
+            { new: false, projection: { _id: 1 }, session },
+          )
+          .lean<{ _id: Types.ObjectId }>();
+        if (!claimed) {
+          return;
+        }
+        claim.credited = await this.loyaltyService.creditPointsInTransaction(
+          userId,
+          {
+            amount: pointsAwarded,
+            reason: `Purchase streak completed: ${bags} bags in 15 days`,
+            bypassMultiplier: true,
+          },
+          {
+            code: PointReasonCode.PURCHASE_STREAK,
+            params: { bags, days: GAMIFICATION_CONSTANTS.PURCHASE_STREAK_DAYS },
+          },
+          session,
+        );
+        if (!claim.credited) {
+          // The account was just written in this transaction; unreachable
+          // unless it was removed meanwhile. Abort rather than keep the claim.
+          throw new NotFoundException(appError('LOYALTY_ACCOUNT_NOT_FOUND'));
+        }
+      });
     } catch (error) {
-      await this.undoPurchaseStreakClaim(
-        account._id,
-        seasonStart,
-        beforeClaim.purchaseStreak?.periodStartDate ?? null,
-        now,
-      );
       this.logger.error(
         `Purchase streak bonus of ${pointsAwarded} points for user ${userId} was not paid; ` +
-          `the claim was undone so a later pickup pays it`,
+          `nothing was claimed, so the retry of order ${orderId ?? 'none'} or a later pickup pays it`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
+    } finally {
+      await session.endSession();
     }
 
+    if (!claim.credited) {
+      return notCompleted;
+    }
+
+    // Badges and the leaderboard, after the commit; never throws.
+    await this.loyaltyService.afterPointsCredited(userId, claim.credited);
     this.logger.log(`Purchase streak completed! Awarded ${pointsAwarded} points to ${userId}`);
     return { completed: true, pointsAwarded };
-  }
-
-  /**
-   * Undo exactly what a purchase-streak claim did, in one atomic pipeline
-   * update: the lifetime count goes down by one; and, while the stored season
-   * is still the one claimed in, the 15 bags go back, the season count goes
-   * down by one, and the window start returns to what it was - only if it is
-   * still the one the claim wrote, so a later window another request opened
-   * since is kept. A season another pickup applied in between holds none of
-   * the claim: its bags and count are left as they are.
-   */
-  private async undoPurchaseStreakClaim(
-    accountId: Types.ObjectId,
-    claimedInSeason: Date,
-    previousWindowStart: Date | null,
-    claimedAt: Date,
-  ): Promise<void> {
-    const claimWrote =
-      previousWindowStart !== null && previousWindowStart > claimedAt
-        ? previousWindowStart
-        : claimedAt;
-    const sameSeason = { $eq: ['$purchaseStreak.seasonStartDate', claimedInSeason] };
-    const inClaimedSeason = (undone: unknown, field: string): unknown => ({
-      $cond: [sameSeason, undone, `$purchaseStreak.${field}`],
-    });
-    await this.loyaltyModel.updateOne({ _id: accountId }, [
-      {
-        $set: {
-          'purchaseStreak.bagsThisPeriod': inClaimedSeason(
-            {
-              $add: [
-                '$purchaseStreak.bagsThisPeriod',
-                GAMIFICATION_CONSTANTS.PURCHASE_STREAK_BAGS_REQUIRED,
-              ],
-            },
-            'bagsThisPeriod',
-          ),
-          'purchaseStreak.completionsThisSeason': inClaimedSeason(
-            { $add: ['$purchaseStreak.completionsThisSeason', -1] },
-            'completionsThisSeason',
-          ),
-          'purchaseStreak.totalStreaksCompleted': {
-            $add: ['$purchaseStreak.totalStreaksCompleted', -1],
-          },
-          'purchaseStreak.periodStartDate': inClaimedSeason(
-            {
-              $cond: [
-                { $eq: ['$purchaseStreak.periodStartDate', claimWrote] },
-                { $literal: previousWindowStart },
-                '$purchaseStreak.periodStartDate',
-              ],
-            },
-            'periodStartDate',
-          ),
-        },
-      },
-    ]);
   }
 
   // =============================================================================
@@ -1387,7 +1436,11 @@ export class GamificationService {
         })),
       },
       loginStreak: {
-        currentStreak: account.loginStreak?.currentStreak || 0,
+        // Day 0 in a season the account has not logged in yet: the count
+        // restarts at each season start (owner decision 6, 2026-10-26).
+        currentStreak: isNewSeason(account.loginStreak?.seasonStartDate, seasonStart)
+          ? 0
+          : account.loginStreak?.currentStreak || 0,
         pointsEarnedThisSeason: loginPoints,
         maxPointsPerSeason: GAMIFICATION_CONSTANTS.LOGIN_STREAK_MAX_POINTS_PER_SEASON,
         // Deprecated (expand/contract): app versions already installed read
@@ -1400,7 +1453,7 @@ export class GamificationService {
       purchaseStreak: {
         // Cap at bagsRequired so the UI shows at most 15/15. The stored count
         // can pass 15: once the season's bonuses are used up (nothing claims
-        // them), after a claim that was undone, and after one pickup that
+        // them), after a bonus that failed to pay, and after one pickup that
         // brought the window to 30 or more (a pickup claims at most once; the
         // next pickup inside the window claims the rest).
         bagsThisPeriod: Math.min(

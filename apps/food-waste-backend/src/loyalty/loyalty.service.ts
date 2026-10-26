@@ -41,11 +41,17 @@ import { LeaderboardNotificationService } from './services/leaderboard-notificat
 
 import { appError } from '../common/errors';
 import {
+  ORDER_COMPLETION_RETRY_DELAYS_MS,
   ORDER_EFFECTS,
   isOrderCompletionCode,
   sameKindAs,
+  type LeasedOrderWork,
+  type OrderCompletionWork,
   type OrderEffect,
 } from './utils/order-points-row.util';
+/** The wait before an order's first retry, written with its points. */
+const firstRetryDelayMs = (): number => ORDER_COMPLETION_RETRY_DELAYS_MS[0] ?? 0;
+
 interface TotalBagsResult {
   totalBags: number;
 }
@@ -249,15 +255,20 @@ export class LoyaltyService {
    * cannot store a transaction the apps can only show in English: the code
    * and params go on the row next to the English `addPointsDto.reason`, which
    * older app versions still read.
+   *
+   * `completion`, on an order's own points (pickup or delivery): the rest of
+   * the order's work, kept on its row in the same update as the points until
+   * that work is done (`completionPending`), so a failed step is retried.
    */
   async addPoints(
     userId: string,
     addPointsDto: AddPointsDto,
     reason: PointReason,
+    completion?: OrderCompletionWork,
   ): Promise<LoyaltyAccountDocument> {
     try {
       const account = await this.getLoyaltyAccount(userId);
-      const credit = this.pointsCredit(userId, account, addPointsDto, reason);
+      const credit = this.pointsCredit(userId, account, addPointsDto, reason, completion);
 
       const orderIdForLog =
         addPointsDto.orderId !== null &&
@@ -376,6 +387,7 @@ export class LoyaltyService {
     account: LoyaltyAccountDocument,
     addPointsDto: AddPointsDto,
     reason: PointReason,
+    completion?: OrderCompletionWork,
   ): {
     filter: FilterQuery<LoyaltyAccount>;
     update: UpdateQuery<LoyaltyAccount>;
@@ -395,10 +407,8 @@ export class LoyaltyService {
     // purchase-streak marker (`streakBagsCounted`) and `orderEffectsPending`.
     const isOrderCompletion =
       addPointsDto.orderId !== undefined && isOrderCompletionCode(reason.code);
-    const pointTransaction: PointTransaction & {
-      streakBagsCounted?: boolean;
-      orderEffectsPending?: string[];
-    } = {
+    const createdAt = new Date();
+    const pointTransaction: PointTransaction = {
       amount: multipliedPoints,
       type: 'earned',
       reason: addPointsDto.reason,
@@ -406,13 +416,24 @@ export class LoyaltyService {
       ...(reason.params ? { reasonParams: reason.params } : {}),
       orderId: addPointsDto.orderId ? new Types.ObjectId(addPointsDto.orderId) : undefined,
       offerId: addPointsDto.offerId ? new Types.ObjectId(addPointsDto.offerId) : undefined,
-      createdAt: new Date(),
+      createdAt,
       expiresAt: addPointsDto.expiresAt
         ? new Date(addPointsDto.expiresAt)
         : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year default
       ...(addPointsDto.bagCount ? { bagCount: addPointsDto.bagCount } : {}),
       ...(isOrderCompletion
         ? { streakBagsCounted: false, orderEffectsPending: Object.values(ORDER_EFFECTS) }
+        : {}),
+      ...(isOrderCompletion && completion !== undefined
+        ? {
+            completionPending: {
+              merchantId: completion.merchantId,
+              completedAt: completion.completedAt,
+              bags: completion.bags,
+              attempts: 0,
+              nextAttemptAt: new Date(createdAt.getTime() + firstRetryDelayMs()),
+            },
+          }
         : {}),
     };
 
@@ -454,6 +475,116 @@ export class LoyaltyService {
     };
 
     return { filter, update, points: multipliedPoints };
+  }
+
+  /**
+   * The order's work is all done: its retry state comes off its points row.
+   * A failure here only means the sweep runs the (idempotent) steps once more.
+   */
+  async finishOrderCompletion(userId: string, orderId: string): Promise<void> {
+    await this.loyaltyModel.updateOne(
+      {
+        userId: new Types.ObjectId(userId),
+        pointsHistory: {
+          $elemMatch: {
+            orderId: new Types.ObjectId(orderId),
+            completionPending: { $exists: true },
+          },
+        },
+      },
+      { $unset: { 'pointsHistory.$.completionPending': '' } },
+    );
+  }
+
+  /**
+   * Takes up to `limit` orders whose retry is due at `now`, oldest due first.
+   * Each is leased by a conditional update on the `nextAttemptAt` it was read
+   * with, so two sweeps never run the same order; the lease moves it to its
+   * next retry (or parks it, on the last), so an order that fails every time
+   * goes to the back and never holds up the ones behind it.
+   */
+  async leaseDueOrderCompletions(now: Date, limit: number): Promise<LeasedOrderWork[]> {
+    const due = await this.loyaltyModel.aggregate<{
+      _id: Types.ObjectId;
+      userId: Types.ObjectId;
+      orderId: Types.ObjectId;
+      pending: {
+        merchantId: string;
+        completedAt: Date;
+        bags: number;
+        attempts?: number;
+        nextAttemptAt: Date;
+      };
+    }>([
+      { $match: { 'pointsHistory.completionPending.nextAttemptAt': { $lte: now } } },
+      { $limit: limit },
+      {
+        $project: {
+          userId: 1,
+          row: {
+            $filter: {
+              input: '$pointsHistory',
+              as: 'row',
+              cond: {
+                $and: [
+                  { $eq: [{ $type: '$$row.completionPending.nextAttemptAt' }, 'date'] },
+                  { $lte: ['$$row.completionPending.nextAttemptAt', now] },
+                ],
+              },
+            },
+          },
+        },
+      },
+      { $unwind: '$row' },
+      { $sort: { 'row.completionPending.nextAttemptAt': 1 } },
+      { $limit: limit },
+      { $project: { userId: 1, orderId: '$row.orderId', pending: '$row.completionPending' } },
+    ]);
+
+    const leased: LeasedOrderWork[] = [];
+    for (const order of due) {
+      const attempt = (order.pending.attempts ?? 0) + 1;
+      const nextDelay = ORDER_COMPLETION_RETRY_DELAYS_MS[attempt];
+      const lastAttempt = nextDelay === undefined;
+      const result = await this.loyaltyModel.updateOne(
+        {
+          _id: order._id,
+          pointsHistory: {
+            $elemMatch: {
+              orderId: order.orderId,
+              'completionPending.nextAttemptAt': order.pending.nextAttemptAt,
+            },
+          },
+        },
+        lastAttempt
+          ? {
+              $set: { 'pointsHistory.$.completionPending.parkedAt': now },
+              $unset: { 'pointsHistory.$.completionPending.nextAttemptAt': '' },
+              $inc: { 'pointsHistory.$.completionPending.attempts': 1 },
+            }
+          : {
+              $set: {
+                'pointsHistory.$.completionPending.nextAttemptAt': new Date(
+                  now.getTime() + nextDelay,
+                ),
+              },
+              $inc: { 'pointsHistory.$.completionPending.attempts': 1 },
+            },
+      );
+      if (result.modifiedCount !== 1) {
+        continue;
+      }
+      leased.push({
+        userId: order.userId.toHexString(),
+        orderId: order.orderId.toHexString(),
+        merchantId: order.pending.merchantId,
+        completedAt: new Date(order.pending.completedAt),
+        bags: order.pending.bags,
+        attempt,
+        lastAttempt,
+      });
+    }
+    return leased;
   }
 
   /**

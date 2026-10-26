@@ -60,6 +60,15 @@ const inSeason = (row: StreakLedgerRow, seasonStart: Date): boolean =>
 export const isSameSeason = (stored: Date | null | undefined, seasonStart: Date): boolean =>
   stored instanceof Date && stored.getTime() === seasonStart.getTime();
 
+/**
+ * Whether `seasonStart` is a season other than the one a counter was stored
+ * for. A counter never stored (null: before the season counters) is not a new
+ * season: it is recounted, not restarted. Used by both streaks, so the login
+ * day count and the purchase window restart on the same rule.
+ */
+export const isNewSeason = (stored: Date | null | undefined, seasonStart: Date): boolean =>
+  stored instanceof Date && !isSameSeason(stored, seasonStart);
+
 /** Bags the award was paid at: its params, or the number in the legacy text. */
 function bagsAtAward(row: StreakLedgerRow): number | null {
   const fromParams = row.reasonParams?.bags;
@@ -169,7 +178,7 @@ export function purchaseStreakThisSeason(
   const awards = ledger.filter(isPurchaseAward);
   const completionsThisSeason = awards.filter(row => inSeason(row, seasonStart)).length;
 
-  if (storedSeason !== null) {
+  if (isNewSeason(storedSeason, seasonStart)) {
     return {
       bagsThisPeriod: 0,
       periodStartDate: now,

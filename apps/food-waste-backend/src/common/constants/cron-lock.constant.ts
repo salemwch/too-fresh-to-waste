@@ -94,6 +94,8 @@ export const CronLockName = {
   PRIVATE_UPLOAD_SWEEP: 'order-issues.private-upload-sweep',
   REVIEW_OWNER_NOTICE_SWEEP: 'reviews.owner-notice-sweep',
   SEASON_WINNER_NOTICE_SWEEP: 'voting.winner-notice-sweep',
+  LOYALTY_ORDER_COMPLETION_SWEEP: 'loyalty.order-completion-sweep',
+  LOYALTY_OWED_ORDER_SWEEP: 'loyalty.owed-order-points-sweep',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

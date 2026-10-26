@@ -111,7 +111,11 @@ describe('Referral windows - against a real MongoDB replica set', () => {
     Object.assign(service, {
       loyaltyModel: accounts,
       seasonModel: seasons,
-      loyaltyService: { addPoints },
+      // The bonus credit, inside the claim's transaction.
+      loyaltyService: {
+        creditPointsInTransaction: addPoints,
+        afterPointsCredited: jest.fn().mockResolvedValue(undefined),
+      },
       logger: { log: jest.fn(), warn: jest.fn(), error: logError },
     });
   });
@@ -345,26 +349,30 @@ describe('Referral windows - against a real MongoDB replica set', () => {
       );
     });
 
-    it('logs an unpaid bonus with its ids and keeps the referral completed', async () => {
-      addPoints.mockRejectedValue(new Error('ledger down'));
+    // The claim and its payment commit together (W-A, 2026-10-26). A failed
+    // payment used to leave the referral COMPLETED and unpaid, logged only.
+    it('a bonus that fails to pay leaves the referral PENDING, throws for the retry, and the retry pays it once', async () => {
+      addPoints.mockRejectedValueOnce(new Error('ledger down'));
       const friend = new Types.ObjectId();
       const referrer = await referrerWith({ friendReferrals: [friendReferral(friend, DAY_MS)] });
 
       await expect(
         service.updateFriendBagCount(friend.toHexString(), FRIEND_BAGS, new Date()),
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow(`referrer ${referrer.toHexString()}: ledger down`);
+      expect((await accountOf(referrer))?.friendReferrals[0]).toMatchObject({
+        status: FriendReferralStatus.PENDING,
+        friendBagCount: FRIEND_BAGS,
+      });
+
+      // The order's retry: the same order, so its bags are not counted again.
+      await service.updateFriendBagCount(friend.toHexString(), 0, new Date());
+      await service.updateFriendBagCount(friend.toHexString(), 0, new Date());
 
       expect((await accountOf(referrer))?.friendReferrals[0]).toMatchObject({
         status: FriendReferralStatus.COMPLETED,
+        friendBagCount: FRIEND_BAGS,
       });
-      expect(logError).toHaveBeenCalledWith(
-        expect.stringMatching(
-          new RegExp(
-            `NOT paid: referrer ${referrer.toHexString()}, friend ${friend.toHexString()}`,
-          ),
-        ),
-        expect.anything(),
-      );
+      expect(addPoints).toHaveBeenCalledTimes(2);
     });
   });
 

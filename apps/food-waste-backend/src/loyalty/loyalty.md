@@ -305,6 +305,30 @@ confirmation
 `gamificationService.updateBusinessOrderCount(merchantUserId)` on pickup
 confirmation
 
+### Order completion work is retried from MongoDB
+
+`order.completed` runs in process (EventEmitter2), so nothing redelivers it. The
+order's points row is written with `completionPending` (merchant, completion
+time, bags, `nextAttemptAt`), in the same update as the points. When every step
+(friend bag count, purchase streak, business order count, community goal, season
+bags, merchant leaderboard) succeeds it is removed; otherwise
+`OrderCompletionSweepTask` (every 5 minutes,
+`CronSchedule.LOYALTY_ORDER_COMPLETION_SWEEP`) runs the steps again at 5m, 15m,
+1h, 3h and 6h, then parks the row (`parkedAt`) and logs it for a person. Every
+step keys on the order, so a retry pays exactly once.
+
+When the order's points themselves fail to pay, no row is written, so the order
+is the record: `OwedOrderPointsSweepTask` (hourly,
+`CronSchedule.LOYALTY_OWED_ORDER_SWEEP`) reads completed orders (PICKED_UP or
+COMPLETED at `pickedUpAt`, DELIVERED at `deliveredAt`) from the last 48 hours,
+older than 15 minutes, through the `{ status, pickedUpAt }` and
+`{ status, deliveredAt }` indexes, and pays any without its own points row
+through the event's path (once: the credit refuses a second row for an order).
+
+A referral bonus is claimed (PENDING -> COMPLETED) and paid in one transaction.
+A payment that fails rolls the claim back and fails the order's step, so the
+order's retry claims and pays it, once.
+
 ### 4. Login Streak
 
 **Rules:**
@@ -313,6 +337,8 @@ confirmation
 - **Max 120 points per season** (resets when a new season - `VotingCycle` -
   starts)
 - Streak breaks if user doesn't log in for >1 day
+- The day count restarts at each season start, like every other season counter
+  (owner decision 2026-10-26): the first login of a new season is day 1
 
 **Implementation** (`gamification.service.ts:324`)
 
@@ -324,6 +350,8 @@ confirmation
   `seasonStartDate` is not the current season's (see
   `utils/streak-season.util.ts`)
 - Tracks `longestStreak` for historical stats
+- The day and its points commit in one transaction: a login whose points fail to
+  pay leaves the day unclaimed, so the next login pays it
 
 **Integration Point:** AuthService should call
 `gamificationService.recordDailyLogin(userId)` after successful login
@@ -342,6 +370,9 @@ confirmation
 - Tracks `bagsThisPeriod` and `periodStartDate`
 - Awards points when threshold reached and the season has bonuses left; the
   claim is a conditional update, so concurrent pickups pay once
+- The claim and its points commit in one transaction; an order claims at most
+  once (`streakClaimOpen` on its points row), and a failed payment is paid by
+  the order's retry or the next pickup
 - Resets period if 15 days expire
 
 **Integration Point:** OrderService must call
