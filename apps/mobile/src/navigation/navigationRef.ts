@@ -128,6 +128,17 @@ export function navigateFromNotification(data: NotificationNavData): void {
     return;
   }
 
+  // Last-week "save more bags to qualify" reminder → the leaderboard, where the season card is
+  if (trigger === 'season_qualify_reminder') {
+    resetTo([
+      {
+        name: 'MainStack',
+        state: { index: 1, routes: [{ name: 'MainTabs' }, { name: 'Leaderboard' }] },
+      },
+    ]);
+    return;
+  }
+
   // Fallback → MainStack root (home tab)
   resetTo([{ name: 'MainStack' }]);
 }

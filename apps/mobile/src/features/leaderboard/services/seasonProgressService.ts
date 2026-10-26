@@ -20,10 +20,14 @@ export const seasonProgressService = {
     }
   },
 
-  /** Records that the "spot locked in" sheet was shown for the season in play. */
-  async markLockedInSeen(): Promise<void> {
+  /**
+   * Records that the "spot locked in" sheet of season `cycleId` was shown. The
+   * server ignores it once that season is no longer in play.
+   */
+  async markLockedInSeen(cycleId: string): Promise<void> {
+    const body: ApiSchemas['MarkLockedInSeenDto'] = { cycleId };
     try {
-      await apiClient.post('/loyalty/season-progress/locked-in-seen');
+      await apiClient.post('/loyalty/season-progress/locked-in-seen', body);
     } catch (error) {
       throw toServiceError(error);
     }

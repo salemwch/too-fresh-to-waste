@@ -152,10 +152,11 @@ jest.mock('../../hooks/usePrizeClaim', () => ({
   useClaimDiscount: () => mockMutation,
 }));
 
-// Honours `enabled` too: the closed-season screen must not ask for it.
+// As React Query does: a disabled query fetches nothing but keeps the data it
+// had, so a season that closed while the screen was open still has progress.
 jest.mock('../../hooks/useSeasonProgress', () => ({
   useSeasonProgress: (enabled: boolean) => ({
-    data: enabled && !mockState.progressFailed ? mockState.progress : undefined,
+    data: mockState.progressFailed ? undefined : mockState.progress,
     isLoading: enabled && mockState.progress === undefined && !mockState.progressFailed,
     isError: enabled && mockState.progressFailed,
     refetch: jest.fn(() => Promise.resolve()),
@@ -911,15 +912,51 @@ describe('lock in your spot', () => {
     expect(renderScreen().getByTestId('season-lock-error')).toBeTruthy();
   });
 
-  it('shows no card and asks for no progress once no season runs', () => {
+  it("ignores a closed season's leftover progress: no card, no chip, no sheet", () => {
     mockState.cycle = null;
     mockState.claimStatus = claimStatus({});
-    mockState.progress = seasonProgress();
+    mockState.progress = seasonProgress(LOCKED_IN);
 
     const screen = renderScreen();
 
     expect(screen.queryByTestId(/^season-lock-/)).toBeNull();
     expect(screen.queryByText(/bags? to go$/)).toBeNull();
+    expect(screen.queryByText(L.lockedInSheetTitle)).toBeNull();
+  });
+
+  it('marks the sheet seen for the season it was shown for', () => {
+    mockState.progress = seasonProgress(LOCKED_IN);
+
+    const screen = renderScreen();
+    act(() => {
+      fireEvent.press(screen.getByText(L.lockedInSheetCta));
+    });
+
+    expect(mockMarkSeen).toHaveBeenCalledWith('c2');
+  });
+
+  it.each<[string, Partial<PrizeClaimStatusResponse>]>([
+    ['discount', { eligiblePrizeType: PrizeType.DISCOUNT, rank: 8 }],
+    ['winner', { eligiblePrizeType: PrizeType.GRAND_PRIZE, rank: 1 }],
+  ])('waits for the closed season %s sheet rather than stacking on it', (_label, over) => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = claimStatus(over);
+    mockState.progress = seasonProgress(LOCKED_IN);
+
+    expect(renderScreen().queryByText(L.lockedInSheetTitle)).toBeNull();
+  });
+
+  it('draws the discount rule below the last player in line for the prize, not at rank N', () => {
+    // Three slots; rank 3 is short of the bags, so rank 5 is the third in line.
+    mockState.entries = board().map(row =>
+      [1, 2, 5].includes(row.rank) ? { ...row, prizeNow: true } : row,
+    );
+    mockState.progress = seasonProgress({ lockedInSeen: true });
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.discountBand, { rank: 6, percent: 15 }))).toBeTruthy();
+    expect(screen.queryByText(fill(L.discountBand, { rank: 4, percent: 15 }))).toBeNull();
   });
 
   it('tells the player on their own row how many bags they still need', () => {
@@ -976,6 +1013,17 @@ describe('lock in your spot', () => {
 
     expect(screen.getByTestId('prize-info-season-rule')).toBeTruthy();
     expect(screen.getByText(L.whoCanWinTitle)).toBeTruthy();
+    // The running season's own minimum (25 in the fixture), not the default 18.
+    const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+    expect(
+      screen.getByText(
+        fill(L.qualifyRule_other, {
+          count: 25,
+          start: new Date('2026-10-01T00:00:00.000Z').toLocaleDateString('en', day),
+          end: new Date(FUTURE).toLocaleDateString('en', day),
+        }),
+      ),
+    ).toBeTruthy();
     expect(screen.getByText(fill(L.winnersRule_other, { count: 3 }))).toBeTruthy();
   });
 

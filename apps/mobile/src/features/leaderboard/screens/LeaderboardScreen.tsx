@@ -154,11 +154,14 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
    * season runs; the closed season speaks through the claim status.
    */
   const {
-    data: seasonProgress,
+    data: progressData,
     isLoading: progressLoading,
     isError: progressFailed,
     refetch: refetchProgress,
   } = useSeasonProgress(seasonRunning);
+  // A disabled query keeps its last data: a closed season's progress must
+  // not drive the chip or the sheet.
+  const seasonProgress = seasonRunning ? progressData : undefined;
   const markLockedInSeen = useMarkLockedInSeen();
   // A number or null, so renderItem and the rows keep a stable input.
   const bagsToQualify =
@@ -208,6 +211,20 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const prizeRanks = seasonRunning ? activeCycle.recipientCount : (closedRanks ?? 0);
   // Medals and the winning rule follow the cutoff only once it is known.
   const rowPrizeRanks = prizesKnown ? prizeRanks : 0;
+  /*
+   * Where winning stops. The grand prize goes to the first qualified ranks,
+   * so while a season runs and the server names who is in line (`prizeNow`),
+   * a qualified player below rank N can be one of them: the rule is drawn
+   * after the last row in line, never above it.
+   */
+  const cutAfterRank = useMemo(
+    () =>
+      allEntries.reduce(
+        (last, entry) => (entry.prizeNow === true && entry.rank > last ? entry.rank : last),
+        prizeRanks,
+      ),
+    [allEntries, prizeRanks],
+  );
   /*
    * After the close the server has decided, on the rank the season froze at:
    * `eligiblePrizeType` is the grand prize only when the season elected one
@@ -285,10 +302,11 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     !showDiscountModal &&
     !showPrizeModal;
   const { mutate: markSeen } = markLockedInSeen;
+  const lockedInCycleId = seasonProgress?.cycleId ?? null;
   const closeLockedIn = useCallback(() => {
     setLockedInDismissed(true);
-    markSeen();
-  }, [markSeen]);
+    if (lockedInCycleId !== null) markSeen(lockedInCycleId);
+  }, [markSeen, lockedInCycleId]);
 
   const openPrizeModal = useCallback(() => setShowPrizeModal(true), []);
   const closePrizeModal = useCallback(() => setShowPrizeModal(false), []);
@@ -370,7 +388,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
          * and it names what the ranks below it do get — the medals alone say
          * "these three are special" without saying what the others receive.
          */}
-        {prizesKnown && item.rank === prizeRanks + 1 && (
+        {prizesKnown && item.rank === cutAfterRank + 1 && (
           <View style={styles.cutline}>
             <View style={styles.cutlineRule} />
             <Text style={styles.cutlineText}>
@@ -382,9 +400,9 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         <LeaderboardRow entry={item} prizeRanks={rowPrizeRanks} bagsToQualify={bagsToQualify} />
       </>
     ),
-    // prizeRanks is the season's real winner count, so the medals and the rule
-    // follow it rather than the module default.
-    [prizesKnown, prizeRanks, rowPrizeRanks, discountPercent, bagsToQualify, t],
+    // The medals follow the season's real winner count (rowPrizeRanks), the rule
+    // the last row in line for the prize (cutAfterRank), never the module default.
+    [prizesKnown, cutAfterRank, rowPrizeRanks, discountPercent, bagsToQualify, t],
   );
 
   /*

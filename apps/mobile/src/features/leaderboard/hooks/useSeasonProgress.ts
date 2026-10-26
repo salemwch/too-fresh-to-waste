@@ -31,10 +31,10 @@ export function useSeasonProgress(enabled = true) {
 export function useMarkLockedInSeen() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => seasonProgressService.markLockedInSeen(),
-    onMutate: () => {
+    mutationFn: (cycleId: string) => seasonProgressService.markLockedInSeen(cycleId),
+    onMutate: (cycleId: string) => {
       queryClient.setQueryData<SeasonProgress | null>(SEASON_PROGRESS_KEY, progress =>
-        progress ? { ...progress, lockedInSeen: true } : progress,
+        progress?.cycleId === cycleId ? { ...progress, lockedInSeen: true } : progress,
       );
     },
   });

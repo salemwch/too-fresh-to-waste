@@ -130,7 +130,7 @@ describe('the season race chips (concept D)', () => {
     );
 
     expect(getByText('Prize')).toBeTruthy();
-    expect(getByLabelText('Would win the grand prize now')).toBeTruthy();
+    expect(getByLabelText('In line for the grand prize now')).toBeTruthy();
   });
 
   it.each([
