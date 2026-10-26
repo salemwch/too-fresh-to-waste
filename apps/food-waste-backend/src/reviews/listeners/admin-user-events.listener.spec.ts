@@ -1,4 +1,5 @@
-import { Types } from 'mongoose';
+import { Logger } from '@nestjs/common';
+import { mongo, Types } from 'mongoose';
 
 import {
   AdminUserDeletedEvent,
@@ -52,13 +53,6 @@ describe('ReviewsAdminUserEventsListener', () => {
         { averageRating: 4.33, totalReviews: 3 },
         { session: null },
       );
-    });
-
-    it('recomputes every affected shop after a cascade restore', async () => {
-      await listener.handleUserRestoredLegacy(
-        new AdminUserRestoredEvent(USER_ID, 'admin-1', 'admin@test.com'),
-      );
-      expect(refreshedShops()).toEqual([SHOP_A, SHOP_B]);
     });
 
     it('reads the shops before the reviews change, from the same reviews it changes', async () => {
@@ -116,68 +110,101 @@ describe('ReviewsAdminUserEventsListener', () => {
     });
   });
 
-  describe('cascade restore', () => {
-    it('should restore only cascade-deleted reviews', async () => {
-      const event = new AdminUserRestoredEvent(USER_ID, 'admin-1', 'admin@test.com');
+  // What a restore brings back, keeps deleted and recomputes is proven against
+  // a real MongoDB with the unique index: review-cascade-restore.integration.spec.ts.
+  // Here, only the errors that must not be mistaken for an index refusal.
+  describe('cascade restore: an error that is not the index refusing a review', () => {
+    const HIDDEN = [
+      { _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60b01'), orderId: new Types.ObjectId() },
+      { _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60b02'), orderId: new Types.ObjectId() },
+    ];
+    let bulkWrite: jest.Mock;
+    let errorLog: jest.SpyInstance;
 
-      await listener.handleUserRestoredLegacy(event);
-
-      expect(mockReviewModel.updateMany).toHaveBeenCalledWith(
-        {
-          reviewerId: new Types.ObjectId(USER_ID),
-          isDeleted: true,
-          deletionReason: 'user_account_deleted',
-        },
-        {
-          $set: { isDeleted: false },
-          $unset: { deletedAt: 1, deletedBy: 1, deletionReason: 1 },
-        },
-      );
+    beforeEach(() => {
+      const exec = jest.fn().mockResolvedValue(HIDDEN);
+      const chain = {
+        setOptions: () => chain,
+        sort: () => chain,
+        select: () => chain,
+        lean: () => ({ exec }),
+      };
+      Object.assign(mockReviewModel, {
+        find: jest.fn().mockReturnValue(chain),
+        // Not async: for the shops it hands back a chain, as Mongoose does.
+        // eslint-disable-next-line @typescript-eslint/promise-function-async
+        distinct: jest.fn((field: string) =>
+          field === 'orderId'
+            ? Promise.resolve([])
+            : { setOptions: jest.fn().mockResolvedValue([SHOP_A]) },
+        ),
+      });
+      bulkWrite = jest.fn();
+      (mockReviewModel as unknown as { collection: unknown }).collection = { bulkWrite };
+      errorLog = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     });
-  });
 
-  describe('moderation-deleted reviews are NOT restored', () => {
-    it('should not match moderation-deleted reviews because deletionReason differs', async () => {
-      // The query explicitly filters by deletionReason: 'user_account_deleted'
-      // Moderation deletions use different reasons like 'Violates community guidelines'
-      const event = new AdminUserRestoredEvent(USER_ID, 'admin-1', 'admin@test.com');
-
-      await listener.handleUserRestoredLegacy(event);
-
-      const updateFilter = mockReviewModel.updateMany.mock.calls[0][0];
-      expect(updateFilter.deletionReason).toBe('user_account_deleted');
-      // A moderation-deleted review with deletionReason: 'Violates guidelines'
-      // would NOT match this filter
-    });
-  });
-
-  describe('delete → restore lifecycle', () => {
-    it('should soft-delete on user deletion and restore on user restoration', async () => {
-      const deleteEvent = new AdminUserDeletedEvent(
-        USER_ID,
-        'admin-1',
-        'admin@test.com',
-        false,
-        'banned',
+    const restore = async (): Promise<void> => {
+      await listener.handleUserRestoredLegacy(
+        new AdminUserRestoredEvent(USER_ID, 'admin-1', 'admin@test.com'),
       );
-      const restoreEvent = new AdminUserRestoredEvent(USER_ID, 'admin-1', 'admin@test.com');
+    };
 
-      await listener.handleUserDeletedLegacy(deleteEvent);
+    it.each([
+      ['a write error other than a duplicate key', [{ code: 121, index: 0, errmsg: 'invalid' }]],
+      ['a batch that failed with no write error (write concern)', []],
+    ])('%s fails the restore: logged, no shop recomputed', async (_label, writeErrors) => {
+      bulkWrite.mockRejectedValue(
+        new mongo.MongoBulkWriteError(
+          { message: 'bulk write failed', code: 121, writeErrors: writeErrors as never },
+          { modifiedCount: 1 } as never,
+        ),
+      );
 
-      const deleteFilter = mockReviewModel.updateMany.mock.calls[0][0];
-      const deleteUpdate = mockReviewModel.updateMany.mock.calls[0][1];
-      expect(deleteFilter.reviewerId).toEqual(new Types.ObjectId(USER_ID));
-      expect(deleteUpdate.$set.deletionReason).toBe('user_account_deleted');
+      await expect(restore()).resolves.toBeUndefined();
 
-      mockReviewModel.updateMany.mockClear();
-      mockChain.setOptions.mockResolvedValue({ modifiedCount: 2 });
-      mockReviewModel.updateMany.mockReturnValue(mockChain);
+      expect(errorLog).toHaveBeenCalledWith(
+        `Failed to restore reviews for user ${USER_ID}`,
+        expect.any(mongo.MongoBulkWriteError),
+      );
+      expect(mockEstablishmentModel.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
 
-      await listener.handleUserRestoredLegacy(restoreEvent);
+    it('a database error fails the restore: logged, no shop recomputed', async () => {
+      bulkWrite.mockRejectedValue(new Error('connection reset'));
 
-      const restoreFilter = mockReviewModel.updateMany.mock.calls[0][0];
-      expect(restoreFilter.deletionReason).toBe('user_account_deleted');
-      expect(restoreFilter.isDeleted).toBe(true);
+      await expect(restore()).resolves.toBeUndefined();
+
+      expect(errorLog).toHaveBeenCalledWith(
+        `Failed to restore reviews for user ${USER_ID}`,
+        expect.objectContaining({ message: 'connection reset' }),
+      );
+      expect(mockEstablishmentModel.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('each review is written alone, unordered, only while still hidden by the cascade', async () => {
+      bulkWrite.mockResolvedValue({ modifiedCount: 2 });
+
+      await restore();
+
+      expect(bulkWrite).toHaveBeenCalledWith(
+        HIDDEN.map(({ _id }) => ({
+          updateOne: {
+            filter: {
+              reviewerId: new Types.ObjectId(USER_ID),
+              isDeleted: true,
+              deletionReason: 'user_account_deleted',
+              _id,
+            },
+            update: {
+              $set: { isDeleted: false },
+              $unset: { deletedAt: '', deletedBy: '', deletionReason: '' },
+            },
+          },
+        })),
+        { ordered: false },
+      );
+      expect(refreshedShops()).toEqual([SHOP_A]);
     });
   });
 });

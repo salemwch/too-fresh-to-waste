@@ -432,7 +432,8 @@ describe('ReviewOwnerNotifier - the new-review email is owed until it is sent (r
         $unset: { ownerNoticeSentAt: '' },
       },
     );
-    await notifier.sendOwed();
+    // A notice the sweep queued waits before it is taken again (L1-16).
+    await notifier.sendOwed(afterGrace());
     await runQueuedJobs();
 
     // Resend answers the second from its idempotency record instead of mailing.

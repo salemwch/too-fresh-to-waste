@@ -2,6 +2,7 @@ import { anonymizeClosedAccounts } from './20261022-01-anonymize-closed-accounts
 import { reviewPointsBackfill } from './20261024-01-review-points-backfill';
 import { unsetReviewMetadataShares } from './20261025-01-unset-review-metadata-shares';
 import { oneLiveReviewPerOrder } from './20261025-02-one-live-review-per-order';
+import { reviewsBelongToAnOrder } from './20261026-01-reviews-belong-to-an-order';
 import type { Migration } from './migration';
 
 /**
@@ -21,4 +22,5 @@ export const MIGRATIONS: readonly Migration[] = [
   reviewPointsBackfill,
   unsetReviewMetadataShares,
   oneLiveReviewPerOrder,
+  reviewsBelongToAnOrder,
 ];

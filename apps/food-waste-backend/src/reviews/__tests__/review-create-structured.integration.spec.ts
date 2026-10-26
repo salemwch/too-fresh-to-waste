@@ -490,6 +490,43 @@ describe('Creating a review: stars and highlights only (real MongoDB, HTTP)', ()
       expect(await reviewRows(s)).toHaveLength(0);
     });
 
+    // Shapes every reader counts as a live review of the order, but which the
+    // partial unique index does not reach until migration 20261026-01 runs:
+    // the duplicate check must not let a second review in meanwhile.
+    it.each([
+      ['its orderId stored as a string', (s: Scene) => ({ orderId: s.orderId, isDeleted: false })],
+      [
+        'isDeleted stored as null',
+        (s: Scene) => ({ orderId: new Types.ObjectId(s.orderId), isDeleted: null }),
+      ],
+      ['no isDeleted at all', (s: Scene) => ({ orderId: new Types.ObjectId(s.orderId) })],
+    ])('a live review of the order with %s makes it reviewed', async (_label, shape) => {
+      const s = await scene();
+      await db()
+        .collection('reviews')
+        .insertOne({
+          reviewerId: new Types.ObjectId(s.reviewerId),
+          establishmentId: new Types.ObjectId(s.establishmentId),
+          type: 'order',
+          overallRating: 4,
+          status: ReviewStatus.APPROVED,
+          ...shape(s),
+        });
+
+      const r = await post(minimal(s));
+
+      expect({ status: r.status, code: r.code }).toEqual({
+        status: 409,
+        code: 'REVIEW_ALREADY_EXISTS',
+      });
+      expect(
+        await db()
+          .collection('reviews')
+          .countDocuments({ orderId: { $in: [s.orderId, new Types.ObjectId(s.orderId)] } }),
+      ).toBe(1);
+      expect(await reviewRows(s)).toHaveLength(0);
+    });
+
     it('a deleted review of the order does not count: the order can be reviewed again', async () => {
       const s = await scene();
       await db()

@@ -6,6 +6,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Queue } from 'bull';
 import { FilterQuery, Model, Types } from 'mongoose';
 
+import { nextSweepAt } from '../common/utils/sweep-backoff.util';
+
 import {
   Establishment,
   EstablishmentDocument,
@@ -49,6 +51,13 @@ export const REVIEW_OWNER_NOTICE_GRACE_MS = 5 * 60 * 1000;
 /** Owed notices queued per sweep; the next sweep takes the rest. */
 const SWEEP_BATCH = 100;
 
+/**
+ * The longest a notice the sweep queued waits before it is queued again. The
+ * wait starts at the grace and doubles; six hours keeps a notice that fails
+ * for days tried four times a day inside its window.
+ */
+export const REVIEW_OWNER_NOTICE_MAX_SWEEP_WAIT_MS = 6 * 60 * 60 * 1000;
+
 /** A rating at or below this reaches the merchant as high priority. */
 const LOW_RATING = 2;
 
@@ -66,6 +75,12 @@ interface OwedReview {
   tags?: string[];
   comment?: string | null;
   ownerNoticeSentTo?: Types.ObjectId[];
+}
+
+interface SweptNotice {
+  _id: Types.ObjectId;
+  ownerNoticeSweptCount?: number;
+  ownerNoticeNextSweepAt?: Date | null;
 }
 
 interface Recipient {
@@ -264,9 +279,14 @@ export class ReviewOwnerNotifier {
 
   /**
    * The catch-up: queues again every notice owed for longer than the grace,
-   * oldest claim first, at most SWEEP_BATCH. A notice whose job still waits,
-   * runs or backs off is not queued twice (same job id). Drops an owed notice
-   * whose review left the window. Returns how many it queued.
+   * at most SWEEP_BATCH. A notice whose job still waits, runs or backs off is
+   * not queued twice (same job id). Drops an owed notice whose review left
+   * the window. Returns how many it queued.
+   *
+   * Each notice it queues waits before it is taken again (`nextSweepAt`,
+   * doubling from the grace), and a notice never swept is read first, oldest
+   * claim first. So notices whose delivery fails every time cannot fill every
+   * batch: a newer owed notice is reached by the next sweep.
    */
   async sendOwed(now: Date = new Date()): Promise<number> {
     const windowStart = new Date(now.getTime() - NEW_REVIEW_NOTICE_WINDOW_MS);
@@ -287,20 +307,54 @@ export class ReviewOwnerNotifier {
       .find({
         ...this.owedFilter(now),
         ownerNotifiedAt: { $lte: new Date(now.getTime() - REVIEW_OWNER_NOTICE_GRACE_MS) },
+        // Matches a missing field as well as null: never swept.
+        $or: [{ ownerNoticeNextSweepAt: null }, { ownerNoticeNextSweepAt: { $lte: now } }],
       })
-      .sort({ ownerNotifiedAt: 1 })
+      // Never swept (null) sorts first.
+      .sort({ ownerNoticeNextSweepAt: 1, ownerNotifiedAt: 1 })
       .limit(SWEEP_BATCH)
-      .select('_id')
-      .lean<{ _id: Types.ObjectId }[]>()
+      .select('_id ownerNoticeSweptCount ownerNoticeNextSweepAt')
+      .lean<SweptNotice[]>()
       .exec();
 
     let queued = 0;
-    for (const { _id } of owed) {
-      if (await this.enqueue(_id.toString())) {
+    for (const notice of owed) {
+      if (await this.enqueue(notice._id.toString())) {
         queued += 1;
+        await this.deferNextSweep(notice, now);
       }
     }
     return queued;
+  }
+
+  /**
+   * Steps a queued notice aside until its wait is over. Only from the state
+   * this sweep read: two sweeps at once (the cron lock prevents it) count it
+   * once.
+   */
+  private async deferNextSweep(notice: SweptNotice, now: Date): Promise<void> {
+    const sweptCount = notice.ownerNoticeSweptCount ?? 0;
+    await this.reviewModel
+      .updateOne(
+        {
+          _id: notice._id,
+          ownerNoticePending: true,
+          ownerNoticeNextSweepAt: notice.ownerNoticeNextSweepAt ?? null,
+        },
+        {
+          $set: {
+            ownerNoticeSweptCount: sweptCount + 1,
+            ownerNoticeNextSweepAt: nextSweepAt(
+              sweptCount,
+              now,
+              REVIEW_OWNER_NOTICE_GRACE_MS,
+              REVIEW_OWNER_NOTICE_MAX_SWEEP_WAIT_MS,
+            ),
+          },
+        },
+        { timestamps: false },
+      )
+      .exec();
   }
 
   /** Owed, public and inside the window. Served by the `owner_notice_pending` index. */
