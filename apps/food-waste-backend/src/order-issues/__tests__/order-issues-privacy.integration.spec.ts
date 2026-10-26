@@ -255,19 +255,15 @@ describe('Issue reports in deletion and export - against a real MongoDB replica 
       expect(bucket.has(`${BUCKET}/${String(r.photoPath)}`)).toBe(false);
     });
 
-    it('the RabbitMQ transport erases too', async () => {
+    it('a hard delete erases too', async () => {
       const consumer = await user();
       const r = await reportOf(consumer, { photo: false });
       const listener = new OrderIssuesAdminUserEventsListener(privacy);
 
       await expect(
-        listener.handleUserDeletedRabbitMQ({
-          userId: consumer.toString(),
-          adminId: 'a',
-          adminEmail: 'a@test.local',
-          hardDelete: true,
-          deletionReason: 'admin',
-        }),
+        listener.handleUserDeletedLegacy(
+          new AdminUserDeletedEvent(consumer.toString(), 'a', 'a@test.local', true, 'admin'),
+        ),
       ).resolves.toBeUndefined();
 
       expect((await issueModel.findById(r.issueId).lean())?.description).toBeNull();

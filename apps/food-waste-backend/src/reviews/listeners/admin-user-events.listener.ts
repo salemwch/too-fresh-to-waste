@@ -1,8 +1,6 @@
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
-import { plainToClass } from 'class-transformer';
 import { Model, Types } from 'mongoose';
 
 import {
@@ -62,28 +60,6 @@ export class AdminUserEventsListener {
     await this.softDeleteUserReviews(event);
   }
 
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.user.deleted',
-    queue: 'foodwaste.reviews.user-deleted',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserDeletedRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminUserDeletedEvent, msg);
-      await this.softDeleteUserReviews(event);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.user.deleted for reviews`, error);
-      return new Nack(true);
-    }
-  }
-
   // ============================================
   // USER RESTORED HANDLERS
   // ============================================
@@ -91,28 +67,6 @@ export class AdminUserEventsListener {
   @OnEvent('admin.user.restored')
   async handleUserRestoredLegacy(event: AdminUserRestoredEvent): Promise<void> {
     await this.restoreCascadeDeletedReviews(event.userId);
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.user.restored',
-    queue: 'foodwaste.reviews.user-restored',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserRestoredRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminUserRestoredEvent, msg);
-      await this.restoreCascadeDeletedReviews(event.userId);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.user.restored for reviews`, error);
-      return new Nack(true);
-    }
   }
 
   // ============================================

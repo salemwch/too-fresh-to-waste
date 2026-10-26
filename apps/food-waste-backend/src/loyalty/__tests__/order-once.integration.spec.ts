@@ -1,9 +1,8 @@
 /**
  * One order, counted once - against a real MongoDB replica set and a real Redis.
  *
- * `order.completed` can arrive more than once: the in-process event and the
- * RabbitMQ copy both reach the listener, and the broker redelivers a message
- * whose consumer stopped before acknowledging it. Everything the listener
+ * `order.completed` can arrive more than once (an event replayed after a
+ * handler stopped part way, or emitted again by a retried caller). Everything the listener
  * does for an order must therefore count once per order, whatever the number
  * of deliveries, and a delivery that stopped part way must be finished by the
  * next one rather than lost:
@@ -410,7 +409,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       const event = completed(userId, orderId, merchantId, 1);
 
       await listener.handleOrderCompletedLegacy(event);
-      await listener.handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(event)) as object);
+      await listener.handleOrderCompletedLegacy(event);
 
       expect(await countersOf(referrerId, merchantId)).toEqual({
         friendBagCount: 1,
@@ -421,13 +420,13 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       });
     });
 
-    it('the in-process event and the broker copy at the same moment change each counter once', async () => {
+    it('the same event processed twice at the same moment changes each counter once', async () => {
       const { userId, referrerId, merchantId, orderId } = await setUp();
       const event = completed(userId, orderId, merchantId, 1);
 
       await Promise.all([
         listener.handleOrderCompletedLegacy(event),
-        listener.handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(event)) as object),
+        listener.handleOrderCompletedLegacy(event),
       ]);
 
       expect(await countersOf(referrerId, merchantId)).toEqual({

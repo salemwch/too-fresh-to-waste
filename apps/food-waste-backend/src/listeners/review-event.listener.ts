@@ -1,4 +1,3 @@
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
@@ -56,10 +55,10 @@ export interface ReviewModeratedEvent {
  * analytics jobs and cache writes that nothing ran.
  * `queue-job-handlers.spec.ts` fails on any job queued without a handler.
  *
- * Every event keeps its subscription (RabbitMQ when the event is routed there,
- * EventEmitter2 otherwise), so a durable queue is always drained. Reviews
- * are no longer edited (`PATCH /reviews/:id` is gone), so `review.updated`
- * is drained and needs nothing.
+ * `review.updated`, `review.deleted` and `review.analyzed` have no handler:
+ * reviews are no longer edited (`PATCH /reviews/:id` is gone), a deletion's
+ * stats are recomputed in its own transaction, and nothing produces
+ * `review.analyzed` since structured reviews (2026-10-24).
  */
 @Injectable()
 export class ReviewEventListener {
@@ -68,26 +67,6 @@ export class ReviewEventListener {
   constructor(private readonly ownerNotifier: ReviewOwnerNotifier) {}
 
   // ==================== REVIEW CREATED ====================
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'review.created',
-    queue: 'foodwaste.reviews.created',
-    queueOptions: {
-      durable: true,
-      deadLetterExchange: 'foodwaste.events.dlx',
-      messageTtl: 86400000, // 24 hours
-    },
-  })
-  async handleReviewCreatedEventRabbitMQ(payload: unknown): Promise<void | Nack> {
-    try {
-      await this.processReviewCreated(payload as ReviewCreatedEvent);
-    } catch (error) {
-      this.logger.error('[RabbitMQ] Failed to process review created event:', error);
-      // The claim is atomic, so a redelivery never announces a review twice.
-      return new Nack(true);
-    }
-  }
 
   @OnEvent('review.created')
   async handleReviewCreatedEventLegacy(payload: ReviewCreatedEvent): Promise<void> {
@@ -108,43 +87,7 @@ export class ReviewEventListener {
     await this.ownerNotifier.notifyIfPublic(payload.review._id.toString());
   }
 
-  // ==================== REVIEW UPDATED ====================
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'review.updated',
-    queue: 'foodwaste.reviews.updated',
-    queueOptions: {
-      durable: true,
-      deadLetterExchange: 'foodwaste.events.dlx',
-      messageTtl: 86400000, // 24 hours
-    },
-  })
-  handleReviewUpdatedEventRabbitMQ(_payload: unknown): void {
-    // Reviews are no longer edited; a message still queued is drained.
-  }
-
   // ==================== REVIEW MODERATED ====================
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'review.moderated',
-    queue: 'foodwaste.reviews.moderated',
-    queueOptions: {
-      durable: true,
-      deadLetterExchange: 'foodwaste.events.dlx',
-      messageTtl: 86400000, // 24 hours
-    },
-  })
-  async handleReviewModeratedEventRabbitMQ(payload: unknown): Promise<void | Nack> {
-    try {
-      await this.processReviewModerated(payload as ReviewModeratedEvent);
-    } catch (error) {
-      this.logger.error('[RabbitMQ] Failed to process review moderated event:', error);
-      // The claim is atomic, so a redelivery never announces a review twice.
-      return new Nack(true);
-    }
-  }
 
   @OnEvent('review.moderated')
   async handleReviewModeratedEventLegacy(payload: ReviewModeratedEvent): Promise<void> {
@@ -164,39 +107,6 @@ export class ReviewEventListener {
     }
     // Whatever the event says, the notifier acts on the status stored now.
     await this.ownerNotifier.notifyIfPublic(payload.reviewId);
-  }
-
-  // ==================== DELETED, ANALYZED: nothing to do ====================
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'review.deleted',
-    queue: 'foodwaste.reviews.deleted',
-    queueOptions: {
-      durable: true,
-      deadLetterExchange: 'foodwaste.events.dlx',
-      messageTtl: 86400000, // 24 hours
-    },
-  })
-  handleReviewDeletedEventRabbitMQ(_payload: unknown): void {
-    // Stats were recomputed in the deletion's transaction.
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'review.analyzed',
-    queue: 'foodwaste.reviews.analyzed',
-    queueOptions: {
-      durable: true,
-      deadLetterExchange: 'foodwaste.events.dlx',
-      messageTtl: 86400000, // 24 hours
-    },
-  })
-  handleReviewAnalyzedEventRabbitMQ(_payload: unknown): void {
-    // Nothing produces review.analyzed since structured reviews (2026-10-24):
-    // the content pass that emitted it is gone. This only drains messages
-    // left in the durable queue from before then; remove the subscription in
-    // a later release, once that queue is empty.
   }
 
   // ==================== HELPERS ====================

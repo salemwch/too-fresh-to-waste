@@ -10,8 +10,8 @@
  *
  * Every hop here is the real code - OrdersService, OrderManagementService,
  * CommissionService, DonationsService, the donations OrderEventsListener, and
- * EventBusService routing through the EventEmitter2 adapter with RabbitMQ off,
- * which is how the in-process path runs. What is replaced: the Konnect wallet
+ * EventBusService publishing on EventEmitter2, which is how every event runs.
+ * What is replaced: the Konnect wallet
  * and payout ledger (a separate provider-side concern, asserted as called),
  * the detail read each flow returns, caches, and logging.
  *
@@ -29,7 +29,6 @@ import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { OrderManagementService } from '../../src/admin/services/order-management.service';
 import { OrderCompletedEvent, OrderRefundedEvent } from '../../src/common/events';
-import { EventEmitter2Adapter } from '../../src/common/services/event-bus/adapters/eventemitter2.adapter';
 import { EventBusService } from '../../src/common/services/event-bus/event-bus.service';
 import { DonationsService } from '../../src/donations/donations.service';
 import { OrderEventsListener } from '../../src/donations/listeners/order-events.listener';
@@ -332,11 +331,7 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       emitted.push('order.refunded');
       pending.push(listener.handleOrderRefundedLegacy(event));
     });
-    const eventBus = new EventBusService(
-      { emit: jest.fn() } as never, // RabbitMQ: must never be reached with it disabled
-      new EventEmitter2Adapter(emitter),
-      { get: (_key: string, fallback?: string) => fallback } as never,
-    );
+    const eventBus = new EventBusService(emitter);
 
     payout = {
       findByOrderId: jest.fn().mockResolvedValue(null),
@@ -591,9 +586,9 @@ describe('Pickup and admin refund - events, commission and charity against a rea
       expect(await pooled()).toBe(0);
     });
 
-    // RabbitMQ can deliver order.completed after order.refunded (a redelivery,
-    // a slow consumer). The refund then finds no pledge to reverse, so the late
-    // completion must not book one.
+    // order.completed can be handled after order.refunded (emit does not await
+    // async listeners, or the completion is replayed). The refund then finds no
+    // pledge to reverse, so the late completion must not book one.
     it('a completion handled after the refund never leaves a pledge', async () => {
       const { orderId, customerId } = await readyOrder('cash');
       held = [];

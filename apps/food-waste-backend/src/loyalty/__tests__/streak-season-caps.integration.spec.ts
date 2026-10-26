@@ -24,7 +24,6 @@
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
 
-import { Nack } from '@golevelup/nestjs-rabbitmq';
 import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Schema, Types } from 'mongoose';
 
@@ -1764,10 +1763,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       const listener = listenerFor();
 
       await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
-      // The broker's copy of the same event, after its JSON round trip.
-      await listener.handleOrderCompletedRabbitMQ(
-        JSON.parse(JSON.stringify(completed(userId, orderId, 8))) as object,
-      );
+      await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
 
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
       expect(await purchaseStreakOf(userId)).toMatchObject({
@@ -1776,7 +1772,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       });
     });
 
-    it('the in-process event and the broker copy, processed at the same moment, count the bags once', async () => {
+    it('the same event processed twice at the same moment counts the bags once', async () => {
       freezeAt(now);
       await season(S2_START, S2_END, 'ACTIVE');
       const userId = await nearlyFull();
@@ -1785,9 +1781,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
 
       await Promise.all([
         listener.handleOrderCompletedLegacy(completed(userId, orderId, 8)),
-        listener.handleOrderCompletedRabbitMQ(
-          JSON.parse(JSON.stringify(completed(userId, orderId, 8))) as object,
-        ),
+        listener.handleOrderCompletedLegacy(completed(userId, orderId, 8)),
       ]);
 
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
@@ -1816,33 +1810,6 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
       await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
 
-      expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
-      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
-      expect(await purchaseStreakOf(userId)).toMatchObject({
-        bagsThisPeriod: 7,
-        completionsThisSeason: 1,
-      });
-    });
-
-    // Mutation: the listener swallows a failed step and acknowledges the
-    // message, so nothing ever delivers it again and the order's remaining
-    // effects (its bags, the merchant's referral count) are lost.
-    it('a step that fails is requeued by the broker, and the redelivery finishes the order', async () => {
-      freezeAt(now);
-      await season(S2_START, S2_END, 'ACTIVE');
-      const userId = await nearlyFull();
-      const orderId = new Types.ObjectId().toHexString();
-      const listener = listenerFor();
-      jest
-        .spyOn(gamification, 'updatePurchaseStreak')
-        .mockRejectedValueOnce(new Error('write conflict'));
-      const message = JSON.parse(JSON.stringify(completed(userId, orderId, 8))) as object;
-
-      const first = await listener.handleOrderCompletedRabbitMQ(message);
-      expect(first).toBeInstanceOf(Nack);
-      expect(await purchaseStreakOf(userId)).toMatchObject({ bagsThisPeriod: 14 });
-
-      await expect(listener.handleOrderCompletedRabbitMQ(message)).resolves.toBeUndefined();
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
       expect(await purchaseStreakOf(userId)).toMatchObject({
@@ -1888,7 +1855,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       });
 
       await listener.handleOrderCompletedLegacy(delivered);
-      await listener.handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(delivered)) as object);
+      await listener.handleOrderCompletedLegacy(delivered);
 
       expect(await rowsWithCode(userId, 'ORDER_DELIVERY')).toHaveLength(1);
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
@@ -1900,7 +1867,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
 
     // Mutation: the listener passes the time it runs instead of the event's
     // `completedAt`, and a pickup of the previous season opens the new one.
-    it('a pickup of the previous season, delivered by the broker after the next started, is judged in its own season', async () => {
+    it('a pickup of the previous season, processed after the next started, is judged in its own season', async () => {
       const completedAt = new Date(S2_START.getTime() - HOUR_MS);
       freezeAt(new Date(S2_START.getTime() + 2 * HOUR_MS));
       await season(S1_START, S2_START, 'EXPIRED');
@@ -1922,7 +1889,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
         { itemCount: 8 },
       );
 
-      await listenerFor().handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(late)) as object);
+      await listenerFor().handleOrderCompletedLegacy(late);
 
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(0);

@@ -174,8 +174,7 @@ describe('DonationsService charity ledger — against a real MongoDB', () => {
   // PM2 workers race: two redeliveries both pass the findOne guard, one
   // insert wins the orderId unique index and the other gets E11000. That is
   // the losing worker's normal path - the donation exists - so it must not
-  // surface as DONATION_FAILED (which makes RabbitMQ redeliver for nothing)
-  // and must not count the money twice.
+  // surface as DONATION_FAILED and must not count the money twice.
   it('treats a concurrent duplicate as success, and counts the pledge once', async () => {
     const orderId = new Types.ObjectId();
     await donate(orderId); // the other worker, first

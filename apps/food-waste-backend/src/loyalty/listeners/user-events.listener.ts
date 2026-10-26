@@ -2,17 +2,11 @@
  * User Events Listener for Loyalty Module
  * Handles user-related events to manage loyalty program interactions
  *
- * Dual-mode listener:
- * - @OnEvent: Legacy EventEmitter2 (fallback)
- * - @RabbitSubscribe: RabbitMQ message broker (production)
- *
  * @module loyalty/listeners
  */
 
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { plainToClass } from 'class-transformer';
 import * as Sentry from '@sentry/node';
 
 import { UserRegisteredEvent } from '../../common/events';
@@ -31,28 +25,6 @@ export class UserEventsListener {
   @OnEvent('user.registered')
   async handleUserRegisteredLegacy(event: UserRegisteredEvent): Promise<void> {
     await this.processUserRegistration(event);
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.registered',
-    queue: 'foodwaste.loyalty.user-registered',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserRegisteredRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(UserRegisteredEvent, msg);
-      await this.processUserRegistration(event);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.registered event for loyalty`, error);
-      return new Nack(true);
-    }
   }
 
   private async processUserRegistration(event: UserRegisteredEvent): Promise<void> {

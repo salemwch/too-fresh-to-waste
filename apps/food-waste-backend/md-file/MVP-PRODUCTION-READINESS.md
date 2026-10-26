@@ -1,5 +1,8 @@
 # MVP Production Readiness Report
 
+> Removed 2026-10-26: the RabbitMQ transport this report describes is gone;
+> every event goes through EventBusService on EventEmitter2.
+
 **Date:** 2026-01-23 **Status:** ✅ **READY FOR PRODUCTION LAUNCH**
 **Timeline:** 3-5 days to deploy
 

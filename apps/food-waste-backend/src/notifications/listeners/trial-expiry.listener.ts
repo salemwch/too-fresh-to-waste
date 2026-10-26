@@ -1,4 +1,3 @@
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
@@ -7,7 +6,6 @@ import { Model, Types } from 'mongoose';
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { User, type UserDocument } from '../../users/schemas/user.schema';
 import { noticeLocale, trialExpiredCopy, trialExpiringSoonCopy } from '../i18n/notification-copy';
-import { plainToClass } from 'class-transformer';
 
 import {
   EstablishmentTrialExpiringSoonEvent,
@@ -19,10 +17,6 @@ import { NotificationPriority, NotificationTrigger } from '../types/notification
 
 /**
  * Listener for merchant trial lifecycle events emitted by the daily trial-expiry scanner.
- *
- * Dual-mode listener (same pattern as AdminEstablishmentEventsListener):
- * - @OnEvent: EventEmitter2 fallback (used when RABBITMQ_ENABLED=false)
- * - @RabbitSubscribe: RabbitMQ broker (production)
  *
  * Emits in-app + email notification to the merchant owner. The scanner itself
  * handles the state transition (setting subscriptionStatus='suspended') — this
@@ -69,28 +63,6 @@ export class TrialExpiryListener {
   @OnEvent('establishment.trial.expiring_soon')
   async handleTrialExpiringSoonLegacy(event: EstablishmentTrialExpiringSoonEvent): Promise<void> {
     await this.sendExpiringSoonNotification(event);
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'establishment.trial.expiring_soon',
-    queue: 'foodwaste.notifications.trial-expiring-soon',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000, // 24h — warning is time-sensitive, drop if not delivered in a day
-      },
-    },
-  })
-  async handleTrialExpiringSoonRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(EstablishmentTrialExpiringSoonEvent, msg);
-      await this.sendExpiringSoonNotification(event);
-    } catch (error) {
-      this.logger.error('Failed to process establishment.trial.expiring_soon from RabbitMQ', error);
-      return new Nack(true);
-    }
   }
 
   private async sendExpiringSoonNotification(
@@ -149,28 +121,6 @@ export class TrialExpiryListener {
   @OnEvent('establishment.trial.expired')
   async handleTrialExpiredLegacy(event: EstablishmentTrialExpiredEvent): Promise<void> {
     await this.sendTrialExpiredNotification(event);
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'establishment.trial.expired',
-    queue: 'foodwaste.notifications.trial-expired',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleTrialExpiredRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(EstablishmentTrialExpiredEvent, msg);
-      await this.sendTrialExpiredNotification(event);
-    } catch (error) {
-      this.logger.error('Failed to process establishment.trial.expired from RabbitMQ', error);
-      return new Nack(true);
-    }
   }
 
   private async sendTrialExpiredNotification(event: EstablishmentTrialExpiredEvent): Promise<void> {

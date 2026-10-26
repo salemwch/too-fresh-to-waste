@@ -1,23 +1,16 @@
 /**
  * Event Bus Interface
  *
- * Abstraction layer for publish/subscribe pattern that supports:
- * - EventEmitter2 (in-memory, legacy)
- * - RabbitMQ (persistent, distributed)
+ * The publish side of the in-process event bus (EventEmitter2).
  *
- * This interface enables:
- * - Zero-downtime migration from EventEmitter2 to RabbitMQ
- * - Feature flag-based rollout (per-event control)
- * - Instant rollback without code changes
- *
- * @see EventBusService for routing logic
+ * @see EventBusService
  */
 export interface IEventBus {
   /**
    * Publish an event to the event bus
    *
    * @param eventName - Event name (e.g., 'admin.user.suspended')
-   * @param payload - Event payload (must be serializable to JSON)
+   * @param payload - Event payload
    * @returns Promise that resolves when event is published
    */
   emit(eventName: string, payload: object): Promise<void>;

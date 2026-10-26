@@ -1,8 +1,6 @@
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
-import { plainToClass } from 'class-transformer';
 import { Model, Types } from 'mongoose';
 
 import { AdminUserDeletedEvent } from '../../common/events/admin-user.events';
@@ -24,28 +22,6 @@ export class AdminUserEventsListener {
   @OnEvent('admin.user.deleted')
   async handleUserDeletedLegacy(event: AdminUserDeletedEvent): Promise<void> {
     await this.softDeleteUserDonations(event);
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.user.deleted',
-    queue: 'foodwaste.donations.user-deleted',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserDeletedRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminUserDeletedEvent, msg);
-      await this.softDeleteUserDonations(event);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.user.deleted for donations`, error);
-      return new Nack(true);
-    }
   }
 
   // ============================================

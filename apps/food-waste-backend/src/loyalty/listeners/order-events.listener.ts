@@ -2,18 +2,12 @@
  * Order Events Listener for Loyalty Module
  * Handles order-related events to award loyalty points and update gamification
  *
- * Dual-mode listener:
- * - @OnEvent: Legacy EventEmitter2 (fallback)
- * - @RabbitSubscribe: RabbitMQ message broker (production)
- *
  * @module loyalty/listeners
  */
 
 import { PointReasonCode } from '@foodwaste/shared';
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { plainToClass } from 'class-transformer';
 
 import { hasErrorCode } from '../../common/errors';
 import { OrderCompletedEvent } from '../../common/events';
@@ -48,13 +42,13 @@ export class OrderEventsListener {
   // ============================================
 
   /**
-   * LEGACY: EventEmitter2 handler for order completion
+   * EventEmitter2 handler for order completion
    */
   @OnEvent('order.completed')
   async handleOrderCompletedLegacy(event: OrderCompletedEvent): Promise<void> {
     // EventEmitter cannot retry and must not break the emitter's flow; the
-    // failure is logged at error level with the order id. The broker's copy
-    // of the same event is requeued and finishes the order.
+    // failure is logged at error level with the order id, and a replay of the
+    // same event finishes the order (every step counts once).
     try {
       await this.processOrderLoyalty(event);
     } catch (error) {
@@ -66,37 +60,10 @@ export class OrderEventsListener {
   }
 
   /**
-   * RABBITMQ: Message broker handler for order completion
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'order.completed',
-    queue: 'foodwaste.loyalty.order-completed',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000, // 24 hours
-      },
-    },
-  })
-  async handleOrderCompletedRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(OrderCompletedEvent, msg);
-      await this.processOrderLoyalty(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process order.completed event for loyalty`, error);
-      return new Nack(true); // Requeue for retry
-    }
-  }
-
-  /**
    * Shared logic: Award loyalty points and update gamification
    *
-   * Throws on a failed step, so RabbitMQ requeues the message: every step
-   * counts once per order, so the redelivery skips what was done and finishes
-   * the rest. (Requeued messages keep their 24-hour TTL, then dead-letter.)
+   * Throws on a failed step: every step counts once per order, so a replay of
+   * the event skips what was done and finishes the rest.
    *
    * SAFETY FALLBACK: Creates loyalty account if it doesn't exist
    * - Primary: Account created on registration (user-events.listener)
@@ -107,8 +74,8 @@ export class OrderEventsListener {
 
     const totalBags = event.metadata?.itemCount ?? 1;
     const pointsToAward = totalBags * this.POINTS_PER_BAG;
-    // A delivered order emits order.completed too; a message queued before
-    // deliveryMode existed was a pickup.
+    // A delivered order emits order.completed too; an event without
+    // deliveryMode is a pickup.
     const delivered = event.metadata?.deliveryMode === 'delivery';
     const pickupPoints: AddPointsDto = {
       amount: pointsToAward,
@@ -156,10 +123,10 @@ export class OrderEventsListener {
       }
     }
 
-    // A queued event carries completedAt as an ISO string. Referral windows
-    // and the season are judged by when the order completed, not when this
-    // ran, as long as the referral or cycle is still open to it: the referral
-    // sweep waits out the queue TTL, the season cron does not.
+    // completedAt may be a Date or an ISO string (a serialised event).
+    // Referral windows and the season are judged by when the order completed,
+    // not when this ran, as long as the referral or cycle is still open to it:
+    // the referral sweep waits out a grace period, the season cron does not.
     const completedAt = new Date(event.completedAt);
 
     // Everything below counts once per order, however often the event

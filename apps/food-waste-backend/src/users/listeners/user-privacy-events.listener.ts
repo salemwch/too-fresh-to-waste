@@ -2,17 +2,11 @@
  * User Privacy Events Listener
  * Handles privacy and compliance-related user events
  *
- * Dual-mode listener:
- * - @OnEvent: Legacy EventEmitter2 (fallback)
- * - @RabbitSubscribe: RabbitMQ message broker (production)
- *
  * @module users/listeners
  */
 
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { plainToClass } from 'class-transformer';
 
 import { UserPrivacyConsentUpdatedEvent } from '../events/user.events';
 
@@ -25,37 +19,11 @@ export class UserPrivacyEventsListener {
   // ============================================
 
   /**
-   * LEGACY: EventEmitter2 handler for privacy consent updates
+   * EventEmitter2 handler for privacy consent updates
    */
   @OnEvent('user.privacy_consent.updated')
   handlePrivacyConsentUpdatedLegacy(event: UserPrivacyConsentUpdatedEvent): void {
     this.processPrivacyConsentUpdate(event);
-  }
-
-  /**
-   * RABBITMQ: Message broker handler for privacy consent updates
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.privacy_consent.updated',
-    queue: 'foodwaste.users.privacy-consent-updated',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000, // 24 hours
-      },
-    },
-  })
-  handlePrivacyConsentUpdatedRabbitMQ(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserPrivacyConsentUpdatedEvent, msg);
-      this.processPrivacyConsentUpdate(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.privacy_consent.updated event`, error);
-      return new Nack(true); // Requeue for retry - important for compliance
-    }
   }
 
   /**

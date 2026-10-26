@@ -1,5 +1,4 @@
 import { Types } from 'mongoose';
-import { Nack } from '@golevelup/nestjs-rabbitmq';
 
 import { OrderCompletedEvent } from '../../common/events';
 import { findInvalidDonationIds, OrderEventsListener } from '../listeners/order-events.listener';
@@ -192,7 +191,7 @@ describe('OrderEventsListener order.refunded', () => {
     expect(reverseForOrder).toHaveBeenCalledWith(orderId, 'Spoiled');
   });
 
-  it('skips a malformed order id instead of throwing into the broker forever', async () => {
+  it('skips a malformed order id instead of throwing', async () => {
     await listener.handleOrderRefundedLegacy({
       orderId: 'not-an-id',
       reason: 'x',
@@ -202,15 +201,15 @@ describe('OrderEventsListener order.refunded', () => {
     expect(reverseForOrder).not.toHaveBeenCalled();
   });
 
-  it('asks RabbitMQ to requeue when the reversal fails, so it is not lost', async () => {
+  it('throws a failed reversal on, so the emitter logs it instead of it passing silently', async () => {
     reverseForOrder.mockRejectedValue(new Error('write conflict'));
 
-    const result = await listener.handleOrderRefundedRabbitMQ({
-      orderId: new Types.ObjectId().toString(),
-      reason: 'x',
-      refundedAt: new Date().toISOString(),
-    });
-
-    expect(result).toBeInstanceOf(Nack);
+    await expect(
+      listener.handleOrderRefundedLegacy({
+        orderId: new Types.ObjectId().toString(),
+        reason: 'x',
+        refundedAt: new Date(),
+      }),
+    ).rejects.toThrow('write conflict');
   });
 });

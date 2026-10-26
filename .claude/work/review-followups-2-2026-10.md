@@ -96,6 +96,13 @@ frontmatter passed locally.
       the cancel path throws `ORDER_NOT_CANCELLABLE` (MA-2); a backend spec ties
       `MOBILE_DEEP_LINK` and the Konnect fallback to `MOBILE_APP_SCHEME`, and
       `registration-chains.md` names it (D1).
+- [ ] W-I2 (from W-B) `UserLifecycleEventsListener`,
+      `UserPrivacyEventsListener`, `UserSecurityEventsListener` are in no
+      module, so they never ran. They only log (email and IP: personal data) and
+      hold TODOs. Delete them and their tests, after proving the TODOs that
+      matter exist elsewhere: a password change revokes the other sessions, a
+      privacy-consent update is stored. Any that does not exist becomes a
+      finding, not a silent drop.
 - [ ] W-J Scripts and docs: credential masking with fixed strings, not regex,
       with a script test (L1-25, RG-5); `mutate-changed.sh` handles renames and
       a missing merge base (L1-26); README check case rule decided (L1-27);

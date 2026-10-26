@@ -5,9 +5,9 @@ interceptors and middleware, guards, pipes, the event bus, Redis cache, the cron
 lock, and the constants other modules agree on. `CommonModule` is **not**
 `@Global`: a module that needs `CronLockService`, `CacheService`,
 `EventBusService` and the rest imports it. It imports `ConfigModule`,
-`ThrottlerModule`, `RedisModule` and `RabbitMQModule.forRoot()` and exports the
-services listed under Services. This file summarises by sub-area; the specs
-named in each row are the proof.
+`ThrottlerModule` and `RedisModule` and exports the services listed under
+Services. This file summarises by sub-area; the specs named in each row are the
+proof.
 
 ## Routes
 
@@ -80,7 +80,7 @@ Specs: `guards/query-complexity.guard.spec.ts`,
 | ------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CronLockService`        | `services/cron-lock.service.ts`                                                            | `runExclusive(name, ttlMs, task)`: `SET NX PX` with a per-attempt token, released by a Lua compare-and-delete; **fails closed** (skips the run) when Redis is down; skips when `PROCESS_ROLE` does not run scheduled work |
 | `CacheService`           | `services/cache.service.ts`                                                                | Redis cache-aside, fail-silent, SCAN-based prefix delete; `acquireOnce` is the atomic once-per-window check across PM2 workers and fails open                                                                             |
-| `EventBusService`        | `services/event-bus/`                                                                      | routes an event to RabbitMQ or EventEmitter2 per `RABBITMQ_ENABLED` and the `RABBITMQ_ENABLED_EVENTS` glob list                                                                                                           |
+| `EventBusService`        | `services/event-bus/`                                                                      | publishes an event in process on EventEmitter2, where `@OnEvent` listeners receive it (the RabbitMQ transport was removed 2026-10-26)                                                                                     |
 | `SentryService`          | `services/sentry.service.ts`                                                               | error tracking; `constants/sensitive-env-keys.ts` redacts secret-looking environment variables from reports                                                                                                               |
 | `FirebaseAdminService`   | `services/firebase-admin.service.ts`                                                       | FCM client from a service account file or JSON                                                                                                                                                                            |
 | `SupabaseStorageService` | `services/supabase-storage.service.ts`                                                     | uploads; `verifyPrivateBucket` checks the private bucket at startup                                                                                                                                                       |
@@ -132,7 +132,6 @@ Names only (read here, defaults live with each reader):
 - `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILES_SAMPLE_RATE`
 - `LOG_LEVEL`, `LOGS_DIR`, `PERF_LOGGING`, `SLOW_QUERY_THRESHOLD_MS`,
   `ENABLE_QUERY_MONITORING`
-- `RABBITMQ_ENABLED`, `RABBITMQ_ENABLED_EVENTS`, `RABBITMQ_EXCHANGE`
 - `TRUSTED_PROXY_SECRET`
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`,
   `SUPABASE_PRIVATE_BUCKET`, `SUPABASE_MAX_FILE_SIZE_MB`

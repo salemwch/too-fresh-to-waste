@@ -60,10 +60,10 @@ body names) and on `GET stats`; every other route is the caller's own.
   retries, removed when finished, deterministic job id).
 - No `@Cron`.
 - Consumed: `admin.user.deleted` and `admin.user.restored`
-  (`listeners/admin-user-events.listener.ts`, EventEmitter and RabbitMQ; the
-  deletion saves then turns off the person's switches, once), and
-  `establishment.trial.expiring_soon` and `establishment.trial.expired`
-  (`listeners/trial-expiry.listener.ts`, which queues the notice).
+  (`listeners/admin-user-events.listener.ts`; the deletion saves then turns off
+  the person's switches, once), and `establishment.trial.expiring_soon` and
+  `establishment.trial.expired` (`listeners/trial-expiry.listener.ts`, which
+  queues the notice).
 - Emitted: `notification.sent`, `notification.delivered`, `notification.failed`,
   `analytics.tracked`, and the `sms.*` operational events from the SMS service.
 

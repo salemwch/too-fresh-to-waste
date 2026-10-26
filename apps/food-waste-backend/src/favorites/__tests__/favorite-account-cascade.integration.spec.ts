@@ -222,13 +222,13 @@ describe('Account closure and favoriteCount (real MongoDB replica set)', () => {
 
     await Promise.all([
       listener.handleUserDeletedLegacy(deleted(user)),
-      listener.handleUserDeletedRabbitMQ({ ...deleted(user) }),
+      listener.handleUserDeletedLegacy(deleted(user)),
     ]);
     expect(await Promise.all(items.map(count))).toEqual([1, 1, 1]);
 
     await Promise.all([
       listener.handleUserRestoredLegacy(restored(user)),
-      listener.handleUserRestoredRabbitMQ({ ...restored(user) }),
+      listener.handleUserRestoredLegacy(restored(user)),
     ]);
     expect(await Promise.all(items.map(count))).toEqual([2, 2, 2]);
   });

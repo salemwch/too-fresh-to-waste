@@ -2,8 +2,8 @@
  * The admin delete / restore cascade, against a real MongoDB replica set.
  *
  * `admin.user.deleted` and `admin.user.restored` carry the user id as a
- * string: `UsersService.softDelete` / `restore` take it from the route, and
- * the RabbitMQ path rebuilds the event from JSON. Five listeners react by
+ * string: `UsersService.softDelete` / `restore` take it from the route.
+ * Five listeners react by
  * filtering their own collection on that id.
  *
  * Every `@Prop({ type: Types.ObjectId })` path in this codebase is `Mixed`,
@@ -384,7 +384,7 @@ describe('Admin delete / restore cascade - string event ids against ObjectId-sto
         { userId: target },
         { $set: { globalPushEnabled: false, globalEmailEnabled: true, globalSmsEnabled: true } },
       );
-      // The EventEmitter and RabbitMQ paths can both deliver the same deletion.
+      // The same deletion can arrive twice (the daily task republishes a lost one).
       await notifications.handleUserDeletedLegacy(deleted(String(target)));
       await notifications.handleUserDeletedLegacy(deleted(String(target)));
       await notifications.handleUserRestoredLegacy(restored(String(target)));

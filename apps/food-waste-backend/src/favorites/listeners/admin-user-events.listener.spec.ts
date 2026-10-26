@@ -12,7 +12,7 @@ const restored = (id = USER_ID): AdminUserRestoredEvent =>
   new AdminUserRestoredEvent(id, 'admin-1', 'admin@test.com');
 
 /**
- * The routing: each delivery path hands the user id to FavoritesService, and
+ * The routing: the event hands the user id to FavoritesService, and
  * a failure never escapes into the event bus. What the cascade does to the
  * favourites, the lists and the offers' counts is proven against real
  * documents in src/favorites/__tests__/favorite-account-cascade.integration.spec.ts
@@ -36,21 +36,8 @@ describe('FavoritesAdminUserEventsListener', () => {
   afterEach(() => jest.restoreAllMocks());
 
   describe('on delete', () => {
-    it.each([
-      [
-        'in-process',
-        async (l: AdminUserEventsListener) => {
-          await l.handleUserDeletedLegacy(deleted());
-        },
-      ],
-      [
-        'RabbitMQ (a plain object)',
-        async (l: AdminUserEventsListener) => {
-          await l.handleUserDeletedRabbitMQ({ ...deleted() });
-        },
-      ],
-    ])('closes the account favourites (%s)', async (_path, deliver) => {
-      await expect(deliver(listener)).resolves.toBeUndefined();
+    it('closes the account favourites', async () => {
+      await expect(listener.handleUserDeletedLegacy(deleted())).resolves.toBeUndefined();
 
       expect(favorites.closeAccountFavorites).toHaveBeenCalledWith(USER_ID);
       expect(favorites.reopenAccountFavorites).not.toHaveBeenCalled();
@@ -60,26 +47,12 @@ describe('FavoritesAdminUserEventsListener', () => {
       favorites.closeAccountFavorites.mockRejectedValue(new Error('DB error'));
 
       await expect(listener.handleUserDeletedLegacy(deleted())).resolves.toBeUndefined();
-      await expect(listener.handleUserDeletedRabbitMQ({ ...deleted() })).resolves.toBeUndefined();
     });
   });
 
   describe('on restore', () => {
-    it.each([
-      [
-        'in-process',
-        async (l: AdminUserEventsListener) => {
-          await l.handleUserRestoredLegacy(restored());
-        },
-      ],
-      [
-        'RabbitMQ (a plain object)',
-        async (l: AdminUserEventsListener) => {
-          await l.handleUserRestoredRabbitMQ({ ...restored() });
-        },
-      ],
-    ])('reopens the account favourites (%s)', async (_path, deliver) => {
-      await expect(deliver(listener)).resolves.toBeUndefined();
+    it('reopens the account favourites', async () => {
+      await expect(listener.handleUserRestoredLegacy(restored())).resolves.toBeUndefined();
 
       expect(favorites.reopenAccountFavorites).toHaveBeenCalledWith(USER_ID);
       expect(favorites.closeAccountFavorites).not.toHaveBeenCalled();

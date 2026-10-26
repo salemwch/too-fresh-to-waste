@@ -2,17 +2,16 @@
  * order.completed -> donation: what happens when it cannot, or must not, be
  * recorded.
  *
- * - A failed write used to be caught and swallowed inside the listener, so the
- *   RabbitMQ handler acknowledged the message and the pledge for that sale was
- *   lost. It now reaches the handler, which Nacks for redelivery.
- * - A refund processed before the completion (a redelivered or delayed
- *   message) found nothing to reverse; the late completion then pledged for a
- *   refunded sale, forever.
+ * - A failed write used to be caught and swallowed silently, and the pledge
+ *   for that sale was lost. It now reaches the handler, which logs it at error
+ *   level with the order id.
+ * - A refund processed before the completion (a replayed or delayed event)
+ *   found nothing to reverse; the late completion then pledged for a refunded
+ *   sale, forever.
  * - A payload with no subtotal gave NaN and skipped the donation silently.
  */
 
 import { OrderStatus } from '@foodwaste/shared';
-import { Nack } from '@golevelup/nestjs-rabbitmq';
 import { Types } from 'mongoose';
 
 import { OrderEventsListener } from '../listeners/order-events.listener';
@@ -60,15 +59,6 @@ function setup(orderStatus: OrderStatus = OrderStatus.PICKED_UP) {
 afterEach(() => jest.restoreAllMocks());
 
 describe('a donation write that fails', () => {
-  it('is Nacked on RabbitMQ, so the broker redelivers it', async () => {
-    const { listener, createDonation } = setup();
-    createDonation.mockRejectedValue(new Error('primary stepped down'));
-
-    const result = await listener.handleOrderCompletedRabbitMQ(event());
-
-    expect(result).toBeInstanceOf(Nack);
-  });
-
   it('is logged with the order id on EventEmitter, which cannot retry', async () => {
     const { listener, createDonation, error } = setup();
     createDonation.mockRejectedValue(new Error('primary stepped down'));
@@ -78,13 +68,13 @@ describe('a donation write that fails', () => {
     expect(String(error.mock.calls[0]?.[0])).toContain(ORDER_ID);
   });
 
-  it('a successful write is acknowledged (no Nack)', async () => {
-    const { listener, createDonation } = setup();
+  it('a successful write records the pledge once and logs no error', async () => {
+    const { listener, createDonation, error } = setup();
 
-    const result = await listener.handleOrderCompletedRabbitMQ(event());
+    await listener.handleOrderCompletedLegacy(event());
 
     expect(createDonation).toHaveBeenCalledTimes(1);
-    expect(result).toBeUndefined();
+    expect(error).not.toHaveBeenCalled();
   });
 });
 

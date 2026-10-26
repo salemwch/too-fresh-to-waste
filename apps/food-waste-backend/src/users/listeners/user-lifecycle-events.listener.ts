@@ -1,15 +1,12 @@
 /**
  * User Lifecycle Events Listener
  * Handles user lifecycle events (registration, verification, deletion, etc.)
- * Supports both EventEmitter (legacy) and RabbitMQ messaging
  *
  * @module users/listeners
  */
 
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { plainToClass } from 'class-transformer';
 
 import {
   UserRegisteredEvent,
@@ -22,45 +19,16 @@ import {
   UserProfileUpdatedEvent,
 } from '../events/user.events';
 
-const DEAD_LETTER_EXCHANGE = 'foodwaste.events.dlx';
-const MESSAGE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-
 @Injectable()
 export class UserLifecycleEventsListener {
   private readonly logger = new Logger(UserLifecycleEventsListener.name);
 
   /**
-   * Handle user registration events (Legacy EventEmitter)
+   * Handle user registration events (EventEmitter2)
    */
   @OnEvent('user.registered')
   handleUserRegisteredLegacy(event: UserRegisteredEvent): void {
     this.processUserRegistered(event);
-  }
-
-  /**
-   * Handle user registration events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.registered',
-    queue: 'foodwaste.users.registered',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handleUserRegistered(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserRegisteredEvent, msg);
-      this.processUserRegistered(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.registered event`, error);
-      return new Nack(true); // Requeue for retry
-    }
   }
 
   /**
@@ -89,37 +57,11 @@ export class UserLifecycleEventsListener {
   }
 
   /**
-   * Handle email verification events (Legacy EventEmitter)
+   * Handle email verification events (EventEmitter2)
    */
   @OnEvent('user.email.verified')
   handleEmailVerifiedLegacy(event: UserEmailVerifiedEvent): void {
     this.processEmailVerified(event);
-  }
-
-  /**
-   * Handle email verification events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.email.verified',
-    queue: 'foodwaste.users.email-verified',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handleEmailVerified(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserEmailVerifiedEvent, msg);
-      this.processEmailVerified(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.email.verified event`, error);
-      return new Nack(true); // Requeue for retry
-    }
   }
 
   /**
@@ -146,37 +88,11 @@ export class UserLifecycleEventsListener {
   }
 
   /**
-   * Handle phone verification events (Legacy EventEmitter)
+   * Handle phone verification events (EventEmitter2)
    */
   @OnEvent('user.phone.verified')
   handlePhoneVerifiedLegacy(event: UserPhoneVerifiedEvent): void {
     this.processPhoneVerified(event);
-  }
-
-  /**
-   * Handle phone verification events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.phone.verified',
-    queue: 'foodwaste.users.phone-verified',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handlePhoneVerified(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserPhoneVerifiedEvent, msg);
-      this.processPhoneVerified(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.phone.verified event`, error);
-      return new Nack(true); // Requeue for retry
-    }
   }
 
   /**
@@ -203,37 +119,11 @@ export class UserLifecycleEventsListener {
   }
 
   /**
-   * Handle user status change events (Legacy EventEmitter)
+   * Handle user status change events (EventEmitter2)
    */
   @OnEvent('user.status.changed')
   handleStatusChangedLegacy(event: UserStatusChangedEvent): void {
     this.processStatusChanged(event);
-  }
-
-  /**
-   * Handle user status change events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.status.changed',
-    queue: 'foodwaste.users.status-changed',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handleStatusChanged(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserStatusChangedEvent, msg);
-      this.processStatusChanged(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.status.changed event`, error);
-      return new Nack(true); // Requeue for retry - critical event
-    }
   }
 
   /**
@@ -262,37 +152,11 @@ export class UserLifecycleEventsListener {
   }
 
   /**
-   * Handle data deletion request events (Legacy EventEmitter)
+   * Handle data deletion request events (EventEmitter2)
    */
   @OnEvent('user.data_deletion.requested')
   handleDataDeletionRequestedLegacy(event: UserDataDeletionRequestedEvent): void {
     this.processDataDeletionRequested(event);
-  }
-
-  /**
-   * Handle data deletion request events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.data_deletion.requested',
-    queue: 'foodwaste.users.data-deletion-requested',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handleDataDeletionRequested(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserDataDeletionRequestedEvent, msg);
-      this.processDataDeletionRequested(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.data_deletion.requested event`, error);
-      return new Nack(true); // Requeue - compliance critical
-    }
   }
 
   /**
@@ -319,37 +183,11 @@ export class UserLifecycleEventsListener {
   }
 
   /**
-   * Handle data deletion completion events (Legacy EventEmitter)
+   * Handle data deletion completion events (EventEmitter2)
    */
   @OnEvent('user.data_deletion.completed')
   handleDataDeletionCompletedLegacy(event: UserDataDeletionCompletedEvent): void {
     this.processDataDeletionCompleted(event);
-  }
-
-  /**
-   * Handle data deletion completion events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.data_deletion.completed',
-    queue: 'foodwaste.users.data-deletion-completed',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handleDataDeletionCompleted(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserDataDeletionCompletedEvent, msg);
-      this.processDataDeletionCompleted(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.data_deletion.completed event`, error);
-      return new Nack(true); // Requeue - compliance critical
-    }
   }
 
   /**
@@ -376,37 +214,11 @@ export class UserLifecycleEventsListener {
   }
 
   /**
-   * Handle account restoration events (Legacy EventEmitter)
+   * Handle account restoration events (EventEmitter2)
    */
   @OnEvent('user.account.restored')
   handleAccountRestoredLegacy(event: UserAccountRestoredEvent): void {
     this.processAccountRestored(event);
-  }
-
-  /**
-   * Handle account restoration events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.account.restored',
-    queue: 'foodwaste.users.account-restored',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handleAccountRestored(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserAccountRestoredEvent, msg);
-      this.processAccountRestored(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.account.restored event`, error);
-      return new Nack(false); // Don't requeue - non-critical notification
-    }
   }
 
   /**
@@ -433,37 +245,11 @@ export class UserLifecycleEventsListener {
   }
 
   /**
-   * Handle profile update events (Legacy EventEmitter)
+   * Handle profile update events (EventEmitter2)
    */
   @OnEvent('user.profile.updated')
   handleProfileUpdatedLegacy(event: UserProfileUpdatedEvent): void {
     this.processProfileUpdated(event);
-  }
-
-  /**
-   * Handle profile update events (RabbitMQ)
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'user.profile.updated',
-    queue: 'foodwaste.users.profile-updated',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': DEAD_LETTER_EXCHANGE,
-        'x-message-ttl': MESSAGE_TTL_MS,
-      },
-    },
-  })
-  handleProfileUpdated(msg: object): void | Nack {
-    try {
-      const event = plainToClass(UserProfileUpdatedEvent, msg);
-      this.processProfileUpdated(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process user.profile.updated event`, error);
-      return new Nack(false); // Don't requeue - non-critical cache update
-    }
   }
 
   /**
