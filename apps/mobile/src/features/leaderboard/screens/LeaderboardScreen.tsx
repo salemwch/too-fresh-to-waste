@@ -56,7 +56,7 @@ import {
   TEXT_MUTED,
   TEXT_PRIMARY,
 } from '../constants/palette';
-import { DEFAULT_PRIZE_RANKS, getUserTier, tierForEligiblePrize } from '../utils/prizeTiers';
+import { getUserTier, tierForEligiblePrize } from '../utils/prizeTiers';
 
 import type { LeaderboardEntry, LeaderboardNeighborhoodEntry } from '../types/leaderboard.types';
 import type { MainStackNavigationProp } from '@/navigation/types';
@@ -83,7 +83,6 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const { data: goal } = useMonthlyBagGoal();
 
   const challengeEnded = goal?.endDate ? new Date(goal.endDate).getTime() <= Date.now() : false;
-  const { data: claimStatus } = usePrizeClaimStatus(challengeEnded);
   /*
    * Names the prize the community voted for, so the celebration says "Electric
    * Scooter" rather than assuming a phone. Gated on the challenge having ended
@@ -111,6 +110,31 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     isLoading: seasonLoading,
     refetch: refetchSeason,
   } = useActiveVotingCycle();
+  /*
+   * Two seasons can be on the wire: the one running (the live cycle, live only
+   * until it closes) and the latest closed one (the claim status). The tier
+   * cards, the prize info sheet and the discount-band rule describe the season
+   * in play: the running one, else the closed one. The claim status describes
+   * the closed season only, and sends `recipientCount: null` when no season
+   * has closed yet, so it must never stand in for a running season.
+   *
+   * With no season running it is asked for whatever the monthly challenge's
+   * end date says (that date is not the voting season's), and until it has
+   * named a closed season nothing is projected: it is loading (the skeleton),
+   * failed (the retry), or no season has closed (the no-season state).
+   */
+  const seasonRunning = activeCycle !== null;
+  const closedSeasonWanted = seasonKnown && !seasonRunning;
+  const {
+    data: claimStatus,
+    isLoading: claimLoading,
+    isError: claimFailed,
+    refetch: refetchClaim,
+  } = usePrizeClaimStatus(challengeEnded || closedSeasonWanted);
+  const closedRanks = closedSeasonWanted ? (claimStatus?.recipientCount ?? null) : null;
+  // The prize section states a cutoff, a tier or a percent only for a season it knows.
+  const prizesKnown = seasonRunning || closedRanks !== null;
+  const noSeason = closedSeasonWanted && claimStatus !== undefined && closedRanks === null;
   const grandPrize = useMemo(
     () => getGrandPrizePresentation(activeCycle, i18n.language),
     [activeCycle, i18n.language],
@@ -145,23 +169,13 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const totalBagsSaved = loyaltyAccount?.totalBagsSaved ?? null;
 
   /*
-   * Two seasons can be on the wire: the one running (the live cycle, live only
-   * until it closes) and the latest closed one (the claim status). The tier
-   * cards, the prize info sheet and the discount-band rule describe the season
-   * in play: the running one, else the closed one. The claim status describes
-   * the closed season only, and sends the default 10 (and 0 winners) when no
-   * season has closed yet, so it must never stand in for a running season.
-   *
    * Until GET /voting/active has answered, `activeCycle` is null whether or
    * not a season runs, so the prize section shows its loading or error state
    * (`seasonKnown`) rather than the closed season's values.
    */
-  const seasonRunning = activeCycle !== null;
-  const prizeRanks = seasonRunning
-    ? activeCycle.recipientCount
-    : (claimStatus?.recipientCount ?? DEFAULT_PRIZE_RANKS);
+  const prizeRanks = seasonRunning ? activeCycle.recipientCount : (closedRanks ?? 0);
   // Medals and the winning rule follow the cutoff only once it is known.
-  const rowPrizeRanks = seasonKnown ? prizeRanks : 0;
+  const rowPrizeRanks = prizesKnown ? prizeRanks : 0;
   /*
    * After the close the server has decided, on the rank the season froze at:
    * `eligiblePrizeType` is the grand prize only when the season elected one
@@ -170,10 +184,9 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
    * elected; an account with 0 points, or with points and no bag saved, is on
    * no tier at all.
    */
-  const userTier =
-    !seasonRunning && claimStatus
-      ? tierForEligiblePrize(claimStatus.eligiblePrizeType)
-      : getUserTier(userEntry, prizeRanks, totalBagsSaved);
+  const userTier = seasonRunning
+    ? getUserTier(userEntry, prizeRanks, totalBagsSaved)
+    : tierForEligiblePrize(claimStatus?.eligiblePrizeType ?? null);
 
   const [showPrizeModal, setShowPrizeModal] = useState(false);
   const [showWinnerModal, setShowWinnerModal] = useState(false);
@@ -239,7 +252,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     navigation.setOptions({
       // No sheet until the season is known: it would print a guessed percent.
       headerRight: () =>
-        seasonKnown ? (
+        prizesKnown ? (
           <Pressable
             style={styles.headerBtn}
             hitSlop={8}
@@ -258,7 +271,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
           </Pressable>
         ) : null,
     });
-  }, [navigation, openPrizeModal, seasonKnown, t]);
+  }, [navigation, openPrizeModal, prizesKnown, t]);
 
   const handleRetry = useCallback(() => {
     refetch().catch(() => undefined);
@@ -266,11 +279,17 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const handleSeasonRetry = useCallback(() => {
     refetchSeason().catch(() => undefined);
   }, [refetchSeason]);
+  const handleClaimRetry = useCallback(() => {
+    refetchClaim().catch(() => undefined);
+  }, [refetchClaim]);
   const handleFindBag = useCallback(() => navigation.navigate('Search'), [navigation]);
 
-  // The season loading is part of the first paint: the prize section needs it.
-  const showSkeleton = isLoading || (!seasonKnown && seasonLoading);
+  // The season loading is part of the first paint: the prize section needs it,
+  // and the closed season's claim status when no season runs.
+  const showSkeleton =
+    isLoading || (!seasonKnown && seasonLoading) || (closedSeasonWanted && claimLoading);
   const seasonFailed = !seasonKnown && !seasonLoading;
+  const claimStatusFailed = closedSeasonWanted && claimFailed && claimStatus === undefined;
   const handleViewMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage().catch(() => undefined);
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -297,7 +316,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
          * and it names what the ranks below it do get — the medals alone say
          * "these three are special" without saying what the others receive.
          */}
-        {seasonKnown && item.rank === prizeRanks + 1 && (
+        {prizesKnown && item.rank === prizeRanks + 1 && (
           <View style={styles.cutline}>
             <View style={styles.cutlineRule} />
             <Text style={styles.cutlineText}>
@@ -311,7 +330,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     ),
     // prizeRanks is the season's real winner count, so the medals and the rule
     // follow it rather than the module default.
-    [seasonKnown, prizeRanks, rowPrizeRanks, discountPercent, t],
+    [prizesKnown, prizeRanks, rowPrizeRanks, discountPercent, t],
   );
 
   /*
@@ -340,24 +359,30 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
       <View>
         <ChallengeHeader endDate={goal?.endDate} />
 
-        {seasonKnown ? (
+        {prizesKnown && (
           <PrizeTierCards
             userTier={userTier}
             prizeRanks={prizeRanks}
             discountPercent={discountPercent}
             grandPrize={grandPrize}
           />
-        ) : (
-          seasonFailed && (
-            <Pressable
-              style={styles.centerState}
-              onPress={handleSeasonRetry}
-              accessibilityRole='button'
-            >
-              <Icon name='refresh-outline' family='Ionicons' size={28} color={TEXT_MUTED} />
-              <Text style={styles.errorText}>{t('leaderboard.prizesLoadError')}</Text>
-            </Pressable>
-          )
+        )}
+        {(seasonFailed || claimStatusFailed) && (
+          <Pressable
+            style={styles.centerState}
+            onPress={seasonFailed ? handleSeasonRetry : handleClaimRetry}
+            accessibilityRole='button'
+          >
+            <Icon name='refresh-outline' family='Ionicons' size={28} color={TEXT_MUTED} />
+            <Text style={styles.errorText}>{t('leaderboard.prizesLoadError')}</Text>
+          </Pressable>
+        )}
+        {noSeason && (
+          <View style={styles.emptyState}>
+            <Icon name='trophy-outline' family='Ionicons' size={48} color={TEXT_MUTED} />
+            <Text style={styles.emptyTitle}>{t('leaderboard.noSeasonTitle')}</Text>
+            <Text style={styles.emptyBody}>{t('leaderboard.noSeasonBody')}</Text>
+          </View>
         )}
 
         {/* Block 3: Podium */}
@@ -375,7 +400,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* Names the winning band before the first row, so the medals below
             are read as a prize tier rather than as decoration. */}
-        {seasonKnown && allEntries.length > 0 && (
+        {prizesKnown && allEntries.length > 0 && (
           <Text style={styles.winBand}>{t('leaderboard.winningBand', { count: prizeRanks })}</Text>
         )}
 
@@ -393,9 +418,12 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
       goal?.endDate,
       isError,
       handleRetry,
-      seasonKnown,
+      prizesKnown,
       seasonFailed,
+      claimStatusFailed,
+      noSeason,
       handleSeasonRetry,
+      handleClaimRetry,
       userTier,
       prizeRanks,
       discountPercent,

@@ -1721,6 +1721,8 @@
     "a11yShowPrizeInfo": "Afficher les informations du prix",
     "tapToRetry": "Appuyez pour réessayer",
     "prizesLoadError": "Impossible de charger les prix de la saison. Appuyez pour réessayer.",
+    "noSeasonTitle": "Aucune saison en cours",
+    "noSeasonBody": "Les prix seront annoncés au début de la prochaine saison.",
     "emptyTitle": "Personne au classement pour l'instant",
     "emptyBody": "Sauvez un sac pour gagner des points et être le premier nom ici.",
     "emptyCta": "Trouver un sac",

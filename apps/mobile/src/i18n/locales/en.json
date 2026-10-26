@@ -1680,6 +1680,8 @@
     "a11yShowPrizeInfo": "Show prize information",
     "tapToRetry": "Tap to retry",
     "prizesLoadError": "Couldn't load this season's prizes. Tap to retry.",
+    "noSeasonTitle": "No season running",
+    "noSeasonBody": "The prizes are announced when the next season starts.",
     "emptyTitle": "No one on the board yet",
     "emptyBody": "Save a bag to earn points and be the first name here.",
     "emptyCta": "Find a bag",
