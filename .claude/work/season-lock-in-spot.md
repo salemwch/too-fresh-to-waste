@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: in-review
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && test:db:local src/loyalty
@@ -55,7 +55,7 @@ be written in the mobile (i) prize info sheet.
 
 ## Tasks & Acceptance
 
-- [ ] 1. Backend live season: `GET /loyalty/leaderboard` rows gain
+- [x] 1. Backend live season: `GET /loyalty/leaderboard` rows gain
       `prizeNow: boolean` (true for the rows that are the first `recipientCount`
       qualified players right now), computed through the one W2-A winners
       method; the response gains `me.season`:
@@ -63,26 +63,26 @@ be written in the mobile (i) prize info sheet.
       (null when no season is ACTIVE). Real-MongoDB tests: the 17/18 bags
       boundary, an unqualified rank 1 with no chip and rank 2 with one, an admin
       minimum of 5, no season, anonymous rows.
-- [ ] 2. Backend closed season: claim status / my-prize gain `bagsShort` (how
+- [x] 2. Backend closed season: claim status / my-prize gain `bagsShort` (how
       many bags the viewer missed the minimum by, null when qualified or not
       ranked), so the result card can say "3 bags short".
-- [ ] 3. Backend reminder: one push per season, a week before `cycleEndDate`, to
+- [x] 3. Backend reminder: one push per season, a week before `cycleEndDate`, to
       each player ranked inside the top `recipientCount` by points who is not
       qualified yet; idempotent (a stamp on the standing or a reminder record),
       cron slot in `cron-schedule.constant.ts`, notification preference
       respected, copy in en / fr / ar. Red test first.
-- [ ] 4. Mobile card: the "You're #N, in the prize zone. Save X more bags to
+- [x] 4. Mobile card: the "You're #N, in the prize zone. Save X more bags to
       lock in your spot" card (or "Spot locked in" once qualified, or "Save your
       first bag to join" at 0), meter, days left, "Find a bag" CTA; loading,
       error, no-season states; RTL mirrored.
-- [ ] 5. Mobile board: a "Prize" chip (word + icon) on `prizeNow` rows; the
+- [x] 5. Mobile board: a "Prize" chip (word + icon) on `prizeNow` rows; the
       viewer's own row shows an outline "X bags" chip while unqualified.
-- [ ] 6. Mobile moment: a one-time "Spot locked in" sheet when the viewer
+- [x] 6. Mobile moment: a one-time "Spot locked in" sheet when the viewer
       becomes qualified; shown once per season (decide the store: server flag vs
       device; ask if the device store would show it twice).
-- [ ] 7. Mobile result: at the close, lead with what was won, then "N bags short
+- [x] 7. Mobile result: at the close, lead with what was won, then "N bags short
       of the grand prize" when `bagsShort` > 0.
-- [ ] 8. Mobile (i) sheet (`PrizeInfoModal`): a "Who can win the grand prize"
+- [x] 8. Mobile (i) sheet (`PrizeInfoModal`): a "Who can win the grand prize"
       block: "Save at least {{count}} bags this season ({{start}} to {{end}}) to
       qualify. The grand prize goes to the top {{winners}} qualified players by
       points. If a player above you has not qualified, the prize passes to the
@@ -139,8 +139,26 @@ be written in the mobile (i) prize info sheet.
   one reminder, never sends two. A nudge, not an obligation like the winner
   push, so no outbox and no retry window.
 
+- 2026-10-26: the "Spot locked in" sheet (task 6) opens when the viewer is
+  qualified and among the would-be winners (`prizeNow`), not on qualifying
+  alone: "locked in" said to rank 40 would be untrue. It waits while the
+  consent, winner, discount or info sheet is open, and stays shut for the rest
+  of the visit once closed, even if recording it seen failed.
+- 2026-10-26: the row's "Prize" chip (task 5) is the word without an icon. The
+  row is a list item, and the Icon atom pulls the theme provider and the vector
+  icons into every row (`.claude/rules/performance.md` rule 5); the word carries
+  the meaning, so colour is never alone.
+- 2026-10-26: the (i) sheet's rule block (task 8) reads the running season's
+  cycle (`minimumBags`, `cycleStartDate`, `cycleEndDate`), already loaded for
+  the screen, so it appears even when the progress request failed; it is left
+  out with no running season, or when a date does not parse.
+- 2026-10-26: mobile done (5045c3bd): type-check, eslint, full mobile suite
+  5316/5316 and 430 snapshots. Hand mutants killed: the consent wait in
+  `showLockedIn`, the `bagsShort > 0` guard.
+
 ## Open questions
 
-- Non-blocking: where the one-time "locked in" flag lives (task 6).
+- Resolved 2026-10-26: the one-time "locked in" flag lives on the server
+  (Decisions).
 - Non-blocking: the web marketing pages say nothing about the bag minimum; add
   it to the how-it-works copy? (Owner call.)
