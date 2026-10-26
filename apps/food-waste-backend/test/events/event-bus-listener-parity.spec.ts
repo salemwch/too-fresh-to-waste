@@ -47,9 +47,6 @@ import { AdminUserEventsListener as OrdersAdminUserEventsListener } from '../../
 import { OrdersModule } from '../../src/orders/order.module';
 import { AdminUserEventsListener as ReviewsAdminUserEventsListener } from '../../src/reviews/listeners/admin-user-events.listener';
 import { ReviewsModule } from '../../src/reviews/reviews.module';
-import { UserLifecycleEventsListener } from '../../src/users/listeners/user-lifecycle-events.listener';
-import { UserPrivacyEventsListener } from '../../src/users/listeners/user-privacy-events.listener';
-import { UserSecurityEventsListener } from '../../src/users/listeners/user-security-events.listener';
 import { EventBusService } from '../../src/common/services/event-bus/event-bus.service';
 
 interface ParityCase {
@@ -162,45 +159,6 @@ const CASES: readonly ParityCase[] = [
     listener: ReviewsAdminUserEventsListener,
     module: ReviewsModule,
     events: ['admin.user.deleted', 'admin.user.restored'],
-  },
-  /*
-   * The three users listeners are registered by no module, so in the running
-   * app their handlers are never discovered (true before the broker removal
-   * too). Their subscriptions are still pinned here, so registering them later
-   * cannot find a handler gone.
-   */
-  {
-    name: 'UserLifecycleEventsListener',
-    listener: UserLifecycleEventsListener,
-    module: null,
-    events: [
-      'user.registered',
-      'user.email.verified',
-      'user.phone.verified',
-      'user.status.changed',
-      'user.data_deletion.requested',
-      'user.data_deletion.completed',
-      'user.account.restored',
-      'user.profile.updated',
-    ],
-  },
-  {
-    name: 'UserPrivacyEventsListener',
-    listener: UserPrivacyEventsListener,
-    module: null,
-    events: ['user.privacy_consent.updated'],
-  },
-  {
-    name: 'UserSecurityEventsListener',
-    listener: UserSecurityEventsListener,
-    module: null,
-    events: [
-      'user.password.changed',
-      'user.account.locked',
-      'user.account.unlocked',
-      'user.mfa.enabled',
-      'user.mfa.disabled',
-    ],
   },
 ];
 

@@ -75,7 +75,7 @@ export class UserManagementService {
 
 ## Users Module ❌ NOT PUBLISHING
 
-**Status:** ⚠️ **Listeners ready, but services don't emit events**
+**Status:** ⚠️ **No listeners, and services don't emit events**
 
 ### Current State
 
@@ -88,11 +88,8 @@ export class UserManagementService {
 - 1 privacy event (consent updated)
 - 1 account restoration event
 
-**Listeners:** ✅ All migrated to RabbitMQ
-
-- `user-lifecycle-events.listener.ts` (8 handlers)
-- `user-security-events.listener.ts` (5 handlers)
-- `user-privacy-events.listener.ts` (1 handler)
+**Listeners:** none. The three users listeners (lifecycle, security, privacy)
+were registered in no module, only logged, and were deleted.
 
 **Publishers:** ❌ **NOT IMPLEMENTED**
 
@@ -116,8 +113,7 @@ From `EVENTS_SUMMARY.md:109-119`:
 - [ ] Implement listener business logic (replace TODOs)
 ```
 
-**Impact:** Users module has listeners ready to receive events via RabbitMQ, but
-nothing is publishing those events yet.
+**Impact:** nothing publishes these events and nothing listens for them.
 
 ### Example: What's Needed
 
