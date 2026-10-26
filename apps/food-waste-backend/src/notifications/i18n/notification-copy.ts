@@ -693,91 +693,122 @@ export function seasonQualifyReminderCopy(
 
 // ── Social post links (SocialPostsService) ─────────────────────────────────
 
+/** The shop's name, or null when it is missing or blank: the copy then leaves it out. */
+const shopName = (shop: string): string | null => {
+  const name = shop.trim();
+  return name.length > 0 ? name : null;
+};
+
 /**
  * An admin or moderator approved a customer's post about a bag. `kind` is
- * what was approved (a moderator may approve a video as a photo).
+ * what was approved (a moderator may approve a video as a photo). Without a
+ * shop name (the shop was removed) the sentence leaves the shop out.
  */
 export function socialPostApprovedCopy(
   locale: AppLocale,
   p: { points: number; kind: SocialPostKind; shop: string },
 ): NoticeCopy {
+  const shop = shopName(p.shop);
+  const video = p.kind === SocialPostKind.VIDEO;
   switch (locale) {
-    case 'fr':
+    case 'fr': {
+      const what = video ? 'vidéo' : 'photo';
       return {
         title: `+${p.points} points ajoutés`,
-        body: `Votre ${p.kind === SocialPostKind.VIDEO ? 'vidéo' : 'photo'} sur ${p.shop} a été approuvée. Merci pour le partage !`,
+        body: `Votre ${what}${shop ? ` sur ${shop}` : ''} a été approuvée. Merci pour le partage !`,
       };
-    case 'ar':
+    }
+    case 'ar': {
+      const what = video ? 'الفيديو' : 'الصورة';
       return {
         title: `أُضيفت نقاطك: +${p.points}`,
-        body:
-          p.kind === SocialPostKind.VIDEO
-            ? `تمت الموافقة على الفيديو الذي نشرته عن ${p.shop}. شكرًا على المشاركة!`
-            : `تمت الموافقة على الصورة التي نشرتها عن ${p.shop}. شكرًا على المشاركة!`,
+        body: `تمت الموافقة على ${what} الذي نشرته${shop ? ` عن ${shop}` : ''}. شكرًا على المشاركة!`,
       };
+    }
     default:
       return {
         title: `+${p.points} points added`,
-        body: `Your ${p.kind} about ${p.shop} was approved. Thank you for sharing!`,
+        body: `Your ${p.kind}${shop ? ` about ${shop}` : ''} was approved. Thank you for sharing!`,
       };
   }
 }
 
+/** Why the post was refused; `shop` is null when the shop's name is missing. */
 const REFUSAL_REASON_COPY: Readonly<
-  Record<AppLocale, Readonly<Record<SocialPostRefusalReason, (shop: string) => string>>>
+  Record<AppLocale, Readonly<Record<SocialPostRefusalReason, (shop: string | null) => string>>>
 > = {
   en: {
     [SocialPostRefusalReason.OUR_PAGE_NOT_TAGGED]: () =>
       "@toofreshtowaste isn't tagged on your post.",
-    [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop => `${shop} isn't tagged on your post.`,
+    [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop =>
+      `${shop ?? 'The shop'} isn't tagged on your post.`,
     [SocialPostRefusalReason.NOT_PUBLIC]: () => 'Your post is private or was deleted.',
-    [SocialPostRefusalReason.NOT_THIS_BAG]: shop => `Your post doesn't show the bag from ${shop}.`,
+    [SocialPostRefusalReason.NOT_THIS_BAG]: shop =>
+      shop
+        ? `Your post doesn't show the bag from ${shop}.`
+        : "Your post doesn't show the bag you saved.",
     [SocialPostRefusalReason.LINK_ALREADY_USED]: () => 'This link was already sent.',
     [SocialPostRefusalReason.NOT_A_POST]: () => "This link doesn't open a post.",
+    [SocialPostRefusalReason.ORDER_CANCELLED]: shop =>
+      `Your order${shop ? ` from ${shop}` : ''} was cancelled or refunded, so this post can't earn points.`,
   },
   fr: {
     [SocialPostRefusalReason.OUR_PAGE_NOT_TAGGED]: () =>
       "@toofreshtowaste n'est pas identifié sur votre publication.",
     [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop =>
-      `${shop} n'est pas identifié sur votre publication.`,
+      `${shop ?? 'Le commerce'} n'est pas identifié sur votre publication.`,
     [SocialPostRefusalReason.NOT_PUBLIC]: () => 'Votre publication est privée ou a été supprimée.',
     [SocialPostRefusalReason.NOT_THIS_BAG]: shop =>
-      `Votre publication ne montre pas le panier de ${shop}.`,
+      shop
+        ? `Votre publication ne montre pas le panier de ${shop}.`
+        : 'Votre publication ne montre pas le panier que vous avez sauvé.',
     [SocialPostRefusalReason.LINK_ALREADY_USED]: () => 'Ce lien a déjà été envoyé.',
     [SocialPostRefusalReason.NOT_A_POST]: () => "Ce lien n'ouvre pas une publication.",
+    [SocialPostRefusalReason.ORDER_CANCELLED]: shop =>
+      `Votre commande${shop ? ` chez ${shop}` : ''} a été annulée ou remboursée, cette publication ne peut donc pas rapporter de points.`,
   },
   ar: {
     [SocialPostRefusalReason.OUR_PAGE_NOT_TAGGED]: () =>
       'لم تتم الإشارة إلى @toofreshtowaste في منشورك.',
-    [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop => `لم تتم الإشارة إلى ${shop} في منشورك.`,
+    [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop =>
+      `لم تتم الإشارة إلى ${shop ?? 'المحل'} في منشورك.`,
     [SocialPostRefusalReason.NOT_PUBLIC]: () => 'منشورك خاص أو تم حذفه.',
-    [SocialPostRefusalReason.NOT_THIS_BAG]: shop => `منشورك لا يُظهر الكيس من ${shop}.`,
+    [SocialPostRefusalReason.NOT_THIS_BAG]: shop =>
+      shop ? `منشورك لا يُظهر الكيس من ${shop}.` : 'منشورك لا يُظهر الكيس الذي أنقذته.',
     [SocialPostRefusalReason.LINK_ALREADY_USED]: () => 'تم إرسال هذا الرابط من قبل.',
     [SocialPostRefusalReason.NOT_A_POST]: () => 'هذا الرابط لا يفتح منشورًا.',
+    [SocialPostRefusalReason.ORDER_CANCELLED]: shop =>
+      `تم إلغاء طلبك${shop ? ` من ${shop}` : ''} أو استرداده، لذلك لا يمكن لهذا المنشور أن يمنح نقاطًا.`,
   },
 };
 
-/** An admin or moderator refused a post link; the bag's link box is open again. */
+/**
+ * An admin or moderator refused a post link. "Send another link" is said only
+ * when `canResend`: the refused bag is still the customer's latest, so its
+ * link box is open again. Never for `order_cancelled`: that order can earn
+ * nothing, whatever is sent.
+ */
 export function socialPostRefusedCopy(
   locale: AppLocale,
-  p: { reason: SocialPostRefusalReason; shop: string },
+  p: { reason: SocialPostRefusalReason; shop: string; canResend: boolean },
 ): NoticeCopy {
-  const reason = REFUSAL_REASON_COPY[locale][p.reason](p.shop);
+  const reason = REFUSAL_REASON_COPY[locale][p.reason](shopName(p.shop));
+  const resend = p.canResend && p.reason !== SocialPostRefusalReason.ORDER_CANCELLED;
   switch (locale) {
     case 'fr':
       return {
         title: "Votre publication n'a pas été acceptée",
-        body: `${reason} Vous pouvez envoyer un autre lien depuis Mes points.`,
+        body: resend ? `${reason} Vous pouvez envoyer un autre lien depuis Mes points.` : reason,
       };
     case 'ar':
       return {
         title: 'لم يتم قبول منشورك',
-        body: `${reason} يمكنك إرسال رابط آخر من صفحة نقاطي.`,
+        body: resend ? `${reason} يمكنك إرسال رابط آخر من صفحة نقاطي.` : reason,
       };
     default:
       return {
         title: "Your post wasn't accepted",
-        body: `${reason} You can send another link from My Points.`,
+        body: resend ? `${reason} You can send another link from My Points.` : reason,
       };
   }
 }

@@ -6,6 +6,7 @@ import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
+import { SocialPostsAdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { SocialPostClaim, SocialPostClaimSchema } from './schemas/social-post-claim.schema';
 import { SocialPostsController, SocialPostsModerationController } from './social-posts.controller';
 import { SocialPostsService } from './social-posts.service';
@@ -23,7 +24,7 @@ import { SocialPostsService } from './social-posts.service';
     NotificationsModule,
   ],
   controllers: [SocialPostsController, SocialPostsModerationController],
-  providers: [SocialPostsService],
+  providers: [SocialPostsService, SocialPostsAdminUserEventsListener],
   exports: [SocialPostsService],
 })
 export class SocialPostsModule {}

@@ -29,6 +29,12 @@ export enum SocialPostRefusalReason {
   NOT_THIS_BAG = 'not_this_bag',
   LINK_ALREADY_USED = 'link_already_used',
   NOT_A_POST = 'not_a_post',
+  /**
+   * The order was refunded or cancelled while its link waited, so it cannot
+   * earn points (approve answers `SOCIAL_POST_ORDER_NOT_ELIGIBLE`). Nothing to
+   * fix and send again: the refusal push has no resend sentence.
+   */
+  ORDER_CANCELLED = 'order_cancelled',
 }
 
 /** The platforms a post link may come from: the ones Too Fresh To Waste is on. */

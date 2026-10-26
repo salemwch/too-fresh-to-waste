@@ -21858,7 +21858,8 @@
               "not_public",
               "not_this_bag",
               "link_already_used",
-              "not_a_post"
+              "not_a_post",
+              "order_cancelled"
             ],
             "nullable": true
           },
@@ -21990,7 +21991,8 @@
               "not_public",
               "not_this_bag",
               "link_already_used",
-              "not_a_post"
+              "not_a_post",
+              "order_cancelled"
             ],
             "nullable": true
           },
@@ -22078,7 +22080,8 @@
           "not_public",
           "not_this_bag",
           "link_already_used",
-          "not_a_post"
+          "not_a_post",
+          "order_cancelled"
         ]
       },
       "RefuseSocialPostDto": {

@@ -485,6 +485,12 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   SOCIAL_POST_NOT_FOUND: 'Ce lien de publication n’existe plus.',
   SOCIAL_POST_ALREADY_DECIDED: 'Cette publication a déjà été vérifiée.',
   SOCIAL_POST_ORDER_NOT_ELIGIBLE:
-    'Cette commande a été remboursée ou annulée, sa publication ne peut donc pas rapporter de points.',
+    'Cette commande a été remboursée ou annulée, sa publication ne peut donc pas rapporter de points. Refusez-la avec le motif « La commande a été annulée ou remboursée ».',
   SOCIAL_POST_ALREADY_PAID: 'Les points d’une publication sur cette commande ont déjà été ajoutés.',
+  SOCIAL_POST_OWN_CLAIM:
+    'Vous ne pouvez pas vérifier votre propre publication. Un autre modérateur la vérifiera.',
+  SOCIAL_POST_KIND_NOT_ALLOWED:
+    'Une photo ne peut pas être approuvée comme vidéo. Approuvez-la comme photo.',
+  SOCIAL_POST_USER_INACTIVE:
+    'Le compte de ce client n’est pas actif, sa publication ne peut donc pas rapporter de points pour le moment.',
 };

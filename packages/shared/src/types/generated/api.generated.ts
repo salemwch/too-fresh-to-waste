@@ -9249,6 +9249,7 @@ export interface components {
         | 'not_this_bag'
         | 'link_already_used'
         | 'not_a_post'
+        | 'order_cancelled'
         | null;
       /** Format: date-time */
       createdAt: string;
@@ -9301,6 +9302,7 @@ export interface components {
         | 'not_this_bag'
         | 'link_already_used'
         | 'not_a_post'
+        | 'order_cancelled'
         | null;
       /** Format: date-time */
       createdAt: string;
@@ -9330,7 +9332,8 @@ export interface components {
       | 'not_public'
       | 'not_this_bag'
       | 'link_already_used'
-      | 'not_a_post';
+      | 'not_a_post'
+      | 'order_cancelled';
     RefuseSocialPostDto: {
       reason: components['schemas']['SocialPostRefusalReason'];
     };

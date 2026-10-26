@@ -25,12 +25,15 @@ import {
 } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { EN } from '../../common/errors/catalog/en';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { AdminUserDeletedEvent } from '../../common/events/admin-user.events';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
 import { RateLimitGuard } from '../../common/validators/RateLimitGuard';
@@ -52,6 +55,7 @@ import type { NotificationService } from '../../notifications/services/notificat
 import { NotificationTrigger } from '../../notifications/types/notification.types';
 import { Order, OrderSchema, type OrderDocument } from '../../orders/schemas/order.schema';
 import { User, UserSchema } from '../../users/schemas/user.schema';
+import { SocialPostsAdminUserEventsListener } from '../listeners/admin-user-events.listener';
 import { SocialPostClaim, SocialPostClaimSchema } from '../schemas/social-post-claim.schema';
 import { SocialPostsController, SocialPostsModerationController } from '../social-posts.controller';
 import { SocialPostsService } from '../social-posts.service';
@@ -86,6 +90,7 @@ describe('Social post points (real MongoDB, HTTP)', () => {
   let base: string;
   let caller: Caller;
   let loyalty: LoyaltyService;
+  let events: EventEmitter2;
   const sendNotification = jest.fn();
   let orderSeq = 0;
 
@@ -144,8 +149,12 @@ describe('Social post points (real MongoDB, HTTP)', () => {
     );
 
     const moduleRef = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
       controllers: [SocialPostsController, SocialPostsModerationController],
-      providers: [{ provide: SocialPostsService, useValue: service }],
+      providers: [
+        { provide: SocialPostsService, useValue: service },
+        SocialPostsAdminUserEventsListener,
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue(signedIn)
@@ -156,6 +165,8 @@ describe('Social post points (real MongoDB, HTTP)', () => {
     app.useGlobalFilters(new AllExceptionsFilter());
     app.useGlobalInterceptors(new TransformInterceptor());
     app.useGlobalPipes(createAppValidationPipe());
+    await app.init();
+    events = app.get(EventEmitter2);
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
   }, 60_000);
@@ -401,7 +412,7 @@ describe('Social post points (real MongoDB, HTTP)', () => {
         claim: { status: SocialPostStatus.PENDING },
       });
       expect(await claims.collection.findOne({})).toMatchObject({
-        urlKey: 'instagram.com/reel/C9xAbC12',
+        urlKey: 'instagram/C9xAbC12',
         platform: 'instagram',
         live: true,
       });
@@ -506,6 +517,61 @@ describe('Social post points (real MongoDB, HTTP)', () => {
       expect(res.body.code).toBe('SOCIAL_POST_LINK_USED');
     });
 
+    it.each<[string, string, string]>([
+      ['X and Twitter', 'https://x.com/amira/status/1844', 'https://twitter.com/amira/status/1844'],
+      [
+        'a post and its photo',
+        'https://x.com/amira/status/1844',
+        'https://x.com/amira/status/1844/photo/1',
+      ],
+      ['fb.com and facebook.com', 'https://fb.com/reel/987', 'https://www.facebook.com/reel/987'],
+      ['a reel and a post', 'https://instagram.com/reel/C9xAb', 'https://instagram.com/p/C9xAb'],
+    ])('refuses one post sent again as %s', async (_label, firstUrl, secondUrl) => {
+      const amira = await person();
+      const sami = await person(UserRole.CONSUMER, 'en', 'Sami');
+      const s = await shop();
+      const amirasOrder = await order(amira, s);
+      const samisOrder = await order(sami, s);
+      expect((await send(amira, amirasOrder, { url: firstUrl })).status).toBe(201);
+
+      const res = await send(sami, samisOrder, { url: secondUrl });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('SOCIAL_POST_LINK_USED');
+      expect(await claims.countDocuments({})).toBe(1);
+    });
+
+    it.each([
+      'https://www.instagram.com/toofreshtowaste',
+      'https://www.tiktok.com/@amira.t',
+      'https://x.com/amira',
+      'https://www.facebook.com/boulangerie.ennasr',
+      'https://www.linkedin.com/in/amira',
+    ])('refuses the profile page %s as not a post', async url => {
+      const amira = await person();
+      const orderId = await order(amira, await shop());
+
+      const res = await send(amira, orderId, { url });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('SOCIAL_POST_LINK_INVALID');
+      expect(await claims.countDocuments({})).toBe(0);
+    });
+
+    it('stores an upper-case scheme and host in lower case, the path as typed', async () => {
+      const amira = await person();
+      const orderId = await order(amira, await shop());
+
+      const res = await send(amira, orderId, { url: 'HTTPS://WWW.Instagram.com/p/AbC' });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data).toMatchObject({ url: 'https://www.instagram.com/p/AbC' });
+      expect(await claims.collection.findOne({})).toMatchObject({
+        url: 'https://www.instagram.com/p/AbC',
+        urlKey: 'instagram/AbC',
+      });
+    });
+
     it('takes the same link again once it was refused (the post was fixed)', async () => {
       const amira = await person();
       const moderator = await person(UserRole.MODERATOR);
@@ -577,7 +643,37 @@ describe('Social post points (real MongoDB, HTTP)', () => {
           platform: 'instagram',
         }),
       ]);
-      expect(res.body.meta).toMatchObject({ total: 2, page: 1, limit: 1, hasNext: true });
+      expect(res.body.meta).toMatchObject({
+        total: 2,
+        page: 1,
+        limit: 1,
+        totalPages: 2,
+        hasNext: true,
+        hasPrev: false,
+      });
+    });
+
+    it('pages the queue: the last page has no next and a previous', async () => {
+      const admin = await person(UserRole.ADMIN);
+      for (const name of ['Amira', 'Sami', 'Lina']) {
+        await sent(await person(UserRole.CONSUMER, 'en', name), {
+          url: `https://instagram.com/p/${name}1`,
+        });
+      }
+
+      const res = await call('GET', 'social-posts/moderation?status=pending&page=2&limit=2', admin);
+
+      expect((res.body.data?.['items'] as Json[]).map(row => row['customerName'])).toEqual([
+        'Lina T.',
+      ]);
+      expect(res.body.meta).toEqual({
+        page: 2,
+        limit: 2,
+        total: 3,
+        totalPages: 2,
+        hasNext: false,
+        hasPrev: true,
+      });
     });
 
     it('lists decided links newest decision first, apart from the pending ones', async () => {
@@ -632,7 +728,12 @@ describe('Social post points (real MongoDB, HTTP)', () => {
           payload: expect.objectContaining({
             title: '+30 points added',
             body: 'Your video about Boulangerie Ennasr was approved. Thank you for sharing!',
-            data: expect.objectContaining({ trigger: NotificationTrigger.SOCIAL_POST_DECIDED }),
+            data: expect.objectContaining({
+              type: 'social_post_decided',
+              trigger: NotificationTrigger.SOCIAL_POST_DECIDED,
+              claimId,
+              status: SocialPostStatus.APPROVED,
+            }),
           }),
         }),
       );
@@ -692,6 +793,9 @@ describe('Social post points (real MongoDB, HTTP)', () => {
 
         expect(res.status).toBe(409);
         expect(res.body.code).toBe('SOCIAL_POST_ORDER_NOT_ELIGIBLE');
+        // The moderator is told how to close it: refuse it with the reason that fits.
+        expect(res.body.message).toBe(EN.SOCIAL_POST_ORDER_NOT_ELIGIBLE);
+        expect(res.body.message).toContain('The order was cancelled or refunded');
         expect(await claims.collection.findOne({})).toMatchObject({
           status: SocialPostStatus.PENDING,
         });
@@ -780,6 +884,23 @@ describe('Social post points (real MongoDB, HTTP)', () => {
       expect((await pointsOf(sami)).total).toBe(0);
     });
 
+    it('says a decided link was already checked before judging the kind or the customer', async () => {
+      const admin = await person(UserRole.ADMIN);
+      const amira = await person();
+      const { claimId } = await sent(amira, { kind: SocialPostKind.PHOTO });
+      await refuse(admin, claimId, SocialPostRefusalReason.NOT_PUBLIC);
+      await users.collection.updateOne(
+        { _id: new Types.ObjectId(amira.userId) },
+        { $set: { status: UserStatus.SUSPENDED } },
+      );
+
+      const asVideo = await approve(admin, claimId, SocialPostKind.VIDEO);
+      const asPhoto = await approve(admin, claimId, SocialPostKind.PHOTO);
+
+      expect([asVideo.status, asVideo.body.code]).toEqual([409, 'SOCIAL_POST_ALREADY_DECIDED']);
+      expect([asPhoto.status, asPhoto.body.code]).toEqual([409, 'SOCIAL_POST_ALREADY_DECIDED']);
+    });
+
     it('answers 404 for an unknown link and 400 for a malformed id', async () => {
       const admin = await person(UserRole.ADMIN);
 
@@ -803,6 +924,317 @@ describe('Social post points (real MongoDB, HTTP)', () => {
       expect(await claims.collection.findOne({})).toMatchObject({
         status: SocialPostStatus.PENDING,
       });
+    });
+
+    // ── who may decide ───────────────────────────────────────────────────────
+
+    describe.each([UserRole.MODERATOR, UserRole.ADMIN])('a %s deciding their own claim', role => {
+      it('cannot approve it: 403, nothing written, nothing paid', async () => {
+        const amira = await person();
+        const { claimId } = await sent(amira);
+        const promoted: Caller = { userId: amira.userId, role };
+
+        const res = await approve(promoted, claimId);
+
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('SOCIAL_POST_OWN_CLAIM');
+        const row = await claims.collection.findOne({});
+        expect(row).toMatchObject({ status: SocialPostStatus.PENDING, live: true });
+        expect(row).not.toHaveProperty('decidedBy');
+        expect(row).not.toHaveProperty('approvedKind');
+        expect((await pointsOf(amira)).total).toBe(0);
+        expect(sendNotification).not.toHaveBeenCalled();
+      });
+
+      it('cannot refuse it: 403, nothing written', async () => {
+        const amira = await person();
+        const { claimId } = await sent(amira);
+        const promoted: Caller = { userId: amira.userId, role };
+
+        const res = await refuse(promoted, claimId);
+
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('SOCIAL_POST_OWN_CLAIM');
+        const row = await claims.collection.findOne({});
+        expect(row).toMatchObject({ status: SocialPostStatus.PENDING, live: true });
+        expect(row).not.toHaveProperty('decidedBy');
+        expect(row).not.toHaveProperty('refusalReason');
+        expect(sendNotification).not.toHaveBeenCalled();
+      });
+    });
+
+    it('lets another moderator decide that same claim', async () => {
+      const amira = await person();
+      const moderator = await person(UserRole.MODERATOR);
+      const { claimId } = await sent(amira);
+      expect(
+        (await approve({ userId: amira.userId, role: UserRole.MODERATOR }, claimId)).status,
+      ).toBe(403);
+
+      expect((await approve(moderator, claimId)).status).toBe(200);
+      expect((await pointsOf(amira)).total).toBe(30);
+    });
+
+    // ── what a claim may be approved as ──────────────────────────────────────
+
+    it('refuses to approve a photo as a video: 400, nothing written, nothing paid', async () => {
+      const admin = await person(UserRole.ADMIN);
+      const amira = await person();
+      const { claimId } = await sent(amira, { kind: SocialPostKind.PHOTO });
+
+      const res = await approve(admin, claimId, SocialPostKind.VIDEO);
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('SOCIAL_POST_KIND_NOT_ALLOWED');
+      const row = await claims.collection.findOne({});
+      expect(row).toMatchObject({ status: SocialPostStatus.PENDING });
+      expect(row).not.toHaveProperty('decidedBy');
+      expect((await pointsOf(amira)).total).toBe(0);
+    });
+
+    it('approves a photo as a photo', async () => {
+      const admin = await person(UserRole.ADMIN);
+      const amira = await person();
+      const { claimId } = await sent(amira, { kind: SocialPostKind.PHOTO });
+
+      expect((await approve(admin, claimId, SocialPostKind.PHOTO)).status).toBe(200);
+      expect((await pointsOf(amira)).total).toBe(15);
+    });
+
+    // ── the claimant's account ───────────────────────────────────────────────
+
+    it.each([UserStatus.SUSPENDED, UserStatus.BLOCKED, UserStatus.DELETED])(
+      'pays nothing to a %s claimant: 409, the link stays pending',
+      async status => {
+        const admin = await person(UserRole.ADMIN);
+        const amira = await person();
+        const { claimId } = await sent(amira);
+        await users.collection.updateOne(
+          { _id: new Types.ObjectId(amira.userId) },
+          { $set: { status } },
+        );
+
+        const res = await approve(admin, claimId);
+
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe('SOCIAL_POST_USER_INACTIVE');
+        const row = await claims.collection.findOne({});
+        expect(row).toMatchObject({ status: SocialPostStatus.PENDING, live: true });
+        expect(row).not.toHaveProperty('decidedBy');
+        expect((await pointsOf(amira)).total).toBe(0);
+        expect(await accounts.countDocuments({})).toBe(0);
+        expect(sendNotification).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses an order cancelled since, with its own reason and no "send another link"', async () => {
+      const moderator = await person(UserRole.MODERATOR);
+      const amira = await person();
+      const { claimId, orderId } = await sent(amira, {}, 'Boulangerie Ennasr');
+      await orders.collection.updateOne(
+        { _id: new Types.ObjectId(orderId) },
+        { $set: { status: OrderStatus.CANCELLED } },
+      );
+
+      const res = await refuse(moderator, claimId, SocialPostRefusalReason.ORDER_CANCELLED);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({
+        status: SocialPostStatus.REFUSED,
+        refusalReason: SocialPostRefusalReason.ORDER_CANCELLED,
+      });
+      expect(sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            body: "Your order from Boulangerie Ennasr was cancelled or refunded, so this post can't earn points.",
+          }),
+        }),
+      );
+    });
+
+    // ── what the refusal push promises ───────────────────────────────────────
+
+    it('says "send another link" only while the box is open for that bag', async () => {
+      const moderator = await person(UserRole.MODERATOR);
+      const amira = await person();
+      const s = await shop('Boulangerie Ennasr');
+      const first = await order(amira, s, { hoursAgo: 10 });
+      const claimId = (await send(amira, first)).body.data?.['id'] as string;
+      // The next bag moves the box: the refused one cannot be sent again.
+      await order(amira, s, { hoursAgo: 1 });
+
+      await refuse(moderator, claimId, SocialPostRefusalReason.SHOP_NOT_TAGGED);
+
+      expect(sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            body: "Boulangerie Ennasr isn't tagged on your post.",
+          }),
+        }),
+      );
+    });
+
+    it('says "send another link" when the refused bag is still the latest', async () => {
+      const moderator = await person(UserRole.MODERATOR);
+      const amira = await person();
+      const { claimId } = await sent(amira, {}, 'Boulangerie Ennasr');
+
+      await refuse(moderator, claimId, SocialPostRefusalReason.NOT_PUBLIC);
+
+      expect(sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            body: 'Your post is private or was deleted. You can send another link from My Points.',
+          }),
+        }),
+      );
+    });
+
+    it('leaves the shop out of the push when the shop no longer exists', async () => {
+      const admin = await person(UserRole.ADMIN);
+      const amira = await person();
+      const sami = await person(UserRole.CONSUMER, 'en', 'Sami');
+      const approved = await sent(amira);
+      const refused = await sent(sami, { url: 'https://instagram.com/p/Sami1' });
+      await shops.deleteMany({});
+
+      await approve(admin, approved.claimId);
+      await refuse(admin, refused.claimId, SocialPostRefusalReason.SHOP_NOT_TAGGED);
+
+      const bodies = sendNotification.mock.calls.map(
+        ([n]) => (n as { payload: { body: string } }).payload.body,
+      );
+      expect(bodies).toEqual([
+        'Your video was approved. Thank you for sharing!',
+        "The shop isn't tagged on your post. You can send another link from My Points.",
+      ]);
+    });
+
+    // ── what an approval touches ─────────────────────────────────────────────
+
+    it('leaves the bags-saved and orders counters alone, and credits only the claimant', async () => {
+      const moderator = await person(UserRole.MODERATOR);
+      const amira = await person();
+      const { claimId } = await sent(amira);
+      await accounts.collection.insertOne({
+        userId: new Types.ObjectId(amira.userId),
+        totalPoints: 100,
+        availablePoints: 100,
+        lifetimePointsEarned: 100,
+        totalBagsSaved: 7,
+        totalOrdersCount: 9,
+        pointsHistory: [],
+      });
+
+      expect((await approve(moderator, claimId)).status).toBe(200);
+
+      const account = await accounts.collection.findOne({
+        userId: new Types.ObjectId(amira.userId),
+      });
+      expect(account).toMatchObject({ totalPoints: 130, totalBagsSaved: 7, totalOrdersCount: 9 });
+      expect(
+        await accounts.collection.findOne({ userId: new Types.ObjectId(moderator.userId) }),
+      ).toBeNull();
+      expect(await accounts.countDocuments({})).toBe(1);
+      expect(loyalty.afterPointsCredited).toHaveBeenCalledTimes(1);
+      expect(loyalty.afterPointsCredited).toHaveBeenCalledWith(
+        amira.userId,
+        expect.objectContaining({ totalPoints: 130 }),
+      );
+      expect(loyalty.afterPointsCredited).not.toHaveBeenCalledWith(
+        moderator.userId,
+        expect.anything(),
+      );
+    });
+
+    it('ends an approve racing a refuse with one decision, paid at most once', async () => {
+      const admin = await person(UserRole.ADMIN);
+      const moderator = await person(UserRole.MODERATOR);
+      const amira = await person();
+      const { claimId } = await sent(amira);
+
+      const replies = await Promise.all([
+        approve(admin, claimId),
+        refuse(moderator, claimId, SocialPostRefusalReason.NOT_PUBLIC),
+      ]);
+
+      expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+      expect(replies.find(r => r.status === 409)?.body.code).toBe('SOCIAL_POST_ALREADY_DECIDED');
+      const row = await claims.collection.findOne({});
+      const points = await pointsOf(amira);
+      if (row?.['status'] === SocialPostStatus.APPROVED) {
+        expect(replies[0]?.status).toBe(200);
+        expect(row).not.toHaveProperty('refusalReason');
+        expect(row).toMatchObject({ live: true });
+        expect(String(row?.['decidedBy'])).toBe(admin.userId);
+        expect(points.rows).toHaveLength(1);
+        expect(points.total).toBe(30);
+      } else {
+        expect(row).toMatchObject({
+          status: SocialPostStatus.REFUSED,
+          refusalReason: SocialPostRefusalReason.NOT_PUBLIC,
+        });
+        expect(String(row?.['decidedBy'])).toBe(moderator.userId);
+        expect(replies[1]?.status).toBe(200);
+        expect(row).not.toHaveProperty('approvedKind');
+        expect(row).not.toHaveProperty('pointsAwarded');
+        expect(points.total).toBe(0);
+      }
+      expect(sendNotification).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ── account erasure ─────────────────────────────────────────────────────────
+
+  describe('admin.user.deleted', () => {
+    async function claimed(customer: Caller, url: string): Promise<void> {
+      const orderId = await order(customer, await shop());
+      expect((await send(customer, orderId, { url })).status).toBe(201);
+    }
+
+    it("erases an erased account's post links and keeps everyone else's", async () => {
+      const amira = await person();
+      const sami = await person(UserRole.CONSUMER, 'en', 'Sami');
+      await claimed(amira, 'https://instagram.com/p/Amira1');
+      await claimed(sami, 'https://instagram.com/p/Sami1');
+
+      await events.emitAsync(
+        'admin.user.deleted',
+        new AdminUserDeletedEvent(amira.userId, 'system', 'system', true, 'Account anonymised'),
+      );
+
+      expect(await claims.countDocuments({ userId: new Types.ObjectId(amira.userId) })).toBe(0);
+      expect(await claims.collection.find({}).toArray()).toEqual([
+        expect.objectContaining({
+          userId: new Types.ObjectId(sami.userId),
+          url: 'https://instagram.com/p/Sami1',
+        }),
+      ]);
+    });
+
+    it('keeps the links of an account only closed, which can still be restored', async () => {
+      const amira = await person();
+      await claimed(amira, 'https://instagram.com/p/Amira1');
+
+      await events.emitAsync(
+        'admin.user.deleted',
+        new AdminUserDeletedEvent(amira.userId, 'system', 'system', false, 'Closed by the user'),
+      );
+
+      expect(await claims.countDocuments({})).toBe(1);
+    });
+
+    it('never throws on an id that is not an ObjectId, and erases nothing', async () => {
+      const amira = await person();
+      await claimed(amira, 'https://instagram.com/p/Amira1');
+
+      await expect(
+        events.emitAsync(
+          'admin.user.deleted',
+          new AdminUserDeletedEvent('not-an-id', 'system', 'system', true, 'Erased'),
+        ),
+      ).resolves.toBeDefined();
+      expect(await claims.countDocuments({})).toBe(1);
     });
   });
 });

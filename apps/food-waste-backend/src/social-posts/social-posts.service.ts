@@ -1,19 +1,22 @@
 import {
+  approvableKinds,
   parseSocialPostLink,
   REVIEWABLE_ORDER_STATUSES,
   SocialPostKind,
   SocialPostRefusalReason,
   SocialPostStatus,
+  UserStatus,
 } from '@foodwaste/shared';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 
 import { appError } from '../common/errors';
 import { isDuplicateKeyError } from '../common/utils/mongo.utils';
@@ -263,9 +266,13 @@ export class SocialPostsService {
 
   /**
    * Approves a pending link as `kind` and adds its points, in one transaction:
-   * the decision and the points commit together or not at all. A second
-   * approval finds nothing pending and changes nothing. An order refunded or
-   * cancelled since the link was sent earns nothing.
+   * the decision and the points commit together or not at all. Everything that
+   * can refuse it is read before anything is written: the claim (404 unknown,
+   * 403 the moderator's own, 409 already decided, 400 a kind it cannot be
+   * approved as), the claimant (409 not ACTIVE) and the order (409 refunded or
+   * cancelled since: the moderator refuses it as `order_cancelled`). The write
+   * is still conditional on PENDING, so a decision made in between (another
+   * approve, a refuse) wins and this one changes nothing.
    */
   async approve(
     claimId: string,
@@ -277,9 +284,34 @@ export class SocialPostsService {
     let committed: { claim: ClaimRow; account: LoyaltyAccountDocument };
     try {
       committed = await session.withTransaction(async () => {
+        const pending = await this.decidableClaim(claimId, moderatorId, session);
+        if (!approvableKinds(pending.kind).includes(kind)) {
+          throw new BadRequestException(appError('SOCIAL_POST_KIND_NOT_ALLOWED'));
+        }
+        const [claimant, order] = await Promise.all([
+          this.userModel
+            .findById(pending.userId)
+            .select('status')
+            .session(session)
+            .lean<{ status?: UserStatus }>()
+            .exec(),
+          this.orderModel
+            .findById(pending.orderId)
+            .select('status')
+            .session(session)
+            .lean<{ status: string }>()
+            .exec(),
+        ]);
+        if (claimant?.status !== UserStatus.ACTIVE) {
+          throw new ConflictException(appError('SOCIAL_POST_USER_INACTIVE'));
+        }
+        if (!order || !(REVIEWABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) {
+          throw new ConflictException(appError('SOCIAL_POST_ORDER_NOT_ELIGIBLE'));
+        }
+
         const claim = await this.claimModel
           .findOneAndUpdate(
-            { _id: new Types.ObjectId(claimId), status: SocialPostStatus.PENDING },
+            { _id: pending._id, status: SocialPostStatus.PENDING },
             {
               $set: {
                 status: SocialPostStatus.APPROVED,
@@ -295,15 +327,6 @@ export class SocialPostsService {
           .exec();
         if (claim === null) {
           return this.throwNotPending(claimId);
-        }
-        const order = await this.orderModel
-          .findById(claim.orderId)
-          .select('status')
-          .session(session)
-          .lean<{ status: string }>()
-          .exec();
-        if (!order || !(REVIEWABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) {
-          throw new ConflictException(appError('SOCIAL_POST_ORDER_NOT_ELIGIBLE'));
         }
         const award = await this.gamificationService.awardSocialPostPoints(
           claim.userId.toHexString(),
@@ -327,12 +350,18 @@ export class SocialPostsService {
     return claimView(claim);
   }
 
-  /** Refuses a pending link with a reason; the bag's link box opens again. */
+  /**
+   * Refuses a pending link with a reason. The moderator's own claim is
+   * refused (403) before anything is written. The customer's push says they
+   * can send another link only while that bag's box is open again, that is
+   * while it is still the latest bag they received.
+   */
   async refuse(
     claimId: string,
     moderatorId: string,
     reason: SocialPostRefusalReason,
   ): Promise<SocialPostClaimViewDto> {
+    await this.decidableClaim(claimId, moderatorId);
     const claim = await this.claimModel
       .findOneAndUpdate(
         { _id: new Types.ObjectId(claimId), status: SocialPostStatus.PENDING },
@@ -354,6 +383,44 @@ export class SocialPostsService {
     }
     await this.notifyDecision(claim, { approved: false, reason });
     return claimView(claim);
+  }
+
+  /**
+   * Account erasure: the customer's post links go (a link names their
+   * account on another platform). The points they earned stay in their
+   * loyalty history, which has its own erasure.
+   */
+  async eraseForUser(userId: string): Promise<number> {
+    const result = await this.claimModel.deleteMany({ userId: new Types.ObjectId(userId) }).exec();
+    return result.deletedCount;
+  }
+
+  /**
+   * The pending claim `moderatorId` may decide: 404 when there is none, 403
+   * when it is their own, 409 when it was already decided. A role never
+   * changes the claim's owner, so the 403 read cannot go stale before the write.
+   */
+  private async decidableClaim(
+    claimId: string,
+    moderatorId: string,
+    session?: ClientSession,
+  ): Promise<Pick<ClaimRow, '_id' | 'userId' | 'orderId' | 'kind'>> {
+    const claim = await this.claimModel
+      .findById(claimId)
+      .select('userId orderId kind status')
+      .session(session ?? null)
+      .lean<Pick<ClaimRow, '_id' | 'userId' | 'orderId' | 'kind' | 'status'>>()
+      .exec();
+    if (claim === null) {
+      throw new NotFoundException(appError('SOCIAL_POST_NOT_FOUND'));
+    }
+    if (claim.userId.toHexString() === moderatorId) {
+      throw new ForbiddenException(appError('SOCIAL_POST_OWN_CLAIM'));
+    }
+    if (claim.status !== SocialPostStatus.PENDING) {
+      throw new ConflictException(appError('SOCIAL_POST_ALREADY_DECIDED'));
+    }
+    return claim;
   }
 
   /** The latest bag the customer received, or null. */
@@ -393,7 +460,7 @@ export class SocialPostsService {
       | { approved: false; reason: SocialPostRefusalReason },
   ): Promise<void> {
     try {
-      const [user, establishment] = await Promise.all([
+      const [user, establishment, latest] = await Promise.all([
         this.userModel
           .findById(claim.userId)
           .select('preferences.language')
@@ -404,12 +471,18 @@ export class SocialPostsService {
           .select('name')
           .lean<{ name?: string }>()
           .exec(),
+        // A refused bag's box opens again only while it is the latest bag.
+        decision.approved ? null : this.latestReceivedOrder(claim.userId.toHexString()),
       ]);
       const locale = noticeLocale(user?.preferences?.language);
       const shop = establishment?.name ?? '';
       const copy = decision.approved
         ? socialPostApprovedCopy(locale, { points: decision.points, kind: decision.kind, shop })
-        : socialPostRefusedCopy(locale, { reason: decision.reason, shop });
+        : socialPostRefusedCopy(locale, {
+            reason: decision.reason,
+            shop,
+            canResend: latest?._id.equals(claim.orderId) === true,
+          });
       await this.notificationService.sendNotification({
         type: NotificationType.PUSH,
         trigger: NotificationTrigger.SOCIAL_POST_DECIDED,
