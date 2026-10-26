@@ -89,4 +89,11 @@ export interface PrizeClaimStatusResponse {
    * apps fall back to 10, the percent every season ran at before.
    */
   discountPercent?: number;
+  /**
+   * How many bags the caller missed the grand prize by: set only when the
+   * season elected one and the bags alone kept this ranked player from it
+   * (they would have won with them). Null otherwise; absent from a server
+   * that predates it.
+   */
+  bagsShort?: number | null;
 }

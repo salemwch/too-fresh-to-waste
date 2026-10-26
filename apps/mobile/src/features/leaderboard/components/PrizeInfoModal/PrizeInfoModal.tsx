@@ -5,8 +5,8 @@
  * is a wall of explanatory text and reads better on white.
  */
 
-import { resolveSeasonDiscountPercent } from '@foodwaste/shared';
-import React from 'react';
+import { MIN_BAGS_FOR_DISCOUNT, resolveSeasonDiscountPercent } from '@foodwaste/shared';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -129,6 +129,19 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
   },
+  ruleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: sp.sm,
+  },
+  ruleDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: TEXT_TERTIARY,
+    marginTop: 7,
+  },
   btn: {
     backgroundColor: BG_DARK,
     borderRadius: 14,
@@ -152,6 +165,26 @@ export interface PrizeInfoModalProps {
   grandPrize?: GrandPrizePresentation;
   /** Everything on this season's ballot — what the user can actually win. */
   ballotPrizes?: PrizeRow[];
+  /**
+   * The running season's grand prize rule: its bag minimum (admin-set) and
+   * its dates. Absent while no season runs or before it has loaded; the "who
+   * can win" block is then left out rather than guessed.
+   */
+  seasonRule?: SeasonRule | undefined;
+}
+
+interface SeasonRule {
+  minimumBags: number;
+  startsAt: string;
+  endsAt: string;
+}
+
+const DATE_FORMAT: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+
+/** A season date in the reader's language; null when it does not parse. */
+function seasonDate(iso: string, language: string): string | null {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString(language, DATE_FORMAT);
 }
 
 const UNDECIDED_PRIZE: GrandPrizePresentation = { icon: '🏆', name: null };
@@ -165,8 +198,15 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
   discountPercent,
   grandPrize = UNDECIDED_PRIZE,
   ballotPrizes = NO_PRIZES,
+  seasonRule,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const ruleDates = useMemo(() => {
+    if (!seasonRule) return null;
+    const start = seasonDate(seasonRule.startsAt, i18n.language);
+    const end = seasonDate(seasonRule.endsAt, i18n.language);
+    return start !== null && end !== null ? { start, end } : null;
+  }, [seasonRule, i18n.language]);
   const percent = resolveSeasonDiscountPercent(discountPercent);
   const insets = useSafeAreaInsets();
   const sheetBottomPad = Math.max(insets.bottom, MIN_BOTTOM_PAD);
@@ -241,6 +281,30 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
                 </Text>
               </View>
             </View>
+
+            {/* The rule that decides who wins: the bag minimum gates the grand
+                prize, an unqualified player above is passed over. */}
+            {seasonRule && ruleDates && (
+              <View testID='prize-info-season-rule'>
+                <View style={styles.divider} />
+                <Text style={styles.sectionTitle}>{t('leaderboard.whoCanWinTitle')}</Text>
+                {[
+                  t('leaderboard.qualifyRule', {
+                    count: seasonRule.minimumBags,
+                    start: ruleDates.start,
+                    end: ruleDates.end,
+                  }),
+                  t('leaderboard.winnersRule', { count: prizeRanks }),
+                  t('leaderboard.passesRule'),
+                  t('leaderboard.discountRule', { count: MIN_BAGS_FOR_DISCOUNT, percent }),
+                ].map(rule => (
+                  <View key={rule} style={styles.ruleRow}>
+                    <View style={styles.ruleDot} />
+                    <Text style={styles.goalTxt}>{rule}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
 
             {/* What is actually on offer. Read from the season's own ballot, so a
                 prize added by an admin appears here without an app release. */}

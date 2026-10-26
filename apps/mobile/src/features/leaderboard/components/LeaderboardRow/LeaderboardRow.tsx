@@ -26,6 +26,7 @@ import {
   BRONZE_BORDER,
   BRONZE_TINT,
   CHAMPION_GOLD,
+  GOLD_10,
   GOLD_45,
   GOLD_INK,
   SILVER,
@@ -92,6 +93,26 @@ const styles = StyleSheet.create({
   fullNameMe: { fontWeight: '800', color: GOLD_INK },
   badgeLabel: { fontSize: 12, color: TEXT_TERTIARY, marginTop: 1 },
 
+  /**
+   * Would win the grand prize if the season closed now (`prizeNow`): a word,
+   * never colour alone, and no icon so the row keeps its module graph shallow. The viewer's own outline chip says how
+   * many bags they still need (concept D).
+   */
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: sp.xs,
+    paddingHorizontal: sp.sm,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  chipPrize: { backgroundColor: GOLD_10, borderColor: GOLD_45 },
+  chipBags: { borderColor: BORDER_CARD_LIGHT },
+  chipTxt: { fontSize: 10, fontWeight: '800' },
+  chipTxtPrize: { color: GOLD_INK },
+  chipTxtBags: { color: TEXT_MUTED },
+
   ptsText: { fontSize: 14, fontWeight: '800', color: TEXT_PRIMARY },
   ptsTextChampion: { color: CHAMPION_GOLD },
 });
@@ -100,11 +121,17 @@ export interface LeaderboardRowProps {
   entry: LeaderboardEntry;
   /** How many top ranks win the grand prize this season. */
   prizeRanks?: number;
+  /**
+   * Bags the viewer still needs for the grand prize: shown on their own row
+   * only, while above 0. Null on every other row.
+   */
+  bagsToQualify?: number | null;
 }
 
 const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
   entry,
   prizeRanks = DEFAULT_PRIZE_RANKS,
+  bagsToQualify = null,
 }) => {
   const { t, i18n } = useTranslation();
   // A known badge type is shown in the reader's language; an unknown one (added
@@ -145,6 +172,25 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
           </Text>
         )}
       </View>
+
+      {entry.prizeNow === true && (
+        <View
+          style={[styles.chip, styles.chipPrize]}
+          accessible
+          accessibilityLabel={t('leaderboard.a11yPrizeChip')}
+          accessibilityHint={t('leaderboard.a11yPrizeChipHint')}
+          testID='leaderboard-row-prize-chip'
+        >
+          <Text style={[styles.chipTxt, styles.chipTxtPrize]}>{t('leaderboard.prizeChip')}</Text>
+        </View>
+      )}
+      {entry.isCurrentUser && bagsToQualify !== null && bagsToQualify > 0 && (
+        <View style={[styles.chip, styles.chipBags]} testID='leaderboard-row-bags-chip'>
+          <Text style={[styles.chipTxt, styles.chipTxtBags]}>
+            {t('leaderboard.bagsToGoChip', { count: bagsToQualify })}
+          </Text>
+        </View>
+      )}
 
       <Text style={[styles.ptsText, entry.rank === 1 && styles.ptsTextChampion]}>
         {t('leaderboard.pointsCompact', {

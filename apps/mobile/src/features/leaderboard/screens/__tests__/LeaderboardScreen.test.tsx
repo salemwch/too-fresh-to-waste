@@ -25,6 +25,7 @@ import en from '@/i18n/locales/en.json';
 
 import { LeaderboardScreen } from '../LeaderboardScreen';
 
+import type { SeasonProgress } from '../../services/seasonProgressService';
 import type { LeaderboardEntry } from '../../types/leaderboard.types';
 import type { VotingCycleData } from '@/features/voting/types/voting.types';
 import type { MainStackNavigationProp } from '@/navigation/types';
@@ -70,6 +71,10 @@ interface MockState {
   seasonFailed: boolean;
   claimLoading: boolean;
   claimFailed: boolean;
+  /** GET /loyalty/season-progress: undefined while loading or failed, null with no season. */
+  progress: SeasonProgress | null | undefined;
+  progressFailed: boolean;
+  hasSetConsent: boolean;
 }
 
 const mockState: MockState = {
@@ -85,7 +90,11 @@ const mockState: MockState = {
   seasonFailed: false,
   claimLoading: false,
   claimFailed: false,
+  progress: undefined,
+  progressFailed: false,
+  hasSetConsent: true,
 };
+const mockMarkSeen = jest.fn();
 const mockRefetchClaim = jest.fn(() => Promise.resolve());
 const mockRefetchSeason = jest.fn(() => Promise.resolve());
 const mockNavigate = jest.fn();
@@ -110,7 +119,7 @@ jest.mock('../../hooks/useLeaderboard', () => ({
               currentUserEntry: mockState.currentUserEntry,
               total: mockState.entries.length,
               hasMore: false,
-              hasSetConsent: true,
+              hasSetConsent: mockState.hasSetConsent,
             },
           ],
         },
@@ -141,6 +150,17 @@ jest.mock('../../hooks/usePrizeClaim', () => ({
     refetch: mockRefetchClaim,
   }),
   useClaimDiscount: () => mockMutation,
+}));
+
+// Honours `enabled` too: the closed-season screen must not ask for it.
+jest.mock('../../hooks/useSeasonProgress', () => ({
+  useSeasonProgress: (enabled: boolean) => ({
+    data: enabled && !mockState.progressFailed ? mockState.progress : undefined,
+    isLoading: enabled && mockState.progress === undefined && !mockState.progressFailed,
+    isError: enabled && mockState.progressFailed,
+    refetch: jest.fn(() => Promise.resolve()),
+  }),
+  useMarkLockedInSeen: () => ({ mutate: mockMarkSeen }),
 }));
 
 jest.mock('@/features/voting/hooks/useVotingPrize', () => ({
@@ -280,6 +300,7 @@ beforeEach(() => {
   mockRefetchSeason.mockClear();
   mockRefetchClaim.mockClear();
   mockNavigate.mockClear();
+  mockMarkSeen.mockClear();
   Object.assign(mockState, {
     entries: board(),
     currentUserEntry: null,
@@ -293,6 +314,9 @@ beforeEach(() => {
     seasonFailed: false,
     claimLoading: false,
     claimFailed: false,
+    progress: undefined,
+    progressFailed: false,
+    hasSetConsent: true,
   });
 });
 
@@ -833,5 +857,139 @@ describe('no season running', () => {
 
     expect(screen.queryByText(L.noSeasonTitle)).toBeNull();
     expect(screen.getByTestId('prize-tier-grand')).toBeTruthy();
+  });
+});
+
+// ─── Concept D: the race for the grand prize ─────────────────────────────────
+
+/** GET /loyalty/season-progress for the running season (runningSeason: 3 winners, 25 bags). */
+const seasonProgress = (over: Partial<SeasonProgress> = {}): SeasonProgress => ({
+  cycleId: 'c2',
+  startsAt: '2026-10-01T00:00:00.000Z',
+  endsAt: FUTURE,
+  minimumBags: 25,
+  recipientCount: 3,
+  discountPercent: 15,
+  bagsThisSeason: 19,
+  bagsToQualify: 6,
+  qualified: false,
+  rank: 2,
+  prizeNow: false,
+  winsOnceQualified: true,
+  lockedInSeen: false,
+  ...over,
+});
+const LOCKED_IN: Partial<SeasonProgress> = {
+  bagsThisSeason: 25,
+  bagsToQualify: 0,
+  qualified: true,
+  prizeNow: true,
+};
+
+describe('lock in your spot', () => {
+  const L = en.leaderboard;
+
+  beforeEach(() => {
+    mockState.cycle = runningSeason(15);
+    mockState.entries = board({ rank: 2, points: 700 });
+    mockState.currentUserEntry = mockState.entries[1] ?? null;
+  });
+
+  it('shows the season card from the server progress while a season runs', () => {
+    mockState.progress = seasonProgress();
+
+    const screen = renderScreen();
+
+    expect(screen.getByTestId('season-lock-inZone')).toBeTruthy();
+    expect(screen.getByText(fill(L.lockBodyInZone_other, { count: 6 }))).toBeTruthy();
+  });
+
+  it('shows the card loading, then a retry when the progress failed', () => {
+    expect(renderScreen().getByTestId('season-lock-loading')).toBeTruthy();
+
+    mockState.progressFailed = true;
+    expect(renderScreen().getByTestId('season-lock-error')).toBeTruthy();
+  });
+
+  it('shows no card and asks for no progress once no season runs', () => {
+    mockState.cycle = null;
+    mockState.claimStatus = claimStatus({});
+    mockState.progress = seasonProgress();
+
+    const screen = renderScreen();
+
+    expect(screen.queryByTestId(/^season-lock-/)).toBeNull();
+    expect(screen.queryByText(/bags? to go$/)).toBeNull();
+  });
+
+  it('tells the player on their own row how many bags they still need', () => {
+    mockState.progress = seasonProgress();
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.bagsToGoChip_other, { count: 6 }))).toBeTruthy();
+  });
+
+  it('drops the bags chip once qualified', () => {
+    mockState.progress = seasonProgress({ ...LOCKED_IN, lockedInSeen: true });
+
+    expect(renderScreen().queryByText(/bags? to go$/)).toBeNull();
+  });
+
+  it('opens the spot-locked-in sheet once, and records it seen when closed', () => {
+    mockState.progress = seasonProgress(LOCKED_IN);
+
+    const screen = renderScreen();
+    expect(screen.getByText(L.lockedInSheetTitle)).toBeTruthy();
+
+    act(() => {
+      fireEvent.press(screen.getByText(L.lockedInSheetCta));
+    });
+
+    expect(mockMarkSeen).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(L.lockedInSheetTitle)).toBeNull();
+  });
+
+  it.each<[string, Partial<SeasonProgress>]>([
+    ['it was seen this season already', { ...LOCKED_IN, lockedInSeen: true }],
+    ['the player is not winning yet', { ...LOCKED_IN, prizeNow: false }],
+    ['the player is winning but not qualified', { prizeNow: true }],
+  ])('keeps the sheet shut when %s', (_label, over) => {
+    mockState.progress = seasonProgress(over);
+
+    expect(renderScreen().queryByText(L.lockedInSheetTitle)).toBeNull();
+    expect(mockMarkSeen).not.toHaveBeenCalled();
+  });
+
+  it('waits for the privacy consent sheet rather than stacking on it', () => {
+    mockState.hasSetConsent = false;
+    mockState.progress = seasonProgress(LOCKED_IN);
+
+    expect(renderScreen().queryByText(L.lockedInSheetTitle)).toBeNull();
+  });
+
+  it('states the season rule in the prize info sheet, from the running season', () => {
+    mockState.progress = seasonProgress({ lockedInSeen: true });
+
+    const screen = renderScreen();
+    openPrizeInfo();
+
+    expect(screen.getByTestId('prize-info-season-rule')).toBeTruthy();
+    expect(screen.getByText(L.whoCanWinTitle)).toBeTruthy();
+    expect(screen.getByText(fill(L.winnersRule_other, { count: 3 }))).toBeTruthy();
+  });
+
+  it('says how many bags short the closed season left a discount winner', () => {
+    mockState.goalEndDate = PAST;
+    mockState.claimStatus = claimStatus({
+      eligiblePrizeType: PrizeType.DISCOUNT,
+      rank: 2,
+      bagsShort: 4,
+    });
+    mockState.progress = seasonProgress({ lockedInSeen: true });
+
+    const screen = renderScreen();
+
+    expect(screen.getByText(fill(L.bagsShortResult_other, { count: 4 }))).toBeTruthy();
   });
 });

@@ -65,6 +65,7 @@ const renderModal = (
     hasClaimed?: boolean;
     claimData?: PrizeClaimResponse | null;
     discountPercent?: number | undefined;
+    bagsShort?: number | null | undefined;
   } = {},
 ) =>
   render(
@@ -80,6 +81,7 @@ const renderModal = (
         error={null}
         firstName='Amine'
         discountPercent={over.discountPercent}
+        bagsShort={over.bagsShort}
       />
     </QueryClientProvider>,
   );
@@ -217,5 +219,36 @@ describe('the discount percent', () => {
     fireEvent.press(await findByText('Chez Ali'));
 
     expect(getByText(claimAt(shown, 'Chez Ali'))).toBeTruthy();
+  });
+});
+
+describe('why the discount and not the grand prize (bagsShort)', () => {
+  // Arabic: 3 is the "few" form, so a wrong plural pick would print another sentence.
+  it('says how many bags kept the player from the grand prize, and what to do next', async () => {
+    respondWith([]);
+
+    const { findByTestId, getByText } = renderModal({ bagsShort: 3 });
+
+    expect(await findByTestId('discount-bags-short')).toBeTruthy();
+    expect(getByText(ar.leaderboard.bagsShortResult_few.replace('{{count}}', '3'))).toBeTruthy();
+    expect(getByText(ar.leaderboard.bagsShortHint)).toBeTruthy();
+  });
+
+  it('still says it once the voucher is claimed', () => {
+    const { getByTestId } = renderModal({ bagsShort: 1, hasClaimed: true });
+
+    expect(getByTestId('discount-bags-short')).toBeTruthy();
+  });
+
+  it.each([
+    ['0 (points, not bags, decided it)', 0],
+    ['null (the bags were not the reason)', null],
+    ['absent (an older API)', undefined],
+  ])('says nothing when bagsShort is %s', (_label, bagsShort) => {
+    respondWith([]);
+
+    const { queryByTestId } = renderModal({ bagsShort });
+
+    expect(queryByTestId('discount-bags-short')).toBeNull();
   });
 });

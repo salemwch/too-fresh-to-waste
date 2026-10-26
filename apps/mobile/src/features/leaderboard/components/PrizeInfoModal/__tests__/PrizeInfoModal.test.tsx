@@ -84,3 +84,73 @@ describe('PrizeInfoModal - the discount rank', () => {
     expect(screen.getByText(fill(en.leaderboard.prizeDiscountRank, { rank: 4 }))).toBeTruthy();
   });
 });
+
+describe('PrizeInfoModal - who can win the grand prize', () => {
+  const rule = {
+    minimumBags: 18,
+    startsAt: '2026-10-01T00:00:00.000Z',
+    endsAt: '2026-12-31T00:00:00.000Z',
+  };
+  const DATE_FORMAT: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+  const dates = (lang: string) => ({
+    start: new Date(rule.startsAt).toLocaleDateString(lang, DATE_FORMAT),
+    end: new Date(rule.endsAt).toLocaleDateString(lang, DATE_FORMAT),
+  });
+  const renderRule = (seasonRule: typeof rule | undefined, prizeRanks = 3) =>
+    render(
+      <PrizeInfoModal
+        visible
+        onClose={jest.fn()}
+        daysLeft={5}
+        prizeRanks={prizeRanks}
+        discountPercent={15}
+        seasonRule={seasonRule}
+      />,
+    );
+
+  it.each([
+    ['en', en.leaderboard],
+    ['fr', fr.leaderboard],
+    ['ar', ar.leaderboard],
+  ])(
+    'states the season minimum, its dates, the pass-over and the discount in %s',
+    async (lang, L) => {
+      await i18n.changeLanguage(lang);
+
+      const screen = renderRule(rule);
+
+      expect(screen.getByText(L.whoCanWinTitle)).toBeTruthy();
+      // 18 is "other" in en and fr and "many" in Arabic: the CLDR form, not the code's pick.
+      const form = new Intl.PluralRules(lang).select(18);
+      const template = (L as Record<string, string>)[`qualifyRule_${form}`] ?? '';
+      expect(screen.getByText(fill(fill(template, { count: 18 }), dates(lang)))).toBeTruthy();
+      expect(screen.getByText(L.passesRule)).toBeTruthy();
+    },
+  );
+
+  it('says the top N qualified players win, and the one player when one rank wins', () => {
+    expect(
+      renderRule(rule, 3).getByText(fill(en.leaderboard.winnersRule_other, { count: 3 })),
+    ).toBeTruthy();
+    expect(renderRule(rule, 1).getByText(en.leaderboard.winnersRule_one)).toBeTruthy();
+  });
+
+  it('gives the discount bar as one bag with the season percent', () => {
+    const screen = renderRule(rule);
+
+    expect(
+      screen.getByText(fill(fill(en.leaderboard.discountRule_one, { count: 1 }), { percent: 15 })),
+    ).toBeTruthy();
+  });
+
+  it('is left out with no running season, never guessed', () => {
+    expect(renderRule(undefined).queryByTestId('prize-info-season-rule')).toBeNull();
+  });
+
+  it('is left out when a season date does not parse, so no "Invalid Date" is printed', () => {
+    const screen = renderRule({ ...rule, endsAt: 'not a date' });
+
+    expect(screen.queryByTestId('prize-info-season-rule')).toBeNull();
+    expect(screen.queryByText(/Invalid Date/)).toBeNull();
+  });
+});

@@ -36,9 +36,13 @@ import { ChallengeHeader } from '../components/ChallengeHeader';
 import { PodiumTop3 } from '../components/PodiumTop3';
 import { PrizeTierCards } from '../components/PrizeTierCards';
 import { PrizeInfoModal } from '../components/PrizeInfoModal';
+import { SeasonLockCard } from '../components/SeasonLockCard';
+import { SpotLockedInModal } from '../components/SpotLockedInModal';
 import { useLeaderboard } from '../hooks/useLeaderboard';
 import { useUserRowTracking } from '../hooks/useUserRowTracking';
 import { usePrizeClaimStatus, useClaimDiscount } from '../hooks/usePrizeClaim';
+import { useMarkLockedInSeen, useSeasonProgress } from '../hooks/useSeasonProgress';
+import { shouldShowLockedIn } from '../utils/seasonLock';
 import {
   useVotingPrizeStatus,
   useClaimVotingPrize,
@@ -144,6 +148,34 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     [activeCycle, i18n.language],
   );
 
+  /*
+   * The race for the running season's grand prize (concept D): bags against
+   * the season's minimum, and whether the rank would win. Asked only while a
+   * season runs; the closed season speaks through the claim status.
+   */
+  const {
+    data: seasonProgress,
+    isLoading: progressLoading,
+    isError: progressFailed,
+    refetch: refetchProgress,
+  } = useSeasonProgress(seasonRunning);
+  const markLockedInSeen = useMarkLockedInSeen();
+  // A number or null, so renderItem and the rows keep a stable input.
+  const bagsToQualify =
+    seasonProgress && !seasonProgress.qualified ? seasonProgress.bagsToQualify : null;
+  // The rule the info sheet states, from the season in play only.
+  const seasonRule = useMemo(
+    () =>
+      activeCycle
+        ? {
+            minimumBags: activeCycle.minimumBags,
+            startsAt: activeCycle.cycleStartDate,
+            endsAt: activeCycle.cycleEndDate,
+          }
+        : undefined,
+    [activeCycle],
+  );
+
   const firstName = user?.firstName ?? '';
 
   const allEntries = useMemo(() => data?.pages.flatMap(p => p.entries) ?? [], [data]);
@@ -197,6 +229,8 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const [debugDiscount, setDebugDiscount] = useState(false);
   const [debugDiscountClaimed, setDebugDiscountClaimed] = useState(false);
   const prizeModalShown = useRef(false);
+  // Closed in this visit: the sheet stays shut even if marking it seen failed.
+  const [lockedInDismissed, setLockedInDismissed] = useState(false);
 
   useEffect(() => {
     if (!challengeEnded || !claimStatus || prizeModalShown.current) return;
@@ -238,6 +272,23 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     claimStatus?.claim ??
     (claimGrandPrize.data ? votingPrizeToClaimData(claimGrandPrize.data) : null);
   const discountClaimData = claimStatus?.claim ?? claimDiscount.data ?? null;
+
+  /*
+   * The one-time "spot locked in" sheet. Waits for every other sheet so two
+   * never stack; the server remembers it was shown, for every device.
+   */
+  const showLockedIn =
+    !lockedInDismissed &&
+    shouldShowLockedIn(seasonProgress) &&
+    !consentModalVisible &&
+    !showWinnerModal &&
+    !showDiscountModal &&
+    !showPrizeModal;
+  const { mutate: markSeen } = markLockedInSeen;
+  const closeLockedIn = useCallback(() => {
+    setLockedInDismissed(true);
+    markSeen();
+  }, [markSeen]);
 
   const openPrizeModal = useCallback(() => setShowPrizeModal(true), []);
   const closePrizeModal = useCallback(() => setShowPrizeModal(false), []);
@@ -283,6 +334,9 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     refetchClaim().catch(() => undefined);
   }, [refetchClaim]);
   const handleFindBag = useCallback(() => navigation.navigate('Search'), [navigation]);
+  const handleProgressRetry = useCallback(() => {
+    refetchProgress().catch(() => undefined);
+  }, [refetchProgress]);
 
   // The season loading is part of the first paint: the prize section needs it,
   // and the closed season's claim status when no season runs.
@@ -325,12 +379,12 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.cutlineRule} />
           </View>
         )}
-        <LeaderboardRow entry={item} prizeRanks={rowPrizeRanks} />
+        <LeaderboardRow entry={item} prizeRanks={rowPrizeRanks} bagsToQualify={bagsToQualify} />
       </>
     ),
     // prizeRanks is the season's real winner count, so the medals and the rule
     // follow it rather than the module default.
-    [prizesKnown, prizeRanks, rowPrizeRanks, discountPercent, t],
+    [prizesKnown, prizeRanks, rowPrizeRanks, discountPercent, bagsToQualify, t],
   );
 
   /*
@@ -365,6 +419,15 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
             prizeRanks={prizeRanks}
             discountPercent={discountPercent}
             grandPrize={grandPrize}
+          />
+        )}
+        {seasonRunning && (
+          <SeasonLockCard
+            progress={seasonProgress}
+            isLoading={progressLoading}
+            isError={progressFailed}
+            onRetry={handleProgressRetry}
+            onFindBag={handleFindBag}
           />
         )}
         {(seasonFailed || claimStatusFailed) && (
@@ -428,6 +491,12 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
       prizeRanks,
       discountPercent,
       grandPrize,
+      seasonRunning,
+      seasonProgress,
+      progressLoading,
+      progressFailed,
+      handleProgressRetry,
+      handleFindBag,
       data,
       t,
     ],
@@ -451,6 +520,12 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         discountPercent={discountPercent}
         grandPrize={grandPrize}
         ballotPrizes={ballotPrizes}
+        seasonRule={seasonRule}
+      />
+      <SpotLockedInModal
+        visible={showLockedIn}
+        onClose={closeLockedIn}
+        recipientCount={seasonProgress?.recipientCount ?? prizeRanks}
       />
       <WinnerCelebrationModal
         visible={showWinnerModal}
@@ -475,6 +550,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         error={claimDiscount.error instanceof Error ? claimDiscount.error.message : null}
         firstName={firstName}
         discountPercent={claimStatus?.discountPercent}
+        bagsShort={claimStatus?.bagsShort}
       />
       {__DEV__ && (
         <>
