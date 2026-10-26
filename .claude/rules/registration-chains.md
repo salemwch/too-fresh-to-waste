@@ -31,32 +31,32 @@ reminder.** A rule in this file is something I can forget. A test is not.
 Each row is a thing you might add, everything that must move with it, and the
 command that proves it.
 
-| You add                                                | Must also change                                                    | Proof                                                      |
-| ------------------------------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Sidebar nav item                                       | `titleKey` label in `en` / `fr` / `ar`, and the route must exist    | `registration-chains.test.ts`                              |
-| A page in a route group                                | The group layout's `*_NAMESPACES` array                             | `registration-chains.test.ts`, `.claude/rules/web.md` §11  |
-| A (marketing) page or a client `useTranslations` there | Its `MARKETING_ROUTE_NAMESPACES` entry + `<ClientMessages>` wrapper | `marketing-messages.test.tsx` (walks the client imports)   |
-| An i18n key                                            | All three locale files, same commit                                 | web `registration-chains.test.ts`; mobile `localeParity`   |
-| A key used in code (`t('a.b')`)                        | That key in en / fr / ar, as a string                               | web `used-keys`; mobile `usedKeys` (en) + `localeParity`   |
-| A public marketing route                               | Sitemap entry + an internal link                                    | `__tests__/seo/sitemap-routes.test.ts`                     |
-| A NestJS service                                       | Module `providers`, `exports`, and `services/index.ts`              | `check:ts`                                                 |
-| A NestJS controller                                    | Module `controllers` and `controllers/index.ts`                     | `check:ts`                                                 |
-| A constructor dependency                               | **Every** `TestingModule` that builds that class                    | `pnpm --filter @foodwaste/backend test`                    |
-| A Mongoose schema field                                | Every aggregation that reads the old shape                          | `test:db`                                                  |
-| A schema index                                         | `verify:indexes:strict`, then `db:create-indexes`                   | `verify:indexes:strict`                                    |
-| A backend response type                                | The mirrored type in `apps/web/src/types/`                          | nothing - see below                                        |
-| A UI file with spacing                                 | Regenerate the spacing baseline                                     | `check:design`                                             |
-| A `package.json` edit                                  | `pnpm fix:lockfile`, same commit                                    | `check:lockfile`                                           |
-| A route or query id                                    | `@ObjectIdParam` / `@ObjectIdQuery`, or a `nosemgrep` saying why    | Semgrep `wfa-route-id-must-be-validated` (CI gate)         |
-| An error code                                          | `en.ts`, then `fr.ts` / `ar.ts` (typed `Record<ErrorCode, …>`)      | `check:ts`                                                 |
-| An error code a client maps to its own copy            | Its `packages/shared` list; each app's `Record` over that list      | backend `shared-error-codes.spec.ts`; app `type-check`     |
-| A feature flag                                         | `app-config/feature-flags.ts`, and every server path it gates       | that path's spec (e.g. `create-order-online-payment-flag`) |
-| A frequent `@Cron`                                     | A slot in `common/constants/cron-schedule.constant.ts`              | `cron-schedule.spec.ts`                                    |
-| A `sr-left` / `sr-right`                               | `overflow-x-clip` on the section that uses it                       | `scroll-reveal-clip.test.tsx` (+ `no-horizontal-overflow`) |
-| A free-text search                                     | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch`    | `search-registration.spec.ts` (backend only)               |
-| An `@ApiProperty` on a union, array or map             | An explicit `type:` (or `additionalProperties` for a map)           | `common/dto/__tests__/api-property-types.spec.ts`          |
-| A custom URL scheme (mobile `linking.ts` `prefixes`)   | Manifest + `Info.plist`; shared `MOBILE_APP_SCHEME` if it changes   | mobile `navigation/__tests__/linking.test.ts`              |
-| A points reason code (`PointReasonCode`)               | Mobile `REASON_LABELS` entry, its keys in en / fr / ar              | mobile `type-check`; `RecentActivityList.test.tsx`         |
+| You add                                                | Must also change                                                    | Proof                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Sidebar nav item                                       | `titleKey` label in `en` / `fr` / `ar`, and the route must exist    | `registration-chains.test.ts`                                                    |
+| A page in a route group                                | The group layout's `*_NAMESPACES` array                             | `registration-chains.test.ts`, `.claude/rules/web.md` §11                        |
+| A (marketing) page or a client `useTranslations` there | Its `MARKETING_ROUTE_NAMESPACES` entry + `<ClientMessages>` wrapper | `marketing-messages.test.tsx` (walks the client imports)                         |
+| An i18n key                                            | All three locale files, same commit                                 | web `registration-chains.test.ts`; mobile `localeParity`                         |
+| A key used in code (`t('a.b')`)                        | That key in en / fr / ar, as a string                               | web `used-keys`; mobile `usedKeys` (en) + `localeParity`                         |
+| A public marketing route                               | Sitemap entry + an internal link                                    | `__tests__/seo/sitemap-routes.test.ts`                                           |
+| A NestJS service                                       | Module `providers`, `exports`, and `services/index.ts`              | `check:ts`                                                                       |
+| A NestJS controller                                    | Module `controllers` and `controllers/index.ts`                     | `check:ts`                                                                       |
+| A constructor dependency                               | **Every** `TestingModule` that builds that class                    | `pnpm --filter @foodwaste/backend test`                                          |
+| A Mongoose schema field                                | Every aggregation that reads the old shape                          | `test:db`                                                                        |
+| A schema index                                         | `verify:indexes:strict`, then `db:create-indexes`                   | `verify:indexes:strict`                                                          |
+| A backend response type                                | The mirrored type in `apps/web/src/types/`                          | nothing - see below                                                              |
+| A UI file with spacing                                 | Regenerate the spacing baseline                                     | `check:design`                                                                   |
+| A `package.json` edit                                  | `pnpm fix:lockfile`, same commit                                    | `check:lockfile`                                                                 |
+| A route or query id                                    | `@ObjectIdParam` / `@ObjectIdQuery`, or a `nosemgrep` saying why    | Semgrep `wfa-route-id-must-be-validated` (CI gate)                               |
+| An error code                                          | `en.ts`, then `fr.ts` / `ar.ts` (typed `Record<ErrorCode, …>`)      | `check:ts`                                                                       |
+| An error code a client maps to its own copy            | Its `packages/shared` list; each app's `Record` over that list      | backend `shared-error-codes.spec.ts`; app `type-check`                           |
+| A feature flag                                         | `app-config/feature-flags.ts`, and every server path it gates       | that path's spec (e.g. `create-order-online-payment-flag`)                       |
+| A frequent `@Cron`                                     | A slot in `common/constants/cron-schedule.constant.ts`              | `cron-schedule.spec.ts`                                                          |
+| A `sr-left` / `sr-right`                               | `overflow-x-clip` on the section that uses it                       | `scroll-reveal-clip.test.tsx` (+ `no-horizontal-overflow`)                       |
+| A free-text search                                     | Backend `addWordsSearch` / `wordsMatch`; clients `matchesSearch`    | `search-registration.spec.ts` (backend only)                                     |
+| An `@ApiProperty` on a union, array or map             | An explicit `type:` (or `additionalProperties` for a map)           | `common/dto/__tests__/api-property-types.spec.ts`                                |
+| A custom URL scheme (mobile `linking.ts` `prefixes`)   | Manifest + `Info.plist`; shared `MOBILE_APP_SCHEME` if it changes   | mobile `linking.test.ts`; backend `payments/__tests__/mobile-app-scheme.spec.ts` |
+| A points reason code (`PointReasonCode`)               | Mobile `REASON_LABELS` entry, its keys in en / fr / ar              | mobile `type-check`; `RecentActivityList.test.tsx`                               |
 
 **What the key checks cannot see.** Web `used-keys.test.ts` checks en, fr and ar
 itself. Mobile `usedKeys.test.ts` checks en only and leaves fr and ar to
