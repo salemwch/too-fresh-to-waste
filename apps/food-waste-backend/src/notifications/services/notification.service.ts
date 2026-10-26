@@ -440,6 +440,8 @@ export class NotificationService {
       [NotificationTrigger.LEADERBOARD_DETHRONED]: NotificationChannel.LEADERBOARD,
       [NotificationTrigger.SEASON_PRIZE_WON]: NotificationChannel.LEADERBOARD,
       [NotificationTrigger.SEASON_QUALIFY_REMINDER]: NotificationChannel.LEADERBOARD,
+      // The answer to something the customer sent, about their order: never muted with marketing.
+      [NotificationTrigger.SOCIAL_POST_DECIDED]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.DRIVER_NEW_ORDER_NEARBY]: NotificationChannel.OFFERS,
       [NotificationTrigger.ORDER_DRIVER_ASSIGNED]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.ORDER_PICKED_UP_BY_DRIVER]: NotificationChannel.ORDER_UPDATES,

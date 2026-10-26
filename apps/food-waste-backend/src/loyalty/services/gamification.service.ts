@@ -1,4 +1,9 @@
-import { CycleStatus, PointReasonCode, type GamificationStats } from '@foodwaste/shared';
+import {
+  CycleStatus,
+  PointReasonCode,
+  type GamificationStats,
+  type SocialPostKind,
+} from '@foodwaste/shared';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -8,6 +13,11 @@ import { CronLockService } from '../../common/services/cron-lock.service';
 import { ClientSession, FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
 
 import { REVIEW_POINTS } from '../constants/review-points';
+import {
+  SOCIAL_POST_POINTS,
+  SOCIAL_POST_REASON_CODES,
+  SOCIAL_POST_REASON_TEXT,
+} from '../constants/social-post-points';
 import { LoyaltyService } from '../loyalty.service';
 import {
   LoyaltyAccount,
@@ -1385,6 +1395,39 @@ export class GamificationService {
     this.logger.log(
       `Awarded ${GAMIFICATION_CONSTANTS.REVIEW_POINTS} review points to ${userId} for order ${orderId}`,
     );
+  }
+
+  /**
+   * Points for an approved social post about `orderId`, written inside the
+   * approval's transaction (`session`), so the decision and its points commit
+   * together or not at all. The account is opened if the customer has none,
+   * as for a review.
+   *
+   * One social award per order, whatever its kind: the credit's filter refuses
+   * a second `SOCIAL_VIDEO` / `SOCIAL_PHOTO` row for the order (`sameKindAs`),
+   * and null says the order was paid already. Nothing outside MongoDB happens
+   * here; after the commit the caller hands the account to
+   * `LoyaltyService.afterPointsCredited`.
+   */
+  async awardSocialPostPoints(
+    userId: string,
+    orderId: string,
+    kind: SocialPostKind,
+    session: ClientSession,
+  ): Promise<{ points: number; account: LoyaltyAccountDocument } | null> {
+    const points = SOCIAL_POST_POINTS[kind];
+    await this.loyaltyModel.updateOne(
+      { userId: new Types.ObjectId(userId) },
+      { $setOnInsert: newLoyaltyAccountFields() },
+      { upsert: true, session },
+    );
+    const account = await this.loyaltyService.creditPointsInTransaction(
+      userId,
+      { amount: points, reason: SOCIAL_POST_REASON_TEXT[kind], orderId, bypassMultiplier: true },
+      { code: SOCIAL_POST_REASON_CODES[kind] },
+      session,
+    );
+    return account === null ? null : { points, account };
   }
 
   // =============================================================================

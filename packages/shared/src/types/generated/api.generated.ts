@@ -3992,6 +3992,91 @@ export interface paths {
     patch: operations['LeaderboardController_updatePreference_api/v1'];
     trace?: never;
   };
+  '/api/v1/social-posts/me': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The link box: the latest bag received, and the link sent for it */
+    get: operations['SocialPostsController_getBox_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/social-posts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a post link for the latest bag received */
+    post: operations['SocialPostsController_submit_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/social-posts/moderation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The links to check (pending), or those decided */
+    get: operations['SocialPostsModerationController_queue_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/social-posts/moderation/{id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve a link as a video or a photo; its points are added */
+    post: operations['SocialPostsModerationController_approve_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/social-posts/moderation/{id}/refuse': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Refuse a link with a reason; the bag can be shared again */
+    post: operations['SocialPostsModerationController_refuse_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/geolocation/distance/calculate': {
     parameters: {
       query?: never;
@@ -8074,6 +8159,7 @@ export interface components {
         | 'leaderboard_dethroned'
         | 'season_prize_won'
         | 'season_qualify_reminder'
+        | 'social_post_decided'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8178,6 +8264,7 @@ export interface components {
         | 'leaderboard_dethroned'
         | 'season_prize_won'
         | 'season_qualify_reminder'
+        | 'social_post_decided'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -9131,6 +9218,113 @@ export interface components {
       endDate?: string;
     };
     UpdateLeaderboardPreferenceDto: Record<string, never>;
+    SocialPostBoxOrderDto: {
+      id: string;
+      orderNumber: string;
+      establishmentId: string;
+      establishmentName: string;
+      /**
+       * Format: date-time
+       * @description When the bag reached the customer
+       */
+      receivedAt: string;
+    };
+    /** @enum {string} */
+    SocialPostKind: 'video' | 'photo';
+    /** @enum {string} */
+    SocialPostStatus: 'pending' | 'approved' | 'refused';
+    SocialPostClaimViewDto: {
+      id: string;
+      kind: components['schemas']['SocialPostKind'];
+      url: string;
+      status: components['schemas']['SocialPostStatus'];
+      /** @enum {string|null} */
+      approvedKind?: 'video' | 'photo' | null;
+      pointsAwarded?: number | null;
+      /** @enum {string|null} */
+      refusalReason?:
+        | 'our_page_not_tagged'
+        | 'shop_not_tagged'
+        | 'not_public'
+        | 'not_this_bag'
+        | 'link_already_used'
+        | 'not_a_post'
+        | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      decidedAt?: string | null;
+    };
+    SocialPostPointsDto: {
+      /** @example 30 */
+      video: number;
+      /** @example 15 */
+      photo: number;
+    };
+    SocialPostBoxDto: {
+      order?: components['schemas']['SocialPostBoxOrderDto'] | null;
+      /** @description A link can be sent now: a bag, and no pending or approved link for it */
+      open: boolean;
+      claim?: components['schemas']['SocialPostClaimViewDto'] | null;
+      points: components['schemas']['SocialPostPointsDto'];
+    };
+    SubmitSocialPostDto: {
+      /** @description The order the post is about: the latest bag the customer received */
+      orderId: string;
+      kind: components['schemas']['SocialPostKind'];
+      /**
+       * @description The https link to the post
+       * @example https://www.instagram.com/reel/C9x
+       */
+      url: string;
+      /** @description The customer confirms the post is public and tags both pages */
+      tagsConfirmed: boolean;
+    };
+    SocialPostQueueItemDto: {
+      id: string;
+      kind: components['schemas']['SocialPostKind'];
+      url: string;
+      status: components['schemas']['SocialPostStatus'];
+      /** @enum {string|null} */
+      approvedKind?: 'video' | 'photo' | null;
+      pointsAwarded?: number | null;
+      /** @enum {string|null} */
+      refusalReason?:
+        | 'our_page_not_tagged'
+        | 'shop_not_tagged'
+        | 'not_public'
+        | 'not_this_bag'
+        | 'link_already_used'
+        | 'not_a_post'
+        | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      decidedAt?: string | null;
+      userId: string;
+      customerName: string;
+      orderId: string;
+      orderNumber: string;
+      establishmentName: string;
+      /** Format: date-time */
+      receivedAt?: string | null;
+      platform: string;
+    };
+    ApproveSocialPostDto: {
+      /** @description What is approved: a video may be approved as a photo */
+      kind: components['schemas']['SocialPostKind'];
+    };
+    /** @enum {string} */
+    SocialPostRefusalReason:
+      | 'our_page_not_tagged'
+      | 'shop_not_tagged'
+      | 'not_public'
+      | 'not_this_bag'
+      | 'link_already_used'
+      | 'not_a_post';
+    RefuseSocialPostDto: {
+      reason: components['schemas']['SocialPostRefusalReason'];
+    };
     GeoCoordinateDto: {
       /**
        * @description Latitude coordinate
@@ -12836,6 +13030,7 @@ export interface operations {
           | 'leaderboard_dethroned'
           | 'season_prize_won'
           | 'season_qualify_reminder'
+          | 'social_post_decided'
           | 'driver_new_order_nearby'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
@@ -17671,6 +17866,149 @@ export interface operations {
     };
     responses: {
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SocialPostsController_getBox_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SocialPostBoxDto'];
+        };
+      };
+    };
+  };
+  'SocialPostsController_submit_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SubmitSocialPostDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SocialPostClaimViewDto'];
+        };
+      };
+      /** @description SOCIAL_POST_LINK_INVALID or SOCIAL_POST_TAGS_NOT_CONFIRMED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description SOCIAL_POST_NOT_OPEN, SOCIAL_POST_ALREADY_SENT or SOCIAL_POST_LINK_USED */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SocialPostsModerationController_queue_api/v1': {
+    parameters: {
+      query?: {
+        status?: components['schemas']['SocialPostStatus'];
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SocialPostQueueItemDto'][];
+        };
+      };
+    };
+  };
+  'SocialPostsModerationController_approve_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApproveSocialPostDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SocialPostClaimViewDto'];
+        };
+      };
+      /** @description SOCIAL_POST_ALREADY_DECIDED, SOCIAL_POST_ORDER_NOT_ELIGIBLE or SOCIAL_POST_ALREADY_PAID */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'SocialPostsModerationController_refuse_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RefuseSocialPostDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SocialPostClaimViewDto'];
+        };
+      };
+      /** @description SOCIAL_POST_ALREADY_DECIDED */
+      409: {
         headers: {
           [name: string]: unknown;
         };

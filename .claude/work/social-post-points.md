@@ -1,5 +1,5 @@
 ---
-status: ready-for-dev
+status: in-progress
 scope: cross-app
 gate:
   pnpm type-check && pnpm --filter @foodwaste/backend check:all && pnpm --filter
@@ -41,9 +41,9 @@ and 7-10.
 
 ## Tasks & Acceptance
 
-- [ ] 1. Shared: claim status + kind enums, reason codes `SOCIAL_VIDEO`,
+- [x] 1. Shared: claim status + kind enums, reason codes `SOCIAL_VIDEO`,
       `SOCIAL_PHOTO`, refusal reasons; OpenAPI types regenerated.
-- [ ] 2. Backend: `SocialPostClaim` schema (user, order, establishment, kind,
+- [x] 2. Backend: `SocialPostClaim` schema (user, order, establishment, kind,
       url, normalisedUrl unique, status, decidedBy/At, refusalReason), the open
       box derived from the latest delivered/picked-up order; endpoints: GET my
       box, POST link, GET/PATCH moderator queue; points in the decision
@@ -78,8 +78,27 @@ and 7-10.
 - 2026-10-26 (owner): delivered orders open the box too, the same as pickups.
 - 2026-10-26 (owner): ships in the AAB after the current one; the current AAB
   goes out first with the leaderboard changes.
+- 2026-10-26: approve and refuse are `POST /social-posts/moderation/:id/approve`
+  and `/refuse`, not one PATCH: each is a separate action with its own body (the
+  kind approved, or the reason) and its own errors.
+- 2026-10-26: "one live link per bag" and "one live claim per post" are partial
+  unique indexes on `{ live: true }`; a refused claim drops `live`, so the same
+  bag and the same (fixed) post can be sent again. The post key is the
+  normalised link (`parseSocialPostLink`: host without www./m., YouTube by video
+  id, query dropped except Facebook's post ids). Rejected: a plain unique url (a
+  refused link could never be resent) and an app-side "already sent" read (two
+  requests at once both pass it).
+- 2026-10-26: the points go in the approval's transaction through
+  `creditPointsInTransaction`; `sameKindAs` makes both social codes one kind, so
+  an order holds one social award whatever was approved. Badges, the leaderboard
+  and the push run after the commit and never undo it.
+- 2026-10-26: the points (30 / 15) are server constants sent in the box, so the
+  apps never hardcode them. Admin-editable points wait for a runtime config
+  reader (`system-config.service.ts` has none).
 
 ## Open questions
 
+- Non-blocking: admin-editable social post points (needs a runtime config reader
+  first).
 - Non-blocking: the Vercel value of `NEXT_PUBLIC_SOCIAL_INSTAGRAM` may still be
   the `.tn` URL; the owner checks it.

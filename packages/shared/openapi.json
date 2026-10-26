@@ -2005,6 +2005,7 @@
                 "leaderboard_dethroned",
                 "season_prize_won",
                 "season_qualify_reminder",
+                "social_post_decided",
                 "driver_new_order_nearby",
                 "order_driver_assigned",
                 "order_picked_up_by_driver",
@@ -8515,6 +8516,199 @@
         ],
         "summary": "Set leaderboard anonymity preference",
         "tags": ["Leaderboard"]
+      }
+    },
+    "/api/v1/social-posts/me": {
+      "get": {
+        "operationId": "SocialPostsController_getBox_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialPostBoxDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The link box: the latest bag received, and the link sent for it",
+        "tags": ["Social posts"]
+      }
+    },
+    "/api/v1/social-posts": {
+      "post": {
+        "operationId": "SocialPostsController_submit_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitSocialPostDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialPostClaimViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "SOCIAL_POST_LINK_INVALID or SOCIAL_POST_TAGS_NOT_CONFIRMED"
+          },
+          "409": {
+            "description": "SOCIAL_POST_NOT_OPEN, SOCIAL_POST_ALREADY_SENT or SOCIAL_POST_LINK_USED"
+          }
+        },
+        "summary": "Send a post link for the latest bag received",
+        "tags": ["Social posts"]
+      }
+    },
+    "/api/v1/social-posts/moderation": {
+      "get": {
+        "operationId": "SocialPostsModerationController_queue_api/v1",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SocialPostStatus"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SocialPostQueueItemDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "The links to check (pending), or those decided",
+        "tags": ["Social posts (moderation)"]
+      }
+    },
+    "/api/v1/social-posts/moderation/{id}/approve": {
+      "post": {
+        "operationId": "SocialPostsModerationController_approve_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSocialPostDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialPostClaimViewDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SOCIAL_POST_ALREADY_DECIDED, SOCIAL_POST_ORDER_NOT_ELIGIBLE or SOCIAL_POST_ALREADY_PAID"
+          }
+        },
+        "summary": "Approve a link as a video or a photo; its points are added",
+        "tags": ["Social posts (moderation)"]
+      }
+    },
+    "/api/v1/social-posts/moderation/{id}/refuse": {
+      "post": {
+        "operationId": "SocialPostsModerationController_refuse_api/v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefuseSocialPostDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialPostClaimViewDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SOCIAL_POST_ALREADY_DECIDED"
+          }
+        },
+        "summary": "Refuse a link with a reason; the bag can be shared again",
+        "tags": ["Social posts (moderation)"]
       }
     },
     "/api/v1/geolocation/distance/calculate": {
@@ -19607,6 +19801,7 @@
               "leaderboard_dethroned",
               "season_prize_won",
               "season_qualify_reminder",
+              "social_post_decided",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -19771,6 +19966,7 @@
               "leaderboard_dethroned",
               "season_prize_won",
               "season_qualify_reminder",
+              "social_post_decided",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -21593,6 +21789,293 @@
       "UpdateLeaderboardPreferenceDto": {
         "type": "object",
         "properties": {}
+      },
+      "SocialPostBoxOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "establishmentId": {
+            "type": "string"
+          },
+          "establishmentName": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the bag reached the customer"
+          }
+        },
+        "required": ["id", "orderNumber", "establishmentId", "establishmentName", "receivedAt"]
+      },
+      "SocialPostKind": {
+        "type": "string",
+        "enum": ["video", "photo"]
+      },
+      "SocialPostStatus": {
+        "type": "string",
+        "enum": ["pending", "approved", "refused"]
+      },
+      "SocialPostClaimViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostKind"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostStatus"
+              }
+            ]
+          },
+          "approvedKind": {
+            "type": "string",
+            "enum": ["video", "photo"],
+            "nullable": true
+          },
+          "pointsAwarded": {
+            "type": "number",
+            "nullable": true
+          },
+          "refusalReason": {
+            "type": "string",
+            "enum": [
+              "our_page_not_tagged",
+              "shop_not_tagged",
+              "not_public",
+              "not_this_bag",
+              "link_already_used",
+              "not_a_post"
+            ],
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": ["id", "kind", "url", "status", "createdAt"]
+      },
+      "SocialPostPointsDto": {
+        "type": "object",
+        "properties": {
+          "video": {
+            "type": "number",
+            "example": 30
+          },
+          "photo": {
+            "type": "number",
+            "example": 15
+          }
+        },
+        "required": ["video", "photo"]
+      },
+      "SocialPostBoxDto": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostBoxOrderDto"
+              }
+            ]
+          },
+          "open": {
+            "type": "boolean",
+            "description": "A link can be sent now: a bag, and no pending or approved link for it"
+          },
+          "claim": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostClaimViewDto"
+              }
+            ]
+          },
+          "points": {
+            "$ref": "#/components/schemas/SocialPostPointsDto"
+          }
+        },
+        "required": ["open", "points"]
+      },
+      "SubmitSocialPostDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "description": "The order the post is about: the latest bag the customer received"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostKind"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "The https link to the post",
+            "example": "https://www.instagram.com/reel/C9x"
+          },
+          "tagsConfirmed": {
+            "type": "boolean",
+            "description": "The customer confirms the post is public and tags both pages"
+          }
+        },
+        "required": ["orderId", "kind", "url", "tagsConfirmed"]
+      },
+      "SocialPostQueueItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostKind"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostStatus"
+              }
+            ]
+          },
+          "approvedKind": {
+            "type": "string",
+            "enum": ["video", "photo"],
+            "nullable": true
+          },
+          "pointsAwarded": {
+            "type": "number",
+            "nullable": true
+          },
+          "refusalReason": {
+            "type": "string",
+            "enum": [
+              "our_page_not_tagged",
+              "shop_not_tagged",
+              "not_public",
+              "not_this_bag",
+              "link_already_used",
+              "not_a_post"
+            ],
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "userId": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "establishmentName": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "platform": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "status",
+          "createdAt",
+          "userId",
+          "customerName",
+          "orderId",
+          "orderNumber",
+          "establishmentName",
+          "platform"
+        ]
+      },
+      "ApproveSocialPostDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "What is approved: a video may be approved as a photo",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostKind"
+              }
+            ]
+          }
+        },
+        "required": ["kind"]
+      },
+      "SocialPostRefusalReason": {
+        "type": "string",
+        "enum": [
+          "our_page_not_tagged",
+          "shop_not_tagged",
+          "not_public",
+          "not_this_bag",
+          "link_already_used",
+          "not_a_post"
+        ]
+      },
+      "RefuseSocialPostDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SocialPostRefusalReason"
+              }
+            ]
+          }
+        },
+        "required": ["reason"]
       },
       "GeoCoordinateDto": {
         "type": "object",

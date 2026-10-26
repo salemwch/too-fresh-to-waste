@@ -44,6 +44,7 @@ import {
 } from './redis/redis.config';
 import { RedisModule } from './redis/redis.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { SocialPostsModule } from './social-posts/social-posts.module';
 import { SearchModule } from './search/search.module';
 import { SustainabilityModule } from './sustainability/sustainability.module';
 import { LeaderboardModule } from './leaderboard/leaderboard.module';
@@ -126,6 +127,7 @@ import { VotingModule } from './voting/voting.module';
     OrganizationsModule,
     PaymentModule,
     ReviewsModule,
+    SocialPostsModule,
     NotificationsModule,
     GeolocationModule,
     AnalyticsModule,

@@ -10,5 +10,6 @@ export * from './donation.enum';
 export * from './inventory.enum';
 export * from './payment.enum';
 export * from './voting.enum';
+export * from './social-post.enum';
 export { OrganizationStatus, OrganizationRole, InvitationStatus } from './organization.enum';
 export * from './order-issue.enum';

@@ -2,11 +2,11 @@
  * The rows an order leaves in `pointsHistory`, and the work its
  * `order.completed` still owes.
  *
- * One order can hold two rows that both carry its `orderId`: the order's own
- * points (pickup or delivery) and, later, the points for its review. They are
- * two different awards, so the duplicate guard in `addPoints` keys on the
- * order AND the kind of row, and the counts of orders and bags read only the
- * order's own row.
+ * One order can hold three rows that all carry its `orderId`: the order's own
+ * points (pickup or delivery) and, later, the points for its review and for
+ * an approved social post about it. They are different awards, so the
+ * duplicate guard in `addPoints` keys on the order AND the kind of row, and
+ * the counts of orders and bags read only the order's own row.
  */
 
 import { PointReasonCode } from '@foodwaste/shared';
@@ -23,6 +23,12 @@ export const ORDER_COMPLETION_CODES: readonly PointReasonCode[] = [
  * rows stored before reason codes (13252cf7) carry only this.
  */
 export const LEGACY_REVIEW_REASON = 'Review submitted for order';
+
+/** The codes of an approved social post about an order: one award per order, either kind. */
+export const SOCIAL_POST_CODES: readonly PointReasonCode[] = [
+  PointReasonCode.SOCIAL_VIDEO,
+  PointReasonCode.SOCIAL_PHOTO,
+];
 
 export const isOrderCompletionCode = (code: PointReasonCode): boolean =>
   ORDER_COMPLETION_CODES.includes(code);
@@ -42,6 +48,10 @@ export function sameKindAs(code: PointReasonCode): Array<Record<string, unknown>
   }
   if (code === PointReasonCode.REVIEW_SUBMITTED) {
     return [{ reasonCode: code }, { reasonCode: null, reason: LEGACY_REVIEW_REASON }];
+  }
+  // A video and a photo about one order are the same award: one per order.
+  if (SOCIAL_POST_CODES.includes(code)) {
+    return [{ reasonCode: { $in: SOCIAL_POST_CODES } }];
   }
   return [{ reasonCode: code }];
 }

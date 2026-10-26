@@ -54,4 +54,8 @@ export enum PointReasonCode {
   DONATION_MESSAGE = 'DONATION_MESSAGE',
   /** Points an admin added; `reason` is what the admin typed. */
   ADMIN_ADJUSTMENT = 'ADMIN_ADJUSTMENT',
+  /** A video about an order, approved by an admin or moderator. */
+  SOCIAL_VIDEO = 'SOCIAL_VIDEO',
+  /** A photo post about an order, approved by an admin or moderator. */
+  SOCIAL_PHOTO = 'SOCIAL_PHOTO',
 }

@@ -94,6 +94,8 @@ export const REASON_LABELS: Readonly<Record<PointReasonCode, ReasonLabel>> = {
     param: 'bags',
   },
   [PointReasonCode.REVIEW_SUBMITTED]: { labelKey: 'loyalty.activity.reviewSubmitted' },
+  [PointReasonCode.SOCIAL_VIDEO]: { labelKey: 'loyalty.activity.socialVideo' },
+  [PointReasonCode.SOCIAL_PHOTO]: { labelKey: 'loyalty.activity.socialPhoto' },
   [PointReasonCode.DONATION]: { labelKey: 'loyalty.activity.donation' },
   [PointReasonCode.DONATION_MESSAGE]: { labelKey: null },
   [PointReasonCode.ADMIN_ADJUSTMENT]: { labelKey: null },

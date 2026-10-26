@@ -60,6 +60,8 @@ export enum NotificationTrigger {
   SEASON_PRIZE_WON = 'season_prize_won',
   /** A week before a season ends: save the bags still missing to qualify (SeasonQualifyReminderService). */
   SEASON_QUALIFY_REMINDER = 'season_qualify_reminder',
+  /** An admin or moderator approved or refused a customer's social post link (SocialPostsService). */
+  SOCIAL_POST_DECIDED = 'social_post_decided',
 
   // Delivery — driver-facing
   DRIVER_NEW_ORDER_NEARBY = 'driver_new_order_nearby',

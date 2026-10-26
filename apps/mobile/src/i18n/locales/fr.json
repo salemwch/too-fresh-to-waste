@@ -1313,6 +1313,8 @@
       "purchaseStreak_many": "Série d’achats - {{count}} sacs",
       "purchaseStreak_other": "Série d’achats - {{count}} sacs",
       "reviewSubmitted": "Avis publié",
+      "socialVideo": "Vidéo approuvée",
+      "socialPhoto": "Publication photo approuvée",
       "donation": "Don pour l’aide alimentaire"
     }
   },

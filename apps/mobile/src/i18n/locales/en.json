@@ -1275,6 +1275,8 @@
       "purchaseStreak_one": "Purchase streak - {{count}} bag",
       "purchaseStreak_other": "Purchase streak - {{count}} bags",
       "reviewSubmitted": "Review submitted",
+      "socialVideo": "Video post approved",
+      "socialPhoto": "Photo post approved",
       "donation": "Donated to community food relief"
     }
   },

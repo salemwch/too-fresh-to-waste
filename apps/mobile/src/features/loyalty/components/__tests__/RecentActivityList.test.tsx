@@ -79,6 +79,8 @@ describe.each(['en', 'fr', 'ar'] as const)('in %s', locale => {
     ['WELCOME_BONUS', 'welcomeBonus'],
     ['REFERRAL_BONUS', 'referralBonus'],
     ['REVIEW_SUBMITTED', 'reviewSubmitted'],
+    ['SOCIAL_VIDEO', 'socialVideo'],
+    ['SOCIAL_PHOTO', 'socialPhoto'],
     ['DONATION', 'donation'],
   ])('labels %s from its key', (reasonCode, key) => {
     const reason = `stored English for ${reasonCode}`;

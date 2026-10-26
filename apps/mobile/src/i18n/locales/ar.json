@@ -1427,6 +1427,8 @@
       "purchaseStreak_many": "سلسلة المشتريات - {{count}} كيسًا",
       "purchaseStreak_other": "سلسلة المشتريات - {{count}} كيس",
       "reviewSubmitted": "تم نشر التقييم",
+      "socialVideo": "تمت الموافقة على الفيديو",
+      "socialPhoto": "تمت الموافقة على منشور الصورة",
       "donation": "تبرع للإغاثة الغذائية"
     }
   },

@@ -9,6 +9,8 @@
  * The same text serves email, push and in-app, so all three channels say the
  * same thing in the recipient's language (User.preferences.language).
  */
+import { SocialPostKind, SocialPostRefusalReason } from '@foodwaste/shared';
+
 import { DEFAULT_APP_LOCALE, type AppLocale } from '../../common/i18n/request-locale';
 import type { ReviewHighlight } from '../../reviews/utils/review-highlights';
 
@@ -685,6 +687,97 @@ export function seasonQualifyReminderCopy(
       return {
         title: 'Lock in your grand prize spot',
         body: `You're #${p.rank}. Save ${p.bagsToQualify} more ${p.bagsToQualify === 1 ? 'bag' : 'bags'} before the season ends to qualify for the grand prize.`,
+      };
+  }
+}
+
+// ── Social post links (SocialPostsService) ─────────────────────────────────
+
+/**
+ * An admin or moderator approved a customer's post about a bag. `kind` is
+ * what was approved (a moderator may approve a video as a photo).
+ */
+export function socialPostApprovedCopy(
+  locale: AppLocale,
+  p: { points: number; kind: SocialPostKind; shop: string },
+): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: `+${p.points} points ajoutés`,
+        body: `Votre ${p.kind === SocialPostKind.VIDEO ? 'vidéo' : 'photo'} sur ${p.shop} a été approuvée. Merci pour le partage !`,
+      };
+    case 'ar':
+      return {
+        title: `أُضيفت نقاطك: +${p.points}`,
+        body:
+          p.kind === SocialPostKind.VIDEO
+            ? `تمت الموافقة على الفيديو الذي نشرته عن ${p.shop}. شكرًا على المشاركة!`
+            : `تمت الموافقة على الصورة التي نشرتها عن ${p.shop}. شكرًا على المشاركة!`,
+      };
+    default:
+      return {
+        title: `+${p.points} points added`,
+        body: `Your ${p.kind} about ${p.shop} was approved. Thank you for sharing!`,
+      };
+  }
+}
+
+const REFUSAL_REASON_COPY: Readonly<
+  Record<AppLocale, Readonly<Record<SocialPostRefusalReason, (shop: string) => string>>>
+> = {
+  en: {
+    [SocialPostRefusalReason.OUR_PAGE_NOT_TAGGED]: () =>
+      "@toofreshtowaste isn't tagged on your post.",
+    [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop => `${shop} isn't tagged on your post.`,
+    [SocialPostRefusalReason.NOT_PUBLIC]: () => 'Your post is private or was deleted.',
+    [SocialPostRefusalReason.NOT_THIS_BAG]: shop => `Your post doesn't show the bag from ${shop}.`,
+    [SocialPostRefusalReason.LINK_ALREADY_USED]: () => 'This link was already sent.',
+    [SocialPostRefusalReason.NOT_A_POST]: () => "This link doesn't open a post.",
+  },
+  fr: {
+    [SocialPostRefusalReason.OUR_PAGE_NOT_TAGGED]: () =>
+      "@toofreshtowaste n'est pas identifié sur votre publication.",
+    [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop =>
+      `${shop} n'est pas identifié sur votre publication.`,
+    [SocialPostRefusalReason.NOT_PUBLIC]: () => 'Votre publication est privée ou a été supprimée.',
+    [SocialPostRefusalReason.NOT_THIS_BAG]: shop =>
+      `Votre publication ne montre pas le panier de ${shop}.`,
+    [SocialPostRefusalReason.LINK_ALREADY_USED]: () => 'Ce lien a déjà été envoyé.',
+    [SocialPostRefusalReason.NOT_A_POST]: () => "Ce lien n'ouvre pas une publication.",
+  },
+  ar: {
+    [SocialPostRefusalReason.OUR_PAGE_NOT_TAGGED]: () =>
+      'لم تتم الإشارة إلى @toofreshtowaste في منشورك.',
+    [SocialPostRefusalReason.SHOP_NOT_TAGGED]: shop => `لم تتم الإشارة إلى ${shop} في منشورك.`,
+    [SocialPostRefusalReason.NOT_PUBLIC]: () => 'منشورك خاص أو تم حذفه.',
+    [SocialPostRefusalReason.NOT_THIS_BAG]: shop => `منشورك لا يُظهر الكيس من ${shop}.`,
+    [SocialPostRefusalReason.LINK_ALREADY_USED]: () => 'تم إرسال هذا الرابط من قبل.',
+    [SocialPostRefusalReason.NOT_A_POST]: () => 'هذا الرابط لا يفتح منشورًا.',
+  },
+};
+
+/** An admin or moderator refused a post link; the bag's link box is open again. */
+export function socialPostRefusedCopy(
+  locale: AppLocale,
+  p: { reason: SocialPostRefusalReason; shop: string },
+): NoticeCopy {
+  const reason = REFUSAL_REASON_COPY[locale][p.reason](p.shop);
+  switch (locale) {
+    case 'fr':
+      return {
+        title: "Votre publication n'a pas été acceptée",
+        body: `${reason} Vous pouvez envoyer un autre lien depuis Mes points.`,
+      };
+    case 'ar':
+      return {
+        title: 'لم يتم قبول منشورك',
+        body: `${reason} يمكنك إرسال رابط آخر من صفحة نقاطي.`,
+      };
+    default:
+      return {
+        title: "Your post wasn't accepted",
+        body: `${reason} You can send another link from My Points.`,
       };
   }
 }

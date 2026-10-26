@@ -35,3 +35,4 @@ export * from './utils/season-discount';
 export * from './utils/season-field-locks';
 export * from './utils/socket-reconnect';
 export * from './utils/search-text';
+export * from './utils/social-post-link';
