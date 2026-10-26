@@ -1,10 +1,10 @@
 // The output filter of the scripts that read the local MongoDB credentials
 // (test-db-local.sh, mutate-changed.sh). If it let a credential through, the
 // live password would land in a terminal or an agent transcript, and nothing
-// else would notice.
+// else would notice. That each script sends its output through it, with the
+// right secrets, is tested by running them: local-db-scripts.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -63,18 +63,4 @@ describe('mask-stream', () => {
     assert.equal(out.split('\n').filter(Boolean).length, 5000);
     assert.equal(out.split('\n')[0], 'row 0 ***');
   });
-
-  // Wiring, not behaviour: the tests above prove the filter masks; this proves
-  // each script still sends its output through it and no longer through sed.
-  for (const script of ['test-db-local.sh', 'mutate-changed.sh']) {
-    it(`${script} pipes its output through mask-stream`, () => {
-      const source = readFileSync(join(SCRIPTS, script), 'utf8');
-      assert.match(
-        source,
-        /\| MASK_SECRETS="\$\{?MASKS[^"]*" node "\$ROOT\/scripts\/mask-stream\.mjs"/,
-      );
-      assert.match(source, /MASKS=\$\(printf '%s\\n' "\$P" "\$PE"/);
-      assert.doesNotMatch(source, /sed -e "s#\$\{?(PE|UE)/);
-    });
-  }
 });

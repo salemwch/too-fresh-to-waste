@@ -63,7 +63,7 @@
     "check:manifests": "node scripts/check-manifest-overrides.mjs",
     "check:eslint-project-service": "node scripts/check-eslint-project-service.mjs",
     "check:jest-floors": "node scripts/check-jest-floors.mjs",
-    "test:scripts": "node --test scripts/__tests__/check-scripts.test.mjs scripts/__tests__/mask-stream.test.mjs scripts/__tests__/merge-test-shards.test.mjs scripts/__tests__/plan.test.mjs",
+    "test:scripts": "node --test scripts/__tests__/check-scripts.test.mjs scripts/__tests__/local-db-scripts.test.mjs scripts/__tests__/mask-stream.test.mjs scripts/__tests__/merge-test-shards.test.mjs scripts/__tests__/plan.test.mjs",
     "lint:scripts": "eslint scripts"
   },
   "devDependencies": {

@@ -1,0 +1,55 @@
+# Sourced by scripts/test-db-local.sh and scripts/mutate-changed.sh: the local
+# docker-compose replica set's connection, read from an env file, and the
+# secrets scripts/mask-stream.mjs hides in their output.
+#
+# No credential ever goes on a command line, where any process list shows it:
+# the values reach node through its environment, never through argv, and
+# everything else here is a shell builtin or reads its input from a pipe.
+#
+#   ENV_FILE=/path/.env; . scripts/local-db-env.sh; load_local_db_env || exit 2
+
+# read_env NAME: the value of NAME in $ENV_FILE, quotes and CR stripped.
+read_env() {
+  grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//'
+}
+
+# encode VALUE: encodeURIComponent(VALUE). Node reads it from its environment.
+encode() {
+  LOCAL_DB_ENCODE_VALUE="$1" node -e 'process.stdout.write(encodeURIComponent(process.env.LOCAL_DB_ENCODE_VALUE ?? ""))'
+}
+
+# local_db_masks USER PASSWORD ENCODED_USER ENCODED_PASSWORD: what to mask, one
+# per line. The password raw and encoded, anywhere. The username raw and
+# encoded where a URI carries it, before its `:`: a bare username such as
+# `admin` would mask every `src/admin/` path and the `/admin` database in the
+# output. An empty value gives no line, so an empty username never becomes a
+# mask of every `:`.
+local_db_masks() {
+  for secret in "$2" "$4"; do
+    if [ -n "$secret" ]; then printf '%s\n' "$secret"; fi
+  done
+  for user in "$1" "$3"; do
+    if [ -n "$user" ]; then printf '%s:\n' "$user"; fi
+  done
+  return 0
+}
+
+# load_local_db_env: sets MASKS and exports MONGO_TEST_URI and REDIS_PASSWORD,
+# from $ENV_FILE. Returns 2, having said why, when the file or a credential is
+# missing.
+load_local_db_env() {
+  [ -f "$ENV_FILE" ] || { echo "local-db-env: $ENV_FILE not found" >&2; return 2; }
+  local user password user_encoded password_encoded
+  user=$(read_env MONGO_ROOT_USERNAME)
+  password=$(read_env MONGO_ROOT_PASSWORD)
+  user_encoded=$(encode "$user")
+  password_encoded=$(encode "$password")
+  MASKS=$(local_db_masks "$user" "$password" "$user_encoded" "$password_encoded")
+  [ -n "$user_encoded" ] && [ -n "$password_encoded" ] || {
+    echo "local-db-env: MONGO_ROOT_USERNAME / MONGO_ROOT_PASSWORD missing in $ENV_FILE" >&2
+    return 2
+  }
+  export MONGO_TEST_URI="mongodb://${user_encoded}:${password_encoded}@localhost:27017/admin?replicaSet=rs0&directConnection=true"
+  export REDIS_PASSWORD="${REDIS_TEST_PASSWORD:-redis_dev_password}"
+  return 0
+}

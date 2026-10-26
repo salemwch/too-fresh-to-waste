@@ -1,0 +1,304 @@
+// The scripts that read the local MongoDB credentials (test-db-local.sh,
+// mutate-changed.sh), run for real against a fixture env file and stand-in
+// commands. Each test executes the shell, so a mask dropped from the set, a
+// credential put back on a command line, or a listing that skips a renamed
+// file fails here rather than in a terminal or an agent transcript.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
+/** Forward slashes: the paths are spliced into bash source. */
+const posix = path => path.replaceAll('\\', '/');
+const LIB = posix(join(SCRIPTS, 'local-db-env.sh'));
+const LISTING = posix(join(SCRIPTS, 'changed-backend-files.sh'));
+
+/** Characters encodeURIComponent changes, so raw and encoded differ. */
+const USER = 'us er+1';
+const USER_ENCODED = 'us%20er%2B1';
+const PASSWORD = 'p@ss:w/rd.*';
+const PASSWORD_ENCODED = 'p%40ss%3Aw%2Frd.*';
+
+const dirs = [];
+function tempDir() {
+  const dir = mkdtempSync(join(tmpdir(), 'local-db-scripts-'));
+  dirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (dirs.length > 0) rmSync(dirs.pop(), { recursive: true, force: true });
+});
+
+/** An env file as the root .env holds the credentials (quoted, CRLF). */
+function envFile(user, password) {
+  const file = join(tempDir(), '.env');
+  writeFileSync(
+    file,
+    `OTHER=1\r\nMONGO_ROOT_USERNAME="${user}"\r\nMONGO_ROOT_PASSWORD=${password}\r\n`,
+  );
+  return posix(file);
+}
+
+/** A directory of stand-in commands, each a bash script, to put first on PATH. */
+function shims(commands) {
+  const dir = tempDir();
+  for (const [name, body] of Object.entries(commands)) {
+    const file = join(dir, name);
+    writeFileSync(file, `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(file, 0o755);
+  }
+  return dir;
+}
+
+function bash(source, env = {}) {
+  const result = spawnSync('bash', ['-c', source], {
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+  });
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+}
+
+/** A Windows path as Git Bash reads it in PATH, where `C:` would split on the colon. */
+const bashPath = path =>
+  posix(path).replace(/^([A-Za-z]):\//, (_, drive) => `/${drive.toLowerCase()}/`);
+
+/**
+ * Puts the stand-ins first on PATH, and stops unless each name now resolves
+ * to its stand-in: the real pnpm or npx must never run from here.
+ */
+const withPath = (dir, names) =>
+  `export PATH="${bashPath(dir)}:$PATH"; ` +
+  names
+    .map(
+      name =>
+        `[ "$(command -v ${name})" = "${bashPath(dir)}/${name}" ] || { echo "no stand-in for ${name}"; exit 99; }; `,
+    )
+    .join('');
+
+/** What a stand-in prints: every form of both credentials, the way a driver error could. */
+const LEAKS = 'echo "uri=$MONGO_TEST_URI"; echo "raw $FIXTURE_USER: $FIXTURE_PASSWORD"';
+const FIXTURE = { FIXTURE_USER: USER, FIXTURE_PASSWORD: PASSWORD };
+
+function assertMasked(output) {
+  for (const secret of [PASSWORD, PASSWORD_ENCODED, `${USER}:`, `${USER_ENCODED}:`]) {
+    assert.ok(!output.includes(secret), `"${secret}" reached the output:\n${output}`);
+  }
+}
+
+describe('local-db-env.sh', () => {
+  it('masks the password raw and encoded, and the username raw and encoded in a URI', () => {
+    const { status, output } = bash(`. "${LIB}"; local_db_masks "$U" "$P" "$UE" "$PE"`, {
+      U: USER,
+      P: PASSWORD,
+      UE: USER_ENCODED,
+      PE: PASSWORD_ENCODED,
+    });
+
+    assert.equal(status, 0, output);
+    assert.deepEqual(
+      output.split('\n').filter(Boolean).sort(),
+      [PASSWORD_ENCODED, PASSWORD, `${USER_ENCODED}:`, `${USER}:`].sort(),
+    );
+  });
+
+  it('gives no mask for an empty value, so never one that is only a colon', () => {
+    const { status, output } = bash(`. "${LIB}"; local_db_masks "" "pw" "" "pw"`);
+
+    assert.equal(status, 0, output);
+    assert.deepEqual(output.split('\n').filter(Boolean), ['pw', 'pw']);
+  });
+
+  it('builds the test URI from the encoded credentials', () => {
+    const { status, output } = bash(`. "${LIB}"; load_local_db_env && echo "$MONGO_TEST_URI"`, {
+      ENV_FILE: envFile(USER, PASSWORD),
+    });
+
+    assert.equal(status, 0, output);
+    assert.equal(
+      output.trim(),
+      `mongodb://${USER_ENCODED}:${PASSWORD_ENCODED}@localhost:27017/admin?replicaSet=rs0&directConnection=true`,
+    );
+  });
+
+  // F-10: `encode` used to pass the raw password as an argument of node.
+  it('never puts a credential on the command line of a process it starts', () => {
+    const log = join(tempDir(), 'argv.log');
+    const realNode = posix(process.execPath);
+    const dir = shims({
+      node: `printf '%s\\n' "$@" >> "${posix(log)}"\nexec "${realNode}" "$@"`,
+    });
+
+    const { status, output } = bash(`${withPath(dir, ['node'])}. "${LIB}"; load_local_db_env`, {
+      ENV_FILE: envFile(USER, PASSWORD),
+    });
+
+    assert.equal(status, 0, output);
+    const argv = readFileSync(log, 'utf8');
+    assert.ok(argv.length > 0, 'the stand-in node was not called');
+    for (const secret of [USER, PASSWORD, USER_ENCODED, PASSWORD_ENCODED]) {
+      assert.ok(!argv.includes(secret), `"${secret}" was on a command line`);
+    }
+  });
+
+  it('refuses an env file with no username, rather than masking every colon', () => {
+    const { status, output } = bash(`. "${LIB}"; load_local_db_env`, {
+      ENV_FILE: envFile('', PASSWORD),
+    });
+
+    assert.equal(status, 2);
+    assert.match(output, /MONGO_ROOT_USERNAME/);
+  });
+});
+
+describe('test-db-local.sh', () => {
+  it('masks every form of the credentials in what the suites print', () => {
+    const dir = shims({ pnpm: LEAKS });
+
+    const { status, output } = bash(
+      `${withPath(dir, ['pnpm'])}bash "${posix(join(SCRIPTS, 'test-db-local.sh'))}"`,
+      {
+        ...FIXTURE,
+        LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
+      },
+    );
+
+    assert.equal(status, 0, output);
+    assert.match(output, /uri=mongodb:\/\/\*\*\*\*\*\*@localhost/);
+    assertMasked(output);
+  });
+});
+
+describe('test-db-local.sh without credentials', () => {
+  it('stops with exit 2 before running the suites', () => {
+    const dir = shims({ pnpm: 'echo "suites ran"' });
+
+    const { status, output } = bash(
+      `${withPath(dir, ['pnpm'])}bash "${posix(join(SCRIPTS, 'test-db-local.sh'))}"`,
+      { LOCAL_DB_ENV_FILE: envFile('', PASSWORD) },
+    );
+
+    assert.equal(status, 2, output);
+    assert.ok(!output.includes('suites ran'), output);
+  });
+});
+
+describe('mutate-changed.sh', () => {
+  const SCRIPT = posix(join(SCRIPTS, 'mutate-changed.sh'));
+
+  it('masks every form of the credentials in what Stryker prints (STRYKER_SUITE=db)', () => {
+    const dir = shims({ npx: `${LEAKS}; exit 1` });
+
+    const { status, output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/x.ts`, {
+      ...FIXTURE,
+      STRYKER_SUITE: 'db',
+      LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
+    });
+
+    assert.equal(status, 1, output);
+    assert.match(output, /Stryker failed/);
+    assert.match(output, /uri=mongodb:\/\/\*\*\*\*\*\*@localhost/);
+    assertMasked(output);
+  });
+
+  // BV-2: it used to mask `:` alone for an empty username, every colon of the output.
+  it('stops with exit 2 before Stryker when a credential is missing (STRYKER_SUITE=db)', () => {
+    const dir = shims({ npx: 'echo "stryker ran"' });
+
+    const { status, output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/x.ts`, {
+      STRYKER_SUITE: 'db',
+      LOCAL_DB_ENV_FILE: envFile('', PASSWORD),
+    });
+
+    assert.equal(status, 2, output);
+    assert.ok(!output.includes('stryker ran'), output);
+  });
+
+  // RG-6: without a merge base only the working tree would be compared.
+  it('stops with exit 2 when there is no merge base', () => {
+    const { status, output } = bash(`bash "${SCRIPT}"`, {
+      MUTATE_BASE: 'refs/heads/no-such-branch-for-this-test',
+    });
+
+    assert.equal(status, 2, output);
+    assert.match(output, /no merge base with refs\/heads\/no-such-branch-for-this-test/);
+  });
+});
+
+describe('changed_backend_files', () => {
+  const git = (cwd, ...args) => {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const write = (root, path, content) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  };
+  const SRC = 'apps/food-waste-backend/src';
+
+  /** A repository whose `main` holds one service, and a branch off it. */
+  function repo() {
+    const root = tempDir();
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'config', 'user.email', 'test@example.com');
+    git(root, 'config', 'user.name', 'test');
+    git(root, 'config', 'commit.gpgsign', 'false');
+    write(root, `${SRC}/old/name.service.ts`, 'export const a = 1;\n'.repeat(20));
+    write(root, `${SRC}/kept.service.ts`, 'export const k = 1;\n');
+    git(root, 'add', '.');
+    git(root, 'commit', '-q', '-m', 'base');
+    git(root, 'checkout', '-q', '-b', 'branch');
+    return root;
+  }
+
+  const list = (root, base = 'main') =>
+    bash(`. "${LISTING}"; changed_backend_files "${posix(root)}" "${base}"`);
+
+  it('lists a file renamed and edited on the branch under its new name', () => {
+    const root = repo();
+    mkdirSync(join(root, SRC, 'new'), { recursive: true });
+    git(root, 'mv', `${SRC}/old/name.service.ts`, `${SRC}/new/name.service.ts`);
+    write(
+      root,
+      `${SRC}/new/name.service.ts`,
+      `${'export const a = 1;\n'.repeat(20)}export const b = 2;\n`,
+    );
+    git(root, 'commit', '-q', '-am', 'rename and edit');
+
+    const { status, output } = list(root);
+
+    assert.equal(status, 0, output);
+    assert.deepEqual(output.split('\n').filter(Boolean), ['src/new/name.service.ts']);
+  });
+
+  it('lists committed, unstaged and untracked sources, and leaves specs and modules out', () => {
+    const root = repo();
+    write(root, `${SRC}/committed.service.ts`, 'export const c = 1;\n');
+    write(root, `${SRC}/committed.service.spec.ts`, 'test;\n');
+    write(root, `${SRC}/thing.module.ts`, 'export class M {}\n');
+    git(root, 'add', '.');
+    git(root, 'commit', '-q', '-m', 'add');
+    write(root, `${SRC}/kept.service.ts`, 'export const k = 2;\n');
+    write(root, `${SRC}/untracked.util.ts`, 'export const u = 1;\n');
+
+    const { status, output } = list(root);
+
+    assert.equal(status, 0, output);
+    assert.deepEqual(output.split('\n').filter(Boolean), [
+      'src/committed.service.ts',
+      'src/kept.service.ts',
+      'src/untracked.util.ts',
+    ]);
+  });
+
+  it('returns 2 when the base has no merge base with HEAD', () => {
+    const { status, output } = list(repo(), 'no-such-base');
+
+    assert.equal(status, 2);
+    assert.match(output, /no merge base with no-such-base/);
+  });
+});
