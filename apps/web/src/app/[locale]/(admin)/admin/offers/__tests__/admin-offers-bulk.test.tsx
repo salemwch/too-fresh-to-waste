@@ -54,7 +54,9 @@ jest.mock('@/hooks/use-admin', () => ({
 
 jest.mock('@/services/admin.service', () => ({ adminService: {} }));
 
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('sonner', () => ({
+  toast: { success: jest.fn(), error: jest.fn(), dismiss: jest.fn() },
+}));
 
 const MESSAGES = { en, fr, ar } as const;
 type Locale = keyof typeof MESSAGES;

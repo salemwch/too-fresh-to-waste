@@ -34,7 +34,9 @@ jest.mock('@/services/voting.service', () => ({
 jest.mock('@/i18n/routing', () => ({
   Link: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('sonner', () => ({
+  toast: { success: jest.fn(), error: jest.fn(), dismiss: jest.fn() },
+}));
 
 const service = votingAdminService as jest.Mocked<typeof votingAdminService>;
 const MESSAGES = { en, fr, ar } as const;

@@ -267,6 +267,28 @@ describe.each(['en', 'fr', 'ar'] as const)('failed offer actions (%s)', locale =
     await waitFor(() => expect(screen.queryByText('first refusal')).not.toBeInTheDocument());
   });
 
+  // L1-24: the error toast stays until dismissed, so nothing took it down
+  // when the merchant's next try went through; it sat beside the result.
+  it.each(Object.keys(ACTIONS) as Action[])(
+    '%s: the error goes once the next try goes through',
+    async action => {
+      const { call } = ACTIONS[action];
+      mockDashboard[call]
+        .mockRejectedValueOnce(refusedWith(`${locale}: refused (${action})`))
+        .mockResolvedValueOnce({ data: { data: {} } });
+      await renderPage(locale);
+
+      ACTIONS[action].trigger(locale);
+      await screen.findByText(`${locale}: refused (${action})`);
+      ACTIONS[action].trigger(locale);
+
+      await waitFor(() => expect(mockDashboard[call]).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.queryByText(`${locale}: refused (${action})`)).not.toBeInTheDocument(),
+      );
+    },
+  );
+
   it('a successful action shows no error', async () => {
     mockDashboard.updateOfferStatus.mockResolvedValue({ data: { data: {} } });
     await renderPage(locale);

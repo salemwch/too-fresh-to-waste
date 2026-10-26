@@ -4,6 +4,7 @@ import { useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCurrentHour, MS_PER_HOUR } from '@/hooks/useClock';
 import { serverMessage } from '@/lib/server-message';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import {
   useOfferStats,
   useAdminOffers,
@@ -127,8 +128,8 @@ function refusalOf(code: string | undefined): Refusal {
 /** No offer refused by the last bulk action: one identity, so the table's columns stay memoised. */
 const NO_REFUSED: ReadonlyMap<string, Refusal> = new Map<string, Refusal>();
 
-/** One toast for a failed bulk action: a new failure replaces the last instead of stacking. */
-const BULK_ERROR_TOAST_ID = 'admin-offers-bulk-error';
+/** One toast for a failed bulk request, taken down by the next one the API answers. */
+const bulkError = actionErrorToast('admin-offers-bulk-error');
 
 function fmtPct(v: number) {
   return `${Math.round(v * 100)}%`;
@@ -1026,6 +1027,7 @@ export default function AdminOffersPage() {
    */
   const settleBulk = useCallback(
     (result: BulkOfferActionResult) => {
+      bulkError.clear();
       const reasons = new Map(
         result.failed.map(id => [id, refusalOf(result.failedReasons?.[id])] as const),
       );
@@ -1038,14 +1040,10 @@ export default function AdminOffersPage() {
     [t],
   );
 
-  // A failed request changed nothing: it says so until dismissed (DESIGN.md §13.10).
+  // A failed request changed nothing: it says so until dismissed (DESIGN.md §13.10),
+  // or until the next request is answered (`settleBulk`).
   const showBulkError = useCallback(
-    (error: unknown) => {
-      toast.error(serverMessage(error) ?? t('bulk.result.error'), {
-        id: BULK_ERROR_TOAST_ID,
-        duration: Infinity,
-      });
-    },
+    (error: unknown) => bulkError.show(serverMessage(error) ?? t('bulk.result.error')),
     [t],
   );
 

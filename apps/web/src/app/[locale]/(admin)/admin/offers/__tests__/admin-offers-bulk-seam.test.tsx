@@ -46,7 +46,9 @@ jest.mock('@/hooks/use-admin', () => ({
   useCancelOfferReservation: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('sonner', () => ({
+  toast: { success: jest.fn(), error: jest.fn(), dismiss: jest.fn() },
+}));
 
 const mockPost = apiClient.post as jest.MockedFunction<typeof apiClient.post>;
 const t = en.dashboard.adminOffers.bulk;

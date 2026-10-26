@@ -2,7 +2,6 @@
 
 import { matchesSearch } from '@foodwaste/shared';
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { toast } from 'sonner';
 import {
   Plus,
   Search,
@@ -38,13 +37,14 @@ import { EditOfferModal } from '@/components/dashboard/merchant/edit-offer-modal
 import { deriveUntilFromOffer } from '@/components/dashboard/merchant/reactivate-window';
 import type { ReactivateOfferPayload, MerchantOffer } from '@/types/dashboard';
 import { serverMessage } from '@/lib/server-message';
+import { actionErrorToast } from '@/lib/action-error-toast';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const PAGE_SIZE = 10;
 
-/** One toast for a failed offer action: a new failure replaces the last instead of stacking. */
-const ACTION_ERROR_TOAST_ID = 'merchant-offer-action-error';
+/** One toast for a failed offer action, taken down by the next action that goes through. */
+const actionError = actionErrorToast('merchant-offer-action-error');
 
 const TAB_KEYS = ['all', 'active', 'draft', 'sold_out', 'expired', 'cancelled'] as const;
 type TabKey = (typeof TAB_KEYS)[number];
@@ -628,16 +628,15 @@ export function MerchantOffersView() {
 
   // A failed action says why, and stays until dismissed (DESIGN.md §13.10):
   // the offer list does not change, so nothing else on the page records it.
+  // The next action that goes through takes it down.
   const showActionError = useCallback(
-    (error: unknown) => {
-      toast.error(serverMessage(error) ?? t('merchantOffers.actionFailed'), {
-        id: ACTION_ERROR_TOAST_ID,
-        duration: Infinity,
-      });
-    },
+    (error: unknown) => actionError.show(serverMessage(error) ?? t('merchantOffers.actionFailed')),
     [t],
   );
-  const onActionError = useMemo(() => ({ onError: showActionError }), [showActionError]);
+  const actionCallbacks = useMemo(
+    () => ({ onSuccess: actionError.clear, onError: showActionError }),
+    [showActionError],
+  );
 
   // ── Client-side filter + sort (applied on top of the server-paginated list) ─
   const displayedOffers = useMemo(() => {
@@ -698,7 +697,13 @@ export function MerchantOffersView() {
           onConfirm={payload => {
             reactivate.mutate(
               { offerId: reactivateTarget.id, payload },
-              { onSuccess: () => setReactivateTarget(null), onError: showActionError },
+              {
+                onSuccess: () => {
+                  actionError.clear();
+                  setReactivateTarget(null);
+                },
+                onError: showActionError,
+              },
             );
           }}
           t={t}
@@ -714,7 +719,13 @@ export function MerchantOffersView() {
           onConfirm={payload => {
             updateOffer.mutate(
               { offerId: editTarget.id, payload },
-              { onSuccess: () => setEditTarget(null), onError: showActionError },
+              {
+                onSuccess: () => {
+                  actionError.clear();
+                  setEditTarget(null);
+                },
+                onError: showActionError,
+              },
             );
           }}
         />
@@ -938,15 +949,15 @@ export function MerchantOffersView() {
                 isEstablishmentApproved={isEstablishmentApproved}
                 isPending={anyPending}
                 onPublish={() =>
-                  updateStatus.mutate({ offerId: offer.id, status: 'active' }, onActionError)
+                  updateStatus.mutate({ offerId: offer.id, status: 'active' }, actionCallbacks)
                 }
                 onMarkSoldOut={() =>
-                  updateStatus.mutate({ offerId: offer.id, status: 'sold_out' }, onActionError)
+                  updateStatus.mutate({ offerId: offer.id, status: 'sold_out' }, actionCallbacks)
                 }
                 onCancelOffer={() =>
-                  updateStatus.mutate({ offerId: offer.id, status: 'cancelled' }, onActionError)
+                  updateStatus.mutate({ offerId: offer.id, status: 'cancelled' }, actionCallbacks)
                 }
-                onDelete={() => deleteOffer.mutate(offer.id, onActionError)}
+                onDelete={() => deleteOffer.mutate(offer.id, actionCallbacks)}
                 onReactivate={() => setReactivateTarget(offer)}
                 onEdit={() => setEditTarget(offer)}
               />
