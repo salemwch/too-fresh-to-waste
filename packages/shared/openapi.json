@@ -7428,8 +7428,19 @@
     },
     "/api/v1/loyalty/season-progress/locked-in-seen": {
       "post": {
+        "description": "Recorded only while cycleId is still the season in play.",
         "operationId": "LoyaltyController_markLockedInSeen_api/v1",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkLockedInSeenDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Recorded (nothing to record with no season in play)"
@@ -20822,7 +20833,7 @@
           "endsAt": {
             "type": "string",
             "format": "date-time",
-            "description": "Bags count until this instant"
+            "description": "The season end date; its bags count until it closes"
           },
           "minimumBags": {
             "type": "number",
@@ -20901,6 +20912,16 @@
           }
         },
         "required": ["message", "data"]
+      },
+      "MarkLockedInSeenDto": {
+        "type": "object",
+        "properties": {
+          "cycleId": {
+            "type": "string",
+            "description": "The season whose sheet was shown (SeasonProgressDto.cycleId)"
+          }
+        },
+        "required": ["cycleId"]
       },
       "UpdateLeaderboardConsentDto": {
         "type": "object",

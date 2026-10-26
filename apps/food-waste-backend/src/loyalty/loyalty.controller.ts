@@ -26,7 +26,7 @@ import {
 } from './dto/loyalty-account.dto';
 import { HeroWallConsentResponseDto, UpdateHeroWallDto } from './dto/hero-wall.dto';
 import { ClaimDiscountDto } from './dto/prize-claim.dto';
-import { SeasonProgressResponseDto } from './dto/season-progress.dto';
+import { MarkLockedInSeenDto, SeasonProgressResponseDto } from './dto/season-progress.dto';
 import { LoyaltyService } from './loyalty.service';
 import { GamificationService } from './services/gamification.service';
 import { HeroWallService } from './services/hero-wall.service';
@@ -286,10 +286,14 @@ export class LoyaltyController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Record that the "spot locked in" sheet was shown for the season in play',
+    description: 'Recorded only while cycleId is still the season in play.',
   })
   @ApiResponse({ status: 204, description: 'Recorded (nothing to record with no season in play)' })
-  async markLockedInSeen(@GetUser('id') userId: string): Promise<void> {
-    await this.seasonProgress.markLockedInSeen(userId);
+  async markLockedInSeen(
+    @GetUser('id') userId: string,
+    @Body() dto: MarkLockedInSeenDto,
+  ): Promise<void> {
+    await this.seasonProgress.markLockedInSeen(userId, dto.cycleId);
   }
 
   // =============================================================================

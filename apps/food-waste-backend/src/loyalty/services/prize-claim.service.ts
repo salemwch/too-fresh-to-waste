@@ -20,6 +20,7 @@ import { VotingCycle, type VotingCycleDocument } from '../../voting/schemas/voti
 import {
   hasFrozenStandings,
   SeasonStandingsService,
+  type VotingWinnerRow,
 } from '../../voting/services/season-standings.service';
 import { findClaimableSeason, hasGrandPrize } from '../../voting/utils/claimable-season.util';
 import { grandPrizeBagBar, winsOnceQualified } from '../../voting/utils/season-bags.util';
@@ -116,17 +117,20 @@ export class PrizeClaimService {
 
     const place = await this.getSeasonPlace(userId, season);
     const rank = place.ranked ? place.rank : null;
+    // One winners walk answers both: on a season not frozen it reads the ranking.
+    const winners =
+      rank !== null && hasGrandPrize(season) ? await this.seasonStandings.winners(season) : [];
     const eligiblePrizeType =
       rank === null
         ? null
-        : (await this.winsGrandPrize(userId, season))
+        : winners.some(w => w.userId === userId)
           ? PrizeType.GRAND_PRIZE
           : PrizeType.DISCOUNT;
 
     const bagsShort =
       rank === null || eligiblePrizeType === PrizeType.GRAND_PRIZE
         ? null
-        : await this.bagsShortOf(userId, season, rank);
+        : await this.bagsShortOf(userId, season, rank, winners);
 
     const existing = await this.prizeClaimModel.findOne({
       userId: new Types.ObjectId(userId),
@@ -230,16 +234,14 @@ export class PrizeClaimService {
     userId: string,
     season: VotingCycleDocument,
     rank: number,
+    winners: VotingWinnerRow[],
   ): Promise<number | null> {
     if (!hasGrandPrize(season)) {
       return null;
     }
     const bar = grandPrizeBagBar(season);
     const until = season.standingsFrozenAt ?? season.cycleEndDate;
-    const [bags, winners] = await Promise.all([
-      this.seasonStandings.bagsOf(userId, season, until),
-      this.seasonStandings.winners(season),
-    ]);
+    const bags = await this.seasonStandings.bagsOf(userId, season, until);
     if (bags >= bar) {
       return null;
     }

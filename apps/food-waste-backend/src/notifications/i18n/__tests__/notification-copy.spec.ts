@@ -18,6 +18,7 @@ import {
   newReviewCopy,
   reviewSentence,
   noticeLocale,
+  seasonQualifyReminderCopy,
   seasonWinnerCopy,
   noticeWrapperCopy,
   trialExpiredCopy,
@@ -432,6 +433,33 @@ describe('season winner push', () => {
   it('pins the unnamed English body', () => {
     expect(seasonWinnerCopy('en', { rank: 1, prizeName: undefined }).body).toBe(
       'You finished #1 on the leaderboard and won the grand prize. Claim it now!',
+    );
+  });
+});
+
+describe('season qualify reminder push', () => {
+  it('English pins the plural and the singular', () => {
+    expect(seasonQualifyReminderCopy('en', { rank: 2, bagsToQualify: 3 })).toEqual({
+      title: 'Lock in your grand prize spot',
+      body: "You're #2. Save 3 more bags before the season ends to qualify for the grand prize.",
+    });
+    expect(seasonQualifyReminderCopy('en', { rank: 1, bagsToQualify: 1 }).body).toBe(
+      "You're #1. Save 1 more bag before the season ends to qualify for the grand prize.",
+    );
+  });
+
+  it.each(['fr', 'ar'] as const)('%s carries the rank and the bags, in that language', locale => {
+    const { title, body } = seasonQualifyReminderCopy(locale, { rank: 4, bagsToQualify: 7 });
+
+    expect(body).toContain('4');
+    expect(body).toContain('7');
+    expect(title.trim()).not.toBe('');
+    expect(`${title} ${body}`).not.toMatch(/\b(You|Save|bags?|season|grand prize)\b/);
+  });
+
+  it('pins the French body', () => {
+    expect(seasonQualifyReminderCopy('fr', { rank: 4, bagsToQualify: 7 }).body).toBe(
+      'Vous êtes n° 4. Sacs à sauver encore avant la fin de la saison pour vous qualifier : 7.',
     );
   });
 });

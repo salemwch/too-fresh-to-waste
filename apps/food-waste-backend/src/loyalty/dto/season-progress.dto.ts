@@ -1,6 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { IsMongoId, IsNotEmpty } from 'class-validator';
 
 import type { SeasonProgress } from '../../voting/services/season-progress.service';
+
+// =============================================================================
+// REQUESTS
+// =============================================================================
+
+export class MarkLockedInSeenDto {
+  @ApiProperty({ description: 'The season whose sheet was shown (SeasonProgressDto.cycleId)' })
+  @IsNotEmpty()
+  @IsMongoId()
+  cycleId!: string;
+}
 
 // =============================================================================
 // RESPONSES (documentation only). `implements` catches a field the service
@@ -15,7 +27,11 @@ export class SeasonProgressDto implements SeasonProgress {
   @ApiProperty({ type: String, format: 'date-time' })
   startsAt!: Date;
 
-  @ApiProperty({ type: String, format: 'date-time', description: 'Bags count until this instant' })
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    description: 'The season end date; its bags count until it closes',
+  })
   endsAt!: Date;
 
   @ApiProperty({

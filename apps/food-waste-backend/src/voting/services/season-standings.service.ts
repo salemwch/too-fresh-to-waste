@@ -630,14 +630,17 @@ export class SeasonStandingsService {
    * - A season frozen before that: worked out from its standings, bags
    *   counted up to its close.
    * - A season not frozen (in play, or closed before standings existed): the
-   *   live leaderboard, bags counted up to its end date.
+   *   live leaderboard, ACTIVE accounts only as the close ranks them, bags
+   *   counted up to `liveUntil`: its end date unless the caller asks for a
+   *   later instant. A season in play counts to now (`SeasonProgressService`),
+   *   since its close, which can come after the end date, counts to the close.
    */
-  async winners(season: RankedSeason): Promise<VotingWinnerRow[]> {
+  async winners(season: RankedSeason, liveUntil?: Date): Promise<VotingWinnerRow[]> {
     if (season.recipientCount <= 0) {
       return [];
     }
     if (!hasFrozenStandings(season)) {
-      const live = await this.liveWinners(season);
+      const live = await this.liveWinners(season, liveUntil ?? season.cycleEndDate);
       return live;
     }
     const cycleId = toObjectId(season._id);
@@ -768,16 +771,27 @@ export class SeasonStandingsService {
    * it. Ranked among the accounts with points (`PRIZE_RANKING_FILTER`) with
    * the `_id` tiebreak, so the winner set cannot change between two calls over
    * the same data, and a 0-point account never wins. A winner's rank is its
-   * place on that leaderboard, players passed over included.
+   * place on that leaderboard, players passed over included. Only an ACTIVE
+   * account wins, as at the close (`rank`); looked up after the bag match,
+   * so only the qualified rows pay for it.
    */
-  private async liveWinners(season: RankedSeason): Promise<VotingWinnerRow[]> {
-    const until = season.standingsFrozenAt ?? season.cycleEndDate;
+  private async liveWinners(season: RankedSeason, until: Date): Promise<VotingWinnerRow[]> {
     const rows = await this.loyaltyModel
       .aggregate<{ _id: Types.ObjectId; userId: Types.ObjectId; totalPoints: number }>([
         { $match: PRIZE_RANKING_FILTER },
         { $sort: LEADERBOARD_SORT },
         { $project: { userId: 1, totalPoints: 1, bags: seasonBagsExpr(season, until) } },
         { $match: { bags: { $gte: grandPrizeBagBar(season) } } },
+        {
+          $lookup: {
+            from: this.userModel.collection.collectionName,
+            localField: 'userId',
+            foreignField: '_id',
+            pipeline: [{ $match: { status: UserStatus.ACTIVE } }, { $project: { _id: 1 } }],
+            as: 'activeUser',
+          },
+        },
+        { $match: { 'activeUser.0': { $exists: true } } },
         { $limit: season.recipientCount },
       ])
       .exec();

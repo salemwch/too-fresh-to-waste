@@ -1,5 +1,5 @@
 import { UserStatus } from '@foodwaste/shared';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
@@ -51,6 +51,8 @@ const isDuplicateKey = (err: unknown): boolean =>
  */
 @Injectable()
 export class SeasonQualifyReminderService {
+  private readonly logger = new Logger(SeasonQualifyReminderService.name);
+
   constructor(
     @InjectModel(LoyaltyAccount.name)
     private readonly loyaltyModel: Model<LoyaltyAccountDocument>,
@@ -103,35 +105,59 @@ export class SeasonQualifyReminderService {
       if (!user?.status || !NOTIFIABLE_STATUSES.has(user.status)) {
         continue;
       }
-      const bagsToQualify = bar - row.bags;
-      if (!(await this.claim(season._id, row.userId, bagsToQualify, now))) {
-        continue;
-      }
-      const copy = seasonQualifyReminderCopy(noticeLocale(user.preferences?.language), {
-        rank: row.rank,
-        bagsToQualify,
-      });
-      // Never throws; reports the provider's answer.
-      const result = await this.notificationService.sendNotification({
-        type: NotificationType.PUSH,
-        trigger: NotificationTrigger.SEASON_QUALIFY_REMINDER,
-        target: { userId: row.userId.toString() },
-        payload: {
-          title: copy.title,
-          body: copy.body,
-          data: { type: 'season_qualify_reminder', cycleId: season._id.toString() },
-        },
-        priority: NotificationPriority.MEDIUM,
-      });
-      await this.reminderModel.updateOne(
-        { cycleId: season._id, userId: row.userId },
-        { $set: { outcome: result.success ? 'sent' : (result.error ?? 'failed') } },
-      );
-      if (result.success) {
-        sent += 1;
+      // One player's failure must not cost the rest of the list their reminder.
+      try {
+        if (await this.remindOne(season._id, row, bar - row.bags, user, now)) {
+          sent += 1;
+        }
+      } catch (err) {
+        this.logger.error(
+          `Season qualify reminder failed for ${row.userId.toHexString()}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
       }
     }
     return sent;
+  }
+
+  /** Sends one player's reminder; false when it was taken already or the push failed. */
+  private async remindOne(
+    cycleId: Types.ObjectId,
+    row: { userId: Types.ObjectId; rank: number },
+    bagsToQualify: number,
+    user: { preferences?: { language?: string } },
+    now: Date,
+  ): Promise<boolean> {
+    if (!(await this.claim(cycleId, row.userId, bagsToQualify, now))) {
+      return false;
+    }
+    const copy = seasonQualifyReminderCopy(noticeLocale(user.preferences?.language), {
+      rank: row.rank,
+      bagsToQualify,
+    });
+    // Never throws; reports the provider's answer.
+    const result = await this.notificationService.sendNotification({
+      type: NotificationType.PUSH,
+      trigger: NotificationTrigger.SEASON_QUALIFY_REMINDER,
+      target: { userId: row.userId.toString() },
+      payload: {
+        title: copy.title,
+        body: copy.body,
+        // `trigger` is what the app routes a tap by (navigateFromNotification).
+        data: {
+          type: 'season_qualify_reminder',
+          trigger: NotificationTrigger.SEASON_QUALIFY_REMINDER,
+          cycleId: cycleId.toString(),
+        },
+      },
+      priority: NotificationPriority.MEDIUM,
+    });
+    await this.reminderModel.updateOne(
+      { cycleId, userId: row.userId },
+      { $set: { outcome: result.success ? 'sent' : (result.error ?? 'failed') } },
+    );
+    return result.success;
   }
 
   /** Takes this player's one reminder of the season; false when it was taken already. */

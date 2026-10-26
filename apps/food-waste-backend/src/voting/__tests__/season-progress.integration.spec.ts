@@ -76,13 +76,15 @@ function sideChannel<T>(): T {
 /** Redis's get/set contract, in memory: JSON in, JSON out, as CacheService stores it. */
 class MemoryCache {
   readonly store = new Map<string, string>();
+  readonly ttl = new Map<string, number>();
   async get<T>(key: string): Promise<T | null> {
     const raw = this.store.get(key);
     await Promise.resolve();
     return raw === undefined ? null : (JSON.parse(raw) as T);
   }
-  async set(key: string, value: unknown): Promise<void> {
+  async set(key: string, value: unknown, ttlSeconds: number): Promise<void> {
     this.store.set(key, JSON.stringify(value));
+    this.ttl.set(key, ttlSeconds);
     await Promise.resolve();
   }
 }
@@ -199,6 +201,7 @@ describe('Live season progress, prize chips and the qualify reminder (real Mongo
 
   beforeEach(async () => {
     cache.store.clear();
+    cache.ttl.clear();
     push.sendNotification.mockReset();
     push.sendNotification.mockResolvedValue({ success: true });
     for (const m of [cycles, accounts, users, reminders]) {
@@ -208,10 +211,16 @@ describe('Live season progress, prize chips and the qualify reminder (real Mongo
 
   // ── helpers ─────────────────────────────────────────────────────────────
 
-  async function call(method: 'GET' | 'POST', path: string, userId: string): Promise<Reply> {
+  async function call(
+    method: 'GET' | 'POST',
+    path: string,
+    userId: string,
+    body?: Json,
+  ): Promise<Reply> {
     const res = await fetch(`${base}${path}`, {
       method,
       headers: { 'Content-Type': 'application/json', 'x-user-id': userId },
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const text = await res.text();
     return { status: res.status, json: (text ? JSON.parse(text) : {}) as Json };
@@ -429,7 +438,9 @@ describe('Live season progress, prize chips and the qualify reminder (real Mongo
       const first = await liveSeason();
       expect(await seasonProgress(a)).toMatchObject({ lockedInSeen: false });
 
-      const seen = await call('POST', '/loyalty/season-progress/locked-in-seen', a);
+      const seen = await call('POST', '/loyalty/season-progress/locked-in-seen', a, {
+        cycleId: first,
+      });
       expect(seen.status).toBe(204);
       expect(await seasonProgress(a)).toMatchObject({ lockedInSeen: true });
 
@@ -444,16 +455,133 @@ describe('Live season progress, prize chips and the qualify reminder (real Mongo
 
     it('records nothing when no season is in play', async () => {
       const a = await player(100, { bags: 18 });
-      const seen = await call('POST', '/loyalty/season-progress/locked-in-seen', a);
+      const seen = await call('POST', '/loyalty/season-progress/locked-in-seen', a, {
+        cycleId: new Types.ObjectId().toHexString(),
+      });
       expect(seen.status).toBe(204);
       const account = await accounts.collection.findOne({ userId: new Types.ObjectId(a) });
       expect(account?.['seasonLockedInSeenCycleId'] ?? null).toBeNull();
+    });
+
+    it('marks only the season it names: a season that changed meanwhile stays unseen', async () => {
+      const a = await player(100, { bags: 18 });
+      const first = await liveSeason();
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(first) },
+        { $set: { isLive: null, status: CycleStatus.COMPLETED, standingsFrozenAt: new Date() } },
+      );
+      await liveSeason();
+
+      const stale = await call('POST', '/loyalty/season-progress/locked-in-seen', a, {
+        cycleId: first,
+      });
+
+      expect(stale.status).toBe(204);
+      expect(await seasonProgress(a)).toMatchObject({ lockedInSeen: false });
+    });
+
+    it.each([
+      ['missing', {}],
+      ['not an id', { cycleId: 'season-1' }],
+    ])('refuses a %s cycleId with 400 and records nothing', async (_label, body) => {
+      const a = await player(100, { bags: 18 });
+      await liveSeason();
+
+      const seen = await call('POST', '/loyalty/season-progress/locked-in-seen', a, body);
+
+      expect(seen.status).toBe(400);
+      expect(await seasonProgress(a)).toMatchObject({ lockedInSeen: false });
+    });
+
+    it('drops winners stored under another winner count, or other dates', async () => {
+      const a = await player(100, { bags: 18 });
+      const cycleId = await liveSeason();
+      const _id = new Types.ObjectId(cycleId);
+      await progress.refreshLiveWinners();
+      expect(await seasonProgress(a)).toMatchObject({ prizeNow: true });
+
+      await cycles.collection.updateOne({ _id }, { $set: { recipientCount: 2 } });
+      expect(await seasonProgress(a)).toMatchObject({ prizeNow: false, winsOnceQualified: null });
+
+      await progress.refreshLiveWinners();
+      await cycles.collection.updateOne(
+        { _id },
+        { $set: { cycleEndDate: new Date(Date.now() + 40 * DAY_MS) } },
+      );
+      expect(await seasonProgress(a)).toMatchObject({ prizeNow: false, winsOnceQualified: null });
+    });
+
+    it.each([CycleStatus.BALLOT_OPEN, CycleStatus.TALLYING])(
+      'is still in play while the season is %s',
+      async status => {
+        const a = await player(100, { bags: 18 });
+        await liveSeason({ status });
+        await progress.refreshLiveWinners();
+
+        expect(await seasonProgress(a)).toMatchObject({ qualified: true, rank: 1, prizeNow: true });
+      },
+    );
+
+    it('ranks no switched-off loyalty account, as the prize ranking does not', async () => {
+      const a = await player(100, { bags: 18 });
+      await accounts.collection.updateOne(
+        { userId: new Types.ObjectId(a) },
+        { $set: { isActive: false } },
+      );
+      await liveSeason();
+      await progress.refreshLiveWinners();
+
+      expect(await seasonProgress(a)).toMatchObject({
+        rank: null,
+        prizeNow: false,
+        winsOnceQualified: false,
+      });
+    });
+
+    it('keeps the live winners for 30 minutes, six refreshes', async () => {
+      const cycleId = await liveSeason();
+      await progress.refreshLiveWinners();
+
+      expect(cache.ttl.get(`season:live-winners:${cycleId}`)).toBe(30 * 60);
+    });
+
+    it('counts a bag saved after the end date while the season has not closed', async () => {
+      // Ended a day ago, the ballot still open: the close counts bags to itself.
+      const a = await player(100, { rows: [bagRow(17, 10), bagRow(1, 0.5)] });
+      await liveSeason({ status: CycleStatus.BALLOT_OPEN }, -1);
+      await progress.refreshLiveWinners();
+
+      expect(await seasonProgress(a)).toMatchObject({
+        bagsThisSeason: 18,
+        qualified: true,
+        prizeNow: true,
+      });
+    });
+
+    it('sends the default percent for a season stored before the field', async () => {
+      const a = await player(100);
+      const cycleId = await liveSeason();
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        { $unset: { discountPercent: '' } },
+      );
+
+      expect(await seasonProgress(a)).toMatchObject({ discountPercent: 10 });
     });
   });
 
   // ── the leaderboard chips ───────────────────────────────────────────────
 
   describe('the prizeNow chip on the leaderboard', () => {
+    it('passes over a suspended qualified player, as the close ranks ACTIVE accounts only', async () => {
+      await player(100, { bags: 18, userStatus: UserStatus.SUSPENDED });
+      const next = await player(90, { bags: 18 });
+      await liveSeason();
+      await progress.refreshLiveWinners();
+
+      expect(await progress.prizeNowIds()).toEqual(new Set([next]));
+    });
+
     it('passes over rank 1 with 17 bags and marks rank 2 with 18', async () => {
       const short = await player(100, { bags: 17 });
       const enough = await player(90, { bags: 18 });
@@ -534,6 +662,10 @@ describe('Live season progress, prize chips and the qualify reminder (real Mongo
         payload: { body: string };
       };
       expect(sent.trigger).toBe(NotificationTrigger.SEASON_QUALIFY_REMINDER);
+      // The app routes a tap by the data's trigger; without it a tap lands on Home.
+      expect(
+        (push.sendNotification.mock.calls[0]?.[0] as { payload: { data: Json } }).payload.data,
+      ).toMatchObject({ trigger: 'season_qualify_reminder' });
       expect(sent.payload.body).toBe(
         "You're #1. Save 3 more bags before the season ends to qualify for the grand prize.",
       );
@@ -582,6 +714,32 @@ describe('Live season progress, prize chips and the qualify reminder (real Mongo
           outcome: 'blocked_by_preferences',
         }),
       ]);
+    });
+
+    it('reminds a pending account, as the winner push reaches one', async () => {
+      const pending = await player(100, { bags: 2, userStatus: UserStatus.PENDING });
+      await liveSeason({}, 3);
+
+      expect(await reminder.remindDue()).toBe(1);
+      expect(remindedUsers()).toEqual([pending]);
+    });
+
+    it('goes on to the next player when one reminder fails', async () => {
+      const first = await player(100, { bags: 1 });
+      const second = await player(90, { bags: 1 });
+      await liveSeason({ recipientCount: 2 }, 3);
+      push.sendNotification.mockRejectedValueOnce(new Error('provider down'));
+
+      expect(await reminder.remindDue()).toBe(1);
+
+      expect(remindedUsers()).toEqual([first, second]);
+      // The failed one keeps its row, so it is never sent twice; its outcome is unknown.
+      expect(await reminders.findOne({ userId: new Types.ObjectId(first) }).lean()).toMatchObject({
+        outcome: null,
+      });
+      expect(await reminders.findOne({ userId: new Types.ObjectId(second) }).lean()).toMatchObject({
+        outcome: 'sent',
+      });
     });
 
     it("writes the reminder in the player's language", async () => {

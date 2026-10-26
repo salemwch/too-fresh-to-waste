@@ -3353,7 +3353,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Record that the "spot locked in" sheet was shown for the season in play */
+    /**
+     * Record that the "spot locked in" sheet was shown for the season in play
+     * @description Recorded only while cycleId is still the season in play.
+     */
     post: operations['LoyaltyController_markLockedInSeen_api/v1'];
     delete?: never;
     options?: never;
@@ -8765,7 +8768,7 @@ export interface components {
       startsAt: string;
       /**
        * Format: date-time
-       * @description Bags count until this instant
+       * @description The season end date; its bags count until it closes
        */
       endsAt: string;
       /** @description The season's bag bar for the grand prize (admin-set, 18 unless set) */
@@ -8793,6 +8796,10 @@ export interface components {
       message: string;
       /** @description Null when no season is in play */
       data: components['schemas']['SeasonProgressDto'] | null;
+    };
+    MarkLockedInSeenDto: {
+      /** @description The season whose sheet was shown (SeasonProgressDto.cycleId) */
+      cycleId: string;
     };
     UpdateLeaderboardConsentDto: {
       /** @description true = show real name & photo, false = show as Anonymous */
@@ -16780,7 +16787,11 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarkLockedInSeenDto'];
+      };
+    };
     responses: {
       /** @description Recorded (nothing to record with no season in play) */
       204: {

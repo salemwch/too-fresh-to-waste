@@ -727,6 +727,43 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       });
     });
 
+    it('counts the bags short to the close, a bag saved after the end date included', async () => {
+      const short = await player(100, { bags: 16 });
+      const winner = await player(90, { bags: 17 });
+      // The season ended an hour ago; both saved one more bag before it closed.
+      const afterEnd = (bags: number) => ({
+        orderId: nextId(),
+        reasonCode: PointReasonCode.ORDER_PICKUP,
+        reason: 'Order picked up',
+        points: 10,
+        bagCount: bags,
+        createdAt: new Date(Date.now() - 30 * 60 * 1000),
+      });
+      for (const userId of [short, winner]) {
+        await accounts.collection.updateOne({ userId: new Types.ObjectId(userId) }, {
+          $push: { pointsHistory: afterEnd(1) },
+        } as never);
+      }
+      const cycleId = await ballotSeason({ minimumBags: 18, recipientCount: 1 });
+      await voteFor(cycleId, winner);
+      await closeBallot(cycleId);
+      // A bag saved after the close counts for nothing in that season.
+      await accounts.collection.updateOne({ userId: new Types.ObjectId(short) }, {
+        $push: { pointsHistory: { ...afterEnd(1), createdAt: new Date() } },
+      } as never);
+
+      expect(data(await call('GET', '/loyalty/prize-claim/status', winner))).toMatchObject({
+        eligiblePrizeType: 'grand_prize',
+        bagsShort: null,
+      });
+      // 17 at the close: not 16 at the end date, nor 18 now.
+      expect(data(await call('GET', '/loyalty/prize-claim/status', short))).toMatchObject({
+        rank: 1,
+        eligiblePrizeType: 'discount',
+        bagsShort: 1,
+      });
+    });
+
     it('names fewer winners than slots when fewer reach the bar, and adds no one short of it', async () => {
       await player(100, { bags: 4 });
       const qualified = await player(90, { bags: 5 });

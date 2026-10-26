@@ -1,4 +1,4 @@
-import { CycleStatus } from '@foodwaste/shared';
+import { CycleStatus, DEFAULT_SEASON_DISCOUNT_PERCENT } from '@foodwaste/shared';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -36,7 +36,8 @@ const LIVE_SEASON_FIELDS =
 
 type LiveSeason = RankedSeason & {
   _id: Types.ObjectId;
-  discountPercent: number;
+  /** Absent on a season stored before the field: `lean()` skips the schema default. */
+  discountPercent?: number;
 };
 
 /**
@@ -116,7 +117,8 @@ export class SeasonProgressService {
     if (!season) {
       return null;
     }
-    const winners = await this.standings.winners(season);
+    // Bags count to the close, which can come after the end date: to now while in play.
+    const winners = await this.standings.winners(season, new Date());
     const value: CachedLiveWinners = { ...ruleOf(season), winners };
     await this.cache.set(liveWinnersKey(season._id.toString()), value, LIVE_WINNERS_TTL_SECONDS);
     return winners.length;
@@ -175,7 +177,7 @@ export class SeasonProgressService {
     }
     const userObjectId = new Types.ObjectId(userId);
     const [bags, account, winners] = await Promise.all([
-      this.standings.bagsOf(userId, season, season.cycleEndDate),
+      this.standings.bagsOf(userId, season, new Date()),
       this.loyaltyModel
         .findOne({ userId: userObjectId })
         .select('_id totalPoints isActive seasonLockedInSeenCycleId')
@@ -211,7 +213,7 @@ export class SeasonProgressService {
       endsAt: season.cycleEndDate,
       minimumBags,
       recipientCount: season.recipientCount,
-      discountPercent: season.discountPercent,
+      discountPercent: season.discountPercent ?? DEFAULT_SEASON_DISCOUNT_PERCENT,
       bagsThisSeason: bags,
       bagsToQualify: Math.max(0, minimumBags - bags),
       qualified: bags >= minimumBags,
@@ -222,10 +224,14 @@ export class SeasonProgressService {
     };
   }
 
-  /** Records that the caller has seen this season's "spot locked in" sheet. */
-  async markLockedInSeen(userId: string): Promise<void> {
+  /**
+   * Records that the caller has seen the "spot locked in" sheet of season
+   * `cycleId`. Nothing when that season is no longer the one in play: a
+   * season that changed while the sheet was open must not mark the next one.
+   */
+  async markLockedInSeen(userId: string, cycleId: string): Promise<void> {
     const season = await this.liveSeason();
-    if (!season) {
+    if (season?._id.toString() !== cycleId) {
       return;
     }
     await this.loyaltyModel.updateOne(
