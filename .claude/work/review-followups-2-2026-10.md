@@ -1,5 +1,5 @@
 ---
-status: in-review
+status: in-progress
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && the full real-MongoDB test:db
@@ -205,6 +205,59 @@ frontmatter passed locally.
       next mobile release upload.
 - [ ] Later release: remove the `rating_<n>` fallback in `reviews-page.tsx`
       `starCount` and its test, once the whole-star API is live.
+
+### Fix wave 2 (four lenses on the fixed branch, 2026-10-26)
+
+Raw output: `review-followups-2-wave-findings.md` (Lens 1 L1-L19, Lens 2
+D-1..D-9, Lens 3 F-1..F-11, Lens 4 RG/MA/BV). Two agents, split by files.
+
+- [ ] W2-A Season close (`season-standings.service.ts`, notifier): a takeover or
+      retry can never mix two rankings or hit E11000 on `{cycleId, rank}` (L1,
+      L2, D-3, F-4: re-rank the whole draft set from scratch before the close,
+      with the lease checked before ranking and before the close); the winner
+      push goes out only once the season is closed, and its window counts from
+      `standingsFrozenAt` (L3, L4, D-1, D-2); a freeze resumed past the drafts'
+      TTL starts over (L5); cleanup inside the `try` (L6); a close that no
+      longer matches releases its freeze and clears drafts and standings (L7,
+      D-5, F-6); ACTIVE is re-checked at ranking (F-5); expiry re-checks the end
+      date (L8); TTL index read from the live collection (RG-1). D-4 (points
+      read per batch, not one instant) is recorded as a decision, not changed.
+- [ ] W2-A Season dates and tally (`voting.service.ts`, cron): end must be after
+      start, with its own code through the full chain (L9); two concurrent
+      creates or date edits cannot both pass the overlap check (L10); an
+      unchanged start resent is not refused (L11); "same day" overlap made
+      consistent between README and code, from how `cycleEndDate` is read (F-9);
+      `tallyLastError` written when `resumeTally` finds nothing, and the last
+      attempt logged (L12); the in-progress freeze clause and the 500-char cut
+      tested (RG-2, RG-3); `ACCOUNT_INACTIVE` tested on an EXPIRED season's
+      discount and a COMPLETED season nobody voted in (RG-4).
+- [ ] W2-B Loyalty: a retried purchase-streak step counts in the order's season
+      (L13); the owed-points sweep reaches every owed order in its window
+      whatever the volume ahead of it (L14, F-7); it never creates or pays a
+      loyalty account for a closed or anonymised user (L15); the index tests
+      explain the query the service sends (BV-3).
+- [ ] W2-B Web toast: a toast the user dismissed is not reused (L17). Mobile
+      leaderboard: no tier or percent is projected while the claim status is
+      loading, failed or `recipientCount: null` (L18, RG-5); fixtures and the
+      comment send `null` like the server (BV-1, F-8).
+- [ ] W2-B Scripts: secrets never on a command line (`encode()` reads env,
+      F-10); the raw username masked too, and no `:`-only mask for an empty
+      username (L19, F-11); a behavioural test of the scripts' mask set and of
+      `mutate-changed.sh`'s merge-base exit and rename listing (BV-2, RG-6).
+- [ ] W2-B Leftovers of the RabbitMQ removal: the parity spec's claim and stale
+      `module: null` comment say what is true (events whose handler did real
+      work in a registered module kept `@OnEvent`; the rest retired, named)
+      (F-1); RABBITMQ keys out of the boot spec, `sensitive-env-keys`,
+      `weak-secrets`, `.gitleaks.toml`, `cspell.json` where only RabbitMQ needed
+      them (F-2, D-8); security and md-file docs and the dependency-history
+      `minimatch` line corrected (D-6, D-7); the leaderboard cache TTL comment
+      (D-8).
+- [ ] Owner call (asked 2026-10-26): F-3, the grand prize ignores
+      `MIN_BAGS_FOR_DISCOUNT` while the shared comment says both claims need it.
+- [ ] Recorded, not in this wave: admin UI for `tallyAttempts` /
+      `tallyLastError` and `completionPending.parkedAt` (MA-1, MA-2: a design
+      decision); admin `cancel-reservation` can release bags orders hold (L16,
+      pre-existing endpoint).
 
 ## Decisions
 
