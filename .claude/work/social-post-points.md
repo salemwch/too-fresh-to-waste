@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: cross-app
 gate:
   pnpm type-check && pnpm --filter @foodwaste/backend check:all && pnpm --filter
@@ -56,7 +56,7 @@ and 7-10.
       labels; en/fr/ar.
 - [x] 5. Discount sheet "Why a discount and not the grand prize?": claim status
       sends bags saved, the minimum and the season dates.
-- [ ] 6. Gate + four lenses, one wave of fixes.
+- [x] 6. Gate + four lenses, one wave of fixes.
 
 ## Decisions
 
@@ -130,6 +130,43 @@ and 7-10.
   parse), before and after the voucher is claimed. Its meter is SeasonLockCard's
   (`bagMeterFill`), and the season dates go through one `utils/shortDate` that
   PrizeInfoModal and the link box now share.
+- 2026-10-26 (correction, findings F20): the Constraint "the same post URL
+  (normalised) can never be sent twice, by anyone" and Task 2 "normalisedUrl
+  unique" do not describe what was built, and are corrected here rather than
+  rewritten. The field is `urlKey` (the post key from `parseSocialPostLink`),
+  and it is unique only among live claims (`uniq_live_claim_per_post`, partial
+  on `live: true`): a pending or approved post cannot be sent again, by anyone,
+  but a refused post can (the customer fixes it and sends the same link), as the
+  earlier Decision on partial unique indexes already says.
+- 2026-10-26 (findings F1-F3): the post key is now canonical per platform, so
+  one post has one key whatever the spelling: `instagram/<code>` for `/p`,
+  `/reel`, `/reels`, `/tv` (also under the author's handle), `x/<id>` for X and
+  Twitter whatever the handle or what follows the id, `tiktok/<id>` for a video
+  or photo, `tiktok-short/<code>` for `vm.` / `vt.tiktok.com` and
+  `tiktok.com/t/`, `youtube/<id>`, `facebook.com/<path>?<post params>` with
+  `fb.com` folded into `facebook.com` (a single path segment is a post only for
+  `permalink.php`, `story.php`, `photo.php`, `photo` or `watch` with a post
+  parameter, or on `fb.watch`), and `linkedin/activity/<id>` for `/posts/` and
+  `/feed/update/` when they carry an activity id. Profile and home pages return
+  null. The stored link has a lower-case scheme and host. Nothing is in
+  production, so stored keys are not migrated. `photo` (the current
+  `facebook.com/photo/?fbid=` shape) and the Instagram author path were added
+  beyond the findings' list: without them a real post link is refused as not a
+  post.
+- 2026-10-26 (findings F4-F10): a moderator cannot decide their own claim (403
+  `SOCIAL_POST_OWN_CLAIM`, checked before any write); `approvableKinds` (shared)
+  is the one rule for what a claim may be approved as, used by the server (400
+  `SOCIAL_POST_KIND_NOT_ALLOWED`) and the web dialog; approval needs the
+  claimant `ACTIVE` (409 `SOCIAL_POST_USER_INACTIVE`); a new refusal reason
+  `order_cancelled` closes a claim whose order was refunded or cancelled; the
+  refusal push offers "send another link" only while the bag is still the
+  latest; the push leaves out a missing shop. Account erasure deletes the
+  claims, on `admin.user.deleted` with `hardDelete` only: a closing can be
+  undone for 30 days, and the anonymisation task emits the event again with
+  `hardDelete` when it erases. Rejected: deleting on every `admin.user.deleted`
+  (a restored account would lose its pending links) and an index on `userId` for
+  the erasure (a rare delete over a small collection does not pay for an index
+  on every insert).
 
 ## Open questions
 
