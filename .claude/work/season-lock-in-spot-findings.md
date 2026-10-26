@@ -52,8 +52,10 @@ here with a disposition each. One fix wave.
 - T-9 `bagsShort` counts a bag saved after the end and before the close.
 - T-10 mobile `seasonProgressService` + `useSeasonProgress` over the HTTP seam.
 - T-11 `useMarkLockedInSeen` marks the cache before the request settles.
-- T-12 the screen keeps the sheet shut while the winner, discount or info sheet
-  is open; the rule text shows the cycle's own `minimumBags`.
+- T-12 the screen keeps the sheet shut while the winner or discount sheet is
+  open (the info sheet's gate is not tested: it opens only from the header
+  button, after the locked-in sheet would already show); the rule text shows the
+  cycle's own `minimumBags`.
 
 ### Not fixed (reason)
 
