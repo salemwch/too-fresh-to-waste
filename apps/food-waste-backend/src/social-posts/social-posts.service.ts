@@ -21,6 +21,7 @@ import {
   Establishment,
   type EstablishmentDocument,
 } from '../establishments/schemas/establishment.schema';
+import { REVIEW_POINTS } from '../loyalty/constants/review-points';
 import { SOCIAL_POST_POINTS } from '../loyalty/constants/social-post-points';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import type { LoyaltyAccountDocument } from '../loyalty/schemas/loyalty-account.schema';
@@ -52,6 +53,12 @@ import { SocialPostClaim, type SocialPostClaimDocument } from './schemas/social-
  * leaves room for a run of cancelled or unpaid orders after it.
  */
 const RECENT_ORDERS_READ = 10;
+
+/** What each way of reviewing a bag earns, sent so the apps keep no copy. */
+const reviewPoints = (): { video: number; photo: number; review: number } => ({
+  ...SOCIAL_POST_POINTS,
+  review: REVIEW_POINTS,
+});
 
 /** What the box reads of an order. */
 interface ReceivedOrder {
@@ -110,7 +117,7 @@ export class SocialPostsService {
 
   /** The customer's link box. */
   async getBox(userId: string): Promise<SocialPostBoxDto> {
-    const points = { ...SOCIAL_POST_POINTS };
+    const points = reviewPoints();
     const order = await this.latestReceivedOrder(userId);
     if (order === null) {
       return { order: null, open: false, claim: null, points };
@@ -194,7 +201,7 @@ export class SocialPostsService {
     total: number;
     page: number;
     limit: number;
-    points: { video: number; photo: number };
+    points: { video: number; photo: number; review: number };
   }> {
     const status = query.status ?? SocialPostStatus.PENDING;
     const page = query.page ?? 1;
@@ -251,7 +258,7 @@ export class SocialPostsService {
         platform: row.platform,
       };
     });
-    return { items, total, page, limit, points: { ...SOCIAL_POST_POINTS } };
+    return { items, total, page, limit, points: reviewPoints() };
   }
 
   /**

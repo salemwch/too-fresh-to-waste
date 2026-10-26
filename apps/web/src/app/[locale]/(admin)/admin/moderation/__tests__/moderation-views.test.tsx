@@ -37,7 +37,7 @@ beforeEach(() => {
   mockGet.mockImplementation(async url => {
     const r =
       url === '/social-posts/moderation'
-        ? envelope({ items: [], points: { video: 30, photo: 15 } })
+        ? envelope({ items: [], points: { video: 30, photo: 15, review: 10 } })
         : envelope(String(url).includes('stats') ? {} : []);
     return r;
   });

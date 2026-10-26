@@ -1732,7 +1732,6 @@ export interface ModerateReviewPayload {
 export type SocialPostQueue = ApiSchemas['SocialPostQueueDto'];
 export type SocialPostQueueItem = ApiSchemas['SocialPostQueueItemDto'];
 export type SocialPostClaimView = ApiSchemas['SocialPostClaimViewDto'];
-export type SocialPostPoints = ApiSchemas['SocialPostPointsDto'];
 export type SocialPostKindValue = ApiSchemas['SocialPostKind'];
 export type SocialPostStatusValue = ApiSchemas['SocialPostStatus'];
 export type SocialPostRefusalReasonValue = ApiSchemas['SocialPostRefusalReason'];

@@ -87,6 +87,9 @@ export class SocialPostPointsDto {
 
   @ApiProperty({ type: Number, example: 15 })
   photo!: number;
+
+  @ApiProperty({ type: Number, example: 10, description: 'Rating the order in the app' })
+  review!: number;
 }
 
 export class SocialPostClaimViewDto {

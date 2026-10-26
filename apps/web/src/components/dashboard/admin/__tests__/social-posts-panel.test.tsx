@@ -35,7 +35,7 @@ const MESSAGES = { en, fr, ar } as const;
 type Locale = keyof typeof MESSAGES;
 const t = en.adminSocialPosts;
 
-const POINTS = { video: 30, photo: 15 };
+const POINTS = { video: 30, photo: 15, review: 10 };
 
 const item = (over: Partial<SocialPostQueueItem> = {}): SocialPostQueueItem => ({
   id: '66a1b2c3d4e5f6789012ab01',

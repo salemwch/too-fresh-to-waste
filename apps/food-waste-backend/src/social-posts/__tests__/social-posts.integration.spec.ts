@@ -301,7 +301,7 @@ describe('Social post points (real MongoDB, HTTP)', () => {
         order: null,
         open: false,
         claim: null,
-        points: { video: 30, photo: 15 },
+        points: { video: 30, photo: 15, review: 10 },
       });
     });
 
@@ -568,7 +568,7 @@ describe('Social post points (real MongoDB, HTTP)', () => {
       const res = await call('GET', 'social-posts/moderation?status=pending&limit=1', admin);
 
       expect(res.status).toBe(200);
-      expect(res.body.data?.['points']).toEqual({ video: 30, photo: 15 });
+      expect(res.body.data?.['points']).toEqual({ video: 30, photo: 15, review: 10 });
       expect(res.body.data?.['items']).toEqual([
         expect.objectContaining({
           customerName: 'Amira T.',

@@ -1385,7 +1385,7 @@ export function useModerateReview() {
 // ─── Social post moderation ──────────────────────────────────────────────────
 
 /** One page of the moderation queue. */
-export const SOCIAL_POSTS_PAGE_SIZE = 20;
+const SOCIAL_POSTS_PAGE_SIZE = 20;
 
 export function useSocialPostQueue(status: SocialPostStatusValue, page: number) {
   return useQuery({

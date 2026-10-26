@@ -21884,9 +21884,14 @@
           "photo": {
             "type": "number",
             "example": 15
+          },
+          "review": {
+            "type": "number",
+            "example": 10,
+            "description": "Rating the order in the app"
           }
         },
-        "required": ["video", "photo"]
+        "required": ["video", "photo", "review"]
       },
       "SocialPostBoxDto": {
         "type": "object",

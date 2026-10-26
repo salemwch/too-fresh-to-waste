@@ -9260,6 +9260,11 @@ export interface components {
       video: number;
       /** @example 15 */
       photo: number;
+      /**
+       * @description Rating the order in the app
+       * @example 10
+       */
+      review: number;
     };
     SocialPostBoxDto: {
       order?: components['schemas']['SocialPostBoxOrderDto'] | null;
