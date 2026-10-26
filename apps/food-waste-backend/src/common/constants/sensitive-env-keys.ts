@@ -12,7 +12,11 @@
 const SECRET_NAME =
   /SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE_KEY|API_KEY|ACCESS_KEY|ENCRYPTION_KEY|CREDENTIAL|DSN|SERVICE_ROLE_KEY/i;
 
-/** Connection strings that carry credentials, whatever the variable is called. */
+/**
+ * Connection strings that carry credentials, whatever the variable is called.
+ * RABBITMQ_URL / AMQP_URL outlive the broker (removed 2026-10-26): a host's or
+ * a developer's environment can still hold one, and Sentry attaches it whole.
+ */
 const CREDENTIAL_URL_NAME =
   /DATABASE_URL|MONGO(DB)?_URI|MONGO(DB)?_URL|REDIS_URL|RABBITMQ_URL|AMQP_URL/i;
 

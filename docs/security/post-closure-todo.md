@@ -72,14 +72,14 @@ quota-limited run is not a pass.
 
 ---
 
-## P1 — Parameterise the remaining Redis and RabbitMQ literals
+## P1 — Parameterise the remaining Redis literals
 
 **Status:** Still literals. Exposure is mitigated but the values are unchanged.
 
 **Why still open:** Deliberately left during remediation. The instruction was
 not to modify these credential values, so the exposure was closed structurally
-instead: all four services now bind `127.0.0.1` only, and container-to-container
-traffic never touches a published port.
+instead: the services bind `127.0.0.1` only, and container-to-container traffic
+never touches a published port.
 
 **Preserve the loopback-only mitigation until this hardening lands.** It is the
 control currently doing the work.
@@ -90,20 +90,18 @@ stack still starts.
 
 **Relevant file:** `docker-compose.yml`
 
-| Line    | Literal                                                                         | Side             |
-| ------- | ------------------------------------------------------------------------------- | ---------------- |
-| 172     | `--requirepass redis_dev_password`                                              | Redis server     |
-| 306     | `REDIS_PASSWORD: redis_dev_password`                                            | backend consumer |
-| 201-202 | `RABBITMQ_DEFAULT_USER: admin` / `RABBITMQ_DEFAULT_PASS: rabbitmq_dev_password` | RabbitMQ server  |
-| 310     | `RABBITMQ_URL: amqp://admin:rabbitmq_dev_password@rabbitmq:5672/foodwaste`      | backend consumer |
+| Line | Literal                              | Side             |
+| ---- | ------------------------------------ | ---------------- |
+| 174  | `--requirepass redis_dev_password`   | Redis server     |
+| 280  | `REDIS_PASSWORD: redis_dev_password` | backend consumer |
 
-**Constraint to observe:** each credential appears on both a server side and a
+**Constraint to observe:** the credential appears on both a server side and a
 consumer side. They must change together or the stack fails to connect. Do not
 change runtime behaviour beyond the substitution.
 
-Note that `apps/food-waste-backend/.env.example:164` also carries
-`amqp://admin:rabbitmq_dev_password@localhost:5672/foodwaste` and will need the
-same treatment.
+The RabbitMQ rows this item also listed (the broker's user and password, the
+backend's `RABBITMQ_URL`, and the same URL in `.env.example`) went with the
+broker, removed on 2026-10-26: no RabbitMQ literal is left in either file.
 
 ---
 

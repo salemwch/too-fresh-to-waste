@@ -3,10 +3,26 @@
  *
  * Production publishes every domain event through `EventBusService.emit`,
  * which hands it to EventEmitter2, and `@OnEvent` is the only subscription
- * that receives it. The table below is every (listener, event) pair that had a
- * RabbitMQ twin until 2026-10-26, when the broker transport was removed: the
- * twins never ran (the broker was enabled in no environment), so the `@OnEvent`
- * handler is the one that must not go missing with them.
+ * that receives it. Until 2026-10-26 most handlers also had a RabbitMQ twin;
+ * the broker transport was removed that day (the twins never ran: the broker
+ * was enabled in no environment). The table below is every (listener, event)
+ * pair whose handler did real work in a listener its module registers: those
+ * kept their `@OnEvent` handler, and it must not go missing.
+ *
+ * Retired with the transport on purpose, so not in the table:
+ * - `review.updated`, `review.deleted`, `review.analyzed`: their RabbitMQ
+ *   handlers only drained the queue (4e6e7ca2); ReviewEventListener says why
+ *   none is needed.
+ * - The user.* handlers of UserLifecycleEventsListener, UserPrivacyEventsListener
+ *   and UserSecurityEventsListener, deleted in 286c604f: no module registered
+ *   those listeners, so neither twin ever ran. `user.registered` keeps its
+ *   handlers in loyalty and establishments (below). These have none:
+ *   `user.email.verified`, `user.phone.verified`, `user.status.changed`,
+ *   `user.data_deletion.requested`, `user.data_deletion.completed`,
+ *   `user.account.restored`, `user.profile.updated`,
+ *   `user.privacy_consent.updated`, `user.password.changed`,
+ *   `user.account.locked`, `user.account.unlocked`, `user.mfa.enabled`,
+ *   `user.mfa.disabled`.
  *
  * Each case builds the real listener class in a Nest testing module with the
  * real EventEmitterModule, so the subscription is wired by the same
@@ -52,8 +68,8 @@ import { EventBusService } from '../../src/common/services/event-bus/event-bus.s
 interface ParityCase {
   name: string;
   listener: Type<unknown>;
-  /** The module that registers it; null when no module does (see below). */
-  module: Type<unknown> | null;
+  /** The module that registers it. */
+  module: Type<unknown>;
   events: readonly string[];
 }
 
@@ -237,10 +253,10 @@ describe('EventBusService delivers every listener event through @OnEvent', () =>
     }
   });
 
-  it.each(CASES.filter(c => c.module !== null))(
+  it.each(CASES)(
     '$name is a provider of its module, so boot discovery wires it',
     ({ listener, module }) => {
-      const providers = (Reflect.getMetadata('providers', module as object) ?? []) as unknown[];
+      const providers = (Reflect.getMetadata('providers', module) ?? []) as unknown[];
 
       expect(providers).toContain(listener);
     },

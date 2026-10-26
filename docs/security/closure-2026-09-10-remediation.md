@@ -52,11 +52,12 @@ Evidence produced and reproducible; see §1, §2 and §5.
 Controls doing real work, standing in for a fix that has not landed. **Do not
 remove them.**
 
-- `REDIS_PASSWORD` and `RABBITMQ_URL` remain literals in `docker-compose.yml`.
-  The exposure is closed structurally instead: MongoDB, Redis, RabbitMQ and
-  Prometheus bind `127.0.0.1` only, and the three admin UIs moved to an opt-in
-  overlay. **This loopback-only mitigation must be preserved until credential
-  parameterisation is completed** (post-closure P1).
+- `REDIS_PASSWORD` remains a literal in `docker-compose.yml` (`RABBITMQ_URL` was
+  one too, until the broker was removed on 2026-10-26). The exposure is closed
+  structurally instead: MongoDB, Redis and Prometheus bind `127.0.0.1` only, and
+  the three admin UIs moved to an opt-in overlay. **This loopback-only
+  mitigation must be preserved until credential parameterisation is completed**
+  (post-closure P1).
 - The backend API port `3000` remains bound on all interfaces by design, for
   real-device testing, with the reason recorded in `docker-compose.yml`.
 
@@ -279,7 +280,8 @@ Carried forward explicitly. None blocks the current scope.
    release or build configuration changes materially.
 
 Two smaller items also remain outside this scope and were deliberately not
-changed: `REDIS_PASSWORD` and `RABBITMQ_URL` are still literals in
-`docker-compose.yml`, mitigated by loopback binding rather than parameterised;
-and the `Semgrep SAST` job must be marked a required status check in branch
-protection, which no workflow file can do for itself.
+changed: `REDIS_PASSWORD` is still a literal in `docker-compose.yml`, mitigated
+by loopback binding rather than parameterised (`RABBITMQ_URL` was one too, until
+the broker was removed on 2026-10-26); and the `Semgrep SAST` job must be marked
+a required status check in branch protection, which no workflow file can do for
+itself.

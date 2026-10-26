@@ -375,12 +375,15 @@ git revert <commit-hash>
 
 ## Documentation
 
-All implementation details are documented:
+All implementation details were documented in the files below. Only the third is
+still in this folder; the other three were deleted with the RabbitMQ transport
+(2026-10-26) and are in the git history.
 
-1. **RABBITMQ_MIGRATION_SUMMARY.md** - Overall migration strategy
-2. **LISTENER-MIGRATION-COMPLETE.md** - All 9 listeners migrated
+1. **RABBITMQ_MIGRATION_SUMMARY.md** (deleted) - Overall migration strategy
+2. **LISTENER-MIGRATION-COMPLETE.md** (deleted) - All 9 listeners migrated
 3. **IDEMPOTENCY-IMPLEMENTATION-SUMMARY.md** - Financial protection details
-4. **RABBITMQ-PRODUCTION-READINESS-CHECKLIST.md** - All 5 concerns analyzed
+4. **RABBITMQ-PRODUCTION-READINESS-CHECKLIST.md** (deleted) - All 5 concerns
+   analyzed
 5. **MVP-PRODUCTION-READINESS.md** - This document
 
 ---

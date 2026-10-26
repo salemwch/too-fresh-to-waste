@@ -79,7 +79,8 @@ export class UserManagementService {
 
 ### Current State
 
-**Event Definitions:** ✅ Created (`src/users/events/user.events.ts`)
+**Event Definitions:** deleted on 2026-10-26 (286c604f), with the three
+listeners no module registered (`src/users/events/user.events.ts`)
 
 14 events defined:
 

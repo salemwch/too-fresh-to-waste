@@ -22,7 +22,7 @@
  *   Firebase, Sentry), so the suite moves to an empty temporary directory and
  *   imports AppModule only after that: no `.env` is read, on any machine.
  * - Every external credential is a placeholder, and the keys that would turn
- *   an external client on (Firebase, Sentry, Twilio, RabbitMQ) are removed.
+ *   an external client on (Firebase, Sentry, Twilio) are removed.
  *   Building the graph calls none of those services; nothing is overridden.
  * - Mongoose builds every schema's indexes outside production, so the graph
  *   gets its own database, the builds are awaited before closing, and the
@@ -57,8 +57,6 @@ const EXTERNAL_SWITCHES = [
   'TWILIO_ACCOUNT_SID',
   'TWILIO_AUTH_TOKEN',
   'TWILIO_PHONE_NUMBER',
-  'RABBITMQ_ENABLED',
-  'RABBITMQ_URL',
 ] as const;
 
 /** MONGO_TEST_URI re-pointed at TEST_DB; credentials stay where they were. */
