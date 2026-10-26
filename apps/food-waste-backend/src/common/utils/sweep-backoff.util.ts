@@ -9,9 +9,8 @@
  * never swept is read first. Nothing is dropped: the item's own window still
  * decides when it stops being owed.
  *
- * Used by `ReviewOwnerNotifier.sendOwed`. Pure, so another sweep of the same
- * shape (`SeasonWinnerNotifier.sendOwed`) can store the same two fields and
- * share it.
+ * Used by `ReviewOwnerNotifier.sendOwed` and `SeasonWinnerNotifier.sendOwed`,
+ * each storing the count and the next time on the owed item.
  */
 export function nextSweepAt(sweptCount: number, now: Date, baseMs: number, maxMs: number): Date {
   // Capped before the power: past 2^30 the wait is maxMs anyway.

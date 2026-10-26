@@ -358,6 +358,9 @@ export const EN = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'You have already claimed your prize for this vote.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'This season’s discount can no longer be changed: players have already claimed it.',
+  VOTING_SEASON_STARTS_IN_PAST: 'A season cannot start in the past. Pick today or a later date.',
+  VOTING_SEASON_OVERLAPS:
+    'These dates overlap another season. Start this season once the season before it has ended.',
   VALIDATION_FAILED: 'Some details are not valid. Check them and try again.',
   VALIDATION_REQUIRED: 'This field is required.',
   VALIDATION_EMAIL: 'Enter a valid email address.',

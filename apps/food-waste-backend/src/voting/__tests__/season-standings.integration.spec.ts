@@ -7,7 +7,7 @@
  * moving after the close. So who "won" a closed season changed as people kept
  * earning: someone notified as a winner could later be refused, and someone
  * who was not could claim. The close now freezes the leaderboard into
- * `SeasonStanding` in the same transaction as the status change, and every
+ * `SeasonStanding`, in resumable batches before the status change, and every
  * reader of a closed season reads that.
  *
  * Real: VotingController, VotingAdminController, LoyaltyController (its prize
@@ -35,7 +35,7 @@ import { ConfigService } from '@nestjs/config';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import mongoose, { ClientSession, Connection, Model, Types } from 'mongoose';
+import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -59,6 +59,10 @@ import { EmailNotificationService } from '../../notifications/services/email-not
 import { NotificationService } from '../../notifications/services/notification.service';
 import { User, UserSchema } from '../../users/schemas/user.schema';
 import { Counter, CounterSchema } from '../schemas/counter.schema';
+import {
+  SeasonStandingDraft,
+  SeasonStandingDraftSchema,
+} from '../schemas/season-standing-draft.schema';
 import { SeasonStanding, SeasonStandingSchema } from '../schemas/season-standing.schema';
 import { Vote, VoteSchema } from '../schemas/vote.schema';
 import { VotingAuditLog, VotingAuditLogSchema } from '../schemas/voting-audit-log.schema';
@@ -68,7 +72,11 @@ import {
   type VotingCycleDocument,
 } from '../schemas/voting-cycle.schema';
 import { VotingEligibility, VotingEligibilitySchema } from '../schemas/voting-eligibility.schema';
-import { FREEZE_BATCH_SIZE, SeasonStandingsService } from '../services/season-standings.service';
+import {
+  FREEZE_BATCH_SIZE,
+  FREEZE_LEASE_MS,
+  SeasonStandingsService,
+} from '../services/season-standings.service';
 import {
   SeasonWinnerNotifier,
   type SeasonWinnerNoticeJob,
@@ -78,6 +86,7 @@ import { VotingPrizeService } from '../services/voting-prize.service';
 import { VotingAdminController } from '../voting-admin.controller';
 import { VotingController } from '../voting.controller';
 import { VotingCron } from '../voting.cron';
+import { MAX_TALLY_ATTEMPTS } from '../voting.constants';
 import { VotingService } from '../voting.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -115,6 +124,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
   let votes: Model<Json>;
   let claims: Model<Json>;
   let standings: Model<Json>;
+  let drafts: Model<Json>;
   let establishments: Model<Json>;
   let users: Model<Json>;
   let voting: VotingService;
@@ -176,6 +186,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       [Establishment.name, EstablishmentSchema],
       [User.name, UserSchema],
       [SeasonStanding.name, SeasonStandingSchema],
+      [SeasonStandingDraft.name, SeasonStandingDraftSchema],
     ];
     const models = new Map<string, Model<Json>>();
     // Before any transaction: an index build takes a lock a transaction waits on.
@@ -197,6 +208,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
     votes = model(Vote.name);
     claims = model(PrizeClaim.name);
     standings = model(SeasonStanding.name);
+    drafts = model(SeasonStandingDraft.name);
     establishments = model(Establishment.name);
     users = model(User.name);
 
@@ -254,7 +266,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
     notifications = [];
     push.sendNotification.mockReset();
     push.sendNotification.mockResolvedValue({ success: true });
-    for (const m of [cycles, accounts, votes, claims, standings, establishments, users]) {
+    for (const m of [cycles, accounts, votes, claims, standings, drafts, establishments, users]) {
       await m.deleteMany({});
     }
   });
@@ -283,7 +295,13 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
   /** A ranked player: an active account whose loyalty account has saved a bag. */
   async function player(
     points: number,
-    over: { bags?: number; isActive?: boolean; accountId?: Types.ObjectId } = {},
+    over: {
+      bags?: number;
+      isActive?: boolean;
+      accountId?: Types.ObjectId;
+      /** The user's status; null stores no user at all. */
+      userStatus?: string | null;
+    } = {},
   ): Promise<string> {
     const userId = nextId();
     await accounts.collection.insertOne({
@@ -296,12 +314,65 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       totalOrdersCount: over.bags ?? 1,
       isActive: over.isActive ?? true,
     });
-    await users.collection.insertOne({
-      _id: userId,
-      email: `player-${userId.toHexString()}@test.tn`,
-      status: UserStatus.ACTIVE,
-    });
+    if (over.userStatus !== null) {
+      await users.collection.insertOne({
+        _id: userId,
+        email: `player-${userId.toHexString()}@test.tn`,
+        status: over.userStatus ?? UserStatus.ACTIVE,
+      });
+    }
     return userId.toHexString();
+  }
+
+  /** The freeze's `nth` read of the accounts fails (a lost connection part way). */
+  function failAccountsRead(nth = 1): void {
+    const original = accounts.find.bind(accounts);
+    let reads = 0;
+    jest.spyOn(accounts, 'find').mockImplementation(((...args: unknown[]) => {
+      reads += 1;
+      if (reads === nth) {
+        throw new Error('lost the database part way');
+      }
+      return (original as (...a: unknown[]) => unknown)(...args);
+    }) as never);
+  }
+
+  /** The account's user, as an admin action leaves it. */
+  async function setUserStatus(userId: string, status: string): Promise<void> {
+    await users.collection.updateOne({ _id: new Types.ObjectId(userId) }, { $set: { status } });
+  }
+
+  /** The loyalty account switched off or back on (admin-user-events listener). */
+  async function setLoyaltyActive(userId: string, isActive: boolean): Promise<void> {
+    await accounts.collection.updateOne(
+      { userId: new Types.ObjectId(userId) },
+      { $set: { isActive } },
+    );
+  }
+
+  /** `count` ranked players stored in bulk, with points count..1; their user ids, best first. */
+  async function manyPlayers(count: number): Promise<Types.ObjectId[]> {
+    const userIds = Array.from({ length: count }, () => nextId());
+    await accounts.collection.insertMany(
+      userIds.map((userId, i) => ({
+        _id: nextId(),
+        userId,
+        totalPoints: count - i,
+        availablePoints: count - i,
+        lifetimePointsEarned: count - i,
+        totalBagsSaved: 1,
+        totalOrdersCount: 1,
+        isActive: true,
+      })),
+    );
+    await users.collection.insertMany(
+      userIds.map(_id => ({
+        _id,
+        email: `bulk-${_id.toHexString()}@test.tn`,
+        status: UserStatus.ACTIVE,
+      })),
+    );
+    return userIds;
   }
 
   /** Points (and bags) earned after the close. */
@@ -560,26 +631,30 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       const ids = [await player(100), await player(90), await player(80)];
       const cycleId = await ballotSeason();
       await voteFor(cycleId, ids[0] as string);
-      // A stray row at rank 3 makes the third insert of the freeze fail, after
-      // ranks 1 and 2 were written.
-      const stray = { cycleId: new Types.ObjectId(cycleId), userId: nextId(), rank: 3 };
-      await standings.collection.insertOne(stray);
+      failAccountsRead();
 
-      await expect(voting.closeBallotAndTally(cycleId)).rejects.toThrow();
+      try {
+        await expect(voting.closeBallotAndTally(cycleId)).rejects.toThrow(
+          'lost the database part way',
+        );
+      } finally {
+        jest.restoreAllMocks();
+      }
 
       const cycle = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
       expect(cycle?.['status']).toBe(CycleStatus.TALLYING);
       expect(cycle?.['standingsFrozenAt'] ?? null).toBeNull();
       expect(cycle?.['winnerPrizeId'] ?? null).toBeNull();
-      expect(await standings.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(1);
+      expect(await standings.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(0);
       expect(push.sendNotification).not.toHaveBeenCalled();
 
-      await standings.collection.deleteOne({ rank: 3, userId: stray.userId });
       const retried = await voting.manualTally(cycleId, new Types.ObjectId().toHexString());
       await Promise.all(notifications);
 
       expect(retried.status).toBe(CycleStatus.COMPLETED);
       expect(await standings.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(3);
+      const closed = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(closed?.['standingsFreeze'] ?? null).toBeNull();
     });
 
     it('freezes one ranking when two workers expire the same season', async () => {
@@ -642,6 +717,348 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       expect(cycle?.['status']).toBe(CycleStatus.TALLYING);
       expect(await standings.countDocuments({})).toBe(0);
     });
+
+    // L1-9: the wait counts from when the tally started, which no admin edit moves.
+    it('is finished once its own start is old, though an admin edited the season since', async () => {
+      await player(100);
+      const cycleId = await ballotSeason({
+        status: CycleStatus.TALLYING,
+        tallyStartedAt: new Date(Date.now() - HOUR_MS),
+        updatedAt: new Date(),
+      });
+      await voteFor(cycleId, await player(90));
+
+      await cron.checkBallotClose();
+      await Promise.all(notifications);
+
+      const cycle = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(cycle?.['status']).toBe(CycleStatus.COMPLETED);
+    });
+
+    it('leaves a tally that started recently alone, however old its last edit', async () => {
+      await player(100);
+      const cycleId = await ballotSeason({
+        status: CycleStatus.TALLYING,
+        tallyStartedAt: new Date(),
+        updatedAt: new Date(Date.now() - HOUR_MS),
+      });
+      await voteFor(cycleId, await player(90));
+
+      await cron.checkBallotClose();
+
+      const cycle = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(cycle?.['status']).toBe(CycleStatus.TALLYING);
+    });
+
+    it('stamps when the tally started on the move to TALLYING', async () => {
+      await player(100);
+      const cycleId = await ballotSeason();
+      await voteFor(cycleId, await player(90));
+      const before = Date.now();
+      let startedAt: unknown = null;
+      const original = cycles.findOneAndUpdate.bind(cycles);
+      // Read the season the moment the tally first writes it: still TALLYING.
+      jest.spyOn(cycles, 'findOneAndUpdate').mockImplementationOnce((async (...args: unknown[]) => {
+        const result: unknown = await (original as (...a: unknown[]) => Promise<unknown>)(...args);
+        const doc = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+        startedAt = doc?.['tallyStartedAt'];
+        return result;
+      }) as never);
+
+      try {
+        await closeBallot(cycleId);
+      } finally {
+        jest.restoreAllMocks();
+      }
+
+      expect(startedAt).toBeInstanceOf(Date);
+      expect((startedAt as Date).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    });
+
+    it(`stops retrying a tally that fails every time after ${MAX_TALLY_ATTEMPTS} attempts, and says why on the season`, async () => {
+      await player(100);
+      const cycleId = await ballotSeason({
+        status: CycleStatus.TALLYING,
+        tallyStartedAt: new Date(Date.now() - HOUR_MS),
+      });
+      await voteFor(cycleId, await player(90));
+      const failing = jest
+        .spyOn(votes, 'aggregate')
+        .mockRejectedValue(new Error('tally broke') as never);
+
+      try {
+        for (let run = 0; run < MAX_TALLY_ATTEMPTS + 2; run += 1) {
+          await cron.checkBallotClose();
+          // As if the wait had passed again before the next run.
+          await cycles.collection.updateOne(
+            { _id: new Types.ObjectId(cycleId) },
+            { $set: { tallyStartedAt: new Date(Date.now() - HOUR_MS) } },
+          );
+        }
+        expect(failing).toHaveBeenCalledTimes(MAX_TALLY_ATTEMPTS);
+      } finally {
+        jest.restoreAllMocks();
+      }
+
+      const stuck = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(stuck?.['status']).toBe(CycleStatus.TALLYING);
+      expect(stuck?.['tallyAttempts']).toBe(MAX_TALLY_ATTEMPTS);
+      expect(String(stuck?.['tallyLastError'])).toMatch(/tally broke/);
+
+      // The admin's manual tally still finishes it.
+      const done = await voting.manualTally(cycleId, new Types.ObjectId().toHexString());
+      await Promise.all(notifications);
+      expect(done.status).toBe(CycleStatus.COMPLETED);
+    });
+  });
+
+  // ── L1-7: the freeze ranks accounts whose user is ACTIVE ──────────────
+
+  describe('who the freeze ranks', () => {
+    it.each<[string, string | null]>([
+      [UserStatus.SUSPENDED, UserStatus.SUSPENDED],
+      [UserStatus.BLOCKED, UserStatus.BLOCKED],
+      [UserStatus.DELETED, UserStatus.DELETED],
+      [UserStatus.ANONYMIZED, UserStatus.ANONYMIZED],
+      [UserStatus.PENDING, UserStatus.PENDING],
+      ['missing (no user stored)', null],
+    ])(
+      'leaves out an account whose user is %s at the close; the next rank moves up',
+      async (_label, status) => {
+        await player(100, { userStatus: status });
+        const b = await player(90);
+        const c = await player(80);
+        const d = await player(70);
+        const cycleId = await ballotSeason({ recipientCount: 2 });
+        await voteFor(cycleId, d);
+
+        await closeBallot(cycleId);
+
+        const rows = await standings
+          .find({ cycleId: new Types.ObjectId(cycleId) })
+          .sort({ rank: 1 })
+          .lean<{ userId: Types.ObjectId; rank: number }[]>();
+        expect(rows.map(r => [r.userId.toHexString(), r.rank])).toEqual([
+          [b, 1],
+          [c, 2],
+          [d, 3],
+        ]);
+        expect(notifiedUsers().sort()).toEqual([b, c].sort());
+        expect(data(await call('GET', '/voting/my-prize', c))).toMatchObject({
+          isWinner: true,
+          rank: 2,
+        });
+      },
+    );
+  });
+
+  // ── L1-6, owner 2026-10-26: no claim while the account is not ACTIVE ──
+
+  describe('a claim of a frozen season from an account no longer active', () => {
+    /** Rank 1 wins the grand prize, rank 3 the discount. */
+    async function closedSeason(): Promise<{ winner: string; discounter: string }> {
+      const winner = await player(100);
+      await player(90);
+      const discounter = await player(80);
+      const cycleId = await ballotSeason({ recipientCount: 2 });
+      await voteFor(cycleId, discounter);
+      await closeBallot(cycleId);
+      return { winner, discounter };
+    }
+
+    async function claimBoth(
+      winner: string,
+      discounter: string,
+      lang?: string,
+    ): Promise<{ grand: Reply; discount: Reply }> {
+      const headers = (userId: string): Record<string, string> => ({
+        'Content-Type': 'application/json',
+        'x-user-id': userId,
+        'x-user-role': UserRole.CONSUMER,
+        ...(lang ? { 'Accept-Language': lang } : {}),
+      });
+      const grandRes = await fetch(`${base}/voting/claim-prize`, {
+        method: 'POST',
+        headers: headers(winner),
+      });
+      const discountRes = await fetch(`${base}/loyalty/prize-claim/discount`, {
+        method: 'POST',
+        headers: headers(discounter),
+        body: JSON.stringify({ establishmentId: await establishment() }),
+      });
+      return {
+        grand: { status: grandRes.status, json: (await grandRes.json()) as Json },
+        discount: { status: discountRes.status, json: (await discountRes.json()) as Json },
+      };
+    }
+
+    // The JWT strategy already refuses these users; this is the claim's own
+    // guard, for a status that changes while the request is in flight.
+    it.each([
+      [UserStatus.SUSPENDED],
+      [UserStatus.BLOCKED],
+      [UserStatus.DELETED],
+      [UserStatus.ANONYMIZED],
+    ])('refuses both prizes while the user is %s, and writes nothing', async status => {
+      const { winner, discounter } = await closedSeason();
+      await setUserStatus(winner, status);
+      await setUserStatus(discounter, status);
+
+      const { grand, discount } = await claimBoth(winner, discounter);
+
+      expect(grand.status).toBe(403);
+      expect(grand.json['code']).toBe('ACCOUNT_INACTIVE');
+      expect(discount.status).toBe(403);
+      expect(discount.json['code']).toBe('ACCOUNT_INACTIVE');
+      expect(await claims.countDocuments({})).toBe(0);
+    });
+
+    it('refuses both prizes while the loyalty account is switched off, in the language of the request', async () => {
+      const { winner, discounter } = await closedSeason();
+      await setLoyaltyActive(winner, false);
+      await setLoyaltyActive(discounter, false);
+
+      const { grand, discount } = await claimBoth(winner, discounter, 'fr');
+
+      expect(grand.status).toBe(403);
+      expect(grand.json['code']).toBe('ACCOUNT_INACTIVE');
+      expect(discount.status).toBe(403);
+      expect(discount.json['code']).toBe('ACCOUNT_INACTIVE');
+      expect(String(discount.json['message'])).toMatch(/compte/);
+      expect(await claims.countDocuments({})).toBe(0);
+    });
+
+    it('lets a restored account claim inside the claim window', async () => {
+      const { winner, discounter } = await closedSeason();
+      await setUserStatus(winner, UserStatus.SUSPENDED);
+      await setLoyaltyActive(discounter, false);
+      expect((await claimBoth(winner, discounter)).grand.status).toBe(403);
+
+      await setUserStatus(winner, UserStatus.ACTIVE);
+      await setLoyaltyActive(discounter, true);
+      const { grand, discount } = await claimBoth(winner, discounter);
+
+      expect(grand.status).toBe(201);
+      expect(data(grand)).toMatchObject({ isWinner: true, rank: 1, hasClaimed: true });
+      expect(discount.status).toBe(201);
+      expect(data(discount)).toMatchObject({ prizeType: 'discount', rank: 3 });
+    });
+  });
+
+  // ── L1-8: a freeze too long for one transaction ───────────────────────
+
+  describe('a freeze longer than one transaction may live', () => {
+    it("closes a season whose freeze outlasts MongoDB's transaction lifetime", async () => {
+      const admin = connection.getClient().db('admin');
+      const before = (await admin.command({
+        getParameter: 1,
+        transactionLifetimeLimitSeconds: 1,
+      })) as { transactionLifetimeLimitSeconds: number };
+      const players = await manyPlayers(FREEZE_BATCH_SIZE * 3);
+      const cycleId = await ballotSeason({
+        status: CycleStatus.ACTIVE,
+        seasonBagProgress: 10,
+        ballotOpensAt: null,
+        ballotClosesAt: null,
+      });
+      // Every read of the accounts takes a while (awaited or as a cursor), so
+      // the freeze takes seconds whatever way it reads them.
+      const slow = async (): Promise<void> => {
+        await new Promise<void>(resolve => setTimeout(resolve, 3000));
+      };
+      const original = accounts.find.bind(accounts);
+      jest.spyOn(accounts, 'find').mockImplementation(((...args: unknown[]) => {
+        const query = (original as (...a: unknown[]) => mongoose.Query<unknown, unknown>)(...args);
+        const exec = query.exec.bind(query);
+        const cursor = query.cursor.bind(query);
+        Object.assign(query, {
+          exec: async (...a: unknown[]) => {
+            await slow();
+            return (exec as (...b: unknown[]) => Promise<unknown>)(...a);
+          },
+          cursor: (...a: unknown[]) => {
+            const inner = (cursor as (...b: unknown[]) => AsyncIterable<unknown>)(...a);
+            return (async function* delayed() {
+              await slow();
+              yield* inner;
+            })();
+          },
+        });
+        return query;
+      }) as never);
+
+      await admin.command({ setParameter: 1, transactionLifetimeLimitSeconds: 1 });
+      try {
+        expect(await voting.expireCycle(cycleId)).not.toBeNull();
+      } finally {
+        await admin.command({
+          setParameter: 1,
+          transactionLifetimeLimitSeconds: before.transactionLifetimeLimitSeconds,
+        });
+        jest.restoreAllMocks();
+      }
+
+      expect(await standings.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(
+        players.length,
+      );
+      // Past the 120 s the driver retries an aborted transaction for, so the
+      // old single-transaction freeze fails here instead of timing out.
+    }, 180_000);
+
+    it('a freeze that fails part way leaves the season open and unclaimed; the next run resumes it, keeping what it had read', async () => {
+      const players = await manyPlayers(FREEZE_BATCH_SIZE * 2 + 1);
+      const first = (players[0] as Types.ObjectId).toHexString();
+      const last = (players[players.length - 1] as Types.ObjectId).toHexString();
+      const cycleId = await ballotSeason({
+        status: CycleStatus.ACTIVE,
+        seasonBagProgress: 10,
+        ballotOpensAt: null,
+        ballotClosesAt: null,
+      });
+      const original = accounts.find.bind(accounts);
+      let reads = 0;
+      jest.spyOn(accounts, 'find').mockImplementation(((...args: unknown[]) => {
+        reads += 1;
+        if (reads === 2) {
+          throw new Error('lost the database part way');
+        }
+        return (original as (...a: unknown[]) => unknown)(...args);
+      }) as never);
+
+      try {
+        await expect(voting.expireCycle(cycleId)).rejects.toThrow('lost the database part way');
+      } finally {
+        jest.restoreAllMocks();
+      }
+
+      // Not over: nobody claims a season whose ranking is half written.
+      const open = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(open?.['status']).toBe(CycleStatus.ACTIVE);
+      expect(open?.['standingsFrozenAt'] ?? null).toBeNull();
+      expect(data(await call('GET', '/loyalty/prize-claim/status', last))).toMatchObject({
+        rank: null,
+        eligiblePrizeType: null,
+      });
+      const early = await call('POST', '/loyalty/prize-claim/discount', last, {
+        establishmentId: await establishment(),
+      });
+      expect(early.json['code']).toBe('CHALLENGE_NOT_ENDED');
+
+      // Points earned while it was down do not move what the first batch read.
+      await earn(first, 1_000_000);
+      expect(await voting.expireCycle(cycleId)).not.toBeNull();
+
+      const firstRow = await standings.collection.findOne({
+        cycleId: new Types.ObjectId(cycleId),
+        userId: new Types.ObjectId(first),
+      });
+      expect(firstRow).toMatchObject({ rank: 1, totalPoints: players.length });
+      expect(await standings.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(
+        players.length,
+      );
+      const lastRow = await standings.collection.findOne({ userId: new Types.ObjectId(last) });
+      expect(lastRow).toMatchObject({ rank: players.length, totalPoints: 1 });
+    }, 60_000);
   });
 
   describe('the discount of an ended season', () => {
@@ -732,7 +1149,9 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         eligiblePrizeType: null,
         rank: null,
         targetReached: false,
-        recipientCount: 0,
+        // No closed season: no count to draw a cutoff at, so the app keeps its
+        // own default ("Top 0" otherwise).
+        recipientCount: null,
         discountPercent: 10,
       });
       expect(reply.status).toBe(400);
@@ -1120,123 +1539,210 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       }
     });
 
-    it(`freezes a leaderboard longer than one insert batch (${FREEZE_BATCH_SIZE}) whole, or not at all`, async () => {
-      const total = FREEZE_BATCH_SIZE + 1;
-      const accountIds = Array.from({ length: total }, () => nextId());
-      await accounts.collection.insertMany(
-        accountIds.map((_id, i) => ({
-          _id,
-          userId: nextId(),
-          totalPoints: total - i,
-          availablePoints: total - i,
-          lifetimePointsEarned: total - i,
-          totalBagsSaved: 1,
-          totalOrdersCount: 1,
-          isActive: true,
-        })),
-      );
+    it(`freezes a leaderboard longer than one batch (${FREEZE_BATCH_SIZE}) whole, in rank order`, async () => {
+      const players = await manyPlayers(FREEZE_BATCH_SIZE + 1);
       const cycleId = await ballotSeason({
         status: CycleStatus.ACTIVE,
         seasonBagProgress: 10,
         ballotOpensAt: null,
         ballotClosesAt: null,
       });
-      const ofCycle = { cycleId: new Types.ObjectId(cycleId) };
-      // A stray row at the one rank of the second batch: the first batch is
-      // written, then the second fails, so the close must take both back.
-      const strayUser = nextId();
-      await standings.collection.insertOne({ ...ofCycle, userId: strayUser, rank: total });
 
-      await expect(voting.expireCycle(cycleId)).rejects.toThrow();
-
-      expect(await standings.countDocuments(ofCycle)).toBe(1);
-      const unchanged = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
-      expect(unchanged?.['status']).toBe(CycleStatus.ACTIVE);
-
-      await standings.collection.deleteOne({ userId: strayUser });
       expect(await voting.expireCycle(cycleId)).not.toBeNull();
 
       const rows = await standings
-        .find(ofCycle)
+        .find({ cycleId: new Types.ObjectId(cycleId) })
         .sort({ rank: 1 })
-        .lean<{ rank: number; totalPoints: number }[]>();
-      expect(rows).toHaveLength(total);
-      expect(rows.every((row, i) => row.rank === i + 1 && row.totalPoints === total - i)).toBe(
-        true,
-      );
+        .lean<{ userId: Types.ObjectId; rank: number; totalPoints: number }[]>();
+      expect(rows).toHaveLength(players.length);
+      expect(
+        rows.every(
+          (row, i) =>
+            row.rank === i + 1 &&
+            row.totalPoints === players.length - i &&
+            row.userId.equals(players[i] as Types.ObjectId),
+        ),
+      ).toBe(true);
+      // The working rows are gone once the season is closed.
+      expect(await drafts.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(0);
     }, 60_000);
   });
 
   // ── closeSeason, called directly ────────────────────────────────────────
 
   describe('closeSeason', () => {
-    let sessions: ClientSession[];
-
-    beforeEach(() => {
-      sessions = [];
-      const original = connection.startSession.bind(connection);
-      jest.spyOn(connection, 'startSession').mockImplementation((async (...args: unknown[]) => {
-        const session = await (original as (...a: unknown[]) => Promise<ClientSession>)(...args);
-        sessions.push(session);
-        return session;
-      }) as never);
-    });
-
     afterEach(() => {
       jest.restoreAllMocks();
     });
 
-    const expireActive = async (session: ClientSession): Promise<VotingCycleDocument | null> => {
+    const activeSeason = async (): Promise<string> => {
       const cycleId = await ballotSeason({
         status: CycleStatus.ACTIVE,
         seasonBagProgress: 10,
         ballotOpensAt: null,
         ballotClosesAt: null,
       });
-      const expired = await cycles.findOneAndUpdate(
-        { _id: new Types.ObjectId(cycleId), status: CycleStatus.ACTIVE },
-        { $set: { status: CycleStatus.EXPIRED, isLive: null, standingsFrozenAt: new Date() } },
-        { new: true, session },
-      );
-      return expired as unknown as VotingCycleDocument | null;
+      return cycleId;
     };
 
-    it('returns null and freezes nothing when the season was not in the state the close expects, and ends its session', async () => {
-      await player(100);
-
-      const closed = await seasonStandings.closeSeason(async () => {
-        await Promise.resolve();
-        return null;
+    const expire = async (cycleId: string): Promise<VotingCycleDocument | null> => {
+      const closed = await seasonStandings.closeSeason({
+        cycleId,
+        from: CycleStatus.ACTIVE,
+        set: { status: CycleStatus.EXPIRED, isLive: null },
+        prizeElected: false,
       });
+      return closed;
+    };
 
-      expect(closed).toBeNull();
-      expect(await standings.countDocuments({})).toBe(0);
-      expect(sessions).toHaveLength(1);
-      expect(sessions[0]?.hasEnded).toBe(true);
-    });
-
-    it('ends its session when the close throws, and freezes nothing', async () => {
+    it('returns null and freezes nothing when the season is not in the state the close expects', async () => {
       await player(100);
+      const cycleId = await ballotSeason({ status: CycleStatus.BALLOT_OPEN });
 
-      await expect(
-        seasonStandings.closeSeason(async () => {
-          await Promise.resolve();
-          throw new Error('close failed');
-        }),
-      ).rejects.toThrow('close failed');
+      expect(await expire(cycleId)).toBeNull();
 
       expect(await standings.countDocuments({})).toBe(0);
-      expect(sessions[0]?.hasEnded).toBe(true);
+      const cycle = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(cycle?.['standingsFreeze'] ?? null).toBeNull();
     });
 
-    it('ends its session when the close wins, with the standings frozen', async () => {
+    it('leaves a freeze another run is still writing to it', async () => {
       await player(100);
+      const cycleId = await activeSeason();
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        {
+          $set: {
+            standingsFreeze: {
+              from: CycleStatus.ACTIVE,
+              runId: 'another-run',
+              startedAt: new Date(),
+              heartbeatAt: new Date(),
+              lastAccountId: null,
+            },
+          },
+        },
+      );
 
-      const closed = await seasonStandings.closeSeason(expireActive);
+      expect(await expire(cycleId)).toBeNull();
+
+      const cycle = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(cycle?.['status']).toBe(CycleStatus.ACTIVE);
+      expect(cycle?.['standingsFreeze']).toMatchObject({ runId: 'another-run' });
+    });
+
+    it(`takes over a freeze whose run went silent past the lease, after the last account it read`, async () => {
+      const players = await manyPlayers(3);
+      const cycleId = await activeSeason();
+      const firstAccount = await accounts.collection.findOne({ userId: players[0] });
+      // The dead run had read the first account, at the points it then had.
+      await drafts.collection.insertOne({
+        cycleId: new Types.ObjectId(cycleId),
+        userId: players[0],
+        accountId: firstAccount?.['_id'],
+        totalPoints: 7,
+        totalBagsSaved: 1,
+        createdAt: new Date(),
+      });
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        {
+          $set: {
+            standingsFreeze: {
+              from: CycleStatus.ACTIVE,
+              runId: 'dead-run',
+              startedAt: new Date(Date.now() - 2 * FREEZE_LEASE_MS),
+              heartbeatAt: new Date(Date.now() - FREEZE_LEASE_MS - 1000),
+              lastAccountId: firstAccount?.['_id'],
+            },
+          },
+        },
+      );
+
+      const reads = jest.spyOn(accounts, 'find');
+
+      let firstRead: { _id: { $gt: Types.ObjectId } } | undefined;
+      let closed: VotingCycleDocument | null;
+      try {
+        closed = await expire(cycleId);
+        [firstRead] = reads.mock.calls[0] as unknown as [{ _id: { $gt: Types.ObjectId } }];
+      } finally {
+        reads.mockRestore();
+      }
 
       expect(closed?.status).toBe(CycleStatus.EXPIRED);
-      expect(await standings.countDocuments({})).toBe(1);
-      expect(sessions[0]?.hasEnded).toBe(true);
+      // It reads on from the marker; the accounts before it are not read again.
+      expect(firstRead?._id.$gt.toHexString()).toBe(
+        (firstAccount?.['_id'] as Types.ObjectId).toHexString(),
+      );
+      const rows = await standings
+        .find({ cycleId: new Types.ObjectId(cycleId) })
+        .sort({ rank: 1 })
+        .lean<{ userId: Types.ObjectId; totalPoints: number }[]>();
+      // The first account kept what the dead run read (7, not 3).
+      expect(rows.map(r => [r.userId.toHexString(), r.totalPoints])).toEqual(
+        [
+          [(players[0] as Types.ObjectId).toHexString(), 7],
+          [(players[1] as Types.ObjectId).toHexString(), 2],
+          [(players[2] as Types.ObjectId).toHexString(), 1],
+        ].sort((x, y) => (y[1] as number) - (x[1] as number)),
+      );
+      const after = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(after?.['standingsFreeze'] ?? null).toBeNull();
+    });
+
+    it('starts over when the freeze it finds was for another close, clearing what it left', async () => {
+      await player(100);
+      const cycleId = await ballotSeason({ status: CycleStatus.TALLYING });
+      const stale = { cycleId: new Types.ObjectId(cycleId), userId: nextId() };
+      // An expiry overtaken by the goal being met left its rows behind.
+      await standings.collection.insertOne({ ...stale, rank: 1, totalPoints: 1 });
+      await drafts.collection.insertOne({
+        ...stale,
+        accountId: nextId(),
+        totalPoints: 1,
+        totalBagsSaved: 1,
+        createdAt: new Date(),
+      });
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        {
+          $set: {
+            standingsFreeze: {
+              from: CycleStatus.ACTIVE,
+              runId: 'expiry-run',
+              startedAt: new Date(),
+              heartbeatAt: new Date(),
+              lastAccountId: null,
+            },
+          },
+        },
+      );
+
+      const closed = await seasonStandings.closeSeason({
+        cycleId,
+        from: CycleStatus.TALLYING,
+        set: { status: CycleStatus.COMPLETED, isLive: null },
+        prizeElected: false,
+      });
+
+      expect(closed?.status).toBe(CycleStatus.COMPLETED);
+      expect(await standings.countDocuments({ userId: stale.userId })).toBe(0);
+      expect(await standings.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(1);
+    });
+
+    it('releases the freeze when it fails, so the next run resumes it at once', async () => {
+      await manyPlayers(FREEZE_BATCH_SIZE + 1);
+      const cycleId = await activeSeason();
+      failAccountsRead(2);
+
+      await expect(expire(cycleId)).rejects.toThrow('lost the database part way');
+      jest.restoreAllMocks();
+
+      const held = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect((held?.['standingsFreeze'] as Json)['heartbeatAt']).toEqual(new Date(0));
+      expect((held?.['standingsFreeze'] as Json)['lastAccountId']).toBeInstanceOf(Types.ObjectId);
+      expect((await expire(cycleId))?.status).toBe(CycleStatus.EXPIRED);
     });
   });
 
@@ -1247,16 +1753,16 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       jest.restoreAllMocks();
     });
 
-    /** Another writer closes the season just before this tally's guarded close. */
+    /** Another writer closes the season once this tally counted the votes, before its close. */
     function closedByAnotherWriterFirst(cycleId: string): void {
-      const original = cycles.findOneAndUpdate.bind(cycles);
-      jest.spyOn(cycles, 'findOneAndUpdate').mockImplementationOnce((async (...args: unknown[]) => {
+      const original = votes.aggregate.bind(votes);
+      jest.spyOn(votes, 'aggregate').mockImplementationOnce((async (...args: unknown[]) => {
+        const counted: unknown = await (original as (...a: unknown[]) => Promise<unknown>)(...args);
         await cycles.collection.updateOne(
           { _id: new Types.ObjectId(cycleId) },
           { $set: { status: CycleStatus.COMPLETED } },
         );
-        const result: unknown = await (original as (...a: unknown[]) => Promise<unknown>)(...args);
-        return result;
+        return counted;
       }) as never);
     }
 
@@ -1300,12 +1806,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
 
     it('is not mistaken for a lost race when the close fails otherwise: resumeTally rethrows', async () => {
       const cycleId = await tallyingSeason();
-      // A stray row at rank 1 makes the freeze fail.
-      await standings.collection.insertOne({
-        cycleId: new Types.ObjectId(cycleId),
-        userId: nextId(),
-        rank: 1,
-      });
+      failAccountsRead();
 
       const failure = await voting.resumeTally(cycleId).then(
         () => null,

@@ -1,11 +1,12 @@
 import { randomBytes } from 'crypto';
 
-import { DEFAULT_SEASON_DISCOUNT_PERCENT } from '@foodwaste/shared';
+import { DEFAULT_SEASON_DISCOUNT_PERCENT, MIN_BAGS_FOR_DISCOUNT } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -31,16 +32,6 @@ import {
 } from '../schemas/prize-claim.schema';
 
 import { appError } from '../../common/errors';
-/**
- * Bags a user must have saved to place on the leaderboard at all, and so to
- * qualify for the discount.
- *
- * One: the entry price is taking part. Voting has a much higher bar
- * (`VotingCycle.minimumBags`, 25) because voting steers the prize; the
- * discount only rewards what you personally saved.
- */
-const MIN_BAGS_FOR_DISCOUNT = 1;
-
 /**
  * One message for both duplicate-claim paths — the pre-check and the unique
  * index — so the user cannot tell which one caught them.
@@ -113,7 +104,9 @@ export class PrizeClaimService {
         eligiblePrizeType: null,
         rank: null,
         targetReached: false,
-        recipientCount: 0,
+        // No season has closed: no cutoff to report. The app keeps its own
+        // default rather than drawing one at 0 ("Top 0").
+        recipientCount: null,
         // No season has ended: the percent a season runs at unless set.
         discountPercent: DEFAULT_SEASON_DISCOUNT_PERCENT,
       };
@@ -143,6 +136,7 @@ export class PrizeClaimService {
 
   async claimDiscount(userId: string, establishmentId: string) {
     const season = await this.requireEndedSeason();
+    await this.requireActiveClaimant(userId, season);
     const { rank, totalPoints } = await this.requireSeasonPlace(userId, season);
 
     /*
@@ -226,6 +220,20 @@ export class PrizeClaimService {
   private async getEndedSeason() {
     const season = await findClaimableSeason(this.seasonModel);
     return season;
+  }
+
+  /**
+   * A frozen season's prize is claimed only by an account ACTIVE now, with its
+   * loyalty account switched on (owner, 2026-10-26): suspended, blocked,
+   * closed or anonymised since the close, the claim waits for a restore inside
+   * the claim window. Checked first, so such an account learns why before
+   * anything else. A season ranked live already leaves a switched-off loyalty
+   * account unranked (`getLivePlace`).
+   */
+  private async requireActiveClaimant(userId: string, season: VotingCycleDocument) {
+    if (hasFrozenStandings(season) && !(await this.seasonStandings.mayClaim(userId))) {
+      throw new ForbiddenException(appError('ACCOUNT_INACTIVE'));
+    }
   }
 
   private async requireEndedSeason() {

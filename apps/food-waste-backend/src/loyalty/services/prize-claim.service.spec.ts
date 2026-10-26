@@ -253,7 +253,7 @@ describe('PrizeClaimService', () => {
         eligiblePrizeType: null,
         rank: null,
         targetReached: false,
-        recipientCount: 0,
+        recipientCount: null,
         discountPercent: 10,
       });
     });

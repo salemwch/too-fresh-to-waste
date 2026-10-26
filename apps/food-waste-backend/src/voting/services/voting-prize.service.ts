@@ -1,5 +1,11 @@
 import { DEFAULT_SEASON_DISCOUNT_PERCENT } from '@foodwaste/shared';
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -16,7 +22,11 @@ import { VotingCycle, type VotingCycleDocument } from '../schemas/voting-cycle.s
 
 import { findClaimableSeason, hasGrandPrize } from '../utils/claimable-season.util';
 
-import { SeasonStandingsService, type VotingWinnerRow } from './season-standings.service';
+import {
+  hasFrozenStandings,
+  SeasonStandingsService,
+  type VotingWinnerRow,
+} from './season-standings.service';
 
 import { appError } from '../../common/errors';
 
@@ -150,6 +160,13 @@ export class VotingPrizeService {
     const cycle = await findClaimableSeason(this.cycleModel);
     if (!cycle || !hasGrandPrize(cycle)) {
       throw new BadRequestException(appError('VOTING_NO_COMPLETED_CYCLE'));
+    }
+
+    // Owner, 2026-10-26: not while the account is suspended, blocked, closed
+    // or anonymised, or its loyalty account is off; a restored account can.
+    // The discount makes the same check (PrizeClaimService).
+    if (hasFrozenStandings(cycle) && !(await this.seasonStandings.mayClaim(userId))) {
+      throw new ForbiddenException(appError('ACCOUNT_INACTIVE'));
     }
 
     const cycleId = (cycle._id as Types.ObjectId).toString();

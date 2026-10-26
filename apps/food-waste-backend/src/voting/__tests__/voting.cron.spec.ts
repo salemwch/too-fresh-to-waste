@@ -22,6 +22,8 @@ describe('VotingCron', () => {
   };
   let cycleModel: {
     findOne: jest.Mock;
+    findOneAndUpdate: jest.Mock;
+    updateOne: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -35,6 +37,8 @@ describe('VotingCron', () => {
 
     cycleModel = {
       findOne: jest.fn(),
+      findOneAndUpdate: jest.fn().mockResolvedValue(null),
+      updateOne: jest.fn().mockResolvedValue({}),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -234,35 +238,37 @@ describe('VotingCron', () => {
       await expect(cron.checkBallotClose()).resolves.not.toThrow();
     });
 
-    // The close is one transaction; a failed one leaves TALLYING behind, and
-    // nothing else ever looks for it.
-    it('finishes a tally left in TALLYING for longer than a tally takes', async () => {
-      cycleModel.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
-        _id: mockCycleId,
-        name: 'Summer 2026',
-        status: CycleStatus.TALLYING,
-      });
+    // A failed close leaves TALLYING behind, and nothing else ever looks for
+    // it. Which seasons count as stuck, and the attempt cap, are proven
+    // against MongoDB in season-standings.integration.spec.ts.
+    const stuckCycle = {
+      _id: mockCycleId,
+      name: 'Summer 2026',
+      status: CycleStatus.TALLYING,
+      tallyAttempts: 1,
+    };
+
+    it('finishes a tally whose attempt started longer ago than a tally takes', async () => {
+      cycleModel.findOne.mockResolvedValueOnce(null);
+      cycleModel.findOneAndUpdate.mockResolvedValueOnce(stuckCycle);
       votingService.resumeTally.mockResolvedValueOnce({ _id: mockCycleId });
 
       await cron.checkBallotClose();
 
-      expect(cycleModel.findOne).toHaveBeenLastCalledWith({
-        status: CycleStatus.TALLYING,
-        updatedAt: { $lte: expect.any(Date) },
-      });
-      const [filter] = cycleModel.findOne.mock.calls[1] as [{ updatedAt: { $lte: Date } }];
-      expect(Date.now() - filter.updatedAt.$lte.getTime()).toBeGreaterThanOrEqual(
-        STUCK_TALLY_AFTER_MS,
-      );
+      const [filter, update] = cycleModel.findOneAndUpdate.mock.calls[0] as [
+        { $and: [{ $or: [{ tallyStartedAt: { $lte: Date } }] }] },
+        { $inc: { tallyAttempts: number }; $set: { tallyStartedAt: Date } },
+      ];
+      const cutoff = filter.$and[0].$or[0].tallyStartedAt.$lte;
+      expect(Date.now() - cutoff.getTime()).toBeGreaterThanOrEqual(STUCK_TALLY_AFTER_MS);
+      expect(update.$inc).toEqual({ tallyAttempts: 1 });
       expect(votingService.resumeTally).toHaveBeenCalledWith(mockCycleId.toString());
+      expect(cycleModel.updateOne).not.toHaveBeenCalled();
     });
 
     it('still looks for a stuck tally when closing a ballot failed', async () => {
-      cycleModel.findOne.mockRejectedValueOnce(new Error('Query failed')).mockResolvedValueOnce({
-        _id: mockCycleId,
-        name: 'Summer 2026',
-        status: CycleStatus.TALLYING,
-      });
+      cycleModel.findOne.mockRejectedValueOnce(new Error('Query failed'));
+      cycleModel.findOneAndUpdate.mockResolvedValueOnce(stuckCycle);
       votingService.resumeTally.mockResolvedValueOnce(null);
 
       await cron.checkBallotClose();
@@ -270,13 +276,24 @@ describe('VotingCron', () => {
       expect(votingService.resumeTally).toHaveBeenCalledWith(mockCycleId.toString());
     });
 
-    it('survives the stuck tally failing again', async () => {
-      cycleModel.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
-        _id: mockCycleId,
-        name: 'Summer 2026',
-        status: CycleStatus.TALLYING,
-      });
+    it('survives the stuck tally failing again, and records why for the admin', async () => {
+      cycleModel.findOne.mockResolvedValueOnce(null);
+      cycleModel.findOneAndUpdate.mockResolvedValueOnce(stuckCycle);
       votingService.resumeTally.mockRejectedValueOnce(new Error('Transaction aborted'));
+
+      await expect(cron.checkBallotClose()).resolves.toBeUndefined();
+      expect(cycleModel.updateOne).toHaveBeenCalledWith(
+        { _id: mockCycleId },
+        { $set: { tallyLastError: 'Transaction aborted' } },
+        { timestamps: false },
+      );
+    });
+
+    it('survives failing to record the failure', async () => {
+      cycleModel.findOne.mockResolvedValueOnce(null);
+      cycleModel.findOneAndUpdate.mockResolvedValueOnce(stuckCycle);
+      votingService.resumeTally.mockRejectedValueOnce(new Error('Transaction aborted'));
+      cycleModel.updateOne.mockRejectedValueOnce(new Error('Primary stepped down'));
 
       await expect(cron.checkBallotClose()).resolves.toBeUndefined();
     });

@@ -87,9 +87,25 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   (404), `SNAPSHOT_NOT_READY` (409), `BALLOT_NOT_OPEN` / `BALLOT_CLOSED` (400),
   `INVALID_PRIZE` (400), `NOT_ELIGIBLE` (403, no snapshot row), `ALREADY_VOTED`
   (409, also on E11000 from the unique index).
-- **Close is one transaction**: status, winner and frozen standings
-  (`SeasonStandingsService`, `voting.service.ts`). An expired season freezes its
-  leaderboard too, since it still pays every ranked user a discount.
+- **Close freezes first, then flips the status**
+  (`SeasonStandingsService.closeSeason`): the leaderboard is staged in batches
+  into `seasonstandingdrafts` under a lease on the cycle (`standingsFreeze`,
+  taken over after `FREEZE_LEASE_MS` of silence, resumed from its last account),
+  ranked into `seasonstandings`, and only then does one guarded write set the
+  status, the winner and `standingsFrozenAt`. No transaction, so 500k accounts
+  fit; a reader never sees a half-frozen season as closed. Only accounts whose
+  user is `ACTIVE` are ranked. An expired season freezes its leaderboard too,
+  since it still pays every ranked user a discount.
+- **Stuck tally** (`VotingCron`): counted from `tallyStartedAt`, at most
+  `MAX_TALLY_ATTEMPTS` (5) cron attempts, each failure stored in
+  `tallyLastError` for the admin; after that only a manual tally moves it.
+- **Season dates** (`VotingService.assertSeasonDates`): a start before today
+  (UTC) is `VOTING_SEASON_STARTS_IN_PAST`, dates sharing a day with another
+  season (up to its early close, `standingsFrozenAt`) `VOTING_SEASON_OVERLAPS`
+  (both 400, on create and on a date edit).
+- **Claims from an account no longer active**: a claim of a frozen season (grand
+  prize or discount) answers 403 `ACCOUNT_INACTIVE` unless the user is `ACTIVE`
+  and the loyalty account is on; a restored account can claim.
 - **Who wins**: the vote elects the prize, the frozen leaderboard decides who
   gets it (`voting-prize.service.ts`, `season-standings.service.ts`).
 - **One claimable season** (`utils/claimable-season.util.ts`): the latest closed
@@ -100,7 +116,10 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   discount claim exists for the season's `cycleNumber`.
 - **Winner pushes** (`season-winner-notifier.service.ts`): a push owed longer
   than `SEASON_WINNER_NOTICE_WINDOW_MS` (7 days) is dropped; a failure no retry
-  can change settles the winner with `winnerNoticeOutcome`.
+  can change settles the winner with `winnerNoticeOutcome`. `PUSH_UNAVAILABLE`
+  is retried within the window; each sweep of a season pushes its
+  `winnerNoticeNextSweepAt` back (`nextSweepAt`), and the sweep takes the most
+  overdue first, so seasons that always fail never block the others.
 - Constants: `voting.constants.ts` (`BALLOT_DURATION_MS` 48 h,
   `STUCK_TALLY_AFTER_MS` 10 min, `SEASON_WINNER_NOTICE_GRACE_MS` 5 min).
 

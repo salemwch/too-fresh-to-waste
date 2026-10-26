@@ -9,6 +9,10 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { Counter, CounterSchema } from './schemas/counter.schema';
+import {
+  SeasonStandingDraft,
+  SeasonStandingDraftSchema,
+} from './schemas/season-standing-draft.schema';
 import { SeasonStanding, SeasonStandingSchema } from './schemas/season-standing.schema';
 import { Vote, VoteSchema } from './schemas/vote.schema';
 import { VotingAuditLog, VotingAuditLogSchema } from './schemas/voting-audit-log.schema';
@@ -37,6 +41,8 @@ import { VotingService } from './voting.service';
       { name: VotingAuditLog.name, schema: VotingAuditLogSchema },
       { name: Counter.name, schema: CounterSchema },
       { name: SeasonStanding.name, schema: SeasonStandingSchema },
+      // The freeze's working rows (SeasonStandingsService).
+      { name: SeasonStandingDraft.name, schema: SeasonStandingDraftSchema },
       { name: PrizeClaim.name, schema: PrizeClaimSchema },
       { name: Establishment.name, schema: EstablishmentSchema },
       { name: User.name, schema: UserSchema },

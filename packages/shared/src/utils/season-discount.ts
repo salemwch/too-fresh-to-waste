@@ -10,6 +10,15 @@
 export const DEFAULT_SEASON_DISCOUNT_PERCENT = 10;
 
 /**
+ * Bags an account must have saved to place for a season prize at all (the
+ * discount, and so the grand prize). One: the entry price is taking part.
+ * Below it the server answers NOT_LISTED and refuses both claims
+ * (`LEADERBOARD_NOT_LISTED`); the app marks no prize tier. Voting has its own,
+ * higher bar (`VotingCycle.minimumBags`).
+ */
+export const MIN_BAGS_FOR_DISCOUNT = 1;
+
+/**
  * A whole percent from 10 to 100. The floor is the owner's (2026-10-25): the
  * public site promises "a discount of 10% or more", so no season may pay less.
  */

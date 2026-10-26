@@ -36,6 +36,14 @@ export const VOTING_AUDIT_ACTIONS = {
  */
 export const STUCK_TALLY_AFTER_MS = 10 * 60 * 1000;
 
+/**
+ * How many times the ballot-close cron finishes a stuck tally before it stops
+ * and leaves it to an admin's manual tally. A tally that failed this often
+ * fails for a reason a retry does not change; each attempt and its error are
+ * stored on the season (`tallyAttempts`, `tallyLastError`) and logged.
+ */
+export const MAX_TALLY_ATTEMPTS = 5;
+
 /** The job, on the notifications queue, that sends a closed season's winner pushes. */
 export const SEASON_WINNER_NOTICE_JOB = 'season-winner-notice';
 

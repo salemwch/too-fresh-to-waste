@@ -17,6 +17,8 @@ import { Types } from 'mongoose';
 import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
 import { PrizeClaim, PrizeType } from '../../loyalty/schemas/prize-claim.schema';
 import { EmailNotificationService } from '../../notifications/services/email-notification.service';
+import { User } from '../../users/schemas/user.schema';
+import { SeasonStandingDraft } from '../schemas/season-standing-draft.schema';
 import { SeasonStanding } from '../schemas/season-standing.schema';
 import { VotingCycle } from '../schemas/voting-cycle.schema';
 
@@ -128,6 +130,9 @@ const compile = async (mocks: ReturnType<typeof buildMocks>) => {
       { provide: getModelToken(VotingCycle.name), useValue: mocks.cycleModel },
       { provide: getModelToken(LoyaltyAccount.name), useValue: mocks.loyaltyModel },
       { provide: getModelToken(PrizeClaim.name), useValue: mocks.prizeClaimModel },
+      // Read only by a freeze or a frozen season's claim; these fixtures have neither.
+      { provide: getModelToken(User.name), useValue: {} },
+      { provide: getModelToken(SeasonStandingDraft.name), useValue: {} },
       { provide: EmailNotificationService, useValue: mocks.email },
       { provide: ConfigService, useValue: mocks.config },
     ],

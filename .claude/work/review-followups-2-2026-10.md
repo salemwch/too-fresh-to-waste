@@ -53,7 +53,7 @@ frontmatter passed locally.
       every event that had a RabbitMQ handler still has an `@OnEvent` handler
       (checked by a test, not by reading); backend `check:all`, knip and
       `check:lockfile` green.
-- [ ] W-C Seasons (+ owner decision 5: `CreateCycleDto` / create path refuses a
+- [x] W-C Seasons (+ owner decision 5: `CreateCycleDto` / create path refuses a
       season that overlaps the previous one or starts in the past, with an error
       code through its full chain and the web admin form showing it): freeze
       ranks only accounts whose user is ACTIVE (L1-7); freeze survives the
@@ -106,7 +106,13 @@ frontmatter passed locally.
 - [ ] W-I Verification: a boot test that compiles `AppModule`'s DI graph (RG-2);
       the cancel path throws `ORDER_NOT_CANCELLABLE` (MA-2); a backend spec ties
       `MOBILE_DEEP_LINK` and the Konnect fallback to `MOBILE_APP_SCHEME`, and
-      `registration-chains.md` names it (D1).
+      `registration-chains.md` names it (D1). Progress 2026-10-26: MA-2 and D1
+      in 7735d331, test only (both already behaved; hand mutants go red). MA-2
+      covers every terminal status in both chains for owner and admin;
+      OUT_FOR_DELIVERY answers `ORDER_OUT_FOR_DELIVERY` by design
+      (`assertCancellableBeforePickup`), pinned as such. Not covered:
+      `claimCancellation` losing the status claim to a concurrent writer. Left:
+      the `AppModule` boot test (RG-2), after W-C lands.
 - [x] W-I2 (286c604f, from W-B) `UserLifecycleEventsListener`,
       `UserPrivacyEventsListener`, `UserSecurityEventsListener` are in no
       module, so they never ran. They only log (email and IP: personal data) and
@@ -158,7 +164,7 @@ frontmatter passed locally.
       order answers.
 - [ ] The push service ignores notification preferences outside the winner push:
       trace each push path, gate on the preference, red test first.
-- [ ] Season freeze at about 500k accounts: a scale check (time and memory of
+- [x] Season freeze at about 500k accounts: a scale check (time and memory of
       `closeSeason` at that size), read-only.
 - [x] Production index drift (closed 2026-10-25: no drift, see Decisions)
       (read-only `db:migrate:status` against production, owner runs it): the
@@ -268,8 +274,39 @@ frontmatter passed locally.
   in all three apps). The response rows (`VotingCycleRow`, `CycleStatsData`,
   `AdminWinnerRow`, `PrizeClaimRow`) stay hand-mirrored: the voting admin
   endpoints declare no response schema, so there is nothing to generate from.
+- 2026-10-26 W-C (the W-C commit): the season close no longer runs in one
+  transaction (aborted past MongoDB's 60 s transaction limit, so a big season
+  never closed). It takes a lease on the cycle (`standingsFreeze`, 10 min),
+  drafts accounts in `_id` batches of 1000 into `seasonstandingdrafts`
+  (resumable from `lastAccountId`, TTL 30 d), ranks them with one `$merge`, then
+  one guarded write closes the season. Only ACTIVE users are ranked. Measured
+  locally: 500,000 accounts (475,000 ranked) close in 185 s (staging ~123 s,
+  ranking 62 s); heap +3 MB live, +63 MB peak. Rejected: a rank index migration,
+  and keyset paging on points (a moving key). Codes: claims on a frozen season
+  answer the existing 403 `ACCOUNT_INACTIVE` while the account is not ACTIVE or
+  its loyalty is off (rejected a new code); create / date edits answer 400
+  `VOTING_SEASON_STARTS_IN_PAST` or `VOTING_SEASON_OVERLAPS` (two codes, not one
+  generic). "Past" is before today 00:00 UTC, because the form sends midnight
+  UTC (rejected `now()`). Overlap uses `standingsFrozenAt` as the end of a
+  season that closed early. A stuck tally is found on `tallyStartedAt`, capped
+  at 5 attempts (`tallyLastError` kept); a legacy TALLYING season without it
+  falls back to `updatedAt`. `MIN_BAGS_FOR_DISCOUNT` now lives in
+  `packages/shared`; `recipientCount` is null when no season has closed.
+  Mutation: 16 hand mutants killed, one equivalent (`$gt` -> `$gte` where a JS
+  check already excludes equality).
 
 ## Open questions
+
+- From W-C, for the final review pass (none blocking): no end > start check on
+  Create / UpdateCycleDto; getMyPrize / getClaimStatus still show a frozen rank
+  to an inactive account (only the claim is refused); web and mobile do not show
+  `tallyAttempts` / `tallyLastError`; `NOTIFIABLE_STATUSES` includes PENDING
+  while the freeze does not rank it; a freeze resumed after an expiry is not
+  capped; the QUICK cron lock is 2 min while a 500k close takes about 3 min (the
+  freeze lease prevents a double run); a manual tally at that size is a 3-minute
+  HTTP request; a freeze for one close taking over one for another close deletes
+  standings while the older run may still `$merge` (`keepExisting` would then
+  keep its rows) - check whether the two closes can overlap at all.
 
 Owner calls, carried from the previous spec, none blocking the tasks above:
 

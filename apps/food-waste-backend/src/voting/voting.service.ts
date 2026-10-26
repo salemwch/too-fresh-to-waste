@@ -30,6 +30,7 @@ import { CreateCycleDto } from './dto/create-cycle.dto';
 import { UpdateCycleDto } from './dto/update-cycle.dto';
 import { SeasonStandingsService, winnerNoticeRanks } from './services/season-standings.service';
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
+import { CLOSED_SEASON_STATUSES } from './utils/claimable-season.util';
 import {
   BALLOT_DURATION_MS,
   VOTING_COUNTER_ID,
@@ -116,6 +117,10 @@ export class VotingService {
   // ── Cycle CRUD ────────────────────────────────────────────────────────────
 
   async createCycle(dto: CreateCycleDto, adminId: string): Promise<VotingCycleDocument> {
+    await this.assertSeasonDates(new Date(dto.cycleStartDate), new Date(dto.cycleEndDate), {
+      startChanged: true,
+    });
+
     const counter = await this.counterModel.findOneAndUpdate(
       { _id: VOTING_COUNTER_ID },
       { $inc: { seq: 1 } },
@@ -152,6 +157,14 @@ export class VotingService {
           appError(VOTING_ERROR_CODES.FIELD_LOCKED_AFTER_ACTIVATION, undefined, { field }),
         );
       }
+    }
+
+    if (dto.cycleStartDate !== undefined || dto.cycleEndDate !== undefined) {
+      await this.assertSeasonDates(
+        dto.cycleStartDate !== undefined ? new Date(dto.cycleStartDate) : cycle.cycleStartDate,
+        dto.cycleEndDate !== undefined ? new Date(dto.cycleEndDate) : cycle.cycleEndDate,
+        { startChanged: dto.cycleStartDate !== undefined, except: cycle._id as Types.ObjectId },
+      );
     }
 
     if (dto.discountPercent !== undefined && dto.discountPercent !== cycle.discountPercent) {
@@ -201,6 +214,54 @@ export class VotingService {
       throw new ConflictException(appError('VOTING_CYCLE_CHANGED'));
     }
     return updated;
+  }
+
+  /**
+   * Refuses season dates that start in the past or overlap another season
+   * (owner decision 5, 2026-10-26). The login and purchase caps run from one
+   * season's start to the next, so a back-dated or overlapping season would
+   * count the same days twice.
+   *
+   * "The past" is before today, midnight UTC: the admin form sends a picked
+   * day as its midnight UTC, so a season starting today is accepted. Only a
+   * start the request sets is judged; an end date moved on a season that has
+   * started is not refused for its start.
+   *
+   * Another season ends at its end date, or at its close when it closed
+   * earlier (a goal met early closes the season before its end date). Two
+   * seasons overlap when each starts before the other ends; one may start the
+   * moment the other ends. Draft seasons count: they are the planned order.
+   */
+  private async assertSeasonDates(
+    start: Date,
+    end: Date,
+    opts: { startChanged: boolean; except?: Types.ObjectId },
+  ): Promise<void> {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    if (opts.startChanged && start < today) {
+      throw new BadRequestException(appError('VOTING_SEASON_STARTS_IN_PAST'));
+    }
+
+    const others = await this.cycleModel
+      .find({
+        ...(opts.except ? { _id: { $ne: opts.except } } : {}),
+        cycleStartDate: { $lt: end },
+        cycleEndDate: { $gt: start },
+      })
+      .select('status cycleEndDate standingsFrozenAt')
+      .lean<{ status: string; cycleEndDate: Date; standingsFrozenAt?: Date | null }[]>();
+    const overlaps = others.some(other => {
+      const closedAt = CLOSED_SEASON_STATUSES.includes(other.status)
+        ? (other.standingsFrozenAt ?? null)
+        : null;
+      const endsAt =
+        closedAt !== null && closedAt < other.cycleEndDate ? closedAt : other.cycleEndDate;
+      return endsAt > start;
+    });
+    if (overlaps) {
+      throw new BadRequestException(appError('VOTING_SEASON_OVERLAPS'));
+    }
   }
 
   /**
@@ -334,7 +395,8 @@ export class VotingService {
   async closeBallotAndTally(cycleId: string): Promise<VotingCycleDocument | null> {
     const tallyTransition = await this.cycleModel.findOneAndUpdate(
       { _id: new Types.ObjectId(cycleId), status: CycleStatus.BALLOT_OPEN },
-      { $set: { status: CycleStatus.TALLYING } },
+      // The stuck-tally wait counts from here (VotingCron.finishStuckTally).
+      { $set: { status: CycleStatus.TALLYING, tallyStartedAt: new Date() } },
       { new: true },
     );
 
@@ -358,27 +420,24 @@ export class VotingService {
    * this update leaves the cycle ACTIVE for the ballot to open, not EXPIRED.
    *
    * An expired season still pays every ranked user a discount, so its
-   * leaderboard is frozen with the close, in the same transaction.
+   * leaderboard is frozen before the close (`SeasonStandingsService.closeSeason`).
    */
   async expireCycle(cycleId: string): Promise<VotingCycleDocument | null> {
-    const updated = await this.seasonStandings.closeSeason(async session => {
-      const expired = await this.cycleModel.findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(cycleId),
-          status: CycleStatus.ACTIVE,
-          // A cycle stored before the target existed reads the default, as
-          // Mongoose hydrates it; a missing field would never compare as short.
-          $expr: {
-            $lt: [
-              { $ifNull: ['$seasonBagProgress', 0] },
-              { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
-            ],
-          },
+    const updated = await this.seasonStandings.closeSeason({
+      cycleId,
+      from: CycleStatus.ACTIVE,
+      // A cycle stored before the target existed reads the default, as
+      // Mongoose hydrates it; a missing field would never compare as short.
+      still: {
+        $expr: {
+          $lt: [
+            { $ifNull: ['$seasonBagProgress', 0] },
+            { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+          ],
         },
-        { $set: { status: CycleStatus.EXPIRED, isLive: null, standingsFrozenAt: new Date() } },
-        { new: true, session },
-      );
-      return expired;
+      },
+      set: { status: CycleStatus.EXPIRED, isLive: null },
+      prizeElected: false,
     });
 
     if (!updated) {
@@ -489,18 +548,16 @@ export class VotingService {
       };
     }
 
-    // The close and the frozen leaderboard commit together: the winners
-    // notified below, and every later reader of this season, read the ranking
-    // as it stood at this write. A second tally racing this one (the cron and
-    // an admin's manual tally) finds the cycle no longer TALLYING and freezes
-    // nothing.
-    const completed = await this.seasonStandings.closeSeason(async session => {
-      const closed = await this.cycleModel.findOneAndUpdate(
-        { _id: new Types.ObjectId(cycleId), status: CycleStatus.TALLYING },
-        { $set: { ...winnerUpdate, standingsFrozenAt: new Date() } },
-        { new: true, session },
-      );
-      return closed;
+    // The season closes only once its leaderboard is frozen: the winners
+    // notified below, and every later reader of this season, read that
+    // ranking. A second tally racing this one (the cron and an admin's manual
+    // tally) finds the freeze held, or the cycle no longer TALLYING, and
+    // closes nothing.
+    const completed = await this.seasonStandings.closeSeason({
+      cycleId,
+      from: CycleStatus.TALLYING,
+      set: winnerUpdate,
+      prizeElected: results.length > 0,
     });
 
     if (!completed) {
@@ -525,8 +582,8 @@ export class VotingService {
 
   /**
    * Finishes a tally left in TALLYING: `closeBallotAndTally` moved the cycle
-   * there and then died before the close committed (a crash, or a close
-   * transaction that failed and rolled back). Run by the ballot-close cron, so
+   * there and then died before the close (a crash, or a freeze that failed
+   * part way; the freeze resumes where it stopped). Run by the ballot-close cron, so
    * the season closes, and its standings freeze, without waiting for an admin.
    *
    * Null when another writer closed it first: runTally's guarded close found

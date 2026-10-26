@@ -1,6 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+
+import { UserStatus } from '@foodwaste/shared';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model, Types } from 'mongoose';
+import { type AnyBulkWriteOperation, type FilterQuery, Model, Types } from 'mongoose';
 
 import {
   LEADERBOARD_SORT,
@@ -10,8 +13,13 @@ import {
   LoyaltyAccount,
   type LoyaltyAccountDocument,
 } from '../../loyalty/schemas/loyalty-account.schema';
+import { User, type UserDocument } from '../../users/schemas/user.schema';
+import {
+  SeasonStandingDraft,
+  type SeasonStandingDraftDocument,
+} from '../schemas/season-standing-draft.schema';
 import { SeasonStanding, type SeasonStandingDocument } from '../schemas/season-standing.schema';
-import type { VotingCycleDocument } from '../schemas/voting-cycle.schema';
+import { VotingCycle, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
 
 export interface VotingWinnerRow {
   userId: string;
@@ -34,10 +42,36 @@ export interface RankedSeason {
 }
 
 /**
- * Rows per insert while freezing. Small enough that one batch is a cheap
- * write, large enough that a 100,000-account season is a hundred of them.
+ * One close of a season: the status it closes from, what must still hold, and
+ * what the close writes. See `SeasonStandingsService.closeSeason`.
+ */
+export interface SeasonClose {
+  cycleId: string;
+  /** ACTIVE (an expiry) or TALLYING (a tally). */
+  from: string;
+  /** Further conditions the season must still meet, at the start and at the close. */
+  still?: FilterQuery<VotingCycleDocument>;
+  /** The close itself: the status and whatever the close records with it. */
+  set: Record<string, unknown>;
+  /** The vote elected a prize: the first `recipientCount` ranks are owed the winner push. */
+  prizeElected: boolean;
+}
+
+/**
+ * Accounts per batch while reading the leaderboard. A batch is one read of the
+ * accounts, one of their users and one bulk write; a 500,000-account season is
+ * five hundred of them.
  */
 export const FREEZE_BATCH_SIZE = 1000;
+
+/**
+ * A freeze whose holder has written nothing for this long has died (a crash,
+ * a deploy): another run takes it over and resumes it. Each batch writes; the
+ * ranking that follows the last batch is the longest silence, one aggregation:
+ * 62 s for 500,000 accounts on the local single-node replica set (the whole
+ * close took 3 min 5 s there), well inside.
+ */
+export const FREEZE_LEASE_MS = 10 * 60 * 1000;
 
 /** Was this season's leaderboard frozen when it closed? */
 export const hasFrozenStandings = (season: Pick<RankedSeason, 'standingsFrozenAt'>): boolean =>
@@ -56,6 +90,21 @@ export const winnerNoticeRanks = (
 const toObjectId = (id: unknown): Types.ObjectId =>
   id instanceof Types.ObjectId ? id : new Types.ObjectId(String(id));
 
+/** Long ago: a released lease, free to take at once. */
+const RELEASED = new Date(0);
+
+interface Lease {
+  recipientCount: number;
+  lastAccountId: Types.ObjectId | null;
+}
+
+interface AccountRead {
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  totalPoints?: number;
+  totalBagsSaved?: number;
+}
+
 /**
  * The leaderboard of a closed season, frozen at its close.
  *
@@ -63,103 +112,331 @@ const toObjectId = (id: unknown): Types.ObjectId =>
  * once the season is over. `LoyaltyAccount.totalPoints` is never reset per
  * season and keeps moving, so ranking a closed season live meant a user
  * notified as a winner could later be refused, and one who was not could
- * claim. The close now freezes the ranking into `SeasonStanding`, in the same
- * transaction as the status change, and every reader of a closed season reads
- * that. The season in play stays live.
+ * claim. The close freezes the ranking into `SeasonStanding`, and every reader
+ * of a closed season reads that. The season in play stays live.
  */
 @Injectable()
 export class SeasonStandingsService {
+  private readonly logger = new Logger(SeasonStandingsService.name);
+
   constructor(
     @InjectModel(SeasonStanding.name)
     private readonly standingModel: Model<SeasonStandingDocument>,
     @InjectModel(LoyaltyAccount.name)
     private readonly loyaltyModel: Model<LoyaltyAccountDocument>,
+    @InjectModel(VotingCycle.name)
+    private readonly cycleModel: Model<VotingCycleDocument>,
+    @InjectModel(User.name)
+    private readonly userModel: Model<UserDocument>,
+    @InjectModel(SeasonStandingDraft.name)
+    private readonly draftModel: Model<SeasonStandingDraftDocument>,
   ) {}
 
   /**
-   * Closes a season and freezes its leaderboard, both or neither.
+   * Freezes a season's leaderboard, then closes it. Returns the closed season,
+   * or null when this run did not close it.
    *
-   * `close` is the guarded status write that ends the season (it must set
-   * `standingsFrozenAt` and use the session). It returns null when the season
-   * was not in the state it expects, which is how a second closer (another
-   * PM2 worker, the cron racing an admin) learns it lost: nothing is frozen
-   * for it. When two closers do overlap, MongoDB aborts one on the write
-   * conflict over the cycle document and `withTransaction` reruns it, and on
-   * the rerun its guard no longer matches. The unique `(cycleId, userId)` and
-   * `(cycleId, rank)` indexes hold even if a guard were ever wrong.
+   * It used to be one transaction over a cursor of every account. Past
+   * MongoDB's transaction lifetime (60 s) that aborts, and the season never
+   * closes (L1-8). Now, outside any transaction:
    *
-   * So a season is never closed without its standings, and never frozen twice.
+   * 1. It takes the season's freeze (`VotingCycle.standingsFreeze`), only
+   *    while the season is still `from` and meets `still`. A freeze another
+   *    run holds is left to it (null), unless that run has been silent past
+   *    FREEZE_LEASE_MS: it died, and this run takes over where it stopped.
+   * 2. It reads every loyalty account in `_id` order, in batches, and drafts
+   *    each one that can be ranked, recording after each batch the last
+   *    account read. A run that stops part way is resumed from there, and
+   *    what it already read is kept.
+   * 3. One aggregation ranks the drafts into `SeasonStanding`.
+   * 4. One guarded write closes the season (`set`, `standingsFrozenAt`) and
+   *    removes the freeze. Until then the season is still `from`, so no
+   *    reader ever takes a half-written ranking for a final one.
    *
-   * The winners owed the "you won" push are marked on their rows in the same
-   * transaction (`winnerNoticeRanks`), so the obligation commits with the
-   * close or not at all, and nothing that happens after the commit can lose
-   * it. SeasonWinnerNotifier sends it.
+   * On a failure the freeze is released, so the next run resumes it at once.
+   * Every step is idempotent (unique `(cycleId, userId)` on drafts and
+   * standings, `$setOnInsert`, a ranking that keeps rows already written), so
+   * a step repeated by a takeover changes nothing.
+   *
+   * The winners owed the "you won" push are marked on their rows when ranked,
+   * before the close, so the obligation exists the moment the season reads
+   * as closed. SeasonWinnerNotifier sends it.
    */
-  async closeSeason(
-    close: (session: ClientSession) => Promise<VotingCycleDocument | null>,
-  ): Promise<VotingCycleDocument | null> {
-    const session = await this.standingModel.db.startSession();
-    let closed: VotingCycleDocument | null = null;
-    try {
-      await session.withTransaction(async () => {
-        // Reset on every attempt: a retried transaction starts from nothing.
-        closed = null;
-        const result = await close(session);
-        if (result === null) {
-          return;
-        }
-        await this.freeze(toObjectId(result._id), session, winnerNoticeRanks(result));
-        closed = result;
-      });
-    } finally {
-      await session.endSession();
+  async closeSeason(close: SeasonClose): Promise<VotingCycleDocument | null> {
+    const cycleId = toObjectId(close.cycleId);
+    const runId = randomUUID();
+    const lease = await this.takeFreeze(cycleId, close, runId);
+    if (lease === null) {
+      return null;
     }
-    return closed;
+    try {
+      const staged = await this.stage(cycleId, runId, lease.lastAccountId);
+      if (!staged) {
+        return null;
+      }
+      const noticeRanks = close.prizeElected ? Math.max(0, lease.recipientCount) : 0;
+      await this.rank(cycleId, noticeRanks);
+      const closed = await this.cycleModel.findOneAndUpdate(
+        {
+          _id: cycleId,
+          status: close.from,
+          ...close.still,
+          'standingsFreeze.runId': runId,
+        },
+        { $set: { ...close.set, standingsFrozenAt: new Date() }, $unset: { standingsFreeze: 1 } },
+        { new: true },
+      );
+      if (closed === null) {
+        return null;
+      }
+      await this.dropDrafts(cycleId);
+      return closed;
+    } catch (error) {
+      await this.releaseFreeze(cycleId, runId);
+      throw error;
+    }
   }
 
   /**
-   * Writes one row per account that can win a prize, ranked as the live
-   * leaderboard ranks them: `PRIZE_RANKING_FILTER` (active, with points: an
-   * account with 0 points earns nothing, so it is not ranked and has no row),
-   * `LEADERBOARD_SORT` (points, then the older account on a tie). 0-point
-   * accounts sort last, so every rank written is the one the public
-   * leaderboard showed at the close. Served by the
-   * `{ isActive, totalPoints, _id }` index, streamed in batches. The first
-   * `noticeRanks` rows are marked owed the winner push.
+   * Takes the season's freeze for this run: a new one (clearing what an
+   * abandoned freeze left), or one whose holder died. Null when the season is
+   * not in the state the close expects, or another run is freezing it.
    */
-  private async freeze(
+  private async takeFreeze(
     cycleId: Types.ObjectId,
-    session: ClientSession,
-    noticeRanks: number,
-  ): Promise<void> {
-    const cursor = this.loyaltyModel
-      .find(PRIZE_RANKING_FILTER)
-      .sort(LEADERBOARD_SORT)
-      .select('userId totalPoints totalBagsSaved')
-      .session(session)
-      .lean<{ userId: Types.ObjectId; totalPoints?: number; totalBagsSaved?: number }[]>()
-      .cursor();
+    close: SeasonClose,
+    runId: string,
+  ): Promise<Lease | null> {
+    const now = new Date();
+    const season = { _id: cycleId, status: close.from, ...close.still };
 
-    let rank = 0;
-    let batch: SeasonStanding[] = [];
-    for await (const account of cursor) {
-      rank += 1;
-      batch.push({
-        cycleId,
-        userId: account.userId,
-        rank,
-        totalPoints: account.totalPoints ?? 0,
-        totalBagsSaved: account.totalBagsSaved ?? 0,
-        winnerNoticePending: rank <= noticeRanks,
-      });
-      if (batch.length === FREEZE_BATCH_SIZE) {
-        await this.standingModel.insertMany(batch, { session, ordered: true });
-        batch = [];
+    // No freeze for this close yet (none, or one started for another close:
+    // an expiry overtaken by the goal being met). One run wins this write.
+    const fresh = await this.cycleModel
+      .findOneAndUpdate(
+        { ...season, 'standingsFreeze.from': { $ne: close.from } },
+        {
+          $set: {
+            standingsFreeze: {
+              from: close.from,
+              runId,
+              startedAt: now,
+              heartbeatAt: now,
+              lastAccountId: null,
+            },
+          },
+        },
+        { new: true, projection: { recipientCount: 1 } },
+      )
+      .lean<{ recipientCount?: number }>();
+    if (fresh !== null) {
+      // The season is not closed, so nothing here is final: what an abandoned
+      // freeze wrote is cleared before this one writes.
+      await Promise.all([
+        this.draftModel.deleteMany({ cycleId }),
+        this.standingModel.deleteMany({ cycleId }),
+      ]);
+      return { recipientCount: fresh.recipientCount ?? 0, lastAccountId: null };
+    }
+
+    const takenOver = await this.cycleModel
+      .findOneAndUpdate(
+        {
+          ...season,
+          'standingsFreeze.from': close.from,
+          'standingsFreeze.heartbeatAt': { $lte: new Date(now.getTime() - FREEZE_LEASE_MS) },
+        },
+        { $set: { 'standingsFreeze.runId': runId, 'standingsFreeze.heartbeatAt': now } },
+        { new: true, projection: { recipientCount: 1, standingsFreeze: 1 } },
+      )
+      .lean<{
+        recipientCount?: number;
+        standingsFreeze?: { lastAccountId?: Types.ObjectId | null };
+      }>();
+    if (takenOver === null) {
+      return null;
+    }
+    const lastAccountId = takenOver.standingsFreeze?.lastAccountId ?? null;
+    this.logger.warn(
+      `Season ${cycleId.toHexString()}: resuming its standings freeze after ${
+        lastAccountId ? lastAccountId.toHexString() : 'the start'
+      }`,
+    );
+    return { recipientCount: takenOver.recipientCount ?? 0, lastAccountId };
+  }
+
+  /**
+   * Drafts every account that can be ranked, after `from` in `_id` order.
+   * False when the freeze was taken over meanwhile: the other run finishes.
+   *
+   * Ranked: an active loyalty account with points (`PRIZE_RANKING_FILTER`: an
+   * account with 0 points earns nothing) whose user is ACTIVE. A user closed,
+   * suspended, blocked, anonymised or never verified at the close takes no
+   * rank, so the ranks below move up (L1-7). `_id` order never moves, so no
+   * account is skipped or read twice while points change.
+   */
+  private async stage(
+    cycleId: Types.ObjectId,
+    runId: string,
+    from: Types.ObjectId | null,
+  ): Promise<boolean> {
+    let last = from;
+    for (;;) {
+      const accounts = await this.loyaltyModel
+        .find({ ...PRIZE_RANKING_FILTER, ...(last === null ? {} : { _id: { $gt: last } }) })
+        .sort({ _id: 1 })
+        // Walk `_id`: the ranking index would sort every match for each batch.
+        .hint({ _id: 1 })
+        .limit(FREEZE_BATCH_SIZE)
+        .select('_id userId totalPoints totalBagsSaved')
+        .lean<AccountRead[]>();
+      if (accounts.length === 0) {
+        return true;
+      }
+
+      const active = await this.userModel
+        .find({ _id: { $in: accounts.map(a => a.userId) }, status: UserStatus.ACTIVE })
+        .select('_id')
+        .lean<{ _id: Types.ObjectId }[]>();
+      const activeIds = new Set(active.map(user => user._id.toHexString()));
+      const now = new Date();
+      const drafts: AnyBulkWriteOperation<SeasonStandingDraftDocument>[] = accounts
+        .filter(account => activeIds.has(account.userId.toHexString()))
+        .map(account => ({
+          updateOne: {
+            filter: { cycleId, userId: account.userId },
+            update: {
+              $setOnInsert: {
+                cycleId,
+                userId: account.userId,
+                accountId: account._id,
+                totalPoints: account.totalPoints ?? 0,
+                totalBagsSaved: account.totalBagsSaved ?? 0,
+                createdAt: now,
+              },
+            },
+            upsert: true,
+          },
+        }));
+      if (drafts.length > 0) {
+        await this.draftModel.bulkWrite(drafts, { ordered: false });
+      }
+
+      last = (accounts[accounts.length - 1] as AccountRead)._id;
+      const held = await this.cycleModel.updateOne(
+        { _id: cycleId, 'standingsFreeze.runId': runId },
+        {
+          $set: { 'standingsFreeze.lastAccountId': last, 'standingsFreeze.heartbeatAt': now },
+        },
+        { timestamps: false },
+      );
+      if (held.matchedCount === 0) {
+        return false;
+      }
+      if (accounts.length < FREEZE_BATCH_SIZE) {
+        return true;
       }
     }
-    if (batch.length > 0) {
-      await this.standingModel.insertMany(batch, { session, ordered: true });
+  }
+
+  /**
+   * Ranks the drafts into `SeasonStanding`, on the server: `LEADERBOARD_SORT`
+   * (points, then the older account), 1-based. The first `noticeRanks` are
+   * owed the winner push. Rows already written by an earlier run are kept: the
+   * drafts do not change once read, so their ranks are the same.
+   */
+  private async rank(cycleId: Types.ObjectId, noticeRanks: number): Promise<void> {
+    await this.draftModel
+      .aggregate([
+        { $match: { cycleId } },
+        // A window numbers rows on one sort key only, so the two keys of
+        // LEADERBOARD_SORT take one window each: where the points place the
+        // row (1 + the drafts with more points), then its place among the
+        // drafts with the same points, the older account first.
+        {
+          $setWindowFields: {
+            sortBy: { totalPoints: LEADERBOARD_SORT.totalPoints },
+            output: { pointsRank: { $rank: {} } },
+          },
+        },
+        {
+          $setWindowFields: {
+            partitionBy: '$totalPoints',
+            sortBy: { accountId: LEADERBOARD_SORT._id },
+            output: { tieIndex: { $documentNumber: {} } },
+          },
+        },
+        { $set: { rank: { $add: ['$pointsRank', '$tieIndex', -1] } } },
+        {
+          $project: {
+            _id: 0,
+            cycleId: 1,
+            userId: 1,
+            rank: 1,
+            totalPoints: 1,
+            totalBagsSaved: 1,
+            winnerNoticePending: { $lte: ['$rank', noticeRanks] },
+            winnerNotifiedAt: { $literal: null },
+            winnerNoticeOutcome: { $literal: null },
+            createdAt: '$$NOW',
+          },
+        },
+        {
+          $merge: {
+            into: this.standingModel.collection.collectionName,
+            on: ['cycleId', 'userId'],
+            whenMatched: 'keepExisting',
+            whenNotMatched: 'insert',
+          },
+        },
+      ])
+      .allowDiskUse(true)
+      .exec();
+  }
+
+  /** Lets the next run take the freeze at once. Never throws over the original error. */
+  private async releaseFreeze(cycleId: Types.ObjectId, runId: string): Promise<void> {
+    try {
+      await this.cycleModel.updateOne(
+        { _id: cycleId, 'standingsFreeze.runId': runId },
+        { $set: { 'standingsFreeze.heartbeatAt': RELEASED } },
+        { timestamps: false },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Season ${cycleId.toHexString()}: freeze not released, resumable after the lease: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
+  }
+
+  /** The drafts of a closed season. Its TTL clears them if this fails. */
+  private async dropDrafts(cycleId: Types.ObjectId): Promise<void> {
+    try {
+      await this.draftModel.deleteMany({ cycleId });
+    } catch (error) {
+      this.logger.warn(
+        `Season ${cycleId.toHexString()}: freeze drafts left for their TTL: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * May this user claim a prize of a frozen season now? Only while the
+   * account is ACTIVE and its loyalty account is switched on (owner,
+   * 2026-10-26). A suspended, blocked, closed or anonymised account is
+   * refused; restored inside the claim window, it can claim again.
+   */
+  async mayClaim(userId: string): Promise<boolean> {
+    const id = new Types.ObjectId(userId);
+    const [user, account] = await Promise.all([
+      this.userModel.exists({ _id: id, status: UserStatus.ACTIVE }),
+      this.loyaltyModel.exists({ userId: id, isActive: true }),
+    ]);
+    return user !== null && account !== null;
   }
 
   /**

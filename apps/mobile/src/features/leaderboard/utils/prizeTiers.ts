@@ -8,19 +8,10 @@
  * screen and refused by the other.
  */
 
-import { PrizeType } from '@foodwaste/shared';
+import { MIN_BAGS_FOR_DISCOUNT, PrizeType } from '@foodwaste/shared';
 
 /** Used only until the season's real cutoff has loaded. */
 export const DEFAULT_PRIZE_RANKS = 3;
-
-/**
- * Bags an account must have saved to place for a prize at all. The server's
- * `MIN_BAGS_FOR_DISCOUNT` (`loyalty/services/prize-claim.service.ts`): an
- * account with points but fewer bags is NOT_LISTED there, and both claims are
- * refused (`LEADERBOARD_NOT_LISTED`). Mirrored, not imported: the server keeps
- * it private and `@foodwaste/shared` does not export it.
- */
-export const MIN_BAGS_FOR_PRIZE = 1;
 
 /**
  * The prize tier a rank is on track for. `none`: no prize at all, for an
@@ -50,7 +41,8 @@ export function getRowTier(rank: number, recipientCount: number = DEFAULT_PRIZE_
  * wins neither the grand prize nor the discount, wherever it ranks (the server
  * refuses both claims with PRIZE_NO_POINTS); it can rank in the top places only
  * while fewer players than prize slots have points, since 0 points sorts last.
- * An account with points that has saved fewer than `MIN_BAGS_FOR_PRIZE` bags is
+ * An account with points that has saved fewer than `MIN_BAGS_FOR_DISCOUNT`
+ * (`@foodwaste/shared`, the server's own rule) bags is
  * not listed either (LEADERBOARD_NOT_LISTED).
  *
  * With no entry (not loaded yet, or none before the leaderboard consent), no
@@ -71,7 +63,7 @@ export function getUserTier(
   if (entry.totalPoints <= 0) {
     return 'none';
   }
-  if (totalBagsSaved !== null && totalBagsSaved < MIN_BAGS_FOR_PRIZE) {
+  if (totalBagsSaved !== null && totalBagsSaved < MIN_BAGS_FOR_DISCOUNT) {
     return 'none';
   }
   return getRowTier(entry.rank, recipientCount);

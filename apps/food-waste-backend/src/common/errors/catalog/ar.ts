@@ -332,6 +332,10 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'لقد طالبت بجائزتك لهذا التصويت بالفعل.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'لم يعد من الممكن تغيير خصم هذا الموسم: طالب به لاعبون بالفعل.',
+  VOTING_SEASON_STARTS_IN_PAST:
+    'لا يمكن أن يبدأ الموسم في الماضي. اختر تاريخ اليوم أو تاريخًا لاحقًا.',
+  VOTING_SEASON_OVERLAPS:
+    'تتداخل هذه التواريخ مع موسم آخر. اجعل هذا الموسم يبدأ بعد انتهاء الموسم الذي قبله.',
   VALIDATION_FAILED: 'بعض البيانات غير صالحة. تحقق منها وحاول مجددًا.',
   VALIDATION_REQUIRED: 'هذا الحقل مطلوب.',
   VALIDATION_EMAIL: 'أدخل بريدًا إلكترونيًا صالحًا.',

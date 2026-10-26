@@ -367,6 +367,10 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'Vous avez déjà réclamé votre prix pour ce vote.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'La réduction de cette saison ne peut plus être modifiée : des joueurs l’ont déjà réclamée.',
+  VOTING_SEASON_STARTS_IN_PAST:
+    'Une saison ne peut pas commencer dans le passé. Choisissez aujourd’hui ou une date ultérieure.',
+  VOTING_SEASON_OVERLAPS:
+    'Ces dates chevauchent une autre saison. Faites commencer cette saison une fois la précédente terminée.',
   VALIDATION_FAILED: 'Certaines informations ne sont pas valides. Vérifiez-les et réessayez.',
   VALIDATION_REQUIRED: 'Ce champ est obligatoire.',
   VALIDATION_EMAIL: 'Saisissez une adresse e-mail valide.',

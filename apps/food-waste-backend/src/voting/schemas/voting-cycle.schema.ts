@@ -92,6 +92,37 @@ export const VotingWinnerSchema = SchemaFactory.createForClass(VotingWinner);
 /** Bags a season needs when its cycle was stored before the target existed. */
 export const DEFAULT_SEASON_BAG_TARGET = 30000;
 
+/**
+ * A freeze of the season's standings in progress (`SeasonStandingsService`).
+ *
+ * Set when a freeze starts and removed by the write that closes the season,
+ * so a season carries one only while it is still in play (ACTIVE or
+ * TALLYING): readers never see a season closed on a half-written ranking.
+ */
+@Schema({ _id: false })
+export class StandingsFreeze {
+  /** The status the season closes from: a freeze started for another close is stale. */
+  @Prop({ type: String, required: true })
+  from!: string;
+
+  /** The freeze run holding it; only that run writes progress or closes. */
+  @Prop({ type: String, required: true })
+  runId!: string;
+
+  @Prop({ type: Date, required: true })
+  startedAt!: Date;
+
+  /** Written with every batch. A holder silent past the lease has died; another takes over. */
+  @Prop({ type: Date, required: true })
+  heartbeatAt!: Date;
+
+  /** The last loyalty account read, in `_id` order: a resumed freeze reads after it. */
+  @Prop({ type: Types.ObjectId, default: null })
+  lastAccountId?: Types.ObjectId | null;
+}
+
+export const StandingsFreezeSchema = SchemaFactory.createForClass(StandingsFreeze);
+
 @Schema({ timestamps: true })
 export class VotingCycle {
   @Prop({ required: true })
@@ -202,6 +233,26 @@ export class VotingCycle {
    */
   @Prop({ type: Date, default: null })
   standingsFrozenAt!: Date | null;
+
+  /** The freeze in progress, if any; see `StandingsFreeze`. */
+  @Prop({ type: StandingsFreezeSchema })
+  standingsFreeze?: StandingsFreeze | null;
+
+  /**
+   * When the current tally attempt started: set by the move to TALLYING and by
+   * each catch-up attempt (`VotingCron.finishStuckTally`). The stuck-tally wait
+   * counts from it, not from `updatedAt`, which an admin edit moves.
+   */
+  @Prop({ type: Date })
+  tallyStartedAt?: Date | null;
+
+  /** Catch-up attempts at a stuck tally; the cron stops at MAX_TALLY_ATTEMPTS. */
+  @Prop({ type: Number })
+  tallyAttempts?: number;
+
+  /** Why the last catch-up attempt failed, for the admin. */
+  @Prop({ type: String })
+  tallyLastError?: string | null;
 }
 
 export type VotingCycleDocument = VotingCycle & Document;

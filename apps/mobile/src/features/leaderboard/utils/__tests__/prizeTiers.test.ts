@@ -7,11 +7,10 @@
  * told they had won by one screen and refused by the other.
  */
 
-import { PrizeType } from '@foodwaste/shared';
+import { MIN_BAGS_FOR_DISCOUNT, PrizeType } from '@foodwaste/shared';
 
 import {
   DEFAULT_PRIZE_RANKS,
-  MIN_BAGS_FOR_PRIZE,
   firstDiscountRank,
   getRowTier,
   getUserTier,
@@ -126,17 +125,17 @@ describe('getUserTier', () => {
   });
 
   /*
-   * The server's NOT_LISTED: points, but fewer than MIN_BAGS_FOR_PRIZE bags.
+   * The server's NOT_LISTED: points, but fewer than MIN_BAGS_FOR_DISCOUNT bags.
    * It refuses both claims (LEADERBOARD_NOT_LISTED), so no card may promise one.
    */
   it.each([1, 3, 4, 500])('marks no tier for a rank-%i player that saved no bag', rank => {
-    expect(getUserTier(entry(rank, 300), 3, MIN_BAGS_FOR_PRIZE - 1)).toBe('none');
+    expect(getUserTier(entry(rank, 300), 3, MIN_BAGS_FOR_DISCOUNT - 1)).toBe('none');
   });
 
   it('keeps the rank tier at exactly the minimum bag count', () => {
-    expect(MIN_BAGS_FOR_PRIZE).toBe(1);
-    expect(getUserTier(entry(1, 300), 3, MIN_BAGS_FOR_PRIZE)).toBe('grandPrize');
-    expect(getUserTier(entry(4, 300), 3, MIN_BAGS_FOR_PRIZE)).toBe('discount');
+    expect(MIN_BAGS_FOR_DISCOUNT).toBe(1);
+    expect(getUserTier(entry(1, 300), 3, MIN_BAGS_FOR_DISCOUNT)).toBe('grandPrize');
+    expect(getUserTier(entry(4, 300), 3, MIN_BAGS_FOR_DISCOUNT)).toBe('discount');
   });
 
   // Unknown bag count (account not loaded or failed): the rank decides.

@@ -5,6 +5,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Queue } from 'bull';
 import { Model, Types } from 'mongoose';
 
+import { nextSweepAt } from '../../common/utils/sweep-backoff.util';
 import { noticeLocale, seasonWinnerCopy } from '../../notifications/i18n/notification-copy';
 import {
   NOTIFICATION_QUEUE,
@@ -40,7 +41,17 @@ export interface SeasonWinnerNoticeJob {
 export const seasonWinnerNoticeJobId = (cycleId: string): string => `season-winner-${cycleId}`;
 
 /** Seasons whose owed pushes one sweep queues; the next sweep takes the rest. */
-const SWEEP_BATCH = 20;
+export const SWEEP_SEASONS = 20;
+
+/** The longest a season the sweep queued waits before it is queued again. */
+export const SEASON_WINNER_NOTICE_MAX_SWEEP_WAIT_MS = 6 * 60 * 60 * 1000;
+
+interface SweptWinner {
+  _id: Types.ObjectId;
+  cycleId: Types.ObjectId;
+  winnerNoticeSweptCount?: number;
+  winnerNoticeNextSweepAt?: Date | null;
+}
 
 interface OwedWinner {
   _id: Types.ObjectId;
@@ -69,17 +80,25 @@ const NOTIFIABLE_STATUSES: ReadonlySet<string> = new Set([UserStatus.ACTIVE, Use
 
 type PermanentFailure = (typeof NotificationFailure)[keyof typeof NotificationFailure];
 
-const isPermanentFailure = (error: string | undefined): error is PermanentFailure =>
-  error !== undefined && PERMANENT_NOTIFICATION_FAILURES.has(error);
+/**
+ * Permanent for a push sent now, not for a winner owed one for a week: push
+ * not configured (Firebase did not come up) is fixed by a redeploy, so the
+ * winner stays owed and is retried inside the window (L1-10).
+ */
+type SettledFailure = Exclude<PermanentFailure, typeof NotificationFailure.PUSH_UNAVAILABLE>;
+
+const settles = (error: string | undefined): error is SettledFailure =>
+  error !== undefined &&
+  error !== NotificationFailure.PUSH_UNAVAILABLE &&
+  PERMANENT_NOTIFICATION_FAILURES.has(error);
 
 /**
  * How each failure a retry cannot change settles a winner's push. Keyed by
- * every permanent failure, so a new one does not compile until it is placed.
+ * every such failure, so a new one does not compile until it is placed.
  */
-const SETTLED_BY: Readonly<Record<PermanentFailure, WinnerNoticeOutcome>> = {
+const SETTLED_BY: Readonly<Record<SettledFailure, WinnerNoticeOutcome>> = {
   [NotificationFailure.BLOCKED_BY_PREFERENCES]: WINNER_NOTICE_OUTCOMES.PUSH_DISABLED,
   [NotificationFailure.NO_DEVICE_TOKENS]: WINNER_NOTICE_OUTCOMES.NO_DEVICE,
-  [NotificationFailure.PUSH_UNAVAILABLE]: WINNER_NOTICE_OUTCOMES.PUSH_UNAVAILABLE,
   [NotificationFailure.INVALID_TARGET]: WINNER_NOTICE_OUTCOMES.UNDELIVERABLE,
   [NotificationFailure.NO_EMAIL_RECIPIENT]: WINNER_NOTICE_OUTCOMES.UNDELIVERABLE,
 };
@@ -92,14 +111,14 @@ function messageOf(error: unknown): string {
  * The "you won a prize" push to a closed season's winners: at least once,
  * sent once per winner.
  *
- * The obligation is written by the close itself: SeasonStandingsService marks
- * the winners' `SeasonStanding` rows `winnerNoticePending` in the close's
- * transaction, so a crash after the commit cannot lose it. After the commit
+ * The obligation is written with the close: SeasonStandingsService marks the
+ * winners' `SeasonStanding` rows `winnerNoticePending` when it ranks them,
+ * before the season reads as closed, so a crash after the close cannot lose it. After the commit
  * the close queues one job per season (`seasonWinnerNoticeJobId`); the job
  * pushes each owed winner and records it (`winnerNotifiedAt`), so a retry
  * pushes only who is left. `sendOwed`, every five minutes, queues the season
  * again when its job was lost (a failed enqueue, a crash, Redis losing its
- * data) or ran out of attempts. FCM has no idempotency key: a push accepted
+ * data) or ran out of attempts, each season waiting longer after each time. FCM has no idempotency key: a push accepted
  * whose record was then lost is pushed again, once. A push still owed
  * SEASON_WINNER_NOTICE_WINDOW_MS after the close is dropped.
  *
@@ -111,9 +130,10 @@ function messageOf(error: unknown): string {
  * notice), the push is kept as a Notification (the in-app history), and it
  * is written in the winner's language (User.preferences.language, English
  * when unset), the prize named as the admin wrote it for that language. A
- * failure no retry can change (push turned off, no device, push not
- * configured, an account closed since) settles the winner with its reason
- * (`winnerNoticeOutcome`) instead of being retried for the whole window.
+ * failure no retry can change (push turned off, no device, an account closed
+ * since) settles the winner with its reason (`winnerNoticeOutcome`) instead
+ * of being retried for the whole window. Push not configured is retried: a
+ * redeploy with working Firebase credentials fixes it inside the window.
  */
 @Injectable()
 export class SeasonWinnerNotifier {
@@ -263,7 +283,7 @@ export class SeasonWinnerNotifier {
     if (result.success) {
       return WINNER_NOTICE_OUTCOMES.SENT;
     }
-    if (isPermanentFailure(result.error)) {
+    if (settles(result.error)) {
       return SETTLED_BY[result.error];
     }
     this.logger.warn(
@@ -274,9 +294,14 @@ export class SeasonWinnerNotifier {
 
   /**
    * The catch-up: queues again every season with a winner push owed for
-   * longer than the grace, oldest close first. A season whose job still
+   * longer than the grace, at most SWEEP_SEASONS. A season whose job still
    * waits, runs or backs off is not queued twice (same job id). Drops pushes
    * owed past the window. Returns how many seasons it queued.
+   *
+   * Each season it queues steps aside before it is taken again (`nextSweepAt`
+   * on its rows, doubling from the grace), and a row never swept is read
+   * first. So seasons whose pushes fail every time cannot fill every sweep: a
+   * newer season's winners are reached by the next one (L1-16).
    */
   async sendOwed(now: Date = new Date()): Promise<number> {
     const windowStart = new Date(now.getTime() - SEASON_WINNER_NOTICE_WINDOW_MS);
@@ -301,21 +326,68 @@ export class SeasonWinnerNotifier {
           $gte: windowStart,
           $lte: new Date(now.getTime() - SEASON_WINNER_NOTICE_GRACE_MS),
         },
+        // Matches a missing field as well as null: never swept.
+        $or: [{ winnerNoticeNextSweepAt: null }, { winnerNoticeNextSweepAt: { $lte: now } }],
       })
-      .sort({ createdAt: 1 })
+      // Never swept (null) first, then the longest owed.
+      .sort({ winnerNoticeNextSweepAt: 1, createdAt: 1 })
       // A season has at most recipientCount owed rows; this bounds the read.
-      .limit(SWEEP_BATCH * 10)
-      .select('cycleId')
-      .lean<{ cycleId: Types.ObjectId }[]>()
+      .limit(SWEEP_SEASONS * 10)
+      .select('_id cycleId winnerNoticeSweptCount winnerNoticeNextSweepAt')
+      .lean<SweptWinner[]>()
       .exec();
-    const cycleIds = [...new Set(owed.map(row => row.cycleId.toString()))].slice(0, SWEEP_BATCH);
+    const bySeason = new Map<string, SweptWinner[]>();
+    for (const row of owed) {
+      const key = row.cycleId.toString();
+      const rows = bySeason.get(key);
+      if (rows) {
+        rows.push(row);
+      } else if (bySeason.size < SWEEP_SEASONS) {
+        bySeason.set(key, [row]);
+      }
+    }
 
     let queued = 0;
-    for (const cycleId of cycleIds) {
+    for (const [cycleId, rows] of bySeason) {
       if (await this.enqueue(cycleId)) {
         queued += 1;
+        await this.deferNextSweep(rows, now);
       }
     }
     return queued;
+  }
+
+  /**
+   * Steps a queued season's rows aside until their wait is over. Only from
+   * the state this sweep read: two sweeps at once (the cron lock prevents it)
+   * count it once.
+   */
+  private async deferNextSweep(rows: SweptWinner[], now: Date): Promise<void> {
+    await this.standingModel.bulkWrite(
+      rows.map(row => {
+        const sweptCount = row.winnerNoticeSweptCount ?? 0;
+        return {
+          updateOne: {
+            filter: {
+              _id: row._id,
+              winnerNoticePending: true,
+              winnerNoticeNextSweepAt: row.winnerNoticeNextSweepAt ?? null,
+            },
+            update: {
+              $set: {
+                winnerNoticeSweptCount: sweptCount + 1,
+                winnerNoticeNextSweepAt: nextSweepAt(
+                  sweptCount,
+                  now,
+                  SEASON_WINNER_NOTICE_GRACE_MS,
+                  SEASON_WINNER_NOTICE_MAX_SWEEP_WAIT_MS,
+                ),
+              },
+            },
+          },
+        };
+      }),
+      { ordered: false },
+    );
   }
 }
