@@ -112,6 +112,7 @@ export class PrizeClaimService {
         // No season has ended: the percent a season runs at unless set.
         discountPercent: DEFAULT_SEASON_DISCOUNT_PERCENT,
         bagsShort: null,
+        grandPrizeMiss: null,
       };
     }
 
@@ -127,10 +128,10 @@ export class PrizeClaimService {
           ? PrizeType.GRAND_PRIZE
           : PrizeType.DISCOUNT;
 
-    const bagsShort =
+    const miss =
       rank === null || eligiblePrizeType === PrizeType.GRAND_PRIZE
         ? null
-        : await this.bagsShortOf(userId, season, rank, winners);
+        : await this.grandPrizeMissOf(userId, season, rank, winners);
 
     const existing = await this.prizeClaimModel.findOne({
       userId: new Types.ObjectId(userId),
@@ -148,7 +149,17 @@ export class PrizeClaimService {
       // The percent the app prints on the discount; the season's, set by the admin.
       discountPercent: season.discountPercent,
       // How many bags kept a ranked player from the grand prize, or null.
-      bagsShort,
+      // Kept for app builds older than `grandPrizeMiss`.
+      bagsShort: miss ? miss.minimumBags - miss.bagsSaved : null,
+      // The same miss in full, for "Why a discount and not the grand prize?":
+      // the bags saved against the season's own minimum, and its dates.
+      grandPrizeMiss: miss
+        ? {
+            ...miss,
+            seasonStartsAt: season.cycleStartDate,
+            seasonEndsAt: season.cycleEndDate,
+          }
+        : null,
     };
   }
 
@@ -223,19 +234,20 @@ export class PrizeClaimService {
   }
 
   /**
-   * The bags this ranked player missed the grand prize by, for the result
-   * card ("3 bags short"), or null when the bags were not what kept them
+   * The bags this ranked player saved against the season's minimum, when the
+   * bags were what kept them from the grand prize ("15 / 18"), or null when
+   * they were not
    * from it: the season elected no grand prize, they reached the bar, or
    * their rank would not have won even with the bags
    * (`winsOnceQualified` over the season's winners). Counted as the winners
    * were, up to the close.
    */
-  private async bagsShortOf(
+  private async grandPrizeMissOf(
     userId: string,
     season: VotingCycleDocument,
     rank: number,
     winners: VotingWinnerRow[],
-  ): Promise<number | null> {
+  ): Promise<{ bagsSaved: number; minimumBags: number } | null> {
     if (!hasGrandPrize(season)) {
       return null;
     }
@@ -245,7 +257,9 @@ export class PrizeClaimService {
     if (bags >= bar) {
       return null;
     }
-    return winsOnceQualified(winners, season.recipientCount, { userId, rank }) ? bar - bags : null;
+    return winsOnceQualified(winners, season.recipientCount, { userId, rank })
+      ? { bagsSaved: bags, minimumBags: bar }
+      : null;
   }
 
   /**

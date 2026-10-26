@@ -35,15 +35,22 @@ import {
   ESTABLISHMENT_CATEGORIES,
   type EstablishmentCategoryId,
 } from '@/features/offers/constants/establishmentCategories';
-import { colorTokens } from '@/design-system/tokens/colors';
+import { colorTokens, withAlpha } from '@/design-system/tokens/colors';
 import { Freshness } from '@/lib/react-query/freshness';
 import { apiClient, unwrapBackendResponse, type BackendApiResponse } from '@/services/apiClient';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
+import { shortDate } from '@/utils/shortDate';
 
-import { resolveSeasonDiscountPercent, type PrizeClaimResponse } from '@foodwaste/shared';
+import {
+  resolveSeasonDiscountPercent,
+  type GrandPrizeMiss,
+  type PrizeClaimResponse,
+} from '@foodwaste/shared';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
-const { base: sp } = spacingTokens;
+import { bagMeterFill } from '../utils/seasonLock';
+
+const { base: sp, radius } = spacingTokens;
 
 // ─── Color constants (mirrors LeaderboardScreen / WinnerCelebrationModal) ────
 const PRIMARY = colorTokens.base.primary[500];
@@ -118,11 +125,11 @@ interface DiscountClaimModalProps {
    */
   discountPercent?: number | undefined;
   /**
-   * Bags the player was short of the season minimum when their points alone
-   * would have won the grand prize (claim status `bagsShort`). Null or 0
-   * shows nothing.
+   * Why this is the discount and not the grand prize: set only when the
+   * player's rank would have won it and the bags alone kept them out (claim
+   * status `grandPrizeMiss`). Null or absent shows nothing.
    */
-  bagsShort?: number | null | undefined;
+  grandPrizeMiss?: GrandPrizeMiss | null | undefined;
 }
 
 // ─── Debounce hook ──────────────────────────────────────────────────────────
@@ -139,7 +146,7 @@ function useDebouncedValue(value: string, delayMs: number): string {
 export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
   visible,
   onClose,
-  rank: _rank,
+  rank,
   hasClaimed,
   claimData,
   onClaim,
@@ -147,9 +154,29 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
   error,
   firstName,
   discountPercent,
-  bagsShort,
+  grandPrizeMiss,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The block needs every number it states: a miss the server sent with dates
+  // that do not parse, or no bag missing, says nothing rather than half.
+  const miss = useMemo(() => {
+    // The screen passes rank 0 until the claim status answers.
+    if (!grandPrizeMiss || rank <= 0) return null;
+    const short = grandPrizeMiss.minimumBags - grandPrizeMiss.bagsSaved;
+    const start = shortDate(grandPrizeMiss.seasonStartsAt, i18n.language);
+    const end = shortDate(grandPrizeMiss.seasonEndsAt, i18n.language);
+    if (short <= 0 || start === null || end === null) {
+      return null;
+    }
+    return {
+      ...grandPrizeMiss,
+      short,
+      start,
+      end,
+      filled:
+        `${bagMeterFill(grandPrizeMiss.bagsSaved, grandPrizeMiss.minimumBags) * 100}%` as const,
+    };
+  }, [grandPrizeMiss, rank, i18n.language]);
   const seasonPercent = resolveSeasonDiscountPercent(discountPercent);
   // The voucher is worth what it was claimed at, even if the season changed.
   const voucherPercent = resolveSeasonDiscountPercent(claimData?.discountPercent, discountPercent);
@@ -251,12 +278,40 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
           </Text>
 
           {/* Why this is the discount and not the grand prize */}
-          {bagsShort != null && bagsShort > 0 && (
-            <View style={styles.bagsShortBanner} testID='discount-bags-short'>
-              <Text style={styles.bagsShortTitle}>
-                {t('leaderboard.bagsShortResult', { count: bagsShort })}
+          {miss && (
+            <View style={styles.missBanner} testID='discount-bags-short'>
+              <Text style={styles.missTitle} accessibilityRole='header'>
+                {t('leaderboard.grandPrizeMissTitle')}
               </Text>
-              <Text style={styles.bagsShortHint}>{t('leaderboard.bagsShortHint')}</Text>
+              <Text style={styles.missHint}>
+                {t('leaderboard.grandPrizeMissBody', {
+                  rank,
+                  count: miss.minimumBags,
+                  start: miss.start,
+                  end: miss.end,
+                  saved: miss.bagsSaved,
+                })}
+              </Text>
+              <View style={styles.missTrack}>
+                <View
+                  style={[styles.missFill, { width: miss.filled }]}
+                  testID='discount-bags-meter-fill'
+                />
+              </View>
+              <View style={styles.missRow}>
+                <Text style={styles.missTitle}>
+                  {t('leaderboard.grandPrizeMissProgress', {
+                    saved: miss.bagsSaved,
+                    count: miss.minimumBags,
+                  })}
+                </Text>
+                <Text style={styles.missHint}>
+                  {t('leaderboard.grandPrizeMissShort', { count: miss.short })}
+                </Text>
+              </View>
+              <Text style={styles.missHint}>
+                {t('leaderboard.grandPrizeMissNext', { count: miss.minimumBags })}
+              </Text>
             </View>
           )}
 
@@ -778,8 +833,8 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
 
-  // ── Bags-short notice ──
-  bagsShortBanner: {
+  // ── Why a discount and not the grand prize ──
+  missBanner: {
     backgroundColor: AMBER_BG,
     borderRadius: 10,
     paddingHorizontal: 14,
@@ -787,8 +842,19 @@ const styles = StyleSheet.create({
     marginBottom: sp[3],
     gap: sp.xs,
   },
-  bagsShortTitle: { fontSize: 13, fontWeight: '700', color: AMBER_TEXT, lineHeight: 18 },
-  bagsShortHint: { fontSize: 13, color: AMBER_TEXT, lineHeight: 18 },
+  missTitle: { fontSize: 13, fontWeight: '700', color: AMBER_TEXT, lineHeight: 18 },
+  missHint: { fontSize: 13, color: AMBER_TEXT, lineHeight: 18 },
+  // Same meter as SeasonLockCard's, in this banner's amber.
+  missTrack: {
+    height: 8,
+    borderRadius: radius.full,
+    backgroundColor: withAlpha(AMBER_TEXT, 0.2),
+    overflow: 'hidden',
+    // The fill grows from the start edge: right to left in Arabic.
+    flexDirection: 'row',
+  },
+  missFill: { height: 8, borderRadius: radius.full, backgroundColor: AMBER_TEXT },
+  missRow: { flexDirection: 'row', justifyContent: 'space-between', gap: sp.sm },
 
   // ── Error banner ──
   errorBanner: {

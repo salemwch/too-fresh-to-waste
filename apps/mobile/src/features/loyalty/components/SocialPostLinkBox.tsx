@@ -25,6 +25,7 @@ import { Button, Icon, Input, Text } from '@/design-system/components/atoms';
 import { ShimmerBlock, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
 import { useTheme } from '@/design-system/providers';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { shortDate } from '@/utils/shortDate';
 import { showSuccessToast } from '@/utils/toast';
 
 import { parseSocialPostLink, SocialPostKind, SocialPostRefusalReason } from '@foodwaste/shared';
@@ -70,14 +71,6 @@ export const REFUSAL_COPY: Readonly<
 });
 
 const KINDS = [SocialPostKind.VIDEO, SocialPostKind.PHOTO] as const;
-
-/** "26 Oct" in the reader's language; empty for a date that does not parse. */
-function shortDate(iso: string | null | undefined, locale: string): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-}
 
 /** What the box shows, from the server's box alone. */
 export type LinkBoxView = 'none' | 'form' | 'refused' | 'pending' | 'approved';
@@ -335,7 +328,7 @@ export const SocialPostLinkBox: React.FC = () => {
         title={t('loyalty.socialBox.pendingTitle')}
         body={t(
           isVideo ? 'loyalty.socialBox.pendingBodyVideo' : 'loyalty.socialBox.pendingBodyPhoto',
-          { shop, date: shortDate(claim.createdAt, locale) },
+          { shop, date: shortDate(claim.createdAt, locale) ?? '' },
         )}
       />
     );
@@ -387,7 +380,7 @@ export const SocialPostLinkBox: React.FC = () => {
             {t('loyalty.socialBox.bagFrom', { shop })}
           </Text>
           <Text size='xs' color='secondary'>
-            {t('loyalty.socialBox.receivedOn', { date: shortDate(order.receivedAt, locale) })}
+            {t('loyalty.socialBox.receivedOn', { date: shortDate(order.receivedAt, locale) ?? '' })}
           </Text>
         </View>
       </View>

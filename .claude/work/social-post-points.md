@@ -54,7 +54,7 @@ and 7-10.
       auto-prompt; Write Review card on with the sheet and link box; order-page
       share card; box states (open / sent / approved / refused / none); activity
       labels; en/fr/ar.
-- [ ] 5. Discount sheet "Why a discount and not the grand prize?": claim status
+- [x] 5. Discount sheet "Why a discount and not the grand prize?": claim status
       sends bags saved, the minimum and the season dates.
 - [ ] 6. Gate + four lenses, one wave of fixes.
 
@@ -123,10 +123,17 @@ and 7-10.
   posted, and the moderator can still approve it as the other kind.
 - 2026-10-26: five new Ionicons glyphs, so the subset font is regenerated; it
   ships with the next APK / AAB, which this feature waits for anyway.
+- 2026-10-26: claim status gains `grandPrizeMiss` ({bagsSaved, minimumBags,
+  season start and end}) beside `bagsShort`, which stays for app builds already
+  installed; drop it once no supported build reads it. The sheet shows the block
+  only when every number in it is known (rank > 0, a bag missing, both dates
+  parse), before and after the voucher is claimed. Its meter is SeasonLockCard's
+  (`bagMeterFill`), and the season dates go through one `utils/shortDate` that
+  PrizeInfoModal and the link box now share.
 
 ## Open questions
 
 - Non-blocking: admin-editable social post points (needs a runtime config reader
   first).
-- Non-blocking: the Vercel value of `NEXT_PUBLIC_SOCIAL_INSTAGRAM` may still be
-  the `.tn` URL; the owner checks it.
+- Resolved 2026-10-26: `NEXT_PUBLIC_SOCIAL_INSTAGRAM` is not set in Vercel, so
+  `seo.config.ts` falls back to `instagram.com/toofreshtowaste/`.

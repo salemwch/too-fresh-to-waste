@@ -1844,9 +1844,6 @@
     "lockedInSheetBody_one": "You've saved this season's bag minimum. If the season ended now, you'd be in line for the grand prize. Keep earning points to stay the best-ranked qualified player.",
     "lockedInSheetBody_other": "You've saved this season's bag minimum. If the season ended now, you'd be in line for the grand prize. Keep earning points to stay among the {{count}} best-ranked qualified players.",
     "lockedInSheetCta": "Keep going",
-    "bagsShortResult_one": "{{count}} bag short of the grand prize",
-    "bagsShortResult_other": "{{count}} bags short of the grand prize",
-    "bagsShortHint": "Save more bags next season to qualify.",
     "whoCanWinTitle": "Who can win the grand prize",
     "qualifyRule_one": "Save at least {{count}} bag this season ({{start}} to {{end}}) to qualify.",
     "qualifyRule_other": "Save at least {{count}} bags this season ({{start}} to {{end}}) to qualify.",
@@ -1899,7 +1896,16 @@
     "topPercentile": "Top {{percentile}}%",
     "consentBody": "Your loyalty points are being tracked. Do you want to appear on the community leaderboard with your name and photo, or stay anonymous?",
     "showNameAndPhoto": "Show my name & photo",
-    "anonymousName": "Anonymous"
+    "anonymousName": "Anonymous",
+    "grandPrizeMissTitle": "Why a discount and not the grand prize?",
+    "grandPrizeMissBody_one": "Your rank, #{{rank}}, was high enough for the grand prize. But the grand prize also needs {{count}} saved bag during the season ({{start}} to {{end}}), and you saved {{saved}}.",
+    "grandPrizeMissBody_other": "Your rank, #{{rank}}, was high enough for the grand prize. But the grand prize also needs {{count}} saved bags during the season ({{start}} to {{end}}), and you saved {{saved}}.",
+    "grandPrizeMissProgress_one": "{{saved}} / {{count}} bag",
+    "grandPrizeMissProgress_other": "{{saved}} / {{count}} bags",
+    "grandPrizeMissShort_one": "{{count}} bag short",
+    "grandPrizeMissShort_other": "{{count}} bags short",
+    "grandPrizeMissNext_one": "Save {{count}} bag next season to qualify.",
+    "grandPrizeMissNext_other": "Save {{count}} bags next season to qualify."
   },
   "voting": {
     "a11ySelectPrizeHint": "Selects this prize as your vote choice",

@@ -1027,17 +1027,35 @@ describe('lock in your spot', () => {
     expect(screen.getByText(fill(L.winnersRule_other, { count: 3 }))).toBeTruthy();
   });
 
-  it('says how many bags short the closed season left a discount winner', () => {
+  it('tells a discount winner whose rank won the grand prize why the bags kept it', () => {
     mockState.goalEndDate = PAST;
     mockState.claimStatus = claimStatus({
       eligiblePrizeType: PrizeType.DISCOUNT,
       rank: 2,
       bagsShort: 4,
+      grandPrizeMiss: {
+        bagsSaved: 14,
+        minimumBags: 18,
+        seasonStartsAt: '2026-09-01T00:00:00.000Z',
+        seasonEndsAt: '2026-09-30T00:00:00.000Z',
+      },
     });
     mockState.progress = seasonProgress({ lockedInSeen: true });
 
     const screen = renderScreen();
 
-    expect(screen.getByText(fill(L.bagsShortResult_other, { count: 4 }))).toBeTruthy();
+    const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+    expect(
+      screen.getByText(
+        fill(L.grandPrizeMissBody_other, {
+          rank: 2,
+          count: 18,
+          start: new Date('2026-09-01T00:00:00.000Z').toLocaleDateString('en', day),
+          end: new Date('2026-09-30T00:00:00.000Z').toLocaleDateString('en', day),
+          saved: 14,
+        }),
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(fill(L.grandPrizeMissShort_other, { count: 4 }))).toBeTruthy();
   });
 });

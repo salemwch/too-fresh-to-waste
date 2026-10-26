@@ -28,6 +28,7 @@ import { DEFAULT_PRIZE_RANKS, firstDiscountRank } from '../../utils/prizeTiers';
 
 import type { GrandPrizePresentation, PrizeRow } from '../../utils/prizePresentation';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { shortDate } from '@/utils/shortDate';
 
 const { base: sp } = spacingTokens;
 
@@ -179,14 +180,6 @@ interface SeasonRule {
   endsAt: string;
 }
 
-const DATE_FORMAT: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
-
-/** A season date in the reader's language; null when it does not parse. */
-function seasonDate(iso: string, language: string): string | null {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString(language, DATE_FORMAT);
-}
-
 const UNDECIDED_PRIZE: GrandPrizePresentation = { icon: '🏆', name: null };
 const NO_PRIZES: PrizeRow[] = [];
 
@@ -203,8 +196,8 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
   const { t, i18n } = useTranslation();
   const ruleDates = useMemo(() => {
     if (!seasonRule) return null;
-    const start = seasonDate(seasonRule.startsAt, i18n.language);
-    const end = seasonDate(seasonRule.endsAt, i18n.language);
+    const start = shortDate(seasonRule.startsAt, i18n.language);
+    const end = shortDate(seasonRule.endsAt, i18n.language);
     return start !== null && end !== null ? { start, end } : null;
   }, [seasonRule, i18n.language]);
   const percent = resolveSeasonDiscountPercent(discountPercent);
