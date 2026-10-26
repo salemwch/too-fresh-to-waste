@@ -1,0 +1,85 @@
+---
+status: ready-for-dev
+scope: cross-app
+gate:
+  pnpm type-check && pnpm --filter @foodwaste/backend check:all && pnpm --filter
+  @foodwaste/web check:design && pnpm --filter @foodwaste/mobile test
+---
+
+## Intent
+
+Customers earn points for posting about a bag they saved: a video (+30) or a
+photo post (+15) on Instagram, Facebook, TikTok, YouTube or another platform we
+are on, tagging both @toofreshtowaste and the shop. They send the post link in
+the app; an admin or moderator checks it and approves or refuses it. At the same
+time the after-pickup moment becomes one sheet (thank-you, donation, rating for
++10, "want more points?") instead of two popups in a row, and the "Write Review"
+card under How You Earn turns on and explains all three ways.
+
+Approved design: https://claude.ai/artifact/KW5tSqDsu5insJkphzvqRn sections 5
+and 7-10.
+
+## Constraints
+
+- A link box opens only after an order reaches the customer (pickup confirmed
+  with the code; delivery see open question 2). One box per customer: their
+  latest such order. It stays open until they send a link; their next pickup
+  moves it to the new order (the old one closes unsent).
+- One link per order: a video or a photo, never both.
+- Points are added once, on approval, in one transaction with the decision
+  (idempotent: a second approve of the same claim adds nothing).
+- The same post URL (normalised) can never be sent twice, by anyone.
+- Admin and moderator roles can decide; each decision records who and when.
+- Point amounts are admin-changeable settings, defaults 30 and 15 (feedback:
+  admin controls everything).
+- New `PointReasonCode`s carry the registration chain: mobile `REASON_LABELS`
+  and en/fr/ar keys (registration-chains.md).
+- No emoji in the new sheet; heart is an icon. Every screen has empty, loading
+  and error states. en / fr / ar (RTL).
+- The Instagram page is `toofreshtowaste` (owner, 2026-10-26), not
+  `toofreshtowaste.tn`.
+
+## Tasks & Acceptance
+
+- [ ] 1. Shared: claim status + kind enums, reason codes `SOCIAL_VIDEO`,
+      `SOCIAL_PHOTO`, refusal reasons; OpenAPI types regenerated.
+- [ ] 2. Backend: `SocialPostClaim` schema (user, order, establishment, kind,
+      url, normalisedUrl unique, status, decidedBy/At, refusalReason), the open
+      box derived from the latest delivered/picked-up order; endpoints: GET my
+      box, POST link, GET/PATCH moderator queue; points in the decision
+      transaction; push on decision. Real-MongoDB specs, red first.
+- [ ] 3. Web: Moderation page "Social posts" tab (waiting / approved / refused,
+      approve as video or photo, refuse with reason), en/fr/ar, namespaces.
+- [ ] 4. Mobile: one after-pickup sheet replacing ImpactMoment + ReviewModal
+      auto-prompt; Write Review card on with the sheet and link box; order-page
+      share card; box states (open / sent / approved / refused / none); activity
+      labels; en/fr/ar.
+- [ ] 5. Discount sheet "Why a discount and not the grand prize?": claim status
+      sends bags saved, the minimum and the season dates.
+- [ ] 6. Gate + four lenses, one wave of fixes.
+
+## Decisions
+
+- 2026-10-26 (owner): user sends the link, admin or moderator approves.
+- 2026-10-26 (owner): one link per order, video or photo, never both.
+- 2026-10-26 (owner): the box opens after the pickup is confirmed and stays open
+  until a link is sent; the next pickup opens it for the new order.
+- 2026-10-26 (owner): after-pickup thank-you, donation and rating become one
+  sheet, with "want more points?" pointing to Profile > My Points > Write
+  Review.
+- 2026-10-26: the link is sent from one place, the Write Review sheet in My
+  Points; the pickup sheet's "See how" and an order-page card open that same
+  sheet. Rejected: a field in Profile (far from the rules) and a field inside
+  the pickup sheet (a third task in one moment).
+- 2026-10-26: checking is manual; Instagram/TikTok/YouTube APIs cannot reliably
+  read another account's tags.
+- 2026-10-26 (owner): a refused link reopens the box for the same order, with
+  the reason, until the next pickup or delivery.
+- 2026-10-26 (owner): delivered orders open the box too, the same as pickups.
+- 2026-10-26 (owner): ships in the AAB after the current one; the current AAB
+  goes out first with the leaderboard changes.
+
+## Open questions
+
+- Non-blocking: the Vercel value of `NEXT_PUBLIC_SOCIAL_INSTAGRAM` may still be
+  the `.tn` URL; the owner checks it.
