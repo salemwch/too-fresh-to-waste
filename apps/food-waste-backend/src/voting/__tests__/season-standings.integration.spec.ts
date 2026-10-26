@@ -61,6 +61,7 @@ import { PrizeClaim, PrizeClaimSchema } from '../../loyalty/schemas/prize-claim.
 import { GamificationService } from '../../loyalty/services/gamification.service';
 import { HeroWallService } from '../../loyalty/services/hero-wall.service';
 import { PrizeClaimService } from '../../loyalty/services/prize-claim.service';
+import { SeasonProgressService } from '../services/season-progress.service';
 import { NOTIFICATION_QUEUE } from '../../notifications/notifications.constants';
 import { EmailNotificationService } from '../../notifications/services/email-notification.service';
 import { NotificationService } from '../../notifications/services/notification.service';
@@ -237,6 +238,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         { provide: LoyaltyService, useValue: sideChannel() },
         { provide: GamificationService, useValue: sideChannel() },
         { provide: HeroWallService, useValue: sideChannel() },
+        { provide: SeasonProgressService, useValue: sideChannel() },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -662,10 +664,13 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       expect(data(await call('GET', '/loyalty/prize-claim/status', short))).toMatchObject({
         rank: 1,
         eligiblePrizeType: 'discount',
+        // One bag was all that kept rank 1 from the grand prize.
+        bagsShort: 1,
       });
       expect(data(await call('GET', '/loyalty/prize-claim/status', enough))).toMatchObject({
         rank: 2,
         eligiblePrizeType: 'grand_prize',
+        bagsShort: null,
       });
 
       const refused = await call('POST', '/voting/claim-prize', short);
@@ -685,6 +690,41 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       const grand = await call('POST', '/voting/claim-prize', enough);
       expect(grand.status).toBe(201);
       expect(data(grand)).toMatchObject({ isWinner: true, rank: 2, hasClaimed: true });
+    });
+
+    it('says how many bags short only when the bags alone kept a player from the grand prize', async () => {
+      await player(100, { bags: 18 });
+      const behind = await player(90, { bags: 2 });
+      const qualifiedLow = await player(80, { bags: 18 });
+      const cycleId = await ballotSeason({ minimumBags: 18, recipientCount: 1 });
+      await voteFor(cycleId, behind);
+      await closeBallot(cycleId);
+
+      // Rank 2 with the bags would still sit behind the qualified rank 1.
+      expect(data(await call('GET', '/loyalty/prize-claim/status', behind))).toMatchObject({
+        rank: 2,
+        eligiblePrizeType: 'discount',
+        bagsShort: null,
+      });
+      // Rank 3 reached the bar: points, not bags, kept it out.
+      expect(data(await call('GET', '/loyalty/prize-claim/status', qualifiedLow))).toMatchObject({
+        rank: 3,
+        bagsShort: null,
+      });
+    });
+
+    it('says nothing about bags when the season elected no grand prize', async () => {
+      const short = await player(100, { bags: 17 });
+      await player(90, { bags: 18 });
+      const cycleId = await ballotSeason({ minimumBags: 18, recipientCount: 1 });
+      // Nobody voted: no grand prize, everyone ranked is paid the discount.
+      await closeBallot(cycleId);
+
+      expect(data(await call('GET', '/loyalty/prize-claim/status', short))).toMatchObject({
+        rank: 1,
+        eligiblePrizeType: 'discount',
+        bagsShort: null,
+      });
     });
 
     it('names fewer winners than slots when fewer reach the bar, and adds no one short of it', async () => {
@@ -1514,6 +1554,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         // own default ("Top 0" otherwise).
         recipientCount: null,
         discountPercent: 10,
+        bagsShort: null,
       });
       expect(reply.status).toBe(400);
       expect(reply.json['code']).toBe('CHALLENGE_NOT_ENDED');

@@ -93,6 +93,14 @@ export interface LeaderboardEntry {
    * versions that predate this field.
    */
   isAnonymous: boolean;
+  /**
+   * Would win the live season's grand prize if it closed now: among the first
+   * `recipientCount` players with the season's minimum bags. False here; the
+   * controller marks it (`SeasonProgressService.markPrizeNow`). A fact the close makes public
+   * anyway; no other player's bag count is ever sent. False with no season
+   * in play, or while it is not known yet.
+   */
+  prizeNow: boolean;
   percentile?: number;
 }
 
@@ -1067,6 +1075,7 @@ export class LoyaltyService {
       totalPoints: doc.totalPoints ?? 0,
       isCurrentUser: doc.userId.equals(currentUserObjectId),
       isAnonymous: !showReal || !hasName,
+      prizeNow: false,
     };
   }
 

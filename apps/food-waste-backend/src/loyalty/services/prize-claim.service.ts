@@ -22,6 +22,7 @@ import {
   SeasonStandingsService,
 } from '../../voting/services/season-standings.service';
 import { findClaimableSeason, hasGrandPrize } from '../../voting/utils/claimable-season.util';
+import { grandPrizeBagBar, winsOnceQualified } from '../../voting/utils/season-bags.util';
 import { outranking } from '../constants/leaderboard-ranking';
 import { LoyaltyAccount, LoyaltyAccountDocument } from '../schemas/loyalty-account.schema';
 import {
@@ -109,6 +110,7 @@ export class PrizeClaimService {
         recipientCount: null,
         // No season has ended: the percent a season runs at unless set.
         discountPercent: DEFAULT_SEASON_DISCOUNT_PERCENT,
+        bagsShort: null,
       };
     }
 
@@ -120,6 +122,11 @@ export class PrizeClaimService {
         : (await this.winsGrandPrize(userId, season))
           ? PrizeType.GRAND_PRIZE
           : PrizeType.DISCOUNT;
+
+    const bagsShort =
+      rank === null || eligiblePrizeType === PrizeType.GRAND_PRIZE
+        ? null
+        : await this.bagsShortOf(userId, season, rank);
 
     const existing = await this.prizeClaimModel.findOne({
       userId: new Types.ObjectId(userId),
@@ -136,6 +143,8 @@ export class PrizeClaimService {
       recipientCount: season.recipientCount,
       // The percent the app prints on the discount; the season's, set by the admin.
       discountPercent: season.discountPercent,
+      // How many bags kept a ranked player from the grand prize, or null.
+      bagsShort,
     };
   }
 
@@ -207,6 +216,34 @@ export class PrizeClaimService {
     }
     const winners = await this.seasonStandings.winners(season);
     return winners.some(w => w.userId === userId);
+  }
+
+  /**
+   * The bags this ranked player missed the grand prize by, for the result
+   * card ("3 bags short"), or null when the bags were not what kept them
+   * from it: the season elected no grand prize, they reached the bar, or
+   * their rank would not have won even with the bags
+   * (`winsOnceQualified` over the season's winners). Counted as the winners
+   * were, up to the close.
+   */
+  private async bagsShortOf(
+    userId: string,
+    season: VotingCycleDocument,
+    rank: number,
+  ): Promise<number | null> {
+    if (!hasGrandPrize(season)) {
+      return null;
+    }
+    const bar = grandPrizeBagBar(season);
+    const until = season.standingsFrozenAt ?? season.cycleEndDate;
+    const [bags, winners] = await Promise.all([
+      this.seasonStandings.bagsOf(userId, season, until),
+      this.seasonStandings.winners(season),
+    ]);
+    if (bags >= bar) {
+      return null;
+    }
+    return winsOnceQualified(winners, season.recipientCount, { userId, rank }) ? bar - bags : null;
   }
 
   /**

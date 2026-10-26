@@ -47,3 +47,26 @@ export function seasonBagsExpr(season: BagSeason, until: Date): Record<string, u
     },
   };
 }
+
+/**
+ * Would a player at `rank` win the grand prize once they reach the bar,
+ * given the season's winners as they stand (best rank first)? Yes when they
+ * already are a winner, when fewer players qualify than there are slots (a
+ * slot is free), or when the last winner ranks below them (they would take
+ * that slot). The rule `SeasonStandingsService.winners` applies: the first
+ * `recipientCount` qualified players in rank order.
+ */
+export function winsOnceQualified(
+  winners: readonly { userId: string; rank: number }[],
+  recipientCount: number,
+  player: { userId: string; rank: number },
+): boolean {
+  if (recipientCount <= 0) {
+    return false;
+  }
+  if (winners.some(w => w.userId === player.userId)) {
+    return true;
+  }
+  const last = winners[recipientCount - 1];
+  return last === undefined || last.rank > player.rank;
+}

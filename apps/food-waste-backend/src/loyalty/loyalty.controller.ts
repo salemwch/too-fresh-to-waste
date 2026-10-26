@@ -26,11 +26,13 @@ import {
 } from './dto/loyalty-account.dto';
 import { HeroWallConsentResponseDto, UpdateHeroWallDto } from './dto/hero-wall.dto';
 import { ClaimDiscountDto } from './dto/prize-claim.dto';
+import { SeasonProgressResponseDto } from './dto/season-progress.dto';
 import { LoyaltyService } from './loyalty.service';
 import { GamificationService } from './services/gamification.service';
 import { HeroWallService } from './services/hero-wall.service';
 import { PrizeClaimService } from './services/prize-claim.service';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
+import { SeasonProgressService } from '../voting/services/season-progress.service';
 
 /**
  * LoyaltyController
@@ -46,6 +48,7 @@ export class LoyaltyController {
     private readonly gamificationService: GamificationService,
     private readonly prizeClaimService: PrizeClaimService,
     private readonly heroWallService: HeroWallService,
+    private readonly seasonProgress: SeasonProgressService,
   ) {}
 
   // =============================================================================
@@ -223,7 +226,9 @@ export class LoyaltyController {
   @ApiResponse({ status: 200, description: 'Neighborhood retrieved successfully' })
   @ApiResponse({ status: 404, description: 'User not found on leaderboard' })
   async getNeighborhood(@GetUser('id') userId: string) {
-    const data = await this.loyaltyService.getNeighborhood(userId);
+    const around = await this.loyaltyService.getNeighborhood(userId);
+    const { entries } = await this.seasonProgress.markPrizeNow(around);
+    const data = { ...around, entries };
     return { message: 'Neighborhood retrieved successfully', data };
   }
 
@@ -254,8 +259,37 @@ export class LoyaltyController {
   ) {
     const parsedLimit = limit ? Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100) : 50;
     const parsedOffset = offset ? Math.max(parseInt(offset, 10) || 0, 0) : 0;
-    const data = await this.loyaltyService.getLeaderboard(userId, parsedLimit, parsedOffset);
+    const page = await this.loyaltyService.getLeaderboard(userId, parsedLimit, parsedOffset);
+    const data = { ...page, ...(await this.seasonProgress.markPrizeNow(page)) };
     return { message: 'Leaderboard retrieved successfully', data };
+  }
+
+  // =============================================================================
+  // SEASON PROGRESS (the grand prize bag bar)
+  // =============================================================================
+
+  @Get('season-progress')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "The caller's race for the season's grand prize",
+    description:
+      'Bags saved this season against its minimum, rank, and whether the caller would win the ' +
+      'grand prize now or once qualified. data is null when no season is in play.',
+  })
+  @ApiResponse({ status: 200, description: 'Season progress', type: SeasonProgressResponseDto })
+  async getSeasonProgress(@GetUser('id') userId: string): Promise<SeasonProgressResponseDto> {
+    const data = await this.seasonProgress.progressOf(userId);
+    return { message: 'Season progress retrieved', data };
+  }
+
+  @Post('season-progress/locked-in-seen')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Record that the "spot locked in" sheet was shown for the season in play',
+  })
+  @ApiResponse({ status: 204, description: 'Recorded (nothing to record with no season in play)' })
+  async markLockedInSeen(@GetUser('id') userId: string): Promise<void> {
+    await this.seasonProgress.markLockedInSeen(userId);
   }
 
   // =============================================================================

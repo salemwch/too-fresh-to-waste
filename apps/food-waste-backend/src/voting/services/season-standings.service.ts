@@ -747,6 +747,20 @@ export class SeasonStandingsService {
   }
 
   /**
+   * The bags one player saved in the season up to `until`, counted as the
+   * winners are (`seasonBagsExpr`). 0 for a player with no loyalty account.
+   */
+  async bagsOf(userId: string, season: BagSeason, until: Date): Promise<number> {
+    const [row] = await this.loyaltyModel
+      .aggregate<{ bags: number }>([
+        { $match: { userId: new Types.ObjectId(userId) } },
+        { $project: { _id: 0, bags: seasonBagsExpr(season, until) } },
+      ])
+      .exec();
+    return row?.bags ?? 0;
+  }
+
+  /**
    * The grand prize winners on the live leaderboard: a season not frozen.
    * See {@link winners}.
    *

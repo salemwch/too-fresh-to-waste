@@ -54,6 +54,7 @@ Unknown cycle ids answer 404 `VOTING_CYCLE_NOT_FOUND`. Route ids go through
 | `Vote`                       | one per `(cycleId, userId)` (unique), `prizeId`, `pointsSnapshot`, `votedAt`                                                                                                                                                                                  |
 | `VotingEligibility`          | snapshot taken when the ballot opens: unique `(cycleId, userId)`, `pointsSnapshot`                                                                                                                                                                            |
 | `SeasonStanding`             | the frozen leaderboard: unique `(cycleId, userId)` and unique `(cycleId, rank)`, plus the winner-notice settlement fields                                                                                                                                     |
+| `SeasonQualifyReminder`      | one last-week reminder per `(cycleId, userId)` (unique), `bagsToQualify`, `outcome`                                                                                                                                                                           |
 | `VotingAuditLog`             | admin and cron transitions per cycle; TTL 2 years on `createdAt`                                                                                                                                                                                              |
 | `voting_season_dates_lock`   | no schema: one lock document (`owner`, `lockedUntil`) held while a create or a date edit checks and writes                                                                                                                                                    |
 | `Counter` (id `votingCycle`) | source of `cycleNumber`                                                                                                                                                                                                                                       |
@@ -64,12 +65,14 @@ stops a double claim.
 
 ## Jobs and events
 
-| Job                               | Schedule constant            | Lock (`CronLockName`)        | Does                                                                                           |
-| --------------------------------- | ---------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| `VotingCron.checkCommunityGoal`   | `VOTING_COMMUNITY_GOAL`      | `VOTING_CYCLE_TRANSITION`    | goal met: open the ballot and snapshot eligibility; end date passed: expire                    |
-| `VotingCron.checkBallotClose`     | `VOTING_BALLOT_CLOSE`        | `VOTING_TALLY`               | close and tally a ballot past `ballotClosesAt`; finish a tally stuck in `TALLYING` over 10 min |
-| `VotingCron.retryFailedSnapshots` | `VOTING_SNAPSHOT_RETRY`      | `VOTING_CLEANUP`             | retries the snapshot of a `BALLOT_OPEN` season with `snapshotReady` false                      |
-| `SeasonWinnerNoticeSweepTask`     | `SEASON_WINNER_NOTICE_SWEEP` | `SEASON_WINNER_NOTICE_SWEEP` | queues again the winner pushes whose job was lost                                              |
+| Job                                    | Schedule constant            | Lock (`CronLockName`)        | Does                                                                                           |
+| -------------------------------------- | ---------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `VotingCron.checkCommunityGoal`        | `VOTING_COMMUNITY_GOAL`      | `VOTING_CYCLE_TRANSITION`    | goal met: open the ballot and snapshot eligibility; end date passed: expire                    |
+| `VotingCron.checkBallotClose`          | `VOTING_BALLOT_CLOSE`        | `VOTING_TALLY`               | close and tally a ballot past `ballotClosesAt`; finish a tally stuck in `TALLYING` over 10 min |
+| `VotingCron.retryFailedSnapshots`      | `VOTING_SNAPSHOT_RETRY`      | `VOTING_CLEANUP`             | retries the snapshot of a `BALLOT_OPEN` season with `snapshotReady` false                      |
+| `SeasonWinnerNoticeSweepTask`          | `SEASON_WINNER_NOTICE_SWEEP` | `SEASON_WINNER_NOTICE_SWEEP` | queues again the winner pushes whose job was lost                                              |
+| `SeasonLiveWinnersTask.refreshWinners` | `SEASON_LIVE_WINNERS`        | `SEASON_LIVE_WINNERS`        | stores who would win the live season's grand prize now in Redis (`season:live-winners:<id>`)   |
+| `SeasonLiveWinnersTask.sendReminders`  | `SEASON_QUALIFY_REMINDER`    | `SEASON_QUALIFY_REMINDER`    | last week of a season: one push to each prize-rank player short of `minimumBags`               |
 
 Queue: `SeasonWinnerNotifierService` adds a `season-winner-notice` job to the
 `notifications` queue (`NOTIFICATION_QUEUE`); `SeasonWinnerNoticeProcessor`
@@ -132,6 +135,20 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   those rows owed the push; the claim, the claim status, `my-prize` and the
   admin winners list read it. A season created without `minimumBags` stores 18
   (`DEFAULT_SEASON_MINIMUM_BAGS`).
+- **Live race** (`season-progress.service.ts`, owner 2026-10-26, concept D):
+  `GET /loyalty/season-progress` gives the caller their season bags against the
+  bar, their rank, and whether they would win now (`prizeNow`) or once qualified
+  (`winsOnceQualified`: fewer winners than slots, or the last winner ranks below
+  them). Leaderboard rows carry `prizeNow`. Who would win is `winners` on the
+  live season, computed by the cron every 5 minutes, never on a request (about
+  30 s at 475k accounts when few qualify); stored with the rule it was computed
+  under, and read as unknown once the admin changes the bar, the slots or the
+  dates. No other player's bag count is ever sent. The one-time "spot locked in"
+  sheet is `LoyaltyAccount.seasonLockedInSeenCycleId`.
+- **Bags short** (`PrizeClaimService.getClaimStatus`): `bagsShort` is set only
+  when the bags alone kept a ranked player from an elected grand prize.
+- **Qualify reminder** (`season-qualify-reminder.service.ts`): at most one per
+  player per season, the row written before the push.
 - **One claimable season** (`utils/claimable-season.util.ts`): the latest closed
   season (`COMPLETED`, `EXPIRED`, `ARCHIVED`), read by both the grand prize and
   the discount. A season without a grand prize (`winnerPrizeId` unset) answers
@@ -163,4 +180,5 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   `season-goal-expiry.integration.spec.ts`,
   `season-discount-percent.integration.spec.ts`,
   `season-field-locks.integration.spec.ts`,
-  `season-winner-notice.integration.spec.ts`
+  `season-winner-notice.integration.spec.ts`,
+  `season-progress.integration.spec.ts`

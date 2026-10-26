@@ -210,9 +210,11 @@ const buildMocks = (accounts: FakeAccount[] = defaultAccounts()) => {
   // standingOf: never consulted for a season without frozen standings.
   // winners: SeasonStandingsService's grand prize list, as it reads when every
   // player reaches the season's bag bar: the first `recipientCount` of the
-  // leaderboard (the real-MongoDB specs cover the bar itself).
+  // leaderboard (the real-MongoDB specs cover the bar itself). bagsOf answers
+  // in step: every player has more bags than any bar, so none is ever short.
   const seasonStandings = {
     standingOf: jest.fn(),
+    bagsOf: jest.fn().mockResolvedValue(Number.MAX_SAFE_INTEGER),
     winners: jest.fn(async (season: { recipientCount: number }) => {
       const ranked = await Promise.resolve(
         accounts
@@ -278,6 +280,7 @@ describe('PrizeClaimService', () => {
         targetReached: false,
         recipientCount: null,
         discountPercent: 10,
+        bagsShort: null,
       });
     });
 

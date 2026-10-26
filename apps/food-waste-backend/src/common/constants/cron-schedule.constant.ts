@@ -45,6 +45,8 @@ export const CronSchedule = {
   REVIEW_OWNER_NOTICE_SWEEP: '35 0-59/5 * * * *',
   /** Every 5 minutes from minute 3, at :50. */
   SEASON_WINNER_NOTICE_SWEEP: '50 3-59/5 * * * *',
+  /** Every 5 minutes from minute 1, at :40. */
+  SEASON_LIVE_WINNERS: '40 1-59/5 * * * *',
   /** Every 5 minutes from minute 0, at :45. */
   LOYALTY_ORDER_COMPLETION_SWEEP: '45 0-59/5 * * * *',
   /** Every 5 minutes from minute 3, at :25. */
@@ -63,6 +65,8 @@ export const CronSchedule = {
   PRIVATE_UPLOAD_SWEEP: '40 43 * * * *',
   /** Hourly at :53:35. */
   LOYALTY_OWED_ORDER_SWEEP: '35 53 * * * *',
+  /** Hourly at :27:20. */
+  SEASON_QUALIFY_REMINDER: '20 27 * * * *',
 } as const;
 
 export type CronScheduleName = keyof typeof CronSchedule;

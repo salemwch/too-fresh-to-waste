@@ -49,6 +49,7 @@ import { PrizeClaim, PrizeClaimSchema } from '../../loyalty/schemas/prize-claim.
 import { GamificationService } from '../../loyalty/services/gamification.service';
 import { HeroWallService } from '../../loyalty/services/hero-wall.service';
 import { PrizeClaimService } from '../../loyalty/services/prize-claim.service';
+import { SeasonProgressService } from '../services/season-progress.service';
 import { NOTIFICATION_QUEUE } from '../../notifications/notifications.constants';
 import { EmailNotificationService } from '../../notifications/services/email-notification.service';
 import { NotificationService } from '../../notifications/services/notification.service';
@@ -185,6 +186,7 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
         { provide: LoyaltyService, useValue: sideChannel() },
         { provide: GamificationService, useValue: sideChannel() },
         { provide: HeroWallService, useValue: sideChannel() },
+        { provide: SeasonProgressService, useValue: sideChannel() },
       ],
     })
       .overrideGuard(JwtAuthGuard)

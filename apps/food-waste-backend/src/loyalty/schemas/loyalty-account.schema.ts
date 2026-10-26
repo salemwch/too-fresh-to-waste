@@ -540,6 +540,14 @@ export class LoyaltyAccount {
 
   @Prop({ type: HeroWallConsent, default: () => ({}) })
   heroWall!: HeroWallConsent;
+
+  /**
+   * The season whose "spot locked in" sheet this player has seen
+   * (`SeasonProgressService.markLockedInSeen`): the app shows it once per
+   * season, on any device. Null until the first one.
+   */
+  @Prop({ type: Types.ObjectId, ref: 'VotingCycle', default: null })
+  seasonLockedInSeenCycleId?: Types.ObjectId | null;
 }
 
 export type LoyaltyAccountDocument = LoyaltyAccount & Document;
