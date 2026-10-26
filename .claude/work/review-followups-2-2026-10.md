@@ -211,40 +211,41 @@ frontmatter passed locally.
 Raw output: `review-followups-2-wave-findings.md` (Lens 1 L1-L19, Lens 2
 D-1..D-9, Lens 3 F-1..F-11, Lens 4 RG/MA/BV). Two agents, split by files.
 
-- [ ] W2-A Season close (`season-standings.service.ts`, notifier): a takeover or
-      retry can never mix two rankings or hit E11000 on `{cycleId, rank}` (L1,
-      L2, D-3, F-4: re-rank the whole draft set from scratch before the close,
-      with the lease checked before ranking and before the close); the winner
-      push goes out only once the season is closed, and its window counts from
-      `standingsFrozenAt` (L3, L4, D-1, D-2); a freeze resumed past the drafts'
-      TTL starts over (L5); cleanup inside the `try` (L6); a close that no
-      longer matches releases its freeze and clears drafts and standings (L7,
-      D-5, F-6); ACTIVE is re-checked at ranking (F-5); expiry re-checks the end
-      date (L8); TTL index read from the live collection (RG-1). D-4 (points
-      read per batch, not one instant) is recorded as a decision, not changed.
-- [ ] W2-A Season dates and tally (`voting.service.ts`, cron): end must be after
-      start, with its own code through the full chain (L9); two concurrent
-      creates or date edits cannot both pass the overlap check (L10); an
-      unchanged start resent is not refused (L11); "same day" overlap made
+- [x] W2-A (e20353f2) Season close (`season-standings.service.ts`, notifier): a
+      takeover or retry can never mix two rankings or hit E11000 on
+      `{cycleId, rank}` (L1, L2, D-3, F-4: re-rank the whole draft set from
+      scratch before the close, with the lease checked before ranking and before
+      the close); the winner push goes out only once the season is closed, and
+      its window counts from `standingsFrozenAt` (L3, L4, D-1, D-2); a freeze
+      resumed past the drafts' TTL starts over (L5); cleanup inside the `try`
+      (L6); a close that no longer matches releases its freeze and clears drafts
+      and standings (L7, D-5, F-6); ACTIVE is re-checked at ranking (F-5);
+      expiry re-checks the end date (L8); TTL index read from the live
+      collection (RG-1). D-4 (points read per batch, not one instant) is
+      recorded as a decision, not changed.
+- [x] W2-A (e20353f2) Season dates and tally (`voting.service.ts`, cron): end
+      must be after start, with its own code through the full chain (L9); two
+      concurrent creates or date edits cannot both pass the overlap check (L10);
+      an unchanged start resent is not refused (L11); "same day" overlap made
       consistent between README and code, from how `cycleEndDate` is read (F-9);
       `tallyLastError` written when `resumeTally` finds nothing, and the last
       attempt logged (L12); the in-progress freeze clause and the 500-char cut
       tested (RG-2, RG-3); `ACCOUNT_INACTIVE` tested on an EXPIRED season's
       discount and a COMPLETED season nobody voted in (RG-4).
-- [ ] W2-B Loyalty: a retried purchase-streak step counts in the order's season
+- [x] W2-B Loyalty: a retried purchase-streak step counts in the order's season
       (L13); the owed-points sweep reaches every owed order in its window
       whatever the volume ahead of it (L14, F-7); it never creates or pays a
       loyalty account for a closed or anonymised user (L15); the index tests
       explain the query the service sends (BV-3).
-- [ ] W2-B Web toast: a toast the user dismissed is not reused (L17). Mobile
+- [x] W2-B Web toast: a toast the user dismissed is not reused (L17). Mobile
       leaderboard: no tier or percent is projected while the claim status is
       loading, failed or `recipientCount: null` (L18, RG-5); fixtures and the
       comment send `null` like the server (BV-1, F-8).
-- [ ] W2-B Scripts: secrets never on a command line (`encode()` reads env,
+- [x] W2-B Scripts: secrets never on a command line (`encode()` reads env,
       F-10); the raw username masked too, and no `:`-only mask for an empty
       username (L19, F-11); a behavioural test of the scripts' mask set and of
       `mutate-changed.sh`'s merge-base exit and rename listing (BV-2, RG-6).
-- [ ] W2-B Leftovers of the RabbitMQ removal: the parity spec's claim and stale
+- [x] W2-B Leftovers of the RabbitMQ removal: the parity spec's claim and stale
       `module: null` comment say what is true (events whose handler did real
       work in a registered module kept `@OnEvent`; the rest retired, named)
       (F-1); RABBITMQ keys out of the boot spec, `sensitive-env-keys`,
@@ -252,8 +253,14 @@ D-1..D-9, Lens 3 F-1..F-11, Lens 4 RG/MA/BV). Two agents, split by files.
       them (F-2, D-8); security and md-file docs and the dependency-history
       `minimatch` line corrected (D-6, D-7); the leaderboard cache TTL comment
       (D-8).
-- [ ] Owner call (asked 2026-10-26): F-3, the grand prize ignores
-      `MIN_BAGS_FOR_DISCOUNT` while the shared comment says both claims need it.
+- [x] Owner call (asked 2026-10-26, answered the same day): F-3, the grand prize
+      ignores `MIN_BAGS_FOR_DISCOUNT` while the shared comment says both claims
+      need it.
+- [x] F-3 (b5f12032, owner 2026-10-26): the grand prize goes to the first
+      `recipientCount` ranks whose bags in the season reach its `minimumBags`
+      (18 by default); claim, claim status, my-prize, admin list and the push
+      read one list; real-MongoDB tests for 17 / 18 bags, 0 bags, a bar of 5,
+      the default 18 and fewer qualified than slots.
 - [ ] Recorded, not in this wave: admin UI for `tallyAttempts` /
       `tallyLastError` and `completionPending.parkedAt` (MA-1, MA-2: a design
       decision); admin `cancel-reservation` can release bags orders hold (L16,
@@ -357,6 +364,41 @@ D-1..D-9, Lens 3 F-1..F-11, Lens 4 RG/MA/BV). Two agents, split by files.
   like `VOTING_DISCOUNT_LOCKED_AFTER_CLAIM`, whose display the web save test
   already covers, and `season-field-locks.integration.spec.ts` asserts both
   codes over HTTP. A web test per code would assert the same mechanism again.
+
+- 2026-10-26 D-4 (W2-A, recorded, not changed): the close reads points per
+  1000-account batch, not at one instant, so points earned while a big season is
+  staged can land in a later batch. Batching stays: one read of every account at
+  one instant needs a snapshot or a transaction, and a transaction aborts past
+  MongoDB's 60 s limit (the W-C reason). Re-measured, because W2-A re-ranks the
+  whole draft set and ranks only ACTIVE users through a `$lookup`: 500,000
+  accounts (475,000 ranked) close in 248 s, ranking 73 s (was 185 s / 62 s at
+  W-C; one run under load measured 339 s / 107 s).
+- 2026-10-26 W2-A (e20353f2): a takeover clears every earlier row before it
+  ranks, renews its lease while the one ranking aggregation runs, and merges
+  with `whenMatched: 'fail'`; a freeze older than its drafts' TTL less a day
+  starts over. The season dates lock is a MongoDB lock collection
+  (`voting_season_dates_lock`, the `schema_migrations_lock` pattern). Rejected:
+  `CronLockService` (Redis, scheduler-role gated, fails closed). F-9:
+  `cycleEndDate` is an exclusive instant everywhere it is read (cron, bag
+  progress, both apps' countdowns), so the README now says so; no behaviour
+  changed. End not after start is 400 `VOTING_SEASON_ENDS_BEFORE_START`.
+- 2026-10-26 owner, F-3 (b5f12032): the grand prize asks the season's
+  `minimumBags` bags saved in that season (order rows of `pointsHistory` from
+  `cycleStartDate` to the close, `bagCount` defaulting to 1, as
+  `getEligibleUsersForCycle` counts them). A top rank short of it keeps their
+  rank, and the discount if they have `MIN_BAGS_FOR_DISCOUNT`, and is passed
+  over: the prize goes to the next qualified rank; fewer qualified players than
+  slots means fewer winners. `DEFAULT_SEASON_MINIMUM_BAGS = 18` (shared) is
+  stored on a season created without one and pre-fills the admin form (was a
+  local 50). `SeasonStandingsService.winners` is the one computation; the close
+  stores its result on the season (`grandPrizeWinnerIds`, `select: false`
+  because `GET voting/active` sends the season to every player) and marks those
+  rows owed the push, so a claim-status request never walks the ranking.
+  Rejected: computing on every read (a season where few reach the bar walks
+  every rank per request) and a standings flag (needs a new index). Refusal: the
+  existing `VOTING_PRIZE_TOP_ONLY`, its copy now naming the bags. Cost: the walk
+  stops at the last winner; with nobody qualified (the scale fixture) the
+  500,000-account close took 276 s.
 
 ## Open questions
 
