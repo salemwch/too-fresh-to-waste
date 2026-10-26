@@ -87,8 +87,15 @@ frontmatter passed locally.
       reserve/cancel-reservation sync sold-out status (F2); admin restore branch
       and its `OFFER_CHANGED` guard tested (RG-1); web bulk refusals use the
       generated `BulkOfferActionResultDto` (MA-1).
-- [ ] W-G Notifications: a malformed `target.userId` answers `INVALID_TARGET`
-      again (L1-21).
+- [x] W-G Notifications: a malformed `target.userId` answers `INVALID_TARGET`
+      again (L1-21). Done 2026-10-26, test only: the failure does not happen
+      today. `PushNotificationService.send` is called only from
+      `NotificationService.dispatchNotification`, which runs only after
+      `sendNotification`'s `OBJECT_ID_PATTERN` check (83f9bbaa); the admin
+      `POST /notifications/send`, bulk, triggered and queued sends all pass
+      through it. The gap was verification: the check was tested on email only.
+      The spec now covers push too, including a 12-character id that
+      `Types.ObjectId.isValid` accepts (an email-only guard goes red).
 - [x] W-H Web (+ owner decision 4: no fixed "10%" copy left in web or mobile;
       every string reads the season's percent, en / fr / ar): an error toast is
       dismissed by the next success (L1-24, 3 sites); admin winners page test
