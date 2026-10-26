@@ -96,8 +96,10 @@ export const DEFAULT_SEASON_BAG_TARGET = 30000;
  * A freeze of the season's standings in progress (`SeasonStandingsService`).
  *
  * Set when a freeze starts and removed by the write that closes the season,
- * so a season carries one only while it is still in play (ACTIVE or
- * TALLYING): readers never see a season closed on a half-written ranking.
+ * or, with its ranking, by a run whose close no longer applies (the goal met
+ * during an expiry), so a season carries one only while it is still in play
+ * (ACTIVE or TALLYING): readers never see a season closed on a half-written
+ * ranking.
  */
 @Schema({ _id: false })
 export class StandingsFreeze {
@@ -223,9 +225,10 @@ export class VotingCycle {
 
   /**
    * When the season's leaderboard was frozen into `SeasonStanding`: set in
-   * the same write, and the same transaction, as the status change that
-   * closes the season (COMPLETED or EXPIRED). From then on its winners and
-   * its claim ranks are read from that record, never from live points.
+   * the same write as the status change that closes the season (COMPLETED or
+   * EXPIRED). From then on its winners and its claim ranks are read from that
+   * record, never from live points, and its winner pushes are owed for
+   * SEASON_WINNER_NOTICE_WINDOW_MS from this instant.
    *
    * Null on every season closed before the record existed. Those are still
    * ranked live (`SeasonStandingsService.winners`), because no stored record

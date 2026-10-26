@@ -66,6 +66,7 @@ interface Recipient {
 }
 
 interface ClosedSeasonPrize {
+  standingsFrozenAt?: Date | null;
   winnerPrizeId?: Types.ObjectId | null;
   winner?: { name?: string };
   prizes?: { _id: Types.ObjectId; name?: string; nameI18n?: { fr?: string; ar?: string } }[];
@@ -113,14 +114,18 @@ function messageOf(error: unknown): string {
  *
  * The obligation is written with the close: SeasonStandingsService marks the
  * winners' `SeasonStanding` rows `winnerNoticePending` when it ranks them,
- * before the season reads as closed, so a crash after the close cannot lose it. After the commit
- * the close queues one job per season (`seasonWinnerNoticeJobId`); the job
- * pushes each owed winner and records it (`winnerNotifiedAt`), so a retry
- * pushes only who is left. `sendOwed`, every five minutes, queues the season
- * again when its job was lost (a failed enqueue, a crash, Redis losing its
- * data) or ran out of attempts, each season waiting longer after each time. FCM has no idempotency key: a push accepted
- * whose record was then lost is pushed again, once. A push still owed
- * SEASON_WINNER_NOTICE_WINDOW_MS after the close is dropped.
+ * before the season reads as closed, so a crash after the close cannot lose
+ * it. A marked row is owed only once its season is closed
+ * (`VotingCycle.standingsFrozenAt`): a close that ranked and then failed
+ * pushes nobody (L3, D-1). After the close the season's job is queued
+ * (`seasonWinnerNoticeJobId`); the job pushes each owed winner and records it
+ * (`winnerNotifiedAt`), so a retry pushes only who is left. `sendOwed`, every
+ * five minutes, queues the season again when its job was lost (a failed
+ * enqueue, a crash, Redis losing its data) or ran out of attempts, each
+ * season waiting longer after each time. FCM has no idempotency key: a push
+ * accepted whose record was then lost is pushed again, once. A push still
+ * owed SEASON_WINNER_NOTICE_WINDOW_MS after the close (`standingsFrozenAt`,
+ * not when the rows were ranked, L4) is dropped.
  *
  * The winners are the frozen ranks, so the people told they won are the
  * people who can claim (an account with 0 points is never one).
@@ -180,12 +185,19 @@ export class SeasonWinnerNotifier {
       return 0;
     }
     const cycleObjectId = new Types.ObjectId(cycleId);
+    const cycle = await this.cycleModel
+      .findById(cycleObjectId)
+      .select('standingsFrozenAt winnerPrizeId winner.name prizes._id prizes.name prizes.nameI18n')
+      .lean<ClosedSeasonPrize>()
+      .exec();
+    // Owed only once the season reads as closed (a close that ranked and
+    // then failed owes nothing yet, L3), and for the window after the close.
+    const closedAt = cycle?.standingsFrozenAt ?? null;
+    if (closedAt === null || closedAt.getTime() < now.getTime() - SEASON_WINNER_NOTICE_WINDOW_MS) {
+      return 0;
+    }
     const owed = await this.standingModel
-      .find({
-        cycleId: cycleObjectId,
-        winnerNoticePending: true,
-        createdAt: { $gte: new Date(now.getTime() - SEASON_WINNER_NOTICE_WINDOW_MS) },
-      })
+      .find({ cycleId: cycleObjectId, winnerNoticePending: true })
       .sort({ rank: 1 })
       .select('userId rank')
       .lean<OwedWinner[]>()
@@ -194,18 +206,11 @@ export class SeasonWinnerNotifier {
       return 0;
     }
 
-    const [cycle, recipients] = await Promise.all([
-      this.cycleModel
-        .findById(cycleObjectId)
-        .select('winnerPrizeId winner.name prizes._id prizes.name prizes.nameI18n')
-        .lean<ClosedSeasonPrize>()
-        .exec(),
-      this.userModel
-        .find({ _id: { $in: owed.map(row => row.userId) } })
-        .select('status preferences.language')
-        .lean<Recipient[]>()
-        .exec(),
-    ]);
+    const recipients = await this.userModel
+      .find({ _id: { $in: owed.map(row => row.userId) } })
+      .select('status preferences.language')
+      .lean<Recipient[]>()
+      .exec();
     const recipientById = new Map(recipients.map(user => [user._id.toString(), user]));
 
     let settled = 0;
@@ -293,10 +298,11 @@ export class SeasonWinnerNotifier {
   }
 
   /**
-   * The catch-up: queues again every season with a winner push owed for
-   * longer than the grace, at most SWEEP_SEASONS. A season whose job still
-   * waits, runs or backs off is not queued twice (same job id). Drops pushes
-   * owed past the window. Returns how many seasons it queued.
+   * The catch-up: queues again every season closed longer ago than the grace
+   * with a winner push still owed, at most SWEEP_SEASONS. A season whose job
+   * still waits, runs or backs off is not queued twice (same job id). Drops
+   * the pushes of a season closed before the window. Returns how many seasons
+   * it queued.
    *
    * Each season it queues steps aside before it is taken again (`nextSweepAt`
    * on its rows, doubling from the grace), and a row never swept is read
@@ -304,32 +310,37 @@ export class SeasonWinnerNotifier {
    * newer season's winners are reached by the next one (L1-16).
    */
   async sendOwed(now: Date = new Date()): Promise<number> {
-    const windowStart = new Date(now.getTime() - SEASON_WINNER_NOTICE_WINDOW_MS);
-    const dropped = await this.standingModel
-      .updateMany(
-        { winnerNoticePending: true, createdAt: { $lt: windowStart } },
-        {
-          $set: { winnerNoticePending: false, winnerNoticeOutcome: WINNER_NOTICE_OUTCOMES.EXPIRED },
-        },
-      )
-      .exec();
-    if (dropped.modifiedCount > 0) {
-      this.logger.warn(
-        `Dropped ${dropped.modifiedCount} winner push(es) not sent within the notice window`,
-      );
+    const { expired, due } = await this.owedSeasons(now);
+    if (expired.length > 0) {
+      const dropped = await this.standingModel
+        .updateMany(
+          { winnerNoticePending: true, cycleId: { $in: expired } },
+          {
+            $set: {
+              winnerNoticePending: false,
+              winnerNoticeOutcome: WINNER_NOTICE_OUTCOMES.EXPIRED,
+            },
+          },
+        )
+        .exec();
+      if (dropped.modifiedCount > 0) {
+        this.logger.warn(
+          `Dropped ${dropped.modifiedCount} winner push(es) not sent within the notice window`,
+        );
+      }
+    }
+    if (due.length === 0) {
+      return 0;
     }
 
     const owed = await this.standingModel
       .find({
         winnerNoticePending: true,
-        createdAt: {
-          $gte: windowStart,
-          $lte: new Date(now.getTime() - SEASON_WINNER_NOTICE_GRACE_MS),
-        },
+        cycleId: { $in: due },
         // Matches a missing field as well as null: never swept.
         $or: [{ winnerNoticeNextSweepAt: null }, { winnerNoticeNextSweepAt: { $lte: now } }],
       })
-      // Never swept (null) first, then the longest owed.
+      // Never swept (null) first, then the longest ranked (about the close).
       .sort({ winnerNoticeNextSweepAt: 1, createdAt: 1 })
       // A season has at most recipientCount owed rows; this bounds the read.
       .limit(SWEEP_SEASONS * 10)
@@ -355,6 +366,42 @@ export class SeasonWinnerNotifier {
       }
     }
     return queued;
+  }
+
+  /**
+   * The seasons with a winner push still pending, by where their close
+   * (`standingsFrozenAt`) puts them: past the window (`expired`), or closed
+   * longer ago than the grace and inside the window (`due`). A season not
+   * closed yet is neither: its pushes are owed once it closes (L3, L4).
+   */
+  private async owedSeasons(
+    now: Date,
+  ): Promise<{ expired: Types.ObjectId[]; due: Types.ObjectId[] }> {
+    // Few rows: the pending ones are a partial index, at most recipientCount a season.
+    const pending = await this.standingModel
+      .distinct<'cycleId', Types.ObjectId>('cycleId', { winnerNoticePending: true })
+      .exec();
+    if (pending.length === 0) {
+      return { expired: [], due: [] };
+    }
+    const seasons = await this.cycleModel
+      .find({ _id: { $in: pending }, standingsFrozenAt: { $ne: null } })
+      .select('standingsFrozenAt')
+      .lean<{ _id: Types.ObjectId; standingsFrozenAt: Date }[]>()
+      .exec();
+    const windowStart = now.getTime() - SEASON_WINNER_NOTICE_WINDOW_MS;
+    const graceEnd = now.getTime() - SEASON_WINNER_NOTICE_GRACE_MS;
+    const expired: Types.ObjectId[] = [];
+    const due: Types.ObjectId[] = [];
+    for (const season of seasons) {
+      const closedAt = season.standingsFrozenAt.getTime();
+      if (closedAt < windowStart) {
+        expired.push(season._id);
+      } else if (closedAt <= graceEnd) {
+        due.push(season._id);
+      }
+    }
+    return { expired, due };
   }
 
   /**

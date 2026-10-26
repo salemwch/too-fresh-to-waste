@@ -47,6 +47,13 @@ const createMockModel = () => ({
   countDocuments: jest.fn().mockResolvedValue(0),
   aggregate: jest.fn().mockResolvedValue([]),
   bulkWrite: jest.fn().mockResolvedValue({}),
+  // The season-dates lock (proven against MongoDB in season-field-locks.integration.spec.ts).
+  db: {
+    collection: jest.fn().mockReturnValue({
+      updateOne: jest.fn().mockResolvedValue({}),
+      deleteOne: jest.fn().mockResolvedValue({}),
+    }),
+  },
 });
 
 describe('VotingService', () => {

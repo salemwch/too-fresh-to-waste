@@ -24,6 +24,7 @@ describe('VotingCron', () => {
     findOne: jest.Mock;
     findOneAndUpdate: jest.Mock;
     updateOne: jest.Mock;
+    exists: jest.Mock;
   };
 
   beforeEach(async () => {
@@ -39,6 +40,8 @@ describe('VotingCron', () => {
       findOne: jest.fn(),
       findOneAndUpdate: jest.fn().mockResolvedValue(null),
       updateOne: jest.fn().mockResolvedValue({}),
+      // The season was closed by another writer (still TALLYING: see the integration spec).
+      exists: jest.fn().mockResolvedValue(null),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -274,6 +277,8 @@ describe('VotingCron', () => {
       await cron.checkBallotClose();
 
       expect(votingService.resumeTally).toHaveBeenCalledWith(mockCycleId.toString());
+      // Another writer closed it: a lost race, nothing to record.
+      expect(cycleModel.updateOne).not.toHaveBeenCalled();
     });
 
     it('survives the stuck tally failing again, and records why for the admin', async () => {

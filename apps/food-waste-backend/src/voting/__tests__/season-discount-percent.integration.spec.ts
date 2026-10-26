@@ -315,6 +315,11 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
     expect(created.status).toBe(201);
     const cycleId = data(created)['_id'] as string;
     expect((await asAdmin('POST', `/voting/admin/cycles/${cycleId}/activate`)).status).toBe(200);
+    // Its end date passes (expiry re-checks it, L8).
+    await cycles.collection.updateOne(
+      { _id: new Types.ObjectId(cycleId) },
+      { $set: { cycleEndDate: new Date(Date.now() - 60 * 1000) } },
+    );
     expect(await voting.expireCycle(cycleId)).not.toBeNull();
     return cycleId;
   }

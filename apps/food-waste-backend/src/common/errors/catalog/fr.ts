@@ -369,6 +369,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'La réduction de cette saison ne peut plus être modifiée : des joueurs l’ont déjà réclamée.',
   VOTING_SEASON_STARTS_IN_PAST:
     'Une saison ne peut pas commencer dans le passé. Choisissez aujourd’hui ou une date ultérieure.',
+  VOTING_SEASON_ENDS_BEFORE_START:
+    'Une saison doit se terminer après son début. Choisissez une date de fin postérieure à la date de début.',
   VOTING_SEASON_OVERLAPS:
     'Ces dates chevauchent une autre saison. Faites commencer cette saison une fois la précédente terminée.',
   VALIDATION_FAILED: 'Certaines informations ne sont pas valides. Vérifiez-les et réessayez.',

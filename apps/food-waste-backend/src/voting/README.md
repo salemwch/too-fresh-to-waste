@@ -54,6 +54,7 @@ Unknown cycle ids answer 404 `VOTING_CYCLE_NOT_FOUND`. Route ids go through
 | `VotingEligibility`          | snapshot taken when the ballot opens: unique `(cycleId, userId)`, `pointsSnapshot`                                                                                                                                                                            |
 | `SeasonStanding`             | the frozen leaderboard: unique `(cycleId, userId)` and unique `(cycleId, rank)`, plus the winner-notice settlement fields                                                                                                                                     |
 | `VotingAuditLog`             | admin and cron transitions per cycle; TTL 2 years on `createdAt`                                                                                                                                                                                              |
+| `voting_season_dates_lock`   | no schema: one lock document (`owner`, `lockedUntil`) held while a create or a date edit checks and writes                                                                                                                                                    |
 | `Counter` (id `votingCycle`) | source of `cycleNumber`                                                                                                                                                                                                                                       |
 
 Grand prize claims are `PrizeClaim` documents (`source: VOTING`), owned by the
@@ -90,19 +91,32 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
 - **Close freezes first, then flips the status**
   (`SeasonStandingsService.closeSeason`): the leaderboard is staged in batches
   into `seasonstandingdrafts` under a lease on the cycle (`standingsFreeze`,
-  taken over after `FREEZE_LEASE_MS` of silence, resumed from its last account),
-  ranked into `seasonstandings`, and only then does one guarded write set the
-  status, the winner and `standingsFrozenAt`. No transaction, so 500k accounts
-  fit; a reader never sees a half-frozen season as closed. Only accounts whose
-  user is `ACTIVE` are ranked. An expired season freezes its leaderboard too,
-  since it still pays every ranked user a discount.
+  taken over after `FREEZE_LEASE_MS` of silence, resumed from its last account,
+  started over when older than the drafts' TTL allows), ranked from scratch into
+  `seasonstandings` while the lease is renewed, and only then does one write,
+  guarded on the lease, set the status, the winner and `standingsFrozenAt`. A
+  retry or takeover never keeps rows of an earlier ranking. No transaction, so
+  500k accounts fit; a reader never sees a half-frozen season as closed. Only
+  accounts whose user is `ACTIVE` when ranked are ranked. A close that no longer
+  applies (goal met during an expiry, end date moved later) clears its ranking
+  and its freeze. Points are read per batch, not at one instant (a recorded
+  trade-off). An expired season freezes its leaderboard too, since it still pays
+  every ranked user a discount; expiry re-checks the goal and the end date.
 - **Stuck tally** (`VotingCron`): counted from `tallyStartedAt`, at most
-  `MAX_TALLY_ATTEMPTS` (5) cron attempts, each failure stored in
-  `tallyLastError` for the admin; after that only a manual tally moves it.
-- **Season dates** (`VotingService.assertSeasonDates`): a start before today
-  (UTC) is `VOTING_SEASON_STARTS_IN_PAST`, dates sharing a day with another
-  season (up to its early close, `standingsFrozenAt`) `VOTING_SEASON_OVERLAPS`
-  (both 400, on create and on a date edit).
+  `MAX_TALLY_ATTEMPTS` (5) cron attempts, each failure (or an attempt that
+  closed nothing) stored in `tallyLastError` for the admin; after that only a
+  manual tally moves it. A season whose freeze still writes is left alone.
+- **Season dates** (`VotingService.assertSeasonDates`): dates are instants; a
+  season runs from `cycleStartDate` up to, not including, `cycleEndDate` (the
+  form sends a picked day as its midnight UTC, so the end day itself is not in
+  the season). An end on or before the start is
+  `VOTING_SEASON_ENDS_BEFORE_START`, a changed start before today (UTC)
+  `VOTING_SEASON_STARTS_IN_PAST`, and a range that starts before another season
+  ends (its end date, or its early close `standingsFrozenAt`) and ends after it
+  starts `VOTING_SEASON_OVERLAPS`; a season may start on the day picked as the
+  previous one's end (all 400, on create and on a date edit). Creates and date
+  edits take one lock (`voting_season_dates_lock`), so two at once cannot both
+  pass the overlap check.
 - **Claims from an account no longer active**: a claim of a frozen season (grand
   prize or discount) answers 403 `ACCOUNT_INACTIVE` unless the user is `ACTIVE`
   and the loyalty account is on; a restored account can claim.
@@ -114,10 +128,11 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   "not a winner"; no older season stands in.
 - **Discount percent freeze** (`VotingService.updateCycle`): refused once a
   discount claim exists for the season's `cycleNumber`.
-- **Winner pushes** (`season-winner-notifier.service.ts`): a push owed longer
-  than `SEASON_WINNER_NOTICE_WINDOW_MS` (7 days) is dropped; a failure no retry
-  can change settles the winner with `winnerNoticeOutcome`. `PUSH_UNAVAILABLE`
-  is retried within the window; each sweep of a season pushes its
+- **Winner pushes** (`season-winner-notifier.service.ts`): owed only once the
+  season is closed; a push still owed `SEASON_WINNER_NOTICE_WINDOW_MS` (7 days)
+  after the close (`standingsFrozenAt`) is dropped; a failure no retry can
+  change settles the winner with `winnerNoticeOutcome`. `PUSH_UNAVAILABLE` is
+  retried within the window; each sweep of a season pushes its
   `winnerNoticeNextSweepAt` back (`nextSweepAt`), and the sweep takes the most
   overdue first, so seasons that always fail never block the others.
 - Constants: `voting.constants.ts` (`BALLOT_DURATION_MS` 48 h,

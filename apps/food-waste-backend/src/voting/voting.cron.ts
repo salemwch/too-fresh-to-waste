@@ -175,6 +175,13 @@ export class VotingCron {
       const completed = await this.votingService.resumeTally(cycleId);
       if (completed) {
         this.logger.log(`Stuck tally completed for cycle ${stuck.name}`);
+      } else if (await this.stillTallying(stuck)) {
+        // Null without a throw: the close found the freeze held, lost it, or
+        // no longer matched. The attempt is spent all the same (L12).
+        const message =
+          'The tally closed nothing: another run held the season, or the season changed during the close.';
+        this.logger.warn(`Stuck tally of cycle ${stuck.name}: ${message}`);
+        await this.recordTallyFailure(stuck, message);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
@@ -186,6 +193,15 @@ export class VotingCron {
         await this.recordTallyFailure(stuck, message);
       }
     }
+  }
+
+  /** Is the season still waiting for its tally (not closed by another writer meanwhile)? */
+  private async stillTallying(stuck: VotingCycleDocument): Promise<boolean> {
+    const tallying = await this.cycleModel.exists({
+      _id: stuck._id,
+      status: CycleStatus.TALLYING,
+    });
+    return tallying !== null;
   }
 
   /** Stores why the attempt failed; past the last attempt, says the cron stops. */

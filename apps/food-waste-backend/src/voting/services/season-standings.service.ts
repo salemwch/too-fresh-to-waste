@@ -15,6 +15,7 @@ import {
 } from '../../loyalty/schemas/loyalty-account.schema';
 import { User, type UserDocument } from '../../users/schemas/user.schema';
 import {
+  SEASON_STANDING_DRAFT_TTL_SECONDS,
   SeasonStandingDraft,
   type SeasonStandingDraftDocument,
 } from '../schemas/season-standing-draft.schema';
@@ -73,6 +74,22 @@ export const FREEZE_BATCH_SIZE = 1000;
  */
 export const FREEZE_LEASE_MS = 10 * 60 * 1000;
 
+/**
+ * How often a run renews its lease while its one ranking aggregation runs, so
+ * a ranking that outlasts FREEZE_LEASE_MS is never taken over while its run is
+ * alive (L2). A run that died stops renewing; MongoDB ends the aggregation of
+ * a client that disconnected.
+ */
+export const RANK_HEARTBEAT_MS = FREEZE_LEASE_MS / 5;
+
+/**
+ * A dead freeze started longer ago than this is started over, not resumed:
+ * the drafts it read first may already be gone to their TTL (L5). A day short
+ * of the TTL, so a resumed freeze always finishes before its oldest draft
+ * expires.
+ */
+export const FREEZE_RESUMABLE_MS = SEASON_STANDING_DRAFT_TTL_SECONDS * 1000 - 24 * 60 * 60 * 1000;
+
 /** Was this season's leaderboard frozen when it closed? */
 export const hasFrozenStandings = (season: Pick<RankedSeason, 'standingsFrozenAt'>): boolean =>
   season.standingsFrozenAt !== null && season.standingsFrozenAt !== undefined;
@@ -96,6 +113,8 @@ const RELEASED = new Date(0);
 interface Lease {
   recipientCount: number;
   lastAccountId: Types.ObjectId | null;
+  /** Clear what an earlier freeze left before staging: nothing of this one is read yet. */
+  clear: boolean;
 }
 
 interface AccountRead {
@@ -118,6 +137,9 @@ interface AccountRead {
 @Injectable()
 export class SeasonStandingsService {
   private readonly logger = new Logger(SeasonStandingsService.name);
+
+  /** RANK_HEARTBEAT_MS; a field so a test can shorten it. */
+  private readonly rankHeartbeatMs: number = RANK_HEARTBEAT_MS;
 
   constructor(
     @InjectModel(SeasonStanding.name)
@@ -147,20 +169,23 @@ export class SeasonStandingsService {
    * 2. It reads every loyalty account in `_id` order, in batches, and drafts
    *    each one that can be ranked, recording after each batch the last
    *    account read. A run that stops part way is resumed from there, and
-   *    what it already read is kept.
-   * 3. One aggregation ranks the drafts into `SeasonStanding`.
-   * 4. One guarded write closes the season (`set`, `standingsFrozenAt`) and
-   *    removes the freeze. Until then the season is still `from`, so no
-   *    reader ever takes a half-written ranking for a final one.
+   *    what it already read is kept (unique `(cycleId, userId)`,
+   *    `$setOnInsert`).
+   * 3. It checks it still holds the lease, then one aggregation ranks the
+   *    whole draft set into `SeasonStanding` from scratch, renewing the lease
+   *    while it runs. A takeover may have drafted accounts an earlier ranking
+   *    did not have, so no row of an earlier ranking is ever kept (L1, F-4).
+   * 4. One write, guarded on the lease, closes the season (`set`,
+   *    `standingsFrozenAt`) and removes the freeze. Until then the season is
+   *    still `from`, so no reader ever takes a half-written ranking for a
+   *    final one. When the season no longer matches (`still` turned false,
+   *    the status moved), the run clears its ranking and its freeze (L7).
    *
    * On a failure the freeze is released, so the next run resumes it at once.
-   * Every step is idempotent (unique `(cycleId, userId)` on drafts and
-   * standings, `$setOnInsert`, a ranking that keeps rows already written), so
-   * a step repeated by a takeover changes nothing.
    *
-   * The winners owed the "you won" push are marked on their rows when ranked,
-   * before the close, so the obligation exists the moment the season reads
-   * as closed. SeasonWinnerNotifier sends it.
+   * The winners owed the "you won" push are marked on their rows when ranked.
+   * They are owed only once the season reads as closed, and for the window
+   * after `standingsFrozenAt`: SeasonWinnerNotifier checks both.
    */
   async closeSeason(close: SeasonClose): Promise<VotingCycleDocument | null> {
     const cycleId = toObjectId(close.cycleId);
@@ -170,12 +195,17 @@ export class SeasonStandingsService {
       return null;
     }
     try {
+      if (lease.clear) {
+        await this.clearRanking(cycleId);
+      }
       const staged = await this.stage(cycleId, runId, lease.lastAccountId);
-      if (!staged) {
+      if (!staged || !(await this.renewLease(cycleId, runId))) {
         return null;
       }
       const noticeRanks = close.prizeElected ? Math.max(0, lease.recipientCount) : 0;
-      await this.rank(cycleId, noticeRanks);
+      await this.whileRenewingLease(cycleId, runId, async () => {
+        await this.rank(cycleId, noticeRanks);
+      });
       const closed = await this.cycleModel.findOneAndUpdate(
         {
           _id: cycleId,
@@ -187,6 +217,7 @@ export class SeasonStandingsService {
         { new: true },
       );
       if (closed === null) {
+        await this.abandon(cycleId, runId);
         return null;
       }
       await this.dropDrafts(cycleId);
@@ -198,9 +229,9 @@ export class SeasonStandingsService {
   }
 
   /**
-   * Takes the season's freeze for this run: a new one (clearing what an
-   * abandoned freeze left), or one whose holder died. Null when the season is
-   * not in the state the close expects, or another run is freezing it.
+   * Takes the season's freeze for this run: a new one, or one whose holder
+   * died. Null when the season is not in the state the close expects, or
+   * another run is freezing it.
    */
   private async takeFreeze(
     cycleId: Types.ObjectId,
@@ -209,12 +240,27 @@ export class SeasonStandingsService {
   ): Promise<Lease | null> {
     const now = new Date();
     const season = { _id: cycleId, status: close.from, ...close.still };
+    const leaseExpired = {
+      'standingsFreeze.heartbeatAt': { $lte: new Date(now.getTime() - FREEZE_LEASE_MS) },
+    };
 
-    // No freeze for this close yet (none, or one started for another close:
-    // an expiry overtaken by the goal being met). One run wins this write.
+    // A new freeze when there is none for this close: none at all, one
+    // started for another close (an expiry overtaken by the goal being met),
+    // or a dead one too old to resume (L5). One run wins this write.
     const fresh = await this.cycleModel
       .findOneAndUpdate(
-        { ...season, 'standingsFreeze.from': { $ne: close.from } },
+        {
+          ...season,
+          $or: [
+            { 'standingsFreeze.from': { $ne: close.from } },
+            {
+              ...leaseExpired,
+              'standingsFreeze.startedAt': {
+                $lte: new Date(now.getTime() - FREEZE_RESUMABLE_MS),
+              },
+            },
+          ],
+        },
         {
           $set: {
             standingsFreeze: {
@@ -230,22 +276,14 @@ export class SeasonStandingsService {
       )
       .lean<{ recipientCount?: number }>();
     if (fresh !== null) {
-      // The season is not closed, so nothing here is final: what an abandoned
-      // freeze wrote is cleared before this one writes.
-      await Promise.all([
-        this.draftModel.deleteMany({ cycleId }),
-        this.standingModel.deleteMany({ cycleId }),
-      ]);
-      return { recipientCount: fresh.recipientCount ?? 0, lastAccountId: null };
+      // The season is not closed, so nothing an earlier freeze wrote is
+      // final: closeSeason clears it, inside its `try` (L6).
+      return { recipientCount: fresh.recipientCount ?? 0, lastAccountId: null, clear: true };
     }
 
     const takenOver = await this.cycleModel
       .findOneAndUpdate(
-        {
-          ...season,
-          'standingsFreeze.from': close.from,
-          'standingsFreeze.heartbeatAt': { $lte: new Date(now.getTime() - FREEZE_LEASE_MS) },
-        },
+        { ...season, 'standingsFreeze.from': close.from, ...leaseExpired },
         { $set: { 'standingsFreeze.runId': runId, 'standingsFreeze.heartbeatAt': now } },
         { new: true, projection: { recipientCount: 1, standingsFreeze: 1 } },
       )
@@ -262,18 +300,104 @@ export class SeasonStandingsService {
         lastAccountId ? lastAccountId.toHexString() : 'the start'
       }`,
     );
-    return { recipientCount: takenOver.recipientCount ?? 0, lastAccountId };
+    // Nothing recorded as read: the dead run may have died before or during
+    // its cleanup, so this one does it again.
+    return {
+      recipientCount: takenOver.recipientCount ?? 0,
+      lastAccountId,
+      clear: lastAccountId === null,
+    };
+  }
+
+  /** What a freeze of this season wrote, none of it final while the season is open. */
+  private async clearRanking(cycleId: Types.ObjectId): Promise<void> {
+    await Promise.all([
+      this.draftModel.deleteMany({ cycleId }),
+      this.standingModel.deleteMany({ cycleId }),
+    ]);
+  }
+
+  /**
+   * Renews this run's lease. False when another run took the freeze over, or
+   * the freeze is gone: this run then writes nothing more.
+   */
+  private async renewLease(cycleId: Types.ObjectId, runId: string): Promise<boolean> {
+    const held = await this.cycleModel.updateOne(
+      { _id: cycleId, 'standingsFreeze.runId': runId },
+      { $set: { 'standingsFreeze.heartbeatAt': new Date() } },
+      { timestamps: false },
+    );
+    return held.matchedCount > 0;
+  }
+
+  /**
+   * Runs `task` (one aggregation, no batches to write a heartbeat from) while
+   * renewing the lease every `rankHeartbeatMs`. A renewal still in flight is
+   * awaited, so it never lands after a release that follows a failure.
+   */
+  private async whileRenewingLease(
+    cycleId: Types.ObjectId,
+    runId: string,
+    task: () => Promise<void>,
+  ): Promise<void> {
+    let beat: Promise<unknown> = Promise.resolve();
+    const timer = setInterval(() => {
+      beat = this.renewLease(cycleId, runId).catch((error: unknown) => {
+        this.logger.warn(
+          `Season ${cycleId.toHexString()}: lease not renewed while ranking: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+    }, this.rankHeartbeatMs);
+    timer.unref();
+    try {
+      await task();
+    } finally {
+      clearInterval(timer);
+      await beat;
+    }
+  }
+
+  /**
+   * The close matched nothing. When this run still holds the freeze, the
+   * season no longer meets the close (the goal met during an expiry, the end
+   * date moved): its ranking and freeze go, so nothing is left on a season
+   * that goes on (L7, F-6). When another run took the freeze over, all of it
+   * is that run's.
+   */
+  private async abandon(cycleId: Types.ObjectId, runId: string): Promise<void> {
+    if (!(await this.renewLease(cycleId, runId))) {
+      return;
+    }
+    try {
+      await this.clearRanking(cycleId);
+    } catch (error) {
+      // Not read while the season is open; the drafts' TTL and the next
+      // fresh freeze clear them.
+      this.logger.warn(
+        `Season ${cycleId.toHexString()}: ranking of a close that no longer applies left: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    await this.cycleModel.updateOne(
+      { _id: cycleId, 'standingsFreeze.runId': runId },
+      { $unset: { standingsFreeze: 1 } },
+      { timestamps: false },
+    );
   }
 
   /**
    * Drafts every account that can be ranked, after `from` in `_id` order.
    * False when the freeze was taken over meanwhile: the other run finishes.
    *
-   * Ranked: an active loyalty account with points (`PRIZE_RANKING_FILTER`: an
-   * account with 0 points earns nothing) whose user is ACTIVE. A user closed,
-   * suspended, blocked, anonymised or never verified at the close takes no
-   * rank, so the ranks below move up (L1-7). `_id` order never moves, so no
-   * account is skipped or read twice while points change.
+   * Drafted: an active loyalty account with points (`PRIZE_RANKING_FILTER`:
+   * an account with 0 points earns nothing) whose user is ACTIVE when its
+   * batch is read; the ranking checks the user again (see `rank`). `_id`
+   * order never moves, so no account is skipped or read twice while points
+   * change. Points are read per batch, not at one instant (D-4, a recorded
+   * trade-off).
    */
   private async stage(
     cycleId: Types.ObjectId,
@@ -340,15 +464,35 @@ export class SeasonStandingsService {
   }
 
   /**
-   * Ranks the drafts into `SeasonStanding`, on the server: `LEADERBOARD_SORT`
-   * (points, then the older account), 1-based. The first `noticeRanks` are
-   * owed the winner push. Rows already written by an earlier run are kept: the
-   * drafts do not change once read, so their ranks are the same.
+   * Ranks the whole draft set into `SeasonStanding`, on the server, from
+   * scratch: `LEADERBOARD_SORT` (points, then the older account), 1-based.
+   * The first `noticeRanks` are marked owed the winner push.
+   *
+   * Every row an earlier ranking wrote is removed first: a takeover may have
+   * drafted accounts that ranking did not have, and a kept row would hold a
+   * rank the new ranking gives someone else (L1, D-3, F-4). Only the lease
+   * holder ranks, and it renews the lease while it does, so no other ranking
+   * writes meanwhile; a row that is there anyway fails the merge instead of
+   * mixing two rankings.
+   *
+   * A user no longer ACTIVE now takes no rank, whenever their batch was read,
+   * so the ranks below move up (L1-7, F-5).
    */
   private async rank(cycleId: Types.ObjectId, noticeRanks: number): Promise<void> {
+    await this.standingModel.deleteMany({ cycleId });
     await this.draftModel
       .aggregate([
         { $match: { cycleId } },
+        {
+          $lookup: {
+            from: this.userModel.collection.collectionName,
+            localField: 'userId',
+            foreignField: '_id',
+            pipeline: [{ $match: { status: UserStatus.ACTIVE } }, { $project: { _id: 1 } }],
+            as: 'activeUser',
+          },
+        },
+        { $match: { 'activeUser.0': { $exists: true } } },
         // A window numbers rows on one sort key only, so the two keys of
         // LEADERBOARD_SORT take one window each: where the points place the
         // row (1 + the drafts with more points), then its place among the
@@ -385,7 +529,7 @@ export class SeasonStandingsService {
           $merge: {
             into: this.standingModel.collection.collectionName,
             on: ['cycleId', 'userId'],
-            whenMatched: 'keepExisting',
+            whenMatched: 'fail',
             whenNotMatched: 'insert',
           },
         },

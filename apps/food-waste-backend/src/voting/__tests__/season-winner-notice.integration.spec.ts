@@ -417,8 +417,22 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
     }
   }
 
-  /** Rows as a close that long ago left them (createdAt is the close). */
+  /** The season as a close that long ago left it: closed, and its rows ranked, then. */
   async function closedAgo(cycleId: string, ms: number): Promise<void> {
+    await seasonClosedAgo(cycleId, ms);
+    await rankedAgo(cycleId, ms);
+  }
+
+  /** When the season closed (`standingsFrozenAt`): the push window counts from it. */
+  async function seasonClosedAgo(cycleId: string, ms: number): Promise<void> {
+    await cycles.collection.updateOne(
+      { _id: new Types.ObjectId(cycleId) },
+      { $set: { standingsFrozenAt: new Date(Date.now() - ms) } },
+    );
+  }
+
+  /** When its rows were ranked, which may be well before the close. */
+  async function rankedAgo(cycleId: string, ms: number): Promise<void> {
     await standings.collection.updateMany(
       { cycleId: new Types.ObjectId(cycleId) },
       { $set: { createdAt: new Date(Date.now() - ms) } },
@@ -470,6 +484,61 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
 
     await closeWithWinner(cycleId);
     expect(await owedUsers(cycleId)).toEqual([a]);
+  });
+
+  it('a close that ranked its winners and then failed pushes nobody until the season is closed', async () => {
+    const a = await player(100);
+    const b = await player(90);
+    const cycleId = await season();
+    const original = cycles.findOneAndUpdate.bind(cycles);
+    jest.spyOn(cycles, 'findOneAndUpdate').mockImplementation(((...args: unknown[]) => {
+      const update = args[1] as { $set?: Json } | undefined;
+      if (update?.$set && 'standingsFrozenAt' in update.$set) {
+        return Promise.reject(new Error('lost the close write'));
+      }
+      return (original as (...x: unknown[]) => unknown)(...args);
+    }) as never);
+    try {
+      await expect(closeWithWinner(cycleId)).rejects.toThrow('lost the close write');
+    } finally {
+      jest.restoreAllMocks();
+    }
+    await rankedAgo(cycleId, 10 * 60 * 1000);
+
+    await expect(notifier.sendOwed()).resolves.toBe(0);
+    await expect(notifier.deliver(cycleId)).resolves.toBe(0);
+    expect(mockFcmSend).not.toHaveBeenCalled();
+
+    await closeWithWinner(cycleId);
+    await expect(notifier.deliver(cycleId)).resolves.toBe(2);
+    expect(pushedTo()).toEqual([a, b].sort());
+  });
+
+  it('counts the push window from the close, not from when the rows were ranked', async () => {
+    const a = await player(100);
+    const longRanked = await season();
+    await closeWithWinner(longRanked);
+    // Ranked eight days ago by a run that never closed; closed by the retry just now.
+    await rankedAgo(longRanked, SEASON_WINNER_NOTICE_WINDOW_MS + 24 * 60 * 60 * 1000);
+    await seasonClosedAgo(longRanked, 10 * 60 * 1000);
+
+    await expect(notifier.sendOwed()).resolves.toBe(1);
+    await runQueuedJobs();
+    expect(pushedTo()).toEqual([a]);
+
+    await standings.collection.deleteMany({});
+    mockFcmSend.mockClear();
+    await player(90);
+    const longClosed = await season();
+    await closeWithWinner(longClosed);
+    // Closed eight days ago; rows that read as recent change nothing.
+    await rankedAgo(longClosed, 10 * 60 * 1000);
+    await seasonClosedAgo(longClosed, SEASON_WINNER_NOTICE_WINDOW_MS + 24 * 60 * 60 * 1000);
+
+    await expect(notifier.deliver(longClosed)).resolves.toBe(0);
+    await expect(notifier.sendOwed()).resolves.toBe(0);
+    expect(mockFcmSend).not.toHaveBeenCalled();
+    expect(await owedUsers(longClosed)).toEqual([]);
   });
 
   it('a failed push stays owed, survives, and the sweep delivers it once; the winner already told is not pushed again', async () => {
@@ -738,6 +807,16 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       for (let i = 0; i < count; i += 1) {
         const cycleId = new Types.ObjectId();
         ids.push(cycleId.toHexString());
+        const closedAt = new Date(now - SEASON_WINNER_NOTICE_GRACE_MS - (count - i) * 60 * 1000);
+        seq += 1;
+        await cycles.collection.insertOne({
+          _id: cycleId,
+          name: `Season ${seq}`,
+          cycleNumber: seq,
+          status: CycleStatus.COMPLETED,
+          recipientCount: 1,
+          standingsFrozenAt: closedAt,
+        });
         await standings.collection.insertOne({
           cycleId,
           userId: new Types.ObjectId(),

@@ -68,10 +68,12 @@ export class SeasonStanding {
   totalBagsSaved!: number;
 
   /**
-   * This prize winner is owed the "you won" push. Set by the freeze, before the
-   * close commits, on the first `recipientCount` ranks of a season with a
-   * winning prize; cleared once the push went out (`winnerNotifiedAt`), could
-   * not (no device), or the notice window closed. See SeasonWinnerNotifier.
+   * This prize winner is owed the "you won" push. Set by the ranking, before
+   * the closing write, on the first `recipientCount` ranks of a season with a
+   * winning prize; owed only once the season is closed
+   * (`VotingCycle.standingsFrozenAt`). Cleared once the push went out
+   * (`winnerNotifiedAt`), could not (no device), or the notice window closed.
+   * See SeasonWinnerNotifier.
    */
   @Prop({ type: Boolean, default: false })
   winnerNoticePending?: boolean;
@@ -100,7 +102,11 @@ export class SeasonStanding {
   @Prop({ type: Date })
   winnerNoticeNextSweepAt?: Date | null;
 
-  /** The close, written by `timestamps`; the winner push window counts from it. */
+  /**
+   * When the row was ranked, just before the closing write; a close that
+   * failed and was retried ranks again. The winner push window counts from
+   * the close itself, `VotingCycle.standingsFrozenAt` (D-2).
+   */
   createdAt?: Date;
 }
 
@@ -112,8 +118,8 @@ SeasonStandingSchema.index({ cycleId: 1, userId: 1 }, { unique: true });
 /** Winners are the first `recipientCount` ranks; one account per rank. */
 SeasonStandingSchema.index({ cycleId: 1, rank: 1 }, { unique: true });
 /**
- * Winner pushes still owed, oldest close first (SeasonWinnerNotifier.sendOwed).
- * Partial: only the few winners not yet told.
+ * Winner pushes still owed (SeasonWinnerNotifier.sendOwed). Partial: only the
+ * few winners not yet told.
  */
 SeasonStandingSchema.index(
   { createdAt: 1 },

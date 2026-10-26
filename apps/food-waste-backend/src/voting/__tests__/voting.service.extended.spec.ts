@@ -530,9 +530,14 @@ describe('VotingService (extended)', () => {
           _id: new Types.ObjectId(mockCycleId.toString()),
           status: CycleStatus.ACTIVE,
           $expr: {
-            $lt: [
-              { $ifNull: ['$seasonBagProgress', 0] },
-              { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+            $and: [
+              {
+                $lt: [
+                  { $ifNull: ['$seasonBagProgress', 0] },
+                  { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+                ],
+              },
+              { $lte: ['$cycleEndDate', '$$NOW'] },
             ],
           },
         },

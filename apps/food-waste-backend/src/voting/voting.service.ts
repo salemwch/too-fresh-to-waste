@@ -31,6 +31,7 @@ import { UpdateCycleDto } from './dto/update-cycle.dto';
 import { SeasonStandingsService, winnerNoticeRanks } from './services/season-standings.service';
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import { CLOSED_SEASON_STATUSES } from './utils/claimable-season.util';
+import { withSeasonDatesLock } from './utils/season-dates-lock.util';
 import {
   BALLOT_DURATION_MS,
   VOTING_COUNTER_ID,
@@ -117,6 +118,15 @@ export class VotingService {
   // ── Cycle CRUD ────────────────────────────────────────────────────────────
 
   async createCycle(dto: CreateCycleDto, adminId: string): Promise<VotingCycleDocument> {
+    // The dates are checked against the other seasons and written under one lock (L10).
+    const created = await this.underSeasonDatesLock(async () => {
+      const inserted = await this.insertCycle(dto, adminId);
+      return inserted;
+    });
+    return created;
+  }
+
+  private async insertCycle(dto: CreateCycleDto, adminId: string): Promise<VotingCycleDocument> {
     await this.assertSeasonDates(new Date(dto.cycleStartDate), new Date(dto.cycleEndDate), {
       startChanged: true,
     });
@@ -146,6 +156,33 @@ export class VotingService {
   }
 
   async updateCycle(cycleId: string, dto: UpdateCycleDto): Promise<VotingCycleDocument> {
+    if (dto.cycleStartDate === undefined && dto.cycleEndDate === undefined) {
+      const updated = await this.applyCycleUpdate(cycleId, dto);
+      return updated;
+    }
+    // The season is read, its dates checked against the others and written
+    // under one lock (L10), so neither a create nor another edit lands between.
+    const updated = await this.underSeasonDatesLock(async () => {
+      const applied = await this.applyCycleUpdate(cycleId, dto);
+      return applied;
+    });
+    return updated;
+  }
+
+  /** See `utils/season-dates-lock.util.ts`. */
+  private async underSeasonDatesLock<T>(task: () => Promise<T>): Promise<T> {
+    const result = await withSeasonDatesLock(
+      this.cycleModel.db,
+      task,
+      () => new ConflictException(appError('VOTING_CYCLE_CHANGED')),
+    );
+    return result;
+  }
+
+  private async applyCycleUpdate(
+    cycleId: string,
+    dto: UpdateCycleDto,
+  ): Promise<VotingCycleDocument> {
     const cycle = await this.cycleModel.findById(cycleId);
     if (!cycle) {
       throw new NotFoundException(appError('VOTING_CYCLE_NOT_FOUND'));
@@ -160,10 +197,16 @@ export class VotingService {
     }
 
     if (dto.cycleStartDate !== undefined || dto.cycleEndDate !== undefined) {
+      const start =
+        dto.cycleStartDate !== undefined ? new Date(dto.cycleStartDate) : cycle.cycleStartDate;
       await this.assertSeasonDates(
-        dto.cycleStartDate !== undefined ? new Date(dto.cycleStartDate) : cycle.cycleStartDate,
+        start,
         dto.cycleEndDate !== undefined ? new Date(dto.cycleEndDate) : cycle.cycleEndDate,
-        { startChanged: dto.cycleStartDate !== undefined, except: cycle._id as Types.ObjectId },
+        {
+          // A start sent again unchanged is not a new start (L11).
+          startChanged: start.getTime() !== cycle.cycleStartDate.getTime(),
+          except: cycle._id as Types.ObjectId,
+        },
       );
     }
 
@@ -217,26 +260,39 @@ export class VotingService {
   }
 
   /**
-   * Refuses season dates that start in the past or overlap another season
-   * (owner decision 5, 2026-10-26). The login and purchase caps run from one
-   * season's start to the next, so a back-dated or overlapping season would
-   * count the same days twice.
+   * Refuses season dates that end before they start, start in the past or
+   * overlap another season (owner decision 5, 2026-10-26). The login and
+   * purchase caps run from one season's start to the next, so a back-dated or
+   * overlapping season would count the same days twice.
+   *
+   * A season ends after it starts: an end on or before the start is
+   * `VOTING_SEASON_ENDS_BEFORE_START` (L9).
    *
    * "The past" is before today, midnight UTC: the admin form sends a picked
    * day as its midnight UTC, so a season starting today is accepted. Only a
-   * start the request sets is judged; an end date moved on a season that has
-   * started is not refused for its start.
+   * start the request changes is judged; an end date moved on a season that
+   * has started is not refused for its start.
    *
-   * Another season ends at its end date, or at its close when it closed
-   * earlier (a goal met early closes the season before its end date). Two
-   * seasons overlap when each starts before the other ends; one may start the
-   * moment the other ends. Draft seasons count: they are the planned order.
+   * Dates are instants, as every reader of them takes them: a season runs
+   * from `cycleStartDate` up to, not including, `cycleEndDate` (the cron
+   * expires it at that instant; bags count while `at < cycleEndDate`). The
+   * form sends a picked day as its midnight UTC, so an end day D means the
+   * season's last day is D - 1 (F-9). Another season ends at its end date, or
+   * at its close when it closed earlier (a goal met early closes the season
+   * before its end date). Two seasons overlap when each starts before the
+   * other ends; one may start the moment the other ends, so a season may
+   * start on the day picked as the previous one's end. Draft seasons count:
+   * they are the planned order.
    */
   private async assertSeasonDates(
     start: Date,
     end: Date,
     opts: { startChanged: boolean; except?: Types.ObjectId },
   ): Promise<void> {
+    if (end <= start) {
+      throw new BadRequestException(appError('VOTING_SEASON_ENDS_BEFORE_START'));
+    }
+
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
     if (opts.startChanged && start < today) {
@@ -415,9 +471,10 @@ export class VotingService {
   }
 
   /**
-   * Ends a season whose goal was not met. The goal is checked in the same
-   * write, so a last in-season bag that lands between the caller's read and
-   * this update leaves the cycle ACTIVE for the ballot to open, not EXPIRED.
+   * Ends a season whose goal was not met by its end date. Both are checked
+   * when the freeze starts and again in the closing write, so a last
+   * in-season bag, or an end date moved later by an admin, that lands during
+   * the freeze leaves the cycle ACTIVE, not EXPIRED (L8).
    *
    * An expired season still pays every ranked user a discount, so its
    * leaderboard is frozen before the close (`SeasonStandingsService.closeSeason`).
@@ -430,9 +487,14 @@ export class VotingService {
       // Mongoose hydrates it; a missing field would never compare as short.
       still: {
         $expr: {
-          $lt: [
-            { $ifNull: ['$seasonBagProgress', 0] },
-            { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+          $and: [
+            {
+              $lt: [
+                { $ifNull: ['$seasonBagProgress', 0] },
+                { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+              ],
+            },
+            { $lte: ['$cycleEndDate', '$$NOW'] },
           ],
         },
       },
