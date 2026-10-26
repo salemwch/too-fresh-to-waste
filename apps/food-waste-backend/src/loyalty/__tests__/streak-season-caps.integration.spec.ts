@@ -1378,7 +1378,10 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
   });
 
   describe('a pickup is judged in the season it completed in', () => {
-    it('a pickup from the previous season, processed after the next one started, is not counted into it', async () => {
+    // A retried order (`retryDueOrderCompletions`, up to ~10h20m later) can
+    // run after the next season started. Mutation: the season is read from
+    // the time the step runs, and the order's bags are dropped.
+    it('a pickup from the previous season, retried after the next one started, counts in its own season', async () => {
       const processed = new Date(S2_START.getTime() + HOUR_MS);
       freezeAt(processed);
       await season(S1_START, S2_START, 'COMPLETED');
@@ -1389,17 +1392,129 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
           seasonStartDate: S1_START,
         }),
       });
+
+      expect(await pickupAt(userId, 1, new Date(S2_START.getTime() - HOUR_MS))).toBe(true);
+
+      expect(await purchaseStreakOf(userId)).toMatchObject({
+        bagsThisPeriod: 0,
+        completionsThisSeason: 1,
+        seasonStartDate: S1_START,
+      });
+      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
+    });
+
+    // Its season's window is gone (the next season's first pickup restarted
+    // it), so the order counts into neither season. Mutation: the guard on a
+    // later stored season goes, and the step rewinds the account to the old one.
+    it('once the account has moved on to the next season, a pickup of the previous one counts into neither', async () => {
+      const processed = new Date(S2_START.getTime() + HOUR_MS);
+      freezeAt(processed);
+      await season(S1_START, S2_START, 'COMPLETED');
+      await season(S2_START, S2_END, 'ACTIVE');
+      const userId = await accountWith({
+        purchaseStreak: openWindow(processed, 14, {
+          completionsThisSeason: 0,
+          seasonStartDate: S2_START,
+        }),
+      });
       const logWarn = jest.spyOn(loggerOf(gamification), 'warn');
 
       expect(await pickupAt(userId, 1, new Date(S2_START.getTime() - HOUR_MS))).toBe(false);
 
       expect(await purchaseStreakOf(userId)).toMatchObject({
         bagsThisPeriod: 14,
-        seasonStartDate: S1_START,
+        completionsThisSeason: 0,
+        seasonStartDate: S2_START,
       });
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(0);
       expect(logWarn.mock.calls.some(call => String(call[0]).includes(userId))).toBe(true);
     });
+
+    // The next season's first pickup lands between this step's read and its
+    // count. Mutation: the count drops its filter on the season, and the old
+    // season's bags are added to the new season's window.
+    it.each([
+      ['with no order', false],
+      ['for an order (its points row not yet counted)', true],
+    ] as const)(
+      'a pickup of the previous season never adds its bags to the next season the account moved to meanwhile, %s',
+      async (_label, withOrder) => {
+        const processed = new Date(S2_START.getTime() + HOUR_MS);
+        const pickedUpAt = new Date(S2_START.getTime() - HOUR_MS);
+        freezeAt(processed);
+        await season(S1_START, S2_START, 'COMPLETED');
+        await season(S2_START, S2_END, 'ACTIVE');
+        const orderId = new Types.ObjectId();
+        const userId = await accountWith({
+          purchaseStreak: openWindow(processed, 14, {
+            completionsThisSeason: 0,
+            seasonStartDate: S1_START,
+          }),
+          pointsHistory: withOrder
+            ? [
+                {
+                  amount: 10,
+                  type: 'earned',
+                  reason: 'Order pickup completed - 1 bag(s)',
+                  reasonCode: 'ORDER_PICKUP',
+                  orderId,
+                  streakBagsCounted: false,
+                  createdAt: pickedUpAt,
+                },
+              ]
+            : [],
+        });
+        const real = accounts.findOneAndUpdate.bind(accounts) as unknown as (
+          ...args: unknown[]
+        ) => StagedQuery;
+        let staged = false;
+        jest.spyOn(accounts, 'findOneAndUpdate').mockImplementation(((
+          filter: unknown,
+          update: { $inc?: Row },
+          options: unknown,
+        ) => {
+          const query = real(filter, update, options);
+          const counting = Number(update.$inc?.['purchaseStreak.bagsThisPeriod'] ?? 0) > 0;
+          if (!staged && counting) {
+            staged = true;
+            const exec = query.exec.bind(query);
+            query.exec = async () => {
+              await accounts.collection.updateOne(
+                { userId: new Types.ObjectId(userId) },
+                {
+                  $set: {
+                    'purchaseStreak.seasonStartDate': S2_START,
+                    'purchaseStreak.bagsThisPeriod': 3,
+                    'purchaseStreak.periodStartDate': processed,
+                  },
+                },
+              );
+              const result = await exec();
+              return result;
+            };
+          }
+          return query;
+        }) as never);
+
+        const purchaseFor = gamification.updatePurchaseStreak.bind(gamification) as unknown as (
+          ...args: unknown[]
+        ) => Promise<{ completed: boolean }>;
+        const result = await purchaseFor(
+          userId,
+          1,
+          pickedUpAt,
+          ...(withOrder ? [orderId.toHexString()] : []),
+        );
+
+        expect(result.completed).toBe(false);
+        expect(staged).toBe(true);
+        expect(await purchaseStreakOf(userId)).toMatchObject({
+          bagsThisPeriod: 3,
+          seasonStartDate: S2_START,
+        });
+        expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(0);
+      },
+    );
 
     // Passes on the unpatched service too, which ignored the completion time
     // altogether. It guards the other side of the previous case: the new rule
@@ -2003,10 +2118,12 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
 
       await listenerFor().handleOrderCompletedLegacy(late);
 
+      // 14 + 8 bags in the previous season's window: its bonus, 7 carried.
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
-      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(0);
+      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
       expect(await purchaseStreakOf(userId)).toMatchObject({
-        bagsThisPeriod: 14,
+        bagsThisPeriod: 7,
+        completionsThisSeason: 1,
         seasonStartDate: S1_START,
       });
     });

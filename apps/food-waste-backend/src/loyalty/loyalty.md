@@ -323,7 +323,12 @@ is the record: `OwedOrderPointsSweepTask` (hourly,
 COMPLETED at `pickedUpAt`, DELIVERED at `deliveredAt`) from the last 48 hours,
 older than 15 minutes, through the `{ status, pickedUpAt }` and
 `{ status, deliveredAt }` indexes, and pays any without its own points row
-through the event's path (once: the credit refuses a second row for an order).
+through the event's path (once: the credit refuses a second row for an order). A
+run reads at most 1,000 orders of each kind and the next goes on from where it
+stopped (a place kept in Redis); once it reaches the window's end, the next run
+starts again at its start, so a failed order is retried. An order of a closed or
+anonymised account (or with no user row) is not paid, and no loyalty account is
+opened for it.
 
 A referral bonus is claimed (PENDING -> COMPLETED) and paid in one transaction.
 A payment that fails rolls the claim back and fails the order's step, so the
@@ -373,6 +378,9 @@ order's retry claims and pays it, once.
 - The claim and its points commit in one transaction; an order claims at most
   once (`streakClaimOpen` on its points row), and a failed payment is paid by
   the order's retry or the next pickup
+- An order's bags count in the season it completed in, however late its step
+  runs (a retry can run after the next season started); once the account counts
+  a later season, the old season's window is gone and they count nowhere
 - Resets period if 15 days expire
 
 **Integration Point:** OrderService must call

@@ -8,10 +8,11 @@ import { OwedOrderPointsService } from '../services/owed-order-points.service';
 
 /**
  * Pays the points of completed orders whose `order.completed` failed before
- * paying them (see OwedOrderPointsService). Hourly: the look-back window is
- * two days, so an order is checked about 48 times before it leaves it, and a
- * run reads at most 2 x 5 pages of orders. The standard TTL covers a run that
- * has many owed orders to pay after an outage.
+ * paying them (see OwedOrderPointsService). Hourly, over a two-day window: a
+ * run reads at most 2 x 5 pages of orders and the next goes on from where it
+ * stopped, so how often an order is checked depends on the volume (see
+ * `OWED_ORDER_LOOKBACK_MS`). The standard TTL covers a run that has many owed
+ * orders to pay after an outage.
  */
 @Injectable()
 export class OwedOrderPointsSweepTask {

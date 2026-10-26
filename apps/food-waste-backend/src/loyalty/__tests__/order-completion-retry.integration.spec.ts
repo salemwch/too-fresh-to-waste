@@ -524,11 +524,29 @@ describe('A failed order.completed step is retried from MongoDB - real MongoDB r
     });
   });
 
+  // Explains the pipeline the sweep itself sent, not a copy of its $match, so
+  // a filter that drifts in the service is what gets explained.
   it('the sweep finds due orders through an index, not a collection scan', async () => {
-    const plan = await accounts.collection
-      .find({ 'pointsHistory.completionPending.nextAttemptAt': { $lte: new Date() } })
-      .explain('queryPlanner');
+    const sent: Array<Array<Record<string, unknown>>> = [];
+    const real = accounts.aggregate.bind(accounts) as unknown as (
+      pipeline: Array<Record<string, unknown>>,
+    ) => unknown;
+    jest.spyOn(accounts, 'aggregate').mockImplementation(((
+      pipeline: Array<Record<string, unknown>>,
+    ) => {
+      sent.push(pipeline);
+      return real(pipeline);
+    }) as never);
 
-    expect(JSON.stringify(plan['queryPlanner']['winningPlan'])).toContain('IXSCAN');
+    await sweep(new Date());
+
+    const lease = sent.find(pipeline =>
+      JSON.stringify(pipeline[0]).includes('completionPending.nextAttemptAt'),
+    );
+    expect(lease).toBeDefined();
+    const plan = await accounts.collection.aggregate(lease ?? []).explain('queryPlanner');
+    const text = JSON.stringify(plan);
+    expect(text).toContain('IXSCAN');
+    expect(text).not.toContain('COLLSCAN');
   });
 });

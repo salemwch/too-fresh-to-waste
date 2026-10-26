@@ -967,8 +967,11 @@ export class GamificationService {
    * bonuses a season. Called from the order-completed listener.
    *
    * `completedAt` is when the order completed. A pickup is judged in the
-   * season it completed in: one that completed before the current season
-   * started (a queued event processed late) is not counted into it.
+   * season it completed in, however late its step runs (a retried order can
+   * run after the next season started): its bags count in that season, never
+   * in a later one. Once the account counts a later season, whose first
+   * pickup restarted the window, the order's season has no window left and
+   * its bags count nowhere.
    *
    * Written in atomic steps, never as a read-modify-write of the whole
    * sub-document, because two pickups can complete at the same moment and a
@@ -1033,19 +1036,25 @@ export class GamificationService {
       );
     }
 
-    const seasonStart = await this.currentSeasonStart(now);
     // An unreadable completion time (an event that crossed a queue) counts as now.
     const pickedUpAt = readableTime(completedAt);
-    if (pickedUpAt < seasonStart) {
+    // The order's season, not the one running when this step runs: a retried
+    // order (`retryDueOrderCompletions`) can run after the next season started.
+    const seasonStart = await this.currentSeasonStart(pickedUpAt);
+    const stored = account.purchaseStreak ?? null;
+    const storedSeason = stored?.seasonStartDate;
+    if (storedSeason instanceof Date && storedSeason.getTime() > seasonStart.getTime()) {
+      // The account already counts a later season, whose first pickup
+      // restarted the window: the order's season has no window left to count into.
       this.logger.warn(
         `Purchase streak: ${bagsCount} bag(s) for user ${userId} completed at ` +
-          `${pickedUpAt.toISOString()}, before the season that started at ` +
-          `${seasonStart.toISOString()}; not counted into it`,
+          `${pickedUpAt.toISOString()}, in the season that started at ` +
+          `${seasonStart.toISOString()}; the account already counts the season that ` +
+          `started at ${storedSeason.toISOString()}, so they are not counted`,
       );
       return notCompleted;
     }
 
-    const stored = account.purchaseStreak ?? null;
     // The ledger is read only when the stored count is not this season's:
     // once per account and season, not on every pickup.
     const ledger = isSameSeason(stored?.seasonStartDate, seasonStart)
@@ -1092,13 +1101,16 @@ export class GamificationService {
       );
     }
 
-    // 2. Count the bags, at most once per order (see `orderId` above).
+    // 2. Count the bags, at most once per order (see `orderId` above), and
+    //    only into the order's season: another pickup may have moved the
+    //    account to a later season since it was read.
     const counted = await this.loyaltyModel
       .findOneAndUpdate(
         orderId === undefined
-          ? { _id: account._id }
+          ? { _id: account._id, 'purchaseStreak.seasonStartDate': seasonStart }
           : {
               _id: account._id,
+              'purchaseStreak.seasonStartDate': seasonStart,
               pointsHistory: {
                 $elemMatch: { orderId: new Types.ObjectId(orderId), streakBagsCounted: false },
               },

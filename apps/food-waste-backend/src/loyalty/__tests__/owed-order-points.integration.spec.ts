@@ -23,6 +23,7 @@ import type { MonthlyBagGoalService } from '../../community-goal/community-goal.
 import type { DonationsService } from '../../donations/donations.service';
 import type { LeaderboardCacheService } from '../../leaderboard/leaderboard-cache.service';
 import { OrderSchema, type OrderDocument } from '../../orders/schemas/order.schema';
+import { UserSchema, type UserDocument } from '../../users/schemas/user.schema';
 import {
   VotingCycleSchema,
   type VotingCycleDocument,
@@ -36,6 +37,7 @@ import {
 } from '../schemas/loyalty-account.schema';
 import { GamificationService } from '../services/gamification.service';
 import type { LeaderboardNotificationService } from '../services/leaderboard-notification.service';
+import * as owedModule from '../services/owed-order-points.service';
 import { OwedOrderPointsService } from '../services/owed-order-points.service';
 
 const MONGO_URI = requireMongoTestUri();
@@ -46,6 +48,32 @@ const DAY_MS = 24 * HOUR_MS;
 type Row = Record<string, unknown>;
 type Ctor<T> = new (...args: unknown[]) => T;
 
+/**
+ * Where the sweep keeps its place between runs. Read from the module so the
+ * spec compiles against the service before the cursor existed.
+ */
+const CURSOR_KEY = String(
+  (owedModule as Record<string, unknown>)['OWED_ORDER_SWEEP_CURSOR_KEY'] ??
+    'loyalty:owed-order-sweep:cursor',
+);
+
+/** CacheService as the sweep uses it, in memory: what was set, and for how long. */
+class MemoryCache {
+  readonly values = new Map<string, unknown>();
+  readonly ttls = new Map<string, number>();
+
+  async get<T>(key: string): Promise<T | null> {
+    await Promise.resolve();
+    return (this.values.get(key) as T | undefined) ?? null;
+  }
+
+  async set(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+    await Promise.resolve();
+    this.values.set(key, JSON.parse(JSON.stringify(value)) as unknown);
+    this.ttls.set(key, ttlSeconds);
+  }
+}
+
 const sideChannel = <T>(): T =>
   new Proxy({}, { get: () => jest.fn().mockResolvedValue(undefined) }) as unknown as T;
 
@@ -54,13 +82,22 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
   let accounts: Model<LoyaltyAccountDocument>;
   let orders: Model<OrderDocument>;
   let cycles: Model<VotingCycleDocument>;
+  let users: Model<UserDocument>;
+  let cache: MemoryCache;
   let loyalty: LoyaltyService;
   let gamification: GamificationService;
   let listener: OrderEventsListener;
   let owed: OwedOrderPointsService;
 
-  const accountWith = async (fields: Row = {}): Promise<string> => {
-    const userId = new Types.ObjectId();
+  /** The customer's user row: a user row is never removed (domain.md). */
+  const userWith = async (status = 'active'): Promise<string> => {
+    const _id = new Types.ObjectId();
+    await users.collection.insertOne({ _id, email: `${_id.toHexString()}@test.tn`, status });
+    return _id.toHexString();
+  };
+
+  const accountWith = async (fields: Row = {}, status = 'active'): Promise<string> => {
+    const userId = new Types.ObjectId(await userWith(status));
     await accounts.collection.insertOne({
       userId,
       totalPoints: 0,
@@ -91,9 +128,9 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
   /** A completed order as the order flows store it, `ago` before now. */
   const orderOf = async (
     customerId: string,
-    opts: { status?: string; ago?: number; bags?: number; delivered?: boolean } = {},
+    opts: { status?: string; ago?: number; at?: Date; bags?: number; delivered?: boolean } = {},
   ): Promise<string> => {
-    const at = new Date(Date.now() - (opts.ago ?? HOUR_MS));
+    const at = opts.at ?? new Date(Date.now() - (opts.ago ?? HOUR_MS));
     const delivered = opts.delivered === true;
     const _id = new Types.ObjectId();
     await orders.collection.insertOne({
@@ -130,6 +167,7 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
       'VotingCycle',
       VotingCycleSchema,
     ) as unknown as Model<VotingCycleDocument>;
+    users = connection.model('User', UserSchema) as unknown as Model<UserDocument>;
     await accounts.init();
     await orders.init();
     await cycles.init();
@@ -139,6 +177,8 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
     await accounts.deleteMany({});
     await orders.collection.deleteMany({});
     await cycles.deleteMany({});
+    await users.collection.deleteMany({});
+    cache = new MemoryCache();
 
     loyalty = new LoyaltyService(
       accounts,
@@ -166,6 +206,8 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
       orders,
       accounts,
       listener,
+      users,
+      cache,
     );
   });
 
@@ -254,7 +296,7 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
   });
 
   it('a customer with no loyalty account yet gets one, and the points', async () => {
-    const userId = new Types.ObjectId().toHexString();
+    const userId = await userWith();
     await orderOf(userId);
 
     expect(await owed.payOwedOrders()).toBe(1);
@@ -331,6 +373,160 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
     }
   });
 
+  // An order the event already paid, `at`.
+  const paidOrderAt = async (at: Date): Promise<void> => {
+    const userId = await accountWith();
+    const orderId = await orderOf(userId, { at });
+    await loyalty.addPoints(
+      userId,
+      { amount: 20, reason: 'Order pickup completed - 2 bag(s)', orderId, bagCount: 2 },
+      { code: 'ORDER_PICKUP' as never },
+    );
+  };
+
+  describe('a run goes on where the previous one stopped', () => {
+    // One order a page, five pages a run: the first run reads only the five
+    // oldest, all paid. Mutation: every run starts again at the window start,
+    // and an owed order behind more than a run's reads is never reached.
+    it('an owed order behind more paid orders than one run reads is paid by the next run', async () => {
+      const now = new Date();
+      const paidAt = Array.from(
+        { length: 6 },
+        (_, i) => new Date(now.getTime() - 10 * HOUR_MS + i * MINUTE_MS),
+      );
+      // Stored newest first: the reads go by completion time, not by insertion.
+      const userId = await accountWith();
+      await orderOf(userId, { at: new Date(now.getTime() - HOUR_MS) });
+      for (const at of [...paidAt].reverse()) {
+        await paidOrderAt(at);
+      }
+
+      expect(await owed.payOwedOrders(now, 1)).toBe(0);
+      // Kept for the look-back window: an older place is clamped to it anyway.
+      expect(cache.values.get(CURSOR_KEY)).toEqual({ pickedUpAt: paidAt[4]?.toISOString() });
+      expect(cache.ttls.get(CURSOR_KEY)).toBe(48 * 60 * 60);
+
+      expect(await owed.payOwedOrders(now, 1)).toBe(1);
+
+      expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
+      // It reached the end: the next run starts at the window start again.
+      expect(cache.values.get(CURSOR_KEY)).toEqual({});
+    });
+
+    // Mutation: the next page starts after the boundary millisecond, and the
+    // orders sharing it beyond the page are skipped.
+    it('orders sharing the millisecond a page ends on are all read in the same run', async () => {
+      const now = new Date();
+      const hoursAgo = (h: number): Date => new Date(now.getTime() - h * HOUR_MS);
+      const userIds: string[] = [];
+      for (const at of [hoursAgo(4), hoursAgo(3), hoursAgo(2), hoursAgo(2)]) {
+        const userId = await accountWith();
+        userIds.push(userId);
+        await orderOf(userId, { at });
+      }
+
+      expect(await owed.payOwedOrders(now, 3)).toBe(4);
+
+      for (const userId of userIds) {
+        expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
+      }
+    });
+
+    // A page made of one millisecond still moves on, so a run always ends.
+    it('a page whose orders all share one millisecond moves on past it', async () => {
+      const now = new Date();
+      const at = new Date(now.getTime() - 2 * HOUR_MS);
+      for (let i = 0; i < 3; i += 1) {
+        await orderOf(await accountWith(), { at });
+      }
+      const later = await accountWith();
+      await orderOf(later, { at: new Date(now.getTime() - HOUR_MS) });
+
+      expect(await owed.payOwedOrders(now, 2)).toBeGreaterThanOrEqual(3);
+
+      expect(await rowsWithCode(later, 'ORDER_PICKUP')).toHaveLength(1);
+    });
+
+    // Mutation: a stored place outside the window is used as it is.
+    it.each([
+      ['older than the window', -4 * DAY_MS],
+      ['past the end of the window', 0],
+      ['exactly at the end of the window', -15 * MINUTE_MS],
+      ['unreadable', null],
+    ] as const)('a stored place %s starts the run at the window start', async (_l, offset) => {
+      const now = new Date();
+      cache.values.set(CURSOR_KEY, {
+        pickedUpAt: offset === null ? 'not a date' : new Date(now.getTime() + offset).toISOString(),
+      });
+      const outside = await accountWith();
+      await orderOf(outside, { at: new Date(now.getTime() - 3 * DAY_MS) });
+      const inside = await accountWith();
+      await orderOf(inside, { at: new Date(now.getTime() - HOUR_MS) });
+
+      expect(await owed.payOwedOrders(now)).toBe(1);
+
+      expect(await rowsWithCode(inside, 'ORDER_PICKUP')).toHaveLength(1);
+      expect(await rowsWithCode(outside, 'ORDER_PICKUP')).toHaveLength(0);
+    });
+
+    // The two kinds keep their own place.
+    it('a stored place of one kind does not move the other', async () => {
+      const now = new Date();
+      cache.values.set(CURSOR_KEY, {
+        pickedUpAt: new Date(now.getTime() - 30 * MINUTE_MS).toISOString(),
+      });
+      const userId = await accountWith();
+      await orderOf(userId, { delivered: true, at: new Date(now.getTime() - HOUR_MS) });
+
+      expect(await owed.payOwedOrders(now)).toBe(1);
+
+      expect(await rowsWithCode(userId, 'ORDER_DELIVERY')).toHaveLength(1);
+    });
+  });
+
+  describe('a closed or anonymised account', () => {
+    // Mutation: the sweep pays whatever customer the order names, and the
+    // event path opens a loyalty account for a closed or anonymised user.
+    it.each(['deleted', 'anonymized'])(
+      'an owed order of a %s account is not paid, and no loyalty account is opened for it',
+      async status => {
+        const noAccount = await userWith(status);
+        await orderOf(noAccount);
+        const withAccount = await accountWith({ isActive: false }, status);
+        await orderOf(withAccount);
+
+        expect(await owed.payOwedOrders()).toBe(0);
+
+        expect(await accounts.countDocuments({ userId: new Types.ObjectId(noAccount) })).toBe(0);
+        expect(await rowsWithCode(withAccount, 'ORDER_PICKUP')).toHaveLength(0);
+      },
+    );
+
+    it('an owed order whose customer has no user row is not paid', async () => {
+      const ghost = new Types.ObjectId().toHexString();
+      await orderOf(ghost);
+
+      expect(await owed.payOwedOrders()).toBe(0);
+
+      expect(await accounts.countDocuments({ userId: new Types.ObjectId(ghost) })).toBe(0);
+    });
+
+    // The guard over-refusing: only a closed or anonymised account is left out.
+    it.each(['active', 'pending', 'suspended', 'blocked'])(
+      'an owed order of a %s account is paid',
+      async status => {
+        const userId = await accountWith({}, status);
+        await orderOf(userId);
+        const closed = await accountWith({}, 'deleted');
+        await orderOf(closed);
+
+        expect(await owed.payOwedOrders()).toBe(1);
+
+        expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
+      },
+    );
+  });
+
   /** Every IXSCAN stage of a plan, however deep (SORT_MERGE has one per status). */
   const indexScans = (stage: Row): Row[] => {
     const own = stage['stage'] === 'IXSCAN' ? [stage] : [];
@@ -341,24 +537,39 @@ describe('Owed order points are paid from the orders - real MongoDB replica set'
     return [...own, ...children.flatMap(indexScans)];
   };
 
+  /** A query the sweep built, as far as explaining it again needs. */
+  interface SentQuery {
+    getFilter: () => Row;
+    getOptions: () => Row;
+    clone: () => { explain: (verbosity: string) => PromiseLike<unknown> };
+  }
+
+  // Explains the query the service itself sent, not a copy of it, so a filter
+  // or sort that drifts in the service is what gets explained (BV-3).
   it.each([
-    ['pickups', 'pickedUpAt', ['picked_up', 'completed']],
-    ['deliveries', 'deliveredAt', ['delivered']],
+    ['pickups', 'pickedUpAt'],
+    ['deliveries', 'deliveredAt'],
   ])(
     'reads completed %s through an index bounded on the completion time, not a scan',
-    async (_label, field, statuses) => {
-      const now = Date.now();
-      // The sweep's own query shape: status, a time window, sorted, one page.
-      const plan = await orders.collection
-        .find({
-          status: { $in: statuses },
-          [field]: { $gt: new Date(now - 2 * DAY_MS), $lte: new Date(now - 15 * MINUTE_MS) },
-        })
-        .sort({ [field]: 1 })
-        .limit(200)
-        .explain('queryPlanner');
+    async (_label, field) => {
+      const sent: SentQuery[] = [];
+      const real = orders.find.bind(orders) as unknown as (...args: unknown[]) => SentQuery;
+      jest.spyOn(orders, 'find').mockImplementation(((...args: unknown[]) => {
+        const query = real(...args);
+        sent.push(query);
+        return query;
+      }) as never);
 
-      const winning = plan['queryPlanner']['winningPlan'] as Row;
+      await owed.payOwedOrders();
+
+      const query = sent.find(q => Object.keys(q.getFilter()).includes(field));
+      expect(query).toBeDefined();
+      // Read oldest first: a page ends where the next one starts. The index
+      // would return that order anyway, so the sort is checked on the query.
+      expect(query?.getOptions()['sort']).toEqual({ [field]: 1 });
+      const explained = (await query?.clone().explain('queryPlanner')) as Row | Row[];
+      const plan = (Array.isArray(explained) ? explained[0] : explained) as Row;
+      const winning = (plan['queryPlanner'] as Row)['winningPlan'] as Row;
       expect(JSON.stringify(winning)).not.toContain('COLLSCAN');
       // An index on status alone would also be an IXSCAN, but would read every
       // completed order ever and sort them in memory: the window must bound the scan.
