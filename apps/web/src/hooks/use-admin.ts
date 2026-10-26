@@ -45,6 +45,9 @@ import type {
   CommissionQuery,
   ExpiringOfferItem,
   ModerateReviewPayload,
+  SocialPostKindValue,
+  SocialPostRefusalReasonValue,
+  SocialPostStatusValue,
 } from '@/types/admin';
 
 // ─── Query key factory ────────────────────────────────────────────────────────
@@ -78,6 +81,9 @@ export const adminKeys = {
   moderationStats: () => [...adminKeys.all, 'moderation-stats'] as const,
   reports: (params: ReportSearchParams) => [...adminKeys.all, 'reports', params] as const,
   reportDetail: (id: string) => [...adminKeys.all, 'report', id] as const,
+  socialPostsAll: () => [...adminKeys.all, 'social-posts'] as const,
+  socialPosts: (status: SocialPostStatusValue, page: number) =>
+    [...adminKeys.all, 'social-posts', status, page] as const,
 
   // Config
   systemConfig: () => [...adminKeys.all, 'system-config'] as const,
@@ -1372,6 +1378,55 @@ export function useModerateReview() {
       void qc.invalidateQueries({ queryKey: [...adminKeys.all, 'reviews'] });
       // The dashboard counts the moderation backlog.
       void qc.invalidateQueries({ queryKey: adminKeys.moderationStats() });
+    },
+  });
+}
+
+// ─── Social post moderation ──────────────────────────────────────────────────
+
+/** One page of the moderation queue. */
+export const SOCIAL_POSTS_PAGE_SIZE = 20;
+
+export function useSocialPostQueue(status: SocialPostStatusValue, page: number) {
+  return useQuery({
+    queryKey: adminKeys.socialPosts(status, page),
+    queryFn: async () => {
+      const res = await adminService.getSocialPosts(status, page, SOCIAL_POSTS_PAGE_SIZE);
+      const queue = {
+        items: res.data.data.items,
+        points: res.data.data.points,
+        total: res.data.meta?.total ?? 0,
+        totalPages: res.data.meta?.totalPages ?? 1,
+      };
+      return queue;
+    },
+    staleTime: 30 * 1000,
+    // The worked page stays on screen while the next loads.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Approve or refuse. The queue is refetched whether the decision saved or not:
+ * a 409 means another moderator decided the link first, and the stale row has
+ * to leave the list either way.
+ */
+export function useDecideSocialPost() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (
+      input:
+        | { claimId: string; approve: true; kind: SocialPostKindValue }
+        | { claimId: string; approve: false; reason: SocialPostRefusalReasonValue },
+    ) => {
+      const res = input.approve
+        ? await adminService.approveSocialPost(input.claimId, input.kind)
+        : await adminService.refuseSocialPost(input.claimId, input.reason);
+      return res.data.data;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: adminKeys.socialPostsAll() });
     },
   });
 }

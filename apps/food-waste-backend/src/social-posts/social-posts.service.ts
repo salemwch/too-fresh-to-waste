@@ -188,12 +188,14 @@ export class SocialPostsService {
     }
   }
 
-  /** The moderation queue: pending oldest first, decided newest first. */
-  async queue(query: {
-    status?: SocialPostStatus;
-    page?: number;
-    limit?: number;
-  }): Promise<{ items: SocialPostQueueItemDto[]; total: number; page: number; limit: number }> {
+  /** The moderation queue: pending oldest first, decided newest first; and the points per kind. */
+  async queue(query: { status?: SocialPostStatus; page?: number; limit?: number }): Promise<{
+    items: SocialPostQueueItemDto[];
+    total: number;
+    page: number;
+    limit: number;
+    points: { video: number; photo: number };
+  }> {
     const status = query.status ?? SocialPostStatus.PENDING;
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
@@ -249,7 +251,7 @@ export class SocialPostsService {
         platform: row.platform,
       };
     });
-    return { items, total, page, limit };
+    return { items, total, page, limit, points: { ...SOCIAL_POST_POINTS } };
   }
 
   /**

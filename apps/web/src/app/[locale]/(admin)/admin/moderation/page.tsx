@@ -38,6 +38,7 @@ import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/adm
 import { StatusBadge } from '@/components/dashboard/admin/status-badge';
 import { AdminStatCard } from '@/components/dashboard/admin/admin-stat-card';
 import { ConfirmActionDialog } from '@/components/dashboard/admin/confirm-action-dialog';
+import { SocialPostsPanel } from '@/components/dashboard/admin/social-posts-panel';
 import { useFormat, MISSING_COUNT } from '@/lib/use-format';
 import {
   useModerationStats,
@@ -66,11 +67,16 @@ const REPORT_TYPE_ICONS: Record<string, React.ElementType> = {
 
 const STATUS_TABS = ['all', 'pending', 'in_review', 'resolved', 'escalated'] as const;
 
+/** Reports about content, and the post links customers send for points: two queues, one page. */
+const VIEWS = ['reports', 'socialPosts'] as const;
+type View = (typeof VIEWS)[number];
+
 export default function AdminModerationPage() {
   const fmt = useFormat();
   const t = useTranslations('dashboard.admin.moderation');
   const tBadges = useTranslations('common.badges');
 
+  const [view, setView] = useState<View>('reports');
   const [activeTab, setActiveTab] = useState<string>('pending');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -243,282 +249,313 @@ export default function AdminModerationPage() {
         <p className='mt-xxs text-sm text-muted-foreground'>{t('description')}</p>
       </div>
 
-      {/* Stats */}
-      <div className='grid grid-cols-2 gap-md sm:grid-cols-4'>
-        <AdminStatCard
-          label={t('stats.totalReports')}
-          value={stats?.totalReports ?? '—'}
-          icon={Flag}
-          iconBg='bg-slate-100'
-          iconColor='text-slate-600'
-          loading={loadingStats}
-        />
-        <AdminStatCard
-          label={t('stats.pending')}
-          value={stats?.pendingReports ?? '—'}
-          icon={TriangleAlert}
-          iconBg='bg-amber-50'
-          iconColor='text-amber-600'
-          highlight={(stats?.pendingReports ?? 0) > 0}
-          loading={loadingStats}
-        />
-        <AdminStatCard
-          label={t('stats.inReview')}
-          value={stats?.inReviewReports ?? '—'}
-          icon={Eye}
-          iconBg='bg-blue-50'
-          iconColor='text-blue-600'
-          loading={loadingStats}
-        />
-        <AdminStatCard
-          label={t('stats.resolved')}
-          value={stats?.resolvedReports ?? '—'}
-          icon={Flag}
-          iconBg='bg-emerald-50'
-          iconColor='text-emerald-600'
-          loading={loadingStats}
-        />
-      </div>
+      <Tabs value={view} onValueChange={v => setView(v as View)}>
+        <TabsList className='h-9'>
+          {VIEWS.map(item => (
+            <TabsTrigger key={item} value={item} className='h-7 px-md text-sm'>
+              {t(`views.${item}`)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
-      {/* Tabs + Table */}
-      <div className='space-y-md'>
-        <div className='flex flex-col gap-md sm:flex-row sm:items-center sm:justify-between'>
-          <Tabs
-            value={activeTab}
-            onValueChange={v => {
-              setActiveTab(v);
-              setPage(1);
-            }}
+      {view === 'socialPosts' ? (
+        <SocialPostsPanel />
+      ) : (
+        <>
+          {/* Stats */}
+          <div className='grid grid-cols-2 gap-md sm:grid-cols-4'>
+            <AdminStatCard
+              label={t('stats.totalReports')}
+              value={stats?.totalReports ?? '—'}
+              icon={Flag}
+              iconBg='bg-slate-100'
+              iconColor='text-slate-600'
+              loading={loadingStats}
+            />
+            <AdminStatCard
+              label={t('stats.pending')}
+              value={stats?.pendingReports ?? '—'}
+              icon={TriangleAlert}
+              iconBg='bg-amber-50'
+              iconColor='text-amber-600'
+              highlight={(stats?.pendingReports ?? 0) > 0}
+              loading={loadingStats}
+            />
+            <AdminStatCard
+              label={t('stats.inReview')}
+              value={stats?.inReviewReports ?? '—'}
+              icon={Eye}
+              iconBg='bg-blue-50'
+              iconColor='text-blue-600'
+              loading={loadingStats}
+            />
+            <AdminStatCard
+              label={t('stats.resolved')}
+              value={stats?.resolvedReports ?? '—'}
+              icon={Flag}
+              iconBg='bg-emerald-50'
+              iconColor='text-emerald-600'
+              loading={loadingStats}
+            />
+          </div>
+
+          {/* Tabs + Table */}
+          <div className='space-y-md'>
+            <div className='flex flex-col gap-md sm:flex-row sm:items-center sm:justify-between'>
+              <Tabs
+                value={activeTab}
+                onValueChange={v => {
+                  setActiveTab(v);
+                  setPage(1);
+                }}
+              >
+                <TabsList className='h-8'>
+                  {STATUS_TABS.map(tab => (
+                    <TabsTrigger key={tab} value={tab} className='h-6 px-md text-xs'>
+                      {t(
+                        `tabs.${tab === 'in_review' ? 'inReview' : tab}` as Parameters<typeof t>[0],
+                      )}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+              <Select onValueChange={setPriorityFilter} defaultValue='all'>
+                <SelectTrigger className='h-8 w-28 text-xs'>
+                  <SelectValue placeholder={t('filters.priority')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='all'>{t('filters.allPriority')}</SelectItem>
+                  <SelectItem value='critical'>{tBadges('priority.critical')}</SelectItem>
+                  <SelectItem value='high'>{tBadges('priority.high')}</SelectItem>
+                  <SelectItem value='medium'>{tBadges('priority.medium')}</SelectItem>
+                  <SelectItem value='low'>{tBadges('priority.low')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <AdminDataTable
+              columns={columns}
+              data={reportList}
+              isLoading={loadingReports}
+              page={page}
+              totalPages={Math.max(1, Math.ceil(reportList.length / 20))}
+              total={reportList.length}
+              onPageChange={setPage}
+              searchValue={search}
+              searchPlaceholder={t('filters.searchPlaceholder')}
+              onSearchChange={setSearch}
+              emptyIcon={Flag}
+              emptyTitle={t('empty')}
+              emptyDescription={t('emptyDescription')}
+            />
+          </div>
+
+          {/* Report Detail Sheet */}
+          <Sheet
+            open={!!selectedReportId}
+            onOpenChange={open => !open && setSelectedReportId(null)}
           >
-            <TabsList className='h-8'>
-              {STATUS_TABS.map(tab => (
-                <TabsTrigger key={tab} value={tab} className='h-6 px-md text-xs'>
-                  {t(`tabs.${tab === 'in_review' ? 'inReview' : tab}` as Parameters<typeof t>[0])}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          <Select onValueChange={setPriorityFilter} defaultValue='all'>
-            <SelectTrigger className='h-8 w-28 text-xs'>
-              <SelectValue placeholder={t('filters.priority')} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value='all'>{t('filters.allPriority')}</SelectItem>
-              <SelectItem value='critical'>{tBadges('priority.critical')}</SelectItem>
-              <SelectItem value='high'>{tBadges('priority.high')}</SelectItem>
-              <SelectItem value='medium'>{tBadges('priority.medium')}</SelectItem>
-              <SelectItem value='low'>{tBadges('priority.low')}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <AdminDataTable
-          columns={columns}
-          data={reportList}
-          isLoading={loadingReports}
-          page={page}
-          totalPages={Math.max(1, Math.ceil(reportList.length / 20))}
-          total={reportList.length}
-          onPageChange={setPage}
-          searchValue={search}
-          searchPlaceholder={t('filters.searchPlaceholder')}
-          onSearchChange={setSearch}
-          emptyIcon={Flag}
-          emptyTitle={t('empty')}
-          emptyDescription={t('emptyDescription')}
-        />
-      </div>
-
-      {/* Report Detail Sheet */}
-      <Sheet open={!!selectedReportId} onOpenChange={open => !open && setSelectedReportId(null)}>
-        <SheetContent className='w-full overflow-y-auto sm:max-w-lg'>
-          {loadingDetail ? (
-            <div className='p-2xl space-y-lg'>
-              <div className='h-6 w-48 bg-muted animate-pulse rounded' />
-              <div className='h-4 w-32 bg-muted animate-pulse rounded' />
-            </div>
-          ) : reportDetail ? (
-            <div className='space-y-2xl py-2xl'>
-              <SheetHeader>
-                <div className='flex items-center gap-sm'>
-                  {(() => {
-                    const Icon = REPORT_TYPE_ICONS[reportDetail.type] ?? Flag;
-                    return <Icon className='size-5 text-muted-foreground' />;
-                  })()}
-                  <div>
-                    <SheetTitle className='text-base capitalize'>
-                      {reportDetail.type} Report
-                    </SheetTitle>
-                    <div className='mt-xs flex gap-1.5'>
-                      <StatusBadge status={reportDetail.status} variant='report' />
-                      <StatusBadge status={reportDetail.priority} variant='priority' />
-                    </div>
-                  </div>
+            <SheetContent className='w-full overflow-y-auto sm:max-w-lg'>
+              {loadingDetail ? (
+                <div className='p-2xl space-y-lg'>
+                  <div className='h-6 w-48 bg-muted animate-pulse rounded' />
+                  <div className='h-4 w-32 bg-muted animate-pulse rounded' />
                 </div>
-              </SheetHeader>
+              ) : reportDetail ? (
+                <div className='space-y-2xl py-2xl'>
+                  <SheetHeader>
+                    <div className='flex items-center gap-sm'>
+                      {(() => {
+                        const Icon = REPORT_TYPE_ICONS[reportDetail.type] ?? Flag;
+                        return <Icon className='size-5 text-muted-foreground' />;
+                      })()}
+                      <div>
+                        <SheetTitle className='text-base capitalize'>
+                          {reportDetail.type} Report
+                        </SheetTitle>
+                        <div className='mt-xs flex gap-1.5'>
+                          <StatusBadge status={reportDetail.status} variant='report' />
+                          <StatusBadge status={reportDetail.priority} variant='priority' />
+                        </div>
+                      </div>
+                    </div>
+                  </SheetHeader>
 
-              <Separator />
-
-              <div className='space-y-md text-sm'>
-                {[
-                  { label: t('detail.reason'), value: reportDetail.reason.replace(/_/g, ' ') },
-                  { label: t('detail.description'), value: reportDetail.description },
-                  {
-                    label: 'Reported by',
-                    value: reportDetail.reporter
-                      ? `${reportDetail.reporter.firstName} ${reportDetail.reporter.lastName} (${reportDetail.reporter.email})`
-                      : reportDetail.reporterId,
-                  },
-                  {
-                    label: 'Reported at',
-                    value: fmt.date(reportDetail.createdAt) ?? MISSING_COUNT,
-                  },
-                  ...(reportDetail.assignedToModerator
-                    ? [{ label: 'Assigned to', value: reportDetail.assignedToModerator }]
-                    : []),
-                  ...(reportDetail.resolutionNotes
-                    ? [{ label: t('detail.resolutionNotes'), value: reportDetail.resolutionNotes }]
-                    : []),
-                ].map(row => (
-                  <div key={row.label}>
-                    <p className='mb-xxs text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
-                      {row.label}
-                    </p>
-                    <p className='text-xs capitalize'>{row.value}</p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Assign button in sheet */}
-              {(reportDetail.status === 'pending' || reportDetail.status === 'in_review') && (
-                <Button
-                  size='sm'
-                  variant='outline'
-                  className='w-full border-indigo-300 text-indigo-600 hover:bg-indigo-50'
-                  onClick={() => setAssignDialog(true)}
-                >
-                  {reportDetail.assignedToModerator ? 'Reassign Moderator' : 'Assign to Moderator'}
-                </Button>
-              )}
-
-              {(reportDetail.status === 'pending' || reportDetail.status === 'in_review') && (
-                <>
                   <Separator />
-                  <div className='space-y-md'>
-                    <p className='text-xs font-semibold'>{t('detail.takeAction')}</p>
-                    <div className='grid grid-cols-2 gap-sm'>
-                      <div className='space-y-xs'>
-                        <Label className='text-xs'>{t('detail.actionType')}</Label>
-                        <Select
-                          value={actionForm.actionType}
-                          onValueChange={v =>
-                            setActionForm(f => ({ ...f, actionType: v as ModerationActionType }))
-                          }
-                        >
-                          <SelectTrigger className='h-8 text-xs'>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value='warn'>Warn</SelectItem>
-                            <SelectItem value='suspend'>Suspend</SelectItem>
-                            <SelectItem value='ban'>Ban</SelectItem>
-                            <SelectItem value='hide_content'>Hide Content</SelectItem>
-                            <SelectItem value='delete_content'>Delete Content</SelectItem>
-                          </SelectContent>
-                        </Select>
+
+                  <div className='space-y-md text-sm'>
+                    {[
+                      { label: t('detail.reason'), value: reportDetail.reason.replace(/_/g, ' ') },
+                      { label: t('detail.description'), value: reportDetail.description },
+                      {
+                        label: 'Reported by',
+                        value: reportDetail.reporter
+                          ? `${reportDetail.reporter.firstName} ${reportDetail.reporter.lastName} (${reportDetail.reporter.email})`
+                          : reportDetail.reporterId,
+                      },
+                      {
+                        label: 'Reported at',
+                        value: fmt.date(reportDetail.createdAt) ?? MISSING_COUNT,
+                      },
+                      ...(reportDetail.assignedToModerator
+                        ? [{ label: 'Assigned to', value: reportDetail.assignedToModerator }]
+                        : []),
+                      ...(reportDetail.resolutionNotes
+                        ? [
+                            {
+                              label: t('detail.resolutionNotes'),
+                              value: reportDetail.resolutionNotes,
+                            },
+                          ]
+                        : []),
+                    ].map(row => (
+                      <div key={row.label}>
+                        <p className='mb-xxs text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
+                          {row.label}
+                        </p>
+                        <p className='text-xs capitalize'>{row.value}</p>
                       </div>
-                      <div className='space-y-xs'>
-                        <Label className='text-xs'>{t('detail.severity')}</Label>
-                        <Select
-                          value={actionForm.severity}
-                          onValueChange={v =>
-                            setActionForm(f => ({ ...f, severity: v as ModerationSeverity }))
-                          }
-                        >
-                          <SelectTrigger className='h-8 text-xs'>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value='minor'>Minor</SelectItem>
-                            <SelectItem value='moderate'>Moderate</SelectItem>
-                            <SelectItem value='severe'>Severe</SelectItem>
-                            <SelectItem value='critical'>Critical</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    <div className='space-y-xs'>
-                      <Label className='text-xs'>{t('detail.resolutionNotes')}</Label>
-                      <textarea
-                        value={actionForm.notes}
-                        onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                          setActionForm(f => ({ ...f, notes: e.target.value }))
-                        }
-                        placeholder={t('detail.resolutionPlaceholder')}
-                        rows={3}
-                        className='w-full resize-none rounded-md border border-input bg-background px-md py-sm text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
-                      />
-                    </div>
-                    <div className='flex gap-sm'>
-                      <Button
-                        size='sm'
-                        className='flex-1 bg-rose-600 hover:bg-rose-700'
-                        onClick={handleTakeAction}
-                        disabled={createAction.isPending}
-                      >
-                        {t('detail.takeAction')}
-                      </Button>
-                      <Button
-                        size='sm'
-                        variant='outline'
-                        className='flex-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50'
-                        onClick={() => setResolveDialog(true)}
-                      >
-                        {t('actions.resolve')}
-                      </Button>
-                    </div>
+                    ))}
                   </div>
-                </>
-              )}
-            </div>
-          ) : null}
-        </SheetContent>
-      </Sheet>
 
-      {/* Assign Moderator Dialog */}
-      <ConfirmActionDialog
-        open={assignDialog}
-        onOpenChange={open => {
-          if (!open) setAssignDialog(false);
-        }}
-        title='Assign to Moderator'
-        description='Enter the moderator user ID to assign this report. The report status will be set to In Review.'
-        confirmLabel='Assign'
-        variant='default'
-        isLoading={assignReport.isPending}
-        onConfirm={handleAssign}
-        reasonConfig={{
-          label: 'Moderator ID',
-          placeholder: 'Enter moderator user ID…',
-          required: true,
-        }}
-      />
+                  {/* Assign button in sheet */}
+                  {(reportDetail.status === 'pending' || reportDetail.status === 'in_review') && (
+                    <Button
+                      size='sm'
+                      variant='outline'
+                      className='w-full border-indigo-300 text-indigo-600 hover:bg-indigo-50'
+                      onClick={() => setAssignDialog(true)}
+                    >
+                      {reportDetail.assignedToModerator
+                        ? 'Reassign Moderator'
+                        : 'Assign to Moderator'}
+                    </Button>
+                  )}
 
-      {/* Resolve Dialog */}
-      <ConfirmActionDialog
-        open={resolveDialog}
-        onOpenChange={setResolveDialog}
-        title='Resolve Report'
-        description='Mark this report as resolved. Add optional resolution notes.'
-        confirmLabel={t('actions.resolve')}
-        variant='default'
-        isLoading={updateReport.isPending}
-        onConfirm={handleResolve}
-        reasonConfig={{
-          label: t('detail.resolutionNotes'),
-          placeholder: t('detail.resolutionPlaceholder'),
-        }}
-      />
+                  {(reportDetail.status === 'pending' || reportDetail.status === 'in_review') && (
+                    <>
+                      <Separator />
+                      <div className='space-y-md'>
+                        <p className='text-xs font-semibold'>{t('detail.takeAction')}</p>
+                        <div className='grid grid-cols-2 gap-sm'>
+                          <div className='space-y-xs'>
+                            <Label className='text-xs'>{t('detail.actionType')}</Label>
+                            <Select
+                              value={actionForm.actionType}
+                              onValueChange={v =>
+                                setActionForm(f => ({
+                                  ...f,
+                                  actionType: v as ModerationActionType,
+                                }))
+                              }
+                            >
+                              <SelectTrigger className='h-8 text-xs'>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value='warn'>Warn</SelectItem>
+                                <SelectItem value='suspend'>Suspend</SelectItem>
+                                <SelectItem value='ban'>Ban</SelectItem>
+                                <SelectItem value='hide_content'>Hide Content</SelectItem>
+                                <SelectItem value='delete_content'>Delete Content</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className='space-y-xs'>
+                            <Label className='text-xs'>{t('detail.severity')}</Label>
+                            <Select
+                              value={actionForm.severity}
+                              onValueChange={v =>
+                                setActionForm(f => ({ ...f, severity: v as ModerationSeverity }))
+                              }
+                            >
+                              <SelectTrigger className='h-8 text-xs'>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value='minor'>Minor</SelectItem>
+                                <SelectItem value='moderate'>Moderate</SelectItem>
+                                <SelectItem value='severe'>Severe</SelectItem>
+                                <SelectItem value='critical'>Critical</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        <div className='space-y-xs'>
+                          <Label className='text-xs'>{t('detail.resolutionNotes')}</Label>
+                          <textarea
+                            value={actionForm.notes}
+                            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                              setActionForm(f => ({ ...f, notes: e.target.value }))
+                            }
+                            placeholder={t('detail.resolutionPlaceholder')}
+                            rows={3}
+                            className='w-full resize-none rounded-md border border-input bg-background px-md py-sm text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+                          />
+                        </div>
+                        <div className='flex gap-sm'>
+                          <Button
+                            size='sm'
+                            className='flex-1 bg-rose-600 hover:bg-rose-700'
+                            onClick={handleTakeAction}
+                            disabled={createAction.isPending}
+                          >
+                            {t('detail.takeAction')}
+                          </Button>
+                          <Button
+                            size='sm'
+                            variant='outline'
+                            className='flex-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                            onClick={() => setResolveDialog(true)}
+                          >
+                            {t('actions.resolve')}
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </SheetContent>
+          </Sheet>
+
+          {/* Assign Moderator Dialog */}
+          <ConfirmActionDialog
+            open={assignDialog}
+            onOpenChange={open => {
+              if (!open) setAssignDialog(false);
+            }}
+            title='Assign to Moderator'
+            description='Enter the moderator user ID to assign this report. The report status will be set to In Review.'
+            confirmLabel='Assign'
+            variant='default'
+            isLoading={assignReport.isPending}
+            onConfirm={handleAssign}
+            reasonConfig={{
+              label: 'Moderator ID',
+              placeholder: 'Enter moderator user ID…',
+              required: true,
+            }}
+          />
+
+          {/* Resolve Dialog */}
+          <ConfirmActionDialog
+            open={resolveDialog}
+            onOpenChange={setResolveDialog}
+            title='Resolve Report'
+            description='Mark this report as resolved. Add optional resolution notes.'
+            confirmLabel={t('actions.resolve')}
+            variant='default'
+            isLoading={updateReport.isPending}
+            onConfirm={handleResolve}
+            reasonConfig={{
+              label: t('detail.resolutionNotes'),
+              placeholder: t('detail.resolutionPlaceholder'),
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

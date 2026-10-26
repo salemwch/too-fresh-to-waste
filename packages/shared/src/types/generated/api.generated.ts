@@ -9310,6 +9310,10 @@ export interface components {
       receivedAt?: string | null;
       platform: string;
     };
+    SocialPostQueueDto: {
+      items: components['schemas']['SocialPostQueueItemDto'][];
+      points: components['schemas']['SocialPostPointsDto'];
+    };
     ApproveSocialPostDto: {
       /** @description What is approved: a video may be approved as a photo */
       kind: components['schemas']['SocialPostKind'];
@@ -17947,7 +17951,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SocialPostQueueItemDto'][];
+          'application/json': components['schemas']['SocialPostQueueDto'];
         };
       };
     };

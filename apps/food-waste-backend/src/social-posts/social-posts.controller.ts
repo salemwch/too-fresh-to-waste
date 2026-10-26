@@ -23,7 +23,7 @@ import {
   RefuseSocialPostDto,
   SocialPostBoxDto,
   SocialPostClaimViewDto,
-  SocialPostQueueItemDto,
+  SocialPostQueueDto,
   SocialPostQueueQueryDto,
   SubmitSocialPostDto,
 } from './dto/social-post.dto';
@@ -74,13 +74,13 @@ export class SocialPostsModerationController {
 
   @Get()
   @ApiOperation({ summary: 'The links to check (pending), or those decided' })
-  @ApiResponse({ status: 200, type: [SocialPostQueueItemDto] })
+  @ApiResponse({ status: 200, type: SocialPostQueueDto })
   async queue(@Query() query: SocialPostQueueQueryDto) {
-    const { items, total, page, limit } = await this.socialPostsService.queue(query);
+    const { items, total, page, limit, points } = await this.socialPostsService.queue(query);
     const totalPages = Math.max(1, Math.ceil(total / limit));
     return {
       message: 'Social posts retrieved',
-      data: items,
+      data: { items, points },
       meta: { page, limit, total, totalPages, hasNext: page < totalPages, hasPrev: page > 1 },
     };
   }

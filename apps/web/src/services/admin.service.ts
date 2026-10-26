@@ -106,6 +106,11 @@ import type {
   DriverDetail,
   DriverOrderRow,
   DriverOrdersQuery,
+  SocialPostClaimView,
+  SocialPostQueue,
+  SocialPostKindValue,
+  SocialPostRefusalReasonValue,
+  SocialPostStatusValue,
 } from '@/types/admin';
 
 const ADMIN = '/admin';
@@ -1010,6 +1015,29 @@ export const adminService = {
     return apiClient.patch<BackendEnvelope<AdminReviewRow>>(
       `/reviews/${reviewId}/moderate`,
       payload,
+    );
+  },
+
+  /** GET /social-posts/moderation - pending oldest first, decided newest first. */
+  getSocialPosts(status: SocialPostStatusValue, page: number, limit: number) {
+    return apiClient.get<BackendEnvelope<SocialPostQueue>>('/social-posts/moderation', {
+      params: { status, page, limit },
+    });
+  },
+
+  /** POST /social-posts/moderation/:id/approve - the points are added with the decision. */
+  approveSocialPost(claimId: string, kind: SocialPostKindValue) {
+    return apiClient.post<BackendEnvelope<SocialPostClaimView>>(
+      `/social-posts/moderation/${claimId}/approve`,
+      { kind },
+    );
+  },
+
+  /** POST /social-posts/moderation/:id/refuse - the customer can send another link. */
+  refuseSocialPost(claimId: string, reason: SocialPostRefusalReasonValue) {
+    return apiClient.post<BackendEnvelope<SocialPostClaimView>>(
+      `/social-posts/moderation/${claimId}/refuse`,
+      { reason },
     );
   },
 

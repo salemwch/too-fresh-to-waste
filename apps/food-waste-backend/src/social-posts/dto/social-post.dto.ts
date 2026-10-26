@@ -156,3 +156,12 @@ export class SocialPostQueueItemDto extends SocialPostClaimViewDto {
   receivedAt!: string | null;
   @ApiProperty() platform!: string;
 }
+
+/** A page of the moderation queue, with the points each kind earns. */
+export class SocialPostQueueDto {
+  @ApiProperty({ type: () => [SocialPostQueueItemDto] })
+  items!: SocialPostQueueItemDto[];
+
+  @ApiProperty({ type: () => SocialPostPointsDto })
+  points!: SocialPostPointsDto;
+}

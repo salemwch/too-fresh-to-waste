@@ -8614,10 +8614,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SocialPostQueueItemDto"
-                  }
+                  "$ref": "#/components/schemas/SocialPostQueueDto"
                 }
               }
             }
@@ -22038,6 +22035,21 @@
           "establishmentName",
           "platform"
         ]
+      },
+      "SocialPostQueueDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SocialPostQueueItemDto"
+            }
+          },
+          "points": {
+            "$ref": "#/components/schemas/SocialPostPointsDto"
+          }
+        },
+        "required": ["items", "points"]
       },
       "ApproveSocialPostDto": {
         "type": "object",

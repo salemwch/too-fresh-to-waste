@@ -1722,3 +1722,17 @@ export interface ModerateReviewPayload {
   status: AdminReviewStatus;
   moderationReason?: string;
 }
+
+// ─── Social post moderation ──────────────────────────────────────────────────
+
+/**
+ * `data` of `GET /social-posts/moderation`: a page of links and the points each
+ * kind earns. Generated types, so a field the backend renames fails here.
+ */
+export type SocialPostQueue = ApiSchemas['SocialPostQueueDto'];
+export type SocialPostQueueItem = ApiSchemas['SocialPostQueueItemDto'];
+export type SocialPostClaimView = ApiSchemas['SocialPostClaimViewDto'];
+export type SocialPostPoints = ApiSchemas['SocialPostPointsDto'];
+export type SocialPostKindValue = ApiSchemas['SocialPostKind'];
+export type SocialPostStatusValue = ApiSchemas['SocialPostStatus'];
+export type SocialPostRefusalReasonValue = ApiSchemas['SocialPostRefusalReason'];

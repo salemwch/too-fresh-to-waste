@@ -598,9 +598,9 @@
       "me:8": 1,
       "space-y:32": 1,
       "mt:2": 1,
+      "px:16": 3,
       "gap:16": 2,
       "space-y:16": 3,
-      "px:16": 2,
       "p:40": 1,
       "space-y:24": 1,
       "space-y:40": 1,
@@ -617,9 +617,10 @@
       "size:20": 1
     },
     "C": {
-      "h:36": 1,
+      "h:36": 2,
       "w:36": 1,
       "w:144": 1,
+      "h:28": 1,
       "h:32": 4,
       "h:24": 2,
       "w:112": 1,
@@ -685,6 +686,7 @@
       "p:4": 1,
       "mb:16": 1,
       "mt:2": 5,
+      "space-y:2": 5,
       "space-y:16": 7,
       "space-y:8": 8,
       "py:96": 4,
@@ -695,7 +697,6 @@
       "space-y:32": 2,
       "gap:6": 7,
       "me:4": 1,
-      "space-y:2": 5,
       "space-y:10": 1,
       "mb:8": 1,
       "space-y:4": 2,
@@ -3537,6 +3538,27 @@
     },
     "C": {
       "h:28": 1
+    }
+  },
+  "apps/web/src/components/dashboard/admin/social-posts-panel.tsx": {
+    "A": {
+      "gap:2": 3,
+      "gap:4": 5,
+      "gap:24": 1,
+      "mt:2": 1,
+      "ms:4": 1,
+      "gap:8": 5,
+      "mb:4": 2,
+      "px:16": 2,
+      "py:8": 2,
+      "me:8": 2
+    },
+    "B": {
+      "size:14": 4,
+      "size:16": 4
+    },
+    "C": {
+      "min-w:0": 3
     }
   },
   "apps/web/src/components/dashboard/admin/status-badge.tsx": {

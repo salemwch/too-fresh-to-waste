@@ -48,7 +48,7 @@ and 7-10.
       box derived from the latest delivered/picked-up order; endpoints: GET my
       box, POST link, GET/PATCH moderator queue; points in the decision
       transaction; push on decision. Real-MongoDB specs, red first.
-- [ ] 3. Web: Moderation page "Social posts" tab (waiting / approved / refused,
+- [x] 3. Web: Moderation page "Social posts" tab (waiting / approved / refused,
       approve as video or photo, refuse with reason), en/fr/ar, namespaces.
 - [ ] 4. Mobile: one after-pickup sheet replacing ImpactMoment + ReviewModal
       auto-prompt; Write Review card on with the sheet and link box; order-page
@@ -95,6 +95,14 @@ and 7-10.
 - 2026-10-26: the points (30 / 15) are server constants sent in the box, so the
   apps never hardcode them. Admin-editable points wait for a runtime config
   reader (`system-config.service.ts` has none).
+- 2026-10-26: the moderation queue answers `{ items, points }`, so the web
+  approve dialog shows each kind's points from the server instead of its own
+  copy of 30 / 15. Rejected: a points field per row (the same value on every
+  row) and hardcoding the numbers in the web (they would drift from the server).
+- 2026-10-26: social posts are a second view on the existing Moderation page
+  (Reports | Social posts), not a new sidebar entry: same audience (admin and
+  moderator), same job. Status badges use the DESIGN.md 2.5 solid fills, not the
+  legacy tints in `StatusBadge`.
 
 ## Open questions
 
