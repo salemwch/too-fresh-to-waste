@@ -14,6 +14,7 @@ import {
 import {
   CycleStatus,
   DEFAULT_SEASON_DISCOUNT_PERCENT,
+  DEFAULT_SEASON_MINIMUM_BAGS,
   MAX_SEASON_DISCOUNT_PERCENT,
   MIN_SEASON_DISCOUNT_PERCENT,
   resolveSeasonDiscountPercent,
@@ -28,7 +29,6 @@ import { PrizeBuilder, DEFAULT_PRIZES, type PrizeFormItem } from './PrizeBuilder
 // both land the admin on an editable number rather than an empty input.
 
 const DEFAULT_GOAL_TARGET = 30000;
-const DEFAULT_MINIMUM_BAGS = 50;
 const DEFAULT_RECIPIENT_COUNT = 5;
 
 // ─── Locks ────────────────────────────────────────────────────────────────────
@@ -100,7 +100,8 @@ function valuesFor(cycle: VotingCycleRow | null): CycleFormValues {
       startDate: '',
       endDate: '',
       goalTarget: DEFAULT_GOAL_TARGET,
-      minimumBags: DEFAULT_MINIMUM_BAGS,
+      // The bar the server stores when none is sent (owner, 2026-10-26).
+      minimumBags: DEFAULT_SEASON_MINIMUM_BAGS,
       recipientCount: DEFAULT_RECIPIENT_COUNT,
       discountPercent: DEFAULT_SEASON_DISCOUNT_PERCENT,
       prizes: DEFAULT_PRIZES,
@@ -115,7 +116,7 @@ function valuesFor(cycle: VotingCycleRow | null): CycleFormValues {
     // Falling back to the same defaults a new cycle starts from keeps the form
     // editable, and the admin sees a value they can correct.
     goalTarget: cycle.seasonBagTarget ?? DEFAULT_GOAL_TARGET,
-    minimumBags: cycle.minimumBags ?? DEFAULT_MINIMUM_BAGS,
+    minimumBags: cycle.minimumBags ?? DEFAULT_SEASON_MINIMUM_BAGS,
     recipientCount: cycle.recipientCount ?? DEFAULT_RECIPIENT_COUNT,
     // Absent from an API older than the field: the season runs at 10.
     discountPercent: resolveSeasonDiscountPercent(cycle.discountPercent),

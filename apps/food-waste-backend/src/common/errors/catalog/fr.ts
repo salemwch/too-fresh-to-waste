@@ -359,7 +359,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   VOTING_CLAIM_FINAL: 'Cette demande de prix est clôturée et ne peut plus être modifiée.',
   VOTING_CYCLE_NOT_DRAFT: 'Seul un vote en brouillon peut être modifié ainsi.',
   VOTING_NO_COMPLETED_CYCLE: 'Aucun vote terminé n’a encore de prix à réclamer.',
-  VOTING_PRIZE_TOP_ONLY: 'Seuls les {count} premiers du classement peuvent réclamer ce prix.',
+  VOTING_PRIZE_TOP_ONLY:
+    'Le grand prix revient aux {count} premiers du classement ayant sauvé {bags} paniers ou plus cette saison.',
   VOTING_CLAIM_NOT_FOUND: 'Nous n’avons pas trouvé cette demande de prix.',
   VOTING_SNAPSHOT_RETRY_INVALID:
     'La liste des votants ne peut être reconstruite que pendant un vote ouvert et pas encore prêt.',

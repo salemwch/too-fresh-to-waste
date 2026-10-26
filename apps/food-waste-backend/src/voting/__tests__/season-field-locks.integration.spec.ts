@@ -526,6 +526,27 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
       return cycleId;
     }
 
+    // Owner, 2026-10-26: a season created without a bag bar stores 18; one
+    // the admin sets is kept as sent.
+    it.each([
+      ['left out', undefined, 18],
+      ['set by the admin', 5, 5],
+    ])('stores the bag bar of a new season %s', async (_label, sent, stored) => {
+      const { minimumBags: _default, ...body } = seasonFrom(0, 90);
+      const reply = await create(sent === undefined ? body : { ...body, minimumBags: sent });
+
+      expect(reply.status).toBe(201);
+      const season = await cycles.findOne({}).lean();
+      expect(season?.['minimumBags']).toBe(stored);
+    });
+
+    it.each([0, 2.5])('refuses a bag bar of %s', async minimumBags => {
+      const reply = await create({ ...seasonFrom(0, 90), minimumBags });
+
+      expect(reply.status).toBe(400);
+      expect(await cycles.countDocuments({})).toBe(0);
+    });
+
     it('accepts a season that starts today (the form sends midnight UTC)', async () => {
       const reply = await create(seasonFrom(0, 90));
 

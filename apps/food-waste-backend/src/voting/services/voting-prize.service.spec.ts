@@ -14,12 +14,8 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
 
-import { LoyaltyAccount } from '../../loyalty/schemas/loyalty-account.schema';
 import { PrizeClaim, PrizeType } from '../../loyalty/schemas/prize-claim.schema';
 import { EmailNotificationService } from '../../notifications/services/email-notification.service';
-import { User } from '../../users/schemas/user.schema';
-import { SeasonStandingDraft } from '../schemas/season-standing-draft.schema';
-import { SeasonStanding } from '../schemas/season-standing.schema';
 import { VotingCycle } from '../schemas/voting-cycle.schema';
 
 import { SeasonStandingsService } from './season-standings.service';
@@ -57,55 +53,24 @@ const makeCycle = (over: Record<string, unknown> = {}) => ({
 });
 
 /**
- * Mirrors `find().sort().limit().select().lean()`.
- *
- * `limit` is applied for real rather than ignored — otherwise a service that
- * forgot to limit would still pass, which is the whole point of recipientCount.
+ * Who won is SeasonStandingsService.winners, the one place every reader asks
+ * (real-MongoDB specs cover it: the 18-bag rule, frozen and live). Here it
+ * answers the first `recipientCount` of the fixture leaderboard, which is
+ * what it returns when every player reaches the season's bag bar.
  */
-interface FakeLeaderboardQuery {
-  sort: jest.Mock;
-  limit: jest.Mock;
-  select: jest.Mock;
-  lean: jest.Mock;
-}
-
-const buildLoyaltyModel = (rows: typeof leaderboard = leaderboard) => {
-  const query: FakeLeaderboardQuery = {
-    sort: jest.fn(() => query),
-    // Re-arms `lean` rather than storing the count, so a service that forgets
-    // to call limit() resolves the whole list and the recipientCount tests fail.
-    limit: jest.fn((n: number) => {
-      query.lean.mockResolvedValue(rows.slice(0, n));
-      return query;
+const buildMocks = (over: { cycle?: unknown; rows?: typeof leaderboard } = {}) => {
+  const rows = over.rows ?? leaderboard;
+  const standings = {
+    winners: jest.fn(async (season: { recipientCount: number }) => {
+      const top = await Promise.resolve(rows.slice(0, Math.max(0, season.recipientCount)));
+      return top.map((row, idx) => ({
+        userId: row.userId.toString(),
+        rank: idx + 1,
+        pointsSnapshot: row.totalPoints,
+      }));
     }),
-    select: jest.fn(() => query),
-    lean: jest.fn().mockResolvedValue(rows),
+    mayClaim: jest.fn().mockResolvedValue(true),
   };
-  return { find: jest.fn(() => query), _query: query };
-};
-
-/**
- * The standings a close froze, as `find({ cycleId, rank: { $lte } }).sort().select().lean()`
- * reads them. The rank bound is applied for real, for the same reason as `limit` above.
- */
-const buildStandingModel = (rows: typeof leaderboard) => {
-  const frozen = rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
-  const find = jest.fn((filter: { rank: { $lte: number } }) => {
-    const query: { sort: jest.Mock; select: jest.Mock; lean: jest.Mock } = {
-      sort: jest.fn((): unknown => query),
-      select: jest.fn((): unknown => query),
-      lean: jest.fn().mockResolvedValue(frozen.filter(r => r.rank <= filter.rank.$lte)),
-    };
-    return query;
-  });
-  return { find };
-};
-
-const buildMocks = (
-  over: { cycle?: unknown; rows?: typeof leaderboard; frozenRows?: typeof leaderboard } = {},
-) => {
-  const loyaltyModel = buildLoyaltyModel(over.rows ?? leaderboard);
-  const standingModel = buildStandingModel(over.frozenRows ?? over.rows ?? leaderboard);
   const cycle = 'cycle' in over ? over.cycle : makeCycle();
   // The latest closed season, as `findOne({ status }).sort({ cycleNumber: -1 })`.
   const cycleModel = {
@@ -118,21 +83,16 @@ const buildMocks = (
   const email = { sendTemplateEmail: jest.fn().mockResolvedValue(undefined) };
   const config = { get: jest.fn().mockReturnValue('admin@test.com') };
 
-  return { loyaltyModel, standingModel, cycleModel, prizeClaimModel, email, config };
+  return { standings, cycleModel, prizeClaimModel, email, config };
 };
 
 const compile = async (mocks: ReturnType<typeof buildMocks>) => {
   const moduleRef = await Test.createTestingModule({
     providers: [
       VotingPrizeService,
-      SeasonStandingsService,
-      { provide: getModelToken(SeasonStanding.name), useValue: mocks.standingModel },
+      { provide: SeasonStandingsService, useValue: mocks.standings },
       { provide: getModelToken(VotingCycle.name), useValue: mocks.cycleModel },
-      { provide: getModelToken(LoyaltyAccount.name), useValue: mocks.loyaltyModel },
       { provide: getModelToken(PrizeClaim.name), useValue: mocks.prizeClaimModel },
-      // Read only by a freeze or a frozen season's claim; these fixtures have neither.
-      { provide: getModelToken(User.name), useValue: {} },
-      { provide: getModelToken(SeasonStandingDraft.name), useValue: {} },
       { provide: EmailNotificationService, useValue: mocks.email },
       { provide: ConfigService, useValue: mocks.config },
     ],
@@ -143,82 +103,17 @@ const compile = async (mocks: ReturnType<typeof buildMocks>) => {
 const buildService = async (mocks: ReturnType<typeof buildMocks>) =>
   (await compile(mocks)).get(VotingPrizeService);
 
-const buildStandings = async (mocks: ReturnType<typeof buildMocks>) =>
-  (await compile(mocks)).get(SeasonStandingsService);
-
 describe('VotingPrizeService', () => {
   let mocks: ReturnType<typeof buildMocks>;
   let service: VotingPrizeService;
-  let standings: SeasonStandingsService;
 
   beforeEach(async () => {
     jest.clearAllMocks();
     mocks = buildMocks();
     service = await buildService(mocks);
-    standings = await buildStandings(mocks);
   });
 
   // ─── who wins ───────────────────────────────────────────────────────────────
-
-  // Only for a season closed before its standings were frozen (the cycles in
-  // these fixtures carry no standingsFrozenAt): see SeasonStandingsService.
-  describe('live winners', () => {
-    it('takes the leaderboard top N in order', async () => {
-      const rows = await standings.liveWinners(3);
-
-      expect(rows).toEqual([
-        { userId: idAt(1), rank: 1, pointsSnapshot: 5000 },
-        { userId: idAt(2), rank: 2, pointsSnapshot: 4000 },
-        { userId: idAt(3), rank: 3, pointsSnapshot: 3000 },
-      ]);
-    });
-
-    // The whole point of the rewrite: nobody's vote is consulted.
-    it('does not read votes at all', async () => {
-      await standings.liveWinners(3);
-
-      expect(mocks.loyaltyModel.find).toHaveBeenCalled();
-    });
-
-    it('ranks by the shared leaderboard predicate and sort', async () => {
-      await standings.liveWinners(3);
-
-      // An account with 0 points earns nothing, wherever it would rank.
-      expect(mocks.loyaltyModel.find).toHaveBeenCalledWith({
-        isActive: true,
-        totalPoints: { $gt: 0 },
-      });
-      // The _id tiebreak matters: without it ties resolve in an order MongoDB
-      // does not guarantee, so the winner set could change under the same data.
-      expect(mocks.loyaltyModel._query.sort).toHaveBeenCalledWith({ totalPoints: -1, _id: 1 });
-    });
-
-    it('is configurable — an admin can run a 5-winner season', async () => {
-      const rows = await standings.liveWinners(5);
-
-      expect(rows).toHaveLength(5);
-      expect(rows[4]).toEqual({ userId: idAt(5), rank: 5, pointsSnapshot: 1000 });
-    });
-
-    it.each([0, -1])('returns nothing for a recipientCount of %i', async count => {
-      expect(await standings.liveWinners(count)).toEqual([]);
-    });
-
-    // Fewer players than prize slots — a young season, or a tiny community.
-    it('returns everyone when there are fewer users than slots', async () => {
-      const small = buildMocks({ rows: leaderboard.slice(0, 2) });
-
-      const rows = await (await buildStandings(small)).liveWinners(3);
-
-      expect(rows).toHaveLength(2);
-    });
-
-    it('returns nothing when the leaderboard is empty', async () => {
-      const empty = buildMocks({ rows: [] });
-
-      expect(await (await buildStandings(empty)).liveWinners(3)).toEqual([]);
-    });
-  });
 
   // ─── my prize ───────────────────────────────────────────────────────────────
 

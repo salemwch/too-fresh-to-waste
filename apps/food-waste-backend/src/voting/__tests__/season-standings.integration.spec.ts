@@ -22,7 +22,13 @@
  *   docker compose up -d mongodb mongo-init
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
-import { CycleStatus, PrizeCategory, UserRole, UserStatus } from '@foodwaste/shared';
+import {
+  CycleStatus,
+  PointReasonCode,
+  PrizeCategory,
+  UserRole,
+  UserStatus,
+} from '@foodwaste/shared';
 import {
   ConflictException,
   Logger,
@@ -76,6 +82,7 @@ import { VotingEligibility, VotingEligibilitySchema } from '../schemas/voting-el
 import {
   FREEZE_BATCH_SIZE,
   FREEZE_LEASE_MS,
+  type RankedSeason,
   SeasonStandingsService,
 } from '../services/season-standings.service';
 import {
@@ -293,6 +300,24 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
 
   const data = (reply: Reply): Json => reply.json['data'] as Json;
 
+  /**
+   * The order rows behind `bags` bags saved two days ago: inside every season
+   * these tests close, so they count toward its grand prize bar (`minimumBags`).
+   */
+  const bagRows = (bags: number): Json[] =>
+    bags > 0
+      ? [
+          {
+            orderId: nextId(),
+            reasonCode: PointReasonCode.ORDER_PICKUP,
+            reason: 'Order picked up',
+            points: 10,
+            bagCount: bags,
+            createdAt: new Date(Date.now() - 2 * 24 * HOUR_MS),
+          },
+        ]
+      : [];
+
   /** A ranked player: an active account whose loyalty account has saved a bag. */
   async function player(
     points: number,
@@ -313,6 +338,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       lifetimePointsEarned: points,
       totalBagsSaved: over.bags ?? 1,
       totalOrdersCount: over.bags ?? 1,
+      pointsHistory: bagRows(over.bags ?? 1),
       isActive: over.isActive ?? true,
     });
     if (over.userStatus !== null) {
@@ -363,6 +389,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         lifetimePointsEarned: count - i,
         totalBagsSaved: 1,
         totalOrdersCount: 1,
+        pointsHistory: bagRows(1),
         isActive: true,
       })),
     );
@@ -374,6 +401,12 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       })),
     );
     return userIds;
+  }
+
+  /** The season as it stood before its close: read live, as one in play is. */
+  async function liveSeason(cycleId: string): Promise<RankedSeason> {
+    const season = await cycles.findById(cycleId).lean();
+    return { ...(season as never as RankedSeason), standingsFrozenAt: null };
   }
 
   /** Points (and bags) earned after the close. */
@@ -528,7 +561,10 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       const cycleId = await ballotSeason({ recipientCount: 1 });
       await voteFor(cycleId, newer);
       // What the live leaderboard said at the moment of the close.
-      const atClose = await seasonStandings.liveWinners(3);
+      const atClose = await seasonStandings.winners({
+        ...(await liveSeason(cycleId)),
+        recipientCount: 3,
+      });
       await closeBallot(cycleId);
 
       // The frozen ranking is the live ranking of the close, tiebreak included.
@@ -590,6 +626,208 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
   });
 
   // ── closing once ────────────────────────────────────────────────────────
+
+  // ── the season's bag bar for the grand prize (owner, 2026-10-26) ────────
+
+  describe("the grand prize asks the season's minimumBags", () => {
+    const winnersOf = async (cycleId: string): Promise<string[]> => {
+      const reply = await call(
+        'GET',
+        `/voting/admin/cycles/${cycleId}/winners`,
+        new Types.ObjectId().toHexString(),
+        undefined,
+        UserRole.ADMIN,
+      );
+      expect(reply.status).toBe(200);
+      return (reply.json['data'] as { userId: string }[]).map(w => w.userId);
+    };
+
+    it('passes over rank 1 with 17 bags: rank 2 with 18 wins, is told, and claims', async () => {
+      const short = await player(100, { bags: 17 });
+      const enough = await player(90, { bags: 18 });
+      const cycleId = await ballotSeason({ minimumBags: 18, recipientCount: 1 });
+      await voteFor(cycleId, enough);
+      await closeBallot(cycleId);
+
+      expect(notifiedUsers()).toEqual([enough]);
+      expect(await winnersOf(cycleId)).toEqual([enough]);
+      expect(data(await call('GET', '/voting/my-prize', short))).toMatchObject({
+        isWinner: false,
+        rank: null,
+      });
+      expect(data(await call('GET', '/voting/my-prize', enough))).toMatchObject({
+        isWinner: true,
+        rank: 2,
+      });
+      expect(data(await call('GET', '/loyalty/prize-claim/status', short))).toMatchObject({
+        rank: 1,
+        eligiblePrizeType: 'discount',
+      });
+      expect(data(await call('GET', '/loyalty/prize-claim/status', enough))).toMatchObject({
+        rank: 2,
+        eligiblePrizeType: 'grand_prize',
+      });
+
+      const refused = await call('POST', '/voting/claim-prize', short);
+      expect(refused.status).toBe(400);
+      expect(refused.json['code']).toBe('VOTING_PRIZE_TOP_ONLY');
+      expect(refused.json['params']).toMatchObject({ count: 1, bags: 18 });
+      const steered = await call('POST', '/loyalty/prize-claim/discount', enough, {
+        establishmentId: await establishment(),
+      });
+      expect(steered.json['code']).toBe('LEADERBOARD_CLAIM_GRAND_PRIZE');
+
+      const discount = await call('POST', '/loyalty/prize-claim/discount', short, {
+        establishmentId: await establishment(),
+      });
+      expect(discount.status).toBe(201);
+      expect(data(discount)).toMatchObject({ prizeType: 'discount', rank: 1 });
+      const grand = await call('POST', '/voting/claim-prize', enough);
+      expect(grand.status).toBe(201);
+      expect(data(grand)).toMatchObject({ isWinner: true, rank: 2, hasClaimed: true });
+    });
+
+    it('names fewer winners than slots when fewer reach the bar, and adds no one short of it', async () => {
+      await player(100, { bags: 4 });
+      const qualified = await player(90, { bags: 5 });
+      await player(80, { bags: 4 });
+      await player(70, { bags: 0 });
+      // An admin-set bar of 5, three slots.
+      const cycleId = await ballotSeason({ minimumBags: 5, recipientCount: 3 });
+      await voteFor(cycleId, qualified);
+      await closeBallot(cycleId);
+
+      expect(await winnersOf(cycleId)).toEqual([qualified]);
+      expect(notifiedUsers()).toEqual([qualified]);
+      expect(await standings.countDocuments({ winnerNotifiedAt: { $ne: null } })).toBe(1);
+    });
+
+    it('gives an account with points and 0 bags neither the grand prize nor the discount', async () => {
+      const none = await player(100, { bags: 0 });
+      const next = await player(90);
+      const cycleId = await ballotSeason({ minimumBags: 1, recipientCount: 1 });
+      await voteFor(cycleId, next);
+      await closeBallot(cycleId);
+
+      expect(await winnersOf(cycleId)).toEqual([next]);
+      const grand = await call('POST', '/voting/claim-prize', none);
+      const discount = await call('POST', '/loyalty/prize-claim/discount', none, {
+        establishmentId: await establishment(),
+      });
+      expect(grand.json['code']).toBe('VOTING_PRIZE_TOP_ONLY');
+      expect(discount.json['code']).toBe('LEADERBOARD_NOT_LISTED');
+      expect(data(await call('GET', '/loyalty/prize-claim/status', none))).toMatchObject({
+        eligiblePrizeType: null,
+      });
+      expect(await claims.countDocuments({})).toBe(0);
+    });
+
+    it('asks 18 of a season stored without a minimum', async () => {
+      await player(100, { bags: 17 });
+      const enough = await player(90, { bags: 18 });
+      const cycleId = await ballotSeason({ recipientCount: 1 });
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        { $unset: { minimumBags: 1 } },
+      );
+      await voteFor(cycleId, enough);
+      await closeBallot(cycleId);
+
+      expect(await winnersOf(cycleId)).toEqual([enough]);
+    });
+
+    it('counts only the bags saved in the season, up to its close', async () => {
+      const earlier = await player(100, { bags: 0 });
+      const enough = await player(90, { bags: 2 });
+      // 5 bags, saved before the season started.
+      await accounts.collection.updateOne({ userId: new Types.ObjectId(earlier) }, {
+        $set: {
+          pointsHistory: [
+            {
+              orderId: nextId(),
+              reasonCode: PointReasonCode.ORDER_PICKUP,
+              reason: 'Order picked up',
+              points: 10,
+              bagCount: 5,
+              createdAt: new Date(Date.now() - 200 * 24 * HOUR_MS),
+            },
+          ],
+        },
+      } as never);
+      const cycleId = await ballotSeason({ minimumBags: 2, recipientCount: 1 });
+      await voteFor(cycleId, enough);
+      await closeBallot(cycleId);
+
+      expect(await winnersOf(cycleId)).toEqual([enough]);
+    });
+
+    it('keeps the winners its close decided, whatever is saved since', async () => {
+      const short = await player(100, { bags: 1 });
+      const enough = await player(90, { bags: 2 });
+      const cycleId = await ballotSeason({ minimumBags: 2, recipientCount: 1 });
+      await voteFor(cycleId, enough);
+      await closeBallot(cycleId);
+      // A bag saved after the close, dated inside the season: not counted.
+      await accounts.collection.updateOne({ userId: new Types.ObjectId(short) }, {
+        $push: { pointsHistory: { $each: bagRows(3) } },
+      } as never);
+
+      expect(await winnersOf(cycleId)).toEqual([enough]);
+    });
+
+    it('works the winners out from the standings of a season frozen before they were stored', async () => {
+      const short = await player(100, { bags: 1 });
+      const enough = await player(90, { bags: 2 });
+      const cycleId = await ballotSeason({ minimumBags: 2, recipientCount: 1 });
+      await voteFor(cycleId, enough);
+      await closeBallot(cycleId);
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        { $unset: { grandPrizeWinnerIds: 1 } },
+      );
+      // Bags dated after the close count for nothing.
+      await accounts.collection.updateOne({ userId: new Types.ObjectId(short) }, {
+        $push: {
+          pointsHistory: {
+            orderId: nextId(),
+            reasonCode: PointReasonCode.ORDER_PICKUP,
+            bagCount: 5,
+            createdAt: new Date(Date.now() + HOUR_MS),
+          },
+        },
+      } as never);
+
+      expect(await winnersOf(cycleId)).toEqual([enough]);
+      expect(data(await call('GET', '/voting/my-prize', enough))).toMatchObject({
+        isWinner: true,
+        rank: 2,
+      });
+    });
+
+    it('ranks the live leaderboard of a season closed before standings existed by the same bar', async () => {
+      const short = await player(100, { bags: 17 });
+      const enough = await player(90, { bags: 18 });
+      const cycleId = await ballotSeason({
+        status: CycleStatus.COMPLETED,
+        isLive: null,
+        minimumBags: 18,
+        recipientCount: 1,
+        winnerPrizeId: PRIZE_ID,
+        winner: { prizeId: PRIZE_ID, name: 'Electric Scooter' },
+        standingsFrozenAt: null,
+      });
+
+      expect(await winnersOf(cycleId)).toEqual([enough]);
+      expect(data(await call('GET', '/voting/my-prize', enough))).toMatchObject({
+        isWinner: true,
+        rank: 2,
+      });
+      expect(data(await call('GET', '/loyalty/prize-claim/status', short))).toMatchObject({
+        rank: 1,
+        eligiblePrizeType: 'discount',
+      });
+    });
+  });
 
   describe('closing a season twice at once', () => {
     it('freezes one ranking when tallies race (cron and admin, two workers)', async () => {
@@ -1656,9 +1894,16 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
       await closeBallot(cycleId);
 
       // MongoDB reads limit(0) as "no limit": the guard is what keeps it empty.
+      const frozen = await cycles.findById(cycleId).lean();
       for (const count of [0, -1]) {
-        expect(await seasonStandings.liveWinners(count)).toEqual([]);
-        expect(await seasonStandings.frozenWinners(cycleId, count)).toEqual([]);
+        const live = { ...(await liveSeason(cycleId)), recipientCount: count };
+        expect(await seasonStandings.winners(live)).toEqual([]);
+        expect(
+          await seasonStandings.winners({
+            ...(frozen as never as RankedSeason),
+            recipientCount: count,
+          }),
+        ).toEqual([]);
       }
     });
 

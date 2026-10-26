@@ -207,8 +207,31 @@ const buildMocks = (accounts: FakeAccount[] = defaultAccounts()) => {
     findById: jest.fn().mockResolvedValue({ _id: EST_ID, name: 'Test Restaurant' }),
   };
 
-  // Never consulted for a season without frozen standings.
-  const seasonStandings = { standingOf: jest.fn() };
+  // standingOf: never consulted for a season without frozen standings.
+  // winners: SeasonStandingsService's grand prize list, as it reads when every
+  // player reaches the season's bag bar: the first `recipientCount` of the
+  // leaderboard (the real-MongoDB specs cover the bar itself).
+  const seasonStandings = {
+    standingOf: jest.fn(),
+    winners: jest.fn(async (season: { recipientCount: number }) => {
+      const ranked = await Promise.resolve(
+        accounts
+          .filter(acc => acc.isActive && acc.totalPoints > 0)
+          .sort((x, y) =>
+            y.totalPoints !== x.totalPoints
+              ? y.totalPoints - x.totalPoints
+              : x._id.toString() < y._id.toString()
+                ? -1
+                : 1,
+          ),
+      );
+      return ranked.slice(0, Math.max(0, season.recipientCount)).map((acc, idx) => ({
+        userId: acc.userId.toString(),
+        rank: idx + 1,
+        pointsSnapshot: acc.totalPoints,
+      }));
+    }),
+  };
 
   return {
     prizeClaimModel,

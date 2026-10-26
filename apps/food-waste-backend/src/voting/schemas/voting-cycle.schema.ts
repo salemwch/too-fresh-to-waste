@@ -1,6 +1,7 @@
 import {
   CycleStatus,
   DEFAULT_SEASON_DISCOUNT_PERCENT,
+  DEFAULT_SEASON_MINIMUM_BAGS,
   MAX_SEASON_DISCOUNT_PERCENT,
   MIN_SEASON_DISCOUNT_PERCENT,
   PrizeCategory,
@@ -169,8 +170,12 @@ export class VotingCycle {
   })
   status!: string;
 
-  /** Bags a user must save during the season before they may vote. */
-  @Prop({ default: 25 })
+  /**
+   * Bags a player must save during the season to vote in it and to win its
+   * grand prize (owner, 2026-10-26). A season created without one stores
+   * DEFAULT_SEASON_MINIMUM_BAGS (18).
+   */
+  @Prop({ default: DEFAULT_SEASON_MINIMUM_BAGS })
   minimumBags!: number;
 
   /**
@@ -236,6 +241,19 @@ export class VotingCycle {
    */
   @Prop({ type: Date, default: null })
   standingsFrozenAt!: Date | null;
+
+  /**
+   * The grand prize winners, best rank first, decided by the close: the
+   * first `recipientCount` ranks whose bags in the season reach `minimumBags`
+   * (owner, 2026-10-26; `SeasonStandingsService.winners`). Empty when the
+   * vote elected no prize. Absent on a season closed before it existed, whose
+   * winners are worked out from its standings on each read.
+   *
+   * Not selected by default: the season is sent to every player
+   * (`GET voting/active`), and who won is not theirs to read.
+   */
+  @Prop({ type: [{ type: Types.ObjectId }], default: undefined, select: false })
+  grandPrizeWinnerIds?: Types.ObjectId[] | undefined;
 
   /** The freeze in progress, if any; see `StandingsFreeze`. */
   @Prop({ type: StandingsFreezeSchema })

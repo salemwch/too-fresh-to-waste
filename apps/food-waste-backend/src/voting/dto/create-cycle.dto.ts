@@ -1,5 +1,6 @@
 import {
   DEFAULT_SEASON_DISCOUNT_PERCENT,
+  DEFAULT_SEASON_MINIMUM_BAGS,
   MAX_SEASON_DISCOUNT_PERCENT,
   MIN_SEASON_DISCOUNT_PERCENT,
   PrizeCategory,
@@ -111,11 +112,23 @@ export class CreateCycleDto {
   @Min(1)
   seasonBagTarget!: number;
 
-  @ApiProperty({ example: 50, minimum: 1, maximum: 500 })
-  @IsNumber()
+  /**
+   * Bags a player must save in the season to vote and to win its grand prize.
+   * Optional: left out, the season stores DEFAULT_SEASON_MINIMUM_BAGS (18).
+   */
+  @ApiProperty({
+    type: Number,
+    required: false,
+    example: DEFAULT_SEASON_MINIMUM_BAGS,
+    default: DEFAULT_SEASON_MINIMUM_BAGS,
+    minimum: 1,
+    maximum: 500,
+  })
+  @IsOptional()
+  @IsInt()
   @Min(1)
   @Max(500)
-  minimumBags!: number;
+  minimumBags?: number | undefined;
 
   @ApiProperty({ example: 5, minimum: 1, maximum: 50 })
   @IsNumber()

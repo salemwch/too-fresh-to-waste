@@ -324,7 +324,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   VOTING_CLAIM_FINAL: 'طلب الجائزة هذا مغلق ولا يمكن تغييره.',
   VOTING_CYCLE_NOT_DRAFT: 'لا يمكن تعديل إلا التصويت المسوّدة بهذه الطريقة.',
   VOTING_NO_COMPLETED_CYCLE: 'لا يوجد تصويت مكتمل بجائزة للمطالبة بها بعد.',
-  VOTING_PRIZE_TOP_ONLY: 'لا يمكن المطالبة بهذه الجائزة إلا لأول {count} في الترتيب.',
+  VOTING_PRIZE_TOP_ONLY:
+    'الجائزة الكبرى لأول {count} في الترتيب ممن أنقذوا {bags} سلة أو أكثر هذا الموسم.',
   VOTING_CLAIM_NOT_FOUND: 'لم نعثر على طلب الجائزة هذا.',
   VOTING_SNAPSHOT_RETRY_INVALID:
     'لا يمكن إعادة بناء قائمة المصوّتين إلا والتصويت مفتوح وغير جاهز بعد.',

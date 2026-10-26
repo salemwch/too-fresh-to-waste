@@ -350,7 +350,8 @@ export const EN = {
   VOTING_CLAIM_FINAL: 'This prize claim is closed and can no longer be changed.',
   VOTING_CYCLE_NOT_DRAFT: 'Only a draft vote can be changed this way.',
   VOTING_NO_COMPLETED_CYCLE: 'No completed vote has a prize to claim yet.',
-  VOTING_PRIZE_TOP_ONLY: 'Only the top {count} on the leaderboard can claim this prize.',
+  VOTING_PRIZE_TOP_ONLY:
+    'The grand prize goes to the top {count} on the leaderboard who saved {bags} or more bags this season.',
   VOTING_CLAIM_NOT_FOUND: 'We could not find this prize claim.',
   VOTING_SNAPSHOT_RETRY_INVALID:
     'The voter list can only be rebuilt while voting is open and not yet ready.',

@@ -3,8 +3,9 @@
 A season (`VotingCycle`, about six months) runs from DRAFT to a close. When the
 community meets the season's bag goal a 48 hour ballot opens, eligible consumers
 vote for one prize, and the tally elects the grand prize. The season's
-leaderboard is frozen when it closes: the top `recipientCount` ranks can claim
-the grand prize, every other ranked account gets the season discount.
+leaderboard is frozen when it closes: the first `recipientCount` ranks whose
+bags in the season reach its `minimumBags` (18 unless the admin sets another)
+can claim the grand prize, every other ranked account gets the season discount.
 
 Statuses (`CycleStatus`, `@foodwaste/shared`): `DRAFT`, `ACTIVE`, `BALLOT_OPEN`,
 `TALLYING`, `COMPLETED`, `EXPIRED`, `ARCHIVED`. The season-keyed streak caps are
@@ -38,7 +39,7 @@ Admin, `voting-admin.controller.ts`, `JwtAuthGuard` + `RolesGuard`, roles
 | `GET cycles/:id/stats`           | `VotingService.getCycleStats` |                                                                                                                                     |
 | `POST cycles/:id/tally`          | `VotingService.manualTally`   | 400 `VOTING_CYCLE_INVALID_STATE` unless `TALLYING`; audit `MANUAL_TALLY`                                                            |
 | `POST cycles/:id/retry-snapshot` | `VotingService.retrySnapshot` | 400 `VOTING_SNAPSHOT_RETRY_INVALID`                                                                                                 |
-| `GET cycles/:id/winners`         | `VotingPrizeAdminService`     | the frozen top ranks                                                                                                                |
+| `GET cycles/:id/winners`         | `VotingPrizeAdminService`     | the grand prize winners (`SeasonStandingsService.winners`)                                                                          |
 | `GET prize-claims`               | `VotingPrizeAdminService`     | grand prize claims                                                                                                                  |
 | `PATCH prize-claims/:id`         | `VotingPrizeAdminService`     | 404 `VOTING_CLAIM_NOT_FOUND`, 400 `VOTING_CLAIM_FINAL`                                                                              |
 
@@ -121,7 +122,16 @@ language. Enqueue failure never throws: the pushes stay owed in MongoDB.
   prize or discount) answers 403 `ACCOUNT_INACTIVE` unless the user is `ACTIVE`
   and the loyalty account is on; a restored account can claim.
 - **Who wins**: the vote elects the prize, the frozen leaderboard decides who
-  gets it (`voting-prize.service.ts`, `season-standings.service.ts`).
+  gets it (`voting-prize.service.ts`, `season-standings.service.ts`). Owner,
+  2026-10-26: a player whose bags in the season (order rows of `pointsHistory`
+  from `cycleStartDate` to the close, `bagCount` defaulting to 1) are short of
+  `minimumBags` keeps their rank and discount and is passed over; the prize goes
+  to the next qualified rank, and fewer qualified players than slots means fewer
+  winners. `SeasonStandingsService.winners` is the one computation: the close
+  stores its result (`grandPrizeWinnerIds`, not selected by default) and marks
+  those rows owed the push; the claim, the claim status, `my-prize` and the
+  admin winners list read it. A season created without `minimumBags` stores 18
+  (`DEFAULT_SEASON_MINIMUM_BAGS`).
 - **One claimable season** (`utils/claimable-season.util.ts`): the latest closed
   season (`COMPLETED`, `EXPIRED`, `ARCHIVED`), read by both the grand prize and
   the discount. A season without a grand prize (`winnerPrizeId` unset) answers

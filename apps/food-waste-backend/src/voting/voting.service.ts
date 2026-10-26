@@ -1,4 +1,4 @@
-import { CycleStatus, seasonFieldsLockedIn } from '@foodwaste/shared';
+import { CycleStatus, DEFAULT_SEASON_MINIMUM_BAGS, seasonFieldsLockedIn } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
@@ -142,7 +142,7 @@ export class VotingService {
       cycleStartDate: new Date(dto.cycleStartDate),
       cycleEndDate: new Date(dto.cycleEndDate),
       seasonBagTarget: dto.seasonBagTarget,
-      minimumBags: dto.minimumBags,
+      minimumBags: dto.minimumBags ?? DEFAULT_SEASON_MINIMUM_BAGS,
       recipientCount: dto.recipientCount,
       // Left out, the schema default (10) applies.
       ...(dto.discountPercent !== undefined ? { discountPercent: dto.discountPercent } : {}),

@@ -11,7 +11,7 @@
  *   docker compose up -d mongodb mongo-init
  *   pnpm --filter @foodwaste/backend test:db:local <this file>
  */
-import { CycleStatus } from '@foodwaste/shared';
+import { CycleStatus, PointReasonCode } from '@foodwaste/shared';
 import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
@@ -21,7 +21,7 @@ import {
   EstablishmentSchema,
 } from '../../establishments/schemas/establishment.schema';
 import { VotingCycle, VotingCycleSchema } from '../../voting/schemas/voting-cycle.schema';
-import type { SeasonStandingsService } from '../../voting/services/season-standings.service';
+import { SeasonStandingsService } from '../../voting/services/season-standings.service';
 import { LoyaltyAccount, LoyaltyAccountSchema } from '../schemas/loyalty-account.schema';
 import { PrizeClaim, PrizeClaimSchema, PrizeType } from '../schemas/prize-claim.schema';
 import { PrizeClaimService } from '../services/prize-claim.service';
@@ -54,21 +54,33 @@ describe('Prize claim status: who qualifies (real MongoDB)', () => {
     ) as unknown as Model<Json>;
     claims = connection.model(PrizeClaim.name, PrizeClaimSchema) as unknown as Model<Json>;
     const establishments = connection.model(Establishment.name, EstablishmentSchema);
-    // A season ranked live never reads frozen standings: any call here fails the test.
-    const noStandings = new Proxy(
-      {},
-      {
-        get: (_t, prop) => {
-          throw new Error(`frozen standings read (${String(prop)}) for a live season`);
+    // A season ranked live never reads frozen standings: any read of them
+    // fails the test. Its grand prize winners come from the live leaderboard
+    // (SeasonStandingsService.winners), over the real accounts and seasons.
+    const noFrozenRead = (what: string): never =>
+      new Proxy(
+        {},
+        {
+          get: (_t, prop) => {
+            throw new Error(`${what} read (${String(prop)}) for a live season`);
+          },
         },
-      },
-    ) as SeasonStandingsService;
+      ) as never;
+    const standingsService = new (
+      SeasonStandingsService as unknown as Ctor<SeasonStandingsService>
+    )(
+      noFrozenRead('frozen standings'),
+      accounts,
+      cycles,
+      noFrozenRead('users'),
+      noFrozenRead('freeze drafts'),
+    );
     service = new (PrizeClaimService as unknown as Ctor<PrizeClaimService>)(
       claims,
       accounts,
       cycles,
       establishments,
-      noStandings,
+      standingsService,
     );
   }, 60_000);
 
@@ -113,6 +125,19 @@ describe('Prize claim status: who qualifies (real MongoDB)', () => {
       lifetimePointsEarned: points,
       totalBagsSaved: bags,
       totalOrdersCount: bags,
+      // The bags, saved in the season: they count toward its grand prize bar.
+      pointsHistory:
+        bags > 0
+          ? [
+              {
+                orderId: new Types.ObjectId(),
+                reasonCode: PointReasonCode.ORDER_PICKUP,
+                points: 10,
+                bagCount: bags,
+                createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+              },
+            ]
+          : [],
       isActive: true,
     });
     return userId.toHexString();

@@ -23,7 +23,7 @@
  *
  *   MONGO_TEST_URI="..." REDIS_PASSWORD="..." pnpm --filter @foodwaste/backend test:db
  */
-import { CycleStatus, UserStatus } from '@foodwaste/shared';
+import { CycleStatus, PointReasonCode, UserStatus } from '@foodwaste/shared';
 import { getQueueToken } from '@nestjs/bull';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -294,6 +294,16 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       lifetimePointsEarned: points,
       totalBagsSaved: 1,
       totalOrdersCount: 1,
+      // One bag saved in the season: the grand prize bar of these seasons.
+      pointsHistory: [
+        {
+          orderId: new Types.ObjectId(),
+          reasonCode: PointReasonCode.ORDER_PICKUP,
+          points: 10,
+          bagCount: 1,
+          createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        },
+      ],
       isActive: true,
     });
     await users.collection.insertOne({
@@ -327,6 +337,8 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       cycleNumber: seq,
       status,
       recipientCount: 2,
+      // Every player here saved one bag in the season: enough for its grand prize.
+      minimumBags: 1,
       cycleStartDate: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
       cycleEndDate: new Date(Date.now() - 60 * 60 * 1000),
       prizes: [

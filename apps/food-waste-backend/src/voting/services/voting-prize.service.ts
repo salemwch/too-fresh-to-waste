@@ -21,6 +21,7 @@ import { EmailNotificationService } from '../../notifications/services/email-not
 import { VotingCycle, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
 
 import { findClaimableSeason, hasGrandPrize } from '../utils/claimable-season.util';
+import { grandPrizeBagBar } from '../utils/season-bags.util';
 
 import {
   hasFrozenStandings,
@@ -73,7 +74,8 @@ export class VotingPrizeService {
 
   /**
    * The users who win the voted prize: the top `recipientCount` of the
-   * **leaderboard** as it stood when the season closed.
+   * **leaderboard** as it stood when the season closed, among the players
+   * whose bags in the season reach its `minimumBags` (owner, 2026-10-26).
    *
    * The vote decides *what* the prize is. The leaderboard decides *who* gets
    * it. Voting is not a lottery ticket. This previously ranked the top voters
@@ -174,7 +176,10 @@ export class VotingPrizeService {
     const mine = ranks.find(r => r.userId === userId);
     if (!mine) {
       throw new BadRequestException(
-        appError('VOTING_PRIZE_TOP_ONLY', { count: cycle.recipientCount }),
+        appError('VOTING_PRIZE_TOP_ONLY', {
+          count: cycle.recipientCount,
+          bags: grandPrizeBagBar(cycle),
+        }),
       );
     }
 

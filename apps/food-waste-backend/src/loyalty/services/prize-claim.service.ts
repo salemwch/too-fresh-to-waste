@@ -114,7 +114,12 @@ export class PrizeClaimService {
 
     const place = await this.getSeasonPlace(userId, season);
     const rank = place.ranked ? place.rank : null;
-    const eligiblePrizeType = this.eligiblePrizeType(rank, season);
+    const eligiblePrizeType =
+      rank === null
+        ? null
+        : (await this.winsGrandPrize(userId, season))
+          ? PrizeType.GRAND_PRIZE
+          : PrizeType.DISCOUNT;
 
     const existing = await this.prizeClaimModel.findOne({
       userId: new Types.ObjectId(userId),
@@ -145,12 +150,14 @@ export class PrizeClaimService {
      * grand prize claim makes. A season that fell short, or one nobody voted
      * in, pays everyone a discount, top ranks included.
      *
-     * How many rank as winners is the season's `recipientCount`, set by the
-     * admin per cycle. It used to be a hardcoded 3 here while the voting path
-     * read `recipientCount` (5 on every existing cycle), so ranks 4 and 5 were
-     * told they had won by one screen and refused by the other.
+     * Who wins it is `SeasonStandingsService.winners`, the list the grand
+     * prize claim reads: the first `recipientCount` ranks whose bags in the
+     * season reach its `minimumBags`. A top rank short of the bags is passed
+     * over and claims the discount; the next qualified rank is steered to the
+     * grand prize (owner, 2026-10-26). It used to be a hardcoded 3 here while
+     * the voting path read `recipientCount`, so the two screens disagreed.
      */
-    if (hasGrandPrize(season) && rank <= season.recipientCount) {
+    if (await this.winsGrandPrize(userId, season)) {
       throw new BadRequestException(appError('LEADERBOARD_CLAIM_GRAND_PRIZE'));
     }
 
@@ -185,25 +192,21 @@ export class PrizeClaimService {
   }
 
   /**
-   * Which prize this rank qualifies for, given how the season ended.
+   * Does this user win the season's grand prize? Only when the season elected
+   * one (`hasGrandPrize`: its goal was met and the community voted) and the
+   * user is among its winners (`SeasonStandingsService.winners`).
    *
-   * Two payouts with different rules: the grand prize is collective and exists
-   * only when the season elected one (`hasGrandPrize`: its goal was met and
-   * the community voted); the discount voucher is the personal payout for the
-   * points you earned yourself. A season without a grand prize pays everyone
-   * a discount, the top ranks included. An unranked user qualifies for
-   * neither: null.
+   * Two payouts with different rules: the grand prize is collective, the
+   * discount voucher the personal payout for the points you earned yourself.
+   * A ranked player who does not win the grand prize, a season without one
+   * included, is paid the discount.
    */
-  private eligiblePrizeType(
-    rank: number | null,
-    season: Pick<VotingCycle, 'winnerPrizeId' | 'recipientCount'>,
-  ): PrizeType | null {
-    if (rank === null) {
-      return null;
+  private async winsGrandPrize(userId: string, season: VotingCycleDocument): Promise<boolean> {
+    if (!hasGrandPrize(season)) {
+      return false;
     }
-    return rank <= season.recipientCount && hasGrandPrize(season)
-      ? PrizeType.GRAND_PRIZE
-      : PrizeType.DISCOUNT;
+    const winners = await this.seasonStandings.winners(season);
+    return winners.some(w => w.userId === userId);
   }
 
   /**

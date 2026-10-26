@@ -7,6 +7,7 @@ import { type AnyBulkWriteOperation, type FilterQuery, Model, Types } from 'mong
 
 import {
   LEADERBOARD_SORT,
+  outranking,
   PRIZE_RANKING_FILTER,
 } from '../../loyalty/constants/leaderboard-ranking';
 import {
@@ -21,6 +22,7 @@ import {
 } from '../schemas/season-standing-draft.schema';
 import { SeasonStanding, type SeasonStandingDocument } from '../schemas/season-standing.schema';
 import { VotingCycle, type VotingCycleDocument } from '../schemas/voting-cycle.schema';
+import { type BagSeason, grandPrizeBagBar, seasonBagsExpr } from '../utils/season-bags.util';
 
 export interface VotingWinnerRow {
   userId: string;
@@ -36,7 +38,7 @@ export interface SeasonStandingRow {
 }
 
 /** What deciding a season's winners needs to know about it. */
-export interface RankedSeason {
+export interface RankedSeason extends BagSeason {
   _id: unknown;
   recipientCount: number;
   standingsFrozenAt?: Date | null | undefined;
@@ -54,7 +56,7 @@ export interface SeasonClose {
   still?: FilterQuery<VotingCycleDocument>;
   /** The close itself: the status and whatever the close records with it. */
   set: Record<string, unknown>;
-  /** The vote elected a prize: the first `recipientCount` ranks are owed the winner push. */
+  /** The vote elected a prize: the close decides its winners, and they are owed the winner push. */
   prizeElected: boolean;
 }
 
@@ -110,8 +112,27 @@ const toObjectId = (id: unknown): Types.ObjectId =>
 /** Long ago: a released lease, free to take at once. */
 const RELEASED = new Date(0);
 
+/** The fields of a season that deciding its winners reads. */
+const WINNER_FIELDS = {
+  recipientCount: 1,
+  cycleStartDate: 1,
+  cycleEndDate: 1,
+  minimumBags: 1,
+} as const;
+
+type LeasedSeason = Partial<Omit<RankedSeason, '_id' | 'standingsFrozenAt'>> &
+  Pick<RankedSeason, 'cycleStartDate' | 'cycleEndDate'>;
+
+const leasedSeason = (read: LeasedSeason): Lease['season'] => ({
+  recipientCount: read.recipientCount ?? 0,
+  cycleStartDate: read.cycleStartDate,
+  cycleEndDate: read.cycleEndDate,
+  minimumBags: read.minimumBags ?? null,
+});
+
 interface Lease {
-  recipientCount: number;
+  /** The season as the lease read it: what deciding its winners needs. */
+  season: Omit<RankedSeason, '_id' | 'standingsFrozenAt'>;
   lastAccountId: Types.ObjectId | null;
   /** Clear what an earlier freeze left before staging: nothing of this one is read yet. */
   clear: boolean;
@@ -183,7 +204,8 @@ export class SeasonStandingsService {
    *
    * On a failure the freeze is released, so the next run resumes it at once.
    *
-   * The winners owed the "you won" push are marked on their rows when ranked.
+   * The grand prize winners (`winners`, decided once, here) are stored on the
+   * season and marked owed the "you won" push on their rows, before the close.
    * They are owed only once the season reads as closed, and for the window
    * after `standingsFrozenAt`: SeasonWinnerNotifier checks both.
    */
@@ -202,9 +224,15 @@ export class SeasonStandingsService {
       if (!staged || !(await this.renewLease(cycleId, runId))) {
         return null;
       }
-      const noticeRanks = close.prizeElected ? Math.max(0, lease.recipientCount) : 0;
-      await this.whileRenewingLease(cycleId, runId, async () => {
-        await this.rank(cycleId, noticeRanks);
+      // One instant for the ranking and the bags its winners are counted
+      // to, stored as the close's `standingsFrozenAt`.
+      const frozenAt = new Date();
+      const winnerIds = await this.whileRenewingLease(cycleId, runId, async () => {
+        await this.rank(cycleId);
+        const ids = close.prizeElected
+          ? await this.markWinners(cycleId, lease.season, frozenAt)
+          : [];
+        return ids;
       });
       const closed = await this.cycleModel.findOneAndUpdate(
         {
@@ -213,7 +241,10 @@ export class SeasonStandingsService {
           ...close.still,
           'standingsFreeze.runId': runId,
         },
-        { $set: { ...close.set, standingsFrozenAt: new Date() }, $unset: { standingsFreeze: 1 } },
+        {
+          $set: { ...close.set, standingsFrozenAt: frozenAt, grandPrizeWinnerIds: winnerIds },
+          $unset: { standingsFreeze: 1 },
+        },
         { new: true },
       );
       if (closed === null) {
@@ -272,25 +303,22 @@ export class SeasonStandingsService {
             },
           },
         },
-        { new: true, projection: { recipientCount: 1 } },
+        { new: true, projection: WINNER_FIELDS },
       )
-      .lean<{ recipientCount?: number }>();
+      .lean<LeasedSeason>();
     if (fresh !== null) {
       // The season is not closed, so nothing an earlier freeze wrote is
       // final: closeSeason clears it, inside its `try` (L6).
-      return { recipientCount: fresh.recipientCount ?? 0, lastAccountId: null, clear: true };
+      return { season: leasedSeason(fresh), lastAccountId: null, clear: true };
     }
 
     const takenOver = await this.cycleModel
       .findOneAndUpdate(
         { ...season, 'standingsFreeze.from': close.from, ...leaseExpired },
         { $set: { 'standingsFreeze.runId': runId, 'standingsFreeze.heartbeatAt': now } },
-        { new: true, projection: { recipientCount: 1, standingsFreeze: 1 } },
+        { new: true, projection: { ...WINNER_FIELDS, standingsFreeze: 1 } },
       )
-      .lean<{
-        recipientCount?: number;
-        standingsFreeze?: { lastAccountId?: Types.ObjectId | null };
-      }>();
+      .lean<LeasedSeason & { standingsFreeze?: { lastAccountId?: Types.ObjectId | null } }>();
     if (takenOver === null) {
       return null;
     }
@@ -303,7 +331,7 @@ export class SeasonStandingsService {
     // Nothing recorded as read: the dead run may have died before or during
     // its cleanup, so this one does it again.
     return {
-      recipientCount: takenOver.recipientCount ?? 0,
+      season: leasedSeason(takenOver),
       lastAccountId,
       clear: lastAccountId === null,
     };
@@ -335,11 +363,11 @@ export class SeasonStandingsService {
    * renewing the lease every `rankHeartbeatMs`. A renewal still in flight is
    * awaited, so it never lands after a release that follows a failure.
    */
-  private async whileRenewingLease(
+  private async whileRenewingLease<T>(
     cycleId: Types.ObjectId,
     runId: string,
-    task: () => Promise<void>,
-  ): Promise<void> {
+    task: () => Promise<T>,
+  ): Promise<T> {
     let beat: Promise<unknown> = Promise.resolve();
     const timer = setInterval(() => {
       beat = this.renewLease(cycleId, runId).catch((error: unknown) => {
@@ -352,7 +380,8 @@ export class SeasonStandingsService {
     }, this.rankHeartbeatMs);
     timer.unref();
     try {
-      await task();
+      const result = await task();
+      return result;
     } finally {
       clearInterval(timer);
       await beat;
@@ -466,7 +495,7 @@ export class SeasonStandingsService {
   /**
    * Ranks the whole draft set into `SeasonStanding`, on the server, from
    * scratch: `LEADERBOARD_SORT` (points, then the older account), 1-based.
-   * The first `noticeRanks` are marked owed the winner push.
+   * No row is owed the winner push yet: `markWinners` marks the winners.
    *
    * Every row an earlier ranking wrote is removed first: a takeover may have
    * drafted accounts that ranking did not have, and a kept row would hold a
@@ -478,7 +507,7 @@ export class SeasonStandingsService {
    * A user no longer ACTIVE now takes no rank, whenever their batch was read,
    * so the ranks below move up (L1-7, F-5).
    */
-  private async rank(cycleId: Types.ObjectId, noticeRanks: number): Promise<void> {
+  private async rank(cycleId: Types.ObjectId): Promise<void> {
     await this.standingModel.deleteMany({ cycleId });
     await this.draftModel
       .aggregate([
@@ -519,7 +548,7 @@ export class SeasonStandingsService {
             rank: 1,
             totalPoints: 1,
             totalBagsSaved: 1,
-            winnerNoticePending: { $lte: ['$rank', noticeRanks] },
+            winnerNoticePending: { $literal: false },
             winnerNotifiedAt: { $literal: null },
             winnerNoticeOutcome: { $literal: null },
             createdAt: '$$NOW',
@@ -584,31 +613,121 @@ export class SeasonStandingsService {
   }
 
   /**
-   * The season's prize winners: its first `recipientCount` ranks.
+   * The season's grand prize winners, best rank first: the first
+   * `recipientCount` players in rank order whose bags in the season reach its
+   * `minimumBags` (owner, 2026-10-26). A player short of it keeps their rank,
+   * and the discount it earns, but is passed over: the prize goes to the next
+   * qualified player. Fewer qualified players than slots means fewer winners;
+   * nobody unqualified fills a slot.
    *
-   * Frozen standings when the season has them. A season closed before they
-   * existed has no record of who stood where at its close, so it is still
-   * ranked live, as it always was.
+   * The one place every reader asks who won: the claim, the claim status, the
+   * admin winners list, and the winner push, whose rows the close marks from
+   * the same computation. Callers decide whether the season has a grand prize
+   * at all (`hasGrandPrize`); this answers who would win it.
+   *
+   * - A season frozen since winners were stored: the winners its close
+   *   decided (`VotingCycle.grandPrizeWinnerIds`), so they never move.
+   * - A season frozen before that: worked out from its standings, bags
+   *   counted up to its close.
+   * - A season not frozen (in play, or closed before standings existed): the
+   *   live leaderboard, bags counted up to its end date.
    */
   async winners(season: RankedSeason): Promise<VotingWinnerRow[]> {
+    if (season.recipientCount <= 0) {
+      return [];
+    }
     if (!hasFrozenStandings(season)) {
-      const live = await this.liveWinners(season.recipientCount);
+      const live = await this.liveWinners(season);
       return live;
     }
-    const frozen = await this.frozenWinners(season._id, season.recipientCount);
-    return frozen;
+    const cycleId = toObjectId(season._id);
+    const stored = await this.storedWinners(cycleId);
+    if (stored !== null) {
+      return stored;
+    }
+    const worked = await this.qualifiedFrozen(cycleId, season, season.standingsFrozenAt as Date);
+    return worked;
   }
 
-  /** The first `recipientCount` frozen ranks of a closed season. */
-  async frozenWinners(cycleId: unknown, recipientCount: number): Promise<VotingWinnerRow[]> {
-    if (recipientCount <= 0) {
+  /**
+   * Decides a closing season's winners from the ranking just written and
+   * marks them owed the winner push. Their user ids, best rank first, for the
+   * close to store.
+   */
+  private async markWinners(
+    cycleId: Types.ObjectId,
+    season: Lease['season'],
+    frozenAt: Date,
+  ): Promise<Types.ObjectId[]> {
+    if (season.recipientCount <= 0) {
+      return [];
+    }
+    const winners = await this.qualifiedFrozen(cycleId, season, frozenAt);
+    const ids = winners.map(w => new Types.ObjectId(w.userId));
+    if (ids.length > 0) {
+      await this.standingModel.updateMany(
+        { cycleId, userId: { $in: ids } },
+        { $set: { winnerNoticePending: true } },
+      );
+    }
+    return ids;
+  }
+
+  /** The winners a close stored, or null for a season closed before they were stored. */
+  private async storedWinners(cycleId: Types.ObjectId): Promise<VotingWinnerRow[] | null> {
+    const cycle = await this.cycleModel
+      .findById(cycleId)
+      .select('+grandPrizeWinnerIds')
+      .lean<{ grandPrizeWinnerIds?: Types.ObjectId[] }>();
+    const ids = cycle?.grandPrizeWinnerIds;
+    if (ids === undefined) {
+      return null;
+    }
+    if (ids.length === 0) {
       return [];
     }
     const rows = await this.standingModel
-      .find({ cycleId: toObjectId(cycleId), rank: { $lte: recipientCount } })
+      .find({ cycleId, userId: { $in: ids } })
       .sort({ rank: 1 })
       .select('userId rank totalPoints')
       .lean<{ userId: Types.ObjectId; rank: number; totalPoints: number }[]>();
+    return rows.map(row => ({
+      userId: row.userId.toString(),
+      rank: row.rank,
+      pointsSnapshot: row.totalPoints,
+    }));
+  }
+
+  /**
+   * The first `recipientCount` frozen ranks whose bags in the season, up to
+   * `until`, reach the bar. Walks the ranks in order and stops at the last
+   * winner, so it reads only as deep as the winners stand; a season where few
+   * players reach the bar is read further, at the close.
+   */
+  private async qualifiedFrozen(
+    cycleId: Types.ObjectId,
+    season: Omit<RankedSeason, '_id' | 'standingsFrozenAt'>,
+    until: Date,
+  ): Promise<VotingWinnerRow[]> {
+    const rows = await this.standingModel
+      .aggregate<{ userId: Types.ObjectId; rank: number; totalPoints: number }>([
+        { $match: { cycleId } },
+        { $sort: { rank: 1 } },
+        {
+          $lookup: {
+            from: this.loyaltyModel.collection.collectionName,
+            localField: 'userId',
+            foreignField: 'userId',
+            pipeline: [{ $project: { _id: 0, bags: seasonBagsExpr(season, until) } }],
+            as: 'season',
+          },
+        },
+        { $match: { 'season.0.bags': { $gte: grandPrizeBagBar(season) } } },
+        { $limit: season.recipientCount },
+        { $project: { _id: 0, userId: 1, rank: 1, totalPoints: 1 } },
+      ])
+      .allowDiskUse(true)
+      .exec();
     return rows.map(row => ({
       userId: row.userId.toString(),
       rank: row.rank,
@@ -628,28 +747,32 @@ export class SeasonStandingsService {
   }
 
   /**
-   * The top `recipientCount` of the live leaderboard. Only for a season closed
-   * before standings were frozen; see {@link winners}.
+   * The grand prize winners on the live leaderboard: a season not frozen.
+   * See {@link winners}.
    *
    * The vote decides *what* the prize is; the leaderboard decides *who* gets
    * it. Ranked among the accounts with points (`PRIZE_RANKING_FILTER`) with
    * the `_id` tiebreak, so the winner set cannot change between two calls over
-   * the same data, and a 0-point account never wins.
+   * the same data, and a 0-point account never wins. A winner's rank is its
+   * place on that leaderboard, players passed over included.
    */
-  async liveWinners(recipientCount: number): Promise<VotingWinnerRow[]> {
-    if (recipientCount <= 0) {
-      return [];
-    }
+  private async liveWinners(season: RankedSeason): Promise<VotingWinnerRow[]> {
+    const until = season.standingsFrozenAt ?? season.cycleEndDate;
     const rows = await this.loyaltyModel
-      .find(PRIZE_RANKING_FILTER)
-      .sort(LEADERBOARD_SORT)
-      .limit(recipientCount)
-      .select('userId totalPoints')
-      .lean();
-    return rows.map((row, idx) => ({
-      userId: row.userId.toString(),
-      rank: idx + 1,
-      pointsSnapshot: row.totalPoints,
-    }));
+      .aggregate<{ _id: Types.ObjectId; userId: Types.ObjectId; totalPoints: number }>([
+        { $match: PRIZE_RANKING_FILTER },
+        { $sort: LEADERBOARD_SORT },
+        { $project: { userId: 1, totalPoints: 1, bags: seasonBagsExpr(season, until) } },
+        { $match: { bags: { $gte: grandPrizeBagBar(season) } } },
+        { $limit: season.recipientCount },
+      ])
+      .exec();
+    const ranked = await Promise.all(
+      rows.map(async row => {
+        const ahead = await this.loyaltyModel.countDocuments(outranking(row.totalPoints, row._id));
+        return { userId: row.userId.toString(), rank: ahead + 1, pointsSnapshot: row.totalPoints };
+      }),
+    );
+    return ranked;
   }
 }
