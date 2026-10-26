@@ -33,7 +33,7 @@ frontmatter passed locally.
 
 ### Fix wave (one wave, grouped by module; red real-MongoDB test first)
 
-- [x] W-A (see the W-A commit) Loyalty event durability (+ owner decision 6: the
+- [x] W-A (0c0fe45f) Loyalty event durability (+ owner decision 6: the
       login-streak day count restarts at each season start, real-MongoDB test
       across a season boundary): a failed in-process `order.completed` step is
       retried, not dropped (L1-1, F3); the login streak pays the points before
@@ -41,17 +41,18 @@ frontmatter passed locally.
       (L1-3, L1-4); a failed purchase-streak undo cannot strand an unpaid bonus
       (L1-5). Acceptance: each failure injected in a real-MongoDB spec leaves
       the account consistent and the retry pays exactly once.
-- [ ] W-B (revised 2026-10-26) Remove the RabbitMQ transport: production has no
-      `RABBITMQ_ENABLED` (default false), so every event already runs through
-      EventEmitter2 and the 24h requeue loop (L1-2) cannot happen there. Delete
-      every `@RabbitSubscribe` handler (the `@OnEvent` handler beside it stays),
-      `rabbitmq/rabbitmq.module.ts`, the RabbitMQ adapter, the `RABBITMQ_*` env
-      validation, `@golevelup/nestjs-rabbitmq` (+ lockfile), the docker-compose
-      broker, docs and tests that only exist for it. `EventBusService.emit`
-      keeps its signature. Acceptance: no `RabbitSubscribe` / `golevelup` /
-      `RABBITMQ_` left outside history docs; every event that had a RabbitMQ
-      handler still has an `@OnEvent` handler (checked by a test, not by
-      reading); backend `check:all`, knip and `check:lockfile` green.
+- [x] W-B (4e6e7ca2, revised 2026-10-26) Remove the RabbitMQ transport:
+      production has no `RABBITMQ_ENABLED` (default false), so every event
+      already runs through EventEmitter2 and the 24h requeue loop (L1-2) cannot
+      happen there. Delete every `@RabbitSubscribe` handler (the `@OnEvent`
+      handler beside it stays), `rabbitmq/rabbitmq.module.ts`, the RabbitMQ
+      adapter, the `RABBITMQ_*` env validation, `@golevelup/nestjs-rabbitmq` (+
+      lockfile), the docker-compose broker, docs and tests that only exist for
+      it. `EventBusService.emit` keeps its signature. Acceptance: no
+      `RabbitSubscribe` / `golevelup` / `RABBITMQ_` left outside history docs;
+      every event that had a RabbitMQ handler still has an `@OnEvent` handler
+      (checked by a test, not by reading); backend `check:all`, knip and
+      `check:lockfile` green.
 - [ ] W-C Seasons (+ owner decision 5: `CreateCycleDto` / create path refuses a
       season that overlaps the previous one or starts in the past, with an error
       code through its full chain and the web admin form showing it): freeze
@@ -67,15 +68,16 @@ frontmatter passed locally.
       the claim status default (L1-11, RG-4); the grand-prize tier follows
       `hasGrandPrize` (L1-22); `NOT_LISTED` users get no discount tier (L1-23).
       Component tests render `LeaderboardScreen` and `PrizeInfoModal`.
-- [ ] W-E Reviews (+ owner decision 2, revised: a migration hard-deletes any
-      stored review without an order, refreshing the shops' ratings only when it
-      removed one; a no-op otherwise; idempotent, `database/__tests__` spec on a
-      replica set): the post-commit `review.created` emit cannot turn a saved
-      review into 500 (L1-12); string `orderId` and `isDeleted: null` reviews
-      are covered by the duplicate check, a new migration and the index (L1-13,
-      L1-14; production counts first, read-only); restore after cascade delete
-      skips the order that already has a live review and still refreshes shops
-      (L1-15); remove the orphan JSDoc (D4).
+- [x] W-E (e08d9763) Reviews (+ owner decision 2, revised: a migration
+      hard-deletes any stored review without an order, refreshing the shops'
+      ratings only when it removed one; a no-op otherwise; idempotent,
+      `database/__tests__` spec on a replica set): the post-commit
+      `review.created` emit cannot turn a saved review into 500 (L1-12); string
+      `orderId` and `isDeleted: null` reviews are covered by the duplicate
+      check, a new migration and the index (L1-13, L1-14; production counts
+      first, read-only); restore after cascade delete skips the order that
+      already has a live review and still refreshes shops (L1-15); remove the
+      orphan JSDoc (D4).
 - [x] W-F (ba838efa, + restore keeps a suspension, cancel-reservation never
       below zero) Offers: a SUSPENDED offer past its window goes back on sale
       only by reactivation (L1-17); a `totalQuantity` change on an over offer
@@ -87,11 +89,13 @@ frontmatter passed locally.
       generated `BulkOfferActionResultDto` (MA-1).
 - [ ] W-G Notifications: a malformed `target.userId` answers `INVALID_TARGET`
       again (L1-21).
-- [ ] W-H Web (+ owner decision 4: no fixed "10%" copy left in web or mobile;
+- [x] W-H Web (+ owner decision 4: no fixed "10%" copy left in web or mobile;
       every string reads the season's percent, en / fr / ar): an error toast is
       dismissed by the next success (L1-24, 3 sites); admin winners page test
       for the discount percent (RG-3); client voting / admin types from
-      generated types where they exist (MA-1).
+      generated types where they exist (MA-1). Done 2026-10-26: toasts and the
+      winners test in d31c521e; decision 4 in 858142c0 (see Decisions); MA-1 in
+      the commit after it (see Decisions).
 - [ ] W-I Verification: a boot test that compiles `AppModule`'s DI graph (RG-2);
       the cancel path throws `ORDER_NOT_CANCELLABLE` (MA-2); a backend spec ties
       `MOBILE_DEEP_LINK` and the Konnect fallback to `MOBILE_APP_SCHEME`, and
@@ -205,6 +209,29 @@ frontmatter passed locally.
   queues (fixes code that never runs in production) and keeping it "for later"
   (a third system beside MongoDB and Redis; Bull on Redis already gives retries
   with backoff if a reaction ever needs one).
+
+- 2026-10-26 decision 4, how it is met: every screen tied to a season shows that
+  season's percent (mobile leaderboard in W-D, web admin voting and winners
+  pages already read `discountPercent`). The only fixed number left is the
+  marketing copy "10% or more" (`howToCollect.steps.6.bullets.3`,
+  `consumer.ticker.8`, en / fr / ar), which describes no single season: it is
+  the floor `MIN_SEASON_DISCOUNT_PERCENT` that the create and update DTOs
+  enforce, so it is true for every season. Kept as copy, held to the constant by
+  `season-discount-floor.test.ts` (mutation-checked: a 15 in fr goes red).
+  Rejected: interpolating the number (the pages read these strings with
+  `t.raw()`, which bypasses ICU) and fetching the live season on static
+  marketing pages (an API dependency and a wrong number between seasons).
+- 2026-10-26 MA-1 (web voting types): the three request payloads
+  (`CreateCycleDto`, `UpdateCycleDto`, `UpdatePrizeClaimDto`) now come from
+  `ApiSchemas`, and a prize category is the generated enum union, not `string`.
+  It caught a test fixture sending lowercase categories the server refuses. One
+  override: `CreateCyclePayload.discountPercent` stays optional, because
+  openapi-typescript types a property with a `default` as required
+  (`defaultNonNullable`) while the spec leaves it out of `required`. Rejected:
+  regenerating with `--default-non-nullable false` (loosens every response type
+  in all three apps). The response rows (`VotingCycleRow`, `CycleStatsData`,
+  `AdminWinnerRow`, `PrizeClaimRow`) stay hand-mirrored: the voting admin
+  endpoints declare no response schema, so there is nothing to generate from.
 
 ## Open questions
 

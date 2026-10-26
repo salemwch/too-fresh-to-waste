@@ -1,4 +1,11 @@
-import type { CycleStatus, LocalisedText } from '@foodwaste/shared';
+import type { ApiSchemas, CycleStatus, LocalisedText } from '@foodwaste/shared';
+
+/**
+ * Request payloads come from the generated OpenAPI types. The response rows
+ * below are still hand-mirrored: the voting admin endpoints declare no
+ * response schema, so there is nothing to generate them from.
+ */
+export type PrizeCategoryValue = ApiSchemas['CreatePrizeOptionDto']['category'];
 
 interface PrizeOptionData {
   _id: string;
@@ -9,7 +16,7 @@ interface PrizeOptionData {
   description: string;
   descriptionI18n?: LocalisedText;
   imageUrl?: string;
-  category: string;
+  category: PrizeCategoryValue;
   value: string;
 }
 
@@ -60,36 +67,19 @@ export interface VotingCycleRow {
   createdAt: string;
 }
 
-export interface CreateCyclePayload {
-  name: string;
-  cycleStartDate: string;
-  cycleEndDate: string;
-  seasonBagTarget: number;
-  minimumBags: number;
-  recipientCount: number;
-  /** Omitted unless the admin changed it: the server then keeps (or defaults to) 10. */
-  discountPercent?: number;
-  prizes: Array<{
-    name: string;
-    nameI18n?: LocalisedText;
-    description: string;
-    descriptionI18n?: LocalisedText;
-    imageUrl?: string;
-    category: string;
-    value: string;
-  }>;
-}
+type CreateCycleDto = ApiSchemas['CreateCycleDto'];
 
-export interface UpdateCyclePayload {
-  name?: string;
-  cycleStartDate?: string;
-  cycleEndDate?: string;
-  seasonBagTarget?: number;
-  minimumBags?: number;
-  recipientCount?: number;
-  discountPercent?: number;
-  prizes?: CreateCyclePayload['prizes'];
-}
+/**
+ * `discountPercent` is optional on the API (the spec leaves it out of
+ * `required`) and the form omits it unless the admin changed it, so the server
+ * defaults it to 10. openapi-typescript types a property that has a `default`
+ * as required (its `defaultNonNullable` option), which is right for a response
+ * and wrong for this request, hence the one override.
+ */
+export type CreateCyclePayload = Omit<CreateCycleDto, 'discountPercent'> &
+  Partial<Pick<CreateCycleDto, 'discountPercent'>>;
+
+export type UpdateCyclePayload = ApiSchemas['UpdateCycleDto'];
 
 export interface CycleStatsData {
   results: Array<{
@@ -135,7 +125,4 @@ export interface PrizeClaimRow {
   createdAt: string;
 }
 
-export interface UpdatePrizeClaimPayload {
-  status: 'verified' | 'delivered' | 'rejected';
-  adminNotes?: string;
-}
+export type UpdatePrizeClaimPayload = ApiSchemas['UpdatePrizeClaimDto'];
