@@ -240,6 +240,42 @@ describe('SocialPostLinkBox', () => {
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
   });
 
+  it('a 409 that moves the box to another bag starts that bag from an empty form', async () => {
+    const NEXT_SHOP = 'Patisserie Lac';
+    mockGet.mockResolvedValueOnce(ok(box())).mockResolvedValueOnce(
+      ok(
+        box({
+          order: {
+            id: 'order-2',
+            orderNumber: 'ORD-2',
+            establishmentId: 'est-2',
+            establishmentName: NEXT_SHOP,
+            receivedAt: '2026-10-26T11:00:00.000Z',
+          },
+        }),
+      ),
+    );
+    mockPost.mockRejectedValue(rejection(409, 'SOCIAL_POST_BOX_MOVED', 'Une autre commande.'));
+    renderBox();
+    await screen.findByText(sb.kindLegend);
+
+    fill('https://www.instagram.com/reel/C9x');
+    send();
+
+    expect(await screen.findByText(sb.bagFrom.replace('{{shop}}', NEXT_SHOP))).toBeTruthy();
+    // The kind, the link, the tick and the old bag's error do not carry over.
+    expect(
+      screen.getByRole('radio', { name: sb.kindVideo.replace('{{points}}', '30') }).props[
+        'accessibilityState'
+      ],
+    ).toMatchObject({ checked: false });
+    expect(screen.getByPlaceholderText(sb.linkPlaceholder).props['value']).toBe('');
+    expect(screen.getByRole('checkbox').props['accessibilityState']).toMatchObject({
+      checked: false,
+    });
+    expect(screen.queryByText('Une autre commande.')).toBeNull();
+  });
+
   it('a 400 shows its words and leaves the box as it was', async () => {
     mockGet.mockResolvedValue(ok(box()));
     mockPost.mockRejectedValue(rejection(400, 'SOCIAL_POST_LINK_INVALID', 'Lien invalide.'));

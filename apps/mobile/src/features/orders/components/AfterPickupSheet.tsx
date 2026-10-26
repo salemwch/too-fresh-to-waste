@@ -6,7 +6,7 @@
  *
  *   thank-you + donation   only when the order carried a donation
  *   rate your bag          only when the order is not rated on this phone
- *   want more points?      always: points for a post about the bag
+ *   want more points?      only while the link box is open for this bag
  *
  * "See how" hands over to the Write Review sheet; the screen closes this one
  * first (DESIGN.md §13.5: never a modal inside a modal).
@@ -22,6 +22,7 @@ import { useTheme } from '@/design-system/providers';
 import { colorTokens, withAlpha } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useSocialPostBox } from '@/features/loyalty/hooks/useSocialPostBox';
+import { isBoxOpenFor } from '@/features/loyalty/utils/socialPostBox';
 
 import { useReviewSubmission } from '../hooks/useReviewSubmission';
 
@@ -79,6 +80,9 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
   const insets = useSafeAreaInsets();
   const { data: box } = useSocialPostBox();
   const points = box?.points;
+  // Same gate as ShareBagCard: a post earns points only for the bag the box is
+  // open for, so this bag's sheet offers it only then.
+  const canPost = isBoxOpenFor(box, orderId);
   const review = useReviewSubmission({
     orderId,
     establishmentId,
@@ -198,49 +202,51 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
               </View>
             ) : null}
 
-            <View style={[styles.block, { backgroundColor: theme.colors.surfaceVariant }]}>
-              <Text size='md' weight='bold' accessibilityRole='header'>
-                {t('afterPickup.moreTitle')}
-              </Text>
-              <View style={styles.moreRow}>
-                <Icon
-                  name='videocam-outline'
-                  family='Ionicons'
-                  size={18}
-                  color={theme.colors.onSurfaceVariant}
-                />
-                <Text size='sm' style={styles.flexText}>
-                  {t('afterPickup.moreVideo')}
+            {canPost ? (
+              <View style={[styles.block, { backgroundColor: theme.colors.surfaceVariant }]}>
+                <Text size='md' weight='bold' accessibilityRole='header'>
+                  {t('afterPickup.moreTitle')}
                 </Text>
-                {points ? (
-                  <Text size='sm' weight='bold'>
-                    {t('loyalty.writeReview.pointsPill', { points: points.video })}
+                <View style={styles.moreRow}>
+                  <Icon
+                    name='videocam-outline'
+                    family='Ionicons'
+                    size={18}
+                    color={theme.colors.onSurfaceVariant}
+                  />
+                  <Text size='sm' style={styles.flexText}>
+                    {t('afterPickup.moreVideo')}
                   </Text>
-                ) : null}
-              </View>
-              <View style={styles.moreRow}>
-                <Icon
-                  name='camera-outline'
-                  family='Ionicons'
-                  size={18}
-                  color={theme.colors.onSurfaceVariant}
-                />
-                <Text size='sm' style={styles.flexText}>
-                  {t('afterPickup.morePhoto')}
+                  {points ? (
+                    <Text size='sm' weight='bold'>
+                      {t('loyalty.writeReview.pointsPill', { points: points.video })}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={styles.moreRow}>
+                  <Icon
+                    name='camera-outline'
+                    family='Ionicons'
+                    size={18}
+                    color={theme.colors.onSurfaceVariant}
+                  />
+                  <Text size='sm' style={styles.flexText}>
+                    {t('afterPickup.morePhoto')}
+                  </Text>
+                  {points ? (
+                    <Text size='sm' weight='bold'>
+                      {t('loyalty.writeReview.pointsPill', { points: points.photo })}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text size='xs' color='secondary'>
+                  {t('afterPickup.moreBody')}
                 </Text>
-                {points ? (
-                  <Text size='sm' weight='bold'>
-                    {t('loyalty.writeReview.pointsPill', { points: points.photo })}
-                  </Text>
-                ) : null}
+                <Button variant='outline' size='md' fullWidth onPress={onSeeHow}>
+                  {t('afterPickup.seeHow')}
+                </Button>
               </View>
-              <Text size='xs' color='secondary'>
-                {t('afterPickup.moreBody')}
-              </Text>
-              <Button variant='outline' size='md' fullWidth onPress={onSeeHow}>
-                {t('afterPickup.seeHow')}
-              </Button>
-            </View>
+            ) : null}
 
             <Button variant='ghost' size='md' fullWidth onPress={onClose}>
               {t('afterPickup.notNow')}

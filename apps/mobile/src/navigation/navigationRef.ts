@@ -139,12 +139,16 @@ export function navigateFromNotification(data: NotificationNavData): void {
     return;
   }
 
-  // A moderator approved or refused a post link → My Points, where the link box says which
+  // A moderator approved or refused a post link → My Points with the Write Review
+  // sheet open, where the link box says which
   if (trigger === 'social_post_decided') {
     resetTo([
       {
         name: 'MainStack',
-        state: { index: 1, routes: [{ name: 'MainTabs' }, { name: 'Loyalty' }] },
+        state: {
+          index: 1,
+          routes: [{ name: 'MainTabs' }, { name: 'Loyalty', params: { openWriteReview: true } }],
+        },
       },
     ]);
     return;

@@ -18,7 +18,6 @@
     "seeAll": "Tout voir",
     "goBack": "Retour",
     "tryAgain": "Réessayer",
-    "comingSoon": "Bientôt disponible",
     "noInternetConnection": "Aucune connexion Internet",
     "somethingWentWrong": "Une erreur s'est produite. Veuillez réessayer.",
     "currency": "TND",
@@ -1416,6 +1415,10 @@
         "not_a_post": {
           "title": "Non acceptée : le lien n'est pas une publication",
           "hint": "Ouvrez votre publication, copiez son lien et envoyez-le ici."
+        },
+        "order_cancelled": {
+          "title": "Non acceptée : ce panier a été annulé",
+          "hint": "Un panier annulé ou remboursé ne rapporte pas de points pour une publication."
         }
       },
       "refusedHint": "Envoyez un autre lien pour ce panier.",

@@ -13,6 +13,7 @@ import { Button, Card, Icon, Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useSocialPostBox } from '@/features/loyalty/hooks/useSocialPostBox';
+import { isBoxOpenFor } from '@/features/loyalty/utils/socialPostBox';
 
 const { base: sp, radius } = spacingTokens;
 
@@ -26,7 +27,7 @@ const ShareBagCardComponent: React.FC<ShareBagCardProps> = ({ orderId, onPress }
   const theme = useTheme();
   const { data: box } = useSocialPostBox();
 
-  if (!box?.open || box.order?.id !== orderId) return null;
+  if (!isBoxOpenFor(box, orderId)) return null;
 
   return (
     <Card style={styles.card} testID='share-bag-card'>

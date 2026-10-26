@@ -68,6 +68,10 @@ export const REFUSAL_COPY: Readonly<
     title: 'loyalty.socialBox.refused.not_a_post.title',
     hint: 'loyalty.socialBox.refused.not_a_post.hint',
   },
+  [SocialPostRefusalReason.ORDER_CANCELLED]: {
+    title: 'loyalty.socialBox.refused.order_cancelled.title',
+    hint: 'loyalty.socialBox.refused.order_cancelled.hint',
+  },
 });
 
 const KINDS = [SocialPostKind.VIDEO, SocialPostKind.PHOTO] as const;
@@ -361,7 +365,9 @@ export const SocialPostLinkBox: React.FC = () => {
       </View>
     );
   } else {
-    body = <LinkForm box={{ ...box, order }} />;
+    // Keyed by the bag: a box that moves to another bag (a 409, a newer
+    // pickup) starts that bag's form empty, never with the last one's link.
+    body = <LinkForm key={order.id} box={{ ...box, order }} />;
   }
 
   return (

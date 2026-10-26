@@ -1,8 +1,9 @@
 /**
  * HowYouEarnGrid
  * 2x2 grid showing ways to earn points. "Write Review" and "Refer Friend"
- * open a sheet; "Write Review" shows the most a bag can earn (a video), from
- * the server, or "See how" until it is known.
+ * open a sheet; "Write Review" shows the most one bag can earn (its review plus
+ * a video post, two separate awards), from the server, or "See how" until it
+ * is known.
  */
 
 import React, { memo } from 'react';
@@ -63,7 +64,7 @@ const EARN_METHODS: EarnMethod[] = [
 interface HowYouEarnGridProps {
   onReferPress?: () => void;
   onReviewPress?: () => void;
-  /** The most a bag earns through a review (a video post); null until the server says. */
+  /** The most one bag earns: review points plus a video post's; null until the server says. */
   reviewUpTo?: number | null;
 }
 

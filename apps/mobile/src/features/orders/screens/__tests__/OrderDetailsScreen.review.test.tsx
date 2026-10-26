@@ -18,6 +18,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import React from 'react';
 
 import { ThemeProvider } from '@/design-system/providers';
+import { SOCIAL_POST_BOX_KEY } from '@/features/loyalty/hooks/useSocialPostBox';
 import en from '@/i18n/locales/en.json';
 
 import { OrderDetailsScreen } from '../OrderDetailsScreen';
@@ -40,12 +41,13 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@/lib/react-query', () => jest.requireActual('@/lib/react-query/hooks'));
 
 const mockGetOrderById = jest.fn();
+const mockConfirmPickup = jest.fn();
 jest.mock('../../services/ordersService', () => ({
   ordersService: {
     getOrderById: (...args: unknown[]) => mockGetOrderById(...args),
     getIssue: () => Promise.resolve(null),
     cancelOrder: jest.fn(),
-    confirmPickup: jest.fn(),
+    confirmPickup: (...args: unknown[]) => mockConfirmPickup(...args),
     retryPayment: jest.fn(),
   },
 }));
@@ -69,6 +71,12 @@ jest.mock('@/services/apiClient', () => ({
 // Per-order flags in memory, so "once per order" is real within a test.
 const mockFlags = new Set<string>();
 const mockMarked: string[] = [];
+/** Mounted flags, told when one is forgotten (as forgetOrderFlag tells the real hook). */
+const mockForgetListeners = new Set<(flag: string) => void>();
+const forgetFlag = (flag: string) => {
+  mockFlags.delete(flag);
+  mockForgetListeners.forEach(listener => listener(flag));
+};
 jest.mock('../../hooks/useOncePerOrderFlag', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
   return {
@@ -76,6 +84,15 @@ jest.mock('../../hooks/useOncePerOrderFlag', () => {
     AFTER_PICKUP_SHOWN_KEY: 'impact_shown_orders',
     useOncePerOrderFlag: (key: string, id: string): [boolean, () => void] => {
       const [value, setValue] = mockReact.useState(() => mockFlags.has(`${key}:${id}`));
+      mockReact.useEffect(() => {
+        const listener = (flag: string) => {
+          if (flag === `${key}:${id}`) setValue(false);
+        };
+        mockForgetListeners.add(listener);
+        return () => {
+          mockForgetListeners.delete(listener);
+        };
+      }, [key, id]);
       const mark = mockReact.useCallback(() => {
         mockFlags.add(`${key}:${id}`);
         mockMarked.push(key);
@@ -145,7 +162,17 @@ jest.mock('@/features/loyalty/components/WriteReviewSheet', () => {
   };
 });
 jest.mock('../../components/KonnectPaymentSheet', () => ({ KonnectPaymentSheet: () => null }));
-jest.mock('../../components/ConfirmPickupSection', () => ({ ConfirmPickupSection: () => null }));
+/** Stands in for the code entry: one press confirms with a code. */
+jest.mock('../../components/ConfirmPickupSection', () => {
+  const RN = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    ConfirmPickupSection: ({ onConfirm }: { onConfirm: (code: string) => void }) => (
+      <RN.Pressable onPress={() => onConfirm('123456')}>
+        <RN.Text>confirm-pickup</RN.Text>
+      </RN.Pressable>
+    ),
+  };
+});
 jest.mock('../../components/OrderDetailCards', () => ({
   OrderHeader: () => null,
   OrderItemsCard: () => null,
@@ -255,7 +282,9 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
   mockGetOrderById.mockReset();
+  mockConfirmPickup.mockReset();
   mockFlags.clear();
+  mockForgetListeners.clear();
   mockMarked.length = 0;
   mockBox = null;
 });
@@ -414,5 +443,111 @@ describe('the share card', () => {
     await renderWith(OrderStatus.READY_FOR_PICKUP);
 
     expect(screen.queryByText(en.afterPickup.share.cta)).toBeNull();
+  });
+});
+
+describe('confirming the pickup', () => {
+  it('reads the link box again, so the share card for this bag shows at once', async () => {
+    // The box was read earlier (My Points), for the previous bag, and is fresh.
+    queryClient.setQueryData(SOCIAL_POST_BOX_KEY, openBoxFor('order-0'));
+    mockBox = openBoxFor('order-0');
+    mockFlags.add('impact_shown_orders:order-1');
+    mockConfirmPickup.mockResolvedValue({});
+    await renderWith(OrderStatus.READY_FOR_PICKUP);
+    expect(screen.queryByText(en.afterPickup.share.cta)).toBeNull();
+
+    // The server moves the box to this bag when it is picked up.
+    mockBox = openBoxFor('order-1');
+    mockGetOrderById.mockResolvedValue(makeOrder(OrderStatus.PICKED_UP));
+    fireEvent.press(screen.getByText('confirm-pickup'));
+
+    expect(await screen.findByText(en.afterPickup.share.cta)).toBeTruthy();
+  });
+});
+
+/**
+ * The automatic open, under fake timers: the 800 ms pause is the window in
+ * which a sheet opened by hand must win (DESIGN.md §13.5, one modal at a time).
+ */
+describe('the automatic open', () => {
+  const renderNow = async (status: OrderStatus, donationAmount = 0) => {
+    mockGetOrderById.mockResolvedValue(makeOrder(status, donationAmount));
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <OrderDetailsScreen
+            {...({
+              navigation: { navigate: jest.fn(), goBack: jest.fn() },
+              route: { key: 'OrderDetails', name: 'OrderDetails', params: { orderId: 'order-1' } },
+            } as unknown as React.ComponentProps<typeof OrderDetailsScreen>)}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    // The order loads; well inside the 800 ms pause.
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText(en.common.goBack)).toBeTruthy();
+  };
+  const advance = (ms: number) =>
+    act(async () => {
+      await jest.advanceTimersByTimeAsync(ms);
+    });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('opens 800 ms after the bag reached the customer', async () => {
+    await renderNow(OrderStatus.PICKED_UP);
+
+    await advance(650);
+    expect(screen.queryByText(SHEET)).toBeNull();
+    await advance(100);
+    expect(screen.getByText(SHEET)).toBeTruthy();
+  });
+
+  it('does not open over "Rate your bag" pressed inside the pause, nor after it', async () => {
+    await renderNow(OrderStatus.PICKED_UP, 0.12);
+
+    fireEvent.press(screen.getByText(RATE_BAG));
+    await advance(1000);
+
+    expect(screen.getByText('review-sheet-open')).toBeTruthy();
+    expect(screen.queryByText(SHEET)).toBeNull();
+
+    // Reviewed and closed: the visit's one automatic open was spent.
+    fireEvent.press(screen.getByText('review-sheet-open'));
+    await advance(1000);
+    expect(screen.queryByText(SHEET)).toBeNull();
+  });
+
+  it('does not open over Write Review opened from the share card inside the pause', async () => {
+    mockBox = openBoxFor('order-1');
+    await renderNow(OrderStatus.PICKED_UP);
+
+    fireEvent.press(screen.getByText(en.afterPickup.share.cta));
+    await advance(1000);
+
+    expect(screen.getByText('write-review-open')).toBeTruthy();
+    expect(screen.queryByText(SHEET)).toBeNull();
+  });
+
+  it('is considered once per visit: a reviewed flag cleared later does not open it', async () => {
+    mockFlags.add('reviewed_orders:order-1');
+    await renderNow(OrderStatus.PICKED_UP);
+    await advance(1000);
+    expect(screen.queryByText(SHEET)).toBeNull();
+
+    // The offline queue refuses the review for good and forgets the flag.
+    act(() => forgetFlag('reviewed_orders:order-1'));
+    await advance(1000);
+
+    expect(screen.getByText(RATE_BAG)).toBeTruthy();
+    expect(screen.queryByText(SHEET)).toBeNull();
   });
 });

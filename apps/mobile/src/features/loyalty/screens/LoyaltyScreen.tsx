@@ -6,9 +6,13 @@
  *   useLoyalty → loyaltyService.getAccount + getGamification
  *   useLoginStreak → fire-and-forget login streak recording on mount
  *   useSocialPostBox → the review points and the link box (Write Review sheet)
+ *
+ * route.params.openWriteReview (a social_post_decided push tap) opens the
+ * Write Review sheet, where the link box shows the decision; the param is
+ * cleared at once, so a later visit or remount does not open it again.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 
@@ -31,9 +35,19 @@ import { VotingCard } from '../../voting/components/VotingCard';
 import { useActiveVotingCycle } from '../../voting/hooks/useVoting';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
+import type { MainStackParamList } from '@/navigation/types';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+
 const { base: sp } = spacingTokens;
 
-export const LoyaltyScreen: React.FC = () => {
+type LoyaltyScreenProps = NativeStackScreenProps<MainStackParamList, 'Loyalty'>;
+
+/** The most one bag earns: the review and a post (a video) are separate awards. */
+function reviewUpToPoints(points: { review: number; video: number } | undefined): number | null {
+  return points ? points.review + points.video : null;
+}
+
+export const LoyaltyScreen: React.FC<LoyaltyScreenProps> = ({ navigation, route }) => {
   const { t } = useTranslation();
   const theme = useTheme();
   const { account, gamification, isLoading, isRefetching, error, refetch } = useLoyalty();
@@ -48,6 +62,13 @@ export const LoyaltyScreen: React.FC = () => {
   const [referralSheetVisible, setReferralSheetVisible] = useState(false);
   const [writeReviewVisible, setWriteReviewVisible] = useState(false);
   const { data: socialPostBox } = useSocialPostBox();
+
+  const openWriteReviewParam = route.params?.openWriteReview === true;
+  useEffect(() => {
+    if (!openWriteReviewParam) return;
+    setWriteReviewVisible(true);
+    navigation.setParams({ openWriteReview: undefined });
+  }, [openWriteReviewParam, navigation]);
 
   const handleReferPress = useCallback(() => {
     setReferralSheetVisible(true);
@@ -128,7 +149,7 @@ export const LoyaltyScreen: React.FC = () => {
         <HowYouEarnGrid
           onReferPress={handleReferPress}
           onReviewPress={handleReviewPress}
-          reviewUpTo={socialPostBox?.points.video ?? null}
+          reviewUpTo={reviewUpToPoints(socialPostBox?.points)}
         />
 
         {/* Active Streaks */}

@@ -10,7 +10,7 @@
  * read the singular). A swap between `two` and `many` reads the same text and
  * cannot be seen here.
  *
- * The Write Review card shows the most a bag earns through a review (a video
+ * The Write Review card shows the most one bag earns (its review plus a video
  * post), which only the server knows: "See how" until it says, then
  * "Up to +N" through its own plural.
  */

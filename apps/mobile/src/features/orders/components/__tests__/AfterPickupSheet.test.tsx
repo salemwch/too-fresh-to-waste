@@ -53,9 +53,17 @@ jest.mock('@/utils/toast', () => ({
 }));
 
 const ap = en.afterPickup;
+const BAG = {
+  id: 'order-9',
+  orderNumber: 'ORD-9',
+  establishmentId: 'est-1',
+  establishmentName: 'Boulangerie Ennasr',
+  receivedAt: '2026-10-26T09:00:00.000Z',
+};
+/** The box open for the sheet's own bag. */
 const BOX = {
-  order: null,
-  open: false,
+  order: BAG,
+  open: true,
   claim: null,
   points: { video: 30, photo: 15, review: 10 },
 };
@@ -143,12 +151,12 @@ describe('AfterPickupSheet blocks', () => {
     expect(screen.getByText(en.orders.rateBag)).toBeTruthy();
   });
 
-  it('rated already: no rating block, the rest stays', () => {
+  it('rated already: no rating block, the rest stays', async () => {
     renderSheet({ reviewed: true, donation: DONATION });
 
     expect(screen.queryByText(en.orders.rateBag)).toBeNull();
     expect(screen.getByText(ap.thanksPickedUp)).toBeTruthy();
-    expect(screen.getByText(ap.moreTitle)).toBeTruthy();
+    expect(await screen.findByText(ap.moreTitle)).toBeTruthy();
   });
 
   it('shows the server’s points once the box answers', async () => {
@@ -169,14 +177,64 @@ describe('AfterPickupSheet blocks', () => {
     expect(screen.queryByText(/\+\d/)).toBeNull();
   });
 
-  it('"See how" and "Not now" hand back to the screen', () => {
+  it('"See how" and "Not now" hand back to the screen', async () => {
     const h = renderSheet();
 
-    fireEvent.press(screen.getByText(ap.seeHow));
+    fireEvent.press(await screen.findByText(ap.seeHow));
     fireEvent.press(screen.getByText(ap.notNow));
 
     expect(h.onSeeHow).toHaveBeenCalledTimes(1);
     expect(h.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AfterPickupSheet "want more points?"', () => {
+  it('shows when the box is open for this bag', async () => {
+    renderSheet();
+
+    expect(await screen.findByText(ap.seeHow)).toBeTruthy();
+    expect(screen.getByText(ap.moreTitle)).toBeTruthy();
+  });
+
+  it.each([
+    ['open for another bag', { ...BOX, order: { ...BAG, id: 'order-other' } }],
+    ['closed for this bag (a link sent)', { ...BOX, open: false }],
+    ['empty (no bag yet)', { ...BOX, order: null, open: false }],
+    // Unreachable by construction (the server opens the box only for a bag);
+    // malformed, it must still read as closed, not throw.
+    ['open with no bag (malformed)', { ...BOX, order: null }],
+  ])('is not drawn when the box is %s', async (_case, box) => {
+    mockBox = box;
+    renderSheet();
+
+    // The rating pill reads the same box: once it shows, the box has answered.
+    expect(
+      await screen.findByText(i18next.t('afterPickup.sendReview', { count: 10 })),
+    ).toBeTruthy();
+    expect(screen.queryByText(ap.moreTitle)).toBeNull();
+    expect(screen.queryByText(ap.seeHow)).toBeNull();
+    expect(screen.getByText(ap.notNow)).toBeTruthy();
+  });
+
+  it('is not drawn before the box loads', () => {
+    mockBox = null;
+    renderSheet();
+
+    expect(screen.queryByText(ap.moreTitle)).toBeNull();
+    expect(screen.queryByText(ap.seeHow)).toBeNull();
+    expect(screen.getByText(ap.notNow)).toBeTruthy();
+  });
+});
+
+describe('AfterPickupSheet review errors', () => {
+  it('an online review the server refuses shows the error row, and keeps the sheet', async () => {
+    mockCreateReview.mockRejectedValue(new Error('boom'));
+    const h = renderSheet();
+    rateAndTag();
+    fireEvent.press(await screen.findByText(i18next.t('afterPickup.sendReview', { count: 10 })));
+
+    expect(await screen.findByText(en.reviews.submitFailed)).toBeTruthy();
+    expect(h.onReviewed).not.toHaveBeenCalled();
   });
 });
 

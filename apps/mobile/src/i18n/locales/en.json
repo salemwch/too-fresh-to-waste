@@ -18,7 +18,6 @@
     "seeAll": "See All",
     "goBack": "Go Back",
     "tryAgain": "Try Again",
-    "comingSoon": "Coming Soon",
     "noInternetConnection": "No Internet Connection",
     "somethingWentWrong": "Something went wrong. Please try again.",
     "currency": "TND",
@@ -1374,6 +1373,10 @@
         "not_a_post": {
           "title": "Not accepted: the link isn't a post",
           "hint": "Open your post, copy its link and send it here."
+        },
+        "order_cancelled": {
+          "title": "Not accepted: this bag was cancelled",
+          "hint": "A cancelled or refunded bag earns no points for a post."
         }
       },
       "refusedHint": "Send another link for this bag.",

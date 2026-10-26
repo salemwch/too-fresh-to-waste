@@ -21,7 +21,7 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, ScrollView } from 'react-native';
 
@@ -299,12 +299,26 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   // customer, when it has something of its own to say: a donation to thank
   // them for, or a bag to rate. A rated order with no donation would open on
   // "want more points?" alone, which the share card on this page already says.
+  //
+  // Decided at most once per visit (the ref): a reviewed flag the offline
+  // queue clears later must not open it mid-visit. Never over another sheet
+  // (DESIGN.md §13.5): one opened by hand inside the pause cancels it, and
+  // the visit's one automatic open is spent.
   const afterPickupHasNews = donation !== null || !hasReviewed;
+  const anotherSheetUp = reviewModalVisible || writeReviewVisible;
+  const autoOpenDecidedRef = useRef(false);
   useEffect(() => {
-    if (!orderCanBeReviewed || afterPickupShown || !afterPickupHasNews) return;
-    const timer = setTimeout(() => setAfterPickupVisible(true), 800);
+    if (!orderCanBeReviewed || autoOpenDecidedRef.current) return;
+    if (afterPickupShown || !afterPickupHasNews || anotherSheetUp) {
+      autoOpenDecidedRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      autoOpenDecidedRef.current = true;
+      setAfterPickupVisible(true);
+    }, 800);
     return () => clearTimeout(timer);
-  }, [orderCanBeReviewed, afterPickupShown, afterPickupHasNews]);
+  }, [orderCanBeReviewed, afterPickupShown, afterPickupHasNews, anotherSheetUp]);
 
   const closeAfterPickup = useCallback(() => {
     setAfterPickupVisible(false);
