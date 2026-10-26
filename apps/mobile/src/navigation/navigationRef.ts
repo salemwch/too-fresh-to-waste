@@ -139,6 +139,17 @@ export function navigateFromNotification(data: NotificationNavData): void {
     return;
   }
 
+  // A moderator approved or refused a post link → My Points, where the link box says which
+  if (trigger === 'social_post_decided') {
+    resetTo([
+      {
+        name: 'MainStack',
+        state: { index: 1, routes: [{ name: 'MainTabs' }, { name: 'Loyalty' }] },
+      },
+    ]);
+    return;
+  }
+
   // Fallback → MainStack root (home tab)
   resetTo([{ name: 'MainStack' }]);
 }

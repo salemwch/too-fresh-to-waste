@@ -35,6 +35,12 @@ describe('navigateFromNotification', () => {
     expect(landing()).toEqual(['MainStack', 'MainTabs', 'Leaderboard']);
   });
 
+  it('opens My Points when a post link was approved or refused', () => {
+    navigateFromNotification({ trigger: 'social_post_decided' });
+
+    expect(landing()).toEqual(['MainStack', 'MainTabs', 'Loyalty']);
+  });
+
   it('lands on Home for a trigger it has no route for', () => {
     navigateFromNotification({ trigger: 'not_a_trigger' });
 

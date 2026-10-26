@@ -50,7 +50,7 @@ and 7-10.
       transaction; push on decision. Real-MongoDB specs, red first.
 - [x] 3. Web: Moderation page "Social posts" tab (waiting / approved / refused,
       approve as video or photo, refuse with reason), en/fr/ar, namespaces.
-- [ ] 4. Mobile: one after-pickup sheet replacing ImpactMoment + ReviewModal
+- [x] 4. Mobile: one after-pickup sheet replacing ImpactMoment + ReviewModal
       auto-prompt; Write Review card on with the sheet and link box; order-page
       share card; box states (open / sent / approved / refused / none); activity
       labels; en/fr/ar.
@@ -103,6 +103,26 @@ and 7-10.
   (Reports | Social posts), not a new sidebar entry: same audience (admin and
   moderator), same job. Status badges use the DESIGN.md 2.5 solid fills, not the
   legacy tints in `StatusBadge`.
+
+- 2026-10-26: the box also sends the in-app rating's points (`review`, 10,
+  `REVIEW_POINTS`) beside video and photo, so neither app hardcodes any of the
+  three.
+- 2026-10-26: "See how" closes the pickup sheet, then opens Write Review. The
+  mock showed it on top; DESIGN.md §13.5 says never a modal inside a modal.
+- 2026-10-26: the after-pickup sheet opens by itself once per order, and only
+  when it has a donation to thank for or a bag to rate. Its flag keeps the old
+  thank-you key (`impact_shown_orders`), so an order thanked by an earlier
+  version is not thanked again. The review sheet no longer opens by itself on
+  every visit; "Rate your bag" stays on the order page. Rejected: re-opening the
+  merged sheet each visit until rated (the thank-you would repeat).
+- 2026-10-26: the review form (stars, tags, online and offline send) is one hook
+  (`useReviewSubmission`) and one fields component shared by the review sheet
+  and the pickup sheet; one test table drives both, so their request bodies
+  cannot drift. `ImpactMoment` and its seven keys are deleted.
+- 2026-10-26: the link box preselects no kind: the customer says what they
+  posted, and the moderator can still approve it as the other kind.
+- 2026-10-26: five new Ionicons glyphs, so the subset font is regenerated; it
+  ships with the next APK / AAB, which this feature waits for anyway.
 
 ## Open questions
 

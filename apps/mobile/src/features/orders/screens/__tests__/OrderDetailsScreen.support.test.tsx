@@ -59,11 +59,11 @@ jest.mock('@/utils/toast', () => ({
 
 // Everything else the screen renders is out of scope here.
 jest.mock('@/features/donations', () => ({
-  ImpactMoment: () => null,
   useDonationStats: () => ({ data: undefined }),
 }));
 jest.mock('../../hooks/useOncePerOrderFlag', () => ({
   REVIEWED_ORDERS_KEY: 'reviewed_orders',
+  AFTER_PICKUP_SHOWN_KEY: 'impact_shown_orders',
   useOncePerOrderFlag: () => [true, jest.fn()],
 }));
 // The payment loop has its own suite (OrderDetailsScreen.payment.test.tsx).
@@ -74,6 +74,14 @@ jest.mock('../../hooks/usePaymentConfirmation', () => ({
   }),
 }));
 jest.mock('../../components/ReviewModal', () => ({ ReviewModal: () => null }));
+jest.mock('../../components/AfterPickupSheet', () => ({ AfterPickupSheet: () => null }));
+jest.mock('../../components/ShareBagCard', () => ({ ShareBagCard: () => null }));
+jest.mock('@/features/loyalty/components/WriteReviewSheet', () => ({
+  WriteReviewSheet: () => null,
+}));
+jest.mock('@/features/loyalty/hooks/useSocialPostBox', () => ({
+  SOCIAL_POST_BOX_KEY: ['loyalty', 'social-post-box'],
+}));
 jest.mock('../../components/KonnectPaymentSheet', () => ({ KonnectPaymentSheet: () => null }));
 jest.mock('../../components/ConfirmPickupSection', () => ({ ConfirmPickupSection: () => null }));
 jest.mock('../../components/OrderDetailCards', () => ({

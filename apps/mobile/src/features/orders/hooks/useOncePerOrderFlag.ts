@@ -32,6 +32,13 @@ const MAX_REMEMBERED_ORDERS = 500;
  */
 export const REVIEWED_ORDERS_KEY = 'reviewed_orders';
 
+/**
+ * Orders whose after-pickup sheet was shown and closed. The key is the one the
+ * donation thank-you used before that sheet replaced it, so an order thanked
+ * by an earlier version is not thanked again.
+ */
+export const AFTER_PICKUP_SHOWN_KEY = 'impact_shown_orders';
+
 /** Mounted flags, by storage key: told when an order's flag is forgotten. */
 const forgetListeners = new Map<string, Set<(orderId: string) => void>>();
 

@@ -769,6 +769,35 @@
     "a11yRateStar_many": "تقييم بـ {{count}} نجمة",
     "a11yRateStar_other": "تقييم بـ {{count}} نجمة"
   },
+  "afterPickup": {
+    "thanksPickedUp": "شكرًا! تم استلام السلة",
+    "thanksDelivered": "شكرًا! تم توصيل السلة",
+    "donationGave": "تبرعت بـ{{amount}} لإطعام شخص محتاج.",
+    "donationTogether_zero": "معًا: {{total}}، أي {{count}} وجبة.",
+    "donationTogether_one": "معًا: {{total}}، أي وجبة واحدة.",
+    "donationTogether_two": "معًا: {{total}}، أي وجبتان.",
+    "donationTogether_few": "معًا: {{total}}، أي {{count}} وجبات.",
+    "donationTogether_many": "معًا: {{total}}، أي {{count}} وجبة.",
+    "donationTogether_other": "معًا: {{total}}، أي {{count}} وجبة.",
+    "ratePrompt": "كيف كان {{shop}}؟",
+    "sendReview_zero": "أرسل التقييم · +{{count}} نقطة",
+    "sendReview_one": "أرسل التقييم · +{{count}} نقطة",
+    "sendReview_two": "أرسل التقييم · +{{count}} نقطة",
+    "sendReview_few": "أرسل التقييم · +{{count}} نقاط",
+    "sendReview_many": "أرسل التقييم · +{{count}} نقطة",
+    "sendReview_other": "أرسل التقييم · +{{count}} نقطة",
+    "moreTitle": "تريد نقاطًا أكثر؟",
+    "moreVideo": "انشر فيديو",
+    "morePhoto": "أو صورة",
+    "moreBody": "أشر إلى @toofreshtowaste والمحل، ثم أرسل لنا الرابط. تجده في أي وقت في الملف الشخصي › نقاطي › اكتب تقييمًا.",
+    "seeHow": "اكتشف كيف",
+    "notNow": "ليس الآن",
+    "share": {
+      "title": "شارك هذه السلة، واربح حتى +{{points}}",
+      "body": "انشر فيديو أو صورة وأشر إلى @toofreshtowaste و{{shop}}.",
+      "cta": "أرسل رابطك"
+    }
+  },
   "orderIssue": {
     "title": "ما المشكلة؟",
     "subtitle": "أخبرنا بما حدث. يستلم فريق الدعم بلاغك ويرد عليك عبر البريد الإلكتروني.",
@@ -1430,6 +1459,96 @@
       "socialVideo": "تمت الموافقة على الفيديو",
       "socialPhoto": "تمت الموافقة على منشور الصورة",
       "donation": "تبرع للإغاثة الغذائية"
+    },
+    "earnWriteReviewUpTo_zero": "حتى {{sign}}{{count}} نقطة",
+    "earnWriteReviewUpTo_one": "حتى {{sign}}{{count}} نقطة",
+    "earnWriteReviewUpTo_two": "حتى {{sign}}{{count}} نقطة",
+    "earnWriteReviewUpTo_few": "حتى {{sign}}{{count}} نقاط",
+    "earnWriteReviewUpTo_many": "حتى {{sign}}{{count}} نقطة",
+    "earnWriteReviewUpTo_other": "حتى {{sign}}{{count}} نقطة",
+    "earnWriteReviewSeeHow": "اكتشف كيف",
+    "writeReview": {
+      "title": "اربح نقاطًا بتقييماتك",
+      "intro": "في كل مرة تشتري فيها سلة من محل، يمكنك أن تربح عنها نقاطًا بهذه الطرق.",
+      "rateTitle": "قيّم طلبك في التطبيق",
+      "rateBody": "بعد الاستلام، قيّم الطلب من تبويب الطلبات.",
+      "videoTitle": "انشر فيديو",
+      "videoBody": "العلبة والأكل يكفيان. لست مضطرًا لإظهار وجهك.",
+      "photoTitle": "انشر صورة",
+      "photoBody": "صورة لما حصلت عليه.",
+      "pointsPill": "+{{points}}",
+      "tagsTitle": "للفيديو أو الصورة، أشر إلى الصفحتين",
+      "tagsOurs": "Too Fresh To Waste: @toofreshtowaste",
+      "tagsShop": "المحل الذي اشتريت منه، على نفس المنصة",
+      "platforms": {
+        "instagram": "Instagram",
+        "facebook": "Facebook",
+        "tiktok": "TikTok",
+        "youtube": "YouTube"
+      },
+      "step1": "انشره للعموم مع الإشارتين.",
+      "step2": "أرسل لنا الرابط هنا.",
+      "step3": "نتحقق منه ونضيف نقاطك.",
+      "oneLink": "رابط واحد لكل سلة: فيديو أو صورة.",
+      "done": "فهمت",
+      "a11yCloseHint": "يغلق نافذة اكتب تقييمًا"
+    },
+    "socialBox": {
+      "bagFrom": "سلتك من {{shop}}",
+      "receivedOn": "استُلمت في {{date}} · رابط واحد لهذه السلة",
+      "kindLegend": "ماذا نشرت؟",
+      "kindVideo": "فيديو · +{{points}}",
+      "kindPhoto": "صورة · +{{points}}",
+      "linkLabel": "رابط منشورك",
+      "linkPlaceholder": "https://www.instagram.com/reel/…",
+      "linkInvalid": "الصق رابط https لمنشور على Instagram أو Facebook أو TikTok أو YouTube أو X أو LinkedIn.",
+      "tagsConfirm": "أشرت إلى @toofreshtowaste و{{shop}}، والمنشور عام.",
+      "send": "أرسل للتحقق",
+      "openUntil": "يبقى مفتوحًا حتى ترسل رابطًا أو تستلم سلتك القادمة.",
+      "sentToast": "أُرسل للتحقق. سنعلمك عند التحقق منه.",
+      "pendingTitle": "أُرسل للتحقق",
+      "pendingBodyVideo": "الفيديو الخاص بـ{{shop}}، أُرسل في {{date}}. سنعلمك عند التحقق منه.",
+      "pendingBodyPhoto": "الصورة الخاصة بـ{{shop}}، أُرسلت في {{date}}. سنعلمك عند التحقق منها.",
+      "approvedTitle_zero": "تمت إضافة {{count}} نقطة",
+      "approvedTitle_one": "تمت إضافة {{count}} نقطة",
+      "approvedTitle_two": "تمت إضافة {{count}} نقطة",
+      "approvedTitle_few": "تمت إضافة {{count}} نقاط",
+      "approvedTitle_many": "تمت إضافة {{count}} نقطة",
+      "approvedTitle_other": "تمت إضافة {{count}} نقطة",
+      "approvedBodyVideo": "تمت الموافقة على الفيديو الخاص بـ{{shop}}. شكرًا على المشاركة!",
+      "approvedBodyPhoto": "تمت الموافقة على الصورة الخاصة بـ{{shop}}. شكرًا على المشاركة!",
+      "refusedTitle": "غير مقبول",
+      "refused": {
+        "our_page_not_tagged": {
+          "title": "غير مقبول: لم تتم الإشارة إلى @toofreshtowaste",
+          "hint": "أشر إلى @toofreshtowaste في منشورك، أو أرسل رابطًا آخر."
+        },
+        "shop_not_tagged": {
+          "title": "غير مقبول: لم تتم الإشارة إلى المحل",
+          "hint": "أشر إلى {{shop}} في منشورك، أو أرسل رابطًا آخر."
+        },
+        "not_public": {
+          "title": "غير مقبول: المنشور غير عام",
+          "hint": "اجعل المنشور عامًا، أو أرسل رابطًا آخر."
+        },
+        "not_this_bag": {
+          "title": "غير مقبول: المنشور لا يتعلق بهذه السلة",
+          "hint": "انشر عن سلتك من {{shop}}، ثم أرسل رابطه."
+        },
+        "link_already_used": {
+          "title": "غير مقبول: تم استعمال هذا المنشور من قبل",
+          "hint": "يربح المنشور نقاطًا مرة واحدة. أرسل رابط منشور جديد."
+        },
+        "not_a_post": {
+          "title": "غير مقبول: الرابط ليس منشورًا",
+          "hint": "افتح منشورك، وانسخ رابطه وأرسله هنا."
+        }
+      },
+      "refusedHint": "أرسل رابطًا آخر لهذه السلة.",
+      "sendAnother": "أرسل رابطًا آخر",
+      "noneTitle": "استلم سلة لتشاركها",
+      "noneBody": "يُفتح صندوق الرابط بعد استلامك القادم.",
+      "loadFailed": "تعذر تحميل صندوق الرابط."
     }
   },
   "donations": {
@@ -1448,16 +1567,6 @@
     "heartsJoined_many": "انضم {{count}} قلبًا",
     "heartsJoined_other": "انضم {{count}} قلب",
     "seeHowWeHelp": "اكتشف كيف نساعد",
-    "thankYou": "شكراً لك!",
-    "youContributed": "لقد ساهمت بـ",
-    "toFeedingSomeone": "لإطعام شخص محتاج",
-    "togetherDonated": "تبرّعنا معاً بـ:",
-    "mealsSummary_zero": "هذا يعادل {{count}} وجبة!",
-    "mealsSummary_one": "هذا يعادل وجبة واحدة!",
-    "mealsSummary_two": "هذا يعادل وجبتين!",
-    "mealsSummary_few": "هذا يعادل {{count}} وجبات!",
-    "mealsSummary_many": "هذا يعادل {{count}} وجبة!",
-    "mealsSummary_other": "هذا يعادل {{count}} وجبة!",
     "togetherWeGive": "معاً نعطي",
     "everyOrderContributes": "كل طلب يساهم في مساعدة المحتاجين",
     "tndRaised": "{{currency}} تم جمعها",
@@ -1467,8 +1576,6 @@
     "goalProgress": "{{current}} / {{target}} {{currency}} الهدف",
     "donationCategories": "فئات التبرّع",
     "fundsAllocated": "تُخصَّص الأموال لهدف الفئة النشطة",
-    "close": "إغلاق",
-    "closeHint": "يغلق رسالة الشكر هذه",
     "active": "جارٍ",
     "currentCampaign": "الحملة الحالية",
     "categoryCount": "{{total}} / {{target}} · {{price}} {{currency}} للقطعة",

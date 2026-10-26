@@ -16,6 +16,8 @@
  *   hooks/usePaymentConfirmation     checks the payment with the server (Konnect) until it settles
  *   utils/orderStatus              status badges, expiry, pickup errors
  *   hooks/useOncePerOrderFlag      per-order "already shown" persistence
+ *   components/AfterPickupSheet    the one sheet when the bag reaches the customer
+ *   components/ShareBagCard        shortcut to the link box, for its bag
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -23,13 +25,17 @@ import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, ScrollView } from 'react-native';
 
+import { AfterPickupSheet, type AfterPickupDonation } from '../components/AfterPickupSheet';
 import { KonnectPaymentSheet } from '../components/KonnectPaymentSheet';
 import { OrderSuccessModal } from '../components/OrderSuccessModal';
 import { ReviewModal } from '../components/ReviewModal';
+import { ShareBagCard } from '../components/ShareBagCard';
 
 import { Text, Button, Card, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
-import { ImpactMoment, useDonationStats } from '@/features/donations';
+import { useDonationStats } from '@/features/donations';
+import { WriteReviewSheet } from '@/features/loyalty/components/WriteReviewSheet';
+import { SOCIAL_POST_BOX_KEY } from '@/features/loyalty/hooks/useSocialPostBox';
 import { useQueryWithFocus } from '@/lib/react-query';
 import { analytics } from '@/utils/analytics';
 
@@ -43,10 +49,14 @@ import {
 import { OrderSupportSection } from '../components/OrderSupportSection';
 import { PaymentStatusCard } from '../components/PaymentStatusCard';
 import { SkeletonOrderDetailsScreen } from '../components/SkeletonOrderDetailsScreen';
-import { REVIEWED_ORDERS_KEY, useOncePerOrderFlag } from '../hooks/useOncePerOrderFlag';
+import {
+  AFTER_PICKUP_SHOWN_KEY,
+  REVIEWED_ORDERS_KEY,
+  useOncePerOrderFlag,
+} from '../hooks/useOncePerOrderFlag';
 import { usePaymentConfirmation } from '../hooks/usePaymentConfirmation';
 import { ordersService } from '../services/ordersService';
-import { OrderStatus, isPickupError } from '../types/order.types';
+import { OrderStatus, getEstablishmentName, isPickupError } from '../types/order.types';
 import { orderDetailQueryKey } from '../utils/orderQueryKeys';
 import { isPaymentConfirmed, isUnpaidClosedOrder } from '../utils/paymentConfirmation';
 import {
@@ -207,8 +217,10 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
     mutationFn: (code: string) => ordersService.confirmPickup(orderId, { pickupCode: code }),
     onSuccess: () => {
       analytics.trackPickupConfirmed(orderId, order?.orderNumber ?? orderId);
-      // Invalidate so the order refetches with PICKED_UP status
+      // Invalidate so the order refetches with PICKED_UP status, and the link
+      // box moves to this bag.
       void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: SOCIAL_POST_BOX_KEY });
     },
     onError: error => {
       if (isPickupError(error)) {
@@ -229,17 +241,18 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   );
 
   // ---------------------------------------------------------------------------
-  // Donation impact moment
+  // After the bag reaches the customer: one sheet, then Write Review
   // ---------------------------------------------------------------------------
 
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
-  const reviewDismissedRef = React.useRef(false);
+  const [afterPickupVisible, setAfterPickupVisible] = useState(false);
+  const [writeReviewVisible, setWriteReviewVisible] = useState(false);
 
   // Both survive a remount: React Navigation keeps this screen mounted, and the
   // user can leave and return. Same shape, different keys — see the hook.
   const [hasReviewed, markOrderReviewed] = useOncePerOrderFlag(REVIEWED_ORDERS_KEY, orderId);
-  const [impactMomentShown, markImpactMomentShown] = useOncePerOrderFlag(
-    'impact_shown_orders',
+  const [afterPickupShown, markAfterPickupShown] = useOncePerOrderFlag(
+    AFTER_PICKUP_SHOWN_KEY,
     orderId,
   );
 
@@ -260,25 +273,53 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
   const orderIsExpired = order != null && !orderClosedUnpaid && isOrderExpired(order);
 
   const canConfirm = order != null && canConfirmPickup(order.status);
-  // Show ImpactMoment once per order (MMKV-persisted so it survives navigation/remount)
-  const showImpactMoment = orderIsPickedUp && !impactMomentShown;
 
-  // Auto-show review modal for picked-up or delivered orders that haven't been
-  // reviewed. If there's a donation overlay, wait for it to dismiss first.
+  const donationAmount = order?.donationAmount ?? 0;
+  const currency = order?.pricing?.currency ?? 'TND';
+  const donation = useMemo<AfterPickupDonation | null>(
+    () =>
+      donationAmount > 0
+        ? {
+            amount: donationAmount,
+            currency,
+            ...(donationStats
+              ? {
+                  together: {
+                    total: donationStats.totalDonations,
+                    meals: donationStats.mealCount,
+                  },
+                }
+              : {}),
+          }
+        : null,
+    [donationAmount, currency, donationStats],
+  );
+
+  // Opens by itself once per order, a moment after the bag reaches the
+  // customer, when it has something of its own to say: a donation to thank
+  // them for, or a bag to rate. A rated order with no donation would open on
+  // "want more points?" alone, which the share card on this page already says.
+  const afterPickupHasNews = donation !== null || !hasReviewed;
   useEffect(() => {
-    if (!orderCanBeReviewed || hasReviewed || reviewModalVisible || reviewDismissedRef.current) {
-      return;
-    }
-    if ((order?.donationAmount ?? 0) > 0 && showImpactMoment) return;
-    const timer = setTimeout(() => setReviewModalVisible(true), 800);
+    if (!orderCanBeReviewed || afterPickupShown || !afterPickupHasNews) return;
+    const timer = setTimeout(() => setAfterPickupVisible(true), 800);
     return () => clearTimeout(timer);
-  }, [
-    orderCanBeReviewed,
-    showImpactMoment,
-    hasReviewed,
-    reviewModalVisible,
-    order?.donationAmount,
-  ]);
+  }, [orderCanBeReviewed, afterPickupShown, afterPickupHasNews]);
+
+  const closeAfterPickup = useCallback(() => {
+    setAfterPickupVisible(false);
+    markAfterPickupShown();
+  }, [markAfterPickupShown]);
+
+  // Closes the pickup sheet before opening Write Review: one modal at a time
+  // (DESIGN.md §13.5).
+  const handleSeeHow = useCallback(() => {
+    closeAfterPickup();
+    setWriteReviewVisible(true);
+  }, [closeAfterPickup]);
+
+  const openWriteReview = useCallback(() => setWriteReviewVisible(true), []);
+  const closeWriteReview = useCallback(() => setWriteReviewVisible(false), []);
 
   const handleReportPress = useCallback(() => {
     navigation.navigate('ReportProblem', { orderId });
@@ -288,6 +329,14 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
     () => getEstablishmentId(order?.establishmentId as never),
     [order?.establishmentId],
   );
+
+  // The first item's offer, as an id whether it came populated or not.
+  const firstOfferId: unknown = order?.items[0]?.offerId;
+  const reviewOfferId = useMemo(() => {
+    if (typeof firstOfferId === 'string') return firstOfferId;
+    const populated = firstOfferId as { _id?: string; id?: string } | null | undefined;
+    return populated?._id ?? populated?.id;
+  }, [firstOfferId]);
 
   // ---------------------------------------------------------------------------
   // Render – error
@@ -383,6 +432,9 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
           </Card>
         )}
 
+        {/* The link box is open for this bag: a shortcut to Write Review */}
+        {orderCanBeReviewed && <ShareBagCard orderId={orderId} onPress={openWriteReview} />}
+
         {/* Online payment: waiting, confirming, not finished, or closed unpaid */}
         <PaymentStatusCard
           order={order}
@@ -398,10 +450,12 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
           <Button
             variant='outline'
             size='md'
+            leftIcon='star-outline'
+            leftIconFamily='Ionicons'
             onPress={() => setReviewModalVisible(true)}
             style={styles.goBackButton}
           >
-            ⭐ {t('orders.rateBag')}
+            {t('orders.rateBag')}
           </Button>
         )}
 
@@ -419,17 +473,22 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
         </Button>
       </ScrollView>
 
-      {/* Donation impact overlay – shown once on mount when donation > 0 */}
-      {(order.donationAmount ?? 0) > 0 && donationStats && (
-        <ImpactMoment
-          visible={showImpactMoment}
-          donationAmount={order.donationAmount}
-          totalDonations={donationStats.totalDonations}
-          mealCount={donationStats.mealCount}
-          onDismiss={markImpactMomentShown}
-          currency={order.pricing?.currency ?? 'TND'}
-        />
-      )}
+      {/* The bag reached the customer: thanks, rating and more points in one sheet */}
+      <AfterPickupSheet
+        visible={afterPickupVisible}
+        orderId={orderId}
+        establishmentId={reviewEstablishmentId}
+        {...(reviewOfferId ? { offerId: reviewOfferId } : {})}
+        shopName={getEstablishmentName(order)}
+        delivered={order.deliveryMode === 'delivery'}
+        donation={donation}
+        reviewed={hasReviewed}
+        onReviewed={markOrderReviewed}
+        onSeeHow={handleSeeHow}
+        onClose={closeAfterPickup}
+      />
+
+      <WriteReviewSheet visible={writeReviewVisible} onClose={closeWriteReview} />
 
       {/* Konnect payment WebView for retry-payment */}
       {retryPayUrl ? (
@@ -443,29 +502,14 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
         onDismiss={markPaymentSuccessShown}
       />
 
-      {/* Review bottom sheet */}
+      {/* Review bottom sheet, from "Rate your bag" */}
       <ReviewModal
         visible={reviewModalVisible}
         orderId={orderId}
         establishmentId={reviewEstablishmentId}
-        {...(() => {
-          const raw = order.items[0]?.offerId;
-          const id =
-            typeof raw === 'string'
-              ? raw
-              : ((raw as { _id?: string; id?: string } | null)?._id ??
-                (raw as { _id?: string; id?: string } | null)?.id);
-          return id ? { offerId: id } : {};
-        })()}
-        onClose={() => {
-          reviewDismissedRef.current = true;
-          setReviewModalVisible(false);
-        }}
+        {...(reviewOfferId ? { offerId: reviewOfferId } : {})}
+        onClose={() => setReviewModalVisible(false)}
         onSuccess={() => {
-          // Answered: no second auto-prompt on this visit, even if a review
-          // queued offline is later refused and its flag cleared (the button
-          // comes back; the prompt waits for the next visit).
-          reviewDismissedRef.current = true;
           setReviewModalVisible(false);
           markOrderReviewed();
         }}

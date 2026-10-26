@@ -5,6 +5,7 @@
  * Data flow:
  *   useLoyalty → loyaltyService.getAccount + getGamification
  *   useLoginStreak → fire-and-forget login streak recording on mount
+ *   useSocialPostBox → the review points and the link box (Write Review sheet)
  */
 
 import React, { useCallback, useState } from 'react';
@@ -24,6 +25,8 @@ import { StreakCard } from '../components/StreakCard';
 import { useLoginStreak } from '../hooks/useLoginStreak';
 import { useLoyalty } from '../hooks/useLoyalty';
 import { ReferralBottomSheet } from '../components/ReferralBottomSheet';
+import { WriteReviewSheet } from '../components/WriteReviewSheet';
+import { useSocialPostBox } from '../hooks/useSocialPostBox';
 import { VotingCard } from '../../voting/components/VotingCard';
 import { useActiveVotingCycle } from '../../voting/hooks/useVoting';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -43,9 +46,17 @@ export const LoyaltyScreen: React.FC = () => {
   useLoginStreak();
 
   const [referralSheetVisible, setReferralSheetVisible] = useState(false);
+  const [writeReviewVisible, setWriteReviewVisible] = useState(false);
+  const { data: socialPostBox } = useSocialPostBox();
 
   const handleReferPress = useCallback(() => {
     setReferralSheetVisible(true);
+  }, []);
+  const handleReviewPress = useCallback(() => {
+    setWriteReviewVisible(true);
+  }, []);
+  const closeWriteReview = useCallback(() => {
+    setWriteReviewVisible(false);
   }, []);
 
   const handleRefresh = useCallback(async () => {
@@ -114,7 +125,11 @@ export const LoyaltyScreen: React.FC = () => {
         <VotingCard />
 
         {/* How You Earn */}
-        <HowYouEarnGrid onReferPress={handleReferPress} />
+        <HowYouEarnGrid
+          onReferPress={handleReferPress}
+          onReviewPress={handleReviewPress}
+          reviewUpTo={socialPostBox?.points.video ?? null}
+        />
 
         {/* Active Streaks */}
         {gamification && <StreakCard gamification={gamification} />}
@@ -129,6 +144,7 @@ export const LoyaltyScreen: React.FC = () => {
         visible={referralSheetVisible}
         onClose={() => setReferralSheetVisible(false)}
       />
+      <WriteReviewSheet visible={writeReviewVisible} onClose={closeWriteReview} />
     </View>
   );
 };

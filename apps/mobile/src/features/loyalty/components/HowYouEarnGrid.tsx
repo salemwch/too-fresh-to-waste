@@ -1,7 +1,8 @@
 /**
  * HowYouEarnGrid
- * 2x2 grid showing ways to earn points.
- * "Save a Bag" and "Refer Friend" are active; others show "Coming Soon".
+ * 2x2 grid showing ways to earn points. "Write Review" and "Refer Friend"
+ * open a sheet; "Write Review" shows the most a bag can earn (a video), from
+ * the server, or "See how" until it is known.
  */
 
 import React, { memo } from 'react';
@@ -17,12 +18,11 @@ const { base: sp } = spacingTokens;
 interface EarnMethod {
   icon: string;
   labelKey: string;
-  /** Points awarded, shown through `loyalty.pointsSigned`. */
-  points: number;
+  /** Points awarded, shown through `loyalty.pointsSigned`. The review card's come from the server. */
+  points: number | null;
   color: string;
   bgColor: string;
-  active: boolean;
-  key: string;
+  key: 'save-bag' | 'review' | 'login' | 'refer';
 }
 
 const EARN_METHODS: EarnMethod[] = [
@@ -33,16 +33,14 @@ const EARN_METHODS: EarnMethod[] = [
     points: 10,
     color: colorTokens.base.success[500],
     bgColor: '#D1FAE5',
-    active: true,
   },
   {
     key: 'review',
     icon: 'chatbubble-ellipses-outline',
     labelKey: 'loyalty.earnWriteReview',
-    points: 10,
+    points: null,
     color: '#6366F1',
     bgColor: '#E0E7FF',
-    active: false,
   },
   {
     key: 'login',
@@ -51,7 +49,6 @@ const EARN_METHODS: EarnMethod[] = [
     points: 2,
     color: colorTokens.base.warning[500],
     bgColor: '#FEF3C7',
-    active: true,
   },
   {
     key: 'refer',
@@ -60,48 +57,33 @@ const EARN_METHODS: EarnMethod[] = [
     points: 50,
     color: '#EC4899',
     bgColor: '#FCE7F3',
-    active: true,
   },
 ];
 
-const INACTIVE_BACKGROUND = colorTokens.base.neutral[100];
-const INACTIVE_TEXT = colorTokens.light.onSurfaceVariant;
-
 interface HowYouEarnGridProps {
   onReferPress?: () => void;
+  onReviewPress?: () => void;
+  /** The most a bag earns through a review (a video post); null until the server says. */
+  reviewUpTo?: number | null;
 }
 
-const EarnCard: React.FC<{ method: EarnMethod; onPress?: () => void }> = ({ method, onPress }) => {
+const EarnCard: React.FC<{ method: EarnMethod; points: string; onPress?: () => void }> = ({
+  method,
+  points,
+  onPress,
+}) => {
   const { t } = useTranslation();
-  const iconCircleStyle = {
-    backgroundColor: method.active ? method.bgColor : INACTIVE_BACKGROUND,
-  };
-  const pointsStyle = {
-    color: method.active ? method.color : INACTIVE_TEXT,
-  };
 
   const card = (
-    <Card variant='elevated' style={[styles.earnCard, !method.active && styles.earnCardInactive]}>
-      <View style={[styles.iconCircle, iconCircleStyle]}>
-        <Icon
-          name={method.icon}
-          family='Ionicons'
-          size={24}
-          color={method.active ? method.color : INACTIVE_TEXT}
-        />
+    <Card variant='elevated' style={styles.earnCard}>
+      <View style={[styles.iconCircle, { backgroundColor: method.bgColor }]}>
+        <Icon name={method.icon} family='Ionicons' size={24} color={method.color} />
       </View>
-      <Text
-        variant='body'
-        size='sm'
-        weight='semibold'
-        style={[styles.earnLabel, !method.active && styles.inactiveText]}
-      >
+      <Text variant='body' size='sm' weight='semibold' style={styles.earnLabel}>
         {t(method.labelKey)}
       </Text>
-      <Text variant='body' size='xs' weight='bold' style={pointsStyle}>
-        {method.active
-          ? t('loyalty.pointsSigned', { sign: '+', count: method.points })
-          : t('common.comingSoon')}
+      <Text variant='body' size='xs' weight='bold' style={{ color: method.color }}>
+        {points}
       </Text>
     </Card>
   );
@@ -122,8 +104,22 @@ const EarnCard: React.FC<{ method: EarnMethod; onPress?: () => void }> = ({ meth
   return <View style={styles.cardWrapper}>{card}</View>;
 };
 
-const HowYouEarnGridComponent: React.FC<HowYouEarnGridProps> = ({ onReferPress }) => {
+const HowYouEarnGridComponent: React.FC<HowYouEarnGridProps> = ({
+  onReferPress,
+  onReviewPress,
+  reviewUpTo = null,
+}) => {
   const { t } = useTranslation();
+
+  const pointsOf = (method: EarnMethod): string => {
+    if (method.points !== null)
+      return t('loyalty.pointsSigned', { sign: '+', count: method.points });
+    return reviewUpTo !== null
+      ? t('loyalty.earnWriteReviewUpTo', { sign: '+', count: reviewUpTo })
+      : t('loyalty.earnWriteReviewSeeHow');
+  };
+  const pressOf = (method: EarnMethod): (() => void) | undefined =>
+    method.key === 'refer' ? onReferPress : method.key === 'review' ? onReviewPress : undefined;
 
   return (
     <View style={styles.container}>
@@ -131,13 +127,17 @@ const HowYouEarnGridComponent: React.FC<HowYouEarnGridProps> = ({ onReferPress }
         {t('loyalty.howYouEarn')}
       </Text>
       <View style={styles.grid}>
-        {EARN_METHODS.map(method => (
-          <EarnCard
-            key={method.key}
-            method={method}
-            {...(method.key === 'refer' && onReferPress ? { onPress: onReferPress } : {})}
-          />
-        ))}
+        {EARN_METHODS.map(method => {
+          const onPress = pressOf(method);
+          return (
+            <EarnCard
+              key={method.key}
+              method={method}
+              points={pointsOf(method)}
+              {...(onPress ? { onPress } : {})}
+            />
+          );
+        })}
       </View>
     </View>
   );
@@ -168,9 +168,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 16,
   },
-  earnCardInactive: {
-    opacity: 0.6,
-  },
   iconCircle: {
     width: 48,
     height: 48,
@@ -182,8 +179,5 @@ const styles = StyleSheet.create({
   earnLabel: {
     marginBottom: 4,
     textAlign: 'center',
-  },
-  inactiveText: {
-    color: INACTIVE_TEXT,
   },
 });

@@ -66,7 +66,6 @@ jest.mock('../../services/ordersService', () => ({
 jest.mock('@/utils/toast', () => ({ showSuccessToast: jest.fn() }));
 jest.mock('@/utils/analytics', () => ({ analytics: { trackPickupConfirmed: jest.fn() } }));
 jest.mock('@/features/donations', () => ({
-  ImpactMoment: () => null,
   useDonationStats: () => ({ data: undefined }),
 }));
 
@@ -76,6 +75,7 @@ jest.mock('../../hooks/useOncePerOrderFlag', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
   return {
     REVIEWED_ORDERS_KEY: 'reviewed_orders',
+    AFTER_PICKUP_SHOWN_KEY: 'impact_shown_orders',
     useOncePerOrderFlag: (key: string, id: string): [boolean, () => void] => {
       const [value, setValue] = mockReact.useState(() => mockFlags.has(`${key}:${id}`));
       const mark = mockReact.useCallback(() => {
@@ -113,6 +113,14 @@ jest.mock('../../components/KonnectPaymentSheet', () => ({
 }));
 
 jest.mock('../../components/ReviewModal', () => ({ ReviewModal: () => null }));
+jest.mock('../../components/AfterPickupSheet', () => ({ AfterPickupSheet: () => null }));
+jest.mock('../../components/ShareBagCard', () => ({ ShareBagCard: () => null }));
+jest.mock('@/features/loyalty/components/WriteReviewSheet', () => ({
+  WriteReviewSheet: () => null,
+}));
+jest.mock('@/features/loyalty/hooks/useSocialPostBox', () => ({
+  SOCIAL_POST_BOX_KEY: ['loyalty', 'social-post-box'],
+}));
 jest.mock('../../components/ConfirmPickupSection', () => {
   const mockRN = jest.requireActual<typeof import('react-native')>('react-native');
   const mockReact = jest.requireActual<typeof import('react')>('react');

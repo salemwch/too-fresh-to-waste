@@ -4,7 +4,6 @@
  */
 
 // Components
-export { ImpactMoment } from './components/ImpactMoment';
 export { DonationImpactCard } from './components/DonationImpactCard';
 
 // Hooks

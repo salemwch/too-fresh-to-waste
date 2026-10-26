@@ -715,6 +715,29 @@
     "a11yRateStar_many": "Noter {{count}} étoiles",
     "a11yRateStar_other": "Noter {{count}} étoiles"
   },
+  "afterPickup": {
+    "thanksPickedUp": "Merci ! Panier retiré",
+    "thanksDelivered": "Merci ! Panier livré",
+    "donationGave": "Vous avez donné {{amount}} pour nourrir une personne dans le besoin.",
+    "donationTogether_one": "Ensemble : {{total}}, soit {{count}} repas.",
+    "donationTogether_many": "Ensemble : {{total}}, soit {{count}} repas.",
+    "donationTogether_other": "Ensemble : {{total}}, soit {{count}} repas.",
+    "ratePrompt": "Comment était {{shop}} ?",
+    "sendReview_one": "Envoyer l'avis · +{{count}} point",
+    "sendReview_many": "Envoyer l'avis · +{{count}} points",
+    "sendReview_other": "Envoyer l'avis · +{{count}} points",
+    "moreTitle": "Envie de plus de points ?",
+    "moreVideo": "Publiez une vidéo",
+    "morePhoto": "Ou une photo",
+    "moreBody": "Identifiez @toofreshtowaste et le commerce, puis envoyez-nous le lien. Retrouvez-le à tout moment dans Profil › Mes points › Écrire un avis.",
+    "seeHow": "Voir comment",
+    "notNow": "Plus tard",
+    "share": {
+      "title": "Partagez ce panier, gagnez jusqu'à +{{points}}",
+      "body": "Publiez une vidéo ou une photo et identifiez @toofreshtowaste et {{shop}}.",
+      "cta": "Envoyer votre lien"
+    }
+  },
   "orderIssue": {
     "title": "Que s'est-il passé ?",
     "subtitle": "Expliquez-nous le problème. Notre équipe d'assistance reçoit votre signalement et vous répond par e-mail.",
@@ -1316,6 +1339,90 @@
       "socialVideo": "Vidéo approuvée",
       "socialPhoto": "Publication photo approuvée",
       "donation": "Don pour l’aide alimentaire"
+    },
+    "earnWriteReviewUpTo_one": "Jusqu'à {{sign}}{{count}} pt",
+    "earnWriteReviewUpTo_many": "Jusqu'à {{sign}}{{count}} pts",
+    "earnWriteReviewUpTo_other": "Jusqu'à {{sign}}{{count}} pts",
+    "earnWriteReviewSeeHow": "Voir comment",
+    "writeReview": {
+      "title": "Gagnez des points avec vos avis",
+      "intro": "Chaque fois que vous achetez un panier dans un commerce, vous pouvez gagner des points de ces façons.",
+      "rateTitle": "Notez votre commande dans l'application",
+      "rateBody": "Après le retrait, notez la commande depuis votre onglet Commandes.",
+      "videoTitle": "Publiez une vidéo",
+      "videoBody": "La boîte et la nourriture suffisent. Vous n'avez pas à montrer votre visage.",
+      "photoTitle": "Publiez une photo",
+      "photoBody": "Une photo de ce que vous avez reçu.",
+      "pointsPill": "+{{points}}",
+      "tagsTitle": "Pour une vidéo ou une photo, identifiez les deux pages",
+      "tagsOurs": "Too Fresh To Waste : @toofreshtowaste",
+      "tagsShop": "Le commerce où vous avez acheté, sur la même plateforme",
+      "platforms": {
+        "instagram": "Instagram",
+        "facebook": "Facebook",
+        "tiktok": "TikTok",
+        "youtube": "YouTube"
+      },
+      "step1": "Publiez-la en public avec les deux identifications.",
+      "step2": "Envoyez-nous le lien ici.",
+      "step3": "Nous la vérifions et ajoutons vos points.",
+      "oneLink": "Un lien par panier : une vidéo ou une photo.",
+      "done": "J'ai compris",
+      "a11yCloseHint": "Ferme la fiche Écrire un avis"
+    },
+    "socialBox": {
+      "bagFrom": "Votre panier de {{shop}}",
+      "receivedOn": "Reçu le {{date}} · un lien pour ce panier",
+      "kindLegend": "Qu'avez-vous publié ?",
+      "kindVideo": "Vidéo · +{{points}}",
+      "kindPhoto": "Photo · +{{points}}",
+      "linkLabel": "Lien vers votre publication",
+      "linkPlaceholder": "https://www.instagram.com/reel/…",
+      "linkInvalid": "Collez le lien https d'une publication sur Instagram, Facebook, TikTok, YouTube, X ou LinkedIn.",
+      "tagsConfirm": "J'ai identifié @toofreshtowaste et {{shop}}, et la publication est publique.",
+      "send": "Envoyer pour vérification",
+      "openUntil": "Ouvert jusqu'à ce que vous envoyiez un lien ou retiriez votre prochain panier.",
+      "sentToast": "Envoyé pour vérification. Nous vous préviendrons une fois vérifié.",
+      "pendingTitle": "Envoyé pour vérification",
+      "pendingBodyVideo": "Votre vidéo pour {{shop}}, envoyée le {{date}}. Nous vous préviendrons une fois vérifiée.",
+      "pendingBodyPhoto": "Votre photo pour {{shop}}, envoyée le {{date}}. Nous vous préviendrons une fois vérifiée.",
+      "approvedTitle_one": "+{{count}} point ajouté",
+      "approvedTitle_many": "+{{count}} points ajoutés",
+      "approvedTitle_other": "+{{count}} points ajoutés",
+      "approvedBodyVideo": "Votre vidéo pour {{shop}} a été approuvée. Merci du partage !",
+      "approvedBodyPhoto": "Votre photo pour {{shop}} a été approuvée. Merci du partage !",
+      "refusedTitle": "Non acceptée",
+      "refused": {
+        "our_page_not_tagged": {
+          "title": "Non acceptée : @toofreshtowaste n'est pas identifié",
+          "hint": "Identifiez @toofreshtowaste sur votre publication, ou envoyez un autre lien."
+        },
+        "shop_not_tagged": {
+          "title": "Non acceptée : le commerce n'est pas identifié",
+          "hint": "Identifiez {{shop}} sur votre publication, ou envoyez un autre lien."
+        },
+        "not_public": {
+          "title": "Non acceptée : la publication n'est pas publique",
+          "hint": "Rendez la publication publique, ou envoyez un autre lien."
+        },
+        "not_this_bag": {
+          "title": "Non acceptée : la publication ne parle pas de ce panier",
+          "hint": "Publiez sur votre panier de {{shop}}, puis envoyez son lien."
+        },
+        "link_already_used": {
+          "title": "Non acceptée : cette publication a déjà été utilisée",
+          "hint": "Une publication rapporte des points une seule fois. Envoyez le lien d'une nouvelle publication."
+        },
+        "not_a_post": {
+          "title": "Non acceptée : le lien n'est pas une publication",
+          "hint": "Ouvrez votre publication, copiez son lien et envoyez-le ici."
+        }
+      },
+      "refusedHint": "Envoyez un autre lien pour ce panier.",
+      "sendAnother": "Envoyer un autre lien",
+      "noneTitle": "Retirez un panier pour le partager",
+      "noneBody": "La boîte à lien s'ouvre après votre prochain retrait.",
+      "loadFailed": "La boîte à lien n'a pas pu être chargée."
     }
   },
   "donations": {
@@ -1331,13 +1438,6 @@
     "heartsJoined_many": "{{count}} cœurs unis",
     "heartsJoined_other": "{{count}} cœurs unis",
     "seeHowWeHelp": "Découvrez comment nous aidons",
-    "thankYou": "Merci !",
-    "youContributed": "Vous avez contribué",
-    "toFeedingSomeone": "pour nourrir une personne dans le besoin",
-    "togetherDonated": "Ensemble, nous avons donné :",
-    "mealsSummary_one": "Cela représente {{count}} repas !",
-    "mealsSummary_many": "Cela représente {{count}} repas !",
-    "mealsSummary_other": "Cela représente {{count}} repas !",
     "togetherWeGive": "Ensemble, nous donnons",
     "everyOrderContributes": "Chaque commande aide ceux qui en ont besoin",
     "tndRaised": "{{currency}} collectés",
@@ -1347,8 +1447,6 @@
     "goalProgress": "{{current}} / {{target}} {{currency}} objectif",
     "donationCategories": "Catégories de dons",
     "fundsAllocated": "Les fonds sont alloués à l’objectif de la catégorie active",
-    "close": "Fermer",
-    "closeHint": "Ferme ce message de remerciement",
     "active": "En cours",
     "currentCampaign": "Campagne en cours",
     "categoryCount": "{{total}} / {{target}} · {{price}} {{currency}} l’unité",
