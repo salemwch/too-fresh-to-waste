@@ -1,7 +1,5 @@
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { plainToClass } from 'class-transformer';
 
 import {
   AdminEstablishmentSuspendedEvent,
@@ -13,10 +11,6 @@ import { OffersService } from '../offers.service';
 /**
  * Listener for admin establishment events in the Offers module
  * Handles offer status changes when establishments are suspended/reactivated/approved
- *
- * Dual-mode listener:
- * - @OnEvent: Legacy EventEmitter2 (fallback)
- * - @RabbitSubscribe: RabbitMQ message broker (production)
  */
 @Injectable()
 export class AdminEstablishmentEventsListener {
@@ -29,40 +23,11 @@ export class AdminEstablishmentEventsListener {
   // ============================================
 
   /**
-   * LEGACY: EventEmitter2 handler for establishment suspension
+   * EventEmitter2 handler for establishment suspension
    */
   @OnEvent('admin.establishment.suspended')
   async handleEstablishmentSuspendedLegacy(event: AdminEstablishmentSuspendedEvent): Promise<void> {
     await this.deactivateEstablishmentOffers(event);
-  }
-
-  /**
-   * RABBITMQ: Message broker handler for establishment suspension
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.establishment.suspended',
-    queue: 'foodwaste.offers.establishment-suspended',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000, // 24 hours
-      },
-    },
-  })
-  async handleEstablishmentSuspendedRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminEstablishmentSuspendedEvent, msg);
-      await this.deactivateEstablishmentOffers(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(
-        `CRITICAL: RabbitMQ failed to process admin.establishment.suspended event`,
-        error,
-      );
-      return new Nack(true); // Requeue for retry - critical for preventing orders from suspended merchants
-    }
   }
 
   /**
@@ -112,37 +77,11 @@ export class AdminEstablishmentEventsListener {
   // ============================================
 
   /**
-   * LEGACY: EventEmitter2 handler for establishment reactivation
+   * EventEmitter2 handler for establishment reactivation
    */
   @OnEvent('admin.establishment.reactivated')
   handleEstablishmentReactivatedLegacy(event: AdminEstablishmentReactivatedEvent): void {
     this.logEstablishmentReactivation(event);
-  }
-
-  /**
-   * RABBITMQ: Message broker handler for establishment reactivation
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.establishment.reactivated',
-    queue: 'foodwaste.offers.establishment-reactivated',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  handleEstablishmentReactivatedRabbitMQ(msg: object): void | Nack {
-    try {
-      const event = plainToClass(AdminEstablishmentReactivatedEvent, msg);
-      this.logEstablishmentReactivation(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.establishment.reactivated event`, error);
-      return new Nack(false); // Don't requeue - just log
-    }
   }
 
   /**
@@ -174,37 +113,11 @@ export class AdminEstablishmentEventsListener {
   // ============================================
 
   /**
-   * LEGACY: EventEmitter2 handler for establishment approval
+   * EventEmitter2 handler for establishment approval
    */
   @OnEvent('admin.establishment.approved')
   handleEstablishmentApprovedLegacy(event: AdminEstablishmentApprovedEvent): void {
     this.logEstablishmentApproval(event);
-  }
-
-  /**
-   * RABBITMQ: Message broker handler for establishment approval
-   */
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.establishment.approved',
-    queue: 'foodwaste.offers.establishment-approved',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  handleEstablishmentApprovedRabbitMQ(msg: object): void | Nack {
-    try {
-      const event = plainToClass(AdminEstablishmentApprovedEvent, msg);
-      this.logEstablishmentApproval(event);
-      // Auto-ACK on success
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.establishment.approved event`, error);
-      return new Nack(false); // Don't requeue - just log
-    }
   }
 
   /**

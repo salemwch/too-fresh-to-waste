@@ -249,6 +249,16 @@ describe('check-module-readmes', () => {
     assert.doesNotMatch(output, /\d\.\S* offers/);
   });
 
+  // CI runs on Linux, where readme.md is not README.md. Matching the case
+  // exactly makes Windows and macOS fail where CI would, instead of passing.
+  it('fails a module whose doc differs from README.md only in case', () => {
+    const src = fixture({
+      'reviews/reviews.module.ts': MODULE,
+      'reviews/readme.md': '# Reviews\n',
+    });
+    assert.equal(check(src).status, 1);
+  });
+
   it('fails a nested module with no doc', () => {
     const src = fixture({
       'reviews/reviews.module.ts': MODULE,

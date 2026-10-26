@@ -47,6 +47,13 @@ const createMockModel = () => ({
   countDocuments: jest.fn().mockResolvedValue(0),
   aggregate: jest.fn().mockResolvedValue([]),
   bulkWrite: jest.fn().mockResolvedValue({}),
+  // The season-dates lock (proven against MongoDB in season-field-locks.integration.spec.ts).
+  db: {
+    collection: jest.fn().mockReturnValue({
+      updateOne: jest.fn().mockResolvedValue({}),
+      deleteOne: jest.fn().mockResolvedValue({}),
+    }),
+  },
 });
 
 describe('VotingService', () => {
@@ -95,6 +102,13 @@ describe('VotingService', () => {
 
   describe('createCycle', () => {
     it('should create a cycle with atomically assigned cycleNumber', async () => {
+      // No other season shares its dates (the overlap rule is proven against
+      // MongoDB in season-field-locks.integration.spec.ts).
+      cycleModel.find.mockReturnValue({
+        select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue([]) }),
+      });
+      const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const end = new Date(start.getTime() + 180 * 24 * 60 * 60 * 1000);
       counterModel.findOneAndUpdate.mockResolvedValue({ seq: 42 });
       cycleModel.create.mockResolvedValue({
         _id: mockCycleId,
@@ -106,8 +120,8 @@ describe('VotingService', () => {
       const result = await service.createCycle(
         {
           name: 'Summer 2026',
-          cycleStartDate: '2026-07-01T00:00:00Z',
-          cycleEndDate: '2026-12-31T00:00:00Z',
+          cycleStartDate: start.toISOString(),
+          cycleEndDate: end.toISOString(),
           seasonBagTarget: 30000,
           minimumBags: 50,
           recipientCount: 5,

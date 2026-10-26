@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { PrizeCategory } from '@foodwaste/shared';
 import { Trash2, Plus } from 'lucide-react';
+import type { PrizeCategoryValue } from '@/types/voting';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -32,7 +33,7 @@ export interface PrizeFormItem {
   description: string;
   descriptionI18n?: LocalisedText;
   imageUrl?: string;
-  category: string;
+  category: PrizeCategoryValue;
   value: string;
 }
 
@@ -105,9 +106,22 @@ const EMPTY_PRIZE: PrizeFormItem = {
 
 export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) {
   const t = useTranslations('adminVoting.prizes');
-  function updatePrize(index: number, field: keyof PrizeFormItem, value: string) {
+  function updatePrize(
+    index: number,
+    field: 'name' | 'description' | 'imageUrl' | 'value',
+    value: string,
+  ) {
     const updated = [...prizes];
     updated[index] = { ...updated[index]!, [field]: value };
+    onChange(updated);
+  }
+
+  /** The Select hands back a plain string; only a known category is written. */
+  function updateCategory(index: number, value: string) {
+    const category = CATEGORIES.find(c => c === value);
+    if (category === undefined) return;
+    const updated = [...prizes];
+    updated[index] = { ...updated[index]!, category };
     onChange(updated);
   }
 
@@ -256,7 +270,7 @@ export function PrizeBuilder({ prizes, onChange, disabled }: PrizeBuilderProps) 
               <Label className='text-xs'>{t('category')}</Label>
               <Select
                 value={prize.category}
-                onValueChange={val => updatePrize(index, 'category', val)}
+                onValueChange={val => updateCategory(index, val)}
                 {...(disabled ? { disabled: true } : {})}
               >
                 <SelectTrigger className='h-7 text-xs'>

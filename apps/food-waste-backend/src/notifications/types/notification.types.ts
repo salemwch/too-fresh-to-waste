@@ -58,6 +58,8 @@ export enum NotificationTrigger {
   LEADERBOARD_DETHRONED = 'leaderboard_dethroned',
   /** A closed season's prize winner: "you won", sent once per winner (SeasonWinnerNotifier). */
   SEASON_PRIZE_WON = 'season_prize_won',
+  /** A week before a season ends: save the bags still missing to qualify (SeasonQualifyReminderService). */
+  SEASON_QUALIFY_REMINDER = 'season_qualify_reminder',
 
   // Delivery — driver-facing
   DRIVER_NEW_ORDER_NEARBY = 'driver_new_order_nearby',

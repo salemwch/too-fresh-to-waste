@@ -365,15 +365,6 @@ export const envValidationSchema = Joi.object({
   // ── Sentry ───────────────────────────────────────────────────────────
   SENTRY_DSN: Joi.string().allow('').optional(), // optional — app runs without it, but errors won't be tracked
 
-  // ── RabbitMQ ─────────────────────────────────────────────────────────
-  RABBITMQ_URL: Joi.when('RABBITMQ_ENABLED', {
-    is: Joi.valid(true, 'true'),
-    then: Joi.string().required().messages({
-      'any.required': 'RABBITMQ_URL is required when RABBITMQ_ENABLED=true',
-    }),
-    otherwise: Joi.string().optional(),
-  }),
-  RABBITMQ_ENABLED: Joi.boolean().default(false),
   /**
    * Analytics result caching (analytics.service.ts).
    *

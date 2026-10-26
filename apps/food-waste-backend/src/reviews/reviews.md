@@ -29,14 +29,16 @@ section below disagrees, this one is current.
   `ReviewEventListener`). At least once, sent once: the claim marks the email
   owed (`ownerNoticePending`), one job per review (`review-owner-<id>` on the
   notifications queue) sends it and records each recipient, and a five-minute
-  sweep (`ReviewOwnerNoticeSweepTask`) queues it again if the job was lost.
-  Never for a review older than 30 days. The email quotes the sentence the apps
-  show, written from the rating and the highlights in the recipient's language
-  (`reviewSentence` in `notifications/i18n/notification-copy.ts`, kept equal to
-  the mobile and web wording by `notification-copy.spec.ts`). An older review
-  with a stored comment and no highlight is quoted by that comment, as the apps
-  do, but as an excerpt (whitespace collapsed, cut at 140 characters) where the
-  apps show it whole.
+  sweep (`ReviewOwnerNoticeSweepTask`) queues it again if the job was lost. Each
+  notice it queues waits longer before it is queued again (from five minutes,
+  doubling, at most six hours) and one never swept goes first, so notices that
+  fail every time cannot keep newer ones waiting. Never for a review older than
+  30 days. The email quotes the sentence the apps show, written from the rating
+  and the highlights in the recipient's language (`reviewSentence` in
+  `notifications/i18n/notification-copy.ts`, kept equal to the mobile and web
+  wording by `notification-copy.spec.ts`). An older review with a stored comment
+  and no highlight is quoted by that comment, as the apps do, but as an excerpt
+  (whitespace collapsed, cut at 140 characters) where the apps show it whole.
 - **Removed**: `PATCH /reviews/:id` (reviews are not edited) and
   `POST /reviews/:id/response` (no merchant replies). Stored `comment`, `title`,
   `responses` and `sentimentAnalysis` on older reviews are kept and still read;
@@ -56,8 +58,15 @@ Owner decisions, recorded in `.claude/work/review-followups-2026-10.md`.
   enforced by MongoDB too: the partial unique index
   `ONE_LIVE_REVIEW_PER_ORDER_INDEX`, built after migration 20261025-02 removed
   later duplicates (the first written stays). Every new review is
-  `isVerifiedPurchase: true`. Shop reviews written before without an order are
-  kept, outside the index.
+  `isVerifiedPurchase: true`. Migration 20261026-01 deleted every stored review
+  without an order (owner, 2026-10-26), stored every `orderId` as an ObjectId
+  and every live `isDeleted` as `false`, so the index reaches every live review.
+  Nothing after the commit turns a saved review into an error: a failed
+  `review.created` event is logged, and the read that returns the review with
+  its reviewer and shop is tried twice, then the review is answered as written
+  (`reviewerId` and `establishmentId` null), each failure logged with the
+  request's correlation id. Restoring an account's reviews keeps deleted (and
+  logs) one whose order already has a live review; the rest come back.
 - **Points in the review's transaction**: the review, the order's `isRated` and
   the points (account opened if missing, `REVIEW_SUBMITTED` row, ledger) commit
   together or not at all; a failed points write answers 500 `REVIEW_FAILED` with

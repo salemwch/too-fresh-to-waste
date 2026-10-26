@@ -152,7 +152,7 @@ export class OfferManagementController {
   @ApiOperation({
     summary: 'Bulk action on offers',
     description:
-      'Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons.',
+      'Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons. An unexpected error at one offer stops the action there: the offers before it stay applied (processed), and that offer and the rest are listed in failed as BULK_ACTION_INTERRUPTED.',
   })
   @ApiResponse({ status: 200, description: 'Bulk action result', type: BulkOfferActionResultDto })
   @ApiResponse({ status: 400, description: 'Invalid action or missing reason for delete' })

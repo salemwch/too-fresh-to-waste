@@ -9,7 +9,10 @@ import { CronSchedule } from '../common/constants/cron-schedule.constant';
 import { CronLockService } from '../common/services/cron-lock.service';
 
 import { VotingCycle, type VotingCycleDocument } from './schemas/voting-cycle.schema';
-import { STUCK_TALLY_AFTER_MS } from './voting.constants';
+import { MAX_TALLY_ATTEMPTS, STUCK_TALLY_AFTER_MS } from './voting.constants';
+
+/** Enough of an error for the admin; a stack or a huge driver message is cut. */
+const MAX_TALLY_ERROR_LENGTH = 500;
 import { VotingService } from './voting.service';
 
 @Injectable()
@@ -119,33 +122,104 @@ export class VotingCron {
   }
 
   /**
-   * The catch-up for a tally that died after the ballot closed. The close
-   * (status, winner and frozen standings) is one transaction, so a failure
-   * leaves the cycle in TALLYING with nothing written; only this, or an
-   * admin's manual tally, moves it on. Waits STUCK_TALLY_AFTER_MS so a tally
-   * still running is never doubled; if one races anyway, its guarded close
-   * lets one of them win.
+   * The catch-up for a tally that died after the ballot closed. The season
+   * closes only once its standings are frozen, so a failure leaves it in
+   * TALLYING (its freeze resumable); only this, or an admin's manual tally,
+   * moves it on.
+   *
+   * Stuck means the current attempt started STUCK_TALLY_AFTER_MS ago
+   * (`tallyStartedAt`, which no admin edit moves; `updatedAt` for a season
+   * that went into TALLYING before the field existed) and no freeze has
+   * written for as long, so a tally still running is never doubled; if one
+   * races anyway, the freeze's lease lets one of them close.
+   *
+   * At most MAX_TALLY_ATTEMPTS attempts: each is counted and stamped on the
+   * season in the same write that claims it, and a failure stores its error
+   * (`tallyLastError`) for the admin. After the last one the cron leaves the
+   * season to the admin's manual tally, and says so in the log.
    */
   private async finishStuckTally(): Promise<void> {
+    const cutoff = new Date(Date.now() - STUCK_TALLY_AFTER_MS);
+    let stuck: VotingCycleDocument | null = null;
     try {
-      const stuck = await this.cycleModel.findOne({
-        status: CycleStatus.TALLYING,
-        updatedAt: { $lte: new Date(Date.now() - STUCK_TALLY_AFTER_MS) },
-      });
+      stuck = await this.cycleModel.findOneAndUpdate(
+        {
+          status: CycleStatus.TALLYING,
+          $and: [
+            {
+              $or: [
+                { tallyStartedAt: { $lte: cutoff } },
+                { tallyStartedAt: null, updatedAt: { $lte: cutoff } },
+              ],
+            },
+            { $or: [{ tallyAttempts: null }, { tallyAttempts: { $lt: MAX_TALLY_ATTEMPTS } }] },
+            {
+              $or: [
+                { 'standingsFreeze.heartbeatAt': null },
+                { 'standingsFreeze.heartbeatAt': { $lte: cutoff } },
+              ],
+            },
+          ],
+        },
+        { $inc: { tallyAttempts: 1 }, $set: { tallyStartedAt: new Date() } },
+        { new: true, timestamps: false },
+      );
       if (!stuck) {
         return;
       }
 
       const cycleId = (stuck._id as import('mongoose').Types.ObjectId).toString();
-      this.logger.warn(`Finishing the tally left in TALLYING for cycle ${stuck.name}`);
+      this.logger.warn(
+        `Finishing the tally left in TALLYING for cycle ${stuck.name} (attempt ${stuck.tallyAttempts ?? 1} of ${MAX_TALLY_ATTEMPTS})`,
+      );
       const completed = await this.votingService.resumeTally(cycleId);
       if (completed) {
         this.logger.log(`Stuck tally completed for cycle ${stuck.name}`);
+      } else if (await this.stillTallying(stuck)) {
+        // Null without a throw: the close found the freeze held, lost it, or
+        // no longer matched. The attempt is spent all the same (L12).
+        const message =
+          'The tally closed nothing: another run held the season, or the season changed during the close.';
+        this.logger.warn(`Stuck tally of cycle ${stuck.name}: ${message}`);
+        await this.recordTallyFailure(stuck, message);
       }
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(
-        `Stuck tally check failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        `Stuck tally check failed: ${message}`,
         error instanceof Error ? error.stack : undefined,
+      );
+      if (stuck) {
+        await this.recordTallyFailure(stuck, message);
+      }
+    }
+  }
+
+  /** Is the season still waiting for its tally (not closed by another writer meanwhile)? */
+  private async stillTallying(stuck: VotingCycleDocument): Promise<boolean> {
+    const tallying = await this.cycleModel.exists({
+      _id: stuck._id,
+      status: CycleStatus.TALLYING,
+    });
+    return tallying !== null;
+  }
+
+  /** Stores why the attempt failed; past the last attempt, says the cron stops. */
+  private async recordTallyFailure(stuck: VotingCycleDocument, message: string): Promise<void> {
+    try {
+      await this.cycleModel.updateOne(
+        { _id: stuck._id },
+        { $set: { tallyLastError: message.slice(0, MAX_TALLY_ERROR_LENGTH) } },
+        { timestamps: false },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not record the tally failure of cycle ${stuck.name}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+    if ((stuck.tallyAttempts ?? 0) >= MAX_TALLY_ATTEMPTS) {
+      this.logger.error(
+        `Tally of cycle ${stuck.name} failed ${MAX_TALLY_ATTEMPTS} times; the cron stops retrying it. An admin's manual tally finishes it.`,
       );
     }
   }

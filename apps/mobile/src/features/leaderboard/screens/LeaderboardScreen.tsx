@@ -23,6 +23,7 @@ import { SkeletonLeaderboardScreen } from '../components/SkeletonLeaderboardScre
 
 import { Icon } from '@/design-system/components/atoms';
 import { useMonthlyBagGoal } from '@/features/home/hooks/useMonthlyBagGoal';
+import { useLoyaltyAccount } from '@/features/loyalty/hooks/useLoyalty';
 import { useUserProfile } from '@/hooks/useUserProfile';
 
 import { DiscountClaimModal } from '../components/DiscountClaimModal';
@@ -35,9 +36,13 @@ import { ChallengeHeader } from '../components/ChallengeHeader';
 import { PodiumTop3 } from '../components/PodiumTop3';
 import { PrizeTierCards } from '../components/PrizeTierCards';
 import { PrizeInfoModal } from '../components/PrizeInfoModal';
+import { SeasonLockCard } from '../components/SeasonLockCard';
+import { SpotLockedInModal } from '../components/SpotLockedInModal';
 import { useLeaderboard } from '../hooks/useLeaderboard';
 import { useUserRowTracking } from '../hooks/useUserRowTracking';
 import { usePrizeClaimStatus, useClaimDiscount } from '../hooks/usePrizeClaim';
+import { useMarkLockedInSeen, useSeasonProgress } from '../hooks/useSeasonProgress';
+import { shouldShowLockedIn } from '../utils/seasonLock';
 import {
   useVotingPrizeStatus,
   useClaimVotingPrize,
@@ -55,7 +60,7 @@ import {
   TEXT_MUTED,
   TEXT_PRIMARY,
 } from '../constants/palette';
-import { DEFAULT_PRIZE_RANKS, getUserTier } from '../utils/prizeTiers';
+import { getUserTier, tierForEligiblePrize } from '../utils/prizeTiers';
 
 import type { LeaderboardEntry, LeaderboardNeighborhoodEntry } from '../types/leaderboard.types';
 import type { MainStackNavigationProp } from '@/navigation/types';
@@ -82,7 +87,6 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const { data: goal } = useMonthlyBagGoal();
 
   const challengeEnded = goal?.endDate ? new Date(goal.endDate).getTime() <= Date.now() : false;
-  const { data: claimStatus } = usePrizeClaimStatus(challengeEnded);
   /*
    * Names the prize the community voted for, so the celebration says "Electric
    * Scooter" rather than assuming a phone. Gated on the challenge having ended
@@ -104,7 +108,37 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
    * asking what they can win on day two is exactly who this is for. The cycle is
    * already fetched by the voting screen, so React Query serves it from cache.
    */
-  const { cycle: activeCycle } = useActiveVotingCycle();
+  const {
+    cycle: activeCycle,
+    hasLoaded: seasonKnown,
+    isLoading: seasonLoading,
+    refetch: refetchSeason,
+  } = useActiveVotingCycle();
+  /*
+   * Two seasons can be on the wire: the one running (the live cycle, live only
+   * until it closes) and the latest closed one (the claim status). The tier
+   * cards, the prize info sheet and the discount-band rule describe the season
+   * in play: the running one, else the closed one. The claim status describes
+   * the closed season only, and sends `recipientCount: null` when no season
+   * has closed yet, so it must never stand in for a running season.
+   *
+   * With no season running it is asked for whatever the monthly challenge's
+   * end date says (that date is not the voting season's), and until it has
+   * named a closed season nothing is projected: it is loading (the skeleton),
+   * failed (the retry), or no season has closed (the no-season state).
+   */
+  const seasonRunning = activeCycle !== null;
+  const closedSeasonWanted = seasonKnown && !seasonRunning;
+  const {
+    data: claimStatus,
+    isLoading: claimLoading,
+    isError: claimFailed,
+    refetch: refetchClaim,
+  } = usePrizeClaimStatus(challengeEnded || closedSeasonWanted);
+  const closedRanks = closedSeasonWanted ? (claimStatus?.recipientCount ?? null) : null;
+  // The prize section states a cutoff, a tier or a percent only for a season it knows.
+  const prizesKnown = seasonRunning || closedRanks !== null;
+  const noSeason = closedSeasonWanted && claimStatus !== undefined && closedRanks === null;
   const grandPrize = useMemo(
     () => getGrandPrizePresentation(activeCycle, i18n.language),
     [activeCycle, i18n.language],
@@ -112,6 +146,37 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const ballotPrizes = useMemo(
     () => getBallotPrizeRows(activeCycle, i18n.language),
     [activeCycle, i18n.language],
+  );
+
+  /*
+   * The race for the running season's grand prize (concept D): bags against
+   * the season's minimum, and whether the rank would win. Asked only while a
+   * season runs; the closed season speaks through the claim status.
+   */
+  const {
+    data: progressData,
+    isLoading: progressLoading,
+    isError: progressFailed,
+    refetch: refetchProgress,
+  } = useSeasonProgress(seasonRunning);
+  // A disabled query keeps its last data: a closed season's progress must
+  // not drive the chip or the sheet.
+  const seasonProgress = seasonRunning ? progressData : undefined;
+  const markLockedInSeen = useMarkLockedInSeen();
+  // A number or null, so renderItem and the rows keep a stable input.
+  const bagsToQualify =
+    seasonProgress && !seasonProgress.qualified ? seasonProgress.bagsToQualify : null;
+  // The rule the info sheet states, from the season in play only.
+  const seasonRule = useMemo(
+    () =>
+      activeCycle
+        ? {
+            minimumBags: activeCycle.minimumBags,
+            startsAt: activeCycle.cycleStartDate,
+            endsAt: activeCycle.cycleEndDate,
+          }
+        : undefined,
+    [activeCycle],
   );
 
   const firstName = user?.firstName ?? '';
@@ -134,18 +199,43 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     () => data?.pages[0]?.currentUserEntry ?? allEntries.find(e => e.isCurrentUser) ?? null,
     [data, allEntries],
   );
+  // The bag count the server's prize rule reads; null until it has loaded.
+  const { data: loyaltyAccount } = useLoyaltyAccount();
+  const totalBagsSaved = loyaltyAccount?.totalBagsSaved ?? null;
+
   /*
-   * `targetReached` only arrives once the challenge has ended, so before then
-   * assume the goal will be met — the top ranks should see the phone tier they
-   * are playing for. After a season that fell short there is no phone to win,
-   * and the tier cards must stop promising one. An account with 0 points is
-   * on no tier at all, whatever its rank.
+   * Until GET /voting/active has answered, `activeCycle` is null whether or
+   * not a season runs, so the prize section shows its loading or error state
+   * (`seasonKnown`) rather than the closed season's values.
    */
-  const userTier = getUserTier(
-    userEntry,
-    claimStatus?.recipientCount ?? DEFAULT_PRIZE_RANKS,
-    claimStatus?.targetReached ?? true,
+  const prizeRanks = seasonRunning ? activeCycle.recipientCount : (closedRanks ?? 0);
+  // Medals and the winning rule follow the cutoff only once it is known.
+  const rowPrizeRanks = prizesKnown ? prizeRanks : 0;
+  /*
+   * Where winning stops. The grand prize goes to the first qualified ranks,
+   * so while a season runs and the server names who is in line (`prizeNow`),
+   * a qualified player below rank N can be one of them: the rule is drawn
+   * after the last row in line, never above it.
+   */
+  const cutAfterRank = useMemo(
+    () =>
+      allEntries.reduce(
+        (last, entry) => (entry.prizeNow === true && entry.rank > last ? entry.rank : last),
+        prizeRanks,
+      ),
+    [allEntries, prizeRanks],
   );
+  /*
+   * After the close the server has decided, on the rank the season froze at:
+   * `eligiblePrizeType` is the grand prize only when the season elected one
+   * (`hasGrandPrize`), and null for an account it does not rank. While a
+   * season runs, the live rank projects the tier, assuming a prize will be
+   * elected; an account with 0 points, or with points and no bag saved, is on
+   * no tier at all.
+   */
+  const userTier = seasonRunning
+    ? getUserTier(userEntry, prizeRanks, totalBagsSaved)
+    : tierForEligiblePrize(claimStatus?.eligiblePrizeType ?? null);
 
   const [showPrizeModal, setShowPrizeModal] = useState(false);
   const [showWinnerModal, setShowWinnerModal] = useState(false);
@@ -156,6 +246,8 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
   const [debugDiscount, setDebugDiscount] = useState(false);
   const [debugDiscountClaimed, setDebugDiscountClaimed] = useState(false);
   const prizeModalShown = useRef(false);
+  // Closed in this visit: the sheet stays shut even if marking it seen failed.
+  const [lockedInDismissed, setLockedInDismissed] = useState(false);
 
   useEffect(() => {
     if (!challengeEnded || !claimStatus || prizeModalShown.current) return;
@@ -178,16 +270,14 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     }
   }, [challengeEnded, claimStatus]);
 
-  const prizeRanks = claimStatus?.recipientCount ?? DEFAULT_PRIZE_RANKS;
   /*
-   * The discount percent, from the same place as the prize cutoff: the ended
-   * season's claim status, else the season in play, else 10 (an API older
-   * than the field sends neither). A number, so the memoised children and
-   * renderItem below keep a stable input.
+   * The percent of the season in play (see above), else 10 (an API older than
+   * the field sends none). A number, so the memoised children and renderItem
+   * below keep a stable input. The closed season's claim reads the claim
+   * status's own percent instead (DiscountClaimModal below).
    */
   const discountPercent = resolveSeasonDiscountPercent(
-    claimStatus?.discountPercent,
-    activeCycle?.discountPercent,
+    seasonRunning ? activeCycle.discountPercent : claimStatus?.discountPercent,
   );
   const grandPrizeClaimed = (claimStatus?.hasClaimed ?? false) || claimGrandPrize.isSuccess;
   const discountClaimed = (claimStatus?.hasClaimed ?? false) || claimDiscount.isSuccess;
@@ -200,6 +290,24 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
     (claimGrandPrize.data ? votingPrizeToClaimData(claimGrandPrize.data) : null);
   const discountClaimData = claimStatus?.claim ?? claimDiscount.data ?? null;
 
+  /*
+   * The one-time "spot locked in" sheet. Waits for every other sheet so two
+   * never stack; the server remembers it was shown, for every device.
+   */
+  const showLockedIn =
+    !lockedInDismissed &&
+    shouldShowLockedIn(seasonProgress) &&
+    !consentModalVisible &&
+    !showWinnerModal &&
+    !showDiscountModal &&
+    !showPrizeModal;
+  const { mutate: markSeen } = markLockedInSeen;
+  const lockedInCycleId = seasonProgress?.cycleId ?? null;
+  const closeLockedIn = useCallback(() => {
+    setLockedInDismissed(true);
+    if (lockedInCycleId !== null) markSeen(lockedInCycleId);
+  }, [markSeen, lockedInCycleId]);
+
   const openPrizeModal = useCallback(() => setShowPrizeModal(true), []);
   const closePrizeModal = useCallback(() => setShowPrizeModal(false), []);
 
@@ -211,30 +319,49 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
    */
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerRight: () => (
-        <Pressable
-          style={styles.headerBtn}
-          hitSlop={8}
-          onPress={openPrizeModal}
-          accessibilityRole='button'
-          accessibilityLabel={t('leaderboard.a11yShowPrizeInfo')}
-          accessibilityHint={t('common.a11yOpensDetailsHint')}
-          testID='leaderboard-info-button'
-        >
-          <Icon
-            name='information-circle-outline'
-            family='Ionicons'
-            size={24}
-            color={TEXT_PRIMARY}
-          />
-        </Pressable>
-      ),
+      // No sheet until the season is known: it would print a guessed percent.
+      headerRight: () =>
+        prizesKnown ? (
+          <Pressable
+            style={styles.headerBtn}
+            hitSlop={8}
+            onPress={openPrizeModal}
+            accessibilityRole='button'
+            accessibilityLabel={t('leaderboard.a11yShowPrizeInfo')}
+            accessibilityHint={t('common.a11yOpensDetailsHint')}
+            testID='leaderboard-info-button'
+          >
+            <Icon
+              name='information-circle-outline'
+              family='Ionicons'
+              size={24}
+              color={TEXT_PRIMARY}
+            />
+          </Pressable>
+        ) : null,
     });
-  }, [navigation, openPrizeModal, t]);
+  }, [navigation, openPrizeModal, prizesKnown, t]);
 
   const handleRetry = useCallback(() => {
     refetch().catch(() => undefined);
   }, [refetch]);
+  const handleSeasonRetry = useCallback(() => {
+    refetchSeason().catch(() => undefined);
+  }, [refetchSeason]);
+  const handleClaimRetry = useCallback(() => {
+    refetchClaim().catch(() => undefined);
+  }, [refetchClaim]);
+  const handleFindBag = useCallback(() => navigation.navigate('Search'), [navigation]);
+  const handleProgressRetry = useCallback(() => {
+    refetchProgress().catch(() => undefined);
+  }, [refetchProgress]);
+
+  // The season loading is part of the first paint: the prize section needs it,
+  // and the closed season's claim status when no season runs.
+  const showSkeleton =
+    isLoading || (!seasonKnown && seasonLoading) || (closedSeasonWanted && claimLoading);
+  const seasonFailed = !seasonKnown && !seasonLoading;
+  const claimStatusFailed = closedSeasonWanted && claimFailed && claimStatus === undefined;
   const handleViewMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage().catch(() => undefined);
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -261,7 +388,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
          * and it names what the ranks below it do get — the medals alone say
          * "these three are special" without saying what the others receive.
          */}
-        {item.rank === prizeRanks + 1 && (
+        {prizesKnown && item.rank === cutAfterRank + 1 && (
           <View style={styles.cutline}>
             <View style={styles.cutlineRule} />
             <Text style={styles.cutlineText}>
@@ -270,12 +397,32 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.cutlineRule} />
           </View>
         )}
-        <LeaderboardRow entry={item} prizeRanks={prizeRanks} />
+        <LeaderboardRow entry={item} prizeRanks={rowPrizeRanks} bagsToQualify={bagsToQualify} />
       </>
     ),
-    // prizeRanks is the season's real winner count, so the medals and the rule
-    // follow it rather than the module default.
-    [prizeRanks, discountPercent, t],
+    // The medals follow the season's real winner count (rowPrizeRanks), the rule
+    // the last row in line for the prize (cutAfterRank), never the module default.
+    [prizesKnown, cutAfterRank, rowPrizeRanks, discountPercent, bagsToQualify, t],
+  );
+
+  /*
+   * Nobody on the board yet (a new season, or a new platform): the "nothing
+   * yet" empty, so it says how to get on it. Not shown while the board failed,
+   * which has its own retry above.
+   */
+  const ListEmpty = useMemo(
+    () =>
+      isError ? null : (
+        <View style={styles.emptyState}>
+          <Icon name='trophy-outline' family='Ionicons' size={48} color={TEXT_MUTED} />
+          <Text style={styles.emptyTitle}>{t('leaderboard.emptyTitle')}</Text>
+          <Text style={styles.emptyBody}>{t('leaderboard.emptyBody')}</Text>
+          <Pressable style={styles.emptyCta} onPress={handleFindBag} accessibilityRole='button'>
+            <Text style={styles.emptyCtaTxt}>{t('leaderboard.emptyCta')}</Text>
+          </Pressable>
+        </View>
+      ),
+    [isError, handleFindBag, t],
   );
 
   // ── List header ────────────────────────────────────────────────────────────
@@ -284,12 +431,40 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
       <View>
         <ChallengeHeader endDate={goal?.endDate} />
 
-        <PrizeTierCards
-          userTier={userTier}
-          prizeRanks={prizeRanks}
-          discountPercent={discountPercent}
-          grandPrize={grandPrize}
-        />
+        {prizesKnown && (
+          <PrizeTierCards
+            userTier={userTier}
+            prizeRanks={prizeRanks}
+            discountPercent={discountPercent}
+            grandPrize={grandPrize}
+          />
+        )}
+        {seasonRunning && (
+          <SeasonLockCard
+            progress={seasonProgress}
+            isLoading={progressLoading}
+            isError={progressFailed}
+            onRetry={handleProgressRetry}
+            onFindBag={handleFindBag}
+          />
+        )}
+        {(seasonFailed || claimStatusFailed) && (
+          <Pressable
+            style={styles.centerState}
+            onPress={seasonFailed ? handleSeasonRetry : handleClaimRetry}
+            accessibilityRole='button'
+          >
+            <Icon name='refresh-outline' family='Ionicons' size={28} color={TEXT_MUTED} />
+            <Text style={styles.errorText}>{t('leaderboard.prizesLoadError')}</Text>
+          </Pressable>
+        )}
+        {noSeason && (
+          <View style={styles.emptyState}>
+            <Icon name='trophy-outline' family='Ionicons' size={48} color={TEXT_MUTED} />
+            <Text style={styles.emptyTitle}>{t('leaderboard.noSeasonTitle')}</Text>
+            <Text style={styles.emptyBody}>{t('leaderboard.noSeasonBody')}</Text>
+          </View>
+        )}
 
         {/* Block 3: Podium */}
         {allEntries.length >= 2 && <PodiumTop3 entries={allEntries} />}
@@ -306,7 +481,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* Names the winning band before the first row, so the medals below
             are read as a prize tier rather than as decoration. */}
-        {allEntries.length > 0 && (
+        {prizesKnown && allEntries.length > 0 && (
           <Text style={styles.winBand}>{t('leaderboard.winningBand', { count: prizeRanks })}</Text>
         )}
 
@@ -324,10 +499,22 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
       goal?.endDate,
       isError,
       handleRetry,
+      prizesKnown,
+      seasonFailed,
+      claimStatusFailed,
+      noSeason,
+      handleSeasonRetry,
+      handleClaimRetry,
       userTier,
       prizeRanks,
       discountPercent,
       grandPrize,
+      seasonRunning,
+      seasonProgress,
+      progressLoading,
+      progressFailed,
+      handleProgressRetry,
+      handleFindBag,
       data,
       t,
     ],
@@ -351,6 +538,12 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         discountPercent={discountPercent}
         grandPrize={grandPrize}
         ballotPrizes={ballotPrizes}
+        seasonRule={seasonRule}
+      />
+      <SpotLockedInModal
+        visible={showLockedIn}
+        onClose={closeLockedIn}
+        recipientCount={seasonProgress?.recipientCount ?? prizeRanks}
       />
       <WinnerCelebrationModal
         visible={showWinnerModal}
@@ -374,7 +567,8 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         isClaiming={claimDiscount.isPending}
         error={claimDiscount.error instanceof Error ? claimDiscount.error.message : null}
         firstName={firstName}
-        discountPercent={discountPercent}
+        discountPercent={claimStatus?.discountPercent}
+        bagsShort={claimStatus?.bagsShort}
       />
       {__DEV__ && (
         <>
@@ -441,9 +635,10 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         keyExtractor={keyExtractor}
         renderItem={renderItem}
         estimatedItemSize={56}
-        ListHeaderComponent={isLoading ? undefined : ListHeader}
+        ListHeaderComponent={showSkeleton ? undefined : ListHeader}
+        ListEmptyComponent={showSkeleton ? undefined : ListEmpty}
         ListFooterComponent={
-          isLoading ? undefined : (
+          showSkeleton ? undefined : (
             <LeaderboardListFooter
               isFetchingNextPage={isFetchingNextPage}
               hasNextPage={hasNextPage === true}
@@ -459,7 +654,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         onViewableItemsChanged={userIsInList ? onViewableItemsChanged : undefined}
         viewabilityConfig={userIsInList ? viewabilityConfig : undefined}
       />
-      {isLoading && (
+      {showSkeleton && (
         <View style={styles.skeletonOverlay}>
           <SkeletonLeaderboardScreen />
         </View>
@@ -531,23 +726,30 @@ const styles = StyleSheet.create({
 
   // ── States ──
   centerState: { alignItems: 'center', paddingVertical: 40, gap: 8 },
-  errorText: { fontSize: 14, color: TEXT_MUTED },
+  errorText: { fontSize: 14, color: TEXT_MUTED, textAlign: 'center' },
+  emptyState: {
+    alignItems: 'center',
+    paddingHorizontal: sp[5],
+    paddingVertical: sp.xl,
+    gap: sp.sm,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: TEXT_PRIMARY, textAlign: 'center' },
+  emptyBody: { fontSize: 14, color: TEXT_MUTED, textAlign: 'center' },
   loadMoreSpinner: { alignItems: 'center', paddingVertical: 16 },
-  viewMoreBtn: {
+  emptyCta: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 44,
     borderRadius: 12,
     paddingVertical: sp[3],
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 16,
-    gap: 6,
+    paddingHorizontal: sp[5],
+    marginTop: sp.sm,
     backgroundColor: GOLD_06,
     borderWidth: 1,
     borderColor: GOLD_15,
   },
-  viewMoreTxt: {
+  emptyCtaTxt: {
     fontSize: 12,
     fontWeight: '700',
     color: CHAMPION_GOLD,

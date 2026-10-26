@@ -40,6 +40,10 @@ keywords = [
   "mysql://",
 ]
 
+# rabbitmq: the docker-compose service removed 2026-10-26, kept because the
+# history scan (scripts/ci/secrets-history.sh) still reads commits that name it.
+# The amqp schemes above stay for the same reason, and for a broker URL a .env
+# may still hold.
 [[rules.allowlists]]
 description = "Hosts that are never reachable systems: loopback, docker-compose service names, RFC 2606 documentation domains"
 regexTarget = "match"

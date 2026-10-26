@@ -78,12 +78,22 @@ export interface PrizeClaimStatusResponse {
    * How many top ranks win the grand prize this season — the admin sets it per
    * cycle. The app draws its prize cutoff here rather than assuming a number,
    * which is how the leaderboard came to say 3 while voting awarded 5.
+   *
+   * Null while no season has closed: there is no cutoff to report, and the
+   * app keeps its own (it read 0 and could print "Top 0").
    */
-  recipientCount: number;
+  recipientCount: number | null;
   /**
    * The ended season's discount in percent, set by the admin per season (10
    * unless set). Optional because an API older than the field omits it: the
    * apps fall back to 10, the percent every season ran at before.
    */
   discountPercent?: number;
+  /**
+   * How many bags the caller missed the grand prize by: set only when the
+   * season elected one and the bags alone kept this ranked player from it
+   * (they would have won with them). Null otherwise; absent from a server
+   * that predates it.
+   */
+  bagsShort?: number | null;
 }

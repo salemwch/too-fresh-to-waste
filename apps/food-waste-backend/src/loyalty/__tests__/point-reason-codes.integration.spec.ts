@@ -50,6 +50,7 @@ import {
 } from '../schemas/loyalty-account.schema';
 import { GAMIFICATION_CONSTANTS, GamificationService } from '../services/gamification.service';
 import type { HeroWallService } from '../services/hero-wall.service';
+import type { SeasonProgressService } from '../../voting/services/season-progress.service';
 import type { LeaderboardNotificationService } from '../services/leaderboard-notification.service';
 import type { PrizeClaimService } from '../services/prize-claim.service';
 
@@ -167,6 +168,7 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
       gamification,
       {} as unknown as PrizeClaimService,
       {} as unknown as HeroWallService,
+      {} as unknown as SeasonProgressService,
     );
   });
 
@@ -231,18 +233,6 @@ describe('Points transaction reason codes - against a real MongoDB replica set',
         expect(row?.['reasonParams']).toEqual({ bags });
       },
     );
-
-    it('codes a delivered order the same when it arrives through RabbitMQ', async () => {
-      const userId = await accountFor();
-
-      // Exactly what the broker delivers: the event after a JSON round trip.
-      await listener.handleOrderCompletedRabbitMQ(
-        JSON.parse(JSON.stringify(completed(userId, 2, 'delivery'))) as object,
-      );
-
-      const row = await lastRowOf(userId);
-      expect(row).toMatchObject({ reasonCode: 'ORDER_DELIVERY', reasonParams: { bags: 2 } });
-    });
 
     it('codes an order marked pickup as a pickup', async () => {
       const userId = await accountFor();

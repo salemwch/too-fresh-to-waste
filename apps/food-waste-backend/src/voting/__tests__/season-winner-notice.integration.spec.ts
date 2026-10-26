@@ -5,9 +5,9 @@
  * It used to be sent fire-and-forget after the close committed, with no
  * MongoDB record: a crash between the commit and the push dropped it, a failed
  * push was only logged, and nothing recorded who had been told. Now the close
- * marks its winners owed the push on their `SeasonStanding` rows, in its own
- * transaction; one job per season sends it and records each winner; a sweep
- * queues the season again when its job was lost.
+ * marks its winners owed the push on their `SeasonStanding` rows, before the
+ * season reads as closed; one job per season sends it and records each winner;
+ * a sweep queues the season again when its job was lost.
  *
  * The push goes the way every other push does (NotificationService): the
  * winner's push preference applies, the push is kept as a Notification (the
@@ -23,7 +23,7 @@
  *
  *   MONGO_TEST_URI="..." REDIS_PASSWORD="..." pnpm --filter @foodwaste/backend test:db
  */
-import { CycleStatus, UserStatus } from '@foodwaste/shared';
+import { CycleStatus, PointReasonCode, UserStatus } from '@foodwaste/shared';
 import { getQueueToken } from '@nestjs/bull';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -58,6 +58,10 @@ import { TemplateService } from '../../notifications/services/template.service';
 import { User, UserSchema } from '../../users/schemas/user.schema';
 import { SeasonWinnerNoticeProcessor } from '../processors/season-winner-notice.processor';
 import {
+  SeasonStandingDraft,
+  SeasonStandingDraftSchema,
+} from '../schemas/season-standing-draft.schema';
+import {
   SeasonStanding,
   SeasonStandingSchema,
   type SeasonStandingDocument,
@@ -70,6 +74,7 @@ import {
 import { SeasonStandingsService } from '../services/season-standings.service';
 import {
   SeasonWinnerNotifier,
+  SWEEP_SEASONS,
   type SeasonWinnerNoticeJob,
 } from '../services/season-winner-notifier.service';
 import {
@@ -144,6 +149,7 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
   let preferences: Model<unknown>;
   let notificationRecords: Model<unknown>;
   let templates: Model<unknown>;
+  let drafts: Model<unknown>;
   let seasonStandings: SeasonStandingsService;
   const queues: Queue[] = [];
   let queue: Queue;
@@ -221,11 +227,16 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       NotificationTemplate.name,
       NotificationTemplateSchema,
     ) as unknown as Model<unknown>;
+    drafts = connection.model(
+      SeasonStandingDraft.name,
+      SeasonStandingDraftSchema,
+    ) as unknown as Model<unknown>;
     // Before any transaction: an index build takes a lock a transaction waits on.
     for (const model of [
       cycles,
       accounts,
       standings,
+      drafts,
       users,
       preferences,
       notificationRecords,
@@ -233,7 +244,13 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       await model.createCollection();
       await model.syncIndexes();
     }
-    seasonStandings = new SeasonStandingsService(standings, accounts);
+    seasonStandings = new SeasonStandingsService(
+      standings,
+      accounts,
+      cycles,
+      users as never,
+      drafts as never,
+    );
     queue = newQueue();
     notifier = await newNotifier(queue);
   });
@@ -277,6 +294,16 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       lifetimePointsEarned: points,
       totalBagsSaved: 1,
       totalOrdersCount: 1,
+      // One bag saved in the season: the grand prize bar of these seasons.
+      pointsHistory: [
+        {
+          orderId: new Types.ObjectId(),
+          reasonCode: PointReasonCode.ORDER_PICKUP,
+          points: 10,
+          bagCount: 1,
+          createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+        },
+      ],
       isActive: true,
     });
     await users.collection.insertOne({
@@ -310,6 +337,8 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
       cycleNumber: seq,
       status,
       recipientCount: 2,
+      // Every player here saved one bag in the season: enough for its grand prize.
+      minimumBags: 1,
       cycleStartDate: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
       cycleEndDate: new Date(Date.now() - 60 * 60 * 1000),
       prizes: [
@@ -324,23 +353,18 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
     return _id.toHexString();
   }
 
-  /** runTally's close: the guarded status write, the winner, the freeze, one transaction. */
+  /** runTally's close: the freeze, then the guarded status write with the winner. */
   async function closeWithWinner(cycleId: string): Promise<void> {
-    const closed = await seasonStandings.closeSeason(async session => {
-      const done = await cycles.findOneAndUpdate(
-        { _id: new Types.ObjectId(cycleId), status: CycleStatus.TALLYING },
-        {
-          $set: {
-            status: CycleStatus.COMPLETED,
-            isLive: null,
-            winner: { prizeId: PRIZE_ID, name: 'Electric Scooter', announcedAt: new Date() },
-            winnerPrizeId: PRIZE_ID,
-            standingsFrozenAt: new Date(),
-          },
-        },
-        { new: true, session },
-      );
-      return done;
+    const closed = await seasonStandings.closeSeason({
+      cycleId,
+      from: CycleStatus.TALLYING,
+      set: {
+        status: CycleStatus.COMPLETED,
+        isLive: null,
+        winner: { prizeId: PRIZE_ID, name: 'Electric Scooter', announcedAt: new Date() },
+        winnerPrizeId: PRIZE_ID,
+      },
+      prizeElected: true,
     });
     expect(closed?.status).toBe(CycleStatus.COMPLETED);
   }
@@ -405,8 +429,22 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
     }
   }
 
-  /** Rows as a close that long ago left them (createdAt is the close). */
+  /** The season as a close that long ago left it: closed, and its rows ranked, then. */
   async function closedAgo(cycleId: string, ms: number): Promise<void> {
+    await seasonClosedAgo(cycleId, ms);
+    await rankedAgo(cycleId, ms);
+  }
+
+  /** When the season closed (`standingsFrozenAt`): the push window counts from it. */
+  async function seasonClosedAgo(cycleId: string, ms: number): Promise<void> {
+    await cycles.collection.updateOne(
+      { _id: new Types.ObjectId(cycleId) },
+      { $set: { standingsFrozenAt: new Date(Date.now() - ms) } },
+    );
+  }
+
+  /** When its rows were ranked, which may be well before the close. */
+  async function rankedAgo(cycleId: string, ms: number): Promise<void> {
     await standings.collection.updateMany(
       { cycleId: new Types.ObjectId(cycleId) },
       { $set: { createdAt: new Date(Date.now() - ms) } },
@@ -415,7 +453,7 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
 
   const afterGrace = (): Date => new Date(Date.now() + SEASON_WINNER_NOTICE_GRACE_MS + 1000);
 
-  it('the close writes the prize winners owed a push, in its transaction, and no one else', async () => {
+  it('the close writes the prize winners owed a push, and no one else', async () => {
     const a = await player(100);
     const b = await player(90);
     await player(80);
@@ -431,32 +469,88 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
     await player(100);
     const cycleId = await season(CycleStatus.ACTIVE);
 
-    await seasonStandings.closeSeason(async session => {
-      const expired = await cycles.findOneAndUpdate(
-        { _id: new Types.ObjectId(cycleId), status: CycleStatus.ACTIVE },
-        { $set: { status: CycleStatus.EXPIRED, isLive: null, standingsFrozenAt: new Date() } },
-        { new: true, session },
-      );
-      return expired;
+    await seasonStandings.closeSeason({
+      cycleId,
+      from: CycleStatus.ACTIVE,
+      set: { status: CycleStatus.EXPIRED, isLive: null },
+      prizeElected: false,
     });
 
     expect(await standings.countDocuments({ cycleId: new Types.ObjectId(cycleId) })).toBe(1);
     expect(await owedUsers(cycleId)).toEqual([]);
   });
 
-  it('a close that rolls back owes nothing', async () => {
-    await player(100);
+  it('a close whose freeze fails part way owes nothing until it closes, then owes its winners', async () => {
+    const a = await player(100);
     const cycleId = await season();
-    // A stray row at rank 1 makes the freeze fail; the close rolls back.
-    await standings.collection.insertOne({
-      cycleId: new Types.ObjectId(cycleId),
-      userId: new Types.ObjectId(),
-      rank: 1,
-    });
+    jest.spyOn(accounts, 'find').mockImplementationOnce((() => {
+      throw new Error('lost the database part way');
+    }) as never);
 
-    await expect(closeWithWinner(cycleId)).rejects.toThrow();
-
+    try {
+      await expect(closeWithWinner(cycleId)).rejects.toThrow('lost the database part way');
+    } finally {
+      jest.restoreAllMocks();
+    }
     expect(await standings.countDocuments({ winnerNoticePending: true })).toBe(0);
+
+    await closeWithWinner(cycleId);
+    expect(await owedUsers(cycleId)).toEqual([a]);
+  });
+
+  it('a close that ranked its winners and then failed pushes nobody until the season is closed', async () => {
+    const a = await player(100);
+    const b = await player(90);
+    const cycleId = await season();
+    const original = cycles.findOneAndUpdate.bind(cycles);
+    jest.spyOn(cycles, 'findOneAndUpdate').mockImplementation(((...args: unknown[]) => {
+      const update = args[1] as { $set?: Json } | undefined;
+      if (update?.$set && 'standingsFrozenAt' in update.$set) {
+        return Promise.reject(new Error('lost the close write'));
+      }
+      return (original as (...x: unknown[]) => unknown)(...args);
+    }) as never);
+    try {
+      await expect(closeWithWinner(cycleId)).rejects.toThrow('lost the close write');
+    } finally {
+      jest.restoreAllMocks();
+    }
+    await rankedAgo(cycleId, 10 * 60 * 1000);
+
+    await expect(notifier.sendOwed()).resolves.toBe(0);
+    await expect(notifier.deliver(cycleId)).resolves.toBe(0);
+    expect(mockFcmSend).not.toHaveBeenCalled();
+
+    await closeWithWinner(cycleId);
+    await expect(notifier.deliver(cycleId)).resolves.toBe(2);
+    expect(pushedTo()).toEqual([a, b].sort());
+  });
+
+  it('counts the push window from the close, not from when the rows were ranked', async () => {
+    const a = await player(100);
+    const longRanked = await season();
+    await closeWithWinner(longRanked);
+    // Ranked eight days ago by a run that never closed; closed by the retry just now.
+    await rankedAgo(longRanked, SEASON_WINNER_NOTICE_WINDOW_MS + 24 * 60 * 60 * 1000);
+    await seasonClosedAgo(longRanked, 10 * 60 * 1000);
+
+    await expect(notifier.sendOwed()).resolves.toBe(1);
+    await runQueuedJobs();
+    expect(pushedTo()).toEqual([a]);
+
+    await standings.collection.deleteMany({});
+    mockFcmSend.mockClear();
+    await player(90);
+    const longClosed = await season();
+    await closeWithWinner(longClosed);
+    // Closed eight days ago; rows that read as recent change nothing.
+    await rankedAgo(longClosed, 10 * 60 * 1000);
+    await seasonClosedAgo(longClosed, SEASON_WINNER_NOTICE_WINDOW_MS + 24 * 60 * 60 * 1000);
+
+    await expect(notifier.deliver(longClosed)).resolves.toBe(0);
+    await expect(notifier.sendOwed()).resolves.toBe(0);
+    expect(mockFcmSend).not.toHaveBeenCalled();
+    expect(await owedUsers(longClosed)).toEqual([]);
   });
 
   it('a failed push stays owed, survives, and the sweep delivers it once; the winner already told is not pushed again', async () => {
@@ -656,9 +750,14 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
   });
 
   it('does not push a winner whose account was closed since the close', async () => {
-    const closed = await player(100, { status: UserStatus.DELETED });
+    const closed = await player(100);
     const cycleId = await season();
     await closeWithWinner(cycleId);
+    // Closed after the close (a closed account at the close takes no rank).
+    await users.collection.updateOne(
+      { _id: new Types.ObjectId(closed) },
+      { $set: { status: UserStatus.DELETED } },
+    );
 
     await expect(notifier.deliver(cycleId)).resolves.toBe(1);
 
@@ -669,20 +768,140 @@ describe('SeasonWinnerNotifier - the winner push is owed from the close until it
     });
   });
 
-  it('settles every winner when push is not configured (Firebase off), instead of retrying for 7 days', async () => {
+  // L1-10: Firebase down at the close (missing or expired credentials) is
+  // fixed by a redeploy; the winners must still be told inside the window.
+  it('keeps every winner owed while push is not configured, and tells them once it is back', async () => {
     firebaseReady = false;
     const a = await player(100);
     const b = await player(90);
     const cycleId = await season();
     await closeWithWinner(cycleId);
 
-    await expect(notifier.deliver(cycleId)).resolves.toBe(2);
+    await expect(notifier.deliver(cycleId)).rejects.toThrow(/2 of 2/u);
 
     expect(mockFcmSend).not.toHaveBeenCalled();
-    expect(await owedUsers(cycleId)).toEqual([]);
-    expect(await standingOf(a)).toMatchObject({ winnerNoticeOutcome: 'push_unavailable' });
-    expect(await standingOf(b)).toMatchObject({ winnerNoticeOutcome: 'push_unavailable' });
-    await expect(notifier.sendOwed(afterGrace())).resolves.toBe(0);
+    expect(await owedUsers(cycleId)).toEqual([a, b]);
+    expect(await standingOf(a)).toMatchObject({
+      winnerNoticePending: true,
+      winnerNoticeOutcome: null,
+    });
+
+    firebaseReady = true;
+    await expect(notifier.sendOwed(afterGrace())).resolves.toBe(1);
+    await runQueuedJobs();
+
+    expect(pushedTo()).toEqual([a, b].sort());
+    expect(await standingOf(a)).toMatchObject({ winnerNoticeOutcome: 'sent' });
+  });
+
+  it('drops a winner whose push stayed unavailable for the whole window as expired', async () => {
+    firebaseReady = false;
+    const a = await player(100);
+    const cycleId = await season();
+    await closeWithWinner(cycleId);
+    await expect(notifier.deliver(cycleId)).rejects.toThrow();
+    await closedAgo(cycleId, SEASON_WINNER_NOTICE_WINDOW_MS + 60 * 1000);
+
+    await expect(notifier.sendOwed()).resolves.toBe(0);
+
+    expect(await standingOf(a)).toMatchObject({
+      winnerNoticePending: false,
+      winnerNoticeOutcome: 'expired',
+    });
+  });
+
+  // L1-16, winner half: a bounded sweep must not be filled by the same seasons
+  // every time when their pushes fail every time.
+  describe('the sweep, with seasons whose pushes fail every time', () => {
+    /** `count` closed seasons, one owed winner each, the first closed longest ago. */
+    async function owedSeasons(count: number, now: number): Promise<string[]> {
+      const ids: string[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const cycleId = new Types.ObjectId();
+        ids.push(cycleId.toHexString());
+        const closedAt = new Date(now - SEASON_WINNER_NOTICE_GRACE_MS - (count - i) * 60 * 1000);
+        seq += 1;
+        await cycles.collection.insertOne({
+          _id: cycleId,
+          name: `Season ${seq}`,
+          cycleNumber: seq,
+          status: CycleStatus.COMPLETED,
+          recipientCount: 1,
+          standingsFrozenAt: closedAt,
+        });
+        await standings.collection.insertOne({
+          cycleId,
+          userId: new Types.ObjectId(),
+          rank: 1,
+          totalPoints: 100,
+          totalBagsSaved: 1,
+          winnerNoticePending: true,
+          winnerNotifiedAt: null,
+          winnerNoticeOutcome: null,
+          createdAt: new Date(now - SEASON_WINNER_NOTICE_GRACE_MS - (count - i) * 60 * 1000),
+        });
+      }
+      return ids;
+    }
+
+    const queuedCycles = async (): Promise<string[]> => {
+      const jobs = await queue.getJobs(['waiting', 'delayed', 'active']);
+      return jobs.map(job => (job.data as SeasonWinnerNoticeJob).cycleId).sort();
+    };
+
+    it('steps a queued season aside, so the next sweep reaches the newer one', async () => {
+      const now = Date.now();
+      const ids = await owedSeasons(SWEEP_SEASONS + 1, now);
+
+      await notifier.sendOwed(new Date(now));
+      expect(await queuedCycles()).toEqual(ids.slice(0, SWEEP_SEASONS).sort());
+      // The jobs fail and are gone; the same seasons are still owed.
+      await queue.empty();
+
+      await notifier.sendOwed(new Date(now));
+
+      expect(await queuedCycles()).toEqual([ids[SWEEP_SEASONS] as string]);
+    });
+
+    it('takes a season never swept before the seasons waiting again after a failure', async () => {
+      const now = Date.now();
+      const failing = await owedSeasons(SWEEP_SEASONS, now);
+      await notifier.sendOwed(new Date(now));
+      await queue.empty();
+      const waitOver = await standings.collection
+        .find({ cycleId: { $in: failing.map(id => new Types.ObjectId(id)) } })
+        .toArray();
+      const later =
+        Math.max(...waitOver.map(row => (row['winnerNoticeNextSweepAt'] as Date).getTime())) + 1000;
+      // A newer season, closed after all of them, owed its push for the first time.
+      const [fresh] = await owedSeasons(1, later);
+
+      await notifier.sendOwed(new Date(later));
+
+      const queued = await queuedCycles();
+      expect(queued).toHaveLength(SWEEP_SEASONS);
+      expect(queued).toContain(fresh);
+    });
+
+    it('takes a season again once its wait is over, waiting longer each time', async () => {
+      const now = Date.now();
+      const [cycleId] = await owedSeasons(1, now);
+      const waitOf = async (): Promise<number> => {
+        const row = await standings.collection.findOne({ cycleId: new Types.ObjectId(cycleId) });
+        return (row?.['winnerNoticeNextSweepAt'] as Date).getTime();
+      };
+
+      await expect(notifier.sendOwed(new Date(now))).resolves.toBe(1);
+      const firstWait = (await waitOf()) - now;
+      await queue.empty();
+      await expect(notifier.sendOwed(new Date(now + firstWait - 1000))).resolves.toBe(0);
+      const later = now + firstWait + 1000;
+      await expect(notifier.sendOwed(new Date(later))).resolves.toBe(1);
+
+      expect((await waitOf()) - later).toBeGreaterThan(firstWait);
+      const row = await standings.collection.findOne({ cycleId: new Types.ObjectId(cycleId) });
+      expect(row?.['winnerNoticeSweptCount']).toBe(2);
+    });
   });
 
   it('owes no push to an account with 0 points, though few played and it ranks inside the winners', async () => {

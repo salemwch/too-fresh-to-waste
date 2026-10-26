@@ -34,7 +34,9 @@ jest.mock('@/services/voting.service', () => ({
 jest.mock('@/i18n/routing', () => ({
   Link: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('sonner', () => ({
+  toast: { success: jest.fn(), error: jest.fn(), dismiss: jest.fn() },
+}));
 
 const service = votingAdminService as jest.Mocked<typeof votingAdminService>;
 const MESSAGES = { en, fr, ar } as const;
@@ -121,6 +123,7 @@ describe('VotingAdminPage - saving an edited season', () => {
       expect(toast.error).toHaveBeenCalledWith(message, {
         id: 'admin-voting-cycle-save-error',
         duration: Infinity,
+        onDismiss: expect.any(Function),
       }),
     );
     expect(toast.success).not.toHaveBeenCalled();

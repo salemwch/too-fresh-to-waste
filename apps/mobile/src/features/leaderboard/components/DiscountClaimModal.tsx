@@ -117,6 +117,12 @@ interface DiscountClaimModalProps {
    * voucher shows its own percent (`claimData.discountPercent`) first.
    */
   discountPercent?: number | undefined;
+  /**
+   * Bags the player was short of the season minimum when their points alone
+   * would have won the grand prize (claim status `bagsShort`). Null or 0
+   * shows nothing.
+   */
+  bagsShort?: number | null | undefined;
 }
 
 // ─── Debounce hook ──────────────────────────────────────────────────────────
@@ -141,6 +147,7 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
   error,
   firstName,
   discountPercent,
+  bagsShort,
 }) => {
   const { t } = useTranslation();
   const seasonPercent = resolveSeasonDiscountPercent(discountPercent);
@@ -242,6 +249,16 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
           <Text style={styles.heading}>
             {hasClaimed ? t('leaderboard.voucherTitle') : t('leaderboard.chooseBusiness')}
           </Text>
+
+          {/* Why this is the discount and not the grand prize */}
+          {bagsShort != null && bagsShort > 0 && (
+            <View style={styles.bagsShortBanner} testID='discount-bags-short'>
+              <Text style={styles.bagsShortTitle}>
+                {t('leaderboard.bagsShortResult', { count: bagsShort })}
+              </Text>
+              <Text style={styles.bagsShortHint}>{t('leaderboard.bagsShortHint')}</Text>
+            </View>
+          )}
 
           {/* Search bar — only when selecting */}
           {!hasClaimed && (
@@ -760,6 +777,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 19,
   },
+
+  // ── Bags-short notice ──
+  bagsShortBanner: {
+    backgroundColor: AMBER_BG,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: sp[3],
+    gap: sp.xs,
+  },
+  bagsShortTitle: { fontSize: 13, fontWeight: '700', color: AMBER_TEXT, lineHeight: 18 },
+  bagsShortHint: { fontSize: 13, color: AMBER_TEXT, lineHeight: 18 },
 
   // ── Error banner ──
   errorBanner: {

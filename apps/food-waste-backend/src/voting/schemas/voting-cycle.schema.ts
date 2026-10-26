@@ -1,6 +1,7 @@
 import {
   CycleStatus,
   DEFAULT_SEASON_DISCOUNT_PERCENT,
+  DEFAULT_SEASON_MINIMUM_BAGS,
   MAX_SEASON_DISCOUNT_PERCENT,
   MIN_SEASON_DISCOUNT_PERCENT,
   PrizeCategory,
@@ -92,6 +93,39 @@ export const VotingWinnerSchema = SchemaFactory.createForClass(VotingWinner);
 /** Bags a season needs when its cycle was stored before the target existed. */
 export const DEFAULT_SEASON_BAG_TARGET = 30000;
 
+/**
+ * A freeze of the season's standings in progress (`SeasonStandingsService`).
+ *
+ * Set when a freeze starts and removed by the write that closes the season,
+ * or, with its ranking, by a run whose close no longer applies (the goal met
+ * during an expiry), so a season carries one only while it is still in play
+ * (ACTIVE or TALLYING): readers never see a season closed on a half-written
+ * ranking.
+ */
+@Schema({ _id: false })
+export class StandingsFreeze {
+  /** The status the season closes from: a freeze started for another close is stale. */
+  @Prop({ type: String, required: true })
+  from!: string;
+
+  /** The freeze run holding it; only that run writes progress or closes. */
+  @Prop({ type: String, required: true })
+  runId!: string;
+
+  @Prop({ type: Date, required: true })
+  startedAt!: Date;
+
+  /** Written with every batch. A holder silent past the lease has died; another takes over. */
+  @Prop({ type: Date, required: true })
+  heartbeatAt!: Date;
+
+  /** The last loyalty account read, in `_id` order: a resumed freeze reads after it. */
+  @Prop({ type: Types.ObjectId, default: null })
+  lastAccountId?: Types.ObjectId | null;
+}
+
+export const StandingsFreezeSchema = SchemaFactory.createForClass(StandingsFreeze);
+
 @Schema({ timestamps: true })
 export class VotingCycle {
   @Prop({ required: true })
@@ -136,8 +170,12 @@ export class VotingCycle {
   })
   status!: string;
 
-  /** Bags a user must save during the season before they may vote. */
-  @Prop({ default: 25 })
+  /**
+   * Bags a player must save during the season to vote in it and to win its
+   * grand prize (owner, 2026-10-26). A season created without one stores
+   * DEFAULT_SEASON_MINIMUM_BAGS (18).
+   */
+  @Prop({ default: DEFAULT_SEASON_MINIMUM_BAGS })
   minimumBags!: number;
 
   /**
@@ -192,9 +230,10 @@ export class VotingCycle {
 
   /**
    * When the season's leaderboard was frozen into `SeasonStanding`: set in
-   * the same write, and the same transaction, as the status change that
-   * closes the season (COMPLETED or EXPIRED). From then on its winners and
-   * its claim ranks are read from that record, never from live points.
+   * the same write as the status change that closes the season (COMPLETED or
+   * EXPIRED). From then on its winners and its claim ranks are read from that
+   * record, never from live points, and its winner pushes are owed for
+   * SEASON_WINNER_NOTICE_WINDOW_MS from this instant.
    *
    * Null on every season closed before the record existed. Those are still
    * ranked live (`SeasonStandingsService.winners`), because no stored record
@@ -202,6 +241,39 @@ export class VotingCycle {
    */
   @Prop({ type: Date, default: null })
   standingsFrozenAt!: Date | null;
+
+  /**
+   * The grand prize winners, best rank first, decided by the close: the
+   * first `recipientCount` ranks whose bags in the season reach `minimumBags`
+   * (owner, 2026-10-26; `SeasonStandingsService.winners`). Empty when the
+   * vote elected no prize. Absent on a season closed before it existed, whose
+   * winners are worked out from its standings on each read.
+   *
+   * Not selected by default: the season is sent to every player
+   * (`GET voting/active`), and who won is not theirs to read.
+   */
+  @Prop({ type: [{ type: Types.ObjectId }], default: undefined, select: false })
+  grandPrizeWinnerIds?: Types.ObjectId[] | undefined;
+
+  /** The freeze in progress, if any; see `StandingsFreeze`. */
+  @Prop({ type: StandingsFreezeSchema })
+  standingsFreeze?: StandingsFreeze | null;
+
+  /**
+   * When the current tally attempt started: set by the move to TALLYING and by
+   * each catch-up attempt (`VotingCron.finishStuckTally`). The stuck-tally wait
+   * counts from it, not from `updatedAt`, which an admin edit moves.
+   */
+  @Prop({ type: Date })
+  tallyStartedAt?: Date | null;
+
+  /** Catch-up attempts at a stuck tally; the cron stops at MAX_TALLY_ATTEMPTS. */
+  @Prop({ type: Number })
+  tallyAttempts?: number;
+
+  /** Why the last catch-up attempt failed, for the admin. */
+  @Prop({ type: String })
+  tallyLastError?: string | null;
 }
 
 export type VotingCycleDocument = VotingCycle & Document;

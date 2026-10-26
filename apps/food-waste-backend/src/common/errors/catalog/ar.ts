@@ -72,6 +72,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   ORDER_ALREADY_REFUNDED: 'تم استرداد هذا الطلب بالفعل.',
   TICKET_NOT_FOUND: 'لم نعثر على تذكرة الدعم هذه.',
   UNKNOWN_BULK_ACTION: 'هذا الإجراء الجماعي غير مدعوم: {action}',
+  BULK_ACTION_INTERRUPTED:
+    'توقّف الإجراء بسبب خطأ غير متوقع قبل إتمام هذا العرض. تحقّق منه وحاول مجددًا.',
   OFFER_NOT_FOUND: 'هذا العرض لم يعد متاحًا.',
   DASHBOARD_TOO_MANY_WIDGETS: 'تتسع لوحة المعلومات لـ20 أداة كحد أقصى.',
   DASHBOARD_NO_WIDGETS: 'أضف أداة واحدة على الأقل.',
@@ -322,7 +324,8 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   VOTING_CLAIM_FINAL: 'طلب الجائزة هذا مغلق ولا يمكن تغييره.',
   VOTING_CYCLE_NOT_DRAFT: 'لا يمكن تعديل إلا التصويت المسوّدة بهذه الطريقة.',
   VOTING_NO_COMPLETED_CYCLE: 'لا يوجد تصويت مكتمل بجائزة للمطالبة بها بعد.',
-  VOTING_PRIZE_TOP_ONLY: 'لا يمكن المطالبة بهذه الجائزة إلا لأول {count} في الترتيب.',
+  VOTING_PRIZE_TOP_ONLY:
+    'الجائزة الكبرى لأول {count} في الترتيب ممن أنقذوا {bags} سلة أو أكثر هذا الموسم.',
   VOTING_CLAIM_NOT_FOUND: 'لم نعثر على طلب الجائزة هذا.',
   VOTING_SNAPSHOT_RETRY_INVALID:
     'لا يمكن إعادة بناء قائمة المصوّتين إلا والتصويت مفتوح وغير جاهز بعد.',
@@ -330,6 +333,12 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'لقد طالبت بجائزتك لهذا التصويت بالفعل.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'لم يعد من الممكن تغيير خصم هذا الموسم: طالب به لاعبون بالفعل.',
+  VOTING_SEASON_STARTS_IN_PAST:
+    'لا يمكن أن يبدأ الموسم في الماضي. اختر تاريخ اليوم أو تاريخًا لاحقًا.',
+  VOTING_SEASON_ENDS_BEFORE_START:
+    'يجب أن ينتهي الموسم بعد بدايته. اختر تاريخ انتهاء بعد تاريخ البداية.',
+  VOTING_SEASON_OVERLAPS:
+    'تتداخل هذه التواريخ مع موسم آخر. اجعل هذا الموسم يبدأ بعد انتهاء الموسم الذي قبله.',
   VALIDATION_FAILED: 'بعض البيانات غير صالحة. تحقق منها وحاول مجددًا.',
   VALIDATION_REQUIRED: 'هذا الحقل مطلوب.',
   VALIDATION_EMAIL: 'أدخل بريدًا إلكترونيًا صالحًا.',

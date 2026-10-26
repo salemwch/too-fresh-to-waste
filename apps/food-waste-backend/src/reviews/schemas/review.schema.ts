@@ -402,6 +402,18 @@ export class Review {
   @Prop({ type: [{ type: Types.ObjectId }], default: [], select: false })
   ownerNoticeSentTo?: Types.ObjectId[];
 
+  /**
+   * How many times the sweep queued the owed email again, and when it may
+   * next (`nextSweepAt`: the wait doubles, at most six hours). Missing: never
+   * swept, read first. So notices that fail every time cannot fill every
+   * sweep's batch and keep newer ones waiting.
+   */
+  @Prop({ type: Number, select: false })
+  ownerNoticeSweptCount?: number;
+
+  @Prop({ type: Date, select: false })
+  ownerNoticeNextSweepAt?: Date | null;
+
   // Soft Delete
   @Prop({ default: false })
   isDeleted!: boolean;
@@ -442,11 +454,14 @@ ReviewSchema.index({ status: 1, createdAt: -1 });
  * One live review per order, whatever its type (`ReviewsService.create`).
  * The create transaction checks first (`findExistingReview`, the same filter
  * as here); this makes it a rule of the database too. Partial: a deleted
- * review frees its order, and a shop review stored before an order was
- * required has none. `isDeleted: false`, not `$ne: true` (a partial filter
- * cannot negate): the schema default writes it on every review, and
+ * review frees its order. `isDeleted: false`, not `$ne: true` (a partial
+ * filter cannot negate): the schema default writes it on every review, and
  * migration 20261025-02 wrote it on any stored without one, after removing
- * the duplicates this index would refuse to build over.
+ * the duplicates this index would refuse to build over. Migration 20261026-01
+ * brought in what it still missed: an `orderId` stored as a string (now the
+ * ObjectId) and an `isDeleted` of null (now `false`), and deleted every
+ * review without an order. `findExistingReview` still matches the string
+ * form, for a row written raw after that.
  */
 export const ONE_LIVE_REVIEW_PER_ORDER_INDEX = {
   fields: { orderId: 1 },
@@ -457,8 +472,10 @@ export const ONE_LIVE_REVIEW_PER_ORDER_INDEX = {
   },
 } as const;
 ReviewSchema.index(ONE_LIVE_REVIEW_PER_ORDER_INDEX.fields, ONE_LIVE_REVIEW_PER_ORDER_INDEX.options);
-// Owed new-review emails, oldest claim first (ReviewOwnerNotifier.sendOwed).
-// Partial: only reviews whose email is still owed, a handful at any time.
+// Owed new-review emails (ReviewOwnerNotifier.sendOwed: its filter, the
+// claim's grace). Partial: only reviews whose email is still owed, a handful
+// at any time, so the sweep's order (`ownerNoticeNextSweepAt`, then the
+// claim) is sorted in memory over that set.
 ReviewSchema.index(
   { ownerNotifiedAt: 1 },
   {

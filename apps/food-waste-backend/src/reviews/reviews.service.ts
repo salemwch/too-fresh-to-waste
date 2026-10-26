@@ -124,6 +124,9 @@ interface TrendingKeywordAggregationResult {
   count: number;
 }
 
+/** Reads of a review just created, with its reviewer and shop, before it is answered as written. */
+const CREATED_REVIEW_READ_ATTEMPTS = 2;
+
 const EMPTY_REVIEW_LIST_AGGREGATION: ReviewListAggregationResult = {
   reviews: [],
   total: [],
@@ -194,7 +197,15 @@ export class ReviewsService {
     void this.configService;
   }
 
-  async create(createReviewDto: CreateReviewDto, reviewerId: string): Promise<ReviewDocument> {
+  /**
+   * `request.correlationId` ties what is logged after the commit to the
+   * request that wrote the review.
+   */
+  async create(
+    createReviewDto: CreateReviewDto,
+    reviewerId: string,
+    request: { correlationId?: string | undefined } = {},
+  ): Promise<ReviewDocument> {
     // A customer reviews a shop only after buying from it (owner,
     // 2026-10-25): every review names a fulfilled order of that shop,
     // whatever its type. Before, a shop or offer review needed no purchase
@@ -377,26 +388,35 @@ export class ReviewsService {
         }
       }
 
-      // 10. Emit events for real-time notifications
-      await this.eventBus.emit('review.created', {
-        review,
-        reviewerId,
-        establishmentId: createReviewDto.establishmentId,
-      });
-
-      // 11. Return populated review via aggregation (2 populates → 1 round-trip)
-      const pipeline: PipelineStage[] = [
-        { $match: { _id: createdReviewId } },
-        ...this.buildReviewerLookup(),
-        ...this.buildEstablishmentLookupForReview(),
-      ];
-      const populatedReviews = await this.reviewModel.aggregate<ReviewDocument>(pipeline).exec();
-      const [populated] = populatedReviews;
-      if (!populated) {
-        throw new InternalServerErrorException(appError('REVIEWS_LOAD_FAILED'));
+      // 10. Tell the listeners (the merchant's new-review email). The review
+      // is committed and paid: a failure here is logged, never answered as
+      // REVIEW_FAILED, which the app reads as "try again". An `@OnEvent`
+      // listener cannot fail the emit (Nest catches it), but a listener added
+      // on the emitter directly runs synchronously and its throw lands here.
+      // The email itself is owed in MongoDB once claimed, and swept.
+      try {
+        await this.eventBus.emit('review.created', {
+          review,
+          reviewerId,
+          establishmentId: createReviewDto.establishmentId,
+        });
+      } catch (eventError) {
+        const reviewId = String(createdReviewId);
+        this.appLogger.error(
+          `Review ${reviewId} saved, but its review.created event failed`,
+          eventError instanceof Error ? eventError : new Error(String(eventError)),
+          'ReviewService.Events',
+          { correlationId: request.correlationId, reviewId },
+        );
       }
 
-      return populated;
+      // 11. The review with its reviewer and shop. Committed and paid by now:
+      // a failed read is never answered as an error (`readCreatedReview`).
+      const answered = await this.readCreatedReview(
+        createdReview as ReviewDocument,
+        request.correlationId,
+      );
+      return answered;
     } catch (error) {
       this.logger.error('Failed to create review:', error);
       if (
@@ -1396,11 +1416,55 @@ export class ReviewsService {
   }
 
   /**
-   * The live review this one would duplicate: one per order, whatever its
-   * type (`create` refuses a review without an order first). A review the
-   * reviewer deleted does not count, so the order can be reviewed again; its
-   * points are not paid again (`GamificationService.awardReviewPoints`).
+   * The review just committed, with its reviewer and shop (2 lookups, 1 round
+   * trip). Read twice at most. When both fail (an error, or the review not
+   * found), the review is answered as written, with `reviewerId` and
+   * `establishmentId` null where the read would have put the reviewer and
+   * the shop, and the failure is logged: the review is committed and paid,
+   * and an error would tell the app to try again. The one client that
+   * creates a review (mobile `reviewsService.createReview`) reads only that
+   * the call succeeded.
    */
+  private async readCreatedReview(
+    created: ReviewDocument,
+    correlationId: string | undefined,
+  ): Promise<ReviewDocument> {
+    const pipeline: PipelineStage[] = [
+      { $match: { _id: created._id } },
+      ...this.buildReviewerLookup(),
+      ...this.buildEstablishmentLookupForReview(),
+    ];
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= CREATED_REVIEW_READ_ATTEMPTS; attempt += 1) {
+      try {
+        const [populated] = await this.reviewModel.aggregate<ReviewDocument>(pipeline).exec();
+        if (populated) {
+          return populated;
+        }
+        lastError = new Error('the review was not found');
+      } catch (readError) {
+        lastError = readError;
+      }
+    }
+
+    const reviewId = String(created._id);
+    this.appLogger.error(
+      `Review ${reviewId} saved, but reading it back failed twice; answered as written`,
+      lastError instanceof Error ? lastError : new Error(String(lastError)),
+      'ReviewService.Create',
+      { correlationId, reviewId },
+    );
+    // The populated read's shape, from the document this request wrote: a
+    // plain object like the aggregate's own result, which the method type
+    // also calls a ReviewDocument. Nothing reads document methods on it.
+    const asWritten = {
+      ...created.toObject(),
+      reviewerId: null,
+      establishmentId: null,
+    };
+    return asWritten as unknown as ReviewDocument;
+  }
+
   /**
    * The live review of an order, by anyone: an order has one customer, so the
    * review belongs to the order (`ONE_LIVE_REVIEW_PER_ORDER_INDEX`, which
@@ -1409,16 +1473,25 @@ export class ReviewsService {
    * transactions hits a write conflict and `withTransaction` retries it, and
    * the retry finds the review here. The index therefore never answers a
    * create with a duplicate-key error; it guards every other writer.
+   *
+   * A review the reviewer deleted does not count, so the order can be reviewed
+   * again; its points are not paid again (`GamificationService.awardReviewPoints`).
    */
   private async findExistingReview(
     orderId: string,
     session: ClientSession,
   ): Promise<ReviewDocument | null> {
-    // An ObjectId, not a string: this path is not cast from a string here
-    // (backend rule 10), so a string filter matched nothing and a second
-    // review of the same order was accepted.
+    // The ObjectId, as every review is written: this path is not cast from a
+    // string (backend rule 10), so a string filter alone matched nothing and a
+    // second review of the same order was accepted. And the string, as a
+    // legacy or seeded row may hold it: the unique index does not reach that
+    // row until migration 20261026-01 rewrites it. `$ne: true` counts a null
+    // or missing `isDeleted` as live, as every reader does.
     const review = await this.reviewModel
-      .findOne({ orderId: new Types.ObjectId(orderId), isDeleted: { $ne: true } })
+      .findOne({
+        orderId: { $in: [new Types.ObjectId(orderId), orderId] },
+        isDeleted: { $ne: true },
+      })
       .session(session);
     return review;
   }

@@ -49,11 +49,16 @@ import { PrizeClaim, PrizeClaimSchema } from '../../loyalty/schemas/prize-claim.
 import { GamificationService } from '../../loyalty/services/gamification.service';
 import { HeroWallService } from '../../loyalty/services/hero-wall.service';
 import { PrizeClaimService } from '../../loyalty/services/prize-claim.service';
+import { SeasonProgressService } from '../services/season-progress.service';
 import { NOTIFICATION_QUEUE } from '../../notifications/notifications.constants';
 import { EmailNotificationService } from '../../notifications/services/email-notification.service';
 import { NotificationService } from '../../notifications/services/notification.service';
 import { User, UserSchema } from '../../users/schemas/user.schema';
 import { Counter, CounterSchema } from '../schemas/counter.schema';
+import {
+  SeasonStandingDraft,
+  SeasonStandingDraftSchema,
+} from '../schemas/season-standing-draft.schema';
 import { SeasonStanding, SeasonStandingSchema } from '../schemas/season-standing.schema';
 import { Vote, VoteSchema } from '../schemas/vote.schema';
 import { VotingAuditLog, VotingAuditLogSchema } from '../schemas/voting-audit-log.schema';
@@ -141,6 +146,7 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
       [Establishment.name, EstablishmentSchema],
       [User.name, UserSchema],
       [SeasonStanding.name, SeasonStandingSchema],
+      [SeasonStandingDraft.name, SeasonStandingDraftSchema],
     ];
     const models = new Map<string, Model<Json>>();
     // Before any transaction: an index build takes a lock a transaction waits on.
@@ -180,6 +186,7 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
         { provide: LoyaltyService, useValue: sideChannel() },
         { provide: GamificationService, useValue: sideChannel() },
         { provide: HeroWallService, useValue: sideChannel() },
+        { provide: SeasonProgressService, useValue: sideChannel() },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -310,6 +317,11 @@ describe('Season discount percent - admin-set, shown, frozen on the claim (real 
     expect(created.status).toBe(201);
     const cycleId = data(created)['_id'] as string;
     expect((await asAdmin('POST', `/voting/admin/cycles/${cycleId}/activate`)).status).toBe(200);
+    // Its end date passes (expiry re-checks it, L8).
+    await cycles.collection.updateOne(
+      { _id: new Types.ObjectId(cycleId) },
+      { $set: { cycleEndDate: new Date(Date.now() - 60 * 1000) } },
+    );
     expect(await voting.expireCycle(cycleId)).not.toBeNull();
     return cycleId;
   }

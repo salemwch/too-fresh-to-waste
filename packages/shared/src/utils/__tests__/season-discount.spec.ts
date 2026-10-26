@@ -1,5 +1,7 @@
 import {
   DEFAULT_SEASON_DISCOUNT_PERCENT,
+  DEFAULT_SEASON_MINIMUM_BAGS,
+  MIN_BAGS_FOR_DISCOUNT,
   isSeasonDiscountPercent,
   resolveSeasonDiscountPercent,
 } from '../season-discount';
@@ -44,5 +46,18 @@ describe('resolveSeasonDiscountPercent', () => {
     expect(isSeasonDiscountPercent(bad)).toBe(false);
     expect(resolveSeasonDiscountPercent(bad)).toBe(10);
     expect(resolveSeasonDiscountPercent(bad, 20)).toBe(20);
+  });
+});
+
+/**
+ * The two bag bars (owner, 2026-10-26): one bag for the discount, the
+ * season's `minimumBags` (18 unless the admin sets another) for the grand
+ * prize and the vote. The server stores 18 on a season created without one,
+ * and the admin form starts from it, both by importing this constant.
+ */
+describe('season bag bars', () => {
+  it('asks one bag for the discount and 18 that season for the grand prize', () => {
+    expect(MIN_BAGS_FOR_DISCOUNT).toBe(1);
+    expect(DEFAULT_SEASON_MINIMUM_BAGS).toBe(18);
   });
 });

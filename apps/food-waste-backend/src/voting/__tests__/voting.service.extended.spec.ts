@@ -22,7 +22,7 @@ import { VotingAuditLog } from '../schemas/voting-audit-log.schema';
 import { DEFAULT_SEASON_BAG_TARGET, VotingCycle } from '../schemas/voting-cycle.schema';
 import { VotingEligibility } from '../schemas/voting-eligibility.schema';
 import { BALLOT_DURATION_MS, VOTING_AUDIT_ACTIONS, VOTING_ERROR_CODES } from '../voting.constants';
-import { SeasonStandingsService } from '../services/season-standings.service';
+import { type SeasonClose, SeasonStandingsService } from '../services/season-standings.service';
 import { SeasonWinnerNotifier } from '../services/season-winner-notifier.service';
 import { VotingService } from '../voting.service';
 
@@ -75,13 +75,17 @@ describe('VotingService (extended)', () => {
   let prizeClaimModel: ReturnType<typeof createMockModel>;
   let winnerNotifierMock: { enqueue: jest.Mock };
   /**
-   * Runs the close inside a stand-in transaction. Freezing the standings
-   * needs a real replica set: season-standings.integration.spec.ts.
+   * Stands in for the freeze with its last step only: the guarded status
+   * write. The freeze itself is proven against MongoDB in
+   * season-standings.integration.spec.ts.
    */
-  const SESSION = { id: 'test-session' };
   const seasonStandingsMock = {
-    closeSeason: jest.fn(async (close: (session: unknown) => Promise<unknown>) => {
-      const closed = await close(SESSION);
+    closeSeason: jest.fn(async (close: SeasonClose) => {
+      const closed: unknown = await cycleModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(close.cycleId), status: close.from, ...close.still },
+        { $set: { ...close.set, standingsFrozenAt: new Date() } },
+        { new: true },
+      );
       return closed;
     }),
   };
@@ -526,16 +530,21 @@ describe('VotingService (extended)', () => {
           _id: new Types.ObjectId(mockCycleId.toString()),
           status: CycleStatus.ACTIVE,
           $expr: {
-            $lt: [
-              { $ifNull: ['$seasonBagProgress', 0] },
-              { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+            $and: [
+              {
+                $lt: [
+                  { $ifNull: ['$seasonBagProgress', 0] },
+                  { $ifNull: ['$seasonBagTarget', DEFAULT_SEASON_BAG_TARGET] },
+                ],
+              },
+              { $lte: ['$cycleEndDate', '$$NOW'] },
             ],
           },
         },
         {
           $set: { status: CycleStatus.EXPIRED, isLive: null, standingsFrozenAt: expect.any(Date) },
         },
-        { new: true, session: SESSION },
+        { new: true },
       );
     });
 

@@ -55,8 +55,6 @@ export const REVIEW_REFUSAL_KEYS: Readonly<Record<ReviewCreateErrorCode, string>
   REVIEW_ALREADY_EXISTS: REVIEW_ALREADY_REVIEWED_KEY,
   // A 500: nothing the user did, so trying again is the advice.
   REVIEW_FAILED: REVIEW_GENERIC_ERROR_KEY,
-  // A 500 after the save; a retry answers REVIEW_ALREADY_EXISTS and the sheet closes.
-  REVIEWS_LOAD_FAILED: REVIEW_GENERIC_ERROR_KEY,
   // Unreachable: the JWT guard refuses a request with no user first.
   AUTH_REQUIRED: REVIEW_GENERIC_ERROR_KEY,
 });

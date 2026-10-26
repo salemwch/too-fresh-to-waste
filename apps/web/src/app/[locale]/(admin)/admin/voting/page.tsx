@@ -15,6 +15,7 @@ import {
   type CycleFormSubmission,
 } from '@/components/dashboard/admin/voting/CycleFormDialog';
 import { serverMessage } from '@/lib/server-message';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import { toast } from 'sonner';
 
 // ─── Query key factory ────────────────────────────────────────────────────────
@@ -26,8 +27,8 @@ const votingKeys = {
 
 const PAGE_LIMIT = 10;
 
-/** One toast for a failed save: a new failure replaces the last instead of stacking. */
-const SAVE_ERROR_TOAST_ID = 'admin-voting-cycle-save-error';
+/** One toast for a failed save, taken down by the next save that goes through. */
+const saveError = actionErrorToast('admin-voting-cycle-save-error');
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -64,18 +65,16 @@ export default function VotingAdminPage() {
         : votingAdminService.createCycle(submission.payload),
     onSuccess: (_response, submission) => {
       void queryClient.invalidateQueries({ queryKey: votingKeys.all });
+      saveError.clear();
       toast.success(submission.mode === 'update' ? t('toast.updated') : t('toast.created'));
       setDialogOpen(false);
       setEditingCycle(null);
     },
     // The server says what it refused (a locked field, a claimed discount) in
     // the page's language; a failure with no answer gets the generic line. It
-    // stays until dismissed: the form is still open with the admin's changes.
-    onError: (error: unknown) =>
-      toast.error(serverMessage(error) ?? t('toast.error'), {
-        id: SAVE_ERROR_TOAST_ID,
-        duration: Infinity,
-      }),
+    // stays until dismissed or until a save goes through: the form is still
+    // open with the admin's changes.
+    onError: (error: unknown) => saveError.show(serverMessage(error) ?? t('toast.error')),
   });
 
   const activateMutation = useMutation({

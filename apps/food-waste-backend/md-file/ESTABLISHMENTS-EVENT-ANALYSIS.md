@@ -1,5 +1,8 @@
 # Establishments Module - Event Analysis for MVP
 
+> Removed 2026-10-26: the RabbitMQ transport this report describes is gone;
+> every event goes through EventBusService on EventEmitter2.
+
 **Date:** 2026-01-23 **Question:** Does establishments module need
 EventBusService for MVP?
 

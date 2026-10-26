@@ -1,7 +1,5 @@
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { plainToClass } from 'class-transformer';
 
 import {
   AdminUserDeletedEvent,
@@ -29,28 +27,6 @@ export class AdminUserEventsListener {
     await this.deactivateUserFavorites(event.userId);
   }
 
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.user.deleted',
-    queue: 'foodwaste.favorites.user-deleted',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserDeletedRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminUserDeletedEvent, msg);
-      await this.deactivateUserFavorites(event.userId);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.user.deleted for favorites`, error);
-      return new Nack(true);
-    }
-  }
-
   // ============================================
   // USER RESTORED HANDLERS
   // ============================================
@@ -58,28 +34,6 @@ export class AdminUserEventsListener {
   @OnEvent('admin.user.restored')
   async handleUserRestoredLegacy(event: AdminUserRestoredEvent): Promise<void> {
     await this.reactivateUserFavorites(event.userId);
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.user.restored',
-    queue: 'foodwaste.favorites.user-restored',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserRestoredRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminUserRestoredEvent, msg);
-      await this.reactivateUserFavorites(event.userId);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.user.restored for favorites`, error);
-      return new Nack(true);
-    }
   }
 
   // ============================================

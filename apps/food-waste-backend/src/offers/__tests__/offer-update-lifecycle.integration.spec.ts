@@ -411,6 +411,102 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
       },
     );
 
+    /**
+     * A suspension does not stop the window: once it has passed, lifting the
+     * suspension by an edit (new dates, a status) would put the offer back
+     * on sale with its old sold and reserved counts and slot counters. It is
+     * over, so it goes back on sale only through reactivation, and only an
+     * administrator lifts the suspension that way.
+     */
+    describe('SUSPENDED past its window', () => {
+      const suspendedPassed: Json = {
+        ...passed,
+        soldQuantity: 2,
+        pickupTimeSlots: [{ startTime: '10:00', endTime: '12:00', maxOrders: 5, currentOrders: 2 }],
+      };
+      const EXPECTED: Record<
+        'moveWindow' | 'reopenWithNewDates' | 'toDraft' | 'toActive',
+        [Reply, Reply]
+      > = {
+        // [the owner and the manager, an administrator]
+        moveWindow: [WINDOW_PASSED, WINDOW_PASSED],
+        reopenWithNewDates: [SUSPENDED, WINDOW_PASSED],
+        toDraft: [SUSPENDED, WINDOW_PASSED],
+        toActive: [SUSPENDED, WINDOW_PASSED],
+      };
+
+      it.each(Object.keys(EXPECTED) as Array<keyof typeof EXPECTED>)(
+        '%s is refused for everyone, nothing written',
+        async action => {
+          const [merchant, admin] = EXPECTED[action];
+          for (const [who, expected] of [
+            [OWNER, merchant],
+            [MANAGER, merchant],
+            [ADMIN, admin],
+          ] as const) {
+            const id = await put(OfferStatus.SUSPENDED, suspendedPassed);
+            const before = await stored(id);
+            const r = await send(who, id, ACTIONS[action].suffix, ACTIONS[action].body);
+
+            expect({ who: label(who), ...r }).toEqual({ who: label(who), ...expected });
+            expect(await stored(id)).toEqual(before);
+          }
+        },
+      );
+
+      it('an administrator may still end it: cancelled, or expired', async () => {
+        for (const status of [OfferStatus.CANCELLED, OfferStatus.EXPIRED]) {
+          const id = await put(OfferStatus.SUSPENDED, suspendedPassed);
+          expect(await send(ADMIN, id, '/status', { status })).toEqual(OK);
+          expect((await stored(id))['status']).toBe(status);
+        }
+      });
+
+      async function reactivate(who: Caller, id: Types.ObjectId): Promise<Reply> {
+        caller = who;
+        const res = await fetch(`${base}/offers/${id.toHexString()}/reactivate`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            availableFrom: inHours(1),
+            availableUntil: inHours(5),
+            pickupTimeSlots: [{ startTime: '10:00', endTime: '12:00', maxOrders: 5 }],
+            totalQuantity: 5,
+          }),
+        });
+        const body = (await res.json()) as Json;
+        return { status: res.status, code: body['code'] };
+      }
+
+      it('an administrator reactivates it: on sale in a new window, counts and slots reset', async () => {
+        const id = await put(OfferStatus.SUSPENDED, suspendedPassed);
+
+        expect(await reactivate(ADMIN, id)).toEqual(OK);
+
+        const after = await stored(id);
+        expect({
+          status: after['status'],
+          sold: after['soldQuantity'],
+          slotOrders: (after['pickupTimeSlots'] as Array<{ currentOrders: number }>)[0]
+            ?.currentOrders,
+          open: (after['availableUntil'] as Date).getTime() > Date.now(),
+        }).toEqual({ status: OfferStatus.ACTIVE, sold: 0, slotOrders: 0, open: true });
+      });
+
+      it('the owner and the manager cannot reactivate it: the suspension is not theirs to lift', async () => {
+        for (const who of [OWNER, MANAGER]) {
+          const id = await put(OfferStatus.SUSPENDED, suspendedPassed);
+          const before = await stored(id);
+
+          expect({ who: label(who), ...(await reactivate(who, id)) }).toEqual({
+            who: label(who),
+            ...SUSPENDED,
+          });
+          expect(await stored(id)).toEqual(before);
+        }
+      });
+    });
+
     it('an expired offer cannot be marked sold out, then given new dates', async () => {
       for (const who of [OWNER, ADMIN]) {
         const id = await put(OfferStatus.EXPIRED, START[OfferStatus.EXPIRED]);

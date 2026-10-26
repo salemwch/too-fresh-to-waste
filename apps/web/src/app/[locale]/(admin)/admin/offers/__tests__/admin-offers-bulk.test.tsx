@@ -54,7 +54,9 @@ jest.mock('@/hooks/use-admin', () => ({
 
 jest.mock('@/services/admin.service', () => ({ adminService: {} }));
 
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock('sonner', () => ({
+  toast: { success: jest.fn(), error: jest.fn(), dismiss: jest.fn() },
+}));
 
 const MESSAGES = { en, fr, ar } as const;
 type Locale = keyof typeof MESSAGES;
@@ -156,6 +158,7 @@ const REASONS = [
   ['OFFER_CANNOT_TOGGLE', 'statusNotAllowed'],
   ['OFFER_CHANGED', 'changed'],
   ['OFFER_NOT_FOUND', 'notFound'],
+  ['BULK_ACTION_INTERRUPTED', 'interrupted'],
   ['SOMETHING_NEW', 'other'],
 ] as const;
 
@@ -291,10 +294,12 @@ describe('AdminOffersPage bulk actions', () => {
         [FREE._id]: 'OFFER_CANNOT_TOGGLE',
         [RESERVED._id]: 'OFFER_CHANGED',
         '66a1b2c3d4e5f6789012ab06': 'OFFER_HAS_RESERVATIONS',
+        '66a1b2c3d4e5f6789012ab07': 'BULK_ACTION_INTERRUPTED',
       }),
     );
 
     expect(lines(screen.getByRole('alert'))).toEqual([
+      '1 was not done: the action stopped on an unexpected error. Check it and try again.',
       "1 is held by a customer's reservation: try again once that order is picked up or ends.",
       '1 changed while the action ran: check it and try again.',
       '1 is neither active nor a draft, so it cannot be shown or hidden.',
@@ -366,10 +371,12 @@ describe('AdminOffersPage bulk actions', () => {
     expect(toast.error).toHaveBeenNthCalledWith(1, 'Server says no', {
       id: 'admin-offers-bulk-error',
       duration: Infinity,
+      onDismiss: expect.any(Function),
     });
     expect(toast.error).toHaveBeenNthCalledWith(2, t.result.error, {
       id: 'admin-offers-bulk-error',
       duration: Infinity,
+      onDismiss: expect.any(Function),
     });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('2 selected')).toBeInTheDocument();

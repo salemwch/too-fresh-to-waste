@@ -9,7 +9,12 @@ export const WINNER_NOTICE_OUTCOMES = {
   PUSH_DISABLED: 'push_disabled',
   /** The winner has no registered device. */
   NO_DEVICE: 'no_device',
-  /** Push is not configured on the server (Firebase did not come up). */
+  /**
+   * Push was not configured on the server (Firebase did not come up). No
+   * longer written: such a push stays owed and is retried inside the window
+   * (a redeploy with working credentials sends it). Kept for rows settled so
+   * before.
+   */
   PUSH_UNAVAILABLE: 'push_unavailable',
   /** The account was closed, suspended or blocked after the close. */
   ACCOUNT_CLOSED: 'account_closed',
@@ -29,10 +34,11 @@ export type WinnerNoticeOutcome =
 /**
  * One account's place on the leaderboard at the moment its season closed.
  *
- * Written once per account, in the same transaction as the status change that
- * closes the season (COMPLETED or EXPIRED). The ranking is never updated: who
- * won a closed season, and the rank a discount is claimed at, are read from
- * here. Only the winner push bookkeeping below changes after the close.
+ * Written once per account by the season's freeze, which runs in batches
+ * before the status change that closes the season (COMPLETED or EXPIRED); the
+ * season reads as closed only once every row is written. The ranking is never
+ * updated: who won a closed season, and the rank a discount is claimed at, are
+ * read from here. Only the winner push bookkeeping below changes after the close.
  * The live leaderboard ranks on `LoyaltyAccount.totalPoints`, which keeps
  * moving after the close, so ranking a closed season live let someone notified
  * as a winner be refused later and someone who was not claim instead.
@@ -62,10 +68,12 @@ export class SeasonStanding {
   totalBagsSaved!: number;
 
   /**
-   * This prize winner is owed the "you won" push. Set with the close, in its
-   * transaction, on the first `recipientCount` ranks of a season with a
-   * winning prize; cleared once the push went out (`winnerNotifiedAt`), could
-   * not (no device), or the notice window closed. See SeasonWinnerNotifier.
+   * This prize winner is owed the "you won" push. Set by the ranking, before
+   * the closing write, on the first `recipientCount` ranks of a season with a
+   * winning prize; owed only once the season is closed
+   * (`VotingCycle.standingsFrozenAt`). Cleared once the push went out
+   * (`winnerNotifiedAt`), could not (no device), or the notice window closed.
+   * See SeasonWinnerNotifier.
    */
   @Prop({ type: Boolean, default: false })
   winnerNoticePending?: boolean;
@@ -82,7 +90,23 @@ export class SeasonStanding {
   @Prop({ type: String, enum: Object.values(WINNER_NOTICE_OUTCOMES), default: null })
   winnerNoticeOutcome?: WinnerNoticeOutcome | null;
 
-  /** The close, written by `timestamps`; the winner push window counts from it. */
+  /**
+   * How many times the sweep queued this owed push again, and when it may
+   * next (`nextSweepAt`: the wait doubles, at most six hours). Missing: never
+   * swept, read first. So seasons whose pushes fail every time cannot fill
+   * every sweep and keep a newer season's winners waiting.
+   */
+  @Prop({ type: Number })
+  winnerNoticeSweptCount?: number;
+
+  @Prop({ type: Date })
+  winnerNoticeNextSweepAt?: Date | null;
+
+  /**
+   * When the row was ranked, just before the closing write; a close that
+   * failed and was retried ranks again. The winner push window counts from
+   * the close itself, `VotingCycle.standingsFrozenAt` (D-2).
+   */
   createdAt?: Date;
 }
 
@@ -94,8 +118,8 @@ SeasonStandingSchema.index({ cycleId: 1, userId: 1 }, { unique: true });
 /** Winners are the first `recipientCount` ranks; one account per rank. */
 SeasonStandingSchema.index({ cycleId: 1, rank: 1 }, { unique: true });
 /**
- * Winner pushes still owed, oldest close first (SeasonWinnerNotifier.sendOwed).
- * Partial: only the few winners not yet told.
+ * Winner pushes still owed (SeasonWinnerNotifier.sendOwed). Partial: only the
+ * few winners not yet told.
  */
 SeasonStandingSchema.index(
   { createdAt: 1 },

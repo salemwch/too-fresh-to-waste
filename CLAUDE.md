@@ -247,6 +247,8 @@ see `.claude/rules/work-state.md`.
 
 - **Mobile**: `unwrapBackendResponse(response)` — never `.data.data`
 - **Web**: `response.data.data` for payload, `response.data.meta` for pagination
+- **Login** nests its tokens: `data.tokens.accessToken` / `refreshToken`, and
+  the id is `user.userId`, not `user._id`
 
 ---
 

@@ -45,7 +45,7 @@ describe('resolveEstablishmentId', () => {
   });
 
   it('falls through to the order lookup when the event id is malformed, instead of throwing', async () => {
-    // `plainToClass` copies the RabbitMQ payload with no runtime validation, so
+    // The event payload has no runtime validation, so
     // `establishmentId` on the event can be present but not a valid ObjectId. A
     // malformed id must degrade the same way a missing one does - fall back to
     // the order lookup - never construct `new Types.ObjectId(...)` off it and

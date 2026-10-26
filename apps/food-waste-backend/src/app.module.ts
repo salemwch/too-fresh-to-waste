@@ -36,7 +36,6 @@ import { OrderIssuesModule } from './order-issues/order-issues.module';
 import { OrdersModule } from './orders/order.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { PaymentModule } from './payments/payments.module';
-import { RabbitMQModule } from './rabbitmq/rabbitmq.module';
 import {
   buildRedisUrl,
   buildThrottlerRedisOptions,
@@ -70,7 +69,6 @@ import { VotingModule } from './voting/voting.module';
     }),
     CommonModule,
     RedisModule,
-    RabbitMQModule.forRoot(),
     ThrottlerModule.forRootAsync({
       useFactory: (configService: ConfigService) => {
         const redisConfig = getRedisConnectionConfig(configService);

@@ -1,4 +1,4 @@
-import { CycleStatus } from '@foodwaste/shared';
+import { CycleStatus, DEFAULT_SEASON_MINIMUM_BAGS } from '@foodwaste/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
@@ -109,7 +109,16 @@ describe('CycleFormDialog - mounted already open', () => {
 
     expect(inputs.name.value).toBe('');
     expect(inputs.discount.value).toBe('10');
-    expect(inputs.minBags.value).toBe('50');
+    expect(inputs.minBags.value).toBe(String(DEFAULT_SEASON_MINIMUM_BAGS));
+    expect(inputs.minBags.value).toBe('18');
+  });
+
+  it('shows the default bag bar for a legacy cycle stored without one', () => {
+    const { minimumBags: _dropped, ...legacy } = cycle();
+
+    const { inputs } = renderOpen(legacy);
+
+    expect(inputs.minBags.value).toBe('18');
   });
 });
 
@@ -297,7 +306,7 @@ describe('CycleFormDialog - creating a season', () => {
         cycleStartDate: new Date('2026-12-01').toISOString(),
         cycleEndDate: new Date('2027-02-28').toISOString(),
         seasonBagTarget: 30000,
-        minimumBags: 50,
+        minimumBags: 18,
         recipientCount: 5,
       }),
     );

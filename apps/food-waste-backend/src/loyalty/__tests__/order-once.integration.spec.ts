@@ -1,9 +1,8 @@
 /**
  * One order, counted once - against a real MongoDB replica set and a real Redis.
  *
- * `order.completed` can arrive more than once: the in-process event and the
- * RabbitMQ copy both reach the listener, and the broker redelivers a message
- * whose consumer stopped before acknowledging it. Everything the listener
+ * `order.completed` can arrive more than once (an event replayed after a
+ * handler stopped part way, or emitted again by a retried caller). Everything the listener
  * does for an order must therefore count once per order, whatever the number
  * of deliveries, and a delivery that stopped part way must be finished by the
  * next one rather than lost:
@@ -410,7 +409,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       const event = completed(userId, orderId, merchantId, 1);
 
       await listener.handleOrderCompletedLegacy(event);
-      await listener.handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(event)) as object);
+      await listener.handleOrderCompletedLegacy(event);
 
       expect(await countersOf(referrerId, merchantId)).toEqual({
         friendBagCount: 1,
@@ -421,13 +420,13 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       });
     });
 
-    it('the in-process event and the broker copy at the same moment change each counter once', async () => {
+    it('the same event processed twice at the same moment changes each counter once', async () => {
       const { userId, referrerId, merchantId, orderId } = await setUp();
       const event = completed(userId, orderId, merchantId, 1);
 
       await Promise.all([
         listener.handleOrderCompletedLegacy(event),
-        listener.handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(event)) as object),
+        listener.handleOrderCompletedLegacy(event),
       ]);
 
       expect(await countersOf(referrerId, merchantId)).toEqual({
@@ -439,8 +438,10 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       });
     });
 
-    // The first delivery stops after the friend count (a process exit, a
-    // failed write): the redelivery finishes the rest, and counts nothing twice.
+    // The business count fails on the first delivery (a failed write): the
+    // steps after it still run, and the redelivery finishes the one that
+    // failed, counting nothing twice. (The sweep that retries it without a
+    // redelivery: order-completion-retry.integration.spec.ts.)
     it('a redelivery after a delivery that stopped part way finishes it, counting nothing twice', async () => {
       const { userId, referrerId, merchantId, orderId } = await setUp();
       const event = completed(userId, orderId, merchantId, 1);
@@ -452,7 +453,7 @@ describe('One order, counted once - against a real MongoDB replica set and Redis
       expect(await countersOf(referrerId, merchantId)).toMatchObject({
         friendBagCount: 1,
         businessOrderCount: 0,
-        goalCount: 0,
+        goalCount: 1,
       });
 
       await listener.handleOrderCompletedLegacy(event);

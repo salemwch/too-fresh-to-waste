@@ -132,7 +132,10 @@ const TierCard: React.FC<TierCardProps> = ({
   const isGrand = variant === 'grand';
 
   return (
-    <View style={[styles.card, isGrand ? styles.cardGrand : styles.cardDiscount]}>
+    <View
+      style={[styles.card, isGrand ? styles.cardGrand : styles.cardDiscount]}
+      testID={isGrand ? 'prize-tier-grand' : 'prize-tier-discount'}
+    >
       {isYours && <Text style={styles.youBadge}>{t('leaderboard.yourTierBadge')}</Text>}
 
       <View style={styles.top}>

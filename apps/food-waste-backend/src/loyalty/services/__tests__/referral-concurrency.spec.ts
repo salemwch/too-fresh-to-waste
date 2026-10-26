@@ -39,7 +39,9 @@ describe('friend referral under concurrency', () => {
     findOneAndUpdate: jest.Mock;
     exists: jest.Mock;
     updateOne: jest.Mock;
+    db: { startSession: jest.Mock };
   };
+  /** The bonus credit, inside the claim's transaction. */
   let addPoints: jest.Mock;
 
   beforeEach(async () => {
@@ -49,6 +51,15 @@ describe('friend referral under concurrency', () => {
       findOneAndUpdate: jest.fn(),
       exists: jest.fn().mockResolvedValue({ _id: ACCOUNT_ID }),
       updateOne: jest.fn(),
+      // The claim and its credit run in one transaction; here it runs the body once.
+      db: {
+        startSession: jest.fn().mockResolvedValue({
+          withTransaction: async (body: () => Promise<void>) => {
+            await body();
+          },
+          endSession: jest.fn().mockResolvedValue(undefined),
+        }),
+      },
     };
     addPoints = jest.fn().mockResolvedValue({});
 
@@ -59,7 +70,13 @@ describe('friend referral under concurrency', () => {
         { provide: getModelToken(ReferredIdentity.name), useValue: { findOne: jest.fn() } },
         { provide: getModelToken(User.name), useValue: { findById: jest.fn() } },
         { provide: getModelToken(VotingCycle.name), useValue: {} },
-        { provide: LoyaltyService, useValue: { addPoints } },
+        {
+          provide: LoyaltyService,
+          useValue: {
+            creditPointsInTransaction: addPoints,
+            afterPointsCredited: jest.fn().mockResolvedValue(undefined),
+          },
+        },
         { provide: CronLockService, useValue: { runExclusive: jest.fn() } },
       ],
     }).compile();

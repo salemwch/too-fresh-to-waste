@@ -1773,6 +1773,7 @@
             "statusNotAllowed": "{count, plural, one {# is neither active nor a draft, so it cannot be shown or hidden.} other {# are neither active nor drafts, so they cannot be shown or hidden.}}",
             "changed": "{count, plural, one {# changed while the action ran: check it and try again.} other {# changed while the action ran: check them and try again.}}",
             "notFound": "{count, plural, one {# no longer exists: it was deleted meanwhile.} other {# no longer exist: they were deleted meanwhile.}}",
+            "interrupted": "{count, plural, one {# was not done: the action stopped on an unexpected error. Check it and try again.} other {# were not done: the action stopped on an unexpected error. Check them and try again.}}",
             "other": "{count, plural, one {# could not be changed.} other {# could not be changed.}}"
           },
           "badges": {
@@ -1780,6 +1781,7 @@
             "statusNotAllowed": "Status not allowed",
             "changed": "Changed meanwhile",
             "notFound": "Not found",
+            "interrupted": "Not done",
             "other": "Not changed"
           },
           "stillSelected": "Those that still exist stay selected, ready to try again.",

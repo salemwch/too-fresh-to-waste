@@ -18,6 +18,12 @@ export interface LeaderboardEntry {
    * placeholder kept for older apps. Absent from a server that predates it.
    */
   isAnonymous?: boolean;
+  /**
+   * Would win the live season's grand prize if it closed now: among the first
+   * `recipientCount` players with the season's minimum bags. Absent from a
+   * server that predates it.
+   */
+  prizeNow?: boolean;
   percentile?: number;
 }
 

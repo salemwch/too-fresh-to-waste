@@ -1,10 +1,10 @@
 /**
  * The loyalty listener is the only caller that tells the referral and season
- * code when an order completed. Over RabbitMQ the event arrives as JSON and
- * `plainToClass` has no @Type for `completedAt`, so it is still an ISO string
- * here. If the listener dropped the time, every call would silently judge the
- * order by when the message was processed; if it passed the raw string, the
- * date guards would throw and the rest of the handler would be skipped.
+ * code when an order completed. A serialised event carries `completedAt` as
+ * an ISO string rather than a Date. If the listener dropped the time, every
+ * call would silently judge the order by when the event was processed; if it
+ * passed the raw string, the date guards would throw and the rest of the
+ * handler would be skipped.
  */
 import { OrderCompletedEvent } from '../../../common/events';
 import type { MonthlyBagGoalService } from '../../../community-goal/community-goal.service';
@@ -62,13 +62,11 @@ describe('OrderEventsListener - order completion time', () => {
 
   it.each([
     [
-      'a RabbitMQ message, where completedAt is an ISO string',
+      'a serialised event, where completedAt is an ISO string',
       async () => {
-        // Exactly what the broker delivers: the event after a JSON round trip.
-        const result = await listener.handleOrderCompletedRabbitMQ(
-          JSON.parse(JSON.stringify(event())) as object,
+        await listener.handleOrderCompletedLegacy(
+          JSON.parse(JSON.stringify(event())) as OrderCompletedEvent,
         );
-        return result;
       },
     ],
     [

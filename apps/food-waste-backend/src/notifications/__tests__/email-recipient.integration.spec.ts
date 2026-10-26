@@ -742,12 +742,28 @@ describe('notification emails reach the real recipient (real MongoDB)', () => {
       expect(resendPost).not.toHaveBeenCalled();
     });
 
-    it('refuses a malformed user id before saving anything', async () => {
-      const result = await sendEmail({ userId: 'not-an-id' });
+    // Every channel, push included: the push service on its own reads a
+    // malformed id as "no device" (a permanent `no_device`), so this entry
+    // check is what keeps it `INVALID_TARGET`. 'twelve-chars' is the case
+    // `Types.ObjectId.isValid` accepts.
+    it.each([
+      ['email', 'not-an-id'],
+      ['push', 'not-an-id'],
+      ['push', 'twelve-chars'],
+    ] as const)(
+      'refuses a malformed user id on %s (%s) before saving anything',
+      async (type, userId) => {
+        const result = await notifications.sendNotification({
+          type,
+          trigger: NotificationTrigger.SECURITY_ALERT,
+          target: { userId },
+          payload: { title: 'Account notice', body: 'Something changed on your account.' },
+        });
 
-      expect(result.error).toBe(NotificationFailure.INVALID_TARGET);
-      expect(await notificationModel.countDocuments({})).toBe(0);
-    });
+        expect(result.error).toBe(NotificationFailure.INVALID_TARGET);
+        expect(await notificationModel.countDocuments({})).toBe(0);
+      },
+    );
   });
 
   describe('preferences', () => {

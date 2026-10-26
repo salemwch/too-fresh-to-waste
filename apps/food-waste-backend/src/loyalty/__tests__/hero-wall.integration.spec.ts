@@ -79,6 +79,7 @@ import { GamificationService } from '../services/gamification.service';
 import { HeroWallService, type HeroWall, type PublicHero } from '../services/hero-wall.service';
 import { LeaderboardNotificationService } from '../services/leaderboard-notification.service';
 import { PrizeClaimService } from '../services/prize-claim.service';
+import { SeasonProgressService } from '../../voting/services/season-progress.service';
 
 const MONGO_URI = requireMongoTestUri();
 const DB_NAME = `hero_wall_it_${process.pid}_${Date.now()}`;
@@ -325,6 +326,7 @@ describe('Heroes Wall - consent and the public wall', () => {
         { provide: LeaderboardNotificationService, useValue: sideChannel() },
         { provide: GamificationService, useValue: sideChannel() },
         { provide: PrizeClaimService, useValue: sideChannel() },
+        { provide: SeasonProgressService, useValue: sideChannel() },
       ],
     }).compile();
 

@@ -3324,6 +3324,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/loyalty/season-progress': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The caller's race for the season's grand prize
+     * @description Bags saved this season against its minimum, rank, and whether the caller would win the grand prize now or once qualified. data is null when no season is in play.
+     */
+    get: operations['LoyaltyController_getSeasonProgress_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/loyalty/season-progress/locked-in-seen': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record that the "spot locked in" sheet was shown for the season in play
+     * @description Recorded only while cycleId is still the season in play.
+     */
+    post: operations['LoyaltyController_markLockedInSeen_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/loyalty/leaderboard-consent': {
     parameters: {
       query?: never;
@@ -5832,7 +5872,7 @@ export interface paths {
     put?: never;
     /**
      * Bulk action on offers
-     * @description Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons.
+     * @description Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons. An unexpected error at one offer stops the action there: the offers before it stay applied (processed), and that offer and the rest are listed in failed as BULK_ACTION_INTERRUPTED.
      */
     post: operations['OfferManagementController_bulkAction_api/v1'];
     delete?: never;
@@ -8033,6 +8073,7 @@ export interface components {
         | 'leaderboard_under_attack'
         | 'leaderboard_dethroned'
         | 'season_prize_won'
+        | 'season_qualify_reminder'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8136,6 +8177,7 @@ export interface components {
         | 'leaderboard_under_attack'
         | 'leaderboard_dethroned'
         | 'season_prize_won'
+        | 'season_qualify_reminder'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8720,6 +8762,45 @@ export interface components {
       remainingPoints: number;
       message: string;
     };
+    SeasonProgressDto: {
+      cycleId: string;
+      /** Format: date-time */
+      startsAt: string;
+      /**
+       * Format: date-time
+       * @description The season end date; its bags count until it closes
+       */
+      endsAt: string;
+      /** @description The season's bag bar for the grand prize (admin-set, 18 unless set) */
+      minimumBags: number;
+      /** @description How many qualified players win the grand prize */
+      recipientCount: number;
+      /** @description The season's discount percent */
+      discountPercent: number;
+      /** @description Bags the caller saved in this season so far */
+      bagsThisSeason: number;
+      /** @description Bags still missing to reach minimumBags; 0 once qualified */
+      bagsToQualify: number;
+      /** @description bagsThisSeason >= minimumBags */
+      qualified: boolean;
+      /** @description Place on the prize ranking; null with no points yet */
+      rank: number | null;
+      /** @description Would win the grand prize if the season closed now */
+      prizeNow: boolean;
+      /** @description Would win the grand prize once qualified, from the current rank; null while not known yet */
+      winsOnceQualified: boolean | null;
+      /** @description The "spot locked in" sheet was shown for this season already */
+      lockedInSeen: boolean;
+    };
+    SeasonProgressResponseDto: {
+      message: string;
+      /** @description Null when no season is in play */
+      data: components['schemas']['SeasonProgressDto'] | null;
+    };
+    MarkLockedInSeenDto: {
+      /** @description The season whose sheet was shown (SeasonProgressDto.cycleId) */
+      cycleId: string;
+    };
     UpdateLeaderboardConsentDto: {
       /** @description true = show real name & photo, false = show as Anonymous */
       showRealName: boolean;
@@ -8968,7 +9049,10 @@ export interface components {
       cycleEndDate: string;
       /** @example 30000 */
       seasonBagTarget: number;
-      /** @example 50 */
+      /**
+       * @default 18
+       * @example 18
+       */
       minimumBags: number;
       /** @example 5 */
       recipientCount: number;
@@ -10627,7 +10711,7 @@ export interface components {
       /** @description failed.length */
       failedCount: number;
       /**
-       * @description For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED.
+       * @description For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED; or BULK_ACTION_INTERRUPTED for one the action did not finish (it stopped on an unexpected error at that offer, or before reaching it). The codes are BULK_OFFER_REFUSAL_CODES in @foodwaste/shared.
        * @example {
        *       "66a1b2c3d4e5f6789012ab01": "OFFER_HAS_RESERVATIONS"
        *     }
@@ -12751,6 +12835,7 @@ export interface operations {
           | 'leaderboard_under_attack'
           | 'leaderboard_dethroned'
           | 'season_prize_won'
+          | 'season_qualify_reminder'
           | 'driver_new_order_nearby'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
@@ -16668,6 +16753,48 @@ export interface operations {
     responses: {
       /** @description Leaderboard retrieved successfully */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LoyaltyController_getSeasonProgress_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Season progress */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeasonProgressResponseDto'];
+        };
+      };
+    };
+  };
+  'LoyaltyController_markLockedInSeen_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarkLockedInSeenDto'];
+      };
+    };
+    responses: {
+      /** @description Recorded (nothing to record with no season in play) */
+      204: {
         headers: {
           [name: string]: unknown;
         };

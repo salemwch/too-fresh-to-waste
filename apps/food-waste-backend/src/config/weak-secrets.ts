@@ -19,6 +19,8 @@ export const KNOWN_DEV_SECRETS: readonly string[] = [
   'dev_jwt_refresh_secret_please_change_in_production',
   'foodwaste_password',
   'password123',
+  // The removed broker's compose password (2026-10-26): still public in the
+  // history, so still refused as any secret's value.
   'rabbitmq_dev_password',
   'redis_dev_password',
   'admin123',

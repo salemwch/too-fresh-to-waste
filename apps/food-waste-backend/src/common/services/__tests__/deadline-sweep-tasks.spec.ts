@@ -1,5 +1,5 @@
 /**
- * The three durable-deadline sweeps share one contract, driven from one table
+ * The durable-deadline sweeps share one contract, driven from one table
  * so they cannot drift (testing.md rule 6):
  *
  * - each runs under its own lock name, so replicas never run it twice in a tick;
@@ -14,6 +14,8 @@ import { Logger } from '@nestjs/common';
 
 import { EstablishmentReactivationTask } from '../../../admin/tasks/establishment-reactivation.task';
 import { DeliveryTimeoutSweepTask } from '../../../drivers/tasks/delivery-timeout-sweep.task';
+import { OrderCompletionSweepTask } from '../../../loyalty/tasks/order-completion-sweep.task';
+import { OwedOrderPointsSweepTask } from '../../../loyalty/tasks/owed-order-points-sweep.task';
 import { PickupReminderSweepTask } from '../../../orders/tasks/pickup-reminder-sweep.task';
 import { CronLockName, CronLockTtl } from '../../constants/cron-lock.constant';
 
@@ -27,6 +29,8 @@ interface Sweep {
     cronLock: CronLockService,
   ) => { run: () => Promise<void> };
   method: string;
+  /** The lock TTL; the quick one unless a run can take longer. */
+  ttl?: number;
 }
 
 const SWEEPS: Sweep[] = [
@@ -69,9 +73,36 @@ const SWEEPS: Sweep[] = [
       };
     },
   },
+  {
+    name: 'OrderCompletionSweepTask',
+    lock: CronLockName.LOYALTY_ORDER_COMPLETION_SWEEP,
+    method: 'retryDueOrderCompletions',
+    build: (service, cronLock) => {
+      const task = new OrderCompletionSweepTask(service as never, cronLock);
+      return {
+        run: async () => {
+          await task.handleSweep();
+        },
+      };
+    },
+  },
+  {
+    name: 'OwedOrderPointsSweepTask',
+    lock: CronLockName.LOYALTY_OWED_ORDER_SWEEP,
+    method: 'payOwedOrders',
+    ttl: CronLockTtl.STANDARD,
+    build: (service, cronLock) => {
+      const task = new OwedOrderPointsSweepTask(service as never, cronLock);
+      return {
+        run: async () => {
+          await task.handleSweep();
+        },
+      };
+    },
+  },
 ];
 
-describe.each(SWEEPS)('$name', ({ lock, method, build }) => {
+describe.each(SWEEPS)('$name', ({ lock, method, build, ttl }) => {
   let errorLog: jest.SpyInstance;
 
   beforeEach(() => {
@@ -91,13 +122,13 @@ describe.each(SWEEPS)('$name', ({ lock, method, build }) => {
     return { runExclusive, cronLock: { runExclusive } as unknown as CronLockService };
   };
 
-  it('runs the service once under its own lock name, with the quick TTL', async () => {
+  it('runs the service once under its own lock name, with its TTL', async () => {
     const service = { [method]: jest.fn().mockResolvedValue(2) };
     const { runExclusive, cronLock } = wonLock();
 
     await build(service, cronLock).run();
 
-    expect(runExclusive).toHaveBeenCalledWith(lock, CronLockTtl.QUICK, expect.any(Function));
+    expect(runExclusive).toHaveBeenCalledWith(lock, ttl ?? CronLockTtl.QUICK, expect.any(Function));
     expect(service[method]).toHaveBeenCalledTimes(1);
   });
 

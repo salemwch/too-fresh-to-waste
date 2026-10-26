@@ -2004,6 +2004,7 @@
                 "leaderboard_under_attack",
                 "leaderboard_dethroned",
                 "season_prize_won",
+                "season_qualify_reminder",
                 "driver_new_order_nearby",
                 "order_driver_assigned",
                 "order_picked_up_by_driver",
@@ -7396,6 +7397,61 @@
           }
         ],
         "summary": "Get loyalty leaderboard",
+        "tags": ["Loyalty"]
+      }
+    },
+    "/api/v1/loyalty/season-progress": {
+      "get": {
+        "description": "Bags saved this season against its minimum, rank, and whether the caller would win the grand prize now or once qualified. data is null when no season is in play.",
+        "operationId": "LoyaltyController_getSeasonProgress_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Season progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonProgressResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The caller's race for the season's grand prize",
+        "tags": ["Loyalty"]
+      }
+    },
+    "/api/v1/loyalty/season-progress/locked-in-seen": {
+      "post": {
+        "description": "Recorded only while cycleId is still the season in play.",
+        "operationId": "LoyaltyController_markLockedInSeen_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkLockedInSeenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded (nothing to record with no season in play)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record that the \"spot locked in\" sheet was shown for the season in play",
         "tags": ["Loyalty"]
       }
     },
@@ -14390,7 +14446,7 @@
     },
     "/api/v1/admin/offers/bulk-action": {
       "post": {
-        "description": "Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons.",
+        "description": "Apply an action to multiple offers at once: disable, enable, feature, unfeature, or delete (soft). Max 100 IDs per request. Delete requires a reason. Each offer goes through the rule of its single-offer route (PATCH /offers/:id/enable, /disable, /feature, /unfeature, DELETE /offers/:id); an offer that route would refuse is left as it was and listed in failed, with the refusal code in failedReasons. An unexpected error at one offer stops the action there: the offers before it stay applied (processed), and that offer and the rest are listed in failed as BULK_ACTION_INTERRUPTED.",
         "operationId": "OfferManagementController_bulkAction_api/v1",
         "parameters": [],
         "requestBody": {
@@ -19550,6 +19606,7 @@
               "leaderboard_under_attack",
               "leaderboard_dethroned",
               "season_prize_won",
+              "season_qualify_reminder",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -19713,6 +19770,7 @@
               "leaderboard_under_attack",
               "leaderboard_dethroned",
               "season_prize_won",
+              "season_qualify_reminder",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -20762,6 +20820,109 @@
           "message"
         ]
       },
+      "SeasonProgressDto": {
+        "type": "object",
+        "properties": {
+          "cycleId": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The season end date; its bags count until it closes"
+          },
+          "minimumBags": {
+            "type": "number",
+            "description": "The season's bag bar for the grand prize (admin-set, 18 unless set)"
+          },
+          "recipientCount": {
+            "type": "number",
+            "description": "How many qualified players win the grand prize"
+          },
+          "discountPercent": {
+            "type": "number",
+            "description": "The season's discount percent"
+          },
+          "bagsThisSeason": {
+            "type": "number",
+            "description": "Bags the caller saved in this season so far"
+          },
+          "bagsToQualify": {
+            "type": "number",
+            "description": "Bags still missing to reach minimumBags; 0 once qualified"
+          },
+          "qualified": {
+            "type": "boolean",
+            "description": "bagsThisSeason >= minimumBags"
+          },
+          "rank": {
+            "type": "number",
+            "nullable": true,
+            "description": "Place on the prize ranking; null with no points yet"
+          },
+          "prizeNow": {
+            "type": "boolean",
+            "description": "Would win the grand prize if the season closed now"
+          },
+          "winsOnceQualified": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Would win the grand prize once qualified, from the current rank; null while not known yet"
+          },
+          "lockedInSeen": {
+            "type": "boolean",
+            "description": "The \"spot locked in\" sheet was shown for this season already"
+          }
+        },
+        "required": [
+          "cycleId",
+          "startsAt",
+          "endsAt",
+          "minimumBags",
+          "recipientCount",
+          "discountPercent",
+          "bagsThisSeason",
+          "bagsToQualify",
+          "qualified",
+          "rank",
+          "prizeNow",
+          "winsOnceQualified",
+          "lockedInSeen"
+        ]
+      },
+      "SeasonProgressResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "nullable": true,
+            "description": "Null when no season is in play",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonProgressDto"
+              }
+            ]
+          }
+        },
+        "required": ["message", "data"]
+      },
+      "MarkLockedInSeenDto": {
+        "type": "object",
+        "properties": {
+          "cycleId": {
+            "type": "string",
+            "description": "The season whose sheet was shown (SeasonProgressDto.cycleId)"
+          }
+        },
+        "required": ["cycleId"]
+      },
       "UpdateLeaderboardConsentDto": {
         "type": "object",
         "properties": {
@@ -21240,7 +21401,8 @@
           },
           "minimumBags": {
             "type": "number",
-            "example": 50,
+            "example": 18,
+            "default": 18,
             "minimum": 1,
             "maximum": 500
           },
@@ -21269,7 +21431,6 @@
           "cycleStartDate",
           "cycleEndDate",
           "seasonBagTarget",
-          "minimumBags",
           "recipientCount",
           "prizes"
         ]
@@ -23802,7 +23963,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED.",
+            "description": "For each id in failed, the error code its single-offer route refuses it with: OFFER_HAS_RESERVATIONS, OFFER_CANNOT_TOGGLE, OFFER_NOT_FOUND (missing or deleted), OFFER_CHANGED; or BULK_ACTION_INTERRUPTED for one the action did not finish (it stopped on an unexpected error at that offer, or before reaching it). The codes are BULK_OFFER_REFUSAL_CODES in @foodwaste/shared.",
             "example": {
               "66a1b2c3d4e5f6789012ab01": "OFFER_HAS_RESERVATIONS"
             }

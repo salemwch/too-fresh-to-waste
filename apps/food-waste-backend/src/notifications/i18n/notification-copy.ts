@@ -660,6 +660,35 @@ export function seasonWinnerCopy(
   }
 }
 
+/**
+ * A week before a season ends, to a player inside the prize ranks who has not
+ * saved the season's minimum bags yet (`SeasonQualifyReminderService`). The
+ * Arabic and French bodies name the bags without a counted noun, so one form
+ * reads right for every number.
+ */
+export function seasonQualifyReminderCopy(
+  locale: AppLocale,
+  p: { rank: number; bagsToQualify: number },
+): NoticeCopy {
+  switch (locale) {
+    case 'fr':
+      return {
+        title: 'Verrouillez votre place pour le grand prix',
+        body: `Vous êtes n° ${p.rank}. Sacs à sauver encore avant la fin de la saison pour vous qualifier : ${p.bagsToQualify}.`,
+      };
+    case 'ar':
+      return {
+        title: 'ثبّت مكانك في الجائزة الكبرى',
+        body: `أنت في المرتبة ${p.rank}. عدد الأكياس المتبقية لتتأهل قبل نهاية الموسم: ${p.bagsToQualify}.`,
+      };
+    default:
+      return {
+        title: 'Lock in your grand prize spot',
+        body: `You're #${p.rank}. Save ${p.bagsToQualify} more ${p.bagsToQualify === 1 ? 'bag' : 'bags'} before the season ends to qualify for the grand prize.`,
+      };
+  }
+}
+
 // ── The HTML wrapper around these notices ──────────────────────────────────
 
 export interface NoticeWrapperCopy {

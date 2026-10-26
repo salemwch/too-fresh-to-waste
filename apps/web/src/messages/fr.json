@@ -1773,6 +1773,7 @@
             "statusNotAllowed": "{count, plural, one {# n’est ni active ni en brouillon : elle ne peut être ni affichée ni masquée.} other {# ne sont ni actives ni en brouillon : elles ne peuvent être ni affichées ni masquées.}}",
             "changed": "{count, plural, one {# a changé pendant l’action : vérifiez-la et réessayez.} other {# ont changé pendant l’action : vérifiez-les et réessayez.}}",
             "notFound": "{count, plural, one {# n’existe plus : elle a été supprimée entre-temps.} other {# n’existent plus : elles ont été supprimées entre-temps.}}",
+            "interrupted": "{count, plural, one {# n’a pas été traitée : l’action s’est arrêtée sur une erreur inattendue. Vérifiez-la et réessayez.} other {# n’ont pas été traitées : l’action s’est arrêtée sur une erreur inattendue. Vérifiez-les et réessayez.}}",
             "other": "{count, plural, one {# n’a pas pu être modifiée.} other {# n’ont pas pu être modifiées.}}"
           },
           "badges": {
@@ -1780,6 +1781,7 @@
             "statusNotAllowed": "Statut non permis",
             "changed": "Modifiée entre-temps",
             "notFound": "Introuvable",
+            "interrupted": "Non traitée",
             "other": "Non modifiée"
           },
           "stillSelected": "Celles qui existent encore restent sélectionnées, prêtes pour un nouvel essai.",

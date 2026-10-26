@@ -85,6 +85,15 @@ So nothing that runs in production is affected any more, and the remaining paths
 take no attacker-controlled brace patterns — they glob hardcoded build paths.
 Still recorded in `pnpm.auditConfig.ignoreGhsas`, now on much narrower grounds.
 
+**Correction (2026-10-26).** "This patches the backend's direct `minimatch 10`
+production path" above is no longer true: the backend's direct `minimatch`
+dependency went with the RabbitMQ transport (4e6e7ca2). The
+`minimatch@^10>brace-expansion` override still applies: `minimatch 10.2.6` stays
+in the lockfile through `glob 13` (under `@sentry/bundler-plugin-core`,
+`@nestjs/cli` and `react-email`), `@stryker-mutator/core` and
+`@typescript-eslint/typescript-estree`. Only the reason the line gives is stale,
+not the override.
+
 **The audit gate itself was broken.** CI ran
 `pnpm audit --audit-level=high --recursive` and `security:check` ran
 `pnpm audit --recursive`; pnpm 10 has no `--recursive` flag for `audit`, so both

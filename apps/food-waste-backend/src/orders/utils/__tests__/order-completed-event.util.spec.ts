@@ -1,6 +1,3 @@
-import { plainToClass } from 'class-transformer';
-
-import { OrderCompletedEvent } from '../../../common/events';
 import { buildOrderCompletedEvent, CompletableOrder } from '../order-completed-event.util';
 
 const order = (overrides: Partial<CompletableOrder> = {}): CompletableOrder => ({
@@ -30,17 +27,6 @@ describe('buildOrderCompletedEvent', () => {
     );
 
     expect(event.metadata?.deliveryMode).toBe(expected);
-  });
-
-  it('keeps the delivery mode through the JSON round trip RabbitMQ makes', () => {
-    const sent = JSON.parse(
-      JSON.stringify(buildOrderCompletedEvent(order({ deliveryMode: 'delivery' }), completedAt)),
-    ) as object;
-
-    const received = plainToClass(OrderCompletedEvent, sent);
-
-    expect(received.metadata?.deliveryMode).toBe('delivery');
-    expect(received.metadata?.itemCount).toBe(3);
   });
 
   it('counts every bag and splits subtotal from total', () => {

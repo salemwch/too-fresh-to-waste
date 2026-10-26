@@ -4,6 +4,7 @@ import { useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCurrentHour, MS_PER_HOUR } from '@/hooks/useClock';
 import { serverMessage } from '@/lib/server-message';
+import { actionErrorToast } from '@/lib/action-error-toast';
 import {
   useOfferStats,
   useAdminOffers,
@@ -22,6 +23,7 @@ import {
 import { toast } from 'sonner';
 import { adminService } from '@/services/admin.service';
 import { Card, CardContent } from '@foodwaste/ui';
+import type { BulkOfferRefusalCode } from '@foodwaste/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -90,22 +92,26 @@ const EMPTY_EXPIRING: readonly ExpiringOfferItem[] = Object.freeze(
 ) as readonly ExpiringOfferItem[];
 
 /**
- * Why a bulk action refused an offer, as the page words it: one per refusal
- * code the API sends (`BulkOfferRefusalCode`), and `other` for a code this
- * page does not know, or an API that sends none (before `failedReasons`, a
- * reservation was its only refusal, but this page does not guess).
+ * Why a bulk action refused an offer, as the page words it: one per code the
+ * API sends (`BULK_OFFER_REFUSAL_CODES` in `@foodwaste/shared`, so a code
+ * added there does not compile until it has its wording here), and `other`
+ * for a code this page does not know, or an API that sends none (before
+ * `failedReasons`, a reservation was its only refusal, but this page does
+ * not guess).
  */
 const REFUSAL_BY_CODE = {
   OFFER_HAS_RESERVATIONS: 'reserved',
   OFFER_CANNOT_TOGGLE: 'statusNotAllowed',
   OFFER_CHANGED: 'changed',
   OFFER_NOT_FOUND: 'notFound',
-} as const;
+  BULK_ACTION_INTERRUPTED: 'interrupted',
+} as const satisfies Record<BulkOfferRefusalCode, string>;
 
 type Refusal = (typeof REFUSAL_BY_CODE)[keyof typeof REFUSAL_BY_CODE] | 'other';
 
 /** The order the notice lists the reasons in: the ones worth retrying first. */
 const REFUSAL_ORDER: readonly Refusal[] = Object.freeze([
+  'interrupted',
   'reserved',
   'changed',
   'statusNotAllowed',
@@ -122,8 +128,8 @@ function refusalOf(code: string | undefined): Refusal {
 /** No offer refused by the last bulk action: one identity, so the table's columns stay memoised. */
 const NO_REFUSED: ReadonlyMap<string, Refusal> = new Map<string, Refusal>();
 
-/** One toast for a failed bulk action: a new failure replaces the last instead of stacking. */
-const BULK_ERROR_TOAST_ID = 'admin-offers-bulk-error';
+/** One toast for a failed bulk request, taken down by the next one the API answers. */
+const bulkError = actionErrorToast('admin-offers-bulk-error');
 
 function fmtPct(v: number) {
   return `${Math.round(v * 100)}%`;
@@ -1021,6 +1027,7 @@ export default function AdminOffersPage() {
    */
   const settleBulk = useCallback(
     (result: BulkOfferActionResult) => {
+      bulkError.clear();
       const reasons = new Map(
         result.failed.map(id => [id, refusalOf(result.failedReasons?.[id])] as const),
       );
@@ -1033,14 +1040,10 @@ export default function AdminOffersPage() {
     [t],
   );
 
-  // A failed request changed nothing: it says so until dismissed (DESIGN.md §13.10).
+  // A failed request changed nothing: it says so until dismissed (DESIGN.md §13.10),
+  // or until the next request is answered (`settleBulk`).
   const showBulkError = useCallback(
-    (error: unknown) => {
-      toast.error(serverMessage(error) ?? t('bulk.result.error'), {
-        id: BULK_ERROR_TOAST_ID,
-        duration: Infinity,
-      });
-    },
+    (error: unknown) => bulkError.show(serverMessage(error) ?? t('bulk.result.error')),
     [t],
   );
 

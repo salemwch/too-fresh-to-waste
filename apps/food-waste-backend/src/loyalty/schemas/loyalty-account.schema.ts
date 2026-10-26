@@ -62,6 +62,40 @@ export interface PointReason {
   params?: PointReasonParams;
 }
 
+/**
+ * On an order's points row while its `order.completed` work is not all done:
+ * what the retry needs, and when it runs. Written with the points, in the same
+ * update, and removed by the run that finishes every step, so an order whose
+ * points were paid cannot lose the rest of its work. The catch-up sweep
+ * (`OrderEventsListener.retryDueOrderCompletions`) runs it at
+ * `nextAttemptAt`; after the last retry `nextAttemptAt` is removed and
+ * `parkedAt` set, for a person to look at.
+ */
+@Schema({ _id: false })
+export class OrderCompletionPending {
+  /** The merchant's user id, as the event carried it (not cast: the retry passes it on). */
+  @Prop({ type: String, required: true })
+  merchantId!: string;
+
+  @Prop({ type: Date, required: true })
+  completedAt!: Date;
+
+  @Prop({ type: Number, required: true })
+  bags!: number;
+
+  /** Retries the sweep has taken so far. */
+  @Prop({ type: Number, default: 0 })
+  attempts!: number;
+
+  @Prop({ type: Date })
+  nextAttemptAt?: Date | undefined;
+
+  @Prop({ type: Date })
+  parkedAt?: Date | undefined;
+}
+
+export const OrderCompletionPendingSchema = SchemaFactory.createForClass(OrderCompletionPending);
+
 @Schema({ _id: false })
 export class PointTransaction {
   @Prop({ required: true })
@@ -124,6 +158,19 @@ export class PointTransaction {
    */
   @Prop({ type: [String], default: undefined })
   orderEffectsPending?: string[] | undefined;
+
+  /**
+   * On an order's points row only: set with `streakBagsCounted: true` by the
+   * update that counts its bags, and taken off by the purchase-streak claim
+   * that this order makes. The claim and its points commit in one
+   * transaction, so a failed payment leaves the flag, and the retry of the
+   * same order claims the bonus (once: the claim requires and removes it).
+   */
+  @Prop({ type: Boolean })
+  streakClaimOpen?: boolean | undefined;
+
+  @Prop({ type: OrderCompletionPendingSchema, default: undefined })
+  completionPending?: OrderCompletionPending | undefined;
 }
 
 @Schema({ _id: false })
@@ -493,6 +540,14 @@ export class LoyaltyAccount {
 
   @Prop({ type: HeroWallConsent, default: () => ({}) })
   heroWall!: HeroWallConsent;
+
+  /**
+   * The season whose "spot locked in" sheet this player has seen
+   * (`SeasonProgressService.markLockedInSeen`): the app shows it once per
+   * season, on any device. Null until the first one.
+   */
+  @Prop({ type: Types.ObjectId, ref: 'VotingCycle', default: null })
+  seasonLockedInSeenCycleId?: Types.ObjectId | null;
 }
 
 export type LoyaltyAccountDocument = LoyaltyAccount & Document;
@@ -522,6 +577,16 @@ LoyaltyAccountSchema.index({ 'friendReferrals.friendUserId': 1 });
 LoyaltyAccountSchema.index({ 'friendReferrals.status': 1, 'friendReferrals.expiresAt': 1 });
 LoyaltyAccountSchema.index({ 'businessReferrals.businessUserId': 1 });
 LoyaltyAccountSchema.index({ 'businessReferrals.status': 1, 'businessReferrals.expiresAt': 1 });
+
+/**
+ * Serves the order-completion retry sweep (`LoyaltyService.leaseDueOrderCompletions`):
+ * `nextAttemptAt <= now`. Sparse, so it holds only the accounts with an order
+ * whose work is waiting for a retry (nearly none), not one entry per account.
+ */
+LoyaltyAccountSchema.index(
+  { 'pointsHistory.completionPending.nextAttemptAt': 1 },
+  { sparse: true },
+);
 
 /**
  * Serves the first stage of the Heroes Wall query (`HeroWallService.computeWall`):

@@ -1,5 +1,8 @@
 # Event Publishers Status Report
 
+> Removed 2026-10-26: the RabbitMQ transport this report describes is gone;
+> every event goes through EventBusService on EventEmitter2.
+
 **Date:** 2026-01-23 **Purpose:** Identify which modules publish events to
 RabbitMQ
 
@@ -72,11 +75,12 @@ export class UserManagementService {
 
 ## Users Module ❌ NOT PUBLISHING
 
-**Status:** ⚠️ **Listeners ready, but services don't emit events**
+**Status:** ⚠️ **No listeners, and services don't emit events**
 
 ### Current State
 
-**Event Definitions:** ✅ Created (`src/users/events/user.events.ts`)
+**Event Definitions:** deleted on 2026-10-26 (286c604f), with the three
+listeners no module registered (`src/users/events/user.events.ts`)
 
 14 events defined:
 
@@ -85,11 +89,8 @@ export class UserManagementService {
 - 1 privacy event (consent updated)
 - 1 account restoration event
 
-**Listeners:** ✅ All migrated to RabbitMQ
-
-- `user-lifecycle-events.listener.ts` (8 handlers)
-- `user-security-events.listener.ts` (5 handlers)
-- `user-privacy-events.listener.ts` (1 handler)
+**Listeners:** none. The three users listeners (lifecycle, security, privacy)
+were registered in no module, only logged, and were deleted.
 
 **Publishers:** ❌ **NOT IMPLEMENTED**
 
@@ -113,8 +114,7 @@ From `EVENTS_SUMMARY.md:109-119`:
 - [ ] Implement listener business logic (replace TODOs)
 ```
 
-**Impact:** Users module has listeners ready to receive events via RabbitMQ, but
-nothing is publishing those events yet.
+**Impact:** nothing publishes these events and nothing listens for them.
 
 ### Example: What's Needed
 

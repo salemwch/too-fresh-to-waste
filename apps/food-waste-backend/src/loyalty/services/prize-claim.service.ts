@@ -1,11 +1,12 @@
 import { randomBytes } from 'crypto';
 
-import { DEFAULT_SEASON_DISCOUNT_PERCENT } from '@foodwaste/shared';
+import { DEFAULT_SEASON_DISCOUNT_PERCENT, MIN_BAGS_FOR_DISCOUNT } from '@foodwaste/shared';
 import {
   Injectable,
   Logger,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -19,8 +20,10 @@ import { VotingCycle, type VotingCycleDocument } from '../../voting/schemas/voti
 import {
   hasFrozenStandings,
   SeasonStandingsService,
+  type VotingWinnerRow,
 } from '../../voting/services/season-standings.service';
 import { findClaimableSeason, hasGrandPrize } from '../../voting/utils/claimable-season.util';
+import { grandPrizeBagBar, winsOnceQualified } from '../../voting/utils/season-bags.util';
 import { outranking } from '../constants/leaderboard-ranking';
 import { LoyaltyAccount, LoyaltyAccountDocument } from '../schemas/loyalty-account.schema';
 import {
@@ -31,16 +34,6 @@ import {
 } from '../schemas/prize-claim.schema';
 
 import { appError } from '../../common/errors';
-/**
- * Bags a user must have saved to place on the leaderboard at all, and so to
- * qualify for the discount.
- *
- * One: the entry price is taking part. Voting has a much higher bar
- * (`VotingCycle.minimumBags`, 25) because voting steers the prize; the
- * discount only rewards what you personally saved.
- */
-const MIN_BAGS_FOR_DISCOUNT = 1;
-
 /**
  * One message for both duplicate-claim paths — the pre-check and the unique
  * index — so the user cannot tell which one caught them.
@@ -113,15 +106,31 @@ export class PrizeClaimService {
         eligiblePrizeType: null,
         rank: null,
         targetReached: false,
-        recipientCount: 0,
+        // No season has closed: no cutoff to report. The app keeps its own
+        // default rather than drawing one at 0 ("Top 0").
+        recipientCount: null,
         // No season has ended: the percent a season runs at unless set.
         discountPercent: DEFAULT_SEASON_DISCOUNT_PERCENT,
+        bagsShort: null,
       };
     }
 
     const place = await this.getSeasonPlace(userId, season);
     const rank = place.ranked ? place.rank : null;
-    const eligiblePrizeType = this.eligiblePrizeType(rank, season);
+    // One winners walk answers both: on a season not frozen it reads the ranking.
+    const winners =
+      rank !== null && hasGrandPrize(season) ? await this.seasonStandings.winners(season) : [];
+    const eligiblePrizeType =
+      rank === null
+        ? null
+        : winners.some(w => w.userId === userId)
+          ? PrizeType.GRAND_PRIZE
+          : PrizeType.DISCOUNT;
+
+    const bagsShort =
+      rank === null || eligiblePrizeType === PrizeType.GRAND_PRIZE
+        ? null
+        : await this.bagsShortOf(userId, season, rank, winners);
 
     const existing = await this.prizeClaimModel.findOne({
       userId: new Types.ObjectId(userId),
@@ -138,11 +147,14 @@ export class PrizeClaimService {
       recipientCount: season.recipientCount,
       // The percent the app prints on the discount; the season's, set by the admin.
       discountPercent: season.discountPercent,
+      // How many bags kept a ranked player from the grand prize, or null.
+      bagsShort,
     };
   }
 
   async claimDiscount(userId: string, establishmentId: string) {
     const season = await this.requireEndedSeason();
+    await this.requireActiveClaimant(userId, season);
     const { rank, totalPoints } = await this.requireSeasonPlace(userId, season);
 
     /*
@@ -151,12 +163,14 @@ export class PrizeClaimService {
      * grand prize claim makes. A season that fell short, or one nobody voted
      * in, pays everyone a discount, top ranks included.
      *
-     * How many rank as winners is the season's `recipientCount`, set by the
-     * admin per cycle. It used to be a hardcoded 3 here while the voting path
-     * read `recipientCount` (5 on every existing cycle), so ranks 4 and 5 were
-     * told they had won by one screen and refused by the other.
+     * Who wins it is `SeasonStandingsService.winners`, the list the grand
+     * prize claim reads: the first `recipientCount` ranks whose bags in the
+     * season reach its `minimumBags`. A top rank short of the bags is passed
+     * over and claims the discount; the next qualified rank is steered to the
+     * grand prize (owner, 2026-10-26). It used to be a hardcoded 3 here while
+     * the voting path read `recipientCount`, so the two screens disagreed.
      */
-    if (hasGrandPrize(season) && rank <= season.recipientCount) {
+    if (await this.winsGrandPrize(userId, season)) {
       throw new BadRequestException(appError('LEADERBOARD_CLAIM_GRAND_PRIZE'));
     }
 
@@ -191,25 +205,47 @@ export class PrizeClaimService {
   }
 
   /**
-   * Which prize this rank qualifies for, given how the season ended.
+   * Does this user win the season's grand prize? Only when the season elected
+   * one (`hasGrandPrize`: its goal was met and the community voted) and the
+   * user is among its winners (`SeasonStandingsService.winners`).
    *
-   * Two payouts with different rules: the grand prize is collective and exists
-   * only when the season elected one (`hasGrandPrize`: its goal was met and
-   * the community voted); the discount voucher is the personal payout for the
-   * points you earned yourself. A season without a grand prize pays everyone
-   * a discount, the top ranks included. An unranked user qualifies for
-   * neither: null.
+   * Two payouts with different rules: the grand prize is collective, the
+   * discount voucher the personal payout for the points you earned yourself.
+   * A ranked player who does not win the grand prize, a season without one
+   * included, is paid the discount.
    */
-  private eligiblePrizeType(
-    rank: number | null,
-    season: Pick<VotingCycle, 'winnerPrizeId' | 'recipientCount'>,
-  ): PrizeType | null {
-    if (rank === null) {
+  private async winsGrandPrize(userId: string, season: VotingCycleDocument): Promise<boolean> {
+    if (!hasGrandPrize(season)) {
+      return false;
+    }
+    const winners = await this.seasonStandings.winners(season);
+    return winners.some(w => w.userId === userId);
+  }
+
+  /**
+   * The bags this ranked player missed the grand prize by, for the result
+   * card ("3 bags short"), or null when the bags were not what kept them
+   * from it: the season elected no grand prize, they reached the bar, or
+   * their rank would not have won even with the bags
+   * (`winsOnceQualified` over the season's winners). Counted as the winners
+   * were, up to the close.
+   */
+  private async bagsShortOf(
+    userId: string,
+    season: VotingCycleDocument,
+    rank: number,
+    winners: VotingWinnerRow[],
+  ): Promise<number | null> {
+    if (!hasGrandPrize(season)) {
       return null;
     }
-    return rank <= season.recipientCount && hasGrandPrize(season)
-      ? PrizeType.GRAND_PRIZE
-      : PrizeType.DISCOUNT;
+    const bar = grandPrizeBagBar(season);
+    const until = season.standingsFrozenAt ?? season.cycleEndDate;
+    const bags = await this.seasonStandings.bagsOf(userId, season, until);
+    if (bags >= bar) {
+      return null;
+    }
+    return winsOnceQualified(winners, season.recipientCount, { userId, rank }) ? bar - bags : null;
   }
 
   /**
@@ -226,6 +262,20 @@ export class PrizeClaimService {
   private async getEndedSeason() {
     const season = await findClaimableSeason(this.seasonModel);
     return season;
+  }
+
+  /**
+   * A frozen season's prize is claimed only by an account ACTIVE now, with its
+   * loyalty account switched on (owner, 2026-10-26): suspended, blocked,
+   * closed or anonymised since the close, the claim waits for a restore inside
+   * the claim window. Checked first, so such an account learns why before
+   * anything else. A season ranked live already leaves a switched-off loyalty
+   * account unranked (`getLivePlace`).
+   */
+  private async requireActiveClaimant(userId: string, season: VotingCycleDocument) {
+    if (hasFrozenStandings(season) && !(await this.seasonStandings.mayClaim(userId))) {
+      throw new ForbiddenException(appError('ACCOUNT_INACTIVE'));
+    }
   }
 
   private async requireEndedSeason() {

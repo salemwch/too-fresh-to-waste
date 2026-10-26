@@ -24,7 +24,6 @@
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db
  */
 
-import { Nack } from '@golevelup/nestjs-rabbitmq';
 import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Schema, Types } from 'mongoose';
 
@@ -253,6 +252,30 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       return query;
     }) as never);
     return () => staged;
+  };
+
+  /**
+   * The credit of a `code` award fails at the database, `times` times: the
+   * write that pushes its ledger row throws, whichever service makes it.
+   * Returns how many writes failed.
+   */
+  const failCreditOf = (code: string, times = 1): (() => number) => {
+    const real = accounts.findOneAndUpdate.bind(accounts) as unknown as (
+      ...args: unknown[]
+    ) => unknown;
+    let failed = 0;
+    jest.spyOn(accounts, 'findOneAndUpdate').mockImplementation(((
+      filter: unknown,
+      update: { $push?: { pointsHistory?: Row } },
+      options: unknown,
+    ) => {
+      if (failed < times && update.$push?.pointsHistory?.['reasonCode'] === code) {
+        failed += 1;
+        throw new Error('ledger unavailable');
+      }
+      return real(filter, update, options);
+    }) as never);
+    return () => failed;
   };
 
   const statsOf = async (userId: string): Promise<Stats> =>
@@ -1032,18 +1055,19 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
   });
 
   describe('a bonus whose points fail to pay', () => {
-    it('gives back the slot, the bags and the window, logs it, rethrows, and pays on the next pickup', async () => {
+    it('the claim never commits without its points: slot, bags and window stay, it is logged, rethrown, and the next pickup pays', async () => {
       const now = new Date('2026-12-15T10:00:00.000Z');
       freezeAt(now);
       await season(S2_START, S2_END, 'ACTIVE');
       const window = openWindow(now, 14, { completionsThisSeason: 5, seasonStartDate: S2_START });
       const userId = await accountWith({ purchaseStreak: window });
-      jest.spyOn(loyalty, 'addPoints').mockRejectedValueOnce(new Error('ledger unavailable'));
+      const failed = failCreditOf('PURCHASE_STREAK');
       const logError = jest.spyOn(loggerOf(gamification), 'error');
 
       await expect(gamification.updatePurchaseStreak(userId, 1)).rejects.toThrow(
         'ledger unavailable',
       );
+      expect(failed()).toBe(1);
 
       expect(await purchaseStreakOf(userId)).toMatchObject({
         bagsThisPeriod: 15,
@@ -1131,39 +1155,170 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
   });
 
   /**
-   * The login's atomic update stores the season counter with today's 2 points
-   * before `addPoints` runs. When the credit itself fails, those 2 points were
-   * never paid, and a counter trusted as written would still spend them
-   * against the cap.
+   * L1-3 / L1-4: the login's streak write and its points commit together. A
+   * login whose points fail to pay leaves the account as it was: the day is
+   * not consumed (a retry pays it) and the season counter never holds points
+   * that were not paid, whatever else fails with it.
    */
   describe('a login whose points fail to pay', () => {
-    it('logs it, rethrows, and the next login counts the season from the ledger', async () => {
+    const before = (now: Date): Row => ({
+      currentStreak: 3,
+      longestStreak: 3,
+      lastLoginDate: new Date(now.getTime() - 30 * HOUR_MS),
+      pointsEarnedThisSeason: 118,
+      seasonStartDate: S2_START,
+      seasonCountedAt: new Date(now.getTime() - 30 * HOUR_MS),
+    });
+
+    it('does not consume the day: the streak and the season counter are unchanged, and a retry pays it', async () => {
       const now = new Date('2026-12-15T10:00:00.000Z');
       freezeAt(now);
       await season(S2_START, S2_END, 'ACTIVE');
-      const paid = rowsFrom(new Date('2026-10-02T09:00:00.000Z'), 59, at => loginRow(at));
+      const userId = await accountWith({
+        loginStreak: before(now),
+        pointsHistory: rowsFrom(new Date('2026-10-02T09:00:00.000Z'), 59, at => loginRow(at)),
+      });
+      const failed = failCreditOf('DAILY_LOGIN_STREAK');
+      const logError = jest.spyOn(loggerOf(gamification), 'error');
+
+      await expect(gamification.recordDailyLogin(userId)).rejects.toThrow('ledger unavailable');
+
+      expect(failed()).toBe(1);
+      expect(await loginStreakOf(userId)).toEqual(before(now));
+      expect((await stored(userId))['availablePoints']).toBe(0);
+      const logged = logError.mock.calls.map(call => String(call[0]));
+      expect(logged.some(line => line.includes(userId) && line.includes('2 points'))).toBe(true);
+
+      // The same moment: the day was never taken.
+      await expect(gamification.recordDailyLogin(userId)).resolves.toEqual({
+        streakDays: 4,
+        pointsAwarded: 2,
+      });
+      expect(await rowsWithCode(userId, 'DAILY_LOGIN_STREAK')).toHaveLength(60);
+      expect(await loginStreakOf(userId)).toMatchObject({
+        currentStreak: 4,
+        pointsEarnedThisSeason: LOGIN_CAP,
+      });
+      expect((await stored(userId))['availablePoints']).toBe(2);
+    });
+
+    // The previous version wrote the counter first and, on a failed credit,
+    // cleared its stamp in a second write. When that write failed too (the same
+    // outage), its error replaced the original and the counter kept 2 unpaid
+    // points against the cap.
+    it('with every other write to the account failing too, the original error is thrown and no unpaid point is counted', async () => {
+      const now = new Date('2026-12-15T10:00:00.000Z');
+      freezeAt(now);
+      await season(S2_START, S2_END, 'ACTIVE');
+      const userId = await accountWith({
+        loginStreak: before(now),
+        pointsHistory: rowsFrom(new Date('2026-10-02T09:00:00.000Z'), 59, at => loginRow(at)),
+      });
+      failCreditOf('DAILY_LOGIN_STREAK');
+      jest.spyOn(accounts, 'updateOne').mockImplementation((() => {
+        throw new Error('account unavailable');
+      }) as never);
+
+      await expect(gamification.recordDailyLogin(userId)).rejects.toThrow('ledger unavailable');
+      jest.restoreAllMocks();
+
+      expect(await loginStreakOf(userId)).toEqual(before(now));
+      expect(await login(userId)).toBe(2);
+      expect(await loginStreakOf(userId)).toMatchObject({ pointsEarnedThisSeason: LOGIN_CAP });
+      expect(await rowsWithCode(userId, 'DAILY_LOGIN_STREAK')).toHaveLength(60);
+    });
+  });
+
+  /**
+   * Owner decision 6 (2026-10-26): the login-streak day count restarts at each
+   * season start, like every other season counter (the purchase-streak window
+   * restarts the same way, keyed on the stored `seasonStartDate`).
+   */
+  describe('the login-streak day count restarts each season', () => {
+    const N1_START = S2_START;
+
+    it('the last day of season N continues the streak; the first login of season N+1 is day 1', async () => {
+      const lastDayOfN = new Date(N1_START.getTime() - 2 * HOUR_MS);
+      freezeAt(lastDayOfN);
+      await season(S1_START, N1_START, 'COMPLETED');
+      await season(N1_START, S2_END, 'ACTIVE');
+      const userId = await accountWith({
+        loginStreak: {
+          currentStreak: 5,
+          longestStreak: 5,
+          lastLoginDate: new Date(lastDayOfN.getTime() - 25 * HOUR_MS),
+          pointsEarnedThisSeason: 10,
+          seasonStartDate: S1_START,
+          seasonCountedAt: new Date(lastDayOfN.getTime() - 25 * HOUR_MS),
+        },
+      });
+
+      await expect(gamification.recordDailyLogin(userId)).resolves.toEqual({
+        streakDays: 6,
+        pointsAwarded: 2,
+      });
+
+      // 25 hours later: consecutive, but in season N+1.
+      moveTo(later(25 * HOUR_MS));
+      await expect(gamification.recordDailyLogin(userId)).resolves.toEqual({
+        streakDays: 1,
+        pointsAwarded: 2,
+      });
+      expect(await loginStreakOf(userId)).toMatchObject({
+        currentStreak: 1,
+        longestStreak: 6,
+        seasonStartDate: N1_START,
+        pointsEarnedThisSeason: 2,
+      });
+
+      moveTo(later(25 * HOUR_MS));
+      await expect(gamification.recordDailyLogin(userId)).resolves.toEqual({
+        streakDays: 2,
+        pointsAwarded: 2,
+      });
+    });
+
+    it('the stats show day 0 in a new season before its first login', async () => {
+      const now = new Date(N1_START.getTime() + HOUR_MS);
+      freezeAt(now);
+      await season(S1_START, N1_START, 'COMPLETED');
+      await season(N1_START, S2_END, 'ACTIVE');
+      const userId = await accountWith({
+        loginStreak: {
+          currentStreak: 5,
+          longestStreak: 5,
+          lastLoginDate: new Date(now.getTime() - 3 * HOUR_MS),
+          pointsEarnedThisSeason: 10,
+          seasonStartDate: S1_START,
+          seasonCountedAt: new Date(now.getTime() - 3 * HOUR_MS),
+        },
+      });
+
+      expect((await statsOf(userId))['loginStreak']).toMatchObject({
+        currentStreak: 0,
+        longestStreak: 5,
+      });
+    });
+
+    // Guard against over-restarting: an account never counted in any season
+    // (stored before the season counters) keeps its streak, as the purchase
+    // window does.
+    it('an account whose season was never stored keeps its streak', async () => {
+      const now = new Date('2026-12-15T10:00:00.000Z');
+      freezeAt(now);
+      await season(S2_START, S2_END, 'ACTIVE');
       const userId = await accountWith({
         loginStreak: {
           currentStreak: 3,
           longestStreak: 3,
           lastLoginDate: new Date(now.getTime() - 30 * HOUR_MS),
-          pointsEarnedThisSeason: 118,
-          seasonStartDate: S2_START,
-          seasonCountedAt: new Date(now.getTime() - 30 * HOUR_MS),
         },
-        pointsHistory: paid,
       });
-      jest.spyOn(loyalty, 'addPoints').mockRejectedValueOnce(new Error('ledger unavailable'));
-      const logError = jest.spyOn(loggerOf(gamification), 'error');
 
-      await expect(gamification.recordDailyLogin(userId)).rejects.toThrow('ledger unavailable');
-      const logged = logError.mock.calls.map(call => String(call[0]));
-      expect(logged.some(line => line.includes(userId) && line.includes('2 points'))).toBe(true);
-
-      moveTo(later(25 * HOUR_MS));
-      expect(await login(userId)).toBe(2);
-      expect(await rowsWithCode(userId, 'DAILY_LOGIN_STREAK')).toHaveLength(60);
-      expect(await loginStreakOf(userId)).toMatchObject({ pointsEarnedThisSeason: LOGIN_CAP });
+      await expect(gamification.recordDailyLogin(userId)).resolves.toEqual({
+        streakDays: 4,
+        pointsAwarded: 2,
+      });
     });
   });
 
@@ -1223,7 +1378,10 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
   });
 
   describe('a pickup is judged in the season it completed in', () => {
-    it('a pickup from the previous season, processed after the next one started, is not counted into it', async () => {
+    // A retried order (`retryDueOrderCompletions`, up to ~10h20m later) can
+    // run after the next season started. Mutation: the season is read from
+    // the time the step runs, and the order's bags are dropped.
+    it('a pickup from the previous season, retried after the next one started, counts in its own season', async () => {
       const processed = new Date(S2_START.getTime() + HOUR_MS);
       freezeAt(processed);
       await season(S1_START, S2_START, 'COMPLETED');
@@ -1234,17 +1392,129 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
           seasonStartDate: S1_START,
         }),
       });
+
+      expect(await pickupAt(userId, 1, new Date(S2_START.getTime() - HOUR_MS))).toBe(true);
+
+      expect(await purchaseStreakOf(userId)).toMatchObject({
+        bagsThisPeriod: 0,
+        completionsThisSeason: 1,
+        seasonStartDate: S1_START,
+      });
+      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
+    });
+
+    // Its season's window is gone (the next season's first pickup restarted
+    // it), so the order counts into neither season. Mutation: the guard on a
+    // later stored season goes, and the step rewinds the account to the old one.
+    it('once the account has moved on to the next season, a pickup of the previous one counts into neither', async () => {
+      const processed = new Date(S2_START.getTime() + HOUR_MS);
+      freezeAt(processed);
+      await season(S1_START, S2_START, 'COMPLETED');
+      await season(S2_START, S2_END, 'ACTIVE');
+      const userId = await accountWith({
+        purchaseStreak: openWindow(processed, 14, {
+          completionsThisSeason: 0,
+          seasonStartDate: S2_START,
+        }),
+      });
       const logWarn = jest.spyOn(loggerOf(gamification), 'warn');
 
       expect(await pickupAt(userId, 1, new Date(S2_START.getTime() - HOUR_MS))).toBe(false);
 
       expect(await purchaseStreakOf(userId)).toMatchObject({
         bagsThisPeriod: 14,
-        seasonStartDate: S1_START,
+        completionsThisSeason: 0,
+        seasonStartDate: S2_START,
       });
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(0);
       expect(logWarn.mock.calls.some(call => String(call[0]).includes(userId))).toBe(true);
     });
+
+    // The next season's first pickup lands between this step's read and its
+    // count. Mutation: the count drops its filter on the season, and the old
+    // season's bags are added to the new season's window.
+    it.each([
+      ['with no order', false],
+      ['for an order (its points row not yet counted)', true],
+    ] as const)(
+      'a pickup of the previous season never adds its bags to the next season the account moved to meanwhile, %s',
+      async (_label, withOrder) => {
+        const processed = new Date(S2_START.getTime() + HOUR_MS);
+        const pickedUpAt = new Date(S2_START.getTime() - HOUR_MS);
+        freezeAt(processed);
+        await season(S1_START, S2_START, 'COMPLETED');
+        await season(S2_START, S2_END, 'ACTIVE');
+        const orderId = new Types.ObjectId();
+        const userId = await accountWith({
+          purchaseStreak: openWindow(processed, 14, {
+            completionsThisSeason: 0,
+            seasonStartDate: S1_START,
+          }),
+          pointsHistory: withOrder
+            ? [
+                {
+                  amount: 10,
+                  type: 'earned',
+                  reason: 'Order pickup completed - 1 bag(s)',
+                  reasonCode: 'ORDER_PICKUP',
+                  orderId,
+                  streakBagsCounted: false,
+                  createdAt: pickedUpAt,
+                },
+              ]
+            : [],
+        });
+        const real = accounts.findOneAndUpdate.bind(accounts) as unknown as (
+          ...args: unknown[]
+        ) => StagedQuery;
+        let staged = false;
+        jest.spyOn(accounts, 'findOneAndUpdate').mockImplementation(((
+          filter: unknown,
+          update: { $inc?: Row },
+          options: unknown,
+        ) => {
+          const query = real(filter, update, options);
+          const counting = Number(update.$inc?.['purchaseStreak.bagsThisPeriod'] ?? 0) > 0;
+          if (!staged && counting) {
+            staged = true;
+            const exec = query.exec.bind(query);
+            query.exec = async () => {
+              await accounts.collection.updateOne(
+                { userId: new Types.ObjectId(userId) },
+                {
+                  $set: {
+                    'purchaseStreak.seasonStartDate': S2_START,
+                    'purchaseStreak.bagsThisPeriod': 3,
+                    'purchaseStreak.periodStartDate': processed,
+                  },
+                },
+              );
+              const result = await exec();
+              return result;
+            };
+          }
+          return query;
+        }) as never);
+
+        const purchaseFor = gamification.updatePurchaseStreak.bind(gamification) as unknown as (
+          ...args: unknown[]
+        ) => Promise<{ completed: boolean }>;
+        const result = await purchaseFor(
+          userId,
+          1,
+          pickedUpAt,
+          ...(withOrder ? [orderId.toHexString()] : []),
+        );
+
+        expect(result.completed).toBe(false);
+        expect(staged).toBe(true);
+        expect(await purchaseStreakOf(userId)).toMatchObject({
+          bagsThisPeriod: 3,
+          seasonStartDate: S2_START,
+        });
+        expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(0);
+      },
+    );
 
     // Passes on the unpatched service too, which ignored the completion time
     // altogether. It guards the other side of the previous case: the new rule
@@ -1593,73 +1863,6 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
     });
   });
 
-  describe('undoing a claim', () => {
-    // Mutation: the undo always restores the window start it saw before the
-    // claim, wiping a later window another pickup opened meanwhile.
-    it('keeps a later window start that another pickup wrote before the undo', async () => {
-      const now = new Date('2026-12-15T10:00:00.000Z');
-      freezeAt(now);
-      await season(S2_START, S2_END, 'ACTIVE');
-      const window = openWindow(now, 14, { completionsThisSeason: 5, seasonStartDate: S2_START });
-      const userId = await accountWith({ purchaseStreak: window });
-      const laterWindow = new Date(now.getTime() + HOUR_MS);
-      jest.spyOn(loyalty, 'addPoints').mockImplementationOnce(async () => {
-        await accounts.collection.updateOne(
-          { userId: new Types.ObjectId(userId) },
-          { $set: { 'purchaseStreak.periodStartDate': laterWindow } },
-        );
-        throw new Error('ledger unavailable');
-      });
-
-      await expect(gamification.updatePurchaseStreak(userId, 1)).rejects.toThrow(
-        'ledger unavailable',
-      );
-
-      expect(await purchaseStreakOf(userId)).toMatchObject({
-        periodStartDate: laterWindow,
-        bagsThisPeriod: 15,
-        completionsThisSeason: 5,
-      });
-    });
-
-    // Mutation: the undo matches the account alone, and gives the old
-    // season's slot and bags back into the season another pickup opened.
-    it('leaves alone a new season another pickup applied before the undo', async () => {
-      const now = new Date('2026-12-15T10:00:00.000Z');
-      freezeAt(now);
-      await season(S2_START, S2_END, 'ACTIVE');
-      const window = openWindow(now, 14, { completionsThisSeason: 5, seasonStartDate: S2_START });
-      const userId = await accountWith({ purchaseStreak: window });
-      const s3Start = new Date(now.getTime() + SECOND_MS);
-      const newSeason = {
-        'purchaseStreak.seasonStartDate': s3Start,
-        'purchaseStreak.completionsThisSeason': 0,
-        'purchaseStreak.bagsThisPeriod': 3,
-        'purchaseStreak.periodStartDate': s3Start,
-      };
-      jest.spyOn(loyalty, 'addPoints').mockImplementationOnce(async () => {
-        await accounts.collection.updateOne(
-          { userId: new Types.ObjectId(userId) },
-          { $set: newSeason },
-        );
-        throw new Error('ledger unavailable');
-      });
-
-      await expect(gamification.updatePurchaseStreak(userId, 1)).rejects.toThrow(
-        'ledger unavailable',
-      );
-
-      expect(await purchaseStreakOf(userId)).toMatchObject({
-        seasonStartDate: s3Start,
-        completionsThisSeason: 0,
-        bagsThisPeriod: 3,
-        periodStartDate: s3Start,
-        // Lifetime, not per season: the unpaid bonus comes off it either way.
-        totalStreaksCompleted: 0,
-      });
-    });
-  });
-
   /**
    * `activateCycle` moves a DRAFT to ACTIVE with no check on its start date
    * (`VotingService.activateCycle`), so an ACTIVE cycle that starts in the
@@ -1764,10 +1967,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       const listener = listenerFor();
 
       await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
-      // The broker's copy of the same event, after its JSON round trip.
-      await listener.handleOrderCompletedRabbitMQ(
-        JSON.parse(JSON.stringify(completed(userId, orderId, 8))) as object,
-      );
+      await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
 
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
       expect(await purchaseStreakOf(userId)).toMatchObject({
@@ -1776,7 +1976,30 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       });
     });
 
-    it('the in-process event and the broker copy, processed at the same moment, count the bags once', async () => {
+    // An order claims at most once, however often its work runs: the bags
+    // past 15 wait for the next pickup. Mutation: the claim no longer requires
+    // (and removes) the order's open claim, and a redelivery claims again.
+    it('an order that fills the window twice over claims one bonus, delivered once or twice at once', async () => {
+      freezeAt(now);
+      await season(S2_START, S2_END, 'ACTIVE');
+      const userId = await nearlyFull();
+      const orderId = new Types.ObjectId().toHexString();
+      const listener = listenerFor();
+
+      await Promise.all([
+        listener.handleOrderCompletedLegacy(completed(userId, orderId, 30)),
+        listener.handleOrderCompletedLegacy(completed(userId, orderId, 30)),
+      ]);
+      await listener.handleOrderCompletedLegacy(completed(userId, orderId, 30));
+
+      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
+      expect(await purchaseStreakOf(userId)).toMatchObject({
+        bagsThisPeriod: 29,
+        completionsThisSeason: 1,
+      });
+    });
+
+    it('the same event processed twice at the same moment counts the bags once', async () => {
       freezeAt(now);
       await season(S2_START, S2_END, 'ACTIVE');
       const userId = await nearlyFull();
@@ -1785,9 +2008,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
 
       await Promise.all([
         listener.handleOrderCompletedLegacy(completed(userId, orderId, 8)),
-        listener.handleOrderCompletedRabbitMQ(
-          JSON.parse(JSON.stringify(completed(userId, orderId, 8))) as object,
-        ),
+        listener.handleOrderCompletedLegacy(completed(userId, orderId, 8)),
       ]);
 
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
@@ -1816,33 +2037,6 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
       await listener.handleOrderCompletedLegacy(completed(userId, orderId, 8));
 
-      expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
-      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
-      expect(await purchaseStreakOf(userId)).toMatchObject({
-        bagsThisPeriod: 7,
-        completionsThisSeason: 1,
-      });
-    });
-
-    // Mutation: the listener swallows a failed step and acknowledges the
-    // message, so nothing ever delivers it again and the order's remaining
-    // effects (its bags, the merchant's referral count) are lost.
-    it('a step that fails is requeued by the broker, and the redelivery finishes the order', async () => {
-      freezeAt(now);
-      await season(S2_START, S2_END, 'ACTIVE');
-      const userId = await nearlyFull();
-      const orderId = new Types.ObjectId().toHexString();
-      const listener = listenerFor();
-      jest
-        .spyOn(gamification, 'updatePurchaseStreak')
-        .mockRejectedValueOnce(new Error('write conflict'));
-      const message = JSON.parse(JSON.stringify(completed(userId, orderId, 8))) as object;
-
-      const first = await listener.handleOrderCompletedRabbitMQ(message);
-      expect(first).toBeInstanceOf(Nack);
-      expect(await purchaseStreakOf(userId)).toMatchObject({ bagsThisPeriod: 14 });
-
-      await expect(listener.handleOrderCompletedRabbitMQ(message)).resolves.toBeUndefined();
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
       expect(await purchaseStreakOf(userId)).toMatchObject({
@@ -1888,7 +2082,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
       });
 
       await listener.handleOrderCompletedLegacy(delivered);
-      await listener.handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(delivered)) as object);
+      await listener.handleOrderCompletedLegacy(delivered);
 
       expect(await rowsWithCode(userId, 'ORDER_DELIVERY')).toHaveLength(1);
       expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
@@ -1900,7 +2094,7 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
 
     // Mutation: the listener passes the time it runs instead of the event's
     // `completedAt`, and a pickup of the previous season opens the new one.
-    it('a pickup of the previous season, delivered by the broker after the next started, is judged in its own season', async () => {
+    it('a pickup of the previous season, processed after the next started, is judged in its own season', async () => {
       const completedAt = new Date(S2_START.getTime() - HOUR_MS);
       freezeAt(new Date(S2_START.getTime() + 2 * HOUR_MS));
       await season(S1_START, S2_START, 'EXPIRED');
@@ -1922,12 +2116,14 @@ describe('Streak caps per season - against a real MongoDB replica set', () => {
         { itemCount: 8 },
       );
 
-      await listenerFor().handleOrderCompletedRabbitMQ(JSON.parse(JSON.stringify(late)) as object);
+      await listenerFor().handleOrderCompletedLegacy(late);
 
+      // 14 + 8 bags in the previous season's window: its bonus, 7 carried.
       expect(await rowsWithCode(userId, 'ORDER_PICKUP')).toHaveLength(1);
-      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(0);
+      expect(await rowsWithCode(userId, 'PURCHASE_STREAK')).toHaveLength(1);
       expect(await purchaseStreakOf(userId)).toMatchObject({
-        bagsThisPeriod: 14,
+        bagsThisPeriod: 7,
+        completionsThisSeason: 1,
         seasonStartDate: S1_START,
       });
     });

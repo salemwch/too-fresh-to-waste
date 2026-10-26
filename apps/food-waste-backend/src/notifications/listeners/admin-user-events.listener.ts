@@ -1,8 +1,6 @@
-import { RabbitSubscribe, Nack } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
-import { plainToClass } from 'class-transformer';
 import { Model, Types } from 'mongoose';
 
 import {
@@ -32,28 +30,6 @@ export class AdminUserEventsListener {
     await this.sanitizeUserPreferences(event.userId);
   }
 
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.user.deleted',
-    queue: 'foodwaste.notifications.user-deleted',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserDeletedRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminUserDeletedEvent, msg);
-      await this.sanitizeUserPreferences(event.userId);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.user.deleted for notifications`, error);
-      return new Nack(true);
-    }
-  }
-
   // ============================================
   // USER RESTORED HANDLERS
   // ============================================
@@ -61,28 +37,6 @@ export class AdminUserEventsListener {
   @OnEvent('admin.user.restored')
   async handleUserRestoredLegacy(event: AdminUserRestoredEvent): Promise<void> {
     await this.reEnableUserPreferences(event.userId);
-  }
-
-  @RabbitSubscribe({
-    exchange: 'foodwaste.events',
-    routingKey: 'admin.user.restored',
-    queue: 'foodwaste.notifications.user-restored',
-    queueOptions: {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': 'foodwaste.dlx',
-        'x-message-ttl': 86400000,
-      },
-    },
-  })
-  async handleUserRestoredRabbitMQ(msg: object): Promise<void | Nack> {
-    try {
-      const event = plainToClass(AdminUserRestoredEvent, msg);
-      await this.reEnableUserPreferences(event.userId);
-    } catch (error) {
-      this.logger.error(`RabbitMQ: Failed to process admin.user.restored for notifications`, error);
-      return new Nack(true);
-    }
   }
 
   // ============================================
@@ -96,9 +50,9 @@ export class AdminUserEventsListener {
       // string filter never matches the stored ObjectId. Cast it here; an id
       // that is not an ObjectId throws into the catch below and touches nothing.
       // One pipeline update: the person's switches are saved, then turned off.
-      // Saved only once ($ifNull), so a second delivery of the same event (the
-      // EventEmitter and RabbitMQ paths both fire) cannot overwrite them with
-      // the already-cleared values.
+      // Saved only once ($ifNull), so a second delivery of the same event (a
+      // republished `admin.user.deleted`) cannot overwrite them with the
+      // already-cleared values.
       const result = await this.prefModel.updateOne({ userId: new Types.ObjectId(userId) }, [
         {
           $set: {

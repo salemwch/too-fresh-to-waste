@@ -78,6 +78,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   ORDER_ALREADY_REFUNDED: 'Cette commande a déjà été remboursée.',
   TICKET_NOT_FOUND: 'Nous n’avons pas trouvé ce ticket.',
   UNKNOWN_BULK_ACTION: 'Cette action groupée n’est pas prise en charge : {action}',
+  BULK_ACTION_INTERRUPTED:
+    'L’action s’est arrêtée sur une erreur inattendue avant de traiter cette offre. Vérifiez-la et réessayez.',
   OFFER_NOT_FOUND: 'Cette offre n’est plus disponible.',
   DASHBOARD_TOO_MANY_WIDGETS: 'Un tableau de bord peut contenir 20 widgets au maximum.',
   DASHBOARD_NO_WIDGETS: 'Ajoutez au moins un widget.',
@@ -357,7 +359,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   VOTING_CLAIM_FINAL: 'Cette demande de prix est clôturée et ne peut plus être modifiée.',
   VOTING_CYCLE_NOT_DRAFT: 'Seul un vote en brouillon peut être modifié ainsi.',
   VOTING_NO_COMPLETED_CYCLE: 'Aucun vote terminé n’a encore de prix à réclamer.',
-  VOTING_PRIZE_TOP_ONLY: 'Seuls les {count} premiers du classement peuvent réclamer ce prix.',
+  VOTING_PRIZE_TOP_ONLY:
+    'Le grand prix revient aux {count} premiers du classement ayant sauvé {bags} paniers ou plus cette saison.',
   VOTING_CLAIM_NOT_FOUND: 'Nous n’avons pas trouvé cette demande de prix.',
   VOTING_SNAPSHOT_RETRY_INVALID:
     'La liste des votants ne peut être reconstruite que pendant un vote ouvert et pas encore prêt.',
@@ -365,6 +368,12 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'Vous avez déjà réclamé votre prix pour ce vote.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'La réduction de cette saison ne peut plus être modifiée : des joueurs l’ont déjà réclamée.',
+  VOTING_SEASON_STARTS_IN_PAST:
+    'Une saison ne peut pas commencer dans le passé. Choisissez aujourd’hui ou une date ultérieure.',
+  VOTING_SEASON_ENDS_BEFORE_START:
+    'Une saison doit se terminer après son début. Choisissez une date de fin postérieure à la date de début.',
+  VOTING_SEASON_OVERLAPS:
+    'Ces dates chevauchent une autre saison. Faites commencer cette saison une fois la précédente terminée.',
   VALIDATION_FAILED: 'Certaines informations ne sont pas valides. Vérifiez-les et réessayez.',
   VALIDATION_REQUIRED: 'Ce champ est obligatoire.',
   VALIDATION_EMAIL: 'Saisissez une adresse e-mail valide.',

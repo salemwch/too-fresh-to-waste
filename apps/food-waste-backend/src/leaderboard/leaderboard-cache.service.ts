@@ -16,7 +16,11 @@ const WARM_TTL_SECONDS = 3600;
 
 /** Per-order markers for `incrementMerchantScore`. */
 const MERCHANT_COUNTED_PREFIX = 'leaderboard:merchant:counted:';
-/** Longer than any redelivery: the order queue's messages live 24 hours. */
+/**
+ * Longer than any rerun of an order's work: the completion retry's last attempt
+ * comes about 10h20m after the order, and the owed-points sweep looks back 48
+ * hours (both call `incrementMerchantScore` again).
+ */
 const MERCHANT_COUNTED_TTL_SECONDS = 7 * 24 * 3600;
 /** Sets the order's marker and adds the bags, both or neither. */
 const INCREMENT_ONCE_SCRIPT = `

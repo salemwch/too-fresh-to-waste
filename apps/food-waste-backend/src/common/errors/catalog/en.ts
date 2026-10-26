@@ -84,6 +84,8 @@ export const EN = {
   ORDER_ALREADY_REFUNDED: 'This order was already refunded.',
   TICKET_NOT_FOUND: 'We could not find this support ticket.',
   UNKNOWN_BULK_ACTION: 'This bulk action is not supported: {action}',
+  BULK_ACTION_INTERRUPTED:
+    'The action stopped on an unexpected error before this offer was done. Check it and try again.',
   OFFER_NOT_FOUND: 'This offer is no longer available.',
   DASHBOARD_TOO_MANY_WIDGETS: 'A dashboard can hold up to 20 widgets.',
   DASHBOARD_NO_WIDGETS: 'Add at least one widget.',
@@ -348,7 +350,8 @@ export const EN = {
   VOTING_CLAIM_FINAL: 'This prize claim is closed and can no longer be changed.',
   VOTING_CYCLE_NOT_DRAFT: 'Only a draft vote can be changed this way.',
   VOTING_NO_COMPLETED_CYCLE: 'No completed vote has a prize to claim yet.',
-  VOTING_PRIZE_TOP_ONLY: 'Only the top {count} on the leaderboard can claim this prize.',
+  VOTING_PRIZE_TOP_ONLY:
+    'The grand prize goes to the top {count} on the leaderboard who saved {bags} or more bags this season.',
   VOTING_CLAIM_NOT_FOUND: 'We could not find this prize claim.',
   VOTING_SNAPSHOT_RETRY_INVALID:
     'The voter list can only be rebuilt while voting is open and not yet ready.',
@@ -356,6 +359,11 @@ export const EN = {
   VOTING_PRIZE_ALREADY_CLAIMED: 'You have already claimed your prize for this vote.',
   VOTING_DISCOUNT_LOCKED_AFTER_CLAIM:
     'This season’s discount can no longer be changed: players have already claimed it.',
+  VOTING_SEASON_STARTS_IN_PAST: 'A season cannot start in the past. Pick today or a later date.',
+  VOTING_SEASON_ENDS_BEFORE_START:
+    'A season must end after it starts. Pick an end date after the start date.',
+  VOTING_SEASON_OVERLAPS:
+    'These dates overlap another season. Start this season once the season before it has ended.',
   VALIDATION_FAILED: 'Some details are not valid. Check them and try again.',
   VALIDATION_REQUIRED: 'This field is required.',
   VALIDATION_EMAIL: 'Enter a valid email address.',

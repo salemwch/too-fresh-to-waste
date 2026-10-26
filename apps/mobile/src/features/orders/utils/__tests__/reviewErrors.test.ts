@@ -131,7 +131,7 @@ describe('every code the create route answers with has its answer', () => {
    * for (the reasons are on each entry in reviewErrors.ts). Pinned, so a code
    * does not fall to the generic copy by a slip in the table.
    */
-  const DELIBERATELY_GENERIC = ['AUTH_REQUIRED', 'REVIEWS_LOAD_FAILED', 'REVIEW_FAILED'];
+  const DELIBERATELY_GENERIC = ['AUTH_REQUIRED', 'REVIEW_FAILED'];
 
   it.each([...REVIEW_CREATE_ERROR_CODES])('%s', code => {
     const answer = isReviewAlreadyDone(answered(400, code))

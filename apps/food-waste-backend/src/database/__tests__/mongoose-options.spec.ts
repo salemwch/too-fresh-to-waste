@@ -1,9 +1,11 @@
 /**
  * The app's Mongoose options wire in the pool settings and the pool count.
  *
- * Nothing boots AppModule in a test, so without this the two halves could
- * come apart silently: drop the attach and the pool gauges and health check
- * report nothing; drop the spread and the old churning pool defaults return.
+ * test/boot/app-module-wiring.integration.spec.ts builds AppModule's graph,
+ * but it proves only that every provider resolves, not which options the
+ * connection got. Without this the two halves could come apart silently: drop
+ * the attach and the pool gauges and health check report nothing; drop the
+ * spread and the old churning pool defaults return.
  */
 
 import { ConfigService } from '@nestjs/config';

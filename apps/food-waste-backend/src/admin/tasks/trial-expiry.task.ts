@@ -32,12 +32,12 @@ const EXPIRING_SOON_WINDOW_MS = EXPIRING_SOON_WINDOW_DAYS * 24 * 60 * 60 * 1000;
  *     gated by `trialExpiringNotifiedAt`).
  *  2. Suspend merchants whose trial has expired (sets `subscriptionStatus='suspended'`)
  *     and emit a domain event so notifications, analytics, and any downstream
- *     reactions fire via the existing RabbitMQ transport.
+ *     reactions fire through EventBusService.
  *
- * Mongo is the source of truth for *when* the trial ends; RabbitMQ is the
- * transport for *what happens next*. This keeps 60-day schedules out of the
- * broker (the delayed-messages plugin caps at ~49 days anyway) and keeps the
- * reaction pipeline consistent with every other domain event in the codebase.
+ * Mongo is the source of truth for *when* the trial ends; the event bus is the
+ * transport for *what happens next*. This keeps 60-day schedules out of any
+ * queue and keeps the reaction pipeline consistent with every other domain
+ * event in the codebase.
  */
 @Injectable()
 export class TrialExpiryTask {

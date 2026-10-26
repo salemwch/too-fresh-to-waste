@@ -3,7 +3,6 @@ import { ConfigModule } from '@nestjs/config';
 // MongooseModule removed - not currently used in this module
 import { ThrottlerModule } from '@nestjs/throttler';
 
-import { RabbitMQModule } from '../rabbitmq/rabbitmq.module';
 import { RedisModule } from '../redis/redis.module';
 
 import { CspReportController } from './controllers/csp-report.controller';
@@ -13,8 +12,6 @@ import { GlobalSanitizationMiddleware } from './middleware/global-sanitization.m
 import { CacheService } from './services/cache.service';
 import { ConfigParserService } from './services/config-parser.service';
 import { CronLockService } from './services/cron-lock.service';
-import { EventEmitter2Adapter } from './services/event-bus/adapters/eventemitter2.adapter';
-import { RabbitMQAdapter } from './services/event-bus/adapters/rabbitmq.adapter';
 import { EventBusService } from './services/event-bus/event-bus.service';
 import { FirebaseAdminService } from './services/firebase-admin.service';
 import { AppLoggerService } from './services/logger.service';
@@ -27,7 +24,7 @@ import { SanitizationUtil } from './utils/sanitization.util';
 import { IsNotProfaneConstraint } from './validators/business-constraints.validator';
 
 @Module({
-  imports: [ConfigModule, ThrottlerModule, RedisModule, RabbitMQModule.forRoot()],
+  imports: [ConfigModule, ThrottlerModule, RedisModule],
   controllers: [
     CspReportController, // CSP violation reporting endpoint
     MetricsController, // Prometheus metrics endpoint
@@ -47,9 +44,7 @@ import { IsNotProfaneConstraint } from './validators/business-constraints.valida
     PhoneNumberService,
     IsNotProfaneConstraint, // Injectable custom validator
     GlobalSanitizationMiddleware, // Global XSS prevention
-    EventBusService, // Event routing: RabbitMQ or EventEmitter2
-    RabbitMQAdapter, // RabbitMQ event publisher
-    EventEmitter2Adapter, // EventEmitter2 fallback publisher
+    EventBusService, // In-process event publishing (EventEmitter2)
   ],
   exports: [
     SanitizationUtil,

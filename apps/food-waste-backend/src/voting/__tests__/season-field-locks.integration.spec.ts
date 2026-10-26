@@ -46,6 +46,10 @@ import { EmailNotificationService } from '../../notifications/services/email-not
 import { NotificationService } from '../../notifications/services/notification.service';
 import { User, UserSchema } from '../../users/schemas/user.schema';
 import { Counter, CounterSchema } from '../schemas/counter.schema';
+import {
+  SeasonStandingDraft,
+  SeasonStandingDraftSchema,
+} from '../schemas/season-standing-draft.schema';
 import { SeasonStanding, SeasonStandingSchema } from '../schemas/season-standing.schema';
 import { Vote, VoteSchema } from '../schemas/vote.schema';
 import { VotingAuditLog, VotingAuditLogSchema } from '../schemas/voting-audit-log.schema';
@@ -101,8 +105,17 @@ const EXPECTED_LOCKED: Readonly<Record<string, readonly LockableField[]>> = {
   ARCHIVED: LOCKABLE_FIELDS,
 };
 
-const STORED_START = new Date('2026-06-01T00:00:00.000Z');
-const STORED_END = new Date('2026-09-01T00:00:00.000Z');
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Midnight UTC, `days` from today: the dates the admin form sends. */
+const dayFromToday = (days: number): Date => {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  return new Date(today.getTime() + days * DAY_MS);
+};
+// Ahead of today: a season edited into the past is refused (owner decision 5),
+// and these tests are about the locks.
+const STORED_START = dayFromToday(30);
+const STORED_END = dayFromToday(120);
 const STORED_PRIZES = [
   {
     name: 'Electric Scooter',
@@ -131,8 +144,8 @@ const NEW_VALUE: Readonly<Record<LockableField, unknown>> = {
   ],
   minimumBags: 40,
   seasonBagTarget: 45000,
-  cycleStartDate: '2026-06-15T00:00:00.000Z',
-  cycleEndDate: '2026-10-01T00:00:00.000Z',
+  cycleStartDate: dayFromToday(45).toISOString(),
+  cycleEndDate: dayFromToday(150).toISOString(),
   recipientCount: 7,
 };
 
@@ -157,6 +170,7 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
   let app: INestApplication | undefined;
   let base: string;
   let cycles: Model<Json>;
+  let counters: Model<Json>;
   let cycleNumber = 2000;
 
   const signedIn: CanActivate = {
@@ -194,6 +208,7 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
       [LoyaltyAccount.name, LoyaltyAccountSchema],
       [User.name, UserSchema],
       [SeasonStanding.name, SeasonStandingSchema],
+      [SeasonStandingDraft.name, SeasonStandingDraftSchema],
     ];
     const models = new Map<string, Model<Json>>();
     for (const [name, schema] of schemas) {
@@ -210,6 +225,7 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
       return found;
     };
     cycles = model(VotingCycle.name);
+    counters = model(Counter.name);
 
     const moduleRef = await Test.createTestingModule({
       controllers: [VotingAdminController],
@@ -457,6 +473,275 @@ describe('Season fields locked by status - admin PATCH (real MongoDB, HTTP)', ()
       expect(reply.status).toBe(404);
       expect(reply.json['code']).toBe('VOTING_CYCLE_NOT_FOUND');
       expect(await stored(cycleId)).toBeNull();
+    });
+  });
+
+  // ── owner decision 5: a season starts today or later, after the one before ──
+
+  describe('season dates', () => {
+    async function create(body: Json, lang?: string): Promise<Reply> {
+      const res = await fetch(`${base}/voting/admin/cycles`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': ADMIN_ID,
+          'x-user-role': UserRole.ADMIN,
+          ...(lang ? { 'Accept-Language': lang } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      const text = await res.text();
+      return { status: res.status, json: (text ? JSON.parse(text) : {}) as Json };
+    }
+
+    /** What the admin form sends: midnight UTC of the picked days. */
+    const seasonFrom = (startDay: number, endDay: number): Json => ({
+      name: 'Next season',
+      cycleStartDate: dayFromToday(startDay).toISOString(),
+      cycleEndDate: dayFromToday(endDay).toISOString(),
+      seasonBagTarget: 30000,
+      minimumBags: 25,
+      recipientCount: 3,
+      prizes: STORED_PRIZES,
+    });
+
+    /** A stored season over [startDay, endDay), in `status`. */
+    async function storedSeason(
+      status: string,
+      startDay: number,
+      endDay: number,
+      over: Json = {},
+    ): Promise<string> {
+      const cycleId = await seasonIn(status);
+      await cycles.collection.updateOne(
+        { _id: new Types.ObjectId(cycleId) },
+        {
+          $set: {
+            cycleStartDate: dayFromToday(startDay),
+            cycleEndDate: dayFromToday(endDay),
+            ...over,
+          },
+        },
+      );
+      return cycleId;
+    }
+
+    // Owner, 2026-10-26: a season created without a bag bar stores 18; one
+    // the admin sets is kept as sent.
+    it.each([
+      ['left out', undefined, 18],
+      ['set by the admin', 5, 5],
+    ])('stores the bag bar of a new season %s', async (_label, sent, stored) => {
+      const { minimumBags: _default, ...body } = seasonFrom(0, 90);
+      const reply = await create(sent === undefined ? body : { ...body, minimumBags: sent });
+
+      expect(reply.status).toBe(201);
+      const season = await cycles.findOne({}).lean();
+      expect(season?.['minimumBags']).toBe(stored);
+    });
+
+    it.each([0, 2.5])('refuses a bag bar of %s', async minimumBags => {
+      const reply = await create({ ...seasonFrom(0, 90), minimumBags });
+
+      expect(reply.status).toBe(400);
+      expect(await cycles.countDocuments({})).toBe(0);
+    });
+
+    it('accepts a season that starts today (the form sends midnight UTC)', async () => {
+      const reply = await create(seasonFrom(0, 90));
+
+      expect(reply.status).toBe(201);
+    });
+
+    it.each([
+      ['en', /past/],
+      ['fr', /passé/],
+      ['ar', /[؀-ۿ]/u],
+    ])(
+      'refuses a season that starts before today, in %s, and stores nothing',
+      async (lang, pattern) => {
+        const reply = await create(seasonFrom(-1, 90), lang);
+
+        expect(reply.status).toBe(400);
+        expect(reply.json['code']).toBe('VOTING_SEASON_STARTS_IN_PAST');
+        expect(String(reply.json['message'])).toMatch(pattern);
+        expect(await cycles.countDocuments({})).toBe(0);
+      },
+    );
+
+    it.each([CycleStatus.DRAFT, CycleStatus.ACTIVE, CycleStatus.BALLOT_OPEN])(
+      'refuses a season that starts before the %s season before it ends, and stores nothing',
+      async status => {
+        await storedSeason(status, -30, 60);
+
+        const reply = await create(seasonFrom(30, 120), 'fr');
+
+        expect(reply.status).toBe(400);
+        expect(reply.json['code']).toBe('VOTING_SEASON_OVERLAPS');
+        expect(String(reply.json['message'])).toMatch(/saison/);
+        expect(await cycles.countDocuments({})).toBe(1);
+      },
+    );
+
+    it('accepts a season that starts the day the one before ends', async () => {
+      await storedSeason(CycleStatus.ACTIVE, -30, 60);
+
+      expect((await create(seasonFrom(60, 150))).status).toBe(201);
+    });
+
+    it('accepts a season after one that closed early, before its end date', async () => {
+      // Its goal was met: closed yesterday, its end date still ahead.
+      await storedSeason(CycleStatus.COMPLETED, -60, 60, {
+        standingsFrozenAt: dayFromToday(-1),
+      });
+
+      expect((await create(seasonFrom(0, 90))).status).toBe(201);
+    });
+
+    it('refuses moving a draft to start in the past, and keeps its dates', async () => {
+      const cycleId = await storedSeason(CycleStatus.DRAFT, 10, 100);
+      const before = await stored(cycleId);
+
+      const reply = await patch(cycleId, { cycleStartDate: dayFromToday(-2).toISOString() });
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['code']).toBe('VOTING_SEASON_STARTS_IN_PAST');
+      expect(await stored(cycleId)).toEqual(before);
+    });
+
+    it('refuses an end date that runs into the next season, and keeps the dates', async () => {
+      const running = await storedSeason(CycleStatus.ACTIVE, -30, 60);
+      await storedSeason(CycleStatus.DRAFT, 60, 150);
+      const before = await stored(running);
+
+      const reply = await patch(running, { cycleEndDate: dayFromToday(90).toISOString() });
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['code']).toBe('VOTING_SEASON_OVERLAPS');
+      expect(await stored(running)).toEqual(before);
+    });
+
+    it('still lets the admin rename a draft whose start has passed, and move its end', async () => {
+      const cycleId = await storedSeason(CycleStatus.DRAFT, -5, 100);
+
+      expect((await patch(cycleId, { name: 'Renamed' })).status).toBe(200);
+      expect((await patch(cycleId, { cycleEndDate: dayFromToday(110).toISOString() })).status).toBe(
+        200,
+      );
+    });
+
+    it('accepts the start date of a draft whose start has passed, sent again unchanged', async () => {
+      const cycleId = await storedSeason(CycleStatus.DRAFT, -5, 100);
+
+      const reply = await patch(cycleId, {
+        name: 'Renamed',
+        cycleStartDate: dayFromToday(-5).toISOString(),
+      });
+
+      expect(reply.status).toBe(200);
+      expect(await stored(cycleId)).toMatchObject({
+        name: 'Renamed',
+        cycleStartDate: dayFromToday(-5),
+      });
+    });
+
+    // ── L9: a season ends after it starts ──────────────────────────────────
+
+    it.each([
+      ['en', 'on its start day', 10, 10, /after/],
+      ['fr', 'before its start', 20, 10, /après/],
+      ['ar', 'before its start', 20, 10, /[؀-ۿ]/u],
+    ])(
+      'refuses, in %s, a season that ends %s, and stores nothing',
+      async (lang, _label, startDay, endDay, pattern) => {
+        const reply = await create(seasonFrom(startDay, endDay), lang);
+
+        expect(reply.status).toBe(400);
+        expect(reply.json['code']).toBe('VOTING_SEASON_ENDS_BEFORE_START');
+        expect(String(reply.json['message'])).toMatch(pattern);
+        expect(await cycles.countDocuments({})).toBe(0);
+      },
+    );
+
+    it('refuses moving the end of a running season before its start, and keeps the dates', async () => {
+      const running = await storedSeason(CycleStatus.ACTIVE, 5, 60);
+      const before = await stored(running);
+
+      const reply = await patch(running, { cycleEndDate: dayFromToday(2).toISOString() });
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['code']).toBe('VOTING_SEASON_ENDS_BEFORE_START');
+      expect(await stored(running)).toEqual(before);
+    });
+
+    it('refuses moving the start of a draft past its end, and keeps the dates', async () => {
+      const draft = await storedSeason(CycleStatus.DRAFT, 5, 60);
+      const before = await stored(draft);
+
+      const reply = await patch(draft, { cycleStartDate: dayFromToday(70).toISOString() });
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['code']).toBe('VOTING_SEASON_ENDS_BEFORE_START');
+      expect(await stored(draft)).toEqual(before);
+    });
+
+    // ── L10: two writes of season dates at once ────────────────────────────
+
+    describe('two date writes at once', () => {
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      /** Holds `model.findOneAndUpdate` calls for a while: after the date check, before the write. */
+      function slowWrite(model: Model<Json>): void {
+        const original = model.findOneAndUpdate.bind(model);
+        jest.spyOn(model, 'findOneAndUpdate').mockImplementation((async (...args: unknown[]) => {
+          await new Promise<void>(resolve => setTimeout(resolve, 300));
+          const written: unknown = await (original as (...a: unknown[]) => Promise<unknown>)(
+            ...args,
+          );
+          return written;
+        }) as never);
+      }
+
+      it('stores one of two overlapping seasons created at once; the other is refused', async () => {
+        slowWrite(counters);
+
+        const replies = await Promise.all([
+          create(seasonFrom(10, 100)),
+          create(seasonFrom(50, 150)),
+        ]);
+
+        expect(replies.map(r => r.status).sort()).toEqual([201, 400]);
+        expect(replies.find(r => r.status === 400)?.json['code']).toBe('VOTING_SEASON_OVERLAPS');
+        expect(await cycles.countDocuments({})).toBe(1);
+      });
+
+      it('never stores a new season over a draft whose dates move into it at the same time', async () => {
+        const draft = await storedSeason(CycleStatus.DRAFT, 60, 150);
+        slowWrite(cycles);
+        slowWrite(counters);
+
+        const replies = await Promise.all([
+          patch(draft, { cycleStartDate: dayFromToday(40).toISOString() }),
+          create(seasonFrom(20, 50)),
+        ]);
+
+        // Whichever writes first wins; the other is checked against it.
+        const refused = replies.filter(r => r.status === 400);
+        expect(refused.map(r => r.json['code'])).toEqual(['VOTING_SEASON_OVERLAPS']);
+        expect(replies.filter(r => r.status === 200 || r.status === 201)).toHaveLength(1);
+        const seasons = await cycles
+          .find({})
+          .sort({ cycleStartDate: 1 })
+          .lean<{ cycleStartDate: Date; cycleEndDate: Date }[]>();
+        for (let i = 1; i < seasons.length; i += 1) {
+          const prev = seasons[i - 1] as { cycleEndDate: Date };
+          expect(
+            (seasons[i] as { cycleStartDate: Date }).cycleStartDate.getTime(),
+          ).toBeGreaterThanOrEqual(prev.cycleEndDate.getTime());
+        }
+      });
     });
   });
 });

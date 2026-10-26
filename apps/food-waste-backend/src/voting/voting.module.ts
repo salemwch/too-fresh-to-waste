@@ -9,6 +9,14 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { Counter, CounterSchema } from './schemas/counter.schema';
+import {
+  SeasonStandingDraft,
+  SeasonStandingDraftSchema,
+} from './schemas/season-standing-draft.schema';
+import {
+  SeasonQualifyReminder,
+  SeasonQualifyReminderSchema,
+} from './schemas/season-qualify-reminder.schema';
 import { SeasonStanding, SeasonStandingSchema } from './schemas/season-standing.schema';
 import { Vote, VoteSchema } from './schemas/vote.schema';
 import { VotingAuditLog, VotingAuditLogSchema } from './schemas/voting-audit-log.schema';
@@ -18,10 +26,13 @@ import { VotingAdminController } from './voting-admin.controller';
 import { VotingController } from './voting.controller';
 import { VotingCron } from './voting.cron';
 import { SeasonWinnerNoticeProcessor } from './processors/season-winner-notice.processor';
+import { SeasonProgressService } from './services/season-progress.service';
+import { SeasonQualifyReminderService } from './services/season-qualify-reminder.service';
 import { SeasonStandingsService } from './services/season-standings.service';
 import { SeasonWinnerNotifier } from './services/season-winner-notifier.service';
 import { VotingPrizeAdminService } from './services/voting-prize-admin.service';
 import { VotingPrizeService } from './services/voting-prize.service';
+import { SeasonLiveWinnersTask } from './tasks/season-live-winners.task';
 import { SeasonWinnerNoticeSweepTask } from './tasks/season-winner-notice-sweep.task';
 import { VotingService } from './voting.service';
 
@@ -37,6 +48,9 @@ import { VotingService } from './voting.service';
       { name: VotingAuditLog.name, schema: VotingAuditLogSchema },
       { name: Counter.name, schema: CounterSchema },
       { name: SeasonStanding.name, schema: SeasonStandingSchema },
+      // The freeze's working rows (SeasonStandingsService).
+      { name: SeasonStandingDraft.name, schema: SeasonStandingDraftSchema },
+      { name: SeasonQualifyReminder.name, schema: SeasonQualifyReminderSchema },
       { name: PrizeClaim.name, schema: PrizeClaimSchema },
       { name: Establishment.name, schema: EstablishmentSchema },
       { name: User.name, schema: UserSchema },
@@ -54,9 +68,18 @@ import { VotingService } from './voting.service';
     SeasonWinnerNotifier,
     SeasonWinnerNoticeProcessor,
     SeasonWinnerNoticeSweepTask,
+    SeasonProgressService,
+    SeasonQualifyReminderService,
+    SeasonLiveWinnersTask,
   ],
   // SeasonStandingsService: the discount claim (LoyaltyModule) ranks a closed
   // season from the same frozen standings as the grand prize.
-  exports: [VotingService, VotingPrizeService, VotingPrizeAdminService, SeasonStandingsService],
+  exports: [
+    VotingService,
+    VotingPrizeService,
+    VotingPrizeAdminService,
+    SeasonStandingsService,
+    SeasonProgressService,
+  ],
 })
 export class VotingModule {}

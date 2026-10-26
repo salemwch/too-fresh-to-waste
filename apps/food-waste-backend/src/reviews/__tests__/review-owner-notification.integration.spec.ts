@@ -394,14 +394,14 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       reviewerId: new Types.ObjectId().toHexString(),
     });
 
-    it('a review is announced when it is written, once, however it is delivered', async () => {
+    it('a review is announced when it is written, once, however often the event arrives', async () => {
       const establishmentId = await shop(await user({ email: 'owner@lac.tn' }));
       const id = await review(establishmentId);
 
       await listener.handleReviewCreatedEventLegacy(created(id, establishmentId));
-      // Redelivered over RabbitMQ: still once.
+      // Delivered again: still once.
       await expect(
-        listener.handleReviewCreatedEventRabbitMQ(created(id, establishmentId)),
+        listener.handleReviewCreatedEventLegacy(created(id, establishmentId)),
       ).resolves.toBeUndefined();
       const mails = await deliver();
 
@@ -464,9 +464,9 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
       });
     });
 
-    it('a malformed created event is acknowledged and announces nothing', async () => {
-      await expect(listener.handleReviewCreatedEventRabbitMQ({})).resolves.toBeUndefined();
-      await expect(listener.handleReviewCreatedEventRabbitMQ(null)).resolves.toBeUndefined();
+    it('a malformed created event is ignored and announces nothing', async () => {
+      await expect(listener.handleReviewCreatedEventLegacy({} as never)).resolves.toBeUndefined();
+      await expect(listener.handleReviewCreatedEventLegacy(null as never)).resolves.toBeUndefined();
       expect(jobs()).toEqual([]);
     });
 
@@ -486,8 +486,8 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
         previousStatus: ReviewStatus.PENDING,
         newStatus: ReviewStatus.APPROVED,
       });
-      // Redelivered over RabbitMQ: still once.
-      await listener.handleReviewModeratedEventRabbitMQ({ reviewId: id });
+      // Delivered again: still once.
+      await listener.handleReviewModeratedEventLegacy({ reviewId: id } as never);
       const mails = await deliver();
 
       expect(mails.map(m => m.to[0])).toEqual(['owner@lac.tn']);
@@ -506,8 +506,10 @@ describe('ReviewOwnerNotifier - the merchant hears about a public review once (r
     });
 
     it('a malformed moderation event is acknowledged and ignored', async () => {
-      await expect(listener.handleReviewModeratedEventRabbitMQ({})).resolves.toBeUndefined();
-      await expect(listener.handleReviewModeratedEventRabbitMQ(null)).resolves.toBeUndefined();
+      await expect(listener.handleReviewModeratedEventLegacy({} as never)).resolves.toBeUndefined();
+      await expect(
+        listener.handleReviewModeratedEventLegacy(null as never),
+      ).resolves.toBeUndefined();
       expect(jobs()).toEqual([]);
     });
   });

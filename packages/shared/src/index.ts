@@ -16,6 +16,7 @@ export * from './schemas';
 export * from './constants/order.constants';
 export * from './constants/order-issue.constants';
 export * from './constants/review.constants';
+export * from './constants/offer.constants';
 export * from './constants/app-link.constants';
 export * from './constants/websocket.constants';
 export * from './constants/http.constants';

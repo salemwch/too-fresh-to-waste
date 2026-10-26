@@ -122,3 +122,53 @@ describe('LeaderboardRow', () => {
     expect(typeof LeaderboardRow).toBe('object');
   });
 });
+
+describe('the season race chips (concept D)', () => {
+  it('marks a row that would win the grand prize now', () => {
+    const { getByText, getByLabelText } = render(
+      <LeaderboardRow entry={entry({ prizeNow: true })} />,
+    );
+
+    expect(getByText('Prize')).toBeTruthy();
+    expect(getByLabelText('In line for the grand prize now')).toBeTruthy();
+  });
+
+  it.each([
+    ['false', false],
+    ['absent (an older API)', undefined],
+  ])('draws no prize chip when prizeNow is %s', (_label, prizeNow) => {
+    const { queryByText } = render(
+      <LeaderboardRow entry={entry(prizeNow === undefined ? {} : { prizeNow })} />,
+    );
+
+    expect(queryByText('Prize')).toBeNull();
+  });
+
+  it('tells the current player how many bags they still need', () => {
+    const { getByText } = render(
+      <LeaderboardRow entry={entry({ isCurrentUser: true })} bagsToQualify={4} />,
+    );
+
+    expect(getByText('4 bags to go')).toBeTruthy();
+  });
+
+  it('uses the singular for the last bag', () => {
+    const { getByText } = render(
+      <LeaderboardRow entry={entry({ isCurrentUser: true })} bagsToQualify={1} />,
+    );
+
+    expect(getByText('1 bag to go')).toBeTruthy();
+  });
+
+  it.each([
+    ['another player', false, 4],
+    ['a qualified player (0 to go)', true, 0],
+    ['an unknown count', true, null],
+  ])('draws no bags chip for %s', (_label, isCurrentUser, bagsToQualify) => {
+    const { queryByText } = render(
+      <LeaderboardRow entry={entry({ isCurrentUser })} bagsToQualify={bagsToQualify} />,
+    );
+
+    expect(queryByText(/to go$/)).toBeNull();
+  });
+});

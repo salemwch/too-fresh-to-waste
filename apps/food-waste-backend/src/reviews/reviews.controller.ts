@@ -102,7 +102,11 @@ export class ReviewsController {
     if (!req.user.userId) {
       throw new BadRequestException(appError('AUTH_REQUIRED'));
     }
-    const review = await this.reviewsService.create(createReviewDto, req.user.userId);
+    // Set on every request by CorrelationIdMiddleware.
+    const { correlationId } = req as AuthenticatedRequest & { correlationId?: string };
+    const review = await this.reviewsService.create(createReviewDto, req.user.userId, {
+      correlationId,
+    });
     return {
       success: true,
       message: 'Review created successfully',
