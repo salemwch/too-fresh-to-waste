@@ -14,7 +14,14 @@ BASE="${MUTATE_BASE:-origin/master}"
 if [ "$#" -gt 0 ]; then
   FILES="$*"
 else
-  FILES=$(cd "$ROOT" && { git diff --name-only --diff-filter=AM "$(git merge-base "$BASE" HEAD)"; git diff --name-only --diff-filter=AM; git ls-files --others --exclude-standard; } \
+  # Without a merge base only the working tree would be compared, and the
+  # branch's commits silently left unmutated.
+  MERGE_BASE=$(cd "$ROOT" && git merge-base "$BASE" HEAD 2>/dev/null) || {
+    echo "mutate-changed: no merge base with $BASE (run: git fetch origin master, or set MUTATE_BASE)" >&2
+    exit 2
+  }
+  # R: a file renamed and edited on the branch is listed under its new name.
+  FILES=$(cd "$ROOT" && { git diff --name-only --diff-filter=AMR "$MERGE_BASE"; git diff --name-only --diff-filter=AMR; git ls-files --others --exclude-standard; } \
     | grep -E '^apps/food-waste-backend/src/.*\.ts$' \
     | grep -vE '(\.spec|\.test|\.d)\.ts$|/__tests__/|/database/migrations/|\.(module|dto|schema)\.ts$' \
     | sort -u | sed 's#^apps/food-waste-backend/##')
@@ -28,7 +35,10 @@ if [ "${STRYKER_SUITE:-unit}" = db ]; then
   ENV_FILE="$ROOT/.env"
   read_env() { grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"//' -e 's/"$//'; }
   encode() { node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$1"; }
-  UE=$(encode "$(read_env MONGO_ROOT_USERNAME)"); PE=$(encode "$(read_env MONGO_ROOT_PASSWORD)")
+  P=$(read_env MONGO_ROOT_PASSWORD)
+  UE=$(encode "$(read_env MONGO_ROOT_USERNAME)"); PE=$(encode "$P")
+  # Raw and encoded, masked as fixed strings by scripts/mask-stream.mjs.
+  MASKS=$(printf '%s\n' "$P" "$PE" "${UE}:")
   export MONGO_TEST_URI="mongodb://${UE}:${PE}@localhost:27017/admin?replicaSet=rs0&directConnection=true"
   export REDIS_PASSWORD="${REDIS_TEST_PASSWORD:-redis_dev_password}"
 fi
@@ -38,7 +48,7 @@ set -o pipefail
 # two runs at once (two agents) must not read each other's.
 export STRYKER_REPORT="reports/mutation/mutation-$$.json"
 npx stryker run --mutate "$(echo "$FILES" | tr ' \n' ',,' | sed 's/,*$//')" 2>&1 \
-  | sed -e "s#${PE:-__none__}#***#g" | tail -n 60
+  | MASK_SECRETS="${MASKS:-}" node "$ROOT/scripts/mask-stream.mjs" | tail -n 60
 STATUS=$?
 [ "$STATUS" -eq 0 ] || { echo "mutate-changed: Stryker failed (exit $STATUS), no mutation report"; exit "$STATUS"; }
 node -e '

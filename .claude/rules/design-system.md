@@ -4,6 +4,7 @@ paths:
   - 'apps/web/**/*.css'
   - 'apps/web/tailwind.config.ts'
   - 'apps/mobile/src/**/*.tsx'
+  - 'apps/mobile/src/**/*.styles.ts'
   - 'apps/mobile/src/design-system/**'
   - 'packages/ui/**'
   - 'DESIGN*.md'

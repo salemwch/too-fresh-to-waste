@@ -107,14 +107,30 @@ frontmatter passed locally.
       the cancel path throws `ORDER_NOT_CANCELLABLE` (MA-2); a backend spec ties
       `MOBILE_DEEP_LINK` and the Konnect fallback to `MOBILE_APP_SCHEME`, and
       `registration-chains.md` names it (D1).
-- [ ] W-I2 (from W-B) `UserLifecycleEventsListener`,
+- [x] W-I2 (286c604f, from W-B) `UserLifecycleEventsListener`,
       `UserPrivacyEventsListener`, `UserSecurityEventsListener` are in no
       module, so they never ran. They only log (email and IP: personal data) and
       hold TODOs. Delete them and their tests, after proving the TODOs that
       matter exist elsewhere: a password change revokes the other sessions, a
       privacy-consent update is stored. Any that does not exist becomes a
-      finding, not a silent drop.
-- [ ] W-J Scripts and docs: credential masking with fixed strings, not regex,
+      finding, not a silent drop. Done 2026-10-26, with
+      `users/events/user.events.ts` (only those three imported it; the real
+      emitters use `common/events/user.events`). Exists: password change revokes
+      sessions (`user.controller.ts` PATCH me/password: all sessions, the
+      current one included; reset and forced change in `auth.service.ts`);
+      consent stored (`privacy-compliance.service.ts`, capped `consentRecords`);
+      suspend / block revokes sessions (`auth/listeners/admin-user-events`).
+      Missing everywhere, recorded as product items below, not dropped.
+- [ ] Product items the deleted listeners named as TODOs, none built anywhere
+      (owner call, none blocking): welcome email on registration; security alert
+      email on a password change; account-locked alert, admin notice for many
+      locks from one IP; MFA enabled / disabled emails; consent confirmation
+      email; deletion requested / completed emails and an admin compliance
+      notice; account-restored email; analytics, marketing and location opt-outs
+      are stored but nothing reads them to switch a feature off (check before
+      launch: a stored opt-out that changes nothing is a privacy promise not
+      kept).
+- [x] W-J Scripts and docs: credential masking with fixed strings, not regex,
       with a script test (L1-25, RG-5); `mutate-changed.sh` handles renames and
       a missing merge base (L1-26); README check case rule decided (L1-27);
       pointers to `dependency-history.md` (D2); rule path scoping gaps (D3); the
@@ -124,7 +140,16 @@ frontmatter passed locally.
       F5 needs no code change: `plan.sh` has three cross-read arms by design
       (AASA, mobile locales, web messages, each also running backend), and only
       the 95b9c322 commit message and the closed spec call it one. Commit
-      messages are not rewritten; this line is the correction.
+      messages are not rewritten; this line is the correction. Done 2026-10-26:
+      `scripts/mask-stream.mjs` masks raw and encoded credentials as fixed
+      strings, line by line, secrets passed by env not argv; both scripts pipe
+      through it; `mask-stream.test.mjs` in `test:scripts` (regex masking goes
+      red). `mutate-changed.sh` lists renames (`--diff-filter=AMR`) and exits 2
+      with a hint when there is no merge base. L1-27 decided: exact case stays
+      (CI is Linux; a case-blind lookup passed on Windows what CI fails), pinned
+      by a check-scripts test. D3: the login token nesting is back in CLAUDE.md
+      beside the envelope rules, and `design-system.md` loads for mobile
+      `*.styles.ts`.
 - [ ] A locked season field sent with its current value is refused (the admin
       form never sends it): keep, or accept the same value as `discountPercent`
       does. Owner call.
@@ -155,6 +180,10 @@ frontmatter passed locally.
   - Two MFA services (`users/` and `auth/`); voting's `VOTING_ERROR_CODES`
     thrown as bare strings; stale path in `merchant-earnings.md`; a TODO in
     `csp-report.controller.ts` (claims from the docs agent, unchecked).
+  - From W-I2 (unchecked): the PATCH me/password doc comment says no current
+    password is required while `dto.currentPassword` is passed
+    (`user.controller.ts:286`); `md-file/EVENT-PUBLISHERS-STATUS.md` still
+    describes RabbitMQ and "should emit" lists that no longer match the code.
 - [x] (superseded by W-B, 2026-10-26) RabbitMQ: `Nack(true)` requeues at once,
       so a message that always fails spins for its 24-hour TTL before
       dead-lettering (every listener does this). Decide a retry delay or a

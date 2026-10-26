@@ -15,8 +15,12 @@ read_env() {
 }
 encode() { node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$1"; }
 
-UE=$(encode "$(read_env MONGO_ROOT_USERNAME)")
-PE=$(encode "$(read_env MONGO_ROOT_PASSWORD)")
+U=$(read_env MONGO_ROOT_USERNAME)
+P=$(read_env MONGO_ROOT_PASSWORD)
+UE=$(encode "$U")
+PE=$(encode "$P")
+# Raw and encoded, masked as fixed strings by scripts/mask-stream.mjs.
+MASKS=$(printf '%s\n' "$P" "$PE" "${UE}:")
 [ -n "$UE" ] && [ -n "$PE" ] || { echo "test-db-local: MONGO_ROOT_USERNAME / MONGO_ROOT_PASSWORD missing in .env" >&2; exit 2; }
 
 export MONGO_TEST_URI="mongodb://${UE}:${PE}@localhost:27017/admin?replicaSet=rs0&directConnection=true"
@@ -24,4 +28,4 @@ export REDIS_PASSWORD="${REDIS_TEST_PASSWORD:-redis_dev_password}"
 
 cd "$ROOT/apps/food-waste-backend" || exit 2
 set -o pipefail
-pnpm test:db "$@" 2>&1 | sed -e "s#${PE}#***#g" -e "s#${UE}:#***:#g"
+pnpm test:db "$@" 2>&1 | MASK_SECRETS="$MASKS" node "$ROOT/scripts/mask-stream.mjs"
