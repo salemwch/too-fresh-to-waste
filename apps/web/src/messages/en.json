@@ -6249,7 +6249,8 @@
       "not_public": "The post is not public",
       "not_this_bag": "The post is not about this bag",
       "link_already_used": "This post was already used",
-      "not_a_post": "The link is not a post"
+      "not_a_post": "The link is not a post",
+      "order_cancelled": "The order was cancelled or refunded"
     },
     "approveDialog": {
       "title": "Approve this post",

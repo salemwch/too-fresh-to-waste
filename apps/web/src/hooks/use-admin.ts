@@ -1393,6 +1393,7 @@ export function useSocialPostQueue(status: SocialPostStatusValue, page: number) 
     queryFn: async () => {
       const res = await adminService.getSocialPosts(status, page, SOCIAL_POSTS_PAGE_SIZE);
       const queue = {
+        status,
         items: res.data.data.items,
         points: res.data.data.points,
         total: res.data.meta?.total ?? 0,
@@ -1401,8 +1402,10 @@ export function useSocialPostQueue(status: SocialPostStatusValue, page: number) 
       return queue;
     },
     staleTime: 30 * 1000,
-    // The worked page stays on screen while the next loads.
-    placeholderData: keepPreviousData,
+    // The worked page stays on screen while the next page of the same list
+    // loads. Never another list's rows: a decided row under the waiting tab's
+    // columns would offer Approve and Refuse on a link already decided.
+    placeholderData: previous => (previous?.status === status ? previous : undefined),
   });
 }
 

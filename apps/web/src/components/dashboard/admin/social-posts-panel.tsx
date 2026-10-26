@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Check, ExternalLink, LoaderCircle, Share2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge, Button } from '@foodwaste/ui';
-import { SocialPostKind, SocialPostRefusalReason, SocialPostStatus } from '@foodwaste/shared';
+import { approvableKinds, SocialPostRefusalReason, SocialPostStatus } from '@foodwaste/shared';
 
 import { AdminDataTable, type ColumnDef } from '@/components/dashboard/admin/admin-data-table';
 import { AdminErrorState } from '@/components/dashboard/admin/admin-error-state';
@@ -38,7 +38,8 @@ const TABS: readonly SocialPostStatusValue[] = [
   SocialPostStatus.REFUSED,
 ];
 
-const KINDS: readonly SocialPostKindValue[] = [SocialPostKind.VIDEO, SocialPostKind.PHOTO];
+/** Nothing to offer while no approval is open. */
+const NO_KINDS: readonly SocialPostKindValue[] = Object.freeze([]);
 
 const REASONS: readonly SocialPostRefusalReasonValue[] = Object.values(SocialPostRefusalReason);
 
@@ -80,9 +81,10 @@ type Refusing = { item: SocialPostQueueItem; reason: SocialPostRefusalReasonValu
  *
  * Waiting is a backlog worked oldest first; approved and refused are a record,
  * newest decision first (the backend sorts both). Approving asks which kind
- * to pay, defaulting to what the customer sent, because a "video" that is a
- * photo is approved as a photo rather than refused. Refusing needs one of the
- * six reasons the customer is told in their language.
+ * to pay, defaulting to what the customer sent, and offers only the kinds the
+ * server accepts for it (`approvableKinds`): a "video" that is a photo is
+ * approved as a photo rather than refused, never a photo as a video. Refusing
+ * needs one of the reasons the customer is told in their language.
  */
 export function SocialPostsPanel() {
   const t = useTranslations('adminSocialPosts');
@@ -93,8 +95,16 @@ export function SocialPostsPanel() {
   const [approving, setApproving] = useState<Approving | null>(null);
   const [refusing, setRefusing] = useState<Refusing | null>(null);
 
-  const { data, isLoading, isError, refetch } = useSocialPostQueue(tab, page);
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useSocialPostQueue(tab, page);
   const decide = useDecideSocialPost();
+
+  // Deciding the last links of the last page shrinks the list under it: go to
+  // the page that is now last, rather than show "nothing to check" over a list
+  // that still has links. Set during render, as React advises for state that
+  // follows other data: an effect would paint the empty page first.
+  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
+  const lastPage = data && !isPlaceholderData ? Math.max(1, data.totalPages) : null;
+  if (lastPage !== null && page > lastPage) setPage(lastPage);
 
   const rows = data?.items ?? NO_POSTS;
 
@@ -344,7 +354,7 @@ export function SocialPostsPanel() {
 
           <fieldset className='flex flex-col gap-sm'>
             <legend className='mb-xs text-xs font-medium'>{t('approveDialog.kindLegend')}</legend>
-            {KINDS.map(kind => {
+            {(approving ? approvableKinds(approving.item.kind) : NO_KINDS).map(kind => {
               const selected = approving?.kind === kind;
               return (
                 <label

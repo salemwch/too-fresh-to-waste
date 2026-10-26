@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider, type IntlError } from 'next-intl';
 import { toast } from 'sonner';
+import { SocialPostRefusalReason } from '@foodwaste/shared';
 
 import { apiClient } from '@/lib/api-client';
 import ar from '@/messages/ar.json';
@@ -58,12 +59,23 @@ const item = (over: Partial<SocialPostQueueItem> = {}): SocialPostQueueItem => (
 });
 
 /** The envelope `GET /social-posts/moderation` answers with. */
-const page = (items: SocialPostQueueItem[], total = items.length) => ({
+const page = (
+  items: SocialPostQueueItem[],
+  total = items.length,
+  at: { page: number; totalPages: number } = { page: 1, totalPages: 1 },
+) => ({
   data: {
     status: 200,
     message: 'Social posts retrieved',
     data: { items, points: POINTS } satisfies SocialPostQueue,
-    meta: { page: 1, limit: 20, total, totalPages: 1, hasNext: false, hasPrev: false },
+    meta: {
+      page: at.page,
+      limit: 20,
+      total,
+      totalPages: at.totalPages,
+      hasNext: at.page < at.totalPages,
+      hasPrev: at.page > 1,
+    },
     timestamp: '2026-10-26T10:00:00.000Z',
   },
 });
@@ -221,6 +233,36 @@ describe('SocialPostsPanel', () => {
     expect(mockPost).toHaveBeenCalledWith(expect.stringMatching(/\/approve$/), { kind: 'photo' });
   });
 
+  it('offers a photo claim only as a photo: a photo is never paid as a video', async () => {
+    mockGet.mockResolvedValue(page([item({ kind: 'photo' })]));
+
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: t.approve }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(
+      within(dialog)
+        .getAllByRole('radio')
+        .map(r => r.getAttribute('value')),
+    ).toEqual(['photo']);
+    expect(within(dialog).getByRole('radio', { name: /Photo · \+15 points/ })).toBeChecked();
+    expect(within(dialog).queryByRole('radio', { name: /Video/ })).toBeNull();
+  });
+
+  it('offers a video claim as a video or a photo', async () => {
+    mockGet.mockResolvedValue(page([item({ kind: 'video' })]));
+
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: t.approve }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(
+      within(dialog)
+        .getAllByRole('radio')
+        .map(r => r.getAttribute('value')),
+    ).toEqual(['video', 'photo']);
+  });
+
   it('refuses only once a reason is chosen, and sends that reason', async () => {
     mockGet.mockResolvedValue(page([item()]));
     mockPost.mockResolvedValue(decided({ status: 'refused', refusalReason: 'shop_not_tagged' }));
@@ -247,19 +289,30 @@ describe('SocialPostsPanel', () => {
     );
   });
 
-  it('offers every refusal reason the customer can be told', async () => {
-    mockGet.mockResolvedValue(page([item()]));
+  it.each<Locale>(['en', 'fr', 'ar'])(
+    'offers every refusal reason the customer can be told, in %s',
+    async locale => {
+      mockGet.mockResolvedValue(page([item()]));
 
-    renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: t.refuse }));
-    const dialog = await screen.findByRole('dialog');
+      renderPanel(locale);
+      fireEvent.click(
+        await screen.findByRole('button', { name: MESSAGES[locale].adminSocialPosts.refuse }),
+      );
+      const dialog = await screen.findByRole('dialog');
 
-    expect(
-      within(dialog)
+      // Every reason the server accepts, each with its label (a missing one fails afterEach).
+      const values = within(dialog)
         .getAllByRole('radio')
-        .map(r => r.getAttribute('value')),
-    ).toEqual(Object.keys(t.reason));
-  });
+        .map(r => r.getAttribute('value'));
+      expect(values).toEqual(Object.values(SocialPostRefusalReason));
+      expect(values).toEqual(Object.keys(MESSAGES[locale].adminSocialPosts.reason));
+      expect(
+        within(dialog).getByRole('radio', {
+          name: MESSAGES[locale].adminSocialPosts.reason.order_cancelled,
+        }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("shows the API's own message when another moderator decided first, and reloads the queue", async () => {
     mockGet.mockResolvedValue(page([item()]));
@@ -335,6 +388,90 @@ describe('SocialPostsPanel', () => {
       { status: 'approved', page: 1, limit: 20 },
       { status: 'refused', page: 1, limit: 20 },
     ]);
+  });
+
+  it("never shows another list's rows under the waiting tab while it loads", async () => {
+    // The waiting list never answers; the approved list does.
+    mockGet.mockImplementation((_url, opts) => {
+      const status = (opts as { params: { status: string } }).params.status;
+      return status === 'approved'
+        ? Promise.resolve(
+            page([item({ status: 'approved', approvedKind: 'video', pointsAwarded: 30 })]),
+          )
+        : new Promise(() => undefined);
+    });
+
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: t.tabs.approved }));
+    await screen.findByText('Amira T.');
+
+    fireEvent.click(screen.getByRole('button', { name: t.tabs.pending }));
+
+    expect(screen.queryByText('Amira T.')).toBeNull();
+    expect(screen.queryByRole('button', { name: t.approve })).toBeNull();
+  });
+
+  it('reads the second page of the waiting links', async () => {
+    mockGet.mockImplementation(async (_url, opts) => {
+      const at = (opts as { params: { page: number } }).params.page;
+      const r =
+        at === 2
+          ? page([item({ id: '66a1b2c3d4e5f6789012ab02', customerName: 'Sami B.' })], 21, {
+              page: 2,
+              totalPages: 2,
+            })
+          : page([item()], 21, { page: 1, totalPages: 2 });
+      return r;
+    });
+
+    renderPanel();
+    await screen.findByText('Amira T.');
+    fireEvent.click(screen.getByRole('button', { name: en.common.table.nextPage }));
+
+    expect(await screen.findByText('Sami B.')).toBeInTheDocument();
+    expect(queueCalls().map(o => (o as { params: unknown }).params)).toEqual([
+      { status: 'pending', page: 1, limit: 20 },
+      { status: 'pending', page: 2, limit: 20 },
+    ]);
+  });
+
+  it('goes back to the last page when deciding empties the page it was on', async () => {
+    let lastOneLeft = true;
+    mockGet.mockImplementation(async (_url, opts) => {
+      const at = (opts as { params: { page: number } }).params.page;
+      if (!lastOneLeft) {
+        // Approved: 20 links left, one page.
+        const r =
+          at === 1
+            ? page([item()], 20, { page: 1, totalPages: 1 })
+            : page([], 20, { page: at, totalPages: 1 });
+        return r;
+      }
+      const r =
+        at === 2
+          ? page([item({ id: '66a1b2c3d4e5f6789012ab02', customerName: 'Sami B.' })], 21, {
+              page: 2,
+              totalPages: 2,
+            })
+          : page([item()], 21, { page: 1, totalPages: 2 });
+      return r;
+    });
+    mockPost.mockImplementation(async () => {
+      lastOneLeft = false;
+      return decided({ status: 'approved', approvedKind: 'video', pointsAwarded: 30 });
+    });
+
+    renderPanel();
+    await screen.findByText('Amira T.');
+    fireEvent.click(screen.getByRole('button', { name: en.common.table.nextPage }));
+    await screen.findByText('Sami B.');
+    fireEvent.click(screen.getByRole('button', { name: t.approve }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Approve · +30 points' }));
+
+    expect(await screen.findByText('Amira T.')).toBeInTheDocument();
+    expect(screen.queryByText(t.empty.pendingTitle)).toBeNull();
+    expect(queueCalls().at(-1)).toEqual({ params: { status: 'pending', page: 1, limit: 20 } });
   });
 
   it.each<[Locale, string]>([
