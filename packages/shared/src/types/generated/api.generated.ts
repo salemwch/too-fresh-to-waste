@@ -3324,6 +3324,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/loyalty/season-progress': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The caller's race for the season's grand prize
+     * @description Bags saved this season against its minimum, rank, and whether the caller would win the grand prize now or once qualified. data is null when no season is in play.
+     */
+    get: operations['LoyaltyController_getSeasonProgress_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/loyalty/season-progress/locked-in-seen': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record that the "spot locked in" sheet was shown for the season in play */
+    post: operations['LoyaltyController_markLockedInSeen_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/loyalty/leaderboard-consent': {
     parameters: {
       query?: never;
@@ -8033,6 +8070,7 @@ export interface components {
         | 'leaderboard_under_attack'
         | 'leaderboard_dethroned'
         | 'season_prize_won'
+        | 'season_qualify_reminder'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8136,6 +8174,7 @@ export interface components {
         | 'leaderboard_under_attack'
         | 'leaderboard_dethroned'
         | 'season_prize_won'
+        | 'season_qualify_reminder'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8720,6 +8759,41 @@ export interface components {
       remainingPoints: number;
       message: string;
     };
+    SeasonProgressDto: {
+      cycleId: string;
+      /** Format: date-time */
+      startsAt: string;
+      /**
+       * Format: date-time
+       * @description Bags count until this instant
+       */
+      endsAt: string;
+      /** @description The season's bag bar for the grand prize (admin-set, 18 unless set) */
+      minimumBags: number;
+      /** @description How many qualified players win the grand prize */
+      recipientCount: number;
+      /** @description The season's discount percent */
+      discountPercent: number;
+      /** @description Bags the caller saved in this season so far */
+      bagsThisSeason: number;
+      /** @description Bags still missing to reach minimumBags; 0 once qualified */
+      bagsToQualify: number;
+      /** @description bagsThisSeason >= minimumBags */
+      qualified: boolean;
+      /** @description Place on the prize ranking; null with no points yet */
+      rank: number | null;
+      /** @description Would win the grand prize if the season closed now */
+      prizeNow: boolean;
+      /** @description Would win the grand prize once qualified, from the current rank; null while not known yet */
+      winsOnceQualified: boolean | null;
+      /** @description The "spot locked in" sheet was shown for this season already */
+      lockedInSeen: boolean;
+    };
+    SeasonProgressResponseDto: {
+      message: string;
+      /** @description Null when no season is in play */
+      data: components['schemas']['SeasonProgressDto'] | null;
+    };
     UpdateLeaderboardConsentDto: {
       /** @description true = show real name & photo, false = show as Anonymous */
       showRealName: boolean;
@@ -8968,7 +9042,10 @@ export interface components {
       cycleEndDate: string;
       /** @example 30000 */
       seasonBagTarget: number;
-      /** @example 50 */
+      /**
+       * @default 18
+       * @example 18
+       */
       minimumBags: number;
       /** @example 5 */
       recipientCount: number;
@@ -12751,6 +12828,7 @@ export interface operations {
           | 'leaderboard_under_attack'
           | 'leaderboard_dethroned'
           | 'season_prize_won'
+          | 'season_qualify_reminder'
           | 'driver_new_order_nearby'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
@@ -16668,6 +16746,44 @@ export interface operations {
     responses: {
       /** @description Leaderboard retrieved successfully */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  'LoyaltyController_getSeasonProgress_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Season progress */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeasonProgressResponseDto'];
+        };
+      };
+    };
+  };
+  'LoyaltyController_markLockedInSeen_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Recorded (nothing to record with no season in play) */
+      204: {
         headers: {
           [name: string]: unknown;
         };

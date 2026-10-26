@@ -2004,6 +2004,7 @@
                 "leaderboard_under_attack",
                 "leaderboard_dethroned",
                 "season_prize_won",
+                "season_qualify_reminder",
                 "driver_new_order_nearby",
                 "order_driver_assigned",
                 "order_picked_up_by_driver",
@@ -7396,6 +7397,50 @@
           }
         ],
         "summary": "Get loyalty leaderboard",
+        "tags": ["Loyalty"]
+      }
+    },
+    "/api/v1/loyalty/season-progress": {
+      "get": {
+        "description": "Bags saved this season against its minimum, rank, and whether the caller would win the grand prize now or once qualified. data is null when no season is in play.",
+        "operationId": "LoyaltyController_getSeasonProgress_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Season progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonProgressResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The caller's race for the season's grand prize",
+        "tags": ["Loyalty"]
+      }
+    },
+    "/api/v1/loyalty/season-progress/locked-in-seen": {
+      "post": {
+        "operationId": "LoyaltyController_markLockedInSeen_api/v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Recorded (nothing to record with no season in play)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record that the \"spot locked in\" sheet was shown for the season in play",
         "tags": ["Loyalty"]
       }
     },
@@ -19550,6 +19595,7 @@
               "leaderboard_under_attack",
               "leaderboard_dethroned",
               "season_prize_won",
+              "season_qualify_reminder",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -19713,6 +19759,7 @@
               "leaderboard_under_attack",
               "leaderboard_dethroned",
               "season_prize_won",
+              "season_qualify_reminder",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -20762,6 +20809,99 @@
           "message"
         ]
       },
+      "SeasonProgressDto": {
+        "type": "object",
+        "properties": {
+          "cycleId": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bags count until this instant"
+          },
+          "minimumBags": {
+            "type": "number",
+            "description": "The season's bag bar for the grand prize (admin-set, 18 unless set)"
+          },
+          "recipientCount": {
+            "type": "number",
+            "description": "How many qualified players win the grand prize"
+          },
+          "discountPercent": {
+            "type": "number",
+            "description": "The season's discount percent"
+          },
+          "bagsThisSeason": {
+            "type": "number",
+            "description": "Bags the caller saved in this season so far"
+          },
+          "bagsToQualify": {
+            "type": "number",
+            "description": "Bags still missing to reach minimumBags; 0 once qualified"
+          },
+          "qualified": {
+            "type": "boolean",
+            "description": "bagsThisSeason >= minimumBags"
+          },
+          "rank": {
+            "type": "number",
+            "nullable": true,
+            "description": "Place on the prize ranking; null with no points yet"
+          },
+          "prizeNow": {
+            "type": "boolean",
+            "description": "Would win the grand prize if the season closed now"
+          },
+          "winsOnceQualified": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Would win the grand prize once qualified, from the current rank; null while not known yet"
+          },
+          "lockedInSeen": {
+            "type": "boolean",
+            "description": "The \"spot locked in\" sheet was shown for this season already"
+          }
+        },
+        "required": [
+          "cycleId",
+          "startsAt",
+          "endsAt",
+          "minimumBags",
+          "recipientCount",
+          "discountPercent",
+          "bagsThisSeason",
+          "bagsToQualify",
+          "qualified",
+          "rank",
+          "prizeNow",
+          "winsOnceQualified",
+          "lockedInSeen"
+        ]
+      },
+      "SeasonProgressResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "nullable": true,
+            "description": "Null when no season is in play",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SeasonProgressDto"
+              }
+            ]
+          }
+        },
+        "required": ["message", "data"]
+      },
       "UpdateLeaderboardConsentDto": {
         "type": "object",
         "properties": {
@@ -21240,7 +21380,8 @@
           },
           "minimumBags": {
             "type": "number",
-            "example": 50,
+            "example": 18,
+            "default": 18,
             "minimum": 1,
             "maximum": 500
           },
@@ -21269,7 +21410,6 @@
           "cycleStartDate",
           "cycleEndDate",
           "seasonBagTarget",
-          "minimumBags",
           "recipientCount",
           "prizes"
         ]
