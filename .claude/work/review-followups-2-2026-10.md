@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: cross-app
 gate:
   pnpm --filter @foodwaste/backend check:all && the full real-MongoDB test:db
@@ -103,7 +103,7 @@ frontmatter passed locally.
       generated types where they exist (MA-1). Done 2026-10-26: toasts and the
       winners test in d31c521e; decision 4 in 858142c0 (see Decisions); MA-1 in
       the commit after it (see Decisions).
-- [ ] W-I Verification: a boot test that compiles `AppModule`'s DI graph (RG-2);
+- [x] W-I Verification: a boot test that compiles `AppModule`'s DI graph (RG-2);
       the cancel path throws `ORDER_NOT_CANCELLABLE` (MA-2); a backend spec ties
       `MOBILE_DEEP_LINK` and the Konnect fallback to `MOBILE_APP_SCHEME`, and
       `registration-chains.md` names it (D1). Progress 2026-10-26: MA-2 and D1
@@ -111,8 +111,12 @@ frontmatter passed locally.
       covers every terminal status in both chains for owner and admin;
       OUT_FOR_DELIVERY answers `ORDER_OUT_FOR_DELIVERY` by design
       (`assertCancellableBeforePickup`), pinned as such. Not covered:
-      `claimCancellation` losing the status claim to a concurrent writer. Left:
-      the `AppModule` boot test (RG-2), after W-C lands.
+      `claimCancellation` losing the status claim to a concurrent writer. RG-2
+      in 9a0a923b: `test/boot/app-module-wiring.integration.spec.ts` compiles
+      AppModule against real MongoDB and Redis (no overrides; it runs in an
+      empty temp dir so `.env` is never read, and restores cwd and env);
+      dropping OffersModule from AdminModule turns it red with Nest's resolution
+      error. CI's `boot-smoke.sh` would also have caught it at boot.
 - [x] W-I2 (286c604f, from W-B) `UserLifecycleEventsListener`,
       `UserPrivacyEventsListener`, `UserSecurityEventsListener` are in no
       module, so they never ran. They only log (email and IP: personal data) and
@@ -294,6 +298,12 @@ frontmatter passed locally.
   `packages/shared`; `recipientCount` is null when no season has closed.
   Mutation: 16 hand mutants killed, one equivalent (`$gt` -> `$gte` where a JS
   check already excludes equality).
+- 2026-10-26 decision 5, the admin form: no web change needed. The voting page
+  shows the server's message for any failed save (`serverMessage`, the API
+  answers in the page's language), the new codes are thrown through `appError`
+  like `VOTING_DISCOUNT_LOCKED_AFTER_CLAIM`, whose display the web save test
+  already covers, and `season-field-locks.integration.spec.ts` asserts both
+  codes over HTTP. A web test per code would assert the same mechanism again.
 
 ## Open questions
 
