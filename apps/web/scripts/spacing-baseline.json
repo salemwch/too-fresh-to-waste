@@ -1268,11 +1268,11 @@
   },
   "apps/web/src/app/[locale]/(auth)/login/page.tsx": {
     "A": {
-      "px:32": 4,
-      "py:16": 2,
-      "py:40": 3,
-      "px:64": 2,
-      "p:48": 2,
+      "px:32": 3,
+      "py:16": 1,
+      "py:40": 2,
+      "px:64": 1,
+      "p:48": 1,
       "gap:8": 4,
       "gap:32": 1,
       "gap:64": 1,
@@ -1312,7 +1312,7 @@
       "h:48": 4
     },
     "D": {
-      "inset:0": 3,
+      "inset:0": 2,
       "left:14": 2,
       "top:4": 3,
       "translate-y:4": 3,
@@ -3679,6 +3679,11 @@
     "C": {
       "h:12": 1,
       "w:12": 1
+    }
+  },
+  "apps/web/src/components/dashboard/chart-load-boundary.tsx": {
+    "A": {
+      "gap:8": 1
     }
   },
   "apps/web/src/components/dashboard/merchant/analytics/analytics-page.tsx": {

@@ -420,8 +420,9 @@ shared chunk accounting for 1.3-1.9 s of it.
 - [ ] Finding 20: the same split for the five pages listed there, one at a time,
       each with an SSR test like login's. Next piece of work; not in this PR.
 - [ ] `priority` on `next/image` is deprecated in Next 16 in favour of `preload`
-      (`image.md`); 31 uses remain (login's hero changed here). Mechanical;
-      separate change.
+      (`image.md`); 10 `<Image priority>` uses remain (login's hero changed
+      here; "31" was a count of the word, corrected by the claims review).
+      Mechanical; separate change.
 
 ### Decisions (2026-10-27)
 
@@ -493,6 +494,57 @@ shared chunk accounting for 1.3-1.9 s of it.
   first layout. LCP alone was the wrong measure for a change that moves work
   past first paint. The axios change (finding 12) was not the cause: the extra
   long tasks are all Layout, none is script.
+- Correction to the finding 18 decision (claims review, 2026-10-27): "no
+  importer changed" holds outside the package only. Inside it,
+  `types/review.types.ts` now imports from `constants/review.constants` and
+  `review.schemas.ts` imports the two constants it used to declare. The guard it
+  names was also rewritten (see Review): a regex over the source missed
+  side-effect imports and `require()`.
+- Finding 19 extended to `/api/auth/silent-refresh`: it had the same
+  leading-slash check, and there it is a server redirect, so
+  `?redirect=%2F%09%2Fevil.example` sent a signed-in user to
+  `https://evil.example/` (shown in Node on the master code; the new route tests
+  fail 5 of 12 on it). Both now use `safeCallbackPath`. The backend's
+  `sanitizeUrl` has a similar-looking check but allows any absolute http(s) URL
+  by design (notification images and click actions), so it is a scheme guard,
+  not a same-origin one, and was left alone.
+- Reduced motion on the `/companies` hero fades instead of standing still:
+  DESIGN.md §8.3 rule 3 says "reduce to opacity fades", which the first version
+  cited while doing the opposite. `animate-fade` reuses the scroll reveal's
+  `sr-fade` keyframe at `slow` (350 ms), so the site has one reduced-motion
+  entrance.
+- A failed chart chunk now stays inside its card (`ChartLoadBoundary`, Retry
+  reloads like `ChunkErrorBoundary`) instead of replacing the dashboard with the
+  route `error.tsx`, a path the split itself created. Text on
+  `text-muted-foreground`, not `text-primary-500/65`: the admin card follows
+  dark mode.
+- `EnterpriseForm` labels are tied to their fields with `useId` (the form
+  renders twice): they had no `htmlFor`, so assistive tech announced unnamed
+  fields. Found while writing the field test the review asked for.
+
+## Review (2026-10-27)
+
+The four lenses of `.claude/rules/adversarial-review.md`, each its own agent,
+over `63fa0585..HEAD`, then one fix wave.
+
+- Edge cases: 10 paths. Fixed: `bundle-report.mjs` entry guard (now
+  `import.meta.main`), strict `parseArgs`, mutually exclusive actions, unknown
+  `--route`, strict export schema (meta required, unknown kinds and zero-byte
+  routes throw), baseline and compare input validation, a second meta record
+  (two exports in one file) refused, a byte order mark (PowerShell's UTF-8
+  output) read rather than failing `JSON.parse`; the chart chunk boundary; the
+  zod guard rewritten on the TypeScript AST and resolver.
+- Deletions: none.
+- Claims: 5 falsified, all corrected (route disappearance now fails the check;
+  the `priority` count; the form comment; the reduced-motion fade; finding 18).
+- Verification gaps: 11. Fixed: CLI tested end to end through `--records`;
+  vacuous "no plot" assertions; `peak` across the seam; silent-refresh bypasses;
+  form fields and payload; proactive refresh (tick, failure, sign-out, unmount);
+  every `publicService` method; font preloads (recorded from the calls the
+  layout makes) and the login hero preload. Not fixed: `check:bundle` in CI
+  (owner question below); the socket status table (finding 21).
+- Every fix was mutation-checked: the mutant fails its test, then the code was
+  restored and the diff checked.
 
 ## Re-measure (2026-10-27)
 
@@ -526,4 +578,23 @@ preloads restored.
 - Owner: Vercel function region to `fra1`. Answered 2026-10-19: done by the
   owner in the dashboard.
 - Owner, non-blocking: run `check:bundle` in CI's web unit job (~4-6 more
-  minutes per web run) or keep it a local PR gate while minutes are short.
+  minutes per web run) or keep it a local PR gate while minutes are short. The
+  review showed why it matters: the lazy loads (auth provider, public service,
+  chart plots) are invisible to Jest, because `jest.mock` intercepts static and
+  dynamic imports alike, so only this check sees a lazy import turned static.
+- Finding 21, not started: the merchant socket schema
+  (`use-merchant-orders-socket.ts`) accepts 10 statuses and rejects
+  `driver_assigned`, `out_for_delivery` and `delivered`, which `OrderStatus`
+  has; the backend sends `order:status_updated` to the merchant
+  (`websocket.service.ts` `sendOrderStatusUpdate`). Not verified: whether any
+  backend path emits those three on that event. If one does, a merchant's
+  delivery orders stop updating live. Next step: find the emitters, then derive
+  the schema from the enum.
+- Noticed, not started: Jest resolves `next/dynamic` to the Pages Router loader,
+  which swallows a failed import and shows `loading` forever; the App Router
+  loader (what production uses for `app/`) throws to the nearest boundary. The
+  chart tests use the app loader explicitly; a `moduleNameMapper` in
+  `jest.config.js` would make every suite test what production does.
+- Noticed, not started: `.husky/pre-push` runs `turbo run test:unit`, and
+  neither web nor shared has a `test:unit` script, so their tests never run on
+  pre-push.
