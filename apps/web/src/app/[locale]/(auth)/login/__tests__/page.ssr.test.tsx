@@ -49,6 +49,10 @@ describe('/login server HTML', () => {
     expect(serverHtml()).toMatch(/<img[^>]*hero-bg\.jpg/);
   });
 
+  it('asks for the hero image ahead of the body: it is the LCP element', () => {
+    expect(serverHtml()).toMatch(/<link[^>]*rel="preload"[^>]*as="image"[^>]*hero-bg\.jpg/);
+  });
+
   it('carries the sign-in form with both fields and the button', () => {
     const html = serverHtml();
 
