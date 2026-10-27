@@ -747,6 +747,7 @@
     "adminDashboardDescription": "نظرة عامة على النظام والإدارة",
     "profile": "الملف الشخصي",
     "security": "الأمان",
+    "chartLoadFailed": "تعذّر تحميل الرسم البياني.",
     "settings": {
       "title": "الإعدادات",
       "subtitle": "إدارة حسابك وتفضيلاتك",

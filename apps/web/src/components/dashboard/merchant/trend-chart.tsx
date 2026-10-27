@@ -6,6 +6,8 @@ import { useTranslations } from 'next-intl';
 
 import type { MerchantSalesChart } from '@/types/payments';
 
+import { ChartLoadBoundary } from '../chart-load-boundary';
+
 import type { ChartPoint } from './trend-chart-plot';
 
 /**
@@ -48,6 +50,8 @@ function formatSlotLabel(locale: string, start: string, granularity: Granularity
 
 export function TrendChart({ slots, granularity, locale }: TrendChartProps) {
   const t = useTranslations('dashboard.trendChart');
+  const tDashboard = useTranslations('dashboard');
+  const tCommon = useTranslations('common');
 
   // Arabic reads right-to-left; Recharts does not mirror the x-axis on its
   // own, so the slots are reversed for `ar` alone - earliest slot still
@@ -95,7 +99,9 @@ export function TrendChart({ slots, granularity, locale }: TrendChartProps) {
         </div>
       ) : (
         <div className='h-64 -ms-sm'>
-          <TrendChartPlot chartData={chartData} peak={peak} locale={locale} />
+          <ChartLoadBoundary message={tDashboard('chartLoadFailed')} retryLabel={tCommon('retry')}>
+            <TrendChartPlot chartData={chartData} peak={peak} locale={locale} />
+          </ChartLoadBoundary>
         </div>
       )}
     </div>

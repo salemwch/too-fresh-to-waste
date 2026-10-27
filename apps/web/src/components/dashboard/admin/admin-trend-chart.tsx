@@ -2,10 +2,13 @@
 
 import { useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import { useTranslations } from 'next-intl';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 
 import { Skeleton } from '@foodwaste/ui';
 import { cn } from '@/lib/utils';
+
+import { ChartLoadBoundary } from '../chart-load-boundary';
 
 /**
  * recharts is ~197 KB, so the plot is its own chunk: the card, its title, the
@@ -65,6 +68,8 @@ export function AdminTrendChart({
   isLoading = false,
   emptyLabel,
 }: AdminTrendChartProps) {
+  const tDashboard = useTranslations('dashboard');
+  const tCommon = useTranslations('common');
   const { chartData, delta } = useMemo(() => {
     // Recharts renders points in array order; the API does not promise one.
     const sorted = [...data].sort((a, b) => a.date.localeCompare(b.date));
@@ -117,7 +122,9 @@ export function AdminTrendChart({
         <p className='text-muted-foreground py-4xl text-center text-sm'>{emptyLabel}</p>
       ) : (
         <div className='mt-lg h-[200px] w-full'>
-          <AdminTrendChartPlot chartData={chartData} series={series} title={title} />
+          <ChartLoadBoundary message={tDashboard('chartLoadFailed')} retryLabel={tCommon('retry')}>
+            <AdminTrendChartPlot chartData={chartData} series={series} title={title} />
+          </ChartLoadBoundary>
         </div>
       )}
     </div>

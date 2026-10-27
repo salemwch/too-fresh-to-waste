@@ -1,13 +1,17 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
 import en from '../../../../messages/en.json';
+import { formatMoney } from '@/lib/format';
 import { AdminTrendChart, type TrendPoint } from '../admin-trend-chart';
 
 /**
  * The card (title, delta, loading and empty states) renders at once; the
  * Recharts plot is a `next/dynamic` chunk (`admin-trend-chart-plot.tsx`), so
- * every read of it waits with `findBy`.
+ * every read of it waits with `findBy`, and every "no plot" assertion first
+ * lets that import settle (`settlePlot`), or it would pass against a plot that
+ * mounts one tick later. `next/dynamic` is the App Router loader here, as Next
+ * aliases it for `app/` code; Jest alone would resolve the Pages Router one.
  *
  * `ResponsiveContainer` never measures a size under jsdom and so never renders
  * its children; recharts is replaced by plain elements that expose what the
@@ -24,8 +28,22 @@ jest.mock('recharts', () => ({
   CartesianGrid: () => null,
   XAxis: () => null,
   YAxis: () => null,
-  Tooltip: () => null,
+  // Runs the plot's own value formatter, so the series and title the card hands
+  // across the dynamic-import seam are what the tooltip actually shows.
+  Tooltip: ({ formatter }: { formatter: (value: number) => [string, string] }) => {
+    const [value, name] = formatter(1234.5);
+    return <div data-testid='tooltip' data-value={value} data-name={name} />;
+  },
 }));
+
+jest.mock('next/dynamic', () => jest.requireActual('next/dist/shared/lib/app-dynamic'));
+
+/** Lets the dynamic plot import resolve and React commit whatever it renders. */
+const settlePlot = () =>
+  act(async () => {
+    await import('../admin-trend-chart-plot');
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
 
 const point = (date: string, orders: number, revenue: number): TrendPoint => ({
   date,
@@ -53,15 +71,24 @@ const renderChart = (
   );
 
 describe('AdminTrendChart', () => {
-  it('shows a skeleton and nothing else while the analytics load', () => {
+  it('has the plot mounted once settlePlot returns, so the "no plot" checks below can fail', async () => {
+    renderChart([point('2026-10-01', 1, 10)]);
+    await settlePlot();
+
+    expect(screen.getByTestId('area-chart')).toBeInTheDocument();
+  });
+
+  it('shows a skeleton and nothing else while the analytics load', async () => {
     renderChart([point('2026-10-01', 1, 10)], { isLoading: true });
+    await settlePlot();
 
     expect(screen.queryByText('Revenue')).toBeNull();
     expect(screen.queryByTestId('area-chart')).toBeNull();
   });
 
-  it('shows the empty label, not a plot, for a period with no points', () => {
+  it('shows the empty label, not a plot, for a period with no points', async () => {
     renderChart([]);
+    await settlePlot();
 
     expect(screen.getByText('Revenue')).toBeInTheDocument();
     expect(screen.getByText('Nothing in this period')).toBeInTheDocument();
@@ -90,6 +117,20 @@ describe('AdminTrendChart', () => {
 
     expect((await screen.findByTestId('area')).getAttribute('data-datakey')).toBe(series);
   });
+
+  it.each([
+    ['revenue', formatMoney('en', 1234.5)],
+    ['orders', new Intl.NumberFormat('en').format(1234.5)],
+  ] as const)(
+    'labels the %s tooltip with the card title and formats the value for that series',
+    async (series, expected) => {
+      renderChart([point('2026-10-01', 1, 10), point('2026-10-02', 2, 20)], { series });
+
+      const tooltip = await screen.findByTestId('tooltip');
+      expect(tooltip.getAttribute('data-name')).toBe('Revenue');
+      expect(tooltip.getAttribute('data-value')).toBe(expected);
+    },
+  );
 
   it('shows the change from the first point to the last, rising or falling', () => {
     const { unmount } = renderChart([point('2026-10-02', 0, 150), point('2026-10-01', 0, 100)]);
