@@ -7,10 +7,13 @@
 
 import {
   SCHEMA_VERSION,
+  TOLERANCE_KB,
+  checkAgainstBaseline,
   compare,
   isClientChunk,
   packageOf,
   summarize,
+  toBaseline,
 } from '../../../scripts/bundle-report.mjs';
 
 const HOME = '/[locale]';
@@ -194,5 +197,61 @@ describe('compare', () => {
     expect(compare({ [HOME]: entry(1000) }, { [HOME]: entry(1000) })).toEqual([
       { route: HOME, before: 1000, after: 1000, delta: 0 },
     ]);
+  });
+});
+
+describe('checkAgainstBaseline', () => {
+  const KB = 1024;
+  const routes = (sizes: Record<string, number>) =>
+    Object.fromEntries(
+      Object.entries(sizes).map(([route, kb]) => [
+        route,
+        { raw: kb * KB, compressed: 0, lazyRaw: 0, packages: {} },
+      ]),
+    );
+
+  it('writes the baseline as KB with one decimal, routes in order', () => {
+    expect(toBaseline(routes({ [LOGIN]: 1086.04, [HOME]: 1179.06 }))).toEqual({
+      [HOME]: 1179.1,
+      [LOGIN]: 1086,
+    });
+    expect(Object.keys(toBaseline(routes({ b: 1, a: 1 })))).toEqual(['a', 'b']);
+  });
+
+  it('passes a route that grew by exactly the tolerance, and fails one just past it', () => {
+    const baseline = { [HOME]: 1000, [LOGIN]: 1000 };
+    const result = checkAgainstBaseline(
+      routes({ [HOME]: 1000 + TOLERANCE_KB, [LOGIN]: 1000 + TOLERANCE_KB + 0.1 }),
+      baseline,
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.grown).toEqual([
+      { route: LOGIN, beforeKb: 1000, afterKb: 1020.1, deltaKb: 20.1 },
+    ]);
+  });
+
+  it('catches the regression it was built from: axios back on the home page (+51 KB)', () => {
+    const result = checkAgainstBaseline(routes({ [HOME]: 1179.1 + 51.4 }), { [HOME]: 1179.1 });
+
+    expect(result.ok).toBe(false);
+    expect(result.grown.map(r => r.route)).toEqual([HOME]);
+  });
+
+  it('never fails a route for shrinking', () => {
+    expect(checkAgainstBaseline(routes({ [HOME]: 500 }), { [HOME]: 1179.1 }).ok).toBe(true);
+  });
+
+  it('fails a route the baseline has never seen, so a new page is sized once on purpose', () => {
+    const result = checkAgainstBaseline(routes({ [HOME]: 1000, '/new': 10 }), { [HOME]: 1000 });
+
+    expect(result.ok).toBe(false);
+    expect(result.added).toEqual([{ route: '/new', afterKb: 10 }]);
+  });
+
+  it('reports a route that left without failing on it', () => {
+    const result = checkAgainstBaseline(routes({ [HOME]: 1000 }), { [HOME]: 1000, '/old': 5 });
+
+    expect(result).toEqual({ grown: [], added: [], removed: ['/old'], ok: true });
   });
 });

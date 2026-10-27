@@ -14,6 +14,8 @@
  *   ... bundle:report --snapshot before --route /[locale]               top packages
  *   ... bundle:report --save before.json                                keep a summary
  *   ... bundle:report --compare before.json                             deltas per route
+ *   pnpm --filter @foodwaste/web check:bundle      analyze + fail on growth past the baseline
+ *   pnpm --filter @foodwaste/web snapshot:bundle   analyze + rewrite scripts/bundle-baseline.json
  *
  * Raw bytes are the yardstick: they matched production exactly, while the
  * analyzer's compressed size is an estimate (499 KB vs 405 KB gzip served).
@@ -147,6 +149,42 @@ export function compare(base, current) {
     .sort((a, b) => a.delta - b.delta || a.route.localeCompare(b.route));
 }
 
+/**
+ * How far a route may grow past the committed baseline before the check fails.
+ * Enough for an ordinary feature; well under the regressions this was built
+ * from (axios 51 KB, recharts 360 KB, the merchant barrel 541-708 KB).
+ */
+export const TOLERANCE_KB = 20;
+
+/** The committed baseline: initial raw KB per route, one decimal. */
+export function toBaseline(routes) {
+  return Object.fromEntries(
+    Object.entries(routes)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([route, summary]) => [route, Math.round((summary.raw / 1024) * 10) / 10]),
+  );
+}
+
+/**
+ * Routes that grew past the baseline by more than the tolerance, and routes
+ * the baseline has never seen (a new page's size is reviewed once, like any
+ * other growth). A route that left only needs the baseline rewritten.
+ */
+export function checkAgainstBaseline(routes, baseline, toleranceKb = TOLERANCE_KB) {
+  const current = toBaseline(routes);
+  const grown = [];
+  const added = [];
+  for (const [route, afterKb] of Object.entries(current)) {
+    const beforeKb = baseline[route];
+    if (beforeKb === undefined) added.push({ route, afterKb });
+    else if (afterKb - beforeKb > toleranceKb) {
+      grown.push({ route, beforeKb, afterKb, deltaKb: Math.round((afterKb - beforeKb) * 10) / 10 });
+    }
+  }
+  const removed = Object.keys(baseline).filter(route => !(route in current));
+  return { grown, added, removed, ok: grown.length === 0 && added.length === 0 };
+}
+
 const kb = n => (n / 1024).toFixed(1);
 
 function readArgs(argv) {
@@ -159,6 +197,8 @@ function readArgs(argv) {
     route: value('--route'),
     save: value('--save'),
     compareWith: value('--compare'),
+    check: value('--check'),
+    writeBaseline: value('--write-baseline'),
   };
 }
 
@@ -188,7 +228,9 @@ async function exportRecords(snapshot) {
 }
 
 async function main() {
-  const { snapshot, route, save, compareWith } = readArgs(process.argv.slice(2));
+  const { snapshot, route, save, compareWith, check, writeBaseline } = readArgs(
+    process.argv.slice(2),
+  );
   const routes = summarize(await exportRecords(snapshot));
   if (Object.keys(routes).length === 0) {
     console.error('No client routes in the analyzer export.');
@@ -198,6 +240,39 @@ async function main() {
   if (save) {
     writeFileSync(save, `${JSON.stringify(routes, null, 2)}\n`);
     console.log(`Saved ${Object.keys(routes).length} routes to ${save}`);
+  }
+
+  if (writeBaseline) {
+    writeFileSync(
+      writeBaseline,
+      `${JSON.stringify(toBaseline(routes), null, 2)}
+`,
+    );
+    console.log(`bundle baseline written: ${Object.keys(routes).length} routes`);
+    return 0;
+  }
+
+  if (check) {
+    const result = checkAgainstBaseline(routes, JSON.parse(readFileSync(check, 'utf8')));
+    for (const r of result.grown) {
+      console.error(
+        `GREW  ${r.route}: ${r.beforeKb} -> ${r.afterKb} KB (+${r.deltaKb}, over ${TOLERANCE_KB})`,
+      );
+    }
+    for (const r of result.added)
+      console.error(`NEW   ${r.route}: ${r.afterKb} KB, not in the baseline`);
+    for (const r of result.removed) console.log(`GONE  ${r}: in the baseline only`);
+    if (!result.ok) {
+      console.error(
+        'Initial client JS grew. Find why with `bundle:report --route <route>`; if it is ' +
+          'intended, `pnpm --filter @foodwaste/web snapshot:bundle` and commit the diff.',
+      );
+      return 1;
+    }
+    console.log(
+      `bundle: ${Object.keys(routes).length} routes within ${TOLERANCE_KB} KB of the baseline`,
+    );
+    return 0;
   }
 
   if (compareWith) {

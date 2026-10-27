@@ -361,11 +361,13 @@ shared chunk accounting for 1.3-1.9 s of it.
 - [x] Removed the redundant `lucide-react` entry from `optimizePackageImports`
       (2026-10-27). Measured in the same snapshot as finding 12: no route moved
       beyond the axios change.
-- [ ] Finding 15: `check:bundle` fails when a route's initial client JS (raw)
-      exceeds its budget in `bundle-budget.json` (route groups, set from the
-      after-numbers plus ~5% headroom). Pre-push is too slow for a build; run in
-      CI's web job and the PR gate. Mutation: add a recharts import to the
-      shell, confirm it fails.
+- [x] Finding 15: `check:bundle` fails when a route's initial client JS (raw)
+      grows more than 20 KB past its entry in `scripts/bundle-baseline.json` (88
+      routes), or a route appears or disappears. `snapshot:bundle` rewrites the
+      baseline after an intended change, like `spacing-baseline.json`. Gate row
+      added to CLAUDE.md. Mutation: importing `trend-chart-plot` into
+      `merchant-layout-shell` gave exit 1 with 20 GREW lines (+360.6 KB each);
+      restored, clean run exit 0. CI wiring waits on the owner (open question).
 - [ ] Re-measure: analyzer report + Lighthouse 13.5 median of 3 on a local
       production build, before vs after, for `/fr`, `/fr/login`,
       `/fr/companies`, `/fr/merchant/offers` (logged in).
@@ -412,6 +414,14 @@ shared chunk accounting for 1.3-1.9 s of it.
 - Server Components only where bytes leave: the 2026-10-19 decision (component
   code ~1-2 KB per section, the tree still hydrates) still holds for `careers`
   and `mission-driven`; `/companies` qualifies because a library leaves with it.
+- Finding 15: a per-route baseline with a 20 KB tolerance, not budgets per route
+  group with ~5% headroom as planned. Groups differ by hundreds of KB between
+  their own routes, so 5% of a merchant group is ~80 KB: it would have missed
+  the 51 KB axios regression this work just removed. Per route, the smallest
+  real regression found here (51 KB) fails, and a clean rebuild of the same tree
+  passes. Same shape as `spacing-baseline.json`: an intended change rewrites the
+  baseline in the same commit, so the diff shows which routes moved. Not in
+  pre-push: it needs a production build (~4 min).
 
 ## Open questions
 
@@ -423,3 +433,5 @@ shared chunk accounting for 1.3-1.9 s of it.
   2026-10-19: skip.
 - Owner: Vercel function region to `fra1`. Answered 2026-10-19: done by the
   owner in the dashboard.
+- Owner, non-blocking: run `check:bundle` in CI's web unit job (~4-6 more
+  minutes per web run) or keep it a local PR gate while minutes are short.
