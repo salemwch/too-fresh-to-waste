@@ -11,24 +11,30 @@ import Image from 'next/image';
 import { ChevronLeft, Mail, Lock, Eye, EyeOff, LoaderCircle, CircleAlert } from 'lucide-react';
 import { UserRole } from '@foodwaste/shared';
 import { loginErrorMessage } from '@/lib/login-error';
+import { safeCallbackPath } from '@/lib/login-callback';
 import '../../(merchant-onboarding)/merchant-signup/merchant-signup.css';
 import { LoginNotice, readLoginNotice } from '@/components/auth/login-notice';
 
-// ── Inner form (uses useSearchParams — must be inside Suspense) ──────────────
-function LoginFormInner() {
+/**
+ * Why the user was sent here (AuthGuard, the email-verified page), if at all.
+ *
+ * The only part of the page that reads the URL while rendering. On a
+ * prerendered route `useSearchParams` client-renders everything up to its
+ * Suspense boundary, so it sits in a boundary of its own: when the whole page
+ * read it, the server HTML was an empty fallback and the hero image, the LCP
+ * element, was requested only after hydration (LCP 5.9 s, 2026-10-27).
+ */
+function UrlNotice({ hidden }: { hidden: boolean }) {
+  const reason = readLoginNotice(useSearchParams().get('reason'));
+  return reason && !hidden ? <LoginNotice reason={reason} /> : null;
+}
+
+export default function LoginPage() {
   const t = useTranslations('auth');
   const tHero = useTranslations('merchantSignup');
   const { login } = useAuth();
   const router = useRouter();
   const locale = useLocale();
-  const searchParams = useSearchParams();
-  const rawCallback = searchParams.get('callbackUrl');
-  // Only allow same-origin relative paths — reject external redirects
-  const callbackUrl =
-    rawCallback && /^\/(?!\/)/.test(decodeURIComponent(rawCallback)) ? rawCallback : null;
-
-  // Why the user was sent here (AuthGuard, the email-verified page), if at all.
-  const notice = readLoginNotice(searchParams.get('reason'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,6 +50,12 @@ function LoginFormInner() {
     setIsSubmitting(true);
     try {
       const result = await login({ email, password, rememberMe: false });
+      // Read on submit, not while rendering, so the form stays in the server
+      // HTML (see UrlNotice).
+      const callbackUrl = safeCallbackPath(
+        new URLSearchParams(window.location.search).get('callbackUrl'),
+        window.location.origin,
+      );
 
       // Hard navigation (not router.push) — guarantees cookies from
       // Set-Cookie are fully committed before the next page request
@@ -77,9 +89,8 @@ function LoginFormInner() {
       {/* ================================================================
           LEFT HERO SECTION — identical to merchant-signup
           ================================================================ */}
-      {/* bg-[hsl(174,72%,17%)] is the base colour: keeps the panel dark while the
-          hero-bg.jpg is loading, matching the LoginFallback exactly so there
-          is no flash on hydration. */}
+      {/* bg-[hsl(174,72%,17%)] is the base colour: keeps the panel dark while
+          hero-bg.jpg is loading. */}
       <div className='relative flex flex-[1.1] flex-col justify-between px-xl py-md sm:py-2xl sm:px-4xl lg:flex-1 lg:p-3xl bg-[hsl(174,72%,17%)]'>
         <Image
           src='/images/hero-bg.jpg'
@@ -87,7 +98,7 @@ function LoginFormInner() {
           fill
           sizes='(max-width: 1024px) 100vw, 55vw'
           className='object-cover'
-          priority
+          preload
           // 85% of it is under the overlay below, so 50 is indistinguishable
           // from 85 and roughly halves the bytes of the page's LCP image.
           quality={50}
@@ -227,7 +238,9 @@ function LoginFormInner() {
             </div>
 
             {/* Inline error */}
-            {notice && !loginError ? <LoginNotice reason={notice} /> : null}
+            <Suspense fallback={null}>
+              <UrlNotice hidden={Boolean(loginError)} />
+            </Suspense>
 
             {loginError && (
               <div className='flex items-center gap-sm rounded-lg border border-destructive/30 bg-destructive/5 px-md py-2.5 text-sm text-destructive'>
@@ -260,27 +273,5 @@ function LoginFormInner() {
         </div>
       </div>
     </div>
-  );
-}
-
-// ── Full-screen fallback shown while useSearchParams resolves ────────────────
-// Covers the (auth) layout header so it never flashes through during streaming.
-function LoginFallback() {
-  return (
-    <div className='merchant-signup-theme fixed inset-0 z-50 flex flex-col overflow-hidden lg:flex-row'>
-      {/* Left hero — static, no interactivity needed */}
-      <div className='relative flex flex-[1.1] flex-col justify-between px-xl py-md sm:py-2xl sm:px-4xl lg:flex-1 lg:p-3xl bg-[hsl(174,72%,17%)]' />
-      {/* Right — blank white panel while JS loads */}
-      <div className='flex flex-1 bg-background' />
-    </div>
-  );
-}
-
-// ── Page export — wraps inner form in Suspense for useSearchParams ────────────
-export default function LoginPage() {
-  return (
-    <Suspense fallback={<LoginFallback />}>
-      <LoginFormInner />
-    </Suspense>
   );
 }

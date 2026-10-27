@@ -297,6 +297,26 @@ shared chunk accounting for 1.3-1.9 s of it.
     shipped ~122 KB of zod. Found while measuring `zod/mini` (Decisions). Fixed
     2026-10-27: `/admin/reviews` -110 KB raw; merchant pages ~-2 KB (they still
     load zod for the socket hook, which needs it).
+19. **`/login` sends an empty page and paints its hero after hydration.**
+    `LoginFormInner` called `useSearchParams()` and the page wrapped all of it
+    in `<Suspense fallback={<LoginFallback />}>`. On a prerendered route that
+    client-renders everything up to the boundary
+    (`next/dist/docs/.../use-search-params.md`, "Prerendering"), so the server
+    HTML was two empty panels: the hero image (the LCP element) was requested at
+    5.4 s and the form could not be typed into before all JS ran. LCP 5.9 s on
+    master and on this branch (Re-measure). Found by the re-measure. The
+    `callbackUrl` check in the same code also let `/\evil.example` through (the
+    browser reads it as `//evil.example`) and threw a `URIError` while rendering
+    for a malformed escape.
+20. **Five more public pages have the same shape** (not fixed here):
+    `merchant-signup`, `verify-email`, `email-verified`, `accept-invitation`,
+    `reset-password` each wrap the whole page in a Suspense around the component
+    that reads the URL, so their server HTML is a spinner or a blank panel.
+    Unlike login, most render content that depends on a URL token, so each needs
+    its own split (static shell outside, token-dependent part inside). Admin and
+    merchant pages that read the URL sit behind AuthGuard, which shows a
+    skeleton until the session resolves, so prerendering their body would not
+    reach the screen sooner.
 
 ### Tasks & Acceptance
 
@@ -372,6 +392,8 @@ shared chunk accounting for 1.3-1.9 s of it.
       Speed Index 3.36 s (was 3.49-3.54); CLS 0.003 (was 0); fonts arrive
       2.5-3.0 s (was 1.8). The rest of the gap is the stylesheet itself;
       `inlineCss` was the lever and the owner declined it (2026-10-19).
+      **Reverted the same day** (see Decisions): it cost ~400 ms of TBT. With
+      the preloads back, `/fr` TBT 1348 ms vs master 1297, LCP 2.10 s vs 2.12.
 - [x] Removed the redundant `lucide-react` entry from `optimizePackageImports`
       (2026-10-27). Measured in the same snapshot as finding 12: no route moved
       beyond the axios change.
@@ -382,9 +404,24 @@ shared chunk accounting for 1.3-1.9 s of it.
       added to CLAUDE.md. Mutation: importing `trend-chart-plot` into
       `merchant-layout-shell` gave exit 1 with 20 GREW lines (+360.6 KB each);
       restored, clean run exit 0. CI wiring waits on the owner (open question).
-- [ ] Re-measure: analyzer report + Lighthouse 13.5 median of 3 on a local
+- [x] Re-measure: analyzer report + Lighthouse 13.5 median of 3 on a local
       production build, before vs after, for `/fr`, `/fr/login`,
-      `/fr/companies`, `/fr/merchant/offers` (logged in).
+      `/fr/companies`, `/fr/merchant/offers` (logged in). Table under
+      "Re-measure"; merchant offers by bytes only (needs a merchant session). It
+      found the font preload regression (reverted) and finding 19.
+- [x] Finding 19: only the URL notice reads `useSearchParams`, inside its own
+      `<Suspense fallback={null}>`; `callbackUrl` is read on submit through
+      `safeCallbackPath` (`new URL(raw, origin)`, same origin only). The built
+      `/fr/login.html` holds the form, the email field and the hero preload.
+      Lighthouse, 3 runs: score 57 -> 81, LCP 5.93 -> 2.03 s, TBT 609 ms (master
+      609). Tests: `login/__tests__/page.ssr.test.tsx` (the old page fails 3 of
+      4), `page.test.tsx` (every role, callback, refused callbacks, notice),
+      `lib/__tests__/login-callback.test.ts` (the old regex fails 5 of 21).
+- [ ] Finding 20: the same split for the five pages listed there, one at a time,
+      each with an SSR test like login's. Next piece of work; not in this PR.
+- [ ] `priority` on `next/image` is deprecated in Next 16 in favour of `preload`
+      (`image.md`); 31 uses remain (login's hero changed here). Mechanical;
+      separate change.
 
 ### Decisions (2026-10-27)
 
@@ -447,6 +484,36 @@ shared chunk accounting for 1.3-1.9 s of it.
   preload" runs with the old build (both preloads still in its HTML), which
   showed fonts finishing before the CSS. Checked by grepping the served HTML for
   `as="font"` before each set of runs.
+- Finding 17, reversed (2026-10-27): Quicksand and Comfortaa are preloaded
+  again. The re-measure against a local build of master showed `/fr` TBT 1297 ->
+  1704 ms and score 71 -> 70 for the 180 ms of LCP. The traces explain it: every
+  web face that lands after first paint forces its own full-page layout (no
+  preload: tasks of 232 and 128 ms at 2.67 s and 2.98 s, when the two faces
+  landed); preloaded, both land with the stylesheet and are laid out in the
+  first layout. LCP alone was the wrong measure for a change that moves work
+  past first paint. The axios change (finding 12) was not the cause: the extra
+  long tasks are all Layout, none is script.
+
+## Re-measure (2026-10-27)
+
+Local production builds, same machine, Lighthouse 13.5, DevTools throttling (150
+ms RTT, 1.6 Mbps, 4x CPU), median of 3. "Before" is master 63fa0585.
+
+| Page            | Build  | Score | LCP    | FCP    | TBT     | SI     | CLS   |
+| --------------- | ------ | ----- | ------ | ------ | ------- | ------ | ----- |
+| `/fr`           | master | 71    | 2.12 s | 2.12 s | 1297 ms | 3.63 s | 0.001 |
+| `/fr`           | branch | 71    | 2.10 s | 2.10 s | 1348 ms | 3.60 s | 0.001 |
+| `/fr/login`     | master | 57    | 5.93 s | 1.82 s | 609 ms  | 5.81 s | 0     |
+| `/fr/login`     | branch | 81    | 2.03 s | 2.03 s | 609 ms  | 3.39 s | 0     |
+| `/fr/companies` | master | 49    | 7.90 s | 2.08 s | 1108 ms | 3.55 s | 0     |
+| `/fr/companies` | branch | 75    | 2.18 s | 2.18 s | 935 ms  | 2.56 s | 0     |
+
+The `/fr/login` branch row is after finding 19; before it the branch matched
+master (score 55, LCP 5.92 s). The other branch rows are the build with the font
+preloads restored.
+
+`/fr/merchant/offers` needs a signed-in merchant and was measured by bytes only
+(analyzer: -541 to -708 KB raw on the merchant routes, findings 11 and 14).
 
 ## Open questions
 
