@@ -25,7 +25,8 @@
     "test:visual:report": "playwright show-report",
     "test:visual:ui": "playwright test --ui",
     "test:visual:install": "playwright install chromium",
-    "analyze": "next experimental-analyze"
+    "analyze": "next experimental-analyze",
+    "bundle:report": "node scripts/bundle-report.mjs"
   },
   "dependencies": {
     "@foodwaste/shared": "workspace:*",
