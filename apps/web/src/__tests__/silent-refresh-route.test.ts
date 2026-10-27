@@ -68,11 +68,57 @@ describe('silent refresh', () => {
     expect(response.headers.getSetCookie().join('\n')).not.toContain('silent_refresh_tried');
   });
 
-  it('never redirects off the site', async () => {
+  // The same set the login page refuses (lib/__tests__/login-callback.test.ts):
+  // the browser and `new URL` read a backslash as a slash and drop tabs and
+  // newlines, so `/\evil` and `/<tab>/evil` are `//evil` by the time they
+  // redirect. The old leading-slash check let both through.
+  it.each([
+    ['protocol-relative', '//evil.example/steal'],
+    ['backslash', '/\\evil.example/steal'],
+    ['tab', '/\t/evil.example/steal'],
+    ['newline', '/\n/evil.example/steal'],
+    ['another origin', 'https://evil.example/steal'],
+    ['javascript: scheme', 'javascript:alert(1)'],
+  ])('never redirects off the site (%s)', async (_label, redirect) => {
     backendSays(true);
 
-    const response = await GET(requestTo('//evil.example/steal'));
+    const response = await GET(requestTo(redirect));
 
     expect(response.headers.get('location')).toBe('https://example.test/en');
+  });
+
+  it('never sends a refused refresh to login with a callback off the site', async () => {
+    backendSays(false);
+
+    const response = await GET(requestTo('/\t/evil.example/steal'));
+
+    expect(response.headers.get('location')).toBe(
+      `https://example.test/en/login?callbackUrl=${encodeURIComponent('/en')}`,
+    );
+  });
+
+  it('keeps the query of the page it returns to', async () => {
+    backendSays(true);
+
+    const response = await GET(requestTo('/fr/merchant/orders?status=pending'));
+
+    expect(response.headers.get('location')).toBe(
+      'https://example.test/fr/merchant/orders?status=pending',
+    );
+  });
+
+  it('answers a malformed escape with the default page instead of an error', async () => {
+    backendSays(true);
+    // `%E0%A4%A` is not valid UTF-8; the old code decoded it a second time and
+    // threw a URIError, which made the route a 500.
+    const request = new NextRequest(
+      new URL('/api/auth/silent-refresh?redirect=%2Ffr%2F%25E0%25A4%25A', 'https://example.test'),
+      { headers: { cookie: 'refresh_token=abc' } },
+    );
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://example.test/fr/%E0%A4%A');
   });
 });
