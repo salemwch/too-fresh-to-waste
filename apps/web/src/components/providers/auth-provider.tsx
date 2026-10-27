@@ -5,10 +5,18 @@ import { classifySessionFailure, readApiError, type UserResponse } from '@foodwa
 import { useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { useAuthStore } from '@/lib/auth';
-import { performRefreshOnce } from '@/lib/api-client';
 import { onSessionSignal } from '@/lib/session-channel';
 import { hasSessionHint, isProtectedPathname } from '@/lib/session-hint';
-import { authService } from '@/services/auth.service';
+import type { authService } from '@/services/auth.service';
+
+/*
+ * The API client (axios) is loaded only when there is a session to talk about.
+ * An anonymous visitor on a public page makes no call at all (finding 5,
+ * `hasSessionHint`), so imported statically it was ~49 KB on every page for
+ * nothing (2026-10-27). Protected pages import their services directly anyway.
+ */
+const loadAuthService = () => import('@/services/auth.service').then(module => module.authService);
+const loadRefresh = () => import('@/lib/api-client').then(module => module.performRefreshOnce);
 
 const REFRESH_INTERVAL_MS = 13 * 60 * 1000; // 13 minutes — access token TTL is 15 min
 
@@ -76,9 +84,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // tab's refresh can ask at the same moment, and they share one GET /auth/me.
   const fetchProfile = useCallback(() => {
     checkedAtRef.current = Date.now();
-    profileRequestRef.current ??= authService.getProfile().finally(() => {
-      profileRequestRef.current = null;
-    });
+    profileRequestRef.current ??= loadAuthService()
+      .then(service => service.getProfile())
+      .finally(() => {
+        profileRequestRef.current = null;
+      });
     return profileRequestRef.current;
   }, []);
 
@@ -188,6 +198,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function refreshTokens() {
       try {
+        const performRefreshOnce = await loadRefresh();
         await performRefreshOnce();
       } catch {
         // A refresh that can never succeed is handled inside performRefreshOnce

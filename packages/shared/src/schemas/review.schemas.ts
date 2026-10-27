@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 
+import { REPORT_REASONS, REVIEW_HIGHLIGHT_TAGS } from '../constants/review.constants';
 import { ReviewStatus, ReviewType } from '../enums';
 
 // ============================================================================
@@ -25,23 +26,6 @@ const DetailedRatingsSchema = z.object({
 // ============================================================================
 // Create Review
 // ============================================================================
-
-/**
- * The highlights a consumer can pick. A review is stars plus these chips: no
- * free text, no merchant reply (owner decision, 2026-10-24). The backend's
- * `REVIEW_HIGHLIGHTS` is this constant, and the mobile `HIGHLIGHT_OPTIONS` is
- * built from it.
- */
-export const REVIEW_HIGHLIGHT_TAGS = [
-  'food',
-  'value',
-  'staff',
-  'packaged',
-  'pickup',
-  'eco',
-] as const;
-
-export type ReviewHighlightTag = (typeof REVIEW_HIGHLIGHT_TAGS)[number];
 
 export const CreateReviewSchema = z.object({
   establishmentId: z.string().min(1, 'Establishment ID is required'),
@@ -89,15 +73,6 @@ export type ReviewInteractionInput = z.infer<typeof ReviewInteractionSchema>;
 // ============================================================================
 // Review Report
 // ============================================================================
-
-export const REPORT_REASONS = [
-  'spam',
-  'inappropriate',
-  'fake',
-  'offensive',
-  'irrelevant',
-  'other',
-] as const;
 
 export const ReviewReportSchema = z.object({
   reason: z.enum(REPORT_REASONS),

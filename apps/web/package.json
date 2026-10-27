@@ -25,7 +25,10 @@
     "test:visual:report": "playwright show-report",
     "test:visual:ui": "playwright test --ui",
     "test:visual:install": "playwright install chromium",
-    "analyze": "next experimental-analyze"
+    "analyze": "next experimental-analyze",
+    "bundle:report": "node scripts/bundle-report.mjs",
+    "check:bundle": "next analyze --output --snapshot check && node scripts/bundle-report.mjs --snapshot check --check scripts/bundle-baseline.json",
+    "snapshot:bundle": "next analyze --output --snapshot check && node scripts/bundle-report.mjs --snapshot check --write-baseline scripts/bundle-baseline.json"
   },
   "dependencies": {
     "@foodwaste/shared": "workspace:*",

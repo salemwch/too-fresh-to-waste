@@ -11,6 +11,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import tailwindConfig from '../../../tailwind.config';
+
 const css = readFileSync(join(__dirname, '../../app/globals.css'), 'utf8');
 
 const REVEALED = [
@@ -98,5 +100,35 @@ describe('scroll-reveal timing (DESIGN.md §8.1, §8.4)', () => {
       const [block = ''] = rules([`.sr-d${step}`]);
       expect(Math.round(ms(declaration(block, '--sr-delay')) / 3)).toBe(step * 100);
     });
+  });
+});
+
+/**
+ * `animate-fade`, the reduced-motion form of a load entrance (the /companies
+ * hero): the same fade as the scroll reveal's, so §8.3 rule 3 has one meaning
+ * across the site.
+ */
+describe('the reduced-motion entrance utility (DESIGN.md §8.3 rule 3)', () => {
+  // Tailwind types `extend` entries loosely (a value or a theme function); the
+  // `animation` map in tailwind.config.ts is a plain object of strings, and a
+  // wrong shape leaves every field undefined, which fails each test below.
+  const [name, duration, easing, fill] =
+    (tailwindConfig.theme?.extend?.['animation'] as Record<string, string> | undefined)?.[
+      'fade'
+    ]?.split(' ') ?? [];
+
+  it('is the scroll reveal fade, opacity only', () => {
+    expect(name).toBe('sr-fade');
+    expect(keyframes('sr-fade')).toMatch(/opacity:\s*0/);
+    expect(keyframes('sr-fade')).not.toMatch(/translate|scale|transform/);
+  });
+
+  it('lasts slow (350ms), on the reveal fade easing', () => {
+    expect(ms(duration)).toBe(350);
+    expect(easing).toBe('ease');
+  });
+
+  it('holds the start state through a delay, so a staggered line never flashes', () => {
+    expect(fill).toBe('both');
   });
 });

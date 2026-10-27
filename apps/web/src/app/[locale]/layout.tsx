@@ -28,6 +28,13 @@ import '../globals.css';
  * face next/font generates (adjustFontFallback): with one, the build emitted no
  * "Quicksand Fallback" at all, and its system-ui sat in front of Noto Sans
  * Arabic, so Arabic text rendered in Segoe UI on Windows (2026-10-20).
+ *
+ * Both are preloaded, and that was measured, not assumed (home page, Lighthouse
+ * 13.5, DevTools throttling, 3 runs, 2026-10-27). Without the preloads the
+ * stylesheet arrived 250 ms sooner and LCP fell 2.13 -> 1.90 s, but each face
+ * then landed after first paint and forced its own full-page layout (130-230 ms
+ * on a throttled phone): TBT rose ~400 ms, the text visibly swapped, and the
+ * score fell. Preloaded, they arrive with the stylesheet and are laid out once.
  */
 
 // Body text.

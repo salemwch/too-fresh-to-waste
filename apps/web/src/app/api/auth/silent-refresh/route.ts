@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 
 import { defaultLocale, isValidLocale } from '@/i18n/config';
+import { safeCallbackPath } from '@/lib/login-callback';
 
 /** Must match SILENT_REFRESH_MARK_COOKIE in src/middleware.ts. */
 const SILENT_REFRESH_MARK_COOKIE = 'silent_refresh_tried';
@@ -36,14 +37,14 @@ const BACKEND_API_URL = rawApiUrl.startsWith('http')
  *   with the original destination preserved as callbackUrl.
  */
 export async function GET(request: NextRequest) {
-  const { searchParams } = request.nextUrl;
-  const rawRedirect = searchParams.get('redirect') ?? '';
+  const { searchParams, origin } = request.nextUrl;
 
-  // Validate: must be a relative path starting with / (not //) — blocks open redirects.
+  // Same-origin paths only, resolved the way the redirect will be: a
+  // leading-slash check let `/\evil` and `/<tab>/evil` through as `//evil`
+  // (2026-10-27). `get` has already decoded the value once; decoding it again
+  // threw on a malformed escape.
   const redirectPath =
-    rawRedirect && /^\/(?!\/)/.test(decodeURIComponent(rawRedirect))
-      ? decodeURIComponent(rawRedirect)
-      : `/${defaultLocale}`;
+    safeCallbackPath(searchParams.get('redirect'), origin) ?? `/${defaultLocale}`;
 
   // Extract locale from the redirect path for the fallback login URL.
   const firstSegment = redirectPath.split('/')[1] ?? '';

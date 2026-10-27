@@ -21,12 +21,12 @@ import {
 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LocationSwitcher } from '@/components/dashboard/organization/location-switcher';
+import { PeriodBar } from '@/components/dashboard/merchant/period-bar';
 import {
-  PeriodBar,
   TrendChart,
   TrendChartSkeleton,
   TrendChartError,
-} from '@/components/dashboard/merchant';
+} from '@/components/dashboard/merchant/trend-chart';
 import { useFormat } from '@/lib/use-format';
 import {
   useBusinessMetrics,

@@ -747,6 +747,7 @@
     "adminDashboardDescription": "Vue d'ensemble et gestion du système",
     "profile": "Profil",
     "security": "Sécurité",
+    "chartLoadFailed": "Le graphique n’a pas pu se charger.",
     "settings": {
       "title": "Paramètres",
       "subtitle": "Gérez votre compte et vos préférences",

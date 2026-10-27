@@ -58,23 +58,28 @@ jest.mock('@/i18n/routing', () => ({
   useRouter: () => ({ replace: jest.fn() }),
 }));
 
-jest.mock('@/components/dashboard/merchant', () => {
-  const actual = jest.requireActual('@/components/dashboard/merchant');
-  return {
-    ...actual,
-    SurpriseBagPanel: () => null,
-    DashboardWelcomeHeader: () => null,
-    StreakWidget: () => null,
-    FundLedgerCard: () => null,
-    SmartPricingPanel: () => null,
-    ReportingBar: () => null,
-    TrendChart: () => null,
-    TrendChartSkeleton: () => null,
-    PeriodBar: () => null,
-    // EarningsCard, ImpactCards, CampaignSidePanel and TrendChartError are
-    // left as `actual` - see the file-level comment for why.
-  };
-});
+jest.mock('@/components/dashboard/merchant/surprise-bag-panel', () => ({
+  SurpriseBagPanel: () => null,
+}));
+jest.mock('@/components/dashboard/merchant/dashboard-welcome-header', () => ({
+  DashboardWelcomeHeader: () => null,
+}));
+jest.mock('@/components/dashboard/merchant/streak-widget', () => ({ StreakWidget: () => null }));
+jest.mock('@/components/dashboard/merchant/fund-ledger-card', () => ({
+  FundLedgerCard: () => null,
+}));
+jest.mock('@/components/dashboard/merchant/smart-pricing-panel', () => ({
+  SmartPricingPanel: () => null,
+}));
+jest.mock('@/components/dashboard/merchant/reporting-bar', () => ({ ReportingBar: () => null }));
+jest.mock('@/components/dashboard/merchant/period-bar', () => ({ PeriodBar: () => null }));
+// TrendChartError stays real; EarningsCard, ImpactCards and CampaignSidePanel
+// are not mocked at all - see the file-level comment for why.
+jest.mock('@/components/dashboard/merchant/trend-chart', () => ({
+  ...jest.requireActual('@/components/dashboard/merchant/trend-chart'),
+  TrendChart: () => null,
+  TrendChartSkeleton: () => null,
+}));
 
 const settled = (data: unknown) => ({ data, isLoading: false, isError: false });
 

@@ -172,6 +172,7 @@ working habits that keep it there:
 | A data migration         | its `database/__tests__` spec on a replica set, then `db:migrate:status` |
 | Any `package.json` edit  | `pnpm check:lockfile`                                                    |
 | Web UI change            | `pnpm --filter @foodwaste/web check:design`                              |
+| Web import or dependency | `pnpm --filter @foodwaste/web check:bundle` (~4 min, per-route JS)       |
 | Mobile UI change         | `pnpm --filter @foodwaste/mobile test` (422 style snapshots)             |
 
 `check:ts` covers `scripts/` as well as `src/` and `test/`.

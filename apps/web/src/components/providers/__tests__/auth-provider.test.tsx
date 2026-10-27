@@ -389,6 +389,9 @@ describe('a signed-in tab coming back into view', () => {
     awayPastTheGap();
     tabBecomes('visible');
     tabBecomes('visible');
+    // The auth service loads on demand (no axios for anonymous visitors), so
+    // the request leaves a tick later; the second return still shares it.
+    await settle();
     expect(getProfile).toHaveBeenCalledTimes(1);
 
     await act(async () => held.answer({ data: { data: USER } }));
@@ -450,6 +453,7 @@ describe('a signed-in tab coming back into view', () => {
     tabBecomes('visible');
     pageShown(true);
     act(() => useAuthStore.getState().requestSessionCheck());
+    await settle();
     expect(getProfile).toHaveBeenCalledTimes(1);
 
     await act(async () => held.answer({ data: { data: USER } }));
@@ -620,5 +624,105 @@ describe('a signed-in tab coming back into view', () => {
       await waitFor(() => expect(reload).toHaveBeenCalledTimes(1), { timeout: 2500 });
       expect(useAuthStore.getState().user).toEqual(USER);
     });
+  });
+});
+
+/**
+ * The proactive refresh: every 13 minutes while signed in, through the same
+ * `performRefreshOnce` mutex the 401 interceptor uses. Loaded on demand since
+ * 2026-10-27 (the signed-out home page no longer carries axios), so the tick
+ * awaits the module before it refreshes.
+ */
+describe('proactive token refresh', () => {
+  const performRefreshOnce = jest.requireMock<{ performRefreshOnce: jest.Mock }>(
+    '@/lib/api-client',
+  ).performRefreshOnce;
+  const THIRTEEN_MINUTES = 13 * 60 * 1000;
+
+  /** The refresh tick AuthProvider registered, called by hand instead of waiting. */
+  function refreshTick(setIntervalSpy: jest.SpyInstance): () => Promise<void> {
+    const call = setIntervalSpy.mock.calls.find(([, delay]) => delay === THIRTEEN_MINUTES);
+    if (!call) throw new Error('no 13-minute interval registered');
+    return call[0] as () => Promise<void>;
+  }
+
+  let setIntervalSpy: jest.SpyInstance;
+  beforeEach(() => {
+    performRefreshOnce.mockReset();
+    setIntervalSpy = jest.spyOn(window, 'setInterval');
+  });
+  afterEach(() => setIntervalSpy.mockRestore());
+
+  const signIn = async () => {
+    getProfile.mockResolvedValue({
+      data: { data: { userId: 'u1', email: 'm@example.tn', role: 'merchant' } },
+    } as never);
+    renderProvider();
+    await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
+  };
+
+  it('refreshes through the shared mutex on each 13-minute tick while signed in', async () => {
+    await signIn();
+    const tick = refreshTick(setIntervalSpy);
+
+    await act(() => tick());
+    await act(() => tick());
+
+    expect(performRefreshOnce).toHaveBeenCalledTimes(2);
+  });
+
+  it('survives a refresh that fails, and tries again on the next tick', async () => {
+    await signIn();
+    const tick = refreshTick(setIntervalSpy);
+    performRefreshOnce.mockRejectedValueOnce(new Error('offline'));
+
+    await act(() => tick());
+    await act(() => tick());
+
+    expect(performRefreshOnce).toHaveBeenCalledTimes(2);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('registers no refresh while signed out', async () => {
+    getProfile.mockRejectedValue(refused(401));
+    renderProvider();
+    await waitFor(() => expect(useAuthStore.getState().sessionEndReason).toBe('expired'));
+
+    expect(setIntervalSpy.mock.calls.some(([, delay]) => delay === THIRTEEN_MINUTES)).toBe(false);
+  });
+
+  it('stops refreshing when the session ends', async () => {
+    const clearIntervalSpy = jest.spyOn(window, 'clearInterval');
+    await signIn();
+    const id = setIntervalSpy.mock.results.find(
+      (_result, index) => setIntervalSpy.mock.calls[index]?.[1] === THIRTEEN_MINUTES,
+    )?.value as unknown;
+
+    act(() => useAuthStore.setState({ isAuthenticated: false, user: null }));
+
+    expect(clearIntervalSpy).toHaveBeenCalledWith(id);
+    clearIntervalSpy.mockRestore();
+  });
+
+  it('stops refreshing when the provider unmounts (a full sign-out navigation)', async () => {
+    const clearIntervalSpy = jest.spyOn(window, 'clearInterval');
+    getProfile.mockResolvedValue({
+      data: { data: { userId: 'u1', email: 'm@example.tn', role: 'merchant' } },
+    } as never);
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <p>page</p>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
+    const index = setIntervalSpy.mock.calls.findIndex(([, delay]) => delay === THIRTEEN_MINUTES);
+    const id = setIntervalSpy.mock.results[index]?.value as unknown;
+
+    unmount();
+
+    expect(clearIntervalSpy).toHaveBeenCalledWith(id);
+    clearIntervalSpy.mockRestore();
   });
 });

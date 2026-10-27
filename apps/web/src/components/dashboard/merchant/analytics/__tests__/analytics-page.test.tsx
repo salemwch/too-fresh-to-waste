@@ -43,15 +43,12 @@ jest.mock('@/i18n/routing', () => ({
   useRouter: () => ({ replace: jest.fn() }),
 }));
 
-jest.mock('@/components/dashboard/merchant', () => {
-  const actual = jest.requireActual('@/components/dashboard/merchant');
-  return {
-    ...actual,
-    TrendChart: () => null,
-    TrendChartSkeleton: () => null,
-    TrendChartError: () => null,
-  };
-});
+jest.mock('@/components/dashboard/merchant/trend-chart', () => ({
+  ...jest.requireActual('@/components/dashboard/merchant/trend-chart'),
+  TrendChart: () => null,
+  TrendChartSkeleton: () => null,
+  TrendChartError: () => null,
+}));
 
 describe('AnalyticsPage', () => {
   beforeEach(() => {

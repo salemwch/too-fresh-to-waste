@@ -1,21 +1,26 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useLocale } from 'next-intl';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import dynamic from 'next/dynamic';
+import { useTranslations } from 'next-intl';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 
 import { Skeleton } from '@foodwaste/ui';
-import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
+
+import { ChartLoadBoundary } from '../chart-load-boundary';
+
+/**
+ * recharts is ~197 KB, so the plot is its own chunk: the card, its title, the
+ * delta and the empty state render at once, and the plot fills the same
+ * fixed-height box when the chunk arrives (no layout shift). `ssr: false`
+ * because the plot measures its container; the admin area renders behind the
+ * auth guard anyway.
+ */
+const AdminTrendChartPlot = dynamic(() => import('./admin-trend-chart-plot'), {
+  ssr: false,
+  loading: () => <Skeleton className='h-full w-full' />,
+});
 
 export interface TrendPoint {
   /** ISO date, `YYYY-MM-DD`. */
@@ -24,7 +29,7 @@ export interface TrendPoint {
   revenue: number;
 }
 
-type Series = 'revenue' | 'orders';
+export type Series = 'revenue' | 'orders';
 
 interface AdminTrendChartProps {
   data: TrendPoint[];
@@ -63,8 +68,8 @@ export function AdminTrendChart({
   isLoading = false,
   emptyLabel,
 }: AdminTrendChartProps) {
-  const locale = useLocale();
-
+  const tDashboard = useTranslations('dashboard');
+  const tCommon = useTranslations('common');
   const { chartData, delta } = useMemo(() => {
     // Recharts renders points in array order; the API does not promise one.
     const sorted = [...data].sort((a, b) => a.date.localeCompare(b.date));
@@ -80,9 +85,6 @@ export function AdminTrendChart({
           : null,
     };
   }, [data, series]);
-
-  const formatValue = (value: number): string =>
-    series === 'revenue' ? formatMoney(locale, value) : new Intl.NumberFormat(locale).format(value);
 
   if (isLoading) {
     return (
@@ -120,80 +122,9 @@ export function AdminTrendChart({
         <p className='text-muted-foreground py-4xl text-center text-sm'>{emptyLabel}</p>
       ) : (
         <div className='mt-lg h-[200px] w-full'>
-          <ResponsiveContainer width='100%' height='100%'>
-            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id={`adminTrend-${series}`} x1='0' y1='0' x2='0' y2='1'>
-                  {/* Brand teal, via the CSS variable rather than a literal, so
-                      it follows the theme instead of pinning a hex. */}
-                  <stop offset='0%' stopColor='hsl(var(--primary))' stopOpacity={0.24} />
-                  <stop offset='100%' stopColor='hsl(var(--primary))' stopOpacity={0} />
-                </linearGradient>
-              </defs>
-
-              <CartesianGrid strokeDasharray='3 3' stroke='hsl(var(--border))' vertical={false} />
-
-              <XAxis
-                dataKey='date'
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                // Day and month only: a full ISO date per tick is unreadable at
-                // this width and forces recharts to drop most of them anyway.
-                tickFormatter={(value: string) =>
-                  new Date(value).toLocaleDateString(locale, { day: 'numeric', month: 'short' })
-                }
-                minTickGap={24}
-              />
-
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={48}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                tickFormatter={(value: number) =>
-                  value >= 1000 ? `${(value / 1000).toFixed(0)}k` : String(value)
-                }
-              />
-
-              <Tooltip
-                cursor={{ stroke: 'hsl(var(--border))' }}
-                contentStyle={{
-                  borderRadius: 12,
-                  border: '1px solid hsl(var(--border))',
-                  background: 'hsl(var(--card))',
-                  fontSize: 12,
-                }}
-                /*
-                 * Recharts types both callbacks loosely - `labelFormatter`
-                 * receives `ReactNode` and `formatter` receives
-                 * `ValueType | undefined`. Narrowing here rather than casting:
-                 * a tooltip on a gap in the series really can arrive with no
-                 * value, and formatting `undefined` would print "NaN TND".
-                 */
-                labelFormatter={label =>
-                  typeof label === 'string' || typeof label === 'number'
-                    ? new Date(label).toLocaleDateString(locale, {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      })
-                    : ''
-                }
-                formatter={value => [typeof value === 'number' ? formatValue(value) : '-', title]}
-              />
-
-              <Area
-                type='monotone'
-                dataKey={series}
-                stroke='hsl(var(--primary))'
-                strokeWidth={2}
-                fill={`url(#adminTrend-${series})`}
-                // The dashboard polls; animating on every refetch is a flicker.
-                isAnimationActive={false}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          <ChartLoadBoundary message={tDashboard('chartLoadFailed')} retryLabel={tCommon('retry')}>
+            <AdminTrendChartPlot chartData={chartData} series={series} title={title} />
+          </ChartLoadBoundary>
         </div>
       )}
     </div>

@@ -747,6 +747,7 @@
     "adminDashboardDescription": "System overview and management",
     "profile": "Profile",
     "security": "Security",
+    "chartLoadFailed": "The chart could not load.",
     "settings": {
       "title": "Settings",
       "subtitle": "Manage your account and preferences",

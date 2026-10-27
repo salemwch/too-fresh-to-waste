@@ -251,6 +251,10 @@ const config: Config = {
       animation: {
         'marquee-fw': 'marquee-fw 40s linear infinite',
         rise: 'rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both',
+        // The reduced-motion stand-in for an entrance (DESIGN.md §8.3 rule 3:
+        // opacity fades only), timed like the scroll reveal's (`slow`, 350ms).
+        // `sr-fade` is defined once, in globals.css.
+        fade: 'sr-fade 350ms ease both',
         float: 'float 4s ease-in-out infinite',
         'float-slow': 'float 6s ease-in-out infinite',
         'float-slower': 'float 8s ease-in-out infinite',

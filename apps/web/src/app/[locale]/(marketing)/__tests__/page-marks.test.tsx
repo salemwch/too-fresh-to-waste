@@ -276,19 +276,7 @@ describe.each(['en', 'fr', 'ar'] as const)('second round of touches (%s)', local
   });
 
   it('/companies underlines the first figure, the CO2e saved per bag', () => {
-    // framer-motion's in-view animations need an observer; jsdom has none.
-    class NoopObserver {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-      takeRecords() {
-        return [];
-      }
-    }
-    const had = 'IntersectionObserver' in globalThis;
-    Object.assign(globalThis, { IntersectionObserver: NoopObserver });
     const { container } = renderPage(locale, <CompaniesPage />);
-    if (!had) Reflect.deleteProperty(globalThis, 'IntersectionObserver');
     const stats = container.querySelectorAll('.grid-cols-3 > div');
 
     expect(stats[0]?.querySelectorAll('[data-mark="underline"]')).toHaveLength(1);
