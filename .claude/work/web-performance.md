@@ -296,13 +296,18 @@ shared chunk accounting for 1.3-1.9 s of it.
 
 - [x] Baseline: analyzer snapshot `before`, per-route table above, cross-checked
       against production bytes.
-- [ ] `pnpm --filter @foodwaste/web bundle:report`: the per-route report as a
+- [x] `pnpm --filter @foodwaste/web bundle:report`: the per-route report as a
       repo script (reads `next analyze export`), so every task below is measured
-      the same way.
-- [ ] Finding 11: the shell imports `trial-status-banner` directly; a lint rule
-      forbids importing the `dashboard/merchant` and `dashboard/admin` barrels
-      from layouts and shells. Accept: recharts absent from every merchant route
-      except dashboard and analytics; merchant pages within ~10% of admin pages.
+      the same way. `scripts/bundle-report.mjs` + its test (27 cases, 6 mutants
+      killed); reproduces the baseline (home 1,230.5 KB). `--route` lists
+      packages, `--save` / `--compare` give before vs after.
+- [x] Finding 11, done 2026-10-27: barrel deleted, its 4 importers and 2 test
+      mocks import the component files directly. Measured
+      (`bundle:report     --compare`): 18 merchant routes -541 to -708 KB raw,
+      dashboard -67, analytics -181; no other route moved. recharts now only on
+      dashboard and analytics. Merchant pages 1,413-1,622 KB vs admin
+      1,251-1,494 KB. The barrel carried more than recharts: the offers view and
+      pricing panels reached every page through it.
 - [ ] Finding 14: `TrendChart` and `AdminTrendChart` through `next/dynamic` with
       their skeletons (`ssr: false` only if the chart needs `window`). Accept:
       recharts in an async group on those routes; no layout shift (CLS 0 in
@@ -339,6 +344,12 @@ shared chunk accounting for 1.3-1.9 s of it.
   production bytes within 0.2%.
 - Budgets in raw bytes, not compressed: raw matched production exactly; the
   analyzer's compressed figure is an estimate (499 KB vs 405 KB gzip served).
+- Finding 11: deleted the `dashboard/merchant` barrel instead of the planned
+  lint rule against importing it. A barrel with no importers cannot leak, and
+  Turbopack did not drop its unused re-exports (no `sideEffects` on the app
+  package; marking the app side-effect free would also need every global CSS
+  import listed, for a gain the deletion already gives). Regrowth is caught by
+  the route budget (finding 15), not by a rule about one file.
 - Server Components only where bytes leave: the 2026-10-19 decision (component
   code ~1-2 KB per section, the tree still hydrates) still holds for `careers`
   and `mission-driven`; `/companies` qualifies because a library leaves with it.

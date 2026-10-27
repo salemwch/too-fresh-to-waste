@@ -4,22 +4,21 @@ import { Suspense, useState } from 'react';
 import { useLocale } from 'next-intl';
 
 import { useAuthStore } from '@/lib/auth';
+import { SurpriseBagPanel } from '@/components/dashboard/merchant/surprise-bag-panel';
+import { DashboardWelcomeHeader } from '@/components/dashboard/merchant/dashboard-welcome-header';
+import { ImpactCards, ImpactCardsSkeleton } from '@/components/dashboard/merchant/impact-cards';
 import {
-  SurpriseBagPanel,
-  DashboardWelcomeHeader,
-  ImpactCards,
-  ImpactCardsSkeleton,
   TrendChart,
   TrendChartSkeleton,
   TrendChartError,
-  CampaignSidePanel,
-  ReportingBar,
-  StreakWidget,
-  SmartPricingPanel,
-  EarningsCard,
-  FundLedgerCard,
-  PeriodBar,
-} from '@/components/dashboard/merchant';
+} from '@/components/dashboard/merchant/trend-chart';
+import { CampaignSidePanel } from '@/components/dashboard/merchant/campaign-side-panel';
+import { ReportingBar } from '@/components/dashboard/merchant/reporting-bar';
+import { StreakWidget } from '@/components/dashboard/merchant/streak-widget';
+import { SmartPricingPanel } from '@/components/dashboard/merchant/smart-pricing-panel';
+import { EarningsCard } from '@/components/dashboard/merchant/earnings-card';
+import { FundLedgerCard } from '@/components/dashboard/merchant/fund-ledger-card';
+import { PeriodBar } from '@/components/dashboard/merchant/period-bar';
 import { useMyEstablishment } from '@/hooks/use-merchant-dashboard';
 import { useSalesChart } from '@/hooks/use-merchant-sales';
 import { useSalesPeriod } from '@/hooks/use-sales-period';

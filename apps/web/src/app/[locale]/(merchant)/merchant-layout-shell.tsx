@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { AuthGuard } from '@/components/guards/auth-guard';
 import { RoleGuard } from '@/components/guards/role-guard';
 import { Sidebar } from '@/components/dashboard/sidebar';
-import { TrialStatusBanner } from '@/components/dashboard/merchant';
+import { TrialStatusBanner } from '@/components/dashboard/merchant/trial-status-banner';
 import { MobileNav } from '@/components/dashboard/mobile-nav';
 import { NotificationBell } from '@/components/dashboard/notification-panel';
 import { UserNav } from '@/components/dashboard/user-nav';
