@@ -378,4 +378,38 @@ describe('middleware', () => {
       expect(setCookie).toContain('Path=/');
     });
   });
+
+  // ── Brotli request bodies (CVE-2026-111497) ───────────────────────────────
+  describe('Brotli request bodies', () => {
+    const sentAs = (path: string, encoding: string, cookies: Record<string, string> = {}) => {
+      const request = new NextRequest(new URL(path, 'https://example.test'), {
+        method: 'POST',
+        headers: { 'content-encoding': encoding },
+      });
+      for (const [name, value] of Object.entries(cookies)) request.cookies.set(name, value);
+      return request;
+    };
+
+    it.each([
+      ['/en/merchant/offers', 'br'],
+      ['/fr', 'gzip, BR'],
+      ['/api/v1/orders', 'Br'],
+      ['/consumer', 'br'],
+    ])('refuses %s sent as "%s" with 415, before anything else runs', async (path, encoding) => {
+      const token = await signToken({ sub: 'merchant-1', role: 'merchant' });
+
+      const response = await runMiddleware(sentAs(path, encoding, { access_token: token }));
+
+      expect(response.status).toBe(415);
+      expect(locationOf(response)).toBe('');
+      expect(response.headers.get('set-cookie')).toBeNull();
+    });
+
+    it('lets a gzip body through to the API proxy as before', async () => {
+      const response = await runMiddleware(sentAs('/api/v1/orders', 'gzip'));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    });
+  });
 });

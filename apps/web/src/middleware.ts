@@ -38,6 +38,7 @@ import { decodeProtectedHeader, importSPKI, jwtVerify, type KeyLike } from 'jose
 import { routing } from './i18n/routing';
 import { defaultLocale, type Locale, isValidLocale } from './i18n/config';
 import { apiProxyRequestHeaders } from './lib/api-proxy-headers';
+import { sendsBrotliBody } from './lib/content-encoding-guard';
 import { PROTECTED_PATH_PATTERNS, SESSION_HINT_COOKIE } from './lib/session-hint';
 
 // Cookie name for storing user's locale preference
@@ -191,6 +192,13 @@ async function verifySession(
 }
 
 export default async function middleware(request: NextRequest) {
+  // A Brotli request body never reaches a Node function (CVE-2026-111497,
+  // lib/content-encoding-guard.ts). 415 is RFC 9110's answer to a content
+  // coding the server does not accept.
+  if (sendsBrotliBody(request.headers)) {
+    return new NextResponse(null, { status: 415 });
+  }
+
   // Get the pathname
   const { pathname } = request.nextUrl;
 
