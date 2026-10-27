@@ -12,26 +12,44 @@
  *   pnpm --filter @foodwaste/web analyze --output --snapshot <name>   build the graph
  *   pnpm --filter @foodwaste/web bundle:report                         latest snapshot
  *   ... bundle:report --snapshot before --route /[locale]               top packages
+ *   ... bundle:report --records export.jsonl                            a saved export
  *   ... bundle:report --save before.json                                keep a summary
  *   ... bundle:report --compare before.json                             deltas per route
  *   pnpm --filter @foodwaste/web check:bundle      analyze + fail on growth past the baseline
  *   pnpm --filter @foodwaste/web snapshot:bundle   analyze + rewrite scripts/bundle-baseline.json
+ *
+ * Input: `--snapshot <name>` or `--records <file.jsonl>`, not both; with neither,
+ * the latest snapshot. A records file is `next analyze export` output saved from
+ * bash (UTF-8, no BOM), so a past export can be checked again offline.
+ * Action: at most one of `--check <baseline>`, `--write-baseline <file>` and
+ * `--compare <summary>`; with none, the route listing, which `--route` narrows
+ * to one route and its top packages. `--save <file>` writes the summary and goes
+ * with any of them. An unknown flag, a flag with no value, two actions, two
+ * inputs or a `--route` the export does not have exits 1 with one line on stderr.
  *
  * Raw bytes are the yardstick: they matched production exactly, while the
  * analyzer's compressed size is an estimate (499 KB vs 405 KB gzip served).
  * Decision in .claude/work/web-performance.md (2026-10-27).
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
 /** The export format this was written against; another one fails loudly. */
 export const SCHEMA_VERSION = 1;
+
+/**
+ * The group kinds the export uses. Only `async` makes a chunk lazy; the others
+ * load with the route. A kind not listed here fails: guessing either way would
+ * move bytes between initial and lazy without anyone noticing.
+ */
+export const GROUP_KINDS = new Set(['async', 'bootstrap', 'render_dependent']);
 
 /** Browser chunks are served from `/_next/static/`; everything else is server. */
 export const isClientChunk = filename =>
@@ -57,6 +75,13 @@ export function packageOf(sourcePath) {
     .join('/');
 }
 
+/** A JSON object: what `JSON.parse` gives for `{...}`, not an array or a Map. */
+function isPlainObject(value) {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 function bytes(record, field) {
   const value = record[field];
   if (!Number.isFinite(value) || value < 0) {
@@ -73,7 +98,10 @@ function bytes(record, field) {
 
 /**
  * Per route: initial client JS (raw and compressed), lazy client JS, and the
- * raw bytes each package contributes to the initial load.
+ * raw bytes each package contributes to the initial load. Anything it was not
+ * written for (no meta record, another schema, an unknown record type or group
+ * kind, a route whose chunks have no sized parts) throws rather than counting
+ * as zero: a gate that under-counts passes every regression.
  */
 export function summarize(records) {
   const clientOutputs = new Map();
@@ -81,20 +109,29 @@ export function summarize(records) {
   const eagerOutputs = new Map();
   const parts = new Map();
   const add = (map, key, value) => (map.get(key) ?? map.set(key, new Set()).get(key)).add(value);
+  let sawMeta = false;
 
   for (const record of records) {
     switch (record.type) {
       case 'meta':
+        // Two exports joined into one file would count every part twice.
+        if (sawMeta) throw new Error('analyzer export has a second meta record');
         if (record.schema_version !== SCHEMA_VERSION) {
           throw new Error(
             `next analyze export schema ${record.schema_version}, this script reads ${SCHEMA_VERSION}`,
           );
         }
+        sawMeta = true;
         break;
       case 'output':
         if (isClientChunk(record.filename)) add(clientOutputs, record.route, record.filename);
         break;
       case 'group':
+        if (!GROUP_KINDS.has(record.kind)) {
+          throw new Error(
+            `analyzer group kind "${record.kind}" is not one of ${[...GROUP_KINDS].join(', ')}`,
+          );
+        }
         for (const filename of record.outputs ?? []) {
           if (!isClientChunk(filename)) continue;
           add(record.kind === 'async' ? lazyOutputs : eagerOutputs, record.route, filename);
@@ -106,9 +143,16 @@ export function summarize(records) {
           (parts.get(key) ?? parts.set(key, []).get(key)).push(record);
         }
         break;
-      default:
+      case 'module':
+      case 'route':
+        // The module graph and route entries: most of the export, none of the sizes.
         break;
+      default:
+        throw new Error(`analyzer record type "${record.type}" is not one this script reads`);
     }
+  }
+  if (!sawMeta) {
+    throw new Error('analyzer export has no meta record, so its schema is unknown');
   }
 
   /** @type {Record<string, RouteSummary>} */
@@ -132,13 +176,27 @@ export function summarize(records) {
         summary.packages[pkg] = (summary.packages[pkg] ?? 0) + size;
       }
     }
+    if (summary.raw + summary.lazyRaw === 0) {
+      throw new Error(
+        `route ${route} has client chunks but no sized parts; did the export change?`,
+      );
+    }
     routes[route] = summary;
   }
   return routes;
 }
 
-/** Routes in either summary, with the change in initial raw bytes. */
+/**
+ * Routes in either summary, with the change in initial raw bytes. `base` is a
+ * `--save` file; a baseline (KB numbers) passed by mistake throws here.
+ */
 export function compare(base, current) {
+  if (!isPlainObject(base)) throw new Error('compare file is not a --save summary');
+  for (const [route, summary] of Object.entries(base)) {
+    if (!Number.isFinite(summary?.raw)) {
+      throw new Error(`compare entry ${route} has no numeric raw size; is it a baseline file?`);
+    }
+  }
   const names = [...new Set([...Object.keys(base), ...Object.keys(current)])];
   return names
     .map(route => {
@@ -166,11 +224,22 @@ export function toBaseline(routes) {
 }
 
 /**
- * Routes that grew past the baseline by more than the tolerance, and routes
- * the baseline has never seen (a new page's size is reviewed once, like any
- * other growth). A route that left only needs the baseline rewritten.
+ * Routes that grew past the baseline by more than the tolerance, routes the
+ * baseline has never seen (a new page's size is reviewed once, like any other
+ * growth), and routes that left (a page dropping out of the build is never
+ * silent; the baseline is rewritten on purpose). The baseline must be route ->
+ * KB; a `--save` summary passed by mistake throws, naming the first bad route.
  */
 export function checkAgainstBaseline(routes, baseline, toleranceKb = TOLERANCE_KB) {
+  if (!isPlainObject(baseline)) throw new Error('baseline is not an object of route -> KB');
+  for (const [route, sizeKb] of Object.entries(baseline)) {
+    if (!Number.isFinite(sizeKb) || sizeKb < 0) {
+      const shown = JSON.stringify(sizeKb)?.slice(0, 80);
+      throw new Error(
+        `baseline entry ${route} is ${shown}, not a size in KB; is it a --save summary?`,
+      );
+    }
+  }
   const current = toBaseline(routes);
   const grown = [];
   const added = [];
@@ -182,24 +251,87 @@ export function checkAgainstBaseline(routes, baseline, toleranceKb = TOLERANCE_K
     }
   }
   const removed = Object.keys(baseline).filter(route => !(route in current));
-  return { grown, added, removed, ok: grown.length === 0 && added.length === 0 };
+  return {
+    grown,
+    added,
+    removed,
+    ok: grown.length === 0 && added.length === 0 && removed.length === 0,
+  };
 }
 
 const kb = n => (n / 1024).toFixed(1);
 
-function readArgs(argv) {
-  const value = flag => {
-    const i = argv.indexOf(flag);
-    return i === -1 ? undefined : argv[i + 1];
-  };
+/** The actions that each decide the output; at most one per run. */
+const ACTIONS = ['check', 'write-baseline', 'compare'];
+
+/**
+ * The command line, refused (thrown) when it is not one coherent request: a
+ * typo in `check:bundle` must fail, not print a listing and exit 0.
+ */
+function parseCliArgs(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      snapshot: { type: 'string' },
+      records: { type: 'string' },
+      route: { type: 'string' },
+      save: { type: 'string' },
+      check: { type: 'string' },
+      'write-baseline': { type: 'string' },
+      compare: { type: 'string' },
+    },
+    strict: true,
+    allowPositionals: false,
+  });
+  if (values.snapshot !== undefined && values.records !== undefined) {
+    throw new Error('--snapshot and --records are two inputs; pass one');
+  }
+  const actions = ACTIONS.filter(name => values[name] !== undefined);
+  if (actions.length > 1) {
+    throw new Error(`${actions.map(name => `--${name}`).join(' and ')} cannot be combined`);
+  }
+  const [action] = actions;
+  if (action !== undefined && values.route !== undefined) {
+    throw new Error(`--route narrows the listing; it does nothing with --${action}`);
+  }
   return {
-    snapshot: value('--snapshot'),
-    route: value('--route'),
-    save: value('--save'),
-    compareWith: value('--compare'),
-    check: value('--check'),
-    writeBaseline: value('--write-baseline'),
+    snapshot: values.snapshot,
+    records: values.records,
+    route: values.route,
+    save: values.save,
+    action: action === undefined ? null : { name: action, file: values[action] },
   };
+}
+
+/**
+ * A UTF-8 byte order mark, which PowerShell's `Out-File -Encoding utf8` and
+ * `Set-Content` write; `JSON.parse` refuses it as an unexpected token.
+ */
+const stripBom = text => (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
+/** A JSON file written by this script or by hand. */
+const readJson = path => JSON.parse(stripBom(readFileSync(path, 'utf8')));
+
+/** JSON Lines into records, without the module and route entries nothing sizes. */
+async function readRecords(lines) {
+  const records = [];
+  let first = true;
+  for await (const raw of lines) {
+    const line = first ? stripBom(raw) : raw;
+    first = false;
+    if (!line) continue;
+    const record = JSON.parse(line);
+    if (record.type !== 'module' && record.type !== 'route') records.push(record);
+  }
+  return records;
+}
+
+/** A saved `next analyze export` stream. */
+async function recordsFromFile(path) {
+  const result = await readRecords(
+    createInterface({ input: createReadStream(path), crlfDelay: Infinity }),
+  );
+  return result;
 }
 
 async function exportRecords(snapshot) {
@@ -211,13 +343,7 @@ async function exportRecords(snapshot) {
     child.on('error', reject);
     child.on('close', resolve);
   });
-  const records = [];
-  for await (const line of createInterface({ input: child.stdout })) {
-    if (!line) continue;
-    const record = JSON.parse(line);
-    // Modules and route entries are most of the export and none of the sizes.
-    if (record.type !== 'module' && record.type !== 'route') records.push(record);
-  }
+  const records = await readRecords(createInterface({ input: child.stdout }));
   const code = await exited;
   if (code !== 0) {
     throw new Error(
@@ -227,14 +353,17 @@ async function exportRecords(snapshot) {
   return records;
 }
 
-async function main() {
-  const { snapshot, route, save, compareWith, check, writeBaseline } = readArgs(
-    process.argv.slice(2),
+async function main(argv) {
+  const { snapshot, records, route, save, action } = parseCliArgs(argv);
+  const routes = summarize(
+    records === undefined ? await exportRecords(snapshot) : await recordsFromFile(records),
   );
-  const routes = summarize(await exportRecords(snapshot));
   if (Object.keys(routes).length === 0) {
     console.error('No client routes in the analyzer export.');
     return 1;
+  }
+  if (route !== undefined && !Object.hasOwn(routes, route)) {
+    throw new Error(`route ${route} is not in the export; \`bundle:report\` lists them`);
   }
 
   if (save) {
@@ -242,18 +371,14 @@ async function main() {
     console.log(`Saved ${Object.keys(routes).length} routes to ${save}`);
   }
 
-  if (writeBaseline) {
-    writeFileSync(
-      writeBaseline,
-      `${JSON.stringify(toBaseline(routes), null, 2)}
-`,
-    );
+  if (action?.name === 'write-baseline') {
+    writeFileSync(action.file, `${JSON.stringify(toBaseline(routes), null, 2)}\n`);
     console.log(`bundle baseline written: ${Object.keys(routes).length} routes`);
     return 0;
   }
 
-  if (check) {
-    const result = checkAgainstBaseline(routes, JSON.parse(readFileSync(check, 'utf8')));
+  if (action?.name === 'check') {
+    const result = checkAgainstBaseline(routes, readJson(action.file));
     for (const r of result.grown) {
       console.error(
         `GREW  ${r.route}: ${r.beforeKb} -> ${r.afterKb} KB (+${r.deltaKb}, over ${TOLERANCE_KB})`,
@@ -261,11 +386,12 @@ async function main() {
     }
     for (const r of result.added)
       console.error(`NEW   ${r.route}: ${r.afterKb} KB, not in the baseline`);
-    for (const r of result.removed) console.log(`GONE  ${r}: in the baseline only`);
+    for (const r of result.removed) console.error(`GONE  ${r}: in the baseline only`);
     if (!result.ok) {
       console.error(
-        'Initial client JS grew. Find why with `bundle:report --route <route>`; if it is ' +
-          'intended, `pnpm --filter @foodwaste/web snapshot:bundle` and commit the diff.',
+        'Initial client JS no longer matches the baseline. Find why with ' +
+          '`bundle:report --route <route>`; if it is intended, ' +
+          '`pnpm --filter @foodwaste/web snapshot:bundle` and commit the diff.',
       );
       return 1;
     }
@@ -275,10 +401,10 @@ async function main() {
     return 0;
   }
 
-  if (compareWith) {
-    const base = JSON.parse(readFileSync(compareWith, 'utf8'));
+  if (action?.name === 'compare') {
+    const changes = compare(readJson(action.file), routes);
     console.log('route\tbefore KB\tafter KB\tdelta KB');
-    for (const row of compare(base, routes)) {
+    for (const row of changes) {
       if (row.delta === 0) continue;
       const fmt = n => (n === null ? '-' : kb(n));
       console.log(`${row.route}\t${fmt(row.before)}\t${fmt(row.after)}\t${kb(row.delta)}`);
@@ -287,12 +413,12 @@ async function main() {
   }
 
   const rows = Object.entries(routes)
-    .filter(([name]) => !route || name === route)
+    .filter(([name]) => route === undefined || name === route)
     .sort((a, b) => b[1].raw - a[1].raw);
   console.log('route\tinitial raw KB\tcompressed KB\tlazy raw KB');
   for (const [name, s] of rows) {
     console.log(`${name}\t${kb(s.raw)}\t${kb(s.compressed)}\t${kb(s.lazyRaw)}`);
-    if (route) {
+    if (route !== undefined) {
       const top = Object.entries(s.packages)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 15);
@@ -302,11 +428,13 @@ async function main() {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
-  main().then(
+// Runs only as the entry point (Node 24); importing it, as the tests do, runs nothing.
+if (import.meta.main) {
+  main(process.argv.slice(2)).then(
     code => process.exit(code),
     error => {
-      console.error(error.message);
+      // One line whatever the source: parseArgs spreads some messages over three.
+      console.error(error.message.replace(/\s*\n\s*/g, ' '));
       process.exit(1);
     },
   );
