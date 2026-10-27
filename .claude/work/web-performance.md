@@ -314,10 +314,18 @@ shared chunk accounting for 1.3-1.9 s of it.
       dashboard and analytics. Merchant pages 1,413-1,622 KB vs admin
       1,251-1,494 KB. The barrel carried more than recharts: the offers view and
       pricing panels reached every page through it.
-- [ ] Finding 14: `TrendChart` and `AdminTrendChart` through `next/dynamic` with
-      their skeletons (`ssr: false` only if the chart needs `window`). Accept:
-      recharts in an async group on those routes; no layout shift (CLS 0 in
-      Lighthouse); empty/loading/error states unchanged (DESIGN.md §14).
+- [x] Finding 14, done 2026-10-27: only the Recharts plot of each chart moved to
+      its own module (`trend-chart-plot.tsx`, `admin-trend-chart-plot.tsx`)
+      behind `next/dynamic` (`ssr: false`: `ResponsiveContainer` measures its
+      box; these pages render behind the auth guard). The card, title, delta,
+      empty, loading and error states stay in the original files and render at
+      once; the plot fills the same fixed-height box, with a placeholder of that
+      size meanwhile, so no shift. Consumers and their mocks unchanged.
+      Measured: merchant dashboard -359 KB, analytics -359, admin dashboard -362
+      (recharts + d3 now in an async group). New admin chart test (8, none
+      existed): plot gets sorted points and the asked series (both mutants
+      killed); merchant chart test waits for the plot with `findBy`. Lighthouse
+      CLS check folds into the final re-measure task.
 - [ ] Finding 12: anonymous pages do not load axios. Options in Open questions;
       accept: home and login carry no axios in first load, every auth contract
       test (`auth-provider*.test.tsx`, middleware) still passes.

@@ -6,6 +6,9 @@ import { TrendChart } from '../trend-chart';
 import type { MerchantSalesChart } from '@/types/payments';
 
 /**
+ * The plot is a `next/dynamic` chunk (`trend-chart-plot.tsx`), so it renders a
+ * tick after the card: every read of it below waits with `findBy`.
+ *
  * `ResponsiveContainer` never measures a real size under jsdom, so it never
  * renders its children at all - the real recharts components are untestable
  * here by construction, not by an oversight. Mocking the library to plain
@@ -42,17 +45,19 @@ const renderChart = (
   );
 
 describe('TrendChart', () => {
-  it('plots the earnings figure, not the bag count, as the value each slot contributes to the line', () => {
+  it('plots the earnings figure, not the bag count, as the value each slot contributes to the line', async () => {
     renderChart([{ start: '2026-09-01T10:00:00.000Z', orders: 2, bags: 3, earned: 12.5 }]);
 
-    expect(screen.getByTestId('area').getAttribute('data-datakey')).toBe('earned');
-    const points = JSON.parse(screen.getByTestId('area-chart').getAttribute('data-points')!);
+    expect((await screen.findByTestId('area')).getAttribute('data-datakey')).toBe('earned');
+    const points = JSON.parse(
+      (await screen.findByTestId('area-chart')).getAttribute('data-points')!,
+    );
     expect(points).toHaveLength(1);
     expect(points[0].earned).toBe(12.5);
     expect(points[0].earned).not.toBe(3);
   });
 
-  it("labels an hourly slot in the merchant's own timezone (Africa/Tunis), not the browser's UTC", () => {
+  it("labels an hourly slot in the merchant's own timezone (Africa/Tunis), not the browser's UTC", async () => {
     // 2026-09-25T23:00:00Z is 2026-09-26T00:00:00 in Africa/Tunis (UTC+1, no DST).
     renderChart(
       [{ start: '2026-09-25T23:00:00.000Z', orders: 1, bags: 1, earned: 5 }],
@@ -60,7 +65,9 @@ describe('TrendChart', () => {
       'en',
     );
 
-    const points = JSON.parse(screen.getByTestId('area-chart').getAttribute('data-points')!);
+    const points = JSON.parse(
+      (await screen.findByTestId('area-chart')).getAttribute('data-points')!,
+    );
     expect(points[0].label).toBe('00');
   });
 
@@ -81,17 +88,17 @@ describe('TrendChart', () => {
     expect(screen.queryByTestId('area-chart')).toBeNull();
   });
 
-  it('renders the chart (not the empty state) when at least one slot has activity', () => {
+  it('renders the chart (not the empty state) when at least one slot has activity', async () => {
     renderChart([
       { start: '2026-09-01T10:00:00.000Z', orders: 0, bags: 0, earned: 0 },
       { start: '2026-09-02T10:00:00.000Z', orders: 1, bags: 1, earned: 5 },
     ]);
 
     expect(screen.queryByText('No data available')).toBeNull();
-    expect(screen.getByTestId('area-chart')).toBeInTheDocument();
+    expect(await screen.findByTestId('area-chart')).toBeInTheDocument();
   });
 
-  it('reverses the slot order for Arabic (RTL), not for English', () => {
+  it('reverses the slot order for Arabic (RTL), not for English', async () => {
     const slots: Slot[] = [
       { start: '2026-09-01T10:00:00.000Z', orders: 1, bags: 1, earned: 1 },
       { start: '2026-09-02T10:00:00.000Z', orders: 1, bags: 1, earned: 2 },
@@ -99,12 +106,16 @@ describe('TrendChart', () => {
     ];
 
     const { unmount } = renderChart(slots, 'day', 'en');
-    const enPoints = JSON.parse(screen.getByTestId('area-chart').getAttribute('data-points')!);
+    const enPoints = JSON.parse(
+      (await screen.findByTestId('area-chart')).getAttribute('data-points')!,
+    );
     expect(enPoints.map((p: { earned: number }) => p.earned)).toEqual([1, 2, 3]);
     unmount();
 
     renderChart(slots, 'day', 'ar');
-    const arPoints = JSON.parse(screen.getByTestId('area-chart').getAttribute('data-points')!);
+    const arPoints = JSON.parse(
+      (await screen.findByTestId('area-chart')).getAttribute('data-points')!,
+    );
     expect(arPoints.map((p: { earned: number }) => p.earned)).toEqual([3, 2, 1]);
   });
 });

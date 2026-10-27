@@ -4588,11 +4588,15 @@
       "left:0": 1
     }
   },
-  "apps/web/src/components/dashboard/merchant/trend-chart.tsx": {
+  "apps/web/src/components/dashboard/merchant/trend-chart-plot.tsx": {
     "A": {
       "py:16": 1,
       "mt:2": 1,
-      "mt:4": 1,
+      "mt:4": 1
+    }
+  },
+  "apps/web/src/components/dashboard/merchant/trend-chart.tsx": {
+    "A": {
       "gap:16": 1,
       "mb:4": 1,
       "ms:8": 1
