@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 scope: web
 gate:
   pnpm --filter @foodwaste/web type-check && pnpm --filter @foodwaste/web test
