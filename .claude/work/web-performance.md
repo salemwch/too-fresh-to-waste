@@ -202,8 +202,153 @@ is anonymised" claim; whether consent is required, and for whom (GDPR for EU
 visitors, Tunisian law 2004-63); Vercel Web Analytics and Speed Insights, which
 load without consent (cookieless, first-party).
 
+## Bundle budget and code splitting (2026-10-27, owner request)
+
+Branch `perf/web-bundle`. Prompted by a list of five tools (Preact, React
+Compiler, bundle analyzer, lazy loading, Size Limit, plus Server Components and
+`optimizePackageImports`). Each was checked against this app first.
+
+### Already in place, or rejected
+
+- React Compiler: on (`reactCompiler: true`, `babel-plugin-react-compiler`
+  1.0.0); its lint rules run (`react-hooks/set-state-in-effect`).
+- `optimizePackageImports: ['lucide-react', 'framer-motion']`: on. Next 16.4.1
+  already optimizes `lucide-react`, `date-fns`, `recharts` and `lodash-es` by
+  default (`next/dist/server/config.js`), so only `framer-motion` needs listing.
+- Preact: rejected. The App Router runs on React 19 Server Components and Server
+  Actions, which `preact/compat` does not implement; Sentry, React Query and
+  framer-motion depend on React internals. The gain is the React runtime alone.
+- Sentry `bundleSizeOptimizations`: not proposed. Same mechanism as the
+  `__SENTRY_DEBUG__` define rejected on 2026-10-19 (Turbopack does not
+  tree-shake it). Sentry is ~91 KB compressed on every route; it stays until
+  Turbopack or the SDK changes.
+
+### Baseline (production build of `perf/web-bundle` = master 63fa0585)
+
+Measured with Next's own analyzer
+(`pnpm next analyze --output --snapshot before`, then `next analyze export`),
+summed per route over client chunks that are not only in async groups.
+Cross-checked against production: the home page loads 26 chunks, **1,232 KB
+raw** served vs **1,230.5 KB** computed; real transfer 405 KB gzip. Budgets
+therefore use raw bytes.
+
+| Route group                        | Initial client JS, raw | Analyzer compressed |
+| ---------------------------------- | ---------------------- | ------------------- |
+| `/[locale]` (home)                 | 1,230 KB               | 499 KB              |
+| `/[locale]/login`                  | 1,086 KB               | 439 KB              |
+| marketing (`/blog`, `/dream`, ...) | 1,230-1,260 KB         | 499-512 KB          |
+| `/[locale]/companies`              | 1,376 KB               | 565 KB              |
+| `/[locale]/careers`                | 1,372 KB               | 543 KB              |
+| admin (most pages)                 | 1,290-1,400 KB         | 506-568 KB          |
+| `/[locale]/admin/dashboard`        | 1,728 KB               | 699 KB              |
+| merchant (all 21 pages)            | 2,120-2,174 KB         | 862-883 KB          |
+
+Heaviest packages on every route: `next` (react-dom included) ~220 KB, Sentry
+~91 KB, axios ~25 KB, React Query ~13 KB (analyzer compressed sizes).
+
+Field (Vercel Speed Insights, Hobby plan keeps 7 days): home LCP p75 4.46 s on
+27 samples; every other route has 1-3 samples. An anecdote, not a baseline; lab
+numbers stay the yardstick (Decisions above).
+
+Lab, production (`https://toofreshtowaste.com/en/...`), Lighthouse 13.5.0
+mobile, median of 3 (companies: 2, the third run failed):
+
+| Page                 | Score | LCP    | TBT      | FCP    | JS transferred | Unused JS |
+| -------------------- | ----- | ------ | -------- | ------ | -------------- | --------- |
+| `/en`                | 63    | 3.62 s | 1,160 ms | 1.66 s | 534 KB         | 98 KB     |
+| `/en/companies`      | 50    | 6.19 s | 955 ms   | 2.20 s | 564 KB         | 141 KB    |
+| `/en/careers`        | 74    | 2.17 s | 1,221 ms | 1.43 s | 557 KB         | 147 KB    |
+| `/en/mission-driven` | 76    | 2.11 s | 962 ms   | 1.37 s | 523 KB         | 122 KB    |
+
+CLS is 0 on all four. TTFB is 66-146 ms except one home run at 341 ms (the run
+whose LCP was best, so not the cause). TBT is the common weakness: script
+evaluation is 2.3 s of main thread on home and 3.7 s on companies, a single
+shared chunk accounting for 1.3-1.9 s of it.
+
+### Findings
+
+11. **One barrel import puts recharts on all 21 merchant pages.**
+    `merchant-layout-shell.tsx` imports only `TrialStatusBanner`, from
+    `@/components/dashboard/merchant` (index.ts), which also re-exports
+    `trend-chart` (recharts, ~90 KB compressed) and the motion widgets. Merchant
+    pages carry ~330 KB more than admin pages.
+12. **axios on every page, anonymous ones included.** `AuthProvider` (root
+    providers) imports `lib/api-client`, so the home page loads axios (~25 KB)
+    although an anonymous visitor no longer calls the API (finding 5 fix).
+13. **`/companies` loads framer-motion + motion-dom (~58 KB)** for in-view
+    reveals and a count-up; the page is a client component.
+14. **Charts load eagerly.** recharts is in the first load of the merchant
+    dashboard/analytics and admin dashboard, though `TrendChartSkeleton` already
+    exists for a loading state. 1 `next/dynamic` in the whole app.
+15. **Nothing fails when a route grows.** Finding 11 is one import line; no
+    budget would have caught it.
+16. **`/companies` hides its LCP element until JavaScript runs.** The hero
+    paragraph (`p.text-lg`, the LCP element) and the `h1` are `motion.*` with
+    `initial={{ opacity: 0 }}`: the server HTML paints them invisible, and they
+    appear only after hydration and the animation. Lighthouse: element render
+    delay 5.5 s of the 6.2 s LCP, TTFB 0.6 s. Same root as finding 13.
+17. **Home LCP is the hero `h1` with 1.2-3 s of render delay** after a 70 ms
+    TTFB. Not hidden by an animation (no `initial` opacity); candidates are the
+    heading web font swap repainting the text and main-thread contention (2.3 s
+    of script evaluation). Unproven: measure before changing anything.
+
+### Tasks & Acceptance
+
+- [x] Baseline: analyzer snapshot `before`, per-route table above, cross-checked
+      against production bytes.
+- [ ] `pnpm --filter @foodwaste/web bundle:report`: the per-route report as a
+      repo script (reads `next analyze export`), so every task below is measured
+      the same way.
+- [ ] Finding 11: the shell imports `trial-status-banner` directly; a lint rule
+      forbids importing the `dashboard/merchant` and `dashboard/admin` barrels
+      from layouts and shells. Accept: recharts absent from every merchant route
+      except dashboard and analytics; merchant pages within ~10% of admin pages.
+- [ ] Finding 14: `TrendChart` and `AdminTrendChart` through `next/dynamic` with
+      their skeletons (`ssr: false` only if the chart needs `window`). Accept:
+      recharts in an async group on those routes; no layout shift (CLS 0 in
+      Lighthouse); empty/loading/error states unchanged (DESIGN.md §14).
+- [ ] Finding 12: anonymous pages do not load axios. Options in Open questions;
+      accept: home and login carry no axios in first load, every auth contract
+      test (`auth-provider*.test.tsx`, middleware) still passes.
+- [ ] Findings 13 + 16: `/companies` above-the-fold copy visible in the server
+      HTML (CSS entrance, as the `sr-*` reveal classes already do elsewhere),
+      and the count-up without framer-motion or as a lazy island, chosen by
+      measured bytes. Accept: no motion-dom in the route's first load;
+      Lighthouse LCP render delay under 1 s; reduced-motion respected; visual
+      baselines unchanged.
+- [ ] Finding 17: identify the home LCP delay with a Performance trace (font
+      swap vs main thread) before any change. Accept: the cause written here
+      with the trace numbers, then a task for it.
+- [ ] Remove the redundant `lucide-react` entry from `optimizePackageImports`.
+      Accept: report unchanged.
+- [ ] Finding 15: `check:bundle` fails when a route's initial client JS (raw)
+      exceeds its budget in `bundle-budget.json` (route groups, set from the
+      after-numbers plus ~5% headroom). Pre-push is too slow for a build; run in
+      CI's web job and the PR gate. Mutation: add a recharts import to the
+      shell, confirm it fails.
+- [ ] Re-measure: analyzer report + Lighthouse 13.5 median of 3 on a local
+      production build, before vs after, for `/fr`, `/fr/login`,
+      `/fr/companies`, `/fr/merchant/offers` (logged in).
+
+### Decisions (2026-10-27)
+
+- Budget tool: a script over `next analyze export` rather than `size-limit`.
+  size-limit measures files or globs; in the App Router a route's first load is
+  a set of hashed chunks shared between routes, and only Next's module graph
+  knows which. The analyzer export is that graph, from Next itself, and matched
+  production bytes within 0.2%.
+- Budgets in raw bytes, not compressed: raw matched production exactly; the
+  analyzer's compressed figure is an estimate (499 KB vs 405 KB gzip served).
+- Server Components only where bytes leave: the 2026-10-19 decision (component
+  code ~1-2 KB per section, the tree still hydrates) still holds for `careers`
+  and `mission-driven`; `/companies` qualifies because a library leaves with it.
+
 ## Open questions
 
+- Finding 12, non-blocking until that task: (a) load `api-client` with a dynamic
+  import inside `AuthProvider` only when the session hint is set; (b) a `fetch`
+  wrapper for the few public-page calls and axios only behind login. (a) is
+  smaller and keeps one HTTP client; recommended.
 - Owner: ship `experimental.inlineCss` or not (numbers above). Answered
   2026-10-19: skip.
 - Owner: Vercel function region to `fra1`. Answered 2026-10-19: done by the
