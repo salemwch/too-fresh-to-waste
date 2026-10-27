@@ -58,6 +58,15 @@ describe('/companies hero', () => {
 
     expect(heading.className).toMatch(/\bmotion-safe:animate-rise\b/);
   });
+
+  it('only fades under reduced motion, on every element that rises (§8.3 rule 3)', () => {
+    const { container } = render(page());
+    const rising = Array.from(container.querySelectorAll('[class*="motion-safe:animate-rise"]'));
+
+    // The eyebrow, the headline, the paragraph and each stat card.
+    expect(rising.length).toBeGreaterThanOrEqual(4);
+    rising.forEach(element => expect(element.className).toMatch(/\bmotion-reduce:animate-fade\b/));
+  });
 });
 
 describe('/companies figures', () => {
@@ -137,6 +146,61 @@ describe('/companies enterprise form', () => {
 
     await waitFor(() => expect(screen.getByText(en.companies.form.error)).toBeInTheDocument());
     expect(container.querySelectorAll('form')).toHaveLength(2);
+  });
+
+  const FIELDS = en.companies.form.fields;
+  /** A label as a pattern: its text, then the required mark if any. */
+  const labelled = (label: string) =>
+    new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  /** The first (hero) form's field for a label, found the way a user finds it. */
+  const field = (label: string) => screen.getAllByLabelText(labelled(label))[0]!;
+  const sentBody = () =>
+    JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)) as Record<
+      string,
+      unknown
+    >;
+
+  it('sends what was typed into each field, under the API names', async () => {
+    fetchMock.mockResolvedValue({ ok: true });
+    render(page());
+
+    fireEvent.change(field(FIELDS.businessName), { target: { value: 'Monoprix' } });
+    fireEvent.change(field(FIELDS.email), { target: { value: 'csr@monoprix.tn' } });
+    fireEvent.change(field(FIELDS.firstName), { target: { value: 'Amira' } });
+    fireEvent.change(field(FIELDS.lastName), { target: { value: 'Ben Salah' } });
+    fireEvent.change(field(FIELDS.phone), { target: { value: '+216 20 000 000' } });
+    fireEvent.change(field(FIELDS.message), { target: { value: '40 stores' } });
+    fireEvent.submit(field(FIELDS.email).closest('form')!);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toEqual({
+      companyName: 'Monoprix',
+      email: 'csr@monoprix.tn',
+      firstName: 'Amira',
+      lastName: 'Ben Salah',
+      phone: '+216 20 000 000',
+      message: '40 stores',
+    });
+  });
+
+  it('leaves the optional message out rather than sending it empty', async () => {
+    fetchMock.mockResolvedValue({ ok: true });
+    render(page());
+
+    fireEvent.submit(field(FIELDS.email).closest('form')!);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty('message');
+  });
+
+  it('names every field for assistive tech, in both forms, with ids that never collide', () => {
+    const { container } = render(page());
+
+    for (const label of Object.values(FIELDS)) {
+      expect(screen.getAllByLabelText(labelled(label))).toHaveLength(2);
+    }
+    const ids = Array.from(container.querySelectorAll('form [id]'), element => element.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('is never hidden behind the scroll reveal: it is a control, often above the fold', () => {

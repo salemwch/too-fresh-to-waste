@@ -164,15 +164,15 @@ export default function CompaniesPage() {
               The hero's load entrance (DESIGN.md §8.4) is CSS, so it starts at
               first paint instead of after hydration: as framer-motion
               `initial={{ opacity: 0 }}` this copy left the server invisible
-              and LCP was 6.2 s (2026-10-27). `motion-safe:` leaves it still
-              under reduced motion (§8.3 rule 3).
+              and LCP was 6.2 s (2026-10-27). Under reduced motion it only
+              fades (`animate-fade`, §8.3 rule 3), on the same delays.
             */}
-            <p className='text-xs font-black tracking-[0.25em] uppercase mb-2xl text-brand-green motion-safe:animate-rise'>
+            <p className='text-xs font-black tracking-[0.25em] uppercase mb-2xl text-brand-green motion-safe:animate-rise motion-reduce:animate-fade'>
               {t('hero.eyebrow')}
             </p>
 
             <h1
-              className='text-5xl md:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight mb-4xl font-heading text-brand-dark motion-safe:animate-rise'
+              className='text-5xl md:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight mb-4xl font-heading text-brand-dark motion-safe:animate-rise motion-reduce:animate-fade'
               style={{ animationDelay: '100ms' }}
             >
               {/* After the headline's 0.1s delay + 0.8s rise. Both are CSS and
@@ -188,7 +188,7 @@ export default function CompaniesPage() {
             </h1>
 
             <p
-              className='text-lg leading-relaxed max-w-xl mb-3xl text-brand-dark/65 motion-safe:animate-rise'
+              className='text-lg leading-relaxed max-w-xl mb-3xl text-brand-dark/65 motion-safe:animate-rise motion-reduce:animate-fade'
               style={{ animationDelay: '250ms' }}
             >
               {t('hero.sub')}
@@ -199,7 +199,7 @@ export default function CompaniesPage() {
               {stats.map((stat, i) => (
                 <div
                   key={i}
-                  className='rounded-2xl p-lg md:p-xl bg-white border border-brand-teal/15 shadow-teal-sm motion-safe:animate-rise'
+                  className='rounded-2xl p-lg md:p-xl bg-white border border-brand-teal/15 shadow-teal-sm motion-safe:animate-rise motion-reduce:animate-fade'
                   style={{ animationDelay: `${350 + i * 100}ms` }}
                 >
                   <p className='text-3xl md:text-4xl font-black mb-xs leading-none text-brand-teal font-heading'>

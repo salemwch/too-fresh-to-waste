@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { API_BASE_URL } from '@/lib/api-base-url';
 
 export function EnterpriseForm() {
   const t = useTranslations('companies');
+  // The form renders twice on /companies, so each field's id must be unique.
+  const id = useId();
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [form, setForm] = useState({
     businessName: '',
@@ -45,8 +47,9 @@ export function EnterpriseForm() {
   };
 
   return (
-    // No scroll reveal: this form sits in the /companies hero, above the fold,
-    // and DESIGN.md §8.4 keeps the reveal off the hero and off any control.
+    // No scroll reveal. /companies renders this form twice, in the hero and in
+    // the closing section, and DESIGN.md §8.4 keeps the reveal off any control
+    // the user is about to use (and, for the first, off the hero).
     <div className='relative rounded-3xl overflow-hidden bg-white border border-brand-teal/15 shadow-teal-form'>
       <div className='p-4xl md:p-6xl'>
         <p className='text-xs font-bold uppercase tracking-[0.2em] mb-sm text-accent-500'>
@@ -81,11 +84,15 @@ export function EnterpriseForm() {
           <form onSubmit={handleSubmit} className='space-y-lg'>
             {/* Company Name */}
             <div>
-              <label className='block text-xs font-semibold mb-xs text-brand-dark/70'>
+              <label
+                htmlFor={`${id}-businessName`}
+                className='block text-xs font-semibold mb-xs text-brand-dark/70'
+              >
                 {t('form.fields.businessName')} *
               </label>
               <input
                 type='text'
+                id={`${id}-businessName`}
                 name='businessName'
                 required
                 value={form.businessName}
@@ -96,11 +103,15 @@ export function EnterpriseForm() {
 
             {/* Work Email */}
             <div>
-              <label className='block text-xs font-semibold mb-xs text-brand-dark/70'>
+              <label
+                htmlFor={`${id}-email`}
+                className='block text-xs font-semibold mb-xs text-brand-dark/70'
+              >
                 {t('form.fields.email')} *
               </label>
               <input
                 type='email'
+                id={`${id}-email`}
                 name='email'
                 required
                 value={form.email}
@@ -112,11 +123,15 @@ export function EnterpriseForm() {
             {/* First / Last Name */}
             <div className='grid grid-cols-2 gap-md'>
               <div>
-                <label className='block text-xs font-semibold mb-xs text-brand-dark/70'>
+                <label
+                  htmlFor={`${id}-firstName`}
+                  className='block text-xs font-semibold mb-xs text-brand-dark/70'
+                >
                   {t('form.fields.firstName')} *
                 </label>
                 <input
                   type='text'
+                  id={`${id}-firstName`}
                   name='firstName'
                   required
                   value={form.firstName}
@@ -125,11 +140,15 @@ export function EnterpriseForm() {
                 />
               </div>
               <div>
-                <label className='block text-xs font-semibold mb-xs text-brand-dark/70'>
+                <label
+                  htmlFor={`${id}-lastName`}
+                  className='block text-xs font-semibold mb-xs text-brand-dark/70'
+                >
                   {t('form.fields.lastName')} *
                 </label>
                 <input
                   type='text'
+                  id={`${id}-lastName`}
                   name='lastName'
                   required
                   value={form.lastName}
@@ -144,11 +163,15 @@ export function EnterpriseForm() {
                   name and work email are already enough to make the contact the
                   page promises. */}
             <div>
-              <label className='block text-xs font-semibold mb-xs text-brand-dark/70'>
+              <label
+                htmlFor={`${id}-phone`}
+                className='block text-xs font-semibold mb-xs text-brand-dark/70'
+              >
                 {t('form.fields.phone')}
               </label>
               <input
                 type='tel'
+                id={`${id}-phone`}
                 name='phone'
                 value={form.phone}
                 onChange={handleChange}
@@ -158,10 +181,14 @@ export function EnterpriseForm() {
 
             {/* Optional message */}
             <div>
-              <label className='block text-xs font-semibold mb-xs text-brand-dark/70'>
+              <label
+                htmlFor={`${id}-message`}
+                className='block text-xs font-semibold mb-xs text-brand-dark/70'
+              >
                 {t('form.fields.message')}
               </label>
               <textarea
+                id={`${id}-message`}
                 name='message'
                 rows={2}
                 value={form.message}
