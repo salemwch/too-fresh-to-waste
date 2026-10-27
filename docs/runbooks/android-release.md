@@ -35,7 +35,14 @@ From the repository root, on the commit you will ship:
 ```bash
 pnpm --filter @foodwaste/mobile type-check
 pnpm --filter @foodwaste/mobile test
+pnpm --filter @foodwaste/mobile check:release-bundle
 ```
+
+`check:release-bundle` builds the release JS bundle with Metro, as Gradle's
+`createBundle*ReleaseJsAndAssets` does, in about a minute. Jest cannot stand in
+for it: it loads a package's CommonJS build, Metro its ESM one. zod 4's
+`export * as core` passed every test and failed `bundleProductionRelease`
+(2026-10-27).
 
 Then the first-run gate on a device with the build you intend to ship
 (`.claude/rules/testing.md`, "First run is its own test surface"):

@@ -49,6 +49,7 @@
     "android:clean": "cd android && gradlew clean",
     "check:fresh-install": "powershell -ExecutionPolicy Bypass -File ./scripts/fresh-install-check.ps1",
     "check:assets": "node scripts/check-assets.js",
+    "check:release-bundle": "node scripts/check-release-bundle.js",
     "check:r8-keep-rules": "node scripts/check-r8-keep-rules.js",
     "assets:optimize": "node scripts/optimize-assets.js",
     "assets:subset-icons": "node scripts/subset-icon-font.js",
@@ -125,6 +126,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.6",
+    "@babel/plugin-transform-export-namespace-from": "7.29.7",
     "@foodwaste/jest-config": "workspace:*",
     "@foodwaste/tsconfig": "workspace:*",
     "@react-native-community/cli": "20.2.0",

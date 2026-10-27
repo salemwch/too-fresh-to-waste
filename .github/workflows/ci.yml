@@ -170,6 +170,11 @@ jobs:
           key: turbo-v1-${{ runner.os }}-unit-${{ matrix.scope }}-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: turbo-v1-${{ runner.os }}-unit-${{ matrix.scope }}-
       - run: sh scripts/ci/test-unit.sh ${{ matrix.filter }}
+      # Metro's release bundle, which Jest never builds: Jest loads a package's
+      # CommonJS build, Metro its ESM one (zod 4's `export * as`, 2026-10-27).
+      - name: Build the Android release JS bundle
+        if: ${{ matrix.scope == 'mobile' }}
+        run: pnpm --filter @foodwaste/mobile check:release-bundle
       # The thresholds and floor the joined result must meet, read here because
       # this job has the workspace installed and the joining job does not.
       - name: Record the backend gates

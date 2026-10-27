@@ -71,6 +71,17 @@ module.exports = {
 
   plugins: [
     /**
+     * `export * as ns from '...'` (ES2020). @react-native/babel-preset does not
+     * transform it, and zod 4 (through @foodwaste/shared) ships it in its ESM
+     * build, which Metro resolves: without this the release bundle fails with
+     * "Export namespace should be first transformed by
+     * @babel/plugin-transform-export-namespace-from". Jest loads zod's CJS
+     * build, so only `check:release-bundle` sees it.
+     * @see https://babeljs.io/docs/babel-plugin-transform-export-namespace-from
+     */
+    '@babel/plugin-transform-export-namespace-from',
+
+    /**
      * Module Resolver Plugin
      *
      * Transforms path aliases at compile time

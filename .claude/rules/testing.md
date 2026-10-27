@@ -82,8 +82,15 @@ each found only after a real Play Store install:
 **Before any release build, run the gate:**
 
 ```bash
+pnpm --filter @foodwaste/mobile check:release-bundle   # Metro release bundle, ~1 min, no device
 pnpm --filter @foodwaste/mobile check:fresh-install
 ```
+
+`check:release-bundle` is the only check that runs code through Metro's resolver
+and the app's Babel config: Jest loads a package's CommonJS build, Metro its ESM
+one. zod 4 (`export * as core`) passed every test and failed
+`bundleProductionRelease` on 2026-10-27. CI runs it whenever mobile is in scope,
+which includes any `packages/` or lockfile change.
 
 It force-stops the app, `pm clear`s it (wiping MMKV, AsyncStorage and Keychain
 together), revokes every runtime permission, clears logcat, launches cold and
