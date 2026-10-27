@@ -355,9 +355,23 @@ shared chunk accounting for 1.3-1.9 s of it.
       off-screen, French comma, no-observer, form success and error); 5 of 6
       mutants killed, the 6th equivalent for these figures. Visual baselines do
       not cover `/companies` (§19-E17), so unchecked.
-- [ ] Finding 17: identify the home LCP delay with a Performance trace (font
+- [x] Finding 17: identify the home LCP delay with a Performance trace (font
       swap vs main thread) before any change. Accept: the cause written here
-      with the trace numbers, then a task for it.
+      with the trace numbers, then a task for it. Cause (Lighthouse 13.5,
+      DevTools throttling, local production build, 3 runs): LCP is the first
+      paint (LCP = FCP = 2.12-2.14 s, TTFB 20 ms), so neither the font swap nor
+      script delays it: no task longer than 20 ms runs before FCP except
+      navigation (70 ms) and the first layout (180-255 ms). First paint waits
+      for the 26 KB stylesheet, which ends at 1.76 s because it shares the
+      connection with the two preloaded fonts (61 KB, requested at the same
+      moment). Production shows the same shape: LCP = FCP 2.30-2.86 s, main CSS
+      ends 1.94-2.45 s, fonts with it. The 2.3 s of script evaluation runs after
+      first paint (TBT, not LCP).
+- [x] Finding 17 fix: `preload: false` on Quicksand and Comfortaa. Same build, 3
+      runs: main CSS ends 1.50 s (was 1.76), LCP 1.89-1.91 s (was 2.12-2.14),
+      Speed Index 3.36 s (was 3.49-3.54); CLS 0.003 (was 0); fonts arrive
+      2.5-3.0 s (was 1.8). The rest of the gap is the stylesheet itself;
+      `inlineCss` was the lever and the owner declined it (2026-10-19).
 - [x] Removed the redundant `lucide-react` entry from `optimizePackageImports`
       (2026-10-27). Measured in the same snapshot as finding 12: no route moved
       beyond the axios change.
@@ -422,6 +436,17 @@ shared chunk accounting for 1.3-1.9 s of it.
   passes. Same shape as `spacing-baseline.json`: an intended change rewrites the
   baseline in the same commit, so the diff shows which routes moved. Not in
   pre-push: it needs a production build (~4 min).
+- Finding 17: drop the font preloads rather than keep one (Comfortaa, the `h1`
+  face). LCP for text is the first paint whatever face it uses, so a preload
+  only shortens the swap, and it costs the stylesheet bandwidth on every route
+  of every locale; on `ar` the Latin faces are behind Noto in the stack and the
+  preload was mostly unused. The swap is size-matched (`adjustFontFallback`),
+  measured at CLS 0.003. Not measured: one preload kept, which would sit between
+  the two results.
+- An experiment run was discarded: a server left on port 3001 answered the "no
+  preload" runs with the old build (both preloads still in its HTML), which
+  showed fonts finishing before the CSS. Checked by grepping the served HTML for
+  `as="font"` before each set of runs.
 
 ## Open questions
 

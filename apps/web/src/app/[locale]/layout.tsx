@@ -28,6 +28,13 @@ import '../globals.css';
  * face next/font generates (adjustFontFallback): with one, the build emitted no
  * "Quicksand Fallback" at all, and its system-ui sat in front of Noto Sans
  * Arabic, so Arabic text rendered in Segoe UI on Windows (2026-10-20).
+ *
+ * Neither is preloaded. First paint waits for the stylesheet, and the two
+ * preloads (~60 KB) shared the connection with it: on the home page (Lighthouse
+ * 13.5, DevTools throttling, median of 3) the CSS arrived 250 ms later and LCP,
+ * which is the first paint, was 2.13 s instead of 1.90 s. Without the preload,
+ * text paints in the size-matched fallback and swaps when the face arrives;
+ * CLS 0.003 (2026-10-27).
  */
 
 // Body text.
@@ -36,7 +43,7 @@ const quicksand = Quicksand({
   display: 'swap',
   variable: '--font-quicksand',
   adjustFontFallback: true,
-  preload: true,
+  preload: false,
 });
 
 // Headings.
@@ -45,7 +52,7 @@ const comfortaa = Comfortaa({
   display: 'swap',
   variable: '--font-comfortaa',
   adjustFontFallback: true,
-  preload: true,
+  preload: false,
 });
 
 // Arabic font (Noto Sans Arabic) for Arabic locale
