@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { motion, useInView } from 'framer-motion';
 import { MARK_DURATION, marks, MarkerUnderline } from '@/components/handdrawn';
 import { Header } from '@/components/layout';
 import { EnterpriseForm } from '@/components/sections/EnterpriseForm';
@@ -11,31 +10,53 @@ import { formatFigure, parseFigure } from '@/lib/count-up';
 // ─── Animated counter ────────────────────────────────────────────────────────
 function Counter({ target }: { target: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true });
   const figure = parseFigure(target);
   const [display, setDisplay] = useState(() => (figure ? formatFigure(figure, 0) : target));
 
   useEffect(() => {
-    if (!inView) return;
+    const el = ref.current;
     const parsed = parseFigure(target);
     // Nothing to count ("∞", a word): the initial state already shows it as written.
-    if (!parsed) return;
-    let current = 0;
-    const duration = 1800;
-    const step = 16;
-    const increment = parsed.value / (duration / step);
-    const timer = setInterval(() => {
-      current += increment;
-      if (current >= parsed.value) {
-        // Land on the authored text exactly, its decimal mark included.
-        setDisplay(target);
-        clearInterval(timer);
-      } else {
-        setDisplay(formatFigure(parsed, current));
+    if (!el || !parsed) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const count = () => {
+      let current = 0;
+      const duration = 1800;
+      const step = 16;
+      const increment = parsed.value / (duration / step);
+      timer = setInterval(() => {
+        current += increment;
+        if (current >= parsed.value) {
+          // Land on the authored text exactly, its decimal mark included.
+          setDisplay(target);
+          clearInterval(timer);
+        } else {
+          setDisplay(formatFigure(parsed, current));
+        }
+      }, step);
+    };
+
+    // No observer to say when it is on screen: count now rather than leave the
+    // figure at zero for good.
+    if (typeof IntersectionObserver === 'undefined') {
+      count();
+      return () => clearInterval(timer);
+    }
+
+    // Once, the first time it is on screen - what framer-motion's
+    // `useInView(ref, { once: true })` did, without the library.
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        count();
       }
-    }, step);
-    return () => clearInterval(timer);
-  }, [inView, target]);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      clearInterval(timer);
+    };
+  }, [target]);
 
   return <span ref={ref}>{display}</span>;
 }
@@ -49,12 +70,8 @@ interface FrameworkItem {
 
 function FrameworkCard({ item, index }: { item: FrameworkItem; index: number }) {
   return (
-    <motion.div
-      className={`sr-up sr-d${(index % 4) + 1} group relative rounded-2xl p-2xl cursor-default overflow-hidden bg-white border border-brand-teal/[.12]`}
-      whileHover={{
-        boxShadow: '0 8px 32px rgba(0,82,80,0.10)',
-        borderColor: 'rgba(0,82,80,0.35)',
-      }}
+    <div
+      className={`sr-up sr-d${(index % 4) + 1} group relative rounded-2xl p-2xl cursor-default overflow-hidden bg-white border border-brand-teal/[.12] transition-[box-shadow,border-color] duration-150 hover:border-brand-teal/35 hover:shadow-teal-form`}
     >
       {/* Top accent line */}
       <div className='absolute top-0 left-0 w-full h-0.5 bg-gradient-teal-r' aria-hidden='true' />
@@ -66,7 +83,7 @@ function FrameworkCard({ item, index }: { item: FrameworkItem; index: number }) 
 
       <h3 className='font-bold text-base mb-sm text-brand-teal font-heading'>{item.title}</h3>
       <p className='text-sm leading-relaxed text-brand-dark/60'>{item.body}</p>
-    </motion.div>
+    </div>
   );
 }
 
@@ -143,26 +160,24 @@ export default function CompaniesPage() {
         <div className='max-w-7xl mx-auto px-2xl lg:px-6xl w-full grid lg:grid-cols-[1fr_420px] xl:grid-cols-[1fr_480px] gap-3xl lg:gap-4xl items-start'>
           {/* Left: Hook */}
           <div>
-            <motion.p
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.5 }}
-              className='text-xs font-black tracking-[0.25em] uppercase mb-2xl text-brand-green'
-            >
+            {/*
+              The hero's load entrance (DESIGN.md §8.4) is CSS, so it starts at
+              first paint instead of after hydration: as framer-motion
+              `initial={{ opacity: 0 }}` this copy left the server invisible
+              and LCP was 6.2 s (2026-10-27). `motion-safe:` leaves it still
+              under reduced motion (§8.3 rule 3).
+            */}
+            <p className='text-xs font-black tracking-[0.25em] uppercase mb-2xl text-brand-green motion-safe:animate-rise'>
               {t('hero.eyebrow')}
-            </motion.p>
+            </p>
 
-            <motion.h1
-              initial={{ opacity: 0, y: 32 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.1 }}
-              className='text-5xl md:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight mb-4xl font-heading text-brand-dark'
+            <h1
+              className='text-5xl md:text-6xl xl:text-7xl font-black leading-[1.05] tracking-tight mb-4xl font-heading text-brand-dark motion-safe:animate-rise'
+              style={{ animationDelay: '100ms' }}
             >
-              {/* Approximately after the headline's 0.1s + 0.7s fade-in. The loop
-                  is CSS and counts from first paint; the fade is framer-motion
-                  and counts from hydration. On a slow hydration the loop is
-                  already drawn when the heading fades in, which is the right
-                  end state, just without the draw. */}
+              {/* After the headline's 0.1s delay + 0.8s rise. Both are CSS and
+                  count from first paint, so the loop draws once the words have
+                  settled. */}
               {t.rich('hero.headline', {
                 circled: marks.circled('aqua', {
                   play: 'load',
@@ -170,26 +185,22 @@ export default function CompaniesPage() {
                   duration: MARK_DURATION.slowest,
                 }),
               })}
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.25 }}
-              className='text-lg leading-relaxed max-w-xl mb-3xl text-brand-dark/65'
+            <p
+              className='text-lg leading-relaxed max-w-xl mb-3xl text-brand-dark/65 motion-safe:animate-rise'
+              style={{ animationDelay: '250ms' }}
             >
               {t('hero.sub')}
-            </motion.p>
+            </p>
 
             {/* Stats */}
             <div className='grid grid-cols-3 gap-lg md:gap-2xl'>
               {stats.map((stat, i) => (
-                <motion.div
+                <div
                   key={i}
-                  initial={{ opacity: 0, y: 24 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.35 + i * 0.1 }}
-                  className='rounded-2xl p-lg md:p-xl bg-white border border-brand-teal/15 shadow-teal-sm'
+                  className='rounded-2xl p-lg md:p-xl bg-white border border-brand-teal/15 shadow-teal-sm motion-safe:animate-rise'
+                  style={{ animationDelay: `${350 + i * 100}ms` }}
                 >
                   <p className='text-3xl md:text-4xl font-black mb-xs leading-none text-brand-teal font-heading'>
                     {/*
@@ -208,7 +219,7 @@ export default function CompaniesPage() {
                   </p>
                   <p className='text-xs leading-snug text-brand-dark/50'>{stat.label}</p>
                   <p className='text-brand-dark/35 mt-sm text-[10px] leading-snug'>{stat.source}</p>
-                </motion.div>
+                </div>
               ))}
             </div>
           </div>
