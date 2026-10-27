@@ -1,4 +1,8 @@
-import { newOrderPayloadSchema } from '../use-merchant-orders-socket';
+import {
+  closeNoticeSchema,
+  newOrderPayloadSchema,
+  orderStatusPayloadSchema,
+} from '../use-merchant-orders-socket';
 
 /**
  * `OrdersService.notifyMerchantNewOrder` sends `pricing: { subtotal }`, never
@@ -47,5 +51,100 @@ describe('newOrderPayloadSchema - accepts the stripped backend payload', () => {
   it('still rejects a payload missing the required orderId', () => {
     const payload = { data: { orderNumber: 'ORD-1', pricing: { subtotal: 10 } } };
     expect(newOrderPayloadSchema.safeParse(payload).success).toBe(false);
+  });
+});
+
+/**
+ * Every payload the three socket schemas can meet, accepted or refused. The
+ * table pins what the schemas decide, not how they are written, so it holds
+ * across a change of Zod API (classic to `zod/mini`, 2026-10-27).
+ */
+const ORDER = { orderId: 'order-1', orderNumber: 'ORD-1' };
+const STATUS = { orderId: 'order-1', status: 'confirmed' };
+
+describe.each([
+  ['newOrderPayloadSchema', newOrderPayloadSchema],
+  ['orderStatusPayloadSchema', orderStatusPayloadSchema],
+  ['closeNoticeSchema', closeNoticeSchema],
+] as const)('%s refuses what is not an object', (_name, schema) => {
+  it.each([null, undefined, 'order:new', 42, []])('%p', value => {
+    expect(schema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('newOrderPayloadSchema decides', () => {
+  it.each([
+    ['the wrapped shape', { data: ORDER }, true],
+    ['the unwrapped fallback shape', ORDER, true],
+    ['an empty object: every top-level field is optional', {}, true],
+    ['an empty orderId', { data: { ...ORDER, orderId: '' } }, false],
+    ['a missing orderNumber', { data: { orderId: 'order-1' } }, false],
+    ['a numeric orderNumber', { data: { ...ORDER, orderNumber: 1 } }, false],
+    ['a non-numeric subtotal', { data: { ...ORDER, pricing: { subtotal: '10' } } }, false],
+    ['pricing that is not an object', { data: { ...ORDER, pricing: 10 } }, false],
+    ['a non-string unwrapped orderId', { orderId: 1 }, false],
+  ])('%s -> %s', (_case, payload, accepted) => {
+    expect(newOrderPayloadSchema.safeParse(payload).success).toBe(accepted);
+  });
+
+  it('drops fields it does not declare', () => {
+    const result = newOrderPayloadSchema.safeParse({ data: { ...ORDER, secret: 'x' }, extra: 1 });
+    expect(result.success && result.data).toEqual({ data: ORDER });
+  });
+});
+
+describe('orderStatusPayloadSchema decides', () => {
+  it.each([
+    ['a status change', { data: STATUS }, true],
+    [
+      'every optional field',
+      {
+        event: 'order:status_updated',
+        timestamp: '2026-10-27T10:00:00Z',
+        data: {
+          ...STATUS,
+          previousStatus: 'reserved',
+          customerId: 'c',
+          merchantId: 'm',
+          establishmentId: 'e',
+          message: 'm',
+        },
+      },
+      true,
+    ],
+    ['no data', {}, false],
+    ['an empty orderId', { data: { ...STATUS, orderId: '' } }, false],
+    ['a status outside the order statuses', { data: { ...STATUS, status: 'shipped' } }, false],
+    ['a status in upper case', { data: { ...STATUS, status: 'CONFIRMED' } }, false],
+    ['a previousStatus outside them', { data: { ...STATUS, previousStatus: 'x' } }, false],
+    ['a null optional field', { data: { ...STATUS, message: null } }, false],
+  ])('%s -> %s', (_case, payload, accepted) => {
+    expect(orderStatusPayloadSchema.safeParse(payload).success).toBe(accepted);
+  });
+
+  it.each([
+    'pending',
+    'pending_payment',
+    'reserved',
+    'confirmed',
+    'ready_for_pickup',
+    'picked_up',
+    'completed',
+    'cancelled',
+    'expired',
+    'refunded',
+  ])('accepts the status %s', status => {
+    expect(orderStatusPayloadSchema.safeParse({ data: { ...STATUS, status } }).success).toBe(true);
+  });
+});
+
+describe('closeNoticeSchema decides', () => {
+  it.each([
+    ['a code', { code: 'SESSION_REVOKED' }, true],
+    ['a code with a message', { code: 'SESSION_REVOKED', message: 'x' }, true],
+    ['no code', { message: 'x' }, false],
+    ['a numeric code', { code: 4001 }, false],
+  ])('%s -> %s', (_case, payload, accepted) => {
+    expect(closeNoticeSchema.safeParse(payload).success).toBe(accepted);
   });
 });

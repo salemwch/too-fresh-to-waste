@@ -1,3 +1,37 @@
+/*
+ * Plain values only: no zod, nothing that runs a schema builder on import. A
+ * client that needs one of these lists must not download the validation
+ * library with it - the web reviews pages carried all of zod (~122 KB) for two
+ * arrays while they lived in `review.schemas.ts` (2026-10-27).
+ */
+
+/**
+ * The highlights a consumer can pick. A review is stars plus these chips: no
+ * free text, no merchant reply (owner decision, 2026-10-24). The backend's
+ * `REVIEW_HIGHLIGHTS` is this constant, and the mobile `HIGHLIGHT_OPTIONS` is
+ * built from it.
+ */
+export const REVIEW_HIGHLIGHT_TAGS = [
+  'food',
+  'value',
+  'staff',
+  'packaged',
+  'pickup',
+  'eco',
+] as const;
+
+export type ReviewHighlightTag = (typeof REVIEW_HIGHLIGHT_TAGS)[number];
+
+/** Why a review can be reported. */
+export const REPORT_REASONS = [
+  'spam',
+  'inappropriate',
+  'fake',
+  'offensive',
+  'irrelevant',
+  'other',
+] as const;
+
 /**
  * Every error code `POST /reviews` answers with: `ReviewsController.create`,
  * `ReviewsService.create` and the methods it calls, and the route's rate

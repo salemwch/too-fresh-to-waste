@@ -28,7 +28,7 @@ const orderStatusValues = [
   'refunded',
 ] as const;
 
-const orderStatusPayloadSchema = z.object({
+export const orderStatusPayloadSchema = z.object({
   event: z.string().optional(),
   data: z.object({
     orderId: z.string().min(1),
@@ -86,7 +86,7 @@ const BACKEND_WS_URL = isProxyMode
   : (process.env['NEXT_PUBLIC_WS_URL'] ?? 'http://localhost:3000');
 
 /** The `unauthorized` / `error` event the server sends before it closes a socket. */
-const closeNoticeSchema = z.object({ code: z.string() });
+export const closeNoticeSchema = z.object({ code: z.string() });
 
 /**
  * Connects to the NestJS WebSocket gateway and listens for order events.

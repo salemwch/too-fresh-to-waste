@@ -6,8 +6,8 @@
  *         apps/food-waste-backend/src/reviews/dto/create-review.dto.ts
  */
 
+import type { ReviewHighlightTag } from '../constants/review.constants';
 import type { ReviewStatus, ReviewType, SentimentType } from '../enums/review.enum';
-import type { ReviewHighlightTag } from '../schemas/review.schemas';
 
 // ─── Sub-types ──────────────────────────────────────────────────────────────
 

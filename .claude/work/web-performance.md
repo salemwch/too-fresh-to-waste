@@ -291,6 +291,12 @@ shared chunk accounting for 1.3-1.9 s of it.
     TTFB. Not hidden by an animation (no `initial` opacity); candidates are the
     heading web font swap repainting the text and main-thread contention (2.3 s
     of script evaluation). Unproven: measure before changing anything.
+18. **All of zod on the reviews pages for two arrays.** `REVIEW_HIGHLIGHT_TAGS`
+    and `REPORT_REASONS` lived in `shared/schemas/review.schemas.ts`, which
+    builds zod schemas on load, so `/admin/reviews` and `/merchant/reviews`
+    shipped ~122 KB of zod. Found while measuring `zod/mini` (Decisions). Fixed
+    2026-10-27: `/admin/reviews` -110 KB raw; merchant pages ~-2 KB (they still
+    load zod for the socket hook, which needs it).
 
 ### Tasks & Acceptance
 
@@ -350,6 +356,21 @@ shared chunk accounting for 1.3-1.9 s of it.
   package; marking the app side-effect free would also need every global CSS
   import listed, for a gain the deletion already gives). Regrowth is caught by
   the route budget (finding 15), not by a rule about one file.
+- `zod/mini` rejected for the merchant socket hook, by measurement. Zod's docs
+  recommend Mini for front-end bundles on slow mobile networks
+  (https://zod.dev/packages/mini), so it was tried, both as `import { z }` and
+  `import * as z`: merchant routes fell only 22 KB raw (zod 108 -> 86 KB),
+  because Turbopack keeps whole modules and `v4/core/schemas.js` alone is 38 KB;
+  and careers, admin drivers and both reviews pages grew 14-16 KB, loading both
+  builds. A second Zod API for -1.5% is not worth it. The 51-case behaviour
+  table written to pin the conversion stays
+  (`use-merchant-orders-socket-schema.test.ts`).
+- Finding 18: review constants moved to `constants/review.constants.ts`, not a
+  `zod`-free copy in the web app: one source of truth for backend, mobile and
+  web, and `@foodwaste/shared` keeps exporting the same names, so no importer
+  changed. Guard: `constants/__tests__/no-validation-library.spec.ts` walks the
+  relative-import graph from every `constants/` and `enums/` file (mutation:
+  re-exporting a schema from a constant fails it, naming the path).
 - Server Components only where bytes leave: the 2026-10-19 decision (component
   code ~1-2 KB per section, the tree still hydrates) still holds for `careers`
   and `mission-driven`; `/companies` qualifies because a library leaves with it.
