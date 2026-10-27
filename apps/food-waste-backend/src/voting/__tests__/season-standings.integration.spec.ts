@@ -666,11 +666,18 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         eligiblePrizeType: 'discount',
         // One bag was all that kept rank 1 from the grand prize.
         bagsShort: 1,
+        grandPrizeMiss: {
+          bagsSaved: 17,
+          minimumBags: 18,
+          seasonStartsAt: expect.any(String),
+          seasonEndsAt: expect.any(String),
+        },
       });
       expect(data(await call('GET', '/loyalty/prize-claim/status', enough))).toMatchObject({
         rank: 2,
         eligiblePrizeType: 'grand_prize',
         bagsShort: null,
+        grandPrizeMiss: null,
       });
 
       const refused = await call('POST', '/voting/claim-prize', short);
@@ -705,11 +712,13 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         rank: 2,
         eligiblePrizeType: 'discount',
         bagsShort: null,
+        grandPrizeMiss: null,
       });
       // Rank 3 reached the bar: points, not bags, kept it out.
       expect(data(await call('GET', '/loyalty/prize-claim/status', qualifiedLow))).toMatchObject({
         rank: 3,
         bagsShort: null,
+        grandPrizeMiss: null,
       });
     });
 
@@ -724,6 +733,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         rank: 1,
         eligiblePrizeType: 'discount',
         bagsShort: null,
+        grandPrizeMiss: null,
       });
     });
 
@@ -757,11 +767,23 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         bagsShort: null,
       });
       // 17 at the close: not 16 at the end date, nor 18 now.
-      expect(data(await call('GET', '/loyalty/prize-claim/status', short))).toMatchObject({
+      const status = data(await call('GET', '/loyalty/prize-claim/status', short)) as {
+        grandPrizeMiss: { seasonStartsAt: string; seasonEndsAt: string } | null;
+      };
+      expect(status).toMatchObject({
         rank: 1,
         eligiblePrizeType: 'discount',
         bagsShort: 1,
+        grandPrizeMiss: { bagsSaved: 17, minimumBags: 18 },
       });
+      // The season's own dates, as the admin set them.
+      const season = await cycles.collection.findOne({ _id: new Types.ObjectId(cycleId) });
+      expect(status.grandPrizeMiss?.seasonStartsAt).toBe(
+        (season?.['cycleStartDate'] as Date).toISOString(),
+      );
+      expect(status.grandPrizeMiss?.seasonEndsAt).toBe(
+        (season?.['cycleEndDate'] as Date).toISOString(),
+      );
     });
 
     it('names fewer winners than slots when fewer reach the bar, and adds no one short of it', async () => {
@@ -1592,6 +1614,7 @@ describe('Closed season standings - frozen at the close (real MongoDB, HTTP)', (
         recipientCount: null,
         discountPercent: 10,
         bagsShort: null,
+        grandPrizeMiss: null,
       });
       expect(reply.status).toBe(400);
       expect(reply.json['code']).toBe('CHALLENGE_NOT_ENDED');

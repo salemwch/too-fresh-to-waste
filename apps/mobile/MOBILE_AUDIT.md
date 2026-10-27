@@ -184,8 +184,11 @@ features ship hardcoded English regardless of the selected locale:
   "Loading your delivery…", "Mark as Delivered", "Your earnings"
 - `features/driver/screens/DriverEarningsScreen.tsx:63,74,78` — "Earned today",
   "This week", "This month"
-- `features/donations/components/ImpactMoment.tsx:151,159` — "You contributed",
-  "Together we've donated:"
+- ~~`features/donations/components/ImpactMoment.tsx:151,159` - "You
+  contributed", "Together we've donated:"~~ ✅ **DONE** - `ImpactMoment.tsx` is
+  deleted; the donation thank-you now lives in
+  `features/orders/components/AfterPickupSheet.tsx`, through
+  `afterPickup.donationGave` / `afterPickup.donationTogether` in en / fr / ar.
 - `features/auth/screens/ForceChangePasswordScreen.tsx:117` — "You must set a
   new password before using the app."
 - `features/home/components/HomeOfferSection.tsx:165,216,228` — "See All", "⚠️

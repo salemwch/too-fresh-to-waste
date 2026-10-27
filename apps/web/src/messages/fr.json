@@ -1590,6 +1590,10 @@
           "priority": "Priorité",
           "allPriority": "Toutes les priorités",
           "searchPlaceholder": "Rechercher des signalements…"
+        },
+        "views": {
+          "reports": "Signalements",
+          "socialPosts": "Publications"
         }
       },
       "settings": {
@@ -6217,6 +6221,79 @@
       "title": "Impossible de charger les avis",
       "body": "Une erreur est survenue lors du chargement. Réessayez.",
       "retry": "Réessayer"
+    }
+  },
+  "adminSocialPosts": {
+    "title": "Publications",
+    "subtitle": "Les clients publient sur un panier sauvé et envoient le lien. Ouvrez la publication, puis approuvez-la pour ajouter les points, ou refusez-la avec une raison.",
+    "tabs": {
+      "pending": "En attente",
+      "approved": "Approuvées",
+      "refused": "Refusées"
+    },
+    "col": {
+      "post": "Publication",
+      "customer": "Client",
+      "bag": "Panier",
+      "sent": "Envoyée",
+      "decision": "Décision",
+      "actions": "Actions"
+    },
+    "kind": {
+      "video": "Vidéo",
+      "photo": "Photo"
+    },
+    "openPost": "Ouvrir sur {platform}",
+    "unsafeLink": "Lien non affiché",
+    "orderNumber": "Commande {number}",
+    "receivedAt": "Reçu le {date}",
+    "unknownCustomer": "Client",
+    "unknownShop": "Commerce",
+    "approve": "Approuver",
+    "refuse": "Refuser",
+    "approvedAs": "{kind} · +{points} points",
+    "reason": {
+      "our_page_not_tagged": "@toofreshtowaste n'est pas identifié",
+      "shop_not_tagged": "Le commerce n'est pas identifié",
+      "not_public": "La publication n'est pas publique",
+      "not_this_bag": "La publication ne parle pas de ce panier",
+      "link_already_used": "Cette publication a déjà été utilisée",
+      "not_a_post": "Le lien n'est pas une publication",
+      "order_cancelled": "La commande a été annulée ou remboursée"
+    },
+    "approveDialog": {
+      "title": "Approuver cette publication",
+      "body": "Ouvrez la publication et vérifiez qu'elle est publique et identifie @toofreshtowaste et {shop}.",
+      "kindLegend": "Approuver comme",
+      "option": "{kind} · +{points} points",
+      "claimed": "Envoyée comme {kind}",
+      "confirm": "Approuver · +{points} points"
+    },
+    "refuseDialog": {
+      "title": "Refuser cette publication",
+      "body": "Le client voit la raison et peut envoyer un autre lien pour le même panier.",
+      "reasonLegend": "Raison",
+      "confirm": "Refuser"
+    },
+    "cancel": "Annuler",
+    "saving": "Enregistrement…",
+    "empty": {
+      "pendingTitle": "Rien en attente",
+      "pendingBody": "Les nouveaux liens des clients apparaissent ici, les plus anciens en premier.",
+      "approvedTitle": "Aucune publication approuvée",
+      "approvedBody": "Les publications approuvées apparaissent ici, les plus récentes en premier.",
+      "refusedTitle": "Aucune publication refusée",
+      "refusedBody": "Les publications refusées apparaissent ici avec leur raison."
+    },
+    "error": {
+      "title": "Les publications n'ont pas pu être chargées",
+      "body": "Vérifiez votre connexion et réessayez.",
+      "retry": "Réessayer"
+    },
+    "toast": {
+      "approved": "Approuvée. {points} points ajoutés.",
+      "refused": "Refusée. Le client a été informé de la raison.",
+      "failed": "La décision n'a pas été enregistrée. Réessayez."
     }
   },
   "adminVoting": {

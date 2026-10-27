@@ -63,8 +63,10 @@ export interface MainStackParamList extends Record<string, object | undefined> {
   OrderHistory: undefined;
   Checkout: { offerId: string; quantity?: number };
 
-  // Loyalty
-  Loyalty: undefined;
+  // Loyalty. openWriteReview: a social_post_decided push tap, so the link box
+  // (and the moderator's decision in it) is on screen. `| undefined` so the
+  // screen can clear it with setParams once the sheet is open.
+  Loyalty: { openWriteReview?: true | undefined } | undefined;
 
   // Leaderboard
   Leaderboard: undefined;

@@ -452,6 +452,22 @@ export const EN = {
   PRIVACY_EXPORT_FAILED: 'Could not export your data. Please try again.',
   PRIVACY_DELETION_FAILED: 'Could not process the deletion request. Please try again.',
   CHALLENGE_PRIZE_ALREADY_CLAIMED: 'You have already claimed your prize for this challenge.',
+  SOCIAL_POST_LINK_INVALID:
+    'Paste the link to your post on Instagram, Facebook, TikTok, YouTube, X or LinkedIn.',
+  SOCIAL_POST_TAGS_NOT_CONFIRMED:
+    'Tag @toofreshtowaste and the shop on your post, then tick the box.',
+  SOCIAL_POST_NOT_OPEN: 'This bag can no longer be shared. Share your latest bag instead.',
+  SOCIAL_POST_ALREADY_SENT: 'You already sent a link for this bag.',
+  SOCIAL_POST_LINK_USED: 'This link was already sent. Send the link to your own post.',
+  SOCIAL_POST_NOT_FOUND: 'This post link no longer exists.',
+  SOCIAL_POST_ALREADY_DECIDED: 'This post was already checked.',
+  SOCIAL_POST_ORDER_NOT_ELIGIBLE:
+    'This order was refunded or cancelled, so its post cannot earn points. Refuse it with the reason "The order was cancelled or refunded".',
+  SOCIAL_POST_ALREADY_PAID: 'Points for a post about this order were already added.',
+  SOCIAL_POST_OWN_CLAIM: 'You cannot check your own post. Another moderator will check it.',
+  SOCIAL_POST_KIND_NOT_ALLOWED: 'A photo cannot be approved as a video. Approve it as a photo.',
+  SOCIAL_POST_USER_INACTIVE:
+    'This customer’s account is not active, so their post cannot earn points right now.',
 } as const;
 
 export type ErrorCode = keyof typeof EN;

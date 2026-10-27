@@ -1590,6 +1590,10 @@
           "priority": "الأولوية",
           "allPriority": "كل الأولويات",
           "searchPlaceholder": "ابحث في البلاغات…"
+        },
+        "views": {
+          "reports": "البلاغات",
+          "socialPosts": "المنشورات"
         }
       },
       "settings": {
@@ -6202,6 +6206,79 @@
       "title": "تعذّر تحميل التقييمات",
       "body": "حدث خطأ أثناء جلب القائمة. حاول مرة أخرى.",
       "retry": "حاول مرة أخرى"
+    }
+  },
+  "adminSocialPosts": {
+    "title": "المنشورات",
+    "subtitle": "ينشر الحرفاء عن سلة أنقذوها ويرسلون الرابط. افتح المنشور، ثم وافق عليه لإضافة النقاط، أو ارفضه مع ذكر السبب.",
+    "tabs": {
+      "pending": "في الانتظار",
+      "approved": "مقبولة",
+      "refused": "مرفوضة"
+    },
+    "col": {
+      "post": "المنشور",
+      "customer": "الحريف",
+      "bag": "السلة",
+      "sent": "أُرسل",
+      "decision": "القرار",
+      "actions": "الإجراءات"
+    },
+    "kind": {
+      "video": "فيديو",
+      "photo": "صورة"
+    },
+    "openPost": "افتح على {platform}",
+    "unsafeLink": "الرابط غير معروض",
+    "orderNumber": "الطلب {number}",
+    "receivedAt": "استُلمت في {date}",
+    "unknownCustomer": "حريف",
+    "unknownShop": "المحل",
+    "approve": "موافقة",
+    "refuse": "رفض",
+    "approvedAs": "{kind} · +{points} نقطة",
+    "reason": {
+      "our_page_not_tagged": "لم تتم الإشارة إلى @toofreshtowaste",
+      "shop_not_tagged": "لم تتم الإشارة إلى المحل",
+      "not_public": "المنشور غير عام",
+      "not_this_bag": "المنشور لا يتعلق بهذه السلة",
+      "link_already_used": "تم استعمال هذا المنشور من قبل",
+      "not_a_post": "الرابط ليس منشورًا",
+      "order_cancelled": "تم إلغاء الطلب أو استرداده"
+    },
+    "approveDialog": {
+      "title": "الموافقة على هذا المنشور",
+      "body": "افتح المنشور وتأكد أنه عام ويشير إلى @toofreshtowaste و{shop}.",
+      "kindLegend": "الموافقة بصفته",
+      "option": "{kind} · +{points} نقطة",
+      "claimed": "أُرسل بصفته {kind}",
+      "confirm": "موافقة · +{points} نقطة"
+    },
+    "refuseDialog": {
+      "title": "رفض هذا المنشور",
+      "body": "يرى الحريف السبب ويمكنه إرسال رابط آخر لنفس السلة.",
+      "reasonLegend": "السبب",
+      "confirm": "رفض"
+    },
+    "cancel": "إلغاء",
+    "saving": "جارٍ الحفظ…",
+    "empty": {
+      "pendingTitle": "لا شيء في الانتظار",
+      "pendingBody": "تظهر هنا الروابط الجديدة من الحرفاء، الأقدم أولًا.",
+      "approvedTitle": "لا توجد منشورات مقبولة بعد",
+      "approvedBody": "تظهر هنا المنشورات التي توافق عليها، الأحدث أولًا.",
+      "refusedTitle": "لا توجد منشورات مرفوضة",
+      "refusedBody": "تظهر هنا المنشورات التي ترفضها مع سببها."
+    },
+    "error": {
+      "title": "تعذر تحميل المنشورات",
+      "body": "تحقق من الاتصال وأعد المحاولة.",
+      "retry": "أعد المحاولة"
+    },
+    "toast": {
+      "approved": "تمت الموافقة. أُضيفت {points} نقطة.",
+      "refused": "تم الرفض. أُعلم الحريف بالسبب.",
+      "failed": "لم يُحفظ القرار. أعد المحاولة."
     }
   },
   "adminVoting": {

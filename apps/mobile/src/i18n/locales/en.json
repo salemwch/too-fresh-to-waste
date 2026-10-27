@@ -18,7 +18,6 @@
     "seeAll": "See All",
     "goBack": "Go Back",
     "tryAgain": "Try Again",
-    "comingSoon": "Coming Soon",
     "noInternetConnection": "No Internet Connection",
     "somethingWentWrong": "Something went wrong. Please try again.",
     "currency": "TND",
@@ -697,6 +696,27 @@
     "a11yRateStar_one": "Rate {{count}} star",
     "a11yRateStar_other": "Rate {{count}} stars"
   },
+  "afterPickup": {
+    "thanksPickedUp": "Thank you! Bag picked up",
+    "thanksDelivered": "Thank you! Bag delivered",
+    "donationGave": "You gave {{amount}} to feed someone in need.",
+    "donationTogether_one": "Together: {{total}}, that's {{count}} meal.",
+    "donationTogether_other": "Together: {{total}}, that's {{count}} meals.",
+    "ratePrompt": "How was {{shop}}?",
+    "sendReview_one": "Send review · +{{count}} point",
+    "sendReview_other": "Send review · +{{count}} points",
+    "moreTitle": "Want more points?",
+    "moreVideo": "Post a video",
+    "morePhoto": "Or a photo",
+    "moreBody": "Tag @toofreshtowaste and the shop, then send us the link. Find it any time in Profile › My Points › Write Review.",
+    "seeHow": "See how",
+    "notNow": "Not now",
+    "share": {
+      "title": "Share this bag, earn up to +{{points}}",
+      "body": "Post a video or a photo and tag @toofreshtowaste and {{shop}}.",
+      "cta": "Send your link"
+    }
+  },
   "orderIssue": {
     "title": "What went wrong?",
     "subtitle": "Tell us what happened. Our support team receives your report and replies to you by email.",
@@ -1275,7 +1295,95 @@
       "purchaseStreak_one": "Purchase streak - {{count}} bag",
       "purchaseStreak_other": "Purchase streak - {{count}} bags",
       "reviewSubmitted": "Review submitted",
+      "socialVideo": "Video post approved",
+      "socialPhoto": "Photo post approved",
       "donation": "Donated to community food relief"
+    },
+    "earnWriteReviewUpTo_one": "Up to {{sign}}{{count}} pt",
+    "earnWriteReviewUpTo_other": "Up to {{sign}}{{count}} pts",
+    "earnWriteReviewSeeHow": "See how",
+    "writeReview": {
+      "title": "Earn points with your reviews",
+      "intro": "Every time you buy a bag from a shop, you can earn points for it in these ways.",
+      "rateTitle": "Rate your order in the app",
+      "rateBody": "After pickup, rate the order from your Orders tab.",
+      "videoTitle": "Post a video",
+      "videoBody": "The box and the food are enough. You don't have to show your face.",
+      "photoTitle": "Post a photo",
+      "photoBody": "A photo of what you got.",
+      "pointsPill": "+{{points}}",
+      "tagsTitle": "For a video or a photo, tag both pages",
+      "tagsOurs": "Too Fresh To Waste: @toofreshtowaste",
+      "tagsShop": "The shop you bought from, on the same platform",
+      "platforms": {
+        "instagram": "Instagram",
+        "facebook": "Facebook",
+        "tiktok": "TikTok",
+        "youtube": "YouTube"
+      },
+      "step1": "Post it publicly with both tags.",
+      "step2": "Send us the link here.",
+      "step3": "We check it and add your points.",
+      "oneLink": "One link per bag: a video or a photo.",
+      "done": "Got it",
+      "a11yCloseHint": "Closes the Write Review sheet"
+    },
+    "socialBox": {
+      "bagFrom": "Your bag from {{shop}}",
+      "receivedOn": "Received {{date}} · one link for this bag",
+      "kindLegend": "What did you post?",
+      "kindVideo": "Video · +{{points}}",
+      "kindPhoto": "Photo · +{{points}}",
+      "linkLabel": "Link to your post",
+      "linkPlaceholder": "https://www.instagram.com/reel/…",
+      "linkInvalid": "Paste the https link of a post on Instagram, Facebook, TikTok, YouTube, X or LinkedIn.",
+      "tagsConfirm": "I tagged @toofreshtowaste and {{shop}}, and the post is public.",
+      "send": "Send for check",
+      "openUntil": "Open until you send a link or pick up your next bag.",
+      "sentToast": "Sent for check. We'll let you know when it's checked.",
+      "pendingTitle": "Sent for check",
+      "pendingBodyVideo": "Your video for {{shop}}, sent {{date}}. We'll let you know when it's checked.",
+      "pendingBodyPhoto": "Your photo for {{shop}}, sent {{date}}. We'll let you know when it's checked.",
+      "approvedTitle_one": "+{{count}} point added",
+      "approvedTitle_other": "+{{count}} points added",
+      "approvedBodyVideo": "Your video for {{shop}} was approved. Thank you for sharing!",
+      "approvedBodyPhoto": "Your photo for {{shop}} was approved. Thank you for sharing!",
+      "refusedTitle": "Not accepted",
+      "refused": {
+        "our_page_not_tagged": {
+          "title": "Not accepted: @toofreshtowaste isn't tagged",
+          "hint": "Tag @toofreshtowaste on your post, or send another link."
+        },
+        "shop_not_tagged": {
+          "title": "Not accepted: the shop isn't tagged",
+          "hint": "Tag {{shop}} on your post, or send another link."
+        },
+        "not_public": {
+          "title": "Not accepted: the post isn't public",
+          "hint": "Make the post public, or send another link."
+        },
+        "not_this_bag": {
+          "title": "Not accepted: the post isn't about this bag",
+          "hint": "Post about your bag from {{shop}}, then send its link."
+        },
+        "link_already_used": {
+          "title": "Not accepted: this post was already used",
+          "hint": "A post earns points once. Send the link of a new post."
+        },
+        "not_a_post": {
+          "title": "Not accepted: the link isn't a post",
+          "hint": "Open your post, copy its link and send it here."
+        },
+        "order_cancelled": {
+          "title": "Not accepted: this bag was cancelled",
+          "hint": "A cancelled or refunded bag earns no points for a post."
+        }
+      },
+      "refusedHint": "Send another link for this bag.",
+      "sendAnother": "Send another link",
+      "noneTitle": "Pick up a bag to share it",
+      "noneBody": "The link box opens after your next pickup.",
+      "loadFailed": "The link box could not load."
     }
   },
   "donations": {
@@ -1290,12 +1398,6 @@
     "heartsJoined_one": "{{count}} heart joined",
     "heartsJoined_other": "{{count}} hearts joined",
     "seeHowWeHelp": "See how we help",
-    "thankYou": "Thank You!",
-    "youContributed": "You contributed",
-    "toFeedingSomeone": "to feeding someone in need",
-    "togetherDonated": "Together we've donated:",
-    "mealsSummary_one": "That's {{count}} meal!",
-    "mealsSummary_other": "That's {{count}} meals!",
     "togetherWeGive": "Together We Give",
     "everyOrderContributes": "Every order contributes to those in need",
     "tndRaised": "{{currency}} Raised",
@@ -1305,8 +1407,6 @@
     "goalProgress": "{{current}} / {{target}} {{currency}} goal",
     "donationCategories": "Donation Categories",
     "fundsAllocated": "Funds are allocated to the active category goal",
-    "close": "Close",
-    "closeHint": "Closes this thank-you message",
     "active": "Active",
     "currentCampaign": "Current campaign",
     "categoryCount": "{{total}} / {{target}} · {{price}} {{currency}} each",
@@ -1747,9 +1847,6 @@
     "lockedInSheetBody_one": "You've saved this season's bag minimum. If the season ended now, you'd be in line for the grand prize. Keep earning points to stay the best-ranked qualified player.",
     "lockedInSheetBody_other": "You've saved this season's bag minimum. If the season ended now, you'd be in line for the grand prize. Keep earning points to stay among the {{count}} best-ranked qualified players.",
     "lockedInSheetCta": "Keep going",
-    "bagsShortResult_one": "{{count}} bag short of the grand prize",
-    "bagsShortResult_other": "{{count}} bags short of the grand prize",
-    "bagsShortHint": "Save more bags next season to qualify.",
     "whoCanWinTitle": "Who can win the grand prize",
     "qualifyRule_one": "Save at least {{count}} bag this season ({{start}} to {{end}}) to qualify.",
     "qualifyRule_other": "Save at least {{count}} bags this season ({{start}} to {{end}}) to qualify.",
@@ -1802,7 +1899,16 @@
     "topPercentile": "Top {{percentile}}%",
     "consentBody": "Your loyalty points are being tracked. Do you want to appear on the community leaderboard with your name and photo, or stay anonymous?",
     "showNameAndPhoto": "Show my name & photo",
-    "anonymousName": "Anonymous"
+    "anonymousName": "Anonymous",
+    "grandPrizeMissTitle": "Why a discount and not the grand prize?",
+    "grandPrizeMissBody_one": "Your rank, #{{rank}}, was high enough for the grand prize. But the grand prize also needs {{count}} saved bag during the season ({{start}} to {{end}}), and you saved {{saved}}.",
+    "grandPrizeMissBody_other": "Your rank, #{{rank}}, was high enough for the grand prize. But the grand prize also needs {{count}} saved bags during the season ({{start}} to {{end}}), and you saved {{saved}}.",
+    "grandPrizeMissProgress_one": "{{saved}} / {{count}} bag",
+    "grandPrizeMissProgress_other": "{{saved}} / {{count}} bags",
+    "grandPrizeMissShort_one": "{{count}} bag short",
+    "grandPrizeMissShort_other": "{{count}} bags short",
+    "grandPrizeMissNext_one": "Save {{count}} bag next season to qualify.",
+    "grandPrizeMissNext_other": "Save {{count}} bags next season to qualify."
   },
   "voting": {
     "a11ySelectPrizeHint": "Selects this prize as your vote choice",

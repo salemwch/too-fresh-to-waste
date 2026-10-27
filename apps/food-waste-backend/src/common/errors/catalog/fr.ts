@@ -474,4 +474,23 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   PRIVACY_EXPORT_FAILED: 'Impossible d’exporter vos données. Veuillez réessayer.',
   PRIVACY_DELETION_FAILED: 'Impossible de traiter la demande de suppression. Veuillez réessayer.',
   CHALLENGE_PRIZE_ALREADY_CLAIMED: 'Vous avez déjà réclamé votre prix pour ce défi.',
+  SOCIAL_POST_LINK_INVALID:
+    'Collez le lien de votre publication sur Instagram, Facebook, TikTok, YouTube, X ou LinkedIn.',
+  SOCIAL_POST_TAGS_NOT_CONFIRMED:
+    'Identifiez @toofreshtowaste et le commerce sur votre publication, puis cochez la case.',
+  SOCIAL_POST_NOT_OPEN:
+    'Ce panier ne peut plus être partagé. Partagez plutôt votre dernier panier.',
+  SOCIAL_POST_ALREADY_SENT: 'Vous avez déjà envoyé un lien pour ce panier.',
+  SOCIAL_POST_LINK_USED: 'Ce lien a déjà été envoyé. Envoyez le lien de votre propre publication.',
+  SOCIAL_POST_NOT_FOUND: 'Ce lien de publication n’existe plus.',
+  SOCIAL_POST_ALREADY_DECIDED: 'Cette publication a déjà été vérifiée.',
+  SOCIAL_POST_ORDER_NOT_ELIGIBLE:
+    'Cette commande a été remboursée ou annulée, sa publication ne peut donc pas rapporter de points. Refusez-la avec le motif « La commande a été annulée ou remboursée ».',
+  SOCIAL_POST_ALREADY_PAID: 'Les points d’une publication sur cette commande ont déjà été ajoutés.',
+  SOCIAL_POST_OWN_CLAIM:
+    'Vous ne pouvez pas vérifier votre propre publication. Un autre modérateur la vérifiera.',
+  SOCIAL_POST_KIND_NOT_ALLOWED:
+    'Une photo ne peut pas être approuvée comme vidéo. Approuvez-la comme photo.',
+  SOCIAL_POST_USER_INACTIVE:
+    'Le compte de ce client n’est pas actif, sa publication ne peut donc pas rapporter de points pour le moment.',
 };

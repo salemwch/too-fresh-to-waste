@@ -421,4 +421,19 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   PRIVACY_EXPORT_FAILED: 'تعذّر تصدير بياناتك. حاول مرة أخرى.',
   PRIVACY_DELETION_FAILED: 'تعذّرت معالجة طلب الحذف. حاول مرة أخرى.',
   CHALLENGE_PRIZE_ALREADY_CLAIMED: 'لقد طالبت بجائزتك لهذا التحدي بالفعل.',
+  SOCIAL_POST_LINK_INVALID:
+    'الصق رابط منشورك على إنستغرام أو فيسبوك أو تيك توك أو يوتيوب أو X أو لينكدإن.',
+  SOCIAL_POST_TAGS_NOT_CONFIRMED:
+    'أشِر إلى @toofreshtowaste وإلى المحل في منشورك، ثم ضع علامة في المربع.',
+  SOCIAL_POST_NOT_OPEN: 'لم يعد بالإمكان مشاركة هذا الكيس. شارك آخر كيس لك بدلًا منه.',
+  SOCIAL_POST_ALREADY_SENT: 'لقد أرسلت رابطًا لهذا الكيس بالفعل.',
+  SOCIAL_POST_LINK_USED: 'تم إرسال هذا الرابط من قبل. أرسل رابط منشورك أنت.',
+  SOCIAL_POST_NOT_FOUND: 'رابط المنشور هذا لم يعد موجودًا.',
+  SOCIAL_POST_ALREADY_DECIDED: 'تم التحقق من هذا المنشور بالفعل.',
+  SOCIAL_POST_ORDER_NOT_ELIGIBLE:
+    'تم استرداد هذا الطلب أو إلغاؤه، لذلك لا يمكن لمنشوره أن يمنح نقاطًا. ارفضه بالسبب «تم إلغاء الطلب أو استرداده».',
+  SOCIAL_POST_ALREADY_PAID: 'تمت إضافة نقاط منشور عن هذا الطلب بالفعل.',
+  SOCIAL_POST_OWN_CLAIM: 'لا يمكنك التحقق من منشورك أنت. سيتحقق منه مشرف آخر.',
+  SOCIAL_POST_KIND_NOT_ALLOWED: 'لا يمكن قبول صورة على أنها فيديو. اقبلها على أنها صورة.',
+  SOCIAL_POST_USER_INACTIVE: 'حساب هذا العميل غير نشط، لذلك لا يمكن لمنشوره أن يمنح نقاطًا الآن.',
 };

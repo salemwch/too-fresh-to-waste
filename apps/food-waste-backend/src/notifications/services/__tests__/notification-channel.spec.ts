@@ -25,6 +25,12 @@ describe('the channel a notification is filed under', () => {
     expect(channelOf(trigger)).toBe(NotificationChannel.LEADERBOARD);
   });
 
+  it('files a social post decision under order updates, not admin', () => {
+    expect(channelOf(NotificationTrigger.SOCIAL_POST_DECIDED)).toBe(
+      NotificationChannel.ORDER_UPDATES,
+    );
+  });
+
   it('files an unmapped trigger under admin', () => {
     expect(channelOf('not_a_trigger')).toBe(NotificationChannel.ADMIN);
   });

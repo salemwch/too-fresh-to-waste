@@ -30,6 +30,7 @@ const ADMIN_NAMESPACES = [
   'adminCommission',
   'adminDashboard',
   'adminReviews',
+  'adminSocialPosts',
 ] as const;
 
 const SIDEBAR_COOKIE = 'admin_sidebar_collapsed';

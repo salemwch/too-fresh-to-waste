@@ -19,7 +19,7 @@ import ar from '@/i18n/locales/ar.json';
 
 import { DiscountClaimModal } from '../DiscountClaimModal';
 
-import type { PrizeClaimResponse } from '@foodwaste/shared';
+import type { GrandPrizeMiss, PrizeClaimResponse } from '@foodwaste/shared';
 
 const mockGet = jest.fn();
 jest.mock('@/services/apiClient', () => ({
@@ -65,7 +65,8 @@ const renderModal = (
     hasClaimed?: boolean;
     claimData?: PrizeClaimResponse | null;
     discountPercent?: number | undefined;
-    bagsShort?: number | null | undefined;
+    grandPrizeMiss?: GrandPrizeMiss | null | undefined;
+    rank?: number;
   } = {},
 ) =>
   render(
@@ -73,7 +74,7 @@ const renderModal = (
       <DiscountClaimModal
         visible
         onClose={jest.fn()}
-        rank={8}
+        rank={over.rank ?? 8}
         hasClaimed={over.hasClaimed ?? false}
         claimData={over.claimData ?? null}
         onClaim={jest.fn()}
@@ -81,7 +82,7 @@ const renderModal = (
         error={null}
         firstName='Amine'
         discountPercent={over.discountPercent}
-        bagsShort={over.bagsShort}
+        grandPrizeMiss={over.grandPrizeMiss}
       />
     </QueryClientProvider>,
   );
@@ -222,32 +223,74 @@ describe('the discount percent', () => {
   });
 });
 
-describe('why the discount and not the grand prize (bagsShort)', () => {
-  // Arabic: 3 is the "few" form, so a wrong plural pick would print another sentence.
-  it('says how many bags kept the player from the grand prize, and what to do next', async () => {
+describe('why the discount and not the grand prize (grandPrizeMiss)', () => {
+  const A = ar.leaderboard;
+  const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+  const START = '2026-09-01T00:00:00.000Z';
+  const END = '2026-09-30T00:00:00.000Z';
+  // Arabic, with every count in the "few" form (3 to 10): a wrong plural pick,
+  // or a count bound to the wrong number, prints another sentence.
+  const MISS: GrandPrizeMiss = {
+    bagsSaved: 7,
+    minimumBags: 10,
+    seasonStartsAt: START,
+    seasonEndsAt: END,
+  };
+  const fill = (template: string, values: Record<string, string | number>): string =>
+    Object.entries(values).reduce((s, [k, v]) => s.split(`{{${k}}}`).join(String(v)), template);
+
+  it('states the rank, the minimum, the season and the bags saved, then what to do next', async () => {
     respondWith([]);
 
-    const { findByTestId, getByText } = renderModal({ bagsShort: 3 });
+    const { findByTestId, getByText } = renderModal({ grandPrizeMiss: MISS });
 
     expect(await findByTestId('discount-bags-short')).toBeTruthy();
-    expect(getByText(ar.leaderboard.bagsShortResult_few.replace('{{count}}', '3'))).toBeTruthy();
-    expect(getByText(ar.leaderboard.bagsShortHint)).toBeTruthy();
+    expect(getByText(A.grandPrizeMissTitle)).toBeTruthy();
+    expect(
+      getByText(
+        fill(A.grandPrizeMissBody_few, {
+          rank: 8,
+          count: 10,
+          start: new Date(START).toLocaleDateString('ar', day),
+          end: new Date(END).toLocaleDateString('ar', day),
+          saved: 7,
+        }),
+      ),
+    ).toBeTruthy();
+    expect(getByText(fill(A.grandPrizeMissProgress_few, { saved: 7, count: 10 }))).toBeTruthy();
+    expect(getByText(fill(A.grandPrizeMissShort_few, { count: 3 }))).toBeTruthy();
+    expect(getByText(fill(A.grandPrizeMissNext_few, { count: 10 }))).toBeTruthy();
+  });
+
+  it('fills the meter by the share of the minimum saved', () => {
+    respondWith([]);
+
+    const { getByTestId } = renderModal({ grandPrizeMiss: MISS });
+
+    expect(getByTestId('discount-bags-meter-fill')).toHaveStyle({ width: '70%' });
   });
 
   it('still says it once the voucher is claimed', () => {
-    const { getByTestId } = renderModal({ bagsShort: 1, hasClaimed: true });
+    const { getByTestId } = renderModal({ grandPrizeMiss: MISS, hasClaimed: true });
 
     expect(getByTestId('discount-bags-short')).toBeTruthy();
   });
 
   it.each([
-    ['0 (points, not bags, decided it)', 0],
-    ['null (the bags were not the reason)', null],
-    ['absent (an older API)', undefined],
-  ])('says nothing when bagsShort is %s', (_label, bagsShort) => {
+    ['null (the bags were not the reason)', { grandPrizeMiss: null }],
+    ['absent (an older API)', { grandPrizeMiss: undefined }],
+    ['the minimum was met', { grandPrizeMiss: { ...MISS, bagsSaved: 10 } }],
+    ['more than the minimum was saved', { grandPrizeMiss: { ...MISS, bagsSaved: 12 } }],
+    [
+      'the start date does not parse',
+      { grandPrizeMiss: { ...MISS, seasonStartsAt: 'not-a-date' } },
+    ],
+    ['the end date does not parse', { grandPrizeMiss: { ...MISS, seasonEndsAt: 'not-a-date' } }],
+    ['the rank is not known yet (0)', { grandPrizeMiss: MISS, rank: 0 }],
+  ])('says nothing when %s', (_label, over) => {
     respondWith([]);
 
-    const { queryByTestId } = renderModal({ bagsShort });
+    const { queryByTestId } = renderModal(over);
 
     expect(queryByTestId('discount-bags-short')).toBeNull();
   });

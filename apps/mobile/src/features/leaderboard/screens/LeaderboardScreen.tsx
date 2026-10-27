@@ -568,7 +568,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         error={claimDiscount.error instanceof Error ? claimDiscount.error.message : null}
         firstName={firstName}
         discountPercent={claimStatus?.discountPercent}
-        bagsShort={claimStatus?.bagsShort}
+        grandPrizeMiss={claimStatus?.grandPrizeMiss}
       />
       {__DEV__ && (
         <>

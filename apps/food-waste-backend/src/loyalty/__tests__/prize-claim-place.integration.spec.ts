@@ -6,12 +6,13 @@
  * loyalty accounts. Pinned here, each where a mutation survived:
  * - an account with points but no bag saved is not ranked, and so qualifies
  *   for no prize, even in a season that elected a grand prize;
- * - a grand-prize claim carries no discount percent (only a discount does).
+ * - a grand-prize claim carries no discount percent (only a discount does);
+ * - only an ACTIVE account wins, as at the close (a suspended one wins nothing).
  *
  *   docker compose up -d mongodb mongo-init
  *   pnpm --filter @foodwaste/backend test:db:local <this file>
  */
-import { CycleStatus, PointReasonCode } from '@foodwaste/shared';
+import { CycleStatus, PointReasonCode, UserStatus } from '@foodwaste/shared';
 import { Logger } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
@@ -20,6 +21,7 @@ import {
   Establishment,
   EstablishmentSchema,
 } from '../../establishments/schemas/establishment.schema';
+import { User, UserSchema } from '../../users/schemas/user.schema';
 import { VotingCycle, VotingCycleSchema } from '../../voting/schemas/voting-cycle.schema';
 import { SeasonStandingsService } from '../../voting/services/season-standings.service';
 import { LoyaltyAccount, LoyaltyAccountSchema } from '../schemas/loyalty-account.schema';
@@ -37,6 +39,7 @@ describe('Prize claim status: who qualifies (real MongoDB)', () => {
   let cycles: Model<Json>;
   let accounts: Model<Json>;
   let claims: Model<Json>;
+  let users: Model<Json>;
   let service: PrizeClaimService;
   let cycleNumber = 0;
 
@@ -53,10 +56,12 @@ describe('Prize claim status: who qualifies (real MongoDB)', () => {
       LoyaltyAccountSchema,
     ) as unknown as Model<Json>;
     claims = connection.model(PrizeClaim.name, PrizeClaimSchema) as unknown as Model<Json>;
+    users = connection.model(User.name, UserSchema) as unknown as Model<Json>;
     const establishments = connection.model(Establishment.name, EstablishmentSchema);
     // A season ranked live never reads frozen standings: any read of them
     // fails the test. Its grand prize winners come from the live leaderboard
-    // (SeasonStandingsService.winners), over the real accounts and seasons.
+    // (SeasonStandingsService.winners), over the real accounts, users (only an
+    // ACTIVE one wins) and seasons.
     const noFrozenRead = (what: string): never =>
       new Proxy(
         {},
@@ -68,13 +73,7 @@ describe('Prize claim status: who qualifies (real MongoDB)', () => {
       ) as never;
     const standingsService = new (
       SeasonStandingsService as unknown as Ctor<SeasonStandingsService>
-    )(
-      noFrozenRead('frozen standings'),
-      accounts,
-      cycles,
-      noFrozenRead('users'),
-      noFrozenRead('freeze drafts'),
-    );
+    )(noFrozenRead('frozen standings'), accounts, cycles, users, noFrozenRead('freeze drafts'));
     service = new (PrizeClaimService as unknown as Ctor<PrizeClaimService>)(
       claims,
       accounts,
@@ -116,8 +115,17 @@ describe('Prize claim status: who qualifies (real MongoDB)', () => {
     return cycleNumber;
   }
 
-  async function account(points: number, bags: number): Promise<string> {
+  async function account(
+    points: number,
+    bags: number,
+    status: UserStatus = UserStatus.ACTIVE,
+  ): Promise<string> {
     const userId = new Types.ObjectId();
+    await users.collection.insertOne({
+      _id: userId,
+      email: `${userId.toHexString()}@test.tn`,
+      status,
+    });
     await accounts.collection.insertOne({
       userId,
       totalPoints: points,
@@ -162,6 +170,23 @@ describe('Prize claim status: who qualifies (real MongoDB)', () => {
     const status = await service.getClaimStatus(userId);
 
     expect(status).toMatchObject({ rank: 1, eligiblePrizeType: PrizeType.GRAND_PRIZE });
+  });
+
+  // Mutation: the live winners drop the ACTIVE lookup, and a suspended
+  // account with the most points takes the grand prize the close would refuse.
+  it('a suspended account with the most points and the bags is not a grand prize winner', async () => {
+    // One slot, so the suspended account would take it from the active one.
+    await liveRankedSeason({ winnerPrizeId: new Types.ObjectId(), recipientCount: 1 });
+    const suspended = await account(900, 1, UserStatus.SUSPENDED);
+    const active = await account(500, 1);
+
+    const [lost, won] = await Promise.all([
+      service.getClaimStatus(suspended),
+      service.getClaimStatus(active),
+    ]);
+
+    expect(lost.eligiblePrizeType).not.toBe(PrizeType.GRAND_PRIZE);
+    expect(won.eligiblePrizeType).toBe(PrizeType.GRAND_PRIZE);
   });
 
   // Mutation: every claim gets a `discountPercent`, so a grand prize reads

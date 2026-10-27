@@ -281,6 +281,7 @@ describe('PrizeClaimService', () => {
         recipientCount: null,
         discountPercent: 10,
         bagsShort: null,
+        grandPrizeMiss: null,
       });
     });
 

@@ -1590,6 +1590,10 @@
           "priority": "Priority",
           "allPriority": "All priorities",
           "searchPlaceholder": "Search reports…"
+        },
+        "views": {
+          "reports": "Reports",
+          "socialPosts": "Social posts"
         }
       },
       "settings": {
@@ -6208,6 +6212,79 @@
       "title": "Could not load reviews",
       "body": "Something went wrong fetching the queue. Try again.",
       "retry": "Try again"
+    }
+  },
+  "adminSocialPosts": {
+    "title": "Social posts",
+    "subtitle": "Customers post about a bag they saved and send the link. Open the post, then approve it to add the points, or refuse it with a reason.",
+    "tabs": {
+      "pending": "Waiting",
+      "approved": "Approved",
+      "refused": "Refused"
+    },
+    "col": {
+      "post": "Post",
+      "customer": "Customer",
+      "bag": "Bag",
+      "sent": "Sent",
+      "decision": "Decision",
+      "actions": "Actions"
+    },
+    "kind": {
+      "video": "Video",
+      "photo": "Photo"
+    },
+    "openPost": "Open on {platform}",
+    "unsafeLink": "Link not shown",
+    "orderNumber": "Order {number}",
+    "receivedAt": "Received {date}",
+    "unknownCustomer": "Customer",
+    "unknownShop": "Shop",
+    "approve": "Approve",
+    "refuse": "Refuse",
+    "approvedAs": "{kind} · +{points} points",
+    "reason": {
+      "our_page_not_tagged": "@toofreshtowaste is not tagged",
+      "shop_not_tagged": "The shop is not tagged",
+      "not_public": "The post is not public",
+      "not_this_bag": "The post is not about this bag",
+      "link_already_used": "This post was already used",
+      "not_a_post": "The link is not a post",
+      "order_cancelled": "The order was cancelled or refunded"
+    },
+    "approveDialog": {
+      "title": "Approve this post",
+      "body": "Open the post and check that it is public and tags @toofreshtowaste and {shop}.",
+      "kindLegend": "Approve as",
+      "option": "{kind} · +{points} points",
+      "claimed": "Sent as {kind}",
+      "confirm": "Approve · +{points} points"
+    },
+    "refuseDialog": {
+      "title": "Refuse this post",
+      "body": "The customer sees the reason and can send another link for the same bag.",
+      "reasonLegend": "Reason",
+      "confirm": "Refuse"
+    },
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "empty": {
+      "pendingTitle": "Nothing waiting",
+      "pendingBody": "New links from customers appear here, oldest first.",
+      "approvedTitle": "No approved posts yet",
+      "approvedBody": "Posts you approve appear here, newest first.",
+      "refusedTitle": "No refused posts",
+      "refusedBody": "Posts you refuse appear here with their reason."
+    },
+    "error": {
+      "title": "The posts could not load",
+      "body": "Check your connection and try again.",
+      "retry": "Try again"
+    },
+    "toast": {
+      "approved": "Approved. {points} points added.",
+      "refused": "Refused. The customer was told why.",
+      "failed": "The decision was not saved. Try again."
     }
   },
   "adminVoting": {

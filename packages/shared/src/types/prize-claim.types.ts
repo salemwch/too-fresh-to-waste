@@ -96,4 +96,21 @@ export interface PrizeClaimStatusResponse {
    * that predates it.
    */
   bagsShort?: number | null;
+  /**
+   * The same miss in full, set exactly when `bagsShort` is: the bags the
+   * caller saved in the season against its minimum, and the season's dates,
+   * for "Why a discount and not the grand prize?". Absent from a server that
+   * predates it.
+   */
+  grandPrizeMiss?: GrandPrizeMiss | null;
+}
+
+export interface GrandPrizeMiss {
+  /** Bags saved in the season, counted to its close as the winners were. */
+  bagsSaved: number;
+  /** The season's minimum for the grand prize, as the admin set it. */
+  minimumBags: number;
+  /** ISO dates of the season, as the admin set them. */
+  seasonStartsAt: string;
+  seasonEndsAt: string;
 }
