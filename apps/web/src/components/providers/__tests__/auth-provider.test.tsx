@@ -389,6 +389,9 @@ describe('a signed-in tab coming back into view', () => {
     awayPastTheGap();
     tabBecomes('visible');
     tabBecomes('visible');
+    // The auth service loads on demand (no axios for anonymous visitors), so
+    // the request leaves a tick later; the second return still shares it.
+    await settle();
     expect(getProfile).toHaveBeenCalledTimes(1);
 
     await act(async () => held.answer({ data: { data: USER } }));
@@ -450,6 +453,7 @@ describe('a signed-in tab coming back into view', () => {
     tabBecomes('visible');
     pageShown(true);
     act(() => useAuthStore.getState().requestSessionCheck());
+    await settle();
     expect(getProfile).toHaveBeenCalledTimes(1);
 
     await act(async () => held.answer({ data: { data: USER } }));

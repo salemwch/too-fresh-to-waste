@@ -289,7 +289,9 @@ const nextConfig = {
 
   // Experimental features
   experimental: {
-    optimizePackageImports: ['lucide-react', 'framer-motion'],
+    // Only packages Next does not already optimize: lucide-react, date-fns,
+    // recharts and lodash-es are on its built-in list (next/dist/server/config.js).
+    optimizePackageImports: ['framer-motion'],
     // Generate source maps for server-side bundles so Sentry can upload them.
     // Fixes "could not determine a source map reference" upload warnings.
     serverSourceMaps: true,

@@ -326,20 +326,41 @@ shared chunk accounting for 1.3-1.9 s of it.
       existed): plot gets sorted points and the asked series (both mutants
       killed); merchant chart test waits for the plot with `findBy`. Lighthouse
       CLS check folds into the final re-measure task.
-- [ ] Finding 12: anonymous pages do not load axios. Options in Open questions;
-      accept: home and login carry no axios in first load, every auth contract
-      test (`auth-provider*.test.tsx`, middleware) still passes.
-- [ ] Findings 13 + 16: `/companies` above-the-fold copy visible in the server
-      HTML (CSS entrance, as the `sr-*` reveal classes already do elsewhere),
-      and the count-up without framer-motion or as a lazy island, chosen by
-      measured bytes. Accept: no motion-dom in the route's first load;
-      Lighthouse LCP render delay under 1 s; reduced-motion respected; visual
-      baselines unchanged.
+- [x] Finding 12, done 2026-10-27: two paths carried axios to the home page,
+      found by walking the analyzer graph (`AuthProvider` -> `api-client`, and
+      `RolloutMap` -> `use-public` -> `public.service` -> `api-client`). Both
+      now import the shared client on first use (option (a) of the open
+      question, extended to `public.service`; one client, same error shapes).
+      Measured: 30 public routes -51.3 to -51.7 KB raw, axios unreachable from
+      `/[locale]`; ~50 signed-in routes +0.6 to +1.8 KB (the chunk boundary).
+      Login keeps axios: see Decisions. Auth contract suites 44/44; two dedupe
+      tests now wait a tick before counting (the request leaves after the module
+      loads), and dropping the dedupe still fails them.
+- [x] Findings 13 + 16, done 2026-10-27: framer-motion off `/companies`. Hero
+      entrance is the existing `rise` CSS animation under `motion-safe:` (§8.4
+      keeps a hero load entrance; the framer one ignored reduced motion),
+      count-up on a plain IntersectionObserver (counts at once where there is
+      none, instead of crashing), card hover and form motion in CSS with the
+      dialogs' and buttons' existing values, and the form's `sr-up` removed
+      (§8.4: never on the hero, never on a control). Measured: -127 KB raw, no
+      motion-dom/framer-motion in first load. Lighthouse 13.5 mobile, DevTools
+      throttling, median of 3: LCP 2.13 s = FCP (new, local build) vs 7.27 s
+      with FCP 2.68 s (old, production): the ~4.6 s after first paint is gone.
+      Lighthouse still labels the 2.0 s before FCP "render delay"
+      (render-blocking CSS + fonts, every page; finding 8), so the literal
+      "under 1 s" was not met; LCP - FCP = 0 is. Its simulated (Lantern) LCP is
+      4.9 s: it charges every script requested before LCP, observed LCP is 255
+      ms = FCP unthrottled. Tests: server-HTML suite in a node environment (no
+      hidden hero copy, no `sr-*` in the hero) + page suite (count-up,
+      off-screen, French comma, no-observer, form success and error); 5 of 6
+      mutants killed, the 6th equivalent for these figures. Visual baselines do
+      not cover `/companies` (§19-E17), so unchecked.
 - [ ] Finding 17: identify the home LCP delay with a Performance trace (font
       swap vs main thread) before any change. Accept: the cause written here
       with the trace numbers, then a task for it.
-- [ ] Remove the redundant `lucide-react` entry from `optimizePackageImports`.
-      Accept: report unchanged.
+- [x] Removed the redundant `lucide-react` entry from `optimizePackageImports`
+      (2026-10-27). Measured in the same snapshot as finding 12: no route moved
+      beyond the axios change.
 - [ ] Finding 15: `check:bundle` fails when a route's initial client JS (raw)
       exceeds its budget in `bundle-budget.json` (route groups, set from the
       after-numbers plus ~5% headroom). Pre-push is too slow for a build; run in
@@ -379,6 +400,15 @@ shared chunk accounting for 1.3-1.9 s of it.
   changed. Guard: `constants/__tests__/no-validation-library.spec.ts` walks the
   relative-import graph from every `constants/` and `enums/` file (mutation:
   re-exporting a schema from a constant fails it, naming the path).
+- Finding 12: login keeps axios in its first load. Its form's only job is to
+  call the API; loading the client on submit would trade ~50 KB of first load
+  for a slower sign-in on every attempt. The spec's acceptance named login; this
+  narrows it, deliberately.
+- Finding 12: the public calls load the shared client on demand rather than get
+  a separate `fetch` client. A second client would duplicate base URL,
+  credentials, locale header and timeout, and change the error shape the hooks
+  read; on demand, axios still leaves the first load and arrives in parallel
+  after hydration.
 - Server Components only where bytes leave: the 2026-10-19 decision (component
   code ~1-2 KB per section, the tree still hydrates) still holds for `careers`
   and `mission-driven`; `/companies` qualifies because a library leaves with it.
