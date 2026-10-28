@@ -5,10 +5,10 @@
  * Structure:
  * - Data fetching lives in useHomeOffers; filter state in useHomeFilters;
  *   first-run location setup in useLocationSetup.
- * - The screen renders a FlashList of section descriptors (`sections`), with
+ * - The screen renders a FlashList of section descriptors (`SECTIONS`), with
  *   each section's content produced by the `renderSection` closure.
  *
- * ⚠️ FlashList contract: `sections` describes only WHICH sections exist — the
+ * ⚠️ FlashList contract: `SECTIONS` describes only WHICH sections exist — the
  * offers live in the closure, not in `data`. FlashList wraps each cell in a
  * PureComponent, so `extraData` MUST be kept in sync with `renderSection` or
  * the sections freeze on their first render and never show fetched offers.
@@ -21,8 +21,7 @@ import { View, StyleSheet, RefreshControl, Pressable, Image } from 'react-native
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useSelector } from 'react-redux';
 
-import { LocationPromptBanner } from '@/design-system/components/molecules';
-import { ManualLocationModal, LocationSelectionModal } from '@/design-system/components/organisms';
+import { LocationSelectionModal } from '@/design-system/components/organisms';
 import { useTheme } from '@/design-system/providers';
 import { FilterBottomSheet } from '@/features/search/components';
 import { useAppDispatch } from '@/hooks/redux';
@@ -153,6 +152,9 @@ interface HomeScreenProps {
  *
  * Best Practice: Keep parent component thin - delegate logic to hooks and components
  */
+/** The sections never change, so one list for every render. */
+const SECTIONS = buildHomeSections();
+
 /** Config by section id, so renderSection is a lookup rather than a switch. */
 const OFFER_SECTION_BY_ID = Object.fromEntries(
   HOME_OFFER_SECTIONS.map(section => [section.id, section]),
@@ -186,9 +188,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     coordinates,
     hasLocation,
     isLoading: isLocationLoading,
-    shouldShowPrompt,
     requestLocation,
-    dismissLocationPrompt,
     setManualLocationValue,
     manualLocationName,
     gpsLocationName,
@@ -239,15 +239,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
    * Location setup hook - First-time setup and cross-device sync
    * Features: backend restoration, GPS fallback, modal management
    */
-  const {
-    showLocationSelectionModal,
-    showManualLocationModal,
-    locationError,
-    openManualLocationModal,
-    closeManualLocationModal,
-    handleLocationSelection,
-    handleManualLocationSelect,
-  } = useLocationSetup(hasLocation, isAuthenticated, requestLocation, setManualLocationValue);
+  const { showLocationSelectionModal, locationError, handleLocationSelection } = useLocationSetup(
+    hasLocation,
+    isAuthenticated,
+    requestLocation,
+    setManualLocationValue,
+  );
 
   // ============================================================================
   // Local State - UI Control
@@ -379,22 +376,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   }, [refetch, queryClient]);
 
   /**
-   * Handle enabling location from banner
-   * Wrapped to prevent returning promise to event handler
-   */
-  const handleEnableLocation = useCallback(() => {
-    void requestLocation().then(result => {
-      // `aborted` means a request was already running, not that it failed —
-      // falling back to manual entry there would interrupt a flow that is
-      // about to succeed.
-      if (!result.success && !result.aborted) {
-        // If location request failed, show manual location modal
-        openManualLocationModal();
-      }
-    });
-  }, [requestLocation, openManualLocationModal]);
-
-  /**
    * Navigate to offer details — prefetch before navigate so data is in cache during transition
    */
   const handleOfferPress = useCallback(
@@ -434,11 +415,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   // FlatList Data - Section Structure
   // ============================================================================
 
-  /**
-   * Build sections array dynamically based on state
-   * Only include sections that should be rendered
-   * ✅ SonarQube: Uses array literal instead of multiple push() calls
-   */
   /**
    * The per-section query state, keyed the same way as HOME_OFFER_SECTIONS.
    *
@@ -499,15 +475,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
   const openFilters = useCallback(() => setIsFilterVisible(true), []);
 
-  const sections = useMemo<Section[]>(
-    () =>
-      buildHomeSections({
-        shouldShowPrompt,
-        isLocationModalVisible: showLocationSelectionModal,
-      }),
-    [shouldShowPrompt, showLocationSelectionModal],
-  );
-
   // ============================================================================
   // FlatList Render Functions
   // ============================================================================
@@ -519,18 +486,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const renderSection = useCallback(
     ({ item }: ListRenderItemInfo<Section>) => {
       switch (item.type) {
-        case 'locationPrompt':
-          return (
-            <View style={styles.bannerWrapper}>
-              <LocationPromptBanner
-                onEnable={handleEnableLocation}
-                onDismiss={dismissLocationPrompt}
-                isLoading={isLocationLoading}
-                testID='location-prompt-banner'
-              />
-            </View>
-          );
-
         case 'searchBar': {
           if (isInitialLoading) {
             return <SkeletonHomeSearchBar testID='skeleton-home-search-bar' />;
@@ -615,9 +570,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       }
     },
     [
-      handleEnableLocation,
-      dismissLocationPrompt,
-      isLocationLoading,
       searchQuery,
       setSearchQuery,
       filters,
@@ -651,10 +603,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
       <FloatingVoteTab />
       <FlashList<Section>
         ref={flatListRef}
-        data={sections}
+        data={SECTIONS}
         renderItem={renderSection}
         keyExtractor={keyExtractor}
-        // `sections` only describes WHICH sections exist — the offers themselves
+        // `SECTIONS` only describes WHICH sections exist — the offers themselves
         // live in the `renderSection` closure. FlashList wraps every cell in a
         // PureComponent and only repaints when `data`/`extraData` change identity,
         // so without this the sections stay frozen on their first render and
@@ -686,14 +638,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         isLoading={isLocationLoading}
         error={locationError ? t(`location.errors.${locationError}`) : null}
         testID='location-selection-modal'
-      />
-
-      {/* Manual Location Modal - Fallback when GPS permission denied */}
-      <ManualLocationModal
-        visible={showManualLocationModal}
-        onClose={closeManualLocationModal}
-        onLocationSelect={handleManualLocationSelect}
-        testID='manual-location-modal'
       />
 
       {/* Filter Bottom Sheet */}
@@ -739,9 +683,5 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 32,
-  },
-  bannerWrapper: {
-    paddingHorizontal: 16,
-    marginBottom: sp[3],
   },
 });

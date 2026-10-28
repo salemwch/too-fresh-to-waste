@@ -17,7 +17,6 @@
  *   coordinates,
  *   hasLocation,
  *   requestLocation,
- *   shouldShowPrompt
  * } = useLocation();
  * ```
  */
@@ -36,12 +35,9 @@ import {
   requestLocationAsync,
   setManualLocation,
   setPreferredRadius,
-  dismissPrompt,
-  resetPromptDismissal,
   clearLocation,
   clearError,
   selectHasValidLocation,
-  selectShouldShowPrompt,
   selectLocationSourceDisplay,
   selectFormattedLocationDisplay,
 } from '@/store/slices/locationSlice';
@@ -97,9 +93,6 @@ interface UseLocationReturn {
   /** Whether location is valid (exists and not expired) */
   hasValidLocation: boolean;
 
-  /** Whether to show location prompt banner */
-  shouldShowPrompt: boolean;
-
   /** Location mode for display: gps/off carry an i18n `labelKey`, manual the place name */
   locationSourceDisplay: LocationSourceDisplay;
 
@@ -147,16 +140,6 @@ interface UseLocationReturn {
   clearLocationData: () => void;
 
   /**
-   * Dismiss the location prompt banner
-   */
-  dismissLocationPrompt: () => void;
-
-  /**
-   * Reset prompt dismissal (show prompt again)
-   */
-  resetLocationPrompt: () => void;
-
-  /**
    * Clear error state
    */
   clearLocationError: () => void;
@@ -175,7 +158,6 @@ export function useLocation(): UseLocationReturn {
 
   const locationState = useAppSelector(state => state.location);
   const hasValidLocation = useAppSelector(selectHasValidLocation);
-  const shouldShowPrompt = useAppSelector(selectShouldShowPrompt);
   const locationSourceDisplay = useAppSelector(selectLocationSourceDisplay);
   // The selector returns data; the copy is built here so it follows the
   // current language (useTranslation re-renders on a language change).
@@ -252,14 +234,6 @@ export function useLocation(): UseLocationReturn {
     dispatch(clearLocation());
   }, [dispatch]);
 
-  const dismissLocationPrompt = useCallback(() => {
-    dispatch(dismissPrompt());
-  }, [dispatch]);
-
-  const resetLocationPrompt = useCallback(() => {
-    dispatch(resetPromptDismissal());
-  }, [dispatch]);
-
   const clearLocationError = useCallback(() => {
     dispatch(clearError());
   }, [dispatch]);
@@ -295,7 +269,6 @@ export function useLocation(): UseLocationReturn {
         : typeof manualLocationName === 'string' && manualLocationName.trim().length > 0),
     ),
     hasValidLocation,
-    shouldShowPrompt,
     locationSourceDisplay,
     formattedLocationDisplay,
 
@@ -305,8 +278,6 @@ export function useLocation(): UseLocationReturn {
     setManualLocationValue,
     setRadius,
     clearLocationData,
-    dismissLocationPrompt,
-    resetLocationPrompt,
     clearLocationError,
   };
 }

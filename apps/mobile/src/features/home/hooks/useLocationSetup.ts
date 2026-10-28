@@ -36,26 +36,15 @@ import { HOME_STORAGE_KEYS } from '../constants/homeConstants';
 interface UseLocationSetupResult {
   /** Whether to show location selection modal (first-time setup) */
   showLocationSelectionModal: boolean;
-  /** Whether to show manual location modal (GPS fallback) */
-  showManualLocationModal: boolean;
   /** Why GPS failed, as a code; the screen renders t('location.errors.<code>') */
   locationError: LocationErrorCode | null;
   /** Close location selection modal */
   closeLocationSelectionModal: () => void;
-  /** Open manual location modal */
-  openManualLocationModal: () => void;
-  /** Close manual location modal */
-  closeManualLocationModal: () => void;
   /** Handle location selection from LocationSelectionModal */
   handleLocationSelection: (
     coordinates: { latitude: number; longitude: number },
     name: string,
   ) => Promise<void>;
-  /** Handle manual location selection */
-  handleManualLocationSelect: (location: {
-    coordinates: { latitude: number; longitude: number };
-    name: string;
-  }) => void;
 }
 
 // ============================================================================
@@ -69,7 +58,8 @@ interface UseLocationSetupResult {
  * - Auto-restore location from backend for returning users
  * - First-time setup modal for new users
  * - Cross-device location sync
- * - GPS fallback to manual entry
+ * - A refused or failed GPS request reopens the modal with its reason, where
+ *   the city search is the way on
  * - Error handling with user feedback
  *
  * @param hasLocation - Whether user has location set locally
@@ -104,7 +94,6 @@ export function useLocationSetup(
 
   const dispatch = useAppDispatch();
   const [showLocationSelectionModal, setShowLocationSelectionModal] = useState(false);
-  const [showManualLocationModal, setShowManualLocationModal] = useState(false);
   const [locationError, setLocationError] = useState<LocationErrorCode | null>(null);
 
   // Guards the GPS branch against re-entry, so one flow owns the modal and the
@@ -317,36 +306,11 @@ export function useLocationSetup(
   );
 
   /**
-   * Handle manual location selection
-   */
-  const handleManualLocationSelect = useCallback(
-    (location: { coordinates: { latitude: number; longitude: number }; name: string }) => {
-      setManualLocationValue(location.coordinates, location.name);
-      setShowManualLocationModal(false);
-    },
-    [setManualLocationValue],
-  );
-
-  /**
    * Close location selection modal
    */
   const closeLocationSelectionModal = useCallback(() => {
     setShowLocationSelectionModal(false);
     setLocationError(null);
-  }, []);
-
-  /**
-   * Open manual location modal
-   */
-  const openManualLocationModal = useCallback(() => {
-    setShowManualLocationModal(true);
-  }, []);
-
-  /**
-   * Close manual location modal
-   */
-  const closeManualLocationModal = useCallback(() => {
-    setShowManualLocationModal(false);
   }, []);
 
   // ============================================================================
@@ -355,12 +319,8 @@ export function useLocationSetup(
 
   return {
     showLocationSelectionModal,
-    showManualLocationModal,
     locationError,
     closeLocationSelectionModal,
-    openManualLocationModal,
-    closeManualLocationModal,
     handleLocationSelection,
-    handleManualLocationSelect,
   };
 }

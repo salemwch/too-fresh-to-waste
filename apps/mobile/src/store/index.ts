@@ -95,7 +95,6 @@ export const persistor = persistStore(store, undefined, () => {
       coordinates: state.location.coordinates,
       gpsLocationName: state.location.gpsLocationName,
       hasCoordinates: state.location.coordinates !== null,
-      hasPromptedForLocation: state.location.hasPromptedForLocation,
       manualLocationName: state.location.manualLocationName,
       source: state.location.source,
       timestamp: state.location.timestamp,

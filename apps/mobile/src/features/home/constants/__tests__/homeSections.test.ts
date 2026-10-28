@@ -16,18 +16,17 @@
  *
  * Mounting the real HomeScreen to check this would mean stubbing navigation,
  * Redux, TanStack Query, location and six modals — a test that fails for
- * reasons unrelated to what it claims to cover. So the decision is a pure
- * function over two booleans, and all four inputs are enumerated here.
+ * reasons unrelated to what it claims to cover. So the order is a pure
+ * function, checked here.
  */
 
 import { buildHomeSections } from '../homeSections';
 
 import type { HomeSectionType } from '../homeSections';
 
-const ids = (input: { shouldShowPrompt: boolean; isLocationModalVisible: boolean }) =>
-  buildHomeSections(input).map(s => s.id);
+const ids = () => buildHomeSections().map(s => s.id);
 
-const WITHOUT_PROMPT: HomeSectionType[] = [
+const SECTIONS: HomeSectionType[] = [
   'searchBar',
   'categoryRail',
   'heroCarousel',
@@ -38,62 +37,33 @@ const WITHOUT_PROMPT: HomeSectionType[] = [
 ];
 
 describe('buildHomeSections', () => {
-  // ==========================================================================
-  // The four possible inputs, enumerated
-  // ==========================================================================
+  it('lists the sections in display order', () => {
+    expect(ids()).toEqual(SECTIONS);
+  });
 
-  it.each([
-    [false, false, WITHOUT_PROMPT],
-    [false, true, WITHOUT_PROMPT],
-    [true, true, WITHOUT_PROMPT],
-    [true, false, ['locationPrompt', ...WITHOUT_PROMPT]],
-  ])(
-    'shouldShowPrompt=%s modalVisible=%s produces the expected sections',
-    (shouldShowPrompt, isLocationModalVisible, expected) => {
-      expect(ids({ shouldShowPrompt, isLocationModalVisible })).toEqual(expected);
-    },
-  );
-
-  it('never shows the banner while the first-run modal is asking', () => {
-    // Two entry points to one runtime permission is how a new user got prompted
-    // twice, and how the duplicate `request()` race became reachable.
-    expect(ids({ shouldShowPrompt: true, isLocationModalVisible: true })).not.toContain(
-      'locationPrompt',
-    );
+  it('opens with the search bar, with no location card above it', () => {
+    // A location banner once sat here and flashed up before the first-run
+    // location modal replaced it: two prompts for one permission.
+    expect(ids()[0]).toBe('searchBar');
   });
 
   // ==========================================================================
-  // The rail's position — the thing this change actually added
+  // The rail's position
   // ==========================================================================
 
   describe('category rail placement', () => {
-    it('is present on every render', () => {
-      for (const shouldShowPrompt of [true, false]) {
-        for (const isLocationModalVisible of [true, false]) {
-          expect(ids({ shouldShowPrompt, isLocationModalVisible })).toContain('categoryRail');
-        }
-      }
-    });
-
     it('sits immediately after the search bar', () => {
-      const list = ids({ shouldShowPrompt: false, isLocationModalVisible: false });
-      expect(list.indexOf('categoryRail')).toBe(list.indexOf('searchBar') + 1);
-    });
-
-    it('still sits immediately after the search bar when the prompt is showing', () => {
-      // The conditional section shifts every index by one; a hardcoded position
-      // would pass the case above and fail here.
-      const list = ids({ shouldShowPrompt: true, isLocationModalVisible: false });
+      const list = ids();
       expect(list.indexOf('categoryRail')).toBe(list.indexOf('searchBar') + 1);
     });
 
     it('sits above the impact banner and the bag goal', () => {
-      const list = ids({ shouldShowPrompt: false, isLocationModalVisible: false });
+      const list = ids();
       expect(list.indexOf('categoryRail')).toBeLessThan(list.indexOf('heroCarousel'));
     });
 
     it('sits above every offer carousel, so it is reachable without scrolling', () => {
-      const list = ids({ shouldShowPrompt: false, isLocationModalVisible: false });
+      const list = ids();
       const carousels: HomeSectionType[] = [
         'urgentOffers',
         'hottestDeals',
@@ -112,27 +82,23 @@ describe('buildHomeSections', () => {
 
   describe('FlashList contract', () => {
     it('gives every section a unique id, since id is the keyExtractor', () => {
-      const list = ids({ shouldShowPrompt: true, isLocationModalVisible: false });
+      const list = ids();
       expect(new Set(list).size).toBe(list.length);
     });
 
     it('keeps id and type in step', () => {
       // `renderSection` switches on `type` while FlashList keys on `id`. If they
       // diverge, a cell renders another section's content under its own key.
-      for (const section of buildHomeSections({
-        shouldShowPrompt: true,
-        isLocationModalVisible: false,
-      })) {
+      for (const section of buildHomeSections()) {
         expect(section.id).toBe(section.type);
       }
     });
 
     it('returns a fresh array so a caller cannot mutate the canonical order', () => {
-      const first = buildHomeSections({ shouldShowPrompt: false, isLocationModalVisible: false });
+      const first = buildHomeSections();
       first.length = 0;
 
-      const second = buildHomeSections({ shouldShowPrompt: false, isLocationModalVisible: false });
-      expect(second).toHaveLength(WITHOUT_PROMPT.length);
+      expect(buildHomeSections()).toHaveLength(SECTIONS.length);
     });
   });
 });

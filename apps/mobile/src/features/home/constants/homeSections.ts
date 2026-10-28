@@ -14,14 +14,12 @@
  * unrelated to section order — so in practice it would not be written, and the
  * ordering would ship unverified.
  *
- * Extracted, it is a pure function over two booleans with four possible inputs,
- * all of which are enumerated in the tests. Same pattern as
- * `navigation/utils/canRenderNavigator`.
+ * Extracted, it is a pure function the tests can call directly. Same pattern
+ * as `navigation/utils/canRenderNavigator`.
  */
 
 /** Every section the home screen can render, in no particular order. */
 export type HomeSectionType =
-  | 'locationPrompt'
   | 'searchBar'
   | 'categoryRail'
   | 'heroCarousel'
@@ -33,13 +31,6 @@ export type HomeSectionType =
 export interface HomeSection {
   id: HomeSectionType;
   type: HomeSectionType;
-}
-
-interface BuildHomeSectionsInput {
-  /** The location permission banner wants to show. */
-  shouldShowPrompt: boolean;
-  /** The first-run location modal is already on screen. */
-  isLocationModalVisible: boolean;
 }
 
 /**
@@ -67,22 +58,11 @@ const ALWAYS_PRESENT: readonly HomeSectionType[] = Object.freeze([
 /**
  * Build the FlashList section descriptors.
  *
- * The location prompt is the only conditional section. It appears when the
- * banner wants to show **and** the first-run modal is not already asking:
- * both were computed independently once, so a new user got two prompts for the
- * same permission — the modal in front and the banner behind it. Two entry
- * points to one runtime permission is also how the duplicate `request()` race
- * became reachable. The modal owns first run; the banner is the persistent
- * affordance afterwards.
+ * No location section. Home once had a location banner ("Enable location" /
+ * "Not now") beside the first-run location modal. The modal is decided after
+ * async storage reads, so the banner showed first and was then replaced by the
+ * modal: two prompts for one permission. The modal owns first run, and the
+ * header's location picker changes the place afterwards (removed 2026-10-28).
  */
-export const buildHomeSections = ({
-  shouldShowPrompt,
-  isLocationModalVisible,
-}: BuildHomeSectionsInput): HomeSection[] => {
-  const types: HomeSectionType[] =
-    shouldShowPrompt && !isLocationModalVisible
-      ? ['locationPrompt', ...ALWAYS_PRESENT]
-      : [...ALWAYS_PRESENT];
-
-  return types.map(type => ({ id: type, type }));
-};
+export const buildHomeSections = (): HomeSection[] =>
+  ALWAYS_PRESENT.map(type => ({ id: type, type }));

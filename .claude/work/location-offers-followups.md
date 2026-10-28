@@ -282,3 +282,19 @@ collected first, then fixed in one wave.
 - 2026-10-28 (fix wave): the driver's re-check does not start a watch while
   location is off; the patched library would fail it at once anyway, but the
   watch is started from one place only, when it can run.
+- 2026-10-28 (owner, device): Home's location banner ("Enable location" / "Not
+  now") is removed, not hidden. On a fresh install it showed first and was
+  replaced by the first-run modal a moment later: `useLocationSetup` decides the
+  modal after AsyncStorage reads (and, signed in, a profile fetch), and
+  `buildHomeSections` showed the banner until then. Whenever the banner's
+  condition held, the modal's did too, and the modal cannot be dismissed, so a
+  fixed banner would never show again. Removed with it: its component and 14
+  keys in en / fr / ar, the 7-day "Not now" cooldown (`dismissPrompt`,
+  `promptDismissedAt`, `hasPromptedForLocation`, `selectShouldShowPrompt`), and
+  Home's own `ManualLocationModal`, which only the banner's failure path ever
+  opened. A refused or failed GPS request reopens the modal with its reason; its
+  city search is the way on. The header's location picker is unchanged.
+  Rejected: hiding the banner until the setup decision resolves (the owner wants
+  the modal only, and the banner would be unreachable code). Persisted
+  `hasPromptedForLocation` on existing installs rehydrates as an unread key;
+  harmless, no migration.

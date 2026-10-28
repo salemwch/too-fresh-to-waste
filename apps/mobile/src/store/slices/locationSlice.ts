@@ -119,10 +119,6 @@ export interface LocationState {
   gpsLocationCoordinates: LocationCoordinates | null;
   /** User's preferred search radius in kilometers */
   preferredRadiusKm: number;
-  /** Whether we've ever prompted the user for location */
-  hasPromptedForLocation: boolean;
-  /** Unix timestamp when user dismissed the location prompt */
-  promptDismissedAt: number | null;
   /** Loading state for async operations */
   isLoading: boolean;
   /** Why the last location request failed, as a code - translated where it is rendered. */
@@ -151,9 +147,6 @@ export interface LocationResult {
 // ============================================================================
 // Constants
 // ============================================================================
-
-/** Minimum time before re-showing dismissed prompt: 7 days */
-const PROMPT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Geolocation request timeout: 30 seconds (longer for emulators/slow GPS) */
 const GEOLOCATION_TIMEOUT_MS = 30000;
@@ -185,8 +178,6 @@ const initialState: LocationState = {
   gpsLocationTimestamp: null,
   gpsLocationCoordinates: null,
   preferredRadiusKm: DEFAULT_RADIUS_KM,
-  hasPromptedForLocation: false,
-  promptDismissedAt: null,
   isLoading: false,
   error: null,
   userId: null,
@@ -659,21 +650,6 @@ const locationSlice = createSlice({
     },
 
     /**
-     * Mark that user has dismissed the location prompt
-     */
-    dismissPrompt: state => {
-      state.hasPromptedForLocation = true;
-      state.promptDismissedAt = Date.now();
-    },
-
-    /**
-     * Reset prompt dismissal (show prompt again)
-     */
-    resetPromptDismissal: state => {
-      state.promptDismissedAt = null;
-    },
-
-    /**
      * Clear all location data
      */
     clearLocation: state => {
@@ -686,7 +662,7 @@ const locationSlice = createSlice({
       state.gpsLocationTimestamp = null;
       state.gpsLocationCoordinates = null;
       state.error = null;
-      // Note: Do NOT clear permissionStatus, hasPromptedForLocation, or preferredRadiusKm
+      // Note: Do NOT clear permissionStatus or preferredRadiusKm
     },
 
     /**
@@ -721,7 +697,6 @@ const locationSlice = createSlice({
     builder.addCase(requestLocationAsync.pending, state => {
       state.isLoading = true;
       state.error = null;
-      state.hasPromptedForLocation = true;
     });
     builder.addCase(requestLocationAsync.fulfilled, (state, action) => {
       state.isLoading = false;
@@ -859,14 +834,8 @@ const locationSlice = createSlice({
 // Exports
 // ============================================================================
 
-export const {
-  setManualLocation,
-  setPreferredRadius,
-  dismissPrompt,
-  resetPromptDismissal,
-  clearLocation,
-  clearError,
-} = locationSlice.actions;
+export const { setManualLocation, setPreferredRadius, clearLocation, clearError } =
+  locationSlice.actions;
 
 export default locationSlice.reducer;
 
@@ -879,38 +848,6 @@ export default locationSlice.reducer;
  */
 export const selectHasValidLocation = (state: { location: LocationState }): boolean =>
   state.location.coordinates !== null;
-
-/**
- * Select whether to show the location prompt banner
- *
- * Show prompt if:
- * - User has never been prompted, OR
- * - User dismissed prompt > 7 days ago
- * AND
- * - Location permission is not already granted
- */
-export const selectShouldShowPrompt = (state: { location: LocationState }): boolean => {
-  const { hasPromptedForLocation, promptDismissedAt, permissionStatus, coordinates } =
-    state.location;
-
-  // Already have location or permission granted
-  if (coordinates || permissionStatus === 'granted') {
-    return false;
-  }
-
-  // Never prompted
-  if (!hasPromptedForLocation) {
-    return true;
-  }
-
-  // Prompt was dismissed - check cooldown
-  if (promptDismissedAt) {
-    const timeSinceDismissal = Date.now() - promptDismissedAt;
-    return timeSinceDismissal > PROMPT_COOLDOWN_MS;
-  }
-
-  return false;
-};
 
 /**
  * Where the location comes from, for display. GPS and "off" carry an i18n key
