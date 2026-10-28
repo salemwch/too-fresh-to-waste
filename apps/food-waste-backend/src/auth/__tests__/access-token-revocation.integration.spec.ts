@@ -772,6 +772,90 @@ describe.each(ACCESS_TOKEN_MODES)(
         });
       });
 
+      // ─── The email is matched without regard to case ───────────────────────────
+
+      describe('email case', () => {
+        // The same address as typed on a phone keyboard: a capital first
+        // letter, a shouted domain, a stray space.
+        const variants = (email: string): string[] => {
+          const [local = '', domain = ''] = email.split('@');
+          return [
+            email,
+            email.toUpperCase(),
+            `${local.charAt(0).toUpperCase()}${local.slice(1)}@${domain.toUpperCase()}`,
+            ` ${email} `,
+          ];
+        };
+
+        it('an account registered in mixed case is stored in lower case and signs in with any case', async () => {
+          const email = freshEmail();
+          const reg = await call('POST', '/auth/register', {
+            body: {
+              email: email.toUpperCase(),
+              password: PASSWORD,
+              firstName: 'Case',
+              lastName: 'Test',
+            },
+          });
+          expect(reg.status).toBe(201);
+          await call('POST', '/auth/verify-email', {
+            body: { token: await mailIn(verificationMail, email) },
+          });
+          expect(await userModel.collection.countDocuments({ email })).toBe(1);
+
+          for (const typed of variants(email)) {
+            const login = await call('POST', '/auth/login', {
+              body: { email: typed, password: PASSWORD },
+            });
+            expect({ typed, status: login.status }).toEqual({ typed, status: 200 });
+          }
+        });
+
+        it('a driver created with a mixed-case email signs in with any case', async () => {
+          const email = freshEmail();
+          const created = await usersService.create({
+            email: `  ${email.toUpperCase()} `,
+            password: PASSWORD,
+            firstName: 'Mehdi',
+            lastName: 'Driver',
+            role: UserRole.DRIVER,
+          });
+          await usersService.verifyEmail(created._id.toString());
+          expect((await stored(email))?.email).toBe(email);
+
+          for (const typed of variants(email)) {
+            const login = await call('POST', '/auth/login', {
+              body: { email: typed, password: PASSWORD },
+            });
+            expect({ typed, status: login.status }).toEqual({ typed, status: 200 });
+          }
+        });
+
+        it('a second registration that differs only in case is refused, and leaves one account', async () => {
+          const email = freshEmail();
+          const first = await call('POST', '/auth/register', {
+            body: { email, password: PASSWORD, firstName: 'Case', lastName: 'One' },
+          });
+          expect(first.status).toBe(201);
+
+          const second = await call('POST', '/auth/register', {
+            body: {
+              email: email.toUpperCase(),
+              password: PASSWORD,
+              firstName: 'Case',
+              lastName: 'Two',
+            },
+          });
+
+          expect(second.status).toBe(409);
+          expect(
+            await userModel.collection.countDocuments({
+              email: { $regex: `^${email.replace(/[.+-]/g, '\\$&')}$`, $options: 'i' },
+            }),
+          ).toBe(1);
+        });
+      });
+
       // ─── Flows that revoke and re-issue in the same request ────────────────────
 
       describe('flows that revoke and re-issue', () => {
