@@ -83,7 +83,8 @@ describe('LoginScreen after a session ended on its own', () => {
 
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith(en.auth.sessionEndedTitle, en.auth.sessionEndedBody);
-    expect(screen.queryByText(en.errors.unauthorized)).toBeNull();
+    // The red box it replaced (that key is deleted; the words are pinned here).
+    expect(screen.queryByText('Session expired. Please log in again.')).toBeNull();
   });
 
   it('says it once, not again on every render', () => {
