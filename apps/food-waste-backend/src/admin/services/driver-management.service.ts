@@ -2,7 +2,7 @@ import * as argon2 from 'argon2';
 
 import { USER_PASSWORD_HASH_OPTIONS } from '../../auth/utils/password-hash';
 import * as crypto from 'crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 
@@ -16,6 +16,7 @@ import { CreateDriverDto } from '../dto/create-driver.dto';
 import { DriverOrdersQueryDto } from '../dto/driver-orders-query.dto';
 
 import { appError } from '../../common/errors';
+import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
 /** Statuses in which an order is currently in a driver's hands. */
 const DRIVER_ACTIVE_STATUSES: readonly OrderStatus[] = [
   OrderStatus.DRIVER_ASSIGNED,
@@ -236,6 +237,10 @@ const EMPTY_STATS: DriverStats = {
   autoReleaseCount: 0,
 };
 
+/** Whether an E11000 was raised by the unique email index (`keyPattern: { email: 1 }`). */
+const isEmailKey = (err: unknown): boolean =>
+  (err as { keyPattern?: Record<string, unknown> }).keyPattern?.['email'] !== undefined;
+
 /** TND has 3 decimals — round money the same way the driver app does. */
 const roundTnd = (value: number): number => parseFloat(value.toFixed(3));
 
@@ -276,46 +281,50 @@ export class DriverManagementService {
     const hashedPassword = await argon2.hash(temporaryPassword, USER_PASSWORD_HASH_OPTIONS);
 
     const session = await this.connection.startSession();
-    session.startTransaction();
 
     try {
-      const createdUsers = await this.userModel.create(
-        [
-          {
-            firstName: dto.firstName,
-            lastName: dto.lastName,
-            email: dto.email,
-            phoneNumber: dto.phoneNumber,
-            password: hashedPassword,
-            role: UserRole.DRIVER,
-            status: UserStatus.ACTIVE,
-            isEmailVerified: true,
-            requiresPasswordChange: true,
-          },
-        ],
-        { session },
-      );
-      const user = createdUsers[0];
-      if (!user) {
-        throw new Error('Failed to create driver user');
-      }
+      // The unique email index decides whether the address is taken, not a
+      // read beforehand that a concurrent request could overtake.
+      // withTransaction retries the write conflict two simultaneous creates
+      // produce; the retried insert then meets the winner's row as E11000.
+      const { user, driverProfile } = await session.withTransaction(async () => {
+        const createdUsers = await this.userModel.create(
+          [
+            {
+              firstName: dto.firstName,
+              lastName: dto.lastName,
+              email: dto.email,
+              phoneNumber: dto.phoneNumber,
+              password: hashedPassword,
+              role: UserRole.DRIVER,
+              status: UserStatus.ACTIVE,
+              isEmailVerified: true,
+              requiresPasswordChange: true,
+            },
+          ],
+          { session },
+        );
+        const createdUser = createdUsers[0];
+        if (!createdUser) {
+          throw new Error('Failed to create driver user');
+        }
 
-      const createdProfiles = await this.driverProfileModel.create(
-        [
-          {
-            userId: user._id,
-            idCardNumber: dto.idCardNumber,
-            address: dto.address,
-          },
-        ],
-        { session },
-      );
-      const driverProfile = createdProfiles[0];
-      if (!driverProfile) {
-        throw new Error('Failed to create driver profile');
-      }
-
-      await session.commitTransaction();
+        const createdProfiles = await this.driverProfileModel.create(
+          [
+            {
+              userId: createdUser._id,
+              idCardNumber: dto.idCardNumber,
+              address: dto.address,
+            },
+          ],
+          { session },
+        );
+        const createdProfile = createdProfiles[0];
+        if (!createdProfile) {
+          throw new Error('Failed to create driver profile');
+        }
+        return { user: createdUser, driverProfile: createdProfile };
+      });
 
       return {
         driver: {
@@ -333,7 +342,10 @@ export class DriverManagementService {
         temporaryPassword,
       };
     } catch (err) {
-      await session.abortTransaction();
+      // Only the email index means "taken"; any other duplicate is a fault.
+      if (isDuplicateKeyError(err) && isEmailKey(err)) {
+        throw new ConflictException(appError('EMAIL_ALREADY_REGISTERED'));
+      }
       throw err;
     } finally {
       await session.endSession();

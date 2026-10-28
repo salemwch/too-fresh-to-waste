@@ -24,6 +24,7 @@ import { formatDate, formatMoney, formatRelative } from '@/lib/format';
 import { Link } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
 import type { CreateDriverResponse, DriverRow } from '@/types/admin';
+import { createDriverFailure, type DriverFormField } from './create-driver-failure';
 import { DriverDetailSheet } from './driver-detail-sheet';
 
 /** Module-level so the Dialog never receives a new handler identity. */
@@ -38,7 +39,7 @@ const NO_DRIVERS: readonly DriverRow[] = Object.freeze([]) as readonly DriverRow
 
 // ── Form ──────────────────────────────────────────────────────────────────────
 
-type FormFields = 'firstName' | 'lastName' | 'email' | 'phoneNumber' | 'idCardNumber' | 'address';
+type FormFields = DriverFormField;
 
 const EMPTY_FORM: Record<FormFields, string> = {
   firstName: '',
@@ -77,7 +78,8 @@ const FORM_ROWS: { name: FormFields; labelKey: string; placeholderKey: string }[
 const schema = z.object({
   firstName: z.string().trim().min(1, 'validation.required'),
   lastName: z.string().trim().min(1, 'validation.required'),
-  email: z.string().trim().email('validation.invalidEmail'),
+  // 255 is the API's limit (CreateDriverDto), so a too-long address is caught here.
+  email: z.string().trim().max(255, 'validation.invalidEmail').email('validation.invalidEmail'),
   phoneNumber: z
     .string()
     .transform(v => v.replace(/\s+/g, ''))
@@ -328,7 +330,7 @@ export default function DriversPage() {
         const next: Partial<Record<FormFields, string>> = {};
         for (const issue of parsed.error.issues) {
           const field = issue.path[0] as FormFields | undefined;
-          if (field && !next[field]) next[field] = issue.message;
+          if (field && !next[field]) next[field] = t(issue.message);
         }
         setErrors(next);
         return;
@@ -338,10 +340,13 @@ export default function DriversPage() {
         setCreated(await createDriver(parsed.data));
         setValues(EMPTY_FORM);
         setErrors({});
-      } catch {
-        // The backend message is not guaranteed to be user-appropriate, so a
-        // translated sentence is shown instead of anything from the exception.
-        setSubmitError(t('create.error'));
+      } catch (error) {
+        const failure = createDriverFailure(error);
+        const onFields = Object.keys(failure.fields).length > 0;
+        if (onFields) setErrors(prev => ({ ...prev, ...failure.fields }));
+        if (failure.message !== null || !onFields) {
+          setSubmitError(failure.message ?? t('create.error'));
+        }
       }
     },
     [createDriver, t, values],
@@ -409,7 +414,7 @@ export default function DriversPage() {
                     />
                     {error && (
                       <p id={errorId} className='text-[11px] leading-tight text-destructive'>
-                        {t(error)}
+                        {error}
                       </p>
                     )}
                   </div>

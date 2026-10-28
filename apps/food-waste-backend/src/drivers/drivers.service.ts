@@ -120,9 +120,10 @@ export class DriversService {
    * match the 2dsphere index. Fed by the app only while the driver is online.
    */
   async updateLocation(driverId: string, lat: number, lng: number): Promise<void> {
-    // Bypass Mongoose — its schema defaults on the nested `lastKnownLocation`
-    // subdocument strip `coordinates` and leave `{ type: "Point" }`, which the
-    // 2dsphere index rejects with "Point must be an array or object".
+    // A raw driver write. It was written to get around the old inline
+    // `lastKnownLocation` declaration, which stripped `coordinates`; the field
+    // is now a proper GeoPoint sub-schema (driver-profile.schema.ts), and this
+    // already writes exactly that shape.
     const result = await this.driverProfileModel.collection.updateOne(
       { userId: new Types.ObjectId(driverId) },
       {
