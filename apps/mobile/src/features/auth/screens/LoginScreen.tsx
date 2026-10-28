@@ -4,7 +4,7 @@
  */
 
 import { yupResolver } from '@hookform/resolvers/yup';
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
 import { View, StyleSheet, Pressable } from 'react-native';
@@ -19,14 +19,21 @@ import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { Logger } from '@/utils/logger';
-import { showSuccessToast } from '@/utils/toast';
+import { showInfoToast, showSuccessToast } from '@/utils/toast';
 import { createLoginSchema, type LoginFormData } from '@/utils/validation/schemas';
 
 import { AUTH_FIELD_STYLE, AUTH_LABEL_STYLE, AuthHeroLayout } from '../components/AuthHeroLayout';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { authService } from '../services/authService';
 import { loginFailureOutcome } from '../utils/loginFailure';
-import { loginAsync, clearError, selectAuthIsLoading, selectAuthError } from '../store/authSlice';
+import {
+  loginAsync,
+  clearError,
+  selectAuthIsLoading,
+  selectAuthError,
+  selectAuthFlowState,
+} from '../store/authSlice';
+import { AuthFlowState } from '../types';
 import { resolveAuthError } from '../utils/resolveAuthError';
 
 import type { LoginScreenNavigationProp } from '@/navigation/types';
@@ -187,6 +194,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
   useEffect(() => {
     dispatch(clearError());
   }, [dispatch]);
+
+  /**
+   * A session that ended on its own (a refresh the server refused) is not
+   * something the user got wrong, so it is a short info toast that leaves on
+   * its own, said once per ending, never the red box kept for a failed sign-in.
+   */
+  const flowState = useAppSelector(selectAuthFlowState);
+  // An Effect Event, so a language change does not say it a second time.
+  const tellSessionEnded = useEffectEvent(() => {
+    showInfoToast(t('auth.sessionEndedTitle'), t('auth.sessionEndedBody'));
+  });
+  useEffect(() => {
+    if (flowState === AuthFlowState.SESSION_EXPIRED) tellSessionEnded();
+  }, [flowState]);
 
   /**
    * Detect if login error is due to unverified email

@@ -236,8 +236,10 @@ describe('authSlice reducers', () => {
       expect(next.flowState).toBe(AuthFlowState.SESSION_EXPIRED);
       expect(next.isAuthenticated).toBe(false);
       expect(next.user).toBeNull();
-      expect(next.error).toBe('errors.unauthorized');
-      expect(shownInFrench(next.error)).toBe(fr.errors.unauthorized);
+      // Not a form error: the login screen says it in a toast from flowState
+      // (LoginScreen.sessionEnded.test.tsx). Kept here, it sat in the red
+      // box until the next sign-in.
+      expect(next.error).toBeUndefined();
     });
 
     // No payload at all (e.g. the thunk threw) is ambiguous. Expiring the

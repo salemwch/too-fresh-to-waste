@@ -325,7 +325,9 @@ const authSlice = createSlice({
         // AUTH ERROR (401/invalid token): Session truly expired.
         state.user = null;
         state.isAuthenticated = false;
-        state.error = 'errors.unauthorized';
+        // Not a form error: LoginScreen says it in a toast from flowState.
+        // Written here it sat in the red error box until the next sign-in.
+        state.error = undefined;
         state.flowState = AuthFlowState.SESSION_EXPIRED;
 
         Logger.info('[STATE-DRIVEN NAV] Session expired', {
@@ -534,6 +536,7 @@ export const selectIsPhoneVerified = (state: RootState): boolean =>
 export const selectAuthUser = (state: RootState) => state.auth.user;
 export const selectAuthIsLoading = (state: RootState) => state.auth.isLoading;
 export const selectAuthError = (state: RootState) => state.auth.error;
+export const selectAuthFlowState = (state: RootState) => state.auth.flowState;
 export const selectIsAuthenticated = (state: RootState) => state.auth.isAuthenticated;
 
 // ── Re-exports ───────────────────────────────────────────────────────────────

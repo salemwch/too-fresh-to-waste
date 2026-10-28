@@ -278,7 +278,9 @@
       "noPersonalInfo": "يجب ألا تحتوي على اسمك أو بريدك الإلكتروني أو رقم هاتفك"
     },
     "passwordStrengthStartTyping": "ابدأ الكتابة لرؤية قوة كلمة المرور",
-    "passwordTooWeakBanner": "كلمة المرور ضعيفة جدًا. يتطلب الخادم قوة «{{level}}» على الأقل."
+    "passwordTooWeakBanner": "كلمة المرور ضعيفة جدًا. يتطلب الخادم قوة «{{level}}» على الأقل.",
+    "sessionEndedTitle": "انتهت جلستك",
+    "sessionEndedBody": "سجّل الدخول مرة أخرى للمتابعة."
   },
   "register": {
     "firstNameLabel": "الاسم الأول",

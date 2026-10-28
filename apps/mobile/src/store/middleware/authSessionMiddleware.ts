@@ -44,6 +44,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import {
   forceLocalLogout,
+  refreshTokenAsync,
   sessionRecoveryStarted,
   sessionRecoveryFinished,
   syncCurrentUserAsync,
@@ -56,6 +57,8 @@ import { Logger } from '@/utils/logger';
 import { offlineManager } from '@/utils/offlineManager';
 import { SafeAnalytics } from '@/utils/safeAnalytics';
 import { validateTokenLocally } from '@/utils/tokenValidator';
+
+import type { RefreshFailure } from '@/features/auth/store/thunks/refreshFailure';
 
 import type { RootState, AppDispatch } from '../index';
 import type { Middleware } from '@reduxjs/toolkit';
@@ -868,6 +871,20 @@ export const authSessionMiddleware: Middleware<object, RootState, AppDispatch> =
       if (!sessionManagerState.isManagerRunning) {
         Logger.info('[AUTH-MIDDLEWARE] User authenticated, starting session manager');
         startSessionManager(storeAPI.dispatch, storeAPI.getState);
+      }
+    }
+
+    // A refresh the server refused ends the session on this device, whoever
+    // asked for it (ProtectedRoute, a background check, this manager): the
+    // Keychain must not keep a dead refresh token. Only that refusal counts
+    // (see RefreshFailure.isTokenRejected); a suspended account keeps its own
+    // screen, which a local logout would replace. Never a server logout.
+    if (refreshTokenAsync.rejected.match(action)) {
+      const failure = action.payload as Partial<RefreshFailure> | undefined;
+      if (failure?.isTokenRejected === true && failure.isAccountSuspended !== true) {
+        void performLocalLogout(storeAPI.dispatch, LogoutReason.REFRESH_FAILED, {
+          trigger: 'refresh_rejected',
+        });
       }
     }
 

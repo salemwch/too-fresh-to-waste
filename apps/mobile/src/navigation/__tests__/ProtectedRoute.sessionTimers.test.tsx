@@ -9,7 +9,7 @@
  *    sessionExpiresAt change, and once a minute from ONE interval;
  *  - the interval always reads the LATEST auth state, never the state captured
  *    when it was created;
- *  - logout fires when the session expires, immediately if already expired;
+ *  - an expired access token is refreshed, never a reason to sign out;
  *  - nothing keeps running after unmount.
  */
 import { act, render } from '@testing-library/react-native';
@@ -133,21 +133,51 @@ describe('ProtectedRoute - session timers', () => {
     expect(refreshCalls()).toBe(afterMount);
   });
 
-  it('logs out immediately when the session has already expired', () => {
+  // sessionExpiresAt is the ACCESS token's expiry (~15 min), not the session's.
+  // Signing out here ran a server logout on every app resume after 15 minutes
+  // in the background, right after the 401 interceptor had refreshed the
+  // session successfully (production, 2026-10-28 00:18:51 refresh, 00:18:53
+  // "User logout"). The session ends only when a refresh is refused, which
+  // the session middleware handles locally.
+  it('refreshes, and never signs out, when the access token has already expired', () => {
     mockAuthState = state({ sessionExpiresAt: expiresIn(-1000) });
     render(ui());
-    expect(logoutCalls()).toBe(1);
-  });
-
-  it('logs out when the session expires while mounted', () => {
-    mockAuthState = state({ sessionExpiresAt: expiresIn(10 * MINUTE) });
-    render(ui());
-    expect(logoutCalls()).toBe(0);
 
     act(() => {
-      jest.advanceTimersByTime(10 * MINUTE);
+      jest.advanceTimersByTime(MINUTE);
     });
-    expect(logoutCalls()).toBe(1);
+    expect(refreshCalls()).toBeGreaterThanOrEqual(1);
+    expect(logoutCalls()).toBe(0);
+  });
+
+  it('refreshes, and never signs out, when the access token expires while mounted', () => {
+    mockAuthState = state({ sessionExpiresAt: expiresIn(10 * MINUTE) });
+    render(ui());
+
+    act(() => {
+      jest.advanceTimersByTime(11 * MINUTE);
+    });
+    expect(refreshCalls()).toBeGreaterThanOrEqual(1);
+    expect(logoutCalls()).toBe(0);
+  });
+
+  describe.each([
+    // A refusal ends the session on this device in authSessionMiddleware
+    // (authSessionMiddleware.refreshRejected.test.ts), never here.
+    ['the server refused the refresh', { success: false, isTokenRejected: true }],
+    ['the device is offline', { success: false, isNetworkError: true }],
+    ['the refresh failed for another reason', { success: false }],
+    ['the refresh succeeded', { success: true }],
+  ])('when %s', (_case, result) => {
+    it('never signs out on the server', async () => {
+      (refreshTokenSafe as jest.Mock).mockResolvedValueOnce(result);
+      mockAuthState = state({ sessionExpiresAt: expiresIn(-1000) });
+      render(ui());
+      await act(async () => {});
+
+      expect(refreshCalls()).toBe(1);
+      expect(logoutCalls()).toBe(0);
+    });
   });
 
   it('does nothing for a signed-out user', () => {

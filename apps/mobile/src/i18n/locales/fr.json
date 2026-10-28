@@ -266,7 +266,9 @@
       "noPersonalInfo": "Ne doit contenir ni votre nom, ni votre e-mail, ni votre numéro de téléphone"
     },
     "passwordStrengthStartTyping": "Commencez à saisir pour voir la force du mot de passe",
-    "passwordTooWeakBanner": "Mot de passe trop faible. Le serveur exige une force d’au moins « {{level}} »."
+    "passwordTooWeakBanner": "Mot de passe trop faible. Le serveur exige une force d’au moins « {{level}} ».",
+    "sessionEndedTitle": "Votre session a pris fin",
+    "sessionEndedBody": "Connectez-vous à nouveau pour continuer."
   },
   "register": {
     "firstNameLabel": "Prénom",

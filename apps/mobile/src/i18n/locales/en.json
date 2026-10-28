@@ -262,7 +262,9 @@
       "noPersonalInfo": "Must not contain your name, email or phone number"
     },
     "passwordStrengthStartTyping": "Start typing to see password strength",
-    "passwordTooWeakBanner": "Password is too weak. Backend requires at least “{{level}}” strength."
+    "passwordTooWeakBanner": "Password is too weak. Backend requires at least “{{level}}” strength.",
+    "sessionEndedTitle": "You’ve been signed out",
+    "sessionEndedBody": "Sign in again to continue."
   },
   "register": {
     "firstNameLabel": "First name",

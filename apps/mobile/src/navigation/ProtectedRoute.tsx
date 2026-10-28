@@ -4,13 +4,12 @@
  * Handles token expiration and role-based access control
  */
 
-import React, { useEffect, useEffectEvent, useState } from 'react';
+import React, { useEffect, useEffectEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
-import { logoutAsync } from '@/features/auth/store/authSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { refreshTokenSafe } from '@/services/authRefresh';
 import { Logger } from '@/utils/logger';
@@ -34,7 +33,6 @@ const hasRenderableNode = (
  * Features:
  * - Automatic token refresh when token is about to expire
  * - Role-based access control
- * - Session expiration handling
  * - Loading states during auth checks
  *
  * @param children - The protected content to render
@@ -49,7 +47,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const { t } = useTranslation();
   const theme = useTheme();
   const dispatch = useAppDispatch();
-  const [isSessionLogoutPending, setIsSessionLogoutPending] = useState(false);
 
   const { isAuthenticated, isLoading, user, sessionExpiresAt, isUserSynced } = useAppSelector(
     state => state.auth,
@@ -99,13 +96,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         { message: result.error },
         new Error(result.error ?? 'Unknown error'),
       );
-    });
-  });
-
-  const triggerSessionLogout = useEffectEvent(() => {
-    setIsSessionLogoutPending(true);
-    void dispatch(logoutAsync({})).finally(() => {
-      setIsSessionLogoutPending(false);
+      // A refusal ends the session on this device in authSessionMiddleware,
+      // whoever asked for the refresh.
     });
   });
 
@@ -121,28 +113,12 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return () => clearInterval(intervalId);
   }, []);
 
-  useEffect(() => {
-    if (!isAuthenticated || !sessionExpiresAt) {
-      return;
-    }
-
-    const expiresAt = new Date(sessionExpiresAt).getTime();
-    if (!Number.isFinite(expiresAt)) {
-      return;
-    }
-
-    const remainingMs = expiresAt - Date.now();
-    if (remainingMs <= 0) {
-      triggerSessionLogout();
-      return;
-    }
-
-    const timeoutId = setTimeout(() => {
-      triggerSessionLogout();
-    }, remainingMs);
-
-    return () => clearTimeout(timeoutId);
-  }, [isAuthenticated, sessionExpiresAt]);
+  // No sign-out at sessionExpiresAt: it is the access token's expiry, and an
+  // expired access token is refreshed above (and by the 401 interceptor). A
+  // timer here ran a server logout on every resume after 15 minutes in the
+  // background, ending a session the interceptor had just refreshed. The
+  // session ends when a refresh is refused (authSessionMiddleware, locally)
+  // or when the user signs out.
 
   const renderUnauthorized = () => {
     if (hasRenderableNode(fallback)) return fallback;
@@ -167,7 +143,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     </View>
   );
 
-  if (isLoading || (isSessionLogoutPending && isAuthenticated)) {
+  if (isLoading) {
     return renderLoading();
   }
 
