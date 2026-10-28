@@ -67,7 +67,12 @@ export const MainStack: React.FC = () => {
         <Stack.Screen
           name='OfferDetails'
           component={OfferDetailsScreen}
-          options={{ title: t('navigation.offerDetails'), statusBarStyle: 'light' }}
+          options={{
+            title: t('navigation.offerDetails'),
+            statusBarStyle: 'light',
+            // Design C draws its own back button over the photo (§19-E43).
+            headerShown: false,
+          }}
         />
       </Stack.Group>
 
@@ -83,7 +88,7 @@ export const MainStack: React.FC = () => {
         <Stack.Screen
           name='Checkout'
           component={CheckoutScreen}
-          options={{ title: t('navigation.checkout'), presentation: 'modal' }}
+          options={{ title: t('navigation.checkout'), presentation: 'modal', headerShown: false }}
         />
       </Stack.Group>
 

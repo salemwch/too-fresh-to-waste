@@ -470,10 +470,10 @@ Mobile bundles two display faces, both Android assets
 (`android/app/src/main/assets/fonts`, the file name is the `fontFamily`), never
 used for body or labels:
 
-| Token                                  | Face                                       | Use                                                        |
-| -------------------------------------- | ------------------------------------------ | ---------------------------------------------------------- |
-| `'BebasNeue-Regular'`                  | Bebas Neue                                 | Onboarding and auth headlines (§19-E40)                    |
-| `fontFamily.display` / `displayStrong` | Fraunces, 9pt optical size, 600 / 700, OFL | Offer details: store name, price, reserve button (§19-E43) |
+| Token                                  | Face                                       | Use                                                                           |
+| -------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `'BebasNeue-Regular'`                  | Bebas Neue                                 | Onboarding and auth headlines (§19-E40)                                       |
+| `fontFamily.display` / `displayStrong` | Fraunces, 9pt optical size, 600 / 700, OFL | Offer details and checkout: store name, price, main button (§19-E43, §19-E44) |
 
 Neither has Arabic letters, so text in Arabic script uses the primary family at
 the same size, bold: every display text in the Arabic app, and an Arabic name (a
@@ -1929,11 +1929,14 @@ what is never included. A mystery bag never hides an allergen disclosure.
 
 **Checkout.** Show `subtotal + deliveryFee` before payment; **no fee ever
 appears first on the confirmation screen**. Pickup means the delivery-fee line
-is absent, not "0.00 TND". Beyond `MAX_DELIVERY_KM` (5km) delivery is refused
-**at selection time with a clear reason**, never after payment. Handle success,
-failure, timeout and duplicate webhook distinctly. On the mobile online-payment
-path the user leaves to an external browser: tell them they will return, then
-poll and show progress. Never auto-retry a payment without asking.
+is absent, not "0.00 TND". Delivery has no distance limit: the fee grows with
+the distance (`calculateDeliveryFee`), so until the distance from the shop to
+the delivery point is known the fee and the total read "Calculating…" and the
+order cannot be confirmed - never the cheapest band, never zero, shown as if it
+were the price. Handle success, failure, timeout and duplicate webhook
+distinctly. On the mobile online-payment path the user leaves to an external
+browser: tell them they will return, then poll and show progress. Never
+auto-retry a payment without asking.
 
 **Pickup.** The code is the largest element on screen, `font-mono`, legible at
 arm's length at full brightness. Show the window as a **countdown**
@@ -2418,6 +2421,11 @@ and fails.
 > 6.94 on `#D1FAE5`. The AA text failure on these two surfaces is closed; E25
 > remains OPEN for the dark container pairs and the broader tint-to-solid
 > migration.
+>
+> **Update 2026-10-28.** Checkout has left this exception: design C (§19-E44)
+> rebuilt `CheckoutScreen` and `CheckoutScreen.styles.ts` on fixed light tokens,
+> with no status tints and no `SUCCESS_TEXT`. E25 now covers `OrderCard`, and
+> `OrderSuccessModal`'s success text.
 
 This is the mobile face of the web finding in `.claude/rules/ui-ux.md`, and §2.5
 of this document already prescribes the fix: a solid fill rather than a tint.
@@ -2792,6 +2800,17 @@ already not true for any category; read it as "never body text". Note: the
 Bakery accent `#C8873E` measures 3.00:1 on white, short of 4.5 for the selected
 label; recorded, not changed here.
 
+**Revised 2026-10-28: the sticker style reaches checkout (owner decision).** The
+same hand-drawn style - one dark outline `#4A2026`, flat warm fills, a white
+highlight on most, a soft shadow beneath - now also draws checkout's art
+(§19-E44): the bag, shop, scooter, cash, card, pin and clock in
+`assets/images/checkout`. The scope widens only that far: **illustrations in a
+screen's hero, on choice tiles and payment rows, as the small mark beside a line
+of facts (the pickup window, an address), and as the map's pin - never text,
+never a button, never a surface.** Their tiles take the existing 50-step tints
+(`accent`, `warning`, `success`, `primary`), so the sampled category tints above
+stay category-only. Each new use asks again.
+
 **E35. The Google sign-in button follows Google's branding, not this system.**
 `ACCEPTED 2026-10-07` Mobile `GoogleSignInButton` uses the light theme of
 [Google's Sign-In branding guidelines](https://developers.google.com/identity/branding-guidelines):
@@ -3118,6 +3137,52 @@ from five concepts, with the categories moved onto the rating line. Mobile
 - **Strike-through**: only with a saving to show, together with the pill.
 - **Light only**: the screen takes fixed light tokens, not the theme, as mobile
   production is light-only (§19-E27). Dark mode needs its own pass here.
+- **No navigator header** (fixed 2026-10-28): the round back button over the
+  photo is the way back. Until then the modal group's header was still shown, a
+  second bar above the photo.
+
+**E44. Checkout: the offer sheet continued, with sticker art and motion.**
+`ACCEPTED 2026-10-28` Owner's pick ("C alive") from five concepts and a
+side-by-side. Mobile `CheckoutScreen`:
+
+- **Hero and sheet**: a teal-to-cream hero (170, below the status bar's inset)
+  with the bag illustration and a round close button (the navigator header is
+  hidden; "Cancel order" is gone: no order exists yet), under the §19-E43 white
+  sheet (`radius 3xl`, overlapping by 32). The close button scrolls with the
+  hero, as on offer details; Android back and the modal swipe still leave. The
+  loading skeleton carries the same close button.
+- **What is bought, first**: the green "Your order" eyebrow, the store name in
+  Fraunces (§3.1, Arabic falls back), the pickup day and window in brand green
+  over "bag title × quantity", then the food price (`4xl`) with the original
+  struck through and the save pill.
+- **Choices as illustrated tiles**: Pickup (shop) and Delivery (scooter), 56 art
+  tiles in two cards, the selected one `primary` bordered on `primary[50]` with
+  a tick. Under them, the shop address and window, or the delivery map with the
+  sticker pin. Payment rows name who is paid: "Cash at pickup / You pay the shop
+  directly", "Cash on delivery / You pay the driver at the door", "Pay online /
+  Secure Konnect page, then back here". With online payment off the one row is
+  shown as chosen, with nothing to tap.
+- **Footer**: the full-width Fraunces button "Confirm order · 21.80 TND →",
+  always visible; the error banner sits directly above it. While the fee is
+  unknown - the delivery point not found yet, or the shop without coordinates -
+  the fee and the total read "Calculating…" and the button "Waiting for your
+  location" (§16).
+- **Motion (§8)**, React Native `Animated` on the native driver, transform and
+  opacity only: the bag drops in once on open (spring `bouncy`); a tile or
+  payment row the user picks springs and its art reacts (the scooter drives on,
+  the shop hops), with a light haptic, only when the choice changes - never a
+  row that becomes chosen because the other way to pay was withdrawn; the shop
+  card rises each time pickup is chosen, the locating card each time delivery
+  is; the map's hint and address rise and its pin drops each time the location
+  is found. The map itself never fades (Android). No decoration loops (the
+  loading pulse and spinners are progress indicators), prices change instantly
+  (§8.3 rule 5), and reduced motion turns every one off once the OS has
+  answered: the setting is read asynchronously, so an entrance already started
+  on the first frame is cut to its end, and one shown in place is never
+  replayed.
+- **Light only**, as §19-E43 (owner decision 2026-10-28): its baselines are
+  exempt in `darkModeCoverage.test.ts` with that reason, and checkout and offer
+  details get one dark pass together.
 
 ## 20. Governance Rule
 
@@ -3298,3 +3363,4 @@ deliberate decision from a drift.
 | 2026-10-21 | Section waves: the 14 inline 1440-wide wave dividers on /careers, /consumer, /esg, /how-to-collect and /humanity-mission are one `SectionWave` component (`components/sections/SectionWave.tsx`). It overhangs the section edge by 1px: the wave height is fractional at most widths, and ending exactly on the edge let a sub-pixel strip of teal show through as a grey line under the wave. Two raw `#f9f3f0` fills became `fill-cream`.                                                                                                                                                                                                                                                                |
 | 2026-10-24 | §13.10 applied on mobile: toasts at the bottom centre above the tab bar and the Android keyboard, errors stay with a close button, success 4 s, live region; `toastPolicy.test.ts` enforces it. §19-E42 opened: one toast at a time, not three stacked (library limit).                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 2026-10-28 | §3.1 and §19-E43: the mobile offer details screen rebuilt as design C (owner pick). Fraunces (OFL, 9pt SemiBold and Bold) bundled as the mobile display face for its store name, price and reserve button; `#017C6E` added to the mobile palette as `base.brandGreen[500]`; fact cards at 12px with short copy; green save pill with white text; the reserve bottom sheet folded into the footer.                                                                                                                                                                                                                                                                                                          |
+| 2026-10-28 | §19-E44 and §19-E34 revised: the mobile checkout rebuilt as design C alive (owner pick). The offer sheet continued, sticker art in the Home rail style on its choice tiles and hero (seven new in-house SVGs, tiles on existing 50-step tints), Fraunces for the store name, price and button, motion with React Native Animated (no new dependency) and haptics. §16: delivery has no distance limit; the fee reads "Calculating…" until the delivery point is known.                                                                                                                                                                                                                                     |

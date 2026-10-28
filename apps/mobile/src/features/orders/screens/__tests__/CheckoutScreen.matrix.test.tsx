@@ -5,12 +5,12 @@
  * directly: a price that loses contrast, a disabled fulfilment option that stops
  * reading as disabled, a validation banner that turns the same colour as the
  * surface behind it. It also carries its own style module
- * (`CheckoutScreen.styles.ts`) with four exported colour constants, which is
- * exactly the shape phase 4 rewrites.
+ * (`CheckoutScreen.styles.ts`), rebuilt as design C on 2026-10-28 (DESIGN.md
+ * §19-E44); these baselines were re-recorded then.
  *
  * The variants baselined here are the ones that change what the user is asked to
- * pay or agree to - fulfilment mode, payment method, distance gate, phone
- * verification - not every permutation of the form.
+ * pay or agree to - fulfilment mode, payment method, phone verification - not
+ * every permutation of the form.
  *
  * Not a screenshot - see src/test-utils/visualMatrix.tsx for the boundary.
  */
@@ -26,6 +26,10 @@ import { CheckoutScreen } from '../CheckoutScreen';
 import type { MainStackParamList } from '@/navigation/types';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 
 jest.mock('react-native-maps', () => {
   const { View } = jest.requireActual('react-native');
@@ -233,6 +237,7 @@ describe('state gates', () => {
     const { result } = await renderCaseAsync(screen(), CASE);
     expect(result.queryByText('Offer Not Found')).toBeNull();
     expect(result.queryByText('Subtotal')).toBeNull();
+    expect(result.getByTestId('checkout-skeleton')).toBeTruthy();
   });
 
   it('the offer-gone case renders the not-found branch', async () => {

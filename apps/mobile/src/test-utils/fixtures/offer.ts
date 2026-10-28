@@ -6,9 +6,8 @@
  * with GeoJSON coordinates. A fuller object would suggest the baseline covers
  * more of the type than it does.
  *
- * Coordinates are chosen against `DRIVER_COORDS` so the establishment sits
- * ~2.5 km from the stored user location: inside `MAX_DELIVERY_KM` (5), so the
- * delivery option renders enabled. Override them to cross that boundary.
+ * The establishment sits on Avenue Habib Bourguiba, Tunis. Delivery has no
+ * distance limit (DESIGN.md §16): the distance only prices the fee.
  */
 
 import { FROZEN_NOW } from '../visualMatrix';

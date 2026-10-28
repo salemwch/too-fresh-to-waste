@@ -1,41 +1,68 @@
 import { CommonActions } from '@react-navigation/native';
-import { readingGradient } from '@/utils/rtl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  View,
+} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import MapView from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Button, Icon } from '@/design-system/components/atoms';
-import { useTheme } from '@/design-system/providers';
-import { colorTokens } from '@/design-system/tokens/colors';
+import { spacingTokens } from '@/design-system/tokens/spacing';
 import { getCurrentPositionOnce } from '@/services/location/getCurrentPositionOnce';
 import { serverNow } from '@/services/serverClock';
 import { selectAuthUser, selectIsPhoneVerified } from '@/features/auth/store/authSlice';
 import { offersService } from '@/features/offers/services/offersService';
 import { nearbyOffersService } from '@/features/offers/services/nearbyOffersService';
+import { isPickupTomorrow } from '@/features/offers/utils/offerDetails';
 import { useAppSelector } from '@/hooks';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { usePressGuard } from '@/hooks/usePressGuard';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { isAppRTL } from '@/i18n/direction';
 import { analytics } from '@/utils/analytics';
 import { haversineKm } from '@/utils/geo';
+import { haptic } from '@/utils/haptics';
 import { Logger } from '@/utils/logger';
 
+import { CHECKOUT_ART_TINT, CheckoutArt } from '../components/CheckoutArt';
+import { CheckoutChoiceTile } from '../components/CheckoutChoiceTile';
+import { CheckoutPaymentRow } from '../components/CheckoutPaymentRow';
 import { KonnectPaymentSheet } from '../components/KonnectPaymentSheet';
 import { OrderSuccessModal } from '../components/OrderSuccessModal';
 import { PhoneVerificationModal } from '../components/PhoneVerificationModal';
 import { SkeletonCheckoutScreen } from '../components/SkeletonCheckoutScreen';
+import { useEntrance } from '../hooks/useCheckoutMotion';
 import { useCreateOrder } from '../hooks/useCreateOrder';
-import { computeCheckoutPricing } from '../utils/checkoutPricing';
+import { ARABIC_SCRIPT, checkoutSummary } from '../utils/checkoutSummary';
+import { computeCheckoutPricing, quoteDeliveryFee } from '../utils/checkoutPricing';
 
-import { createCheckoutStyles, SUCCESS_TEXT } from './CheckoutScreen.styles';
+import {
+  ADDRESS_ART_SIZE,
+  ERROR,
+  HERO_ART_SIZE,
+  HERO_GRADIENT,
+  HERO_HEIGHT,
+  MAP_PIN_SIZE,
+  ON_PRIMARY,
+  PRIMARY,
+  SLOT_ART_SIZE,
+  TEXT_STRONG,
+  styles,
+} from './CheckoutScreen.styles';
 
 import type { CreateOrderDto, Order } from '../types/order.types';
 import type { MainStackParamList, PaymentReturn } from '@/navigation/types';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { calculateDeliveryFee } from '@foodwaste/shared';
 
 type CheckoutScreenNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Checkout'>;
 type CheckoutScreenRouteProp = RouteProp<MainStackParamList, 'Checkout'>;
@@ -45,12 +72,19 @@ interface CheckoutScreenProps {
   route: CheckoutScreenRouteProp;
 }
 
+const { base: sp } = spacingTokens;
+
+/** How far the hero bag drops and the delivery pin falls in (DESIGN.md §19-E44). */
+const BAG_DROP = 24;
+const PIN_DROP = 28;
+const REVEAL_RISE = 8;
+
 export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, route }) => {
-  const { t } = useTranslation();
-  const styles = createCheckoutStyles();
-  const { colors } = useTheme();
-  /* Inline icon colours, so they follow the theme with the stylesheet. */
-  const BRAND_PRIMARY = colors.primary;
+  const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  const isRTL = isAppRTL();
+  const isArabic = i18n.language?.startsWith('ar') === true;
   const queryClient = useQueryClient();
   const { offerId, quantity: initialQuantity = 1 } = route.params;
 
@@ -58,10 +92,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   // not when unrelated user fields (name, avatar, email…) change.
   const isPhoneVerified = useAppSelector(selectIsPhoneVerified);
   const authUser = useAppSelector(selectAuthUser);
-  // `coordinates` was only ever aliased to userCoords for the delivery-zone
-  // check, which no longer exists.
 
-  // ✅ State for order configuration
   const [quantity] = useState(initialQuantity);
   const [selectedFulfillment, setSelectedFulfillment] = useState<'pickup' | 'delivery'>('pickup');
   const [selectedPayment, setSelectedPayment] = useState<'cash' | 'online'>('cash');
@@ -79,15 +110,15 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   }, [onlinePaymentEnabled, selectedPayment]);
 
   const deliveryMode = selectedFulfillment;
+  const payingOnline = selectedPayment === 'online' && onlinePaymentEnabled;
 
   const selectedPaymentMethod: CreateOrderDto['paymentMethod'] = (() => {
-    if (selectedPayment === 'online' && onlinePaymentEnabled) return 'online';
+    if (payingOnline) return 'online';
     return selectedFulfillment === 'delivery' ? 'pay_on_delivery' : 'cash_on_pickup';
   })();
   const [deliveryPin, setDeliveryPin] = useState<{ lat: number; lng: number } | null>(null);
   const [deliveryAddressText, setDeliveryAddressText] = useState<string>('');
 
-  // ✅ State for success modal
   const [successModalVisible, setSuccessModalVisible] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -96,7 +127,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const [paymentSheetVisible, setPaymentSheetVisible] = useState(false);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
 
-  // ✅ Fetch offer details
   const { data: offer, isLoading: isLoadingOffer } = useQuery({
     queryKey: ['offer', offerId],
     queryFn: ({ signal }) => offersService.getOfferById(offerId, signal),
@@ -113,24 +143,31 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   })();
 
   /*
-   * Distance is still shown - it is useful, and it is what the fee is priced
-   * from - but it no longer gates anything. `tooFar` and its submission block
-   * are gone with the 5 km zone.
+   * Distance is shown - it is what the fee is priced from - but it gates
+   * nothing: there is no delivery zone, the distance-based fee carries the cost.
    */
   const distanceKm = deliveryPin && estCoords ? haversineKm(estCoords, deliveryPin) : null;
-
   /*
-   * There is no delivery zone any more.
-   *
-   * This used to disable the delivery option entirely when the establishment
-   * was more than MAX_DELIVERY_KM from the user, mirroring a backend gate that
-   * rejected such orders outright. Both are gone: delivery is available at any
-   * distance and the distance-based fee carries the cost instead.
-   *
-   * Removing only the backend gate would have left this in place, so the
-   * customer would still have seen delivery greyed out with a "5km+" badge
-   * while the API happily accepted the order.
+   * Until the distance is known there is no fee to quote (DESIGN.md §16): the
+   * fee and the total read "Calculating…" and the order cannot be confirmed.
+   * That is while the delivery point is being found, and - in practice only
+   * when the shop's record is missing, which the server refuses anyway - when
+   * the shop has no coordinates. This used to show the cheapest band as if it
+   * were the price.
    */
+  const feeQuote = quoteDeliveryFee(deliveryMode, distanceKm);
+  const feeUnknown = feeQuote === null;
+  const locatingDelivery = deliveryMode === 'delivery' && deliveryPin === null;
+
+  // Motion (DESIGN.md §19-E44): each plays once each time its part appears -
+  // the hero when the screen opens, the address card or the map on every
+  // switch - and none with reduced motion.
+  const pinFound = deliveryMode === 'delivery' && deliveryPin !== null;
+  const heroIn = useEntrance(offer !== undefined, reduceMotion);
+  const pinIn = useEntrance(pinFound, reduceMotion);
+  const mapIn = useEntrance(pinFound, reduceMotion, 'timing');
+  const pickupIn = useEntrance(deliveryMode === 'pickup', reduceMotion, 'timing');
+  const locatingIn = useEntrance(locatingDelivery, reduceMotion, 'timing');
 
   // ── Analytics: checkout_started (fires once when offer data is ready) ──────
   const offerId_stable = offerId; // avoid stale closure warning
@@ -158,9 +195,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     // One request, routed through getCurrentPositionOnce so it cannot overlap
     // another screen's single-shot request — two overlapping ones crash the
     // process (Play Services `NullPointerException: Listener must not be
-    // null`). This previously had two call sites in try/catch branches; they
-    // were mutually exclusive so they never raced each other, but they could
-    // still race the home screen's location request.
+    // null`).
     const acquirePin = async (): Promise<void> => {
       try {
         const { request, PERMISSIONS } = await import('react-native-permissions');
@@ -213,7 +248,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     return () => clearTimeout(timer);
   }, [deliveryPin]);
 
-  // ✅ Use smart order creation hook with callbacks
   const {
     createOrder,
     isLoading: isCreatingOrder,
@@ -263,10 +297,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- mount-only check
 
-  /**
-   * Handle order confirmation
-   * ✅ BEST PRACTICE: Optimistic order creation with phone verification fallback
-   */
   const handleConfirmOrder = useCallback(async () => {
     setValidationError(null);
 
@@ -351,7 +381,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
       Logger.error('[CheckoutScreen] Order creation failed', {}, capturedError);
 
-      // Error already shown inline via the errorBanner — no toast needed
+      // Error already shown inline above the confirm button — no toast needed
     }
   }, [
     offer,
@@ -371,10 +401,8 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const { guardedPress: guardedConfirmOrder } = usePressGuard(handleConfirmOrder, 2000);
 
   /**
-   * Handle phone verification completion
-   * ✅ CRITICAL: Re-runs full handleConfirmOrder instead of retryOrderCreation
-   * because the stored pickupDate becomes stale during the verification flow
-   * (user spends 1-2+ minutes entering phone + OTP).
+   * Re-runs the full handleConfirmOrder instead of retrying the stored payload,
+   * because its pickupDate goes stale while the user enters a phone and an OTP.
    */
   const handleVerificationComplete = useCallback(async () => {
     try {
@@ -394,8 +422,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
    * The customer left the Konnect page: success page, fail page, or closed it.
    * None of those is the payment's result - only the server knows it - so
    * every case goes to OrderDetails, which confirms it with the server and
-   * says what happened (usePaymentConfirmation). Staying here after a close
-   * used to leave the customer on a checkout whose order already existed.
+   * says what happened (usePaymentConfirmation).
    */
   const handlePaymentResult = useCallback(
     (result: PaymentReturn) => {
@@ -441,38 +468,24 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   );
 
   /**
-   * Calculate pricing.
-   *
    * The fee shown here and the fee charged by the backend come from the SAME
-   * function in `@foodwaste/shared`, so they cannot disagree. This used to be a
-   * local `DELIVERY_FEE_TND = 4` with a comment saying "change both together" -
-   * and when the backend moved to distance bands, this screen kept quoting a
-   * flat 4 TND. The customer would have seen one total and been charged another.
-   *
-   * `distanceKm` is null until a delivery pin is dropped; the fee function
-   * floors a missing distance to the cheapest band rather than to free.
-   *
-   * The food lines (original price, discount, subtotal) follow the same rule
-   * as the order the backend stores, so this receipt and `OrderPricingCard`
-   * show the same lines before and after purchase - see `checkoutPricing.ts`.
+   * function in `@foodwaste/shared`, so they cannot disagree. The food lines
+   * follow the order the backend stores - see `checkoutPricing.ts`. No fee is
+   * quoted before the distance is known (`feeUnknown`).
    */
   const { originalTotal, discount, subtotal, deliveryFee, total, hasDiscount } =
     computeCheckoutPricing({
       originalUnitPrice: offer?.pricing?.originalPrice,
       discountedUnitPrice: offer?.pricing?.discountedPrice,
       quantity: offer ? quantity : 0,
-      deliveryFee: selectedFulfillment === 'delivery' ? calculateDeliveryFee(distanceKm ?? 0) : 0,
+      deliveryFee: feeQuote ?? 0,
     });
   const currency = offer?.pricing?.currency ?? 'TND';
+  const money = (amount: number): string => `${amount.toFixed(2)} ${currency}`;
 
-  /**
-   * Handle success modal dismissal
-   * ✅ Navigate to order details when user clicks "View My Order"
-   */
   const handleSuccessModalDismiss = useCallback(() => {
     setSuccessModalVisible(false);
 
-    // Navigate to OrderDetails inside the nested OrdersStack (Orders tab)
     // OrderDetails lives in: MainTabs → Orders (tab) → OrdersStack → OrderDetails
     if (createdOrder) {
       const resetAction = CommonActions.reset({
@@ -500,309 +513,206 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     }
   }, [createdOrder, navigation]);
 
-  /**
-   * Loading state - Show skeleton screen
-   */
+  // A choice the user actually changes answers with a light tick; tapping the
+  // one already chosen changes nothing, so it says nothing.
+  const chooseFulfillment = useCallback(
+    (mode: 'pickup' | 'delivery') => {
+      if (mode === selectedFulfillment) return;
+      haptic('selection');
+      setSelectedFulfillment(mode);
+    },
+    [selectedFulfillment],
+  );
+  const choosePayment = useCallback(
+    (method: 'cash' | 'online') => {
+      if (method === selectedPayment) return;
+      haptic('selection');
+      setSelectedPayment(method);
+    },
+    [selectedPayment],
+  );
+
+  const close = useCallback(() => navigation.goBack(), [navigation]);
+
   if (isLoadingOffer) {
-    return <SkeletonCheckoutScreen />;
+    return <SkeletonCheckoutScreen onClose={close} />;
   }
 
-  /**
-   * Error state
-   */
   if (!offer) {
     return (
-      <View style={styles.container}>
-        <View style={styles.errorContainer}>
-          <Icon
-            name='alert-circle'
-            family='Ionicons'
-            size={64}
-            color={colorTokens.base.error[500]}
-          />
-          <Text variant='title' size='lg' weight='bold' style={styles.errorTitle}>
-            {t('offers.offerNotFound')}
-          </Text>
-          <Button
-            variant='primary'
-            size='md'
-            onPress={() => navigation.goBack()}
-            style={styles.errorGoBackButton}
-          >
-            {t('common.goBack')}
-          </Button>
-        </View>
+      <View style={[styles.centerContainer, { paddingTop: insets.top }]}>
+        <Icon name='alert-circle' family='Ionicons' size={64} color={ERROR} />
+        <Text variant='title' size='lg' weight='bold' style={styles.errorTitle}>
+          {t('offers.offerNotFound')}
+        </Text>
+        <Button variant='primary' size='md' onPress={close}>
+          {t('common.goBack')}
+        </Button>
       </View>
     );
   }
+
+  const { storeName: rawStoreName, addressLine, slotTimes } = checkoutSummary(offer);
+  const storeName = rawStoreName ?? t('offers.establishmentFallback');
+  // Arabic letters take the primary family whatever the app language (§3.1).
+  const nameStyle = isArabic || ARABIC_SCRIPT.test(storeName) ? styles.displayArabic : undefined;
+  const pickupDay = t(
+    isPickupTomorrow(offer.availableFrom, serverNow())
+      ? 'offers.pickupDayTomorrow'
+      : 'offers.pickupDayToday',
+  );
+  const slotLine = slotTimes !== null ? `${pickupDay} · ${slotTimes}` : pickupDay;
+  const cashTitle =
+    deliveryMode === 'delivery' ? 'checkout.cashOnDelivery' : 'checkout.cashAtPickup';
+  const cashDetail =
+    deliveryMode === 'delivery' ? 'checkout.payDriverAtDoor' : 'checkout.payShopDirectly';
+  const sectionLabelStyle = [styles.sectionLabel, isArabic && styles.sectionLabelArabic];
+  const errorMessage = orderError ?? validationError;
+  const confirmBlocked = isCreatingOrder || feeUnknown;
+
+  const rise = (value: Animated.Value) => ({
+    opacity: value,
+    transform: [
+      { translateY: value.interpolate({ inputRange: [0, 1], outputRange: [REVEAL_RISE, 0] }) },
+    ],
+  });
 
   return (
     <View style={styles.container}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps='handled'
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.scroll}
       >
-        {/* Main Content Card */}
-        <View style={styles.mainCard}>
-          {/* Fulfillment Method Section */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Icon name='bag-handle' family='Ionicons' size={20} color={BRAND_PRIMARY} />
-              <Text style={styles.sectionTitle}>{t('checkout.fulfillmentMethod')}</Text>
+        {/* Hero: the bag drops in once when the screen opens */}
+        <LinearGradient
+          colors={HERO_GRADIENT}
+          style={[styles.hero, { height: HERO_HEIGHT + insets.top, paddingTop: insets.top }]}
+        >
+          <Animated.View
+            testID='checkout-hero-bag'
+            style={{
+              opacity: heroIn,
+              transform: [
+                {
+                  translateY: heroIn.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-BAG_DROP, 0],
+                  }),
+                },
+                {
+                  rotate: heroIn.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: ['-8deg', '0deg'],
+                  }),
+                },
+              ],
+            }}
+          >
+            <CheckoutArt name='bag' size={HERO_ART_SIZE} />
+          </Animated.View>
+          <View style={[styles.topNav, { top: insets.top + sp.sm }]}>
+            <Pressable
+              testID='checkout-close'
+              onPress={close}
+              disabled={isCreatingOrder}
+              accessibilityRole='button'
+              accessibilityLabel={t('common.close')}
+              accessibilityHint={t('checkout.a11yCloseHint')}
+              style={styles.roundButton}
+            >
+              <Icon name='close' family='Ionicons' size={22} color={TEXT_STRONG} />
+            </Pressable>
+          </View>
+        </LinearGradient>
+
+        <View style={styles.sheet}>
+          {/* What is being bought */}
+          <Text style={[styles.eyebrow, isArabic && styles.eyebrowArabic]}>
+            {t('checkout.yourOrder')}
+          </Text>
+          <RNText accessibilityRole='header' style={[styles.storeName, nameStyle]}>
+            {storeName}
+          </RNText>
+          <View style={styles.orderLine}>
+            <View style={[styles.slotArt, { backgroundColor: CHECKOUT_ART_TINT.clock }]}>
+              <CheckoutArt name='clock' size={SLOT_ART_SIZE} />
             </View>
-
-            <View style={styles.paymentMethodsRow}>
-              {/* Pickup */}
-              <Pressable
-                style={[
-                  styles.paymentMethodCard,
-                  selectedFulfillment === 'pickup' && styles.paymentMethodCardActive,
-                ]}
-                onPress={() => setSelectedFulfillment('pickup')}
-                accessibilityLabel={t('checkout.pickup')}
-                accessibilityHint={t('checkout.pickupHint')}
-                accessibilityRole='button'
-              >
-                {selectedFulfillment === 'pickup' && (
-                  <View style={styles.paymentCardCheck}>
-                    <Icon
-                      name='checkmark-circle'
-                      family='Ionicons'
-                      size={16}
-                      color={colorTokens.base.success[500]}
-                    />
-                  </View>
-                )}
-                <Icon
-                  name='storefront'
-                  family='Ionicons'
-                  size={28}
-                  color={selectedFulfillment === 'pickup' ? BRAND_PRIMARY : colors.onSurfaceVariant}
-                />
-                <Text
-                  style={[
-                    styles.paymentCardLabel,
-                    selectedFulfillment === 'pickup' && styles.paymentCardLabelActive,
-                  ]}
-                >
-                  {t('checkout.pickup')}
-                </Text>
-              </Pressable>
-
-              {/* Delivery */}
-              <Pressable
-                style={[
-                  styles.paymentMethodCard,
-                  selectedFulfillment === 'delivery' && styles.paymentMethodCardActive,
-                ]}
-                onPress={() => setSelectedFulfillment('delivery')}
-                accessibilityLabel={t('checkout.delivery')}
-                accessibilityHint={t('checkout.deliveryHint')}
-                accessibilityRole='button'
-              >
-                {selectedFulfillment === 'delivery' && (
-                  <View style={styles.paymentCardCheck}>
-                    <Icon
-                      name='checkmark-circle'
-                      family='Ionicons'
-                      size={16}
-                      color={colorTokens.base.success[500]}
-                    />
-                  </View>
-                )}
-                <Icon
-                  name='bicycle'
-                  family='Ionicons'
-                  size={28}
-                  color={
-                    selectedFulfillment === 'delivery' ? BRAND_PRIMARY : colors.onSurfaceVariant
-                  }
-                />
-                <Text
-                  style={[
-                    styles.paymentCardLabel,
-                    selectedFulfillment === 'delivery' && styles.paymentCardLabelActive,
-                  ]}
-                >
-                  {t('checkout.delivery')}
-                </Text>
-              </Pressable>
+            <View style={styles.orderLineText}>
+              <Text testID='checkout-slot' style={styles.slot}>
+                {slotLine}
+              </Text>
+              <Text testID='checkout-bag-line' style={styles.bagLine}>
+                {`${offer.title} × ${quantity}`}
+              </Text>
             </View>
           </View>
 
-          {/* Payment Method Section */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Icon name='wallet' family='Ionicons' size={20} color={BRAND_PRIMARY} />
-              <Text style={styles.sectionTitle}>{t('checkout.paymentMethod')}</Text>
+          <View style={styles.priceRow}>
+            <View>
+              <RNText style={[styles.price, isArabic && styles.displayArabic]}>
+                {money(subtotal)}
+              </RNText>
+              {hasDiscount && <Text style={styles.strike}>{money(originalTotal)}</Text>}
             </View>
-
-            <View style={styles.paymentMethodsRow}>
-              {/* Cash */}
-              <Pressable
-                style={[
-                  styles.paymentMethodCard,
-                  selectedPayment === 'cash' && styles.paymentMethodCardActive,
-                ]}
-                onPress={() => setSelectedPayment('cash')}
-                accessibilityLabel={t('checkout.cashPayment')}
-                accessibilityHint={t('checkout.cashPaymentHint')}
-                accessibilityRole='button'
-              >
-                {selectedPayment === 'cash' && (
-                  <View style={styles.paymentCardCheck}>
-                    <Icon
-                      name='checkmark-circle'
-                      family='Ionicons'
-                      size={16}
-                      color={colorTokens.base.success[500]}
-                    />
-                  </View>
-                )}
-                <Icon
-                  name='cash'
-                  family='Ionicons'
-                  size={28}
-                  color={selectedPayment === 'cash' ? BRAND_PRIMARY : colors.onSurfaceVariant}
-                />
-                <Text
-                  style={[
-                    styles.paymentCardLabel,
-                    selectedPayment === 'cash' && styles.paymentCardLabelActive,
-                  ]}
-                >
-                  {t('checkout.cashPayment')}
-                </Text>
-              </Pressable>
-
-              {/* Online Payment — server-gated, see useFeatureFlags */}
-              {onlinePaymentEnabled && (
-                <Pressable
-                  style={[
-                    styles.paymentMethodCard,
-                    selectedPayment === 'online' && styles.paymentMethodCardActive,
-                  ]}
-                  onPress={() => setSelectedPayment('online')}
-                  accessibilityLabel={t('checkout.onlinePayment')}
-                  accessibilityHint={t('checkout.onlinePaymentHint')}
-                  accessibilityRole='button'
-                >
-                  {selectedPayment === 'online' && (
-                    <View style={styles.paymentCardCheck}>
-                      <Icon
-                        name='checkmark-circle'
-                        family='Ionicons'
-                        size={16}
-                        color={colorTokens.base.success[500]}
-                      />
-                    </View>
-                  )}
-                  <Icon
-                    name='card'
-                    family='Ionicons'
-                    size={28}
-                    color={selectedPayment === 'online' ? BRAND_PRIMARY : colors.onSurfaceVariant}
-                  />
-                  <Text
-                    style={[
-                      styles.paymentCardLabel,
-                      selectedPayment === 'online' && styles.paymentCardLabelActive,
-                    ]}
-                  >
-                    {t('checkout.onlinePayment')}
-                  </Text>
-                </Pressable>
-              )}
-
-              {/* Holds the second column open when online payment is switched
-                  off, so the lone cash card keeps the width of a card in the
-                  fulfilment row above instead of stretching across the screen. */}
-              {!onlinePaymentEnabled && <View style={styles.paymentMethodCardSpacer} />}
-            </View>
-          </View>
-
-          {/* Divider */}
-          <View style={styles.divider} />
-
-          {/* Price Summary Section */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Icon name='receipt' family='Ionicons' size={20} color={BRAND_PRIMARY} />
-              <Text style={styles.sectionTitle}>{t('checkout.orderSummary')}</Text>
-            </View>
-
-            <View style={styles.priceBreakdown}>
-              {/* Original price and discount - omitted rather than shown as
-                  zero when the offer carries no real reduction. */}
-              {hasDiscount && (
-                <>
-                  <View style={styles.priceRow}>
-                    <Text style={styles.priceLabel}>{t('checkout.originalPrice')}</Text>
-                    <Text style={styles.priceValue}>
-                      {originalTotal.toFixed(2)} {currency}
-                    </Text>
-                  </View>
-                  <View style={styles.priceRow}>
-                    <Text style={styles.priceLabel}>{t('orders.discount')}</Text>
-                    <Text style={[styles.priceValue, styles.discountValue]}>
-                      -{discount.toFixed(2)} {currency}
-                    </Text>
-                  </View>
-                </>
-              )}
-
-              {/* Subtotal - the food price after the discount */}
-              <View style={styles.priceRow}>
-                <Text style={styles.priceLabel}>{t('common.subtotal')}</Text>
-                <Text style={styles.priceValue}>
-                  {subtotal.toFixed(2)} {currency}
+            {hasDiscount && (
+              <View style={styles.savePill}>
+                <Text style={styles.saveText}>
+                  {t('checkout.youSave', { amount: discount.toFixed(2), currency })}
                 </Text>
               </View>
-
-              {/* Delivery Fee — shown when delivery fulfillment is selected */}
-              {deliveryFee > 0 && (
-                <View style={styles.priceRow}>
-                  <Text style={styles.priceLabel}>{t('checkout.deliveryFee')}</Text>
-                  <Text style={styles.priceValue}>
-                    {deliveryFee.toFixed(2)} {currency}
-                  </Text>
-                </View>
-              )}
-
-              {/* Total */}
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>{t('checkout.totalAmount')}</Text>
-                <Text style={styles.totalValue}>
-                  {total.toFixed(2)} {currency}
-                </Text>
-              </View>
-
-              {/* Savings Badge - below the total, as a summary of the receipt
-                  rather than a line in it. Between the rows it read as a second
-                  deduction of the same amount the Discount row already takes. */}
-              {hasDiscount && (
-                <View style={styles.savingsBadge}>
-                  <Icon
-                    name='trending-down'
-                    family='Ionicons'
-                    size={16}
-                    color={colorTokens.base.success[500]}
-                  />
-                  <Text style={styles.savingsText}>
-                    {t('checkout.youSave', { amount: discount.toFixed(2), currency })}
-                  </Text>
-                </View>
-              )}
-            </View>
+            )}
           </View>
 
-          {/* Map pin — only shown when Pay on Delivery is selected */}
-          {deliveryMode === 'delivery' && (
-            <View style={styles.mapContainer}>
-              <Text style={styles.mapLabel}>{t('checkout.mapLabel')}</Text>
-              {deliveryPin ? (
-                <View style={styles.mapWrapper}>
+          {/* How it is received */}
+          <Text style={sectionLabelStyle}>{t('checkout.fulfillmentMethod')}</Text>
+          <View style={styles.tiles} accessibilityRole='radiogroup'>
+            <CheckoutChoiceTile
+              testID='checkout-pickup'
+              art='shop'
+              label={t('checkout.pickup')}
+              detail={t('checkout.pickupShort')}
+              selected={deliveryMode === 'pickup'}
+              onPress={() => chooseFulfillment('pickup')}
+              accessibilityHint={t('checkout.pickupHint')}
+              reduceMotion={reduceMotion}
+              rtl={isRTL}
+            />
+            <CheckoutChoiceTile
+              testID='checkout-delivery'
+              art='scooter'
+              label={t('checkout.delivery')}
+              detail={t('checkout.deliveryShort')}
+              selected={deliveryMode === 'delivery'}
+              onPress={() => chooseFulfillment('delivery')}
+              accessibilityHint={t('checkout.deliveryHint')}
+              reduceMotion={reduceMotion}
+              rtl={isRTL}
+            />
+          </View>
+
+          <View style={styles.where}>
+            {deliveryMode === 'pickup' ? (
+              <Animated.View
+                testID='checkout-shop-address'
+                style={[styles.addressCard, rise(pickupIn)]}
+              >
+                <View style={[styles.addressArt, { backgroundColor: CHECKOUT_ART_TINT.shop }]}>
+                  <CheckoutArt name='shop' size={ADDRESS_ART_SIZE} />
+                </View>
+                <View style={styles.addressText}>
+                  <Text style={styles.addressStrong}>{addressLine ?? storeName}</Text>
+                  <Text style={styles.addressMuted}>{slotLine}</Text>
+                </View>
+              </Animated.View>
+            ) : deliveryPin ? (
+              <View testID='checkout-delivery-map'>
+                <Animated.View style={rise(mapIn)}>
+                  <Text style={styles.mapHint}>{t('checkout.mapLabel')}</Text>
+                </Animated.View>
+                {/* The map itself never fades: a map view does not take a
+                    parent's opacity on every Android device. */}
+                <View style={styles.map}>
                   <MapView
                     style={StyleSheet.absoluteFill}
                     initialRegion={{
@@ -817,81 +727,173 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                       setDeliveryPin({ lat: region.latitude, lng: region.longitude })
                     }
                   />
-                  {/* Static crosshair pin — map scrolls beneath it */}
-                  <View style={styles.mapPinOverlay} pointerEvents='none'>
-                    <Icon name='location-sharp' family='Ionicons' size={40} color={BRAND_PRIMARY} />
+                  {/* Static crosshair pin — the map scrolls beneath it */}
+                  <View style={styles.mapPin} pointerEvents='none'>
+                    <Animated.View
+                      style={{
+                        opacity: pinIn,
+                        transform: [
+                          {
+                            translateY: pinIn.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [-PIN_DROP, 0],
+                            }),
+                          },
+                        ],
+                      }}
+                    >
+                      <CheckoutArt name='mapPin' size={MAP_PIN_SIZE} />
+                    </Animated.View>
                   </View>
                 </View>
-              ) : (
-                <View style={styles.mapPlaceholder}>
-                  <ActivityIndicator color={BRAND_PRIMARY} />
-                  <Text style={styles.mapPlaceholderText}>{t('checkout.gettingLocation')}</Text>
-                </View>
-              )}
-              {/* Distance feedback — shown once pin is set and establishment coords known */}
-              {distanceKm !== null && (
-                <View style={styles.distanceRow}>
-                  <Icon name='navigate' family='Ionicons' size={14} color={SUCCESS_TEXT} />
-                  <Text style={styles.distanceText}>
-                    {t('checkout.distanceFromMerchant', { distance: distanceKm.toFixed(1) })}
-                  </Text>
-                </View>
-              )}
-            </View>
-          )}
+                <Animated.View style={[styles.deliveryAddress, rise(mapIn)]}>
+                  <View style={[styles.addressArt, { backgroundColor: CHECKOUT_ART_TINT.mapPin }]}>
+                    <CheckoutArt name='mapPin' size={ADDRESS_ART_SIZE} />
+                  </View>
+                  <View style={styles.addressText}>
+                    {deliveryAddressText !== '' && (
+                      <Text style={styles.addressStrong}>{deliveryAddressText}</Text>
+                    )}
+                    {distanceKm !== null && (
+                      <Text style={styles.addressMuted}>
+                        {t('checkout.distanceFromMerchant', { distance: distanceKm.toFixed(1) })}
+                      </Text>
+                    )}
+                  </View>
+                </Animated.View>
+              </View>
+            ) : (
+              <Animated.View
+                testID='checkout-locating'
+                style={[styles.mapPlaceholder, rise(locatingIn)]}
+              >
+                <ActivityIndicator color={PRIMARY} />
+                <Text style={styles.addressMuted}>{t('checkout.gettingLocation')}</Text>
+              </Animated.View>
+            )}
+          </View>
 
-          {/* Error Message */}
-          {(orderError ?? validationError) != null && (
-            <View style={styles.errorBanner}>
-              <Icon
-                name='warning'
-                family='Ionicons'
-                size={20}
-                color={colorTokens.base.error[500]}
+          {/* How it is paid: who receives the money */}
+          <Text style={sectionLabelStyle}>{t('checkout.paymentMethod')}</Text>
+          <View style={styles.paymentCard} accessibilityRole='radiogroup'>
+            <CheckoutPaymentRow
+              testID='checkout-pay-cash'
+              art='cash'
+              title={t(cashTitle)}
+              detail={t(cashDetail)}
+              selected={!payingOnline}
+              accessibilityHint={t('checkout.cashPaymentHint')}
+              reduceMotion={reduceMotion}
+              {...(onlinePaymentEnabled ? { onPress: () => choosePayment('cash') } : {})}
+            />
+            {/* Online payment — server-gated, see useFeatureFlags */}
+            {onlinePaymentEnabled && (
+              <CheckoutPaymentRow
+                testID='checkout-pay-online'
+                art='card'
+                title={t('checkout.onlinePayment')}
+                detail={t('checkout.onlinePaymentSub')}
+                selected={payingOnline}
+                onPress={() => choosePayment('online')}
+                accessibilityHint={t('checkout.onlinePaymentHint')}
+                reduceMotion={reduceMotion}
+                divided
               />
-              <Text style={styles.errorText}>{orderError ?? validationError}</Text>
+            )}
+          </View>
+
+          {/* Receipt - the same lines the order will store */}
+          <Text style={sectionLabelStyle}>{t('checkout.orderSummary')}</Text>
+          <View style={styles.lines}>
+            {/* Omitted rather than shown as zero when there is no real reduction. */}
+            {hasDiscount && (
+              <>
+                <View style={styles.line}>
+                  <Text style={styles.lineLabel}>{t('checkout.originalPrice')}</Text>
+                  <Text style={[styles.lineValue, styles.lineStrike]}>{money(originalTotal)}</Text>
+                </View>
+                <View style={styles.line}>
+                  <Text style={styles.lineLabel}>{t('orders.discount')}</Text>
+                  <Text style={[styles.lineValue, styles.lineDiscount]}>-{money(discount)}</Text>
+                </View>
+              </>
+            )}
+            <View style={styles.line}>
+              <Text style={styles.lineLabel}>{t('common.subtotal')}</Text>
+              <Text style={styles.lineValue}>{money(subtotal)}</Text>
             </View>
-          )}
-
-          {/* Confirm Button with Gradient — guarded against rapid taps */}
-          <Pressable
-            accessibilityRole='button'
-            onPress={() => {
-              void guardedConfirmOrder();
-            }}
-            disabled={isCreatingOrder || (deliveryMode === 'delivery' && deliveryPin === null)}
-            style={styles.confirmButtonWrapper}
-          >
-            <LinearGradient
-              colors={[BRAND_PRIMARY, colorTokens.base.primary[400]]}
-              start={readingGradient(0, 0).start}
-              end={readingGradient(0, 0).end}
-              style={[
-                styles.confirmButton,
-                (isCreatingOrder || (deliveryMode === 'delivery' && deliveryPin === null)) &&
-                  styles.confirmButtonDisabled,
-              ]}
-            >
-              <Icon name='checkmark-circle' family='Ionicons' size={24} color='#FFFFFF' />
-              <Text style={styles.confirmButtonText}>
-                {t('checkout.confirmOrder')} • {total.toFixed(2)} {currency}
-              </Text>
-            </LinearGradient>
-          </Pressable>
-
-          {/* Cancel Button */}
-          <Pressable
-            accessibilityRole='button'
-            onPress={() => navigation.goBack()}
-            disabled={isCreatingOrder}
-            style={styles.cancelButton}
-          >
-            <Text style={styles.cancelButtonText}>{t('checkout.cancelOrder')}</Text>
-          </Pressable>
+            {/* Delivery only: pickup has no fee line at all, not "0.00" (§16). */}
+            {deliveryMode === 'delivery' && (
+              <View style={styles.line} testID='checkout-fee-line'>
+                <Text style={styles.lineLabel}>{t('checkout.deliveryFee')}</Text>
+                {feeUnknown ? (
+                  <Text style={[styles.lineValue, styles.lineCalculating]}>
+                    {t('checkout.calculatingFee')}
+                  </Text>
+                ) : (
+                  <Text style={styles.lineValue}>{money(deliveryFee)}</Text>
+                )}
+              </View>
+            )}
+            <View style={styles.totalLine} testID='checkout-total-line'>
+              <Text style={styles.totalLabel}>{t('checkout.totalAmount')}</Text>
+              {feeUnknown ? (
+                <Text style={[styles.lineValue, styles.lineCalculating]}>
+                  {t('checkout.calculatingFee')}
+                </Text>
+              ) : (
+                <Text style={styles.totalValue}>{money(total)}</Text>
+              )}
+            </View>
+          </View>
         </View>
       </ScrollView>
 
-      {/* Phone Verification Modal */}
+      {/* Footer: always visible, the error right above the button */}
+      <View
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, sp.md) }]}
+        testID='checkout-footer'
+      >
+        {errorMessage != null && (
+          <View style={styles.errorBanner} accessibilityRole='alert' testID='checkout-error'>
+            <Icon name='warning' family='Ionicons' size={20} color={ERROR} />
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        )}
+        <Pressable
+          testID='checkout-confirm'
+          accessibilityRole='button'
+          accessibilityState={{ disabled: confirmBlocked, busy: isCreatingOrder }}
+          accessibilityHint={t('checkout.a11yConfirmHint')}
+          onPress={() => {
+            void guardedConfirmOrder();
+          }}
+          disabled={confirmBlocked}
+          style={({ pressed }) => [
+            styles.cta,
+            pressed && styles.ctaPressed,
+            isCreatingOrder && styles.ctaBusy,
+            !isCreatingOrder && feeUnknown && styles.ctaWaiting,
+          ]}
+        >
+          {isCreatingOrder ? (
+            <>
+              <ActivityIndicator color={ON_PRIMARY} />
+              <Text style={styles.ctaPlainText}>{t('checkout.placingOrder')}</Text>
+            </>
+          ) : feeUnknown ? (
+            <Text style={styles.ctaWaitingText}>{t('checkout.waitingForLocation')}</Text>
+          ) : (
+            <>
+              <RNText style={[styles.ctaText, isArabic && styles.displayArabic]}>
+                {`${t('checkout.confirmOrder')} · ${money(total)}`}
+              </RNText>
+              <Icon name='arrow-forward' family='Ionicons' size={20} color={ON_PRIMARY} />
+            </>
+          )}
+        </Pressable>
+      </View>
+
       <PhoneVerificationModal
         visible={phoneVerificationModal.isVisible}
         requiresPhoneSetup={phoneVerificationModal.requiresPhoneSetup}

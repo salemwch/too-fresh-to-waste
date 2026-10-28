@@ -1,9 +1,10 @@
 /**
  * E25 regression gate: SUCCESS_TEXT must pass AA on every surface it sits on.
  *
- * OrderSuccessModal and CheckoutScreen both render success-tinted banners with
- * a text colour that was #059669 at 3.60 on #F0FDF4, failing WCAG 2.1 AA.
- * Fixed to success[600] (#1B5E20). This test locks that fix.
+ * OrderSuccessModal renders success-tinted banners with a text colour that
+ * was #059669 at 3.60 on #F0FDF4, failing WCAG 2.1 AA. Fixed to success[600]
+ * (#1B5E20). This test locks that fix. CheckoutScreen had the same banner
+ * until design C (DESIGN.md §19-E44) removed it on 2026-10-28.
  */
 
 import { colorTokens } from '../colors';

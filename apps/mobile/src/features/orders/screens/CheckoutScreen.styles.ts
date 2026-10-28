@@ -1,378 +1,268 @@
 /**
- * CheckoutScreen palette and styles.
+ * CheckoutScreen styles - design C alive (DESIGN.md §19-E44).
  *
- * Split out of the screen (which was 1202 lines) following the same
- * co-located `*.styles.ts` convention the design system already uses. Moved
- * verbatim — no visual change.
- *
- * The colour constants live here rather than in the screen because the
- * StyleSheet is their main consumer; the screen imports back the handful it
- * needs for inline icon/JSX colours.
+ * The offer details sheet continued (§19-E43): a teal-to-cream hero with the bag
+ * drawing, a white sheet, Fraunces for the store name, the price and the confirm
+ * button (§3.1), illustrated choice tiles, and the button always in the footer.
+ * Light only: fixed light tokens, as production is light-only (§19-E27).
  */
 
 import { Platform, StyleSheet } from 'react-native';
 
-import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import { colorTokens } from '@/design-system/tokens/colors';
+import { shadowTokens } from '@/design-system/tokens/shadows';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
-const { base: sp } = spacingTokens;
+import type { TextStyle } from 'react-native';
 
-/*
- * STATUS TINTS ARE DELIBERATELY NOT THEME ROLES - audit M18.
- *
- * The obvious migration is SUCCESS_SURFACE -> c.successContainer,
- * SUCCESS_TEXT -> c.onSuccessContainer and so on. Measured, that trades a
- * hardcoded palette for a token palette that is worse: all four dark
- * on*Container/*Container pairs fail WCAG AA, and light warning and info fail
- * too. Only light success and error pass.
- *
- * These four values stay literal until the status-badge decision in DESIGN.md
- * 2.5 (solid fill instead of tint) is taken app-wide. They are light-only, so
- * they are also the reason this screen is not yet fully dark-ready - recorded
- * rather than papered over.
- *
- * SUCCESS_TEXT was #059669 at 3.6 on SUCCESS_SURFACE - fixed to success[600]
- * (#1B5E20) at 7.53 as part of E25.
- */
-const SUCCESS_SURFACE = '#F0FDF4';
-const SUCCESS_TINT = '#D1FAE5';
-export const SUCCESS_TEXT = colorTokens.base.success[600];
-const ERROR_SURFACE = '#FEF2F2';
-const ERROR_TEXT = '#991B1B';
+const { base: sp, radius } = spacingTokens;
+const { fontFamily, fontSize } = typographyTokens;
+const { base } = colorTokens;
 
-/**
- * Everything structural comes from the theme.
- *
- * Light values are preserved exactly where a role carries the same value -
- * TEXT_PRIMARY, TEXT_SECONDARY, BORDER_SUBTLE, BRAND_PRIMARY, the status
- * borders. Two move by 5 in RGB, deliberately:
- *
- *   SCREEN_BACKGROUND  #FAFAFA -> c.surfaceVariant #F5F5F5
- *   SURFACE            #FFFFFF -> c.surface        #FAFAFA
- *
- * There is no role whose light value is pure white, so a ground/card pair that
- * survives into dark has to give up one of the two. The driver flow already
- * settled this the same way (ground surfaceVariant, card surface), so Checkout
- * matches it rather than inventing a second convention. A 5-point shift on a
- * near-white is imperceptible; a white card on a dark screen is not.
- */
-export const createCheckoutStyles = createThemedStyles((c: ThemePalette) => {
-  const SCREEN_BACKGROUND = c.surfaceVariant;
-  const SURFACE = c.surface;
-  const TEXT_PRIMARY = c.onBackground;
-  const TEXT_SECONDARY = c.onSurfaceVariant;
-  const TEXT_TERTIARY = c.onSurfaceVariant;
-  const BORDER_SUBTLE = c.outlineVariant;
-  /*
-   * Control boundaries take `outline`, not `outlineVariant`. The delivery-mode
-   * and payment-method cards are selectable controls, so WCAG 1.4.11 wants 3:1
-   * against the page. Measured on device: outlineVariant (#E0E0E0) gave 1.26
-   * on #FAFAFA, while the selected card's success border gave 4.91 - so an
-   * unselected option was effectively borderless. See colors.ts, which defines
-   * outline as "boundaries that identify a control (must pass 3.0)".
-   */
-  const BORDER_CONTROL = c.outline;
-  const BRAND_PRIMARY = c.primary;
-  const SUCCESS_BORDER = c.success;
-  const ERROR_BORDER = c.error;
-  const WHITE = c.onPrimary;
+/** Below the status bar: the screen adds the top inset to it. */
+export const HERO_HEIGHT = 170;
+/** How far the sheet rises over the hero. */
+const SHEET_OVERLAP = 32;
+const ROUND_BUTTON = 44;
+const SLOT_ART_TILE = 32;
+const MAP_HEIGHT = 200;
+const MAP_PLACEHOLDER_HEIGHT = 120;
+const ADDRESS_ART_TILE = 44;
 
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: SCREEN_BACKGROUND,
-    },
-    scrollContent: {
-      paddingBottom: 32,
-    },
-    errorContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: 24,
-    },
-    errorTitle: {
-      marginTop: 16,
-      color: TEXT_PRIMARY,
-    },
-    errorGoBackButton: {
-      marginTop: 24,
-    },
+export const PRIMARY = base.primary[500];
+export const ON_PRIMARY = base.neutral[0];
+export const TEXT_STRONG = base.neutral[900];
+const TEXT_MUTED = base.neutral[700];
+export const ERROR = base.error[500];
+/** Hero: teal into cream, as the concept the owner picked. */
+export const HERO_GRADIENT = [base.primary[200], base.primary[100], colorTokens.light.background];
+export const HERO_ART_SIZE = 112;
+export const SLOT_ART_SIZE = 22;
+export const ADDRESS_ART_SIZE = 30;
+export const MAP_PIN_SIZE = 44;
+/** Where the pin's tip sits in its drawing, as a share of its height. */
+const PIN_TIP_Y = 41 / 48;
+const BRAND_GREEN = base.brandGreen[500];
+const CREAM = colorTokens.light.background;
+const HAIRLINE = base.neutral[300];
+const SURFACE = base.neutral[0];
+const WAITING_FILL = base.neutral[200];
 
-    // Main Card
-    mainCard: {
-      backgroundColor: SURFACE,
-      marginHorizontal: 16,
-      marginTop: 13,
-      borderRadius: 24,
-      padding: sp[5],
-      ...Platform.select({
-        ios: {
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.08,
-          shadowRadius: 16,
-        },
-        android: {
-          elevation: 4,
-        },
-      }),
-    },
+/* Same reason as offer details: each Fraunces weight is its own Android asset,
+ * so the weight stays normal there or React Native swaps in the system bold. */
+const displayWeight = (weight: TextStyle['fontWeight']): TextStyle['fontWeight'] =>
+  Platform.OS === 'android' ? 'normal' : weight;
 
-    // Section Styles
-    section: {
-      marginBottom: 24,
-    },
-    sectionHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 16,
-    },
-    sectionTitle: {
-      fontSize: 18,
-      fontWeight: '700',
-      color: TEXT_PRIMARY,
-      marginStart: 8,
-    },
+export const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: SURFACE },
+  scroll: { flexGrow: 1 },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: sp.lg,
+    gap: sp.md,
+    backgroundColor: SURFACE,
+  },
+  errorTitle: { textAlign: 'center', color: TEXT_STRONG },
 
-    // Payment Methods — horizontal tile row
-    paymentMethodsRow: {
-      flexDirection: 'row',
-      gap: 10,
-    },
-    /**
-     * Same flex weight as a card, nothing drawn. Keeps a single remaining payment
-     * option the same width as the two-up rows around it — a lone `flex: 1` card
-     * would otherwise span the whole row and read as a different control.
-     */
-    paymentMethodCardSpacer: {
-      flex: 1,
-      flexBasis: 0,
-    },
-    paymentMethodCard: {
-      flex: 1,
-      flexBasis: 0,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 14,
-      paddingHorizontal: 6,
-      borderRadius: 16,
-      borderWidth: 1.5,
-      borderColor: BORDER_CONTROL,
-      backgroundColor: SURFACE,
-      gap: 6,
-      position: 'relative',
-    },
-    paymentMethodCardActive: {
-      borderColor: SUCCESS_BORDER,
-      borderWidth: 2,
-      backgroundColor: SUCCESS_SURFACE,
-    },
-    paymentCardLabel: {
-      fontSize: 11,
-      fontWeight: '600',
-      color: TEXT_TERTIARY,
-      textAlign: 'center',
-      lineHeight: 16,
-    },
-    paymentCardLabelActive: {
-      color: BRAND_PRIMARY,
-    },
-    paymentCardCheck: {
-      position: 'absolute',
-      top: 6,
-      insetInlineEnd: 6,
-    },
+  // Hero
+  hero: {
+    height: HERO_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: SHEET_OVERLAP,
+  },
+  topNav: { position: 'absolute', left: sp.md, right: sp.md, flexDirection: 'row' },
+  roundButton: {
+    width: ROUND_BUTTON,
+    height: ROUND_BUTTON,
+    borderRadius: radius.full,
+    backgroundColor: SURFACE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadowTokens.cross.sm,
+  },
 
-    // Price Breakdown
-    priceBreakdown: {
-      backgroundColor: SCREEN_BACKGROUND,
-      borderRadius: 16,
-      padding: 16,
-    },
-    priceRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: sp[3],
-    },
-    priceLabel: {
-      fontSize: 15,
-      color: TEXT_SECONDARY,
-    },
-    priceValue: {
-      fontSize: 15,
-      fontWeight: '600',
-      color: TEXT_TERTIARY,
-      // DESIGN.md §3.5: mandatory on numbers that change in place - these
-      // move when the fulfilment mode or the delivery distance changes.
-      fontVariant: ['tabular-nums'],
-    },
-    // Same role as OrderPricingCard's discount row: the success colour, which
-    // is already the savings badge's text colour on this screen.
-    discountValue: {
-      color: SUCCESS_TEXT,
-    },
-    savingsBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: SUCCESS_TINT,
-      borderRadius: 10,
-      paddingHorizontal: sp[3],
-      paddingVertical: 8,
-      marginVertical: 8,
-    },
-    savingsText: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: SUCCESS_TEXT,
-      marginStart: 6,
-    },
-    totalRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      paddingTop: 16,
-      marginTop: sp[3],
-      borderTopWidth: 2,
-      borderTopColor: BORDER_SUBTLE,
-      borderStyle: 'dashed',
-    },
-    totalLabel: {
-      fontSize: 17,
-      fontWeight: '700',
-      color: TEXT_PRIMARY,
-    },
-    totalValue: {
-      fontSize: 22,
-      fontWeight: '800',
-      color: BRAND_PRIMARY,
-      letterSpacing: -0.5,
-      fontVariant: ['tabular-nums'],
-    },
+  // Sheet
+  sheet: {
+    flexGrow: 1,
+    marginTop: -SHEET_OVERLAP,
+    backgroundColor: SURFACE,
+    borderTopLeftRadius: radius['3xl'],
+    borderTopRightRadius: radius['3xl'],
+    paddingTop: sp.lg,
+    paddingHorizontal: sp.md,
+    paddingBottom: sp.lg,
+  },
+  eyebrow: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: BRAND_GREEN,
+  },
+  eyebrowArabic: { letterSpacing: 0 },
+  storeName: {
+    fontFamily: fontFamily.displayStrong,
+    fontWeight: displayWeight('700'),
+    fontSize: fontSize['2xl'],
+    lineHeight: 30,
+    color: PRIMARY,
+  },
+  /** Arabic has no Fraunces letters: the primary family, bold, same size. */
+  displayArabic: { fontFamily: fontFamily.primary, fontWeight: '700' },
+  orderLine: { flexDirection: 'row', alignItems: 'center', gap: sp.sm, marginTop: sp.sm },
+  slotArt: {
+    width: SLOT_ART_TILE,
+    height: SLOT_ART_TILE,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderLineText: { flex: 1, minWidth: 0 },
+  slot: { fontSize: fontSize.sm, fontWeight: '600', color: BRAND_GREEN },
+  bagLine: { fontSize: fontSize.sm, color: TEXT_MUTED },
 
-    // Divider
-    divider: {
-      height: 1,
-      backgroundColor: BORDER_SUBTLE,
-      marginVertical: sp[3],
-    },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: sp.sm,
+    marginTop: sp.md,
+  },
+  price: {
+    fontFamily: fontFamily.displayStrong,
+    fontWeight: displayWeight('700'),
+    fontSize: fontSize['4xl'],
+    lineHeight: 40,
+    color: TEXT_STRONG,
+  },
+  strike: { fontSize: fontSize.sm, color: TEXT_MUTED, textDecorationLine: 'line-through' },
+  savePill: {
+    backgroundColor: BRAND_GREEN,
+    borderRadius: radius.full,
+    paddingVertical: sp.xxs,
+    paddingHorizontal: sp.sm,
+  },
+  saveText: { fontSize: fontSize.sm, fontWeight: '600', color: ON_PRIMARY },
 
-    // Error Banner
-    errorBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: ERROR_SURFACE,
-      borderRadius: 12,
-      padding: 14,
-      marginBottom: sp[5],
-      borderStartWidth: 4,
-      borderStartColor: ERROR_BORDER,
-    },
-    errorText: {
-      fontSize: 14,
-      color: ERROR_TEXT,
-      marginStart: 10,
-      flex: 1,
-      fontWeight: '500',
-    },
+  sectionLabel: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    color: TEXT_MUTED,
+    marginTop: sp.lg,
+    marginBottom: sp.sm,
+  },
+  sectionLabelArabic: { letterSpacing: 0 },
+  tiles: { flexDirection: 'row', gap: sp.sm },
 
-    // Buttons
-    confirmButtonWrapper: {
-      marginTop: 8,
-      marginBottom: sp[3],
-    },
-    confirmButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 16,
-      paddingVertical: 18,
-      paddingHorizontal: 24,
-      ...Platform.select({
-        ios: {
-          shadowColor: BRAND_PRIMARY,
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.3,
-          shadowRadius: 8,
-        },
-        android: {
-          elevation: 6,
-        },
-      }),
-    },
-    confirmButtonDisabled: {
-      opacity: 0.6,
-    },
-    confirmButtonText: {
-      fontSize: 17,
-      fontWeight: '700',
-      color: WHITE,
-      marginStart: 10,
-      letterSpacing: 0.3,
-    },
-    cancelButton: {
-      alignItems: 'center',
-      paddingVertical: 14,
-    },
-    cancelButtonText: {
-      fontSize: 15,
-      fontWeight: '600',
-      color: TEXT_SECONDARY,
-    },
+  // Where: the shop, or the delivery map
+  where: { marginTop: sp.sm },
+  addressCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: sp.md,
+    backgroundColor: CREAM,
+    borderRadius: radius.lg,
+    padding: sp.md,
+  },
+  addressArt: {
+    width: ADDRESS_ART_TILE,
+    height: ADDRESS_ART_TILE,
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addressText: { flex: 1, minWidth: 0 },
+  addressStrong: { fontSize: fontSize.sm, fontWeight: '600', color: TEXT_STRONG },
+  addressMuted: { fontSize: fontSize.sm, color: TEXT_MUTED },
+  mapHint: { fontSize: fontSize.sm, color: TEXT_MUTED, marginBottom: sp.sm },
+  map: { height: MAP_HEIGHT, borderRadius: radius.lg, overflow: 'hidden' },
+  mapPin: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // The pin's point, not its middle, marks the centre of the map: the tip is
+    // drawn at y 41 of the 48 viewBox (pin.svg), so the box rises by twice
+    // the tip's offset below its middle.
+    paddingBottom: Math.round(MAP_PIN_SIZE * (2 * PIN_TIP_Y - 1)),
+  },
+  mapPlaceholder: {
+    height: MAP_PLACEHOLDER_HEIGHT,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: base.primary[200],
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: sp.sm,
+  },
+  deliveryAddress: { flexDirection: 'row', alignItems: 'center', gap: sp.md, marginTop: sp.sm },
 
-    // Map Container
-    mapContainer: {
-      marginBottom: 16,
-      borderRadius: 16,
-      overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: BORDER_SUBTLE,
-    },
-    mapLabel: {
-      fontSize: 13,
-      fontWeight: '500',
-      color: TEXT_SECONDARY,
-      paddingHorizontal: sp[3],
-      paddingVertical: 8,
-      backgroundColor: SURFACE,
-    },
-    mapWrapper: {
-      height: 200,
-      position: 'relative',
-    },
-    mapPinOverlay: {
-      ...StyleSheet.absoluteFill,
-      justifyContent: 'center',
-      alignItems: 'center',
-      // paddingBottom = icon size so the pin TIP (bottom of icon) sits at map center
-      paddingBottom: 40,
-    },
-    mapPlaceholder: {
-      height: 120,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 10,
-      backgroundColor: SCREEN_BACKGROUND,
-    },
-    mapPlaceholderText: {
-      fontSize: 14,
-      color: TEXT_SECONDARY,
-    },
-    distanceRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: sp[3],
-      paddingVertical: 8,
-      backgroundColor: SUCCESS_SURFACE,
-    },
-    distanceRowError: {
-      backgroundColor: ERROR_SURFACE,
-    },
-    distanceText: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: SUCCESS_TEXT,
-    },
-  });
+  paymentCard: { backgroundColor: CREAM, borderRadius: radius.lg, overflow: 'hidden' },
+
+  // Receipt
+  lines: { gap: sp.sm },
+  line: { flexDirection: 'row', justifyContent: 'space-between', gap: sp.md },
+  lineLabel: { color: base.neutral[800] },
+  lineValue: { color: base.neutral[800] },
+  lineStrike: { color: TEXT_MUTED, textDecorationLine: 'line-through' },
+  lineDiscount: { color: base.success[600], fontWeight: '500' },
+  lineCalculating: { color: TEXT_MUTED, fontStyle: 'italic' },
+  totalLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: sp.md,
+    borderTopWidth: 1,
+    borderTopColor: HAIRLINE,
+    paddingTop: sp.sm,
+    marginTop: sp.xs,
+  },
+  totalLabel: { fontSize: fontSize.lg, fontWeight: '700', color: TEXT_STRONG },
+  totalValue: { fontSize: fontSize.lg, fontWeight: '700', color: TEXT_STRONG },
+
+  // Footer
+  footer: {
+    backgroundColor: SURFACE,
+    paddingTop: sp.sm,
+    paddingHorizontal: sp.md,
+    gap: sp.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: HAIRLINE,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: sp.sm,
+    backgroundColor: base.error[50],
+    borderRadius: radius.md,
+    paddingVertical: sp.sm,
+    paddingHorizontal: sp.md,
+  },
+  errorText: { flex: 1, fontSize: fontSize.base, color: base.error[600] },
+  cta: {
+    minHeight: 48,
+    borderRadius: radius.md,
+    backgroundColor: PRIMARY,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: sp.sm,
+    paddingHorizontal: sp.md,
+  },
+  ctaPressed: { backgroundColor: base.primary[600] },
+  ctaBusy: { backgroundColor: base.primary[400] },
+  ctaWaiting: { backgroundColor: WAITING_FILL },
+  ctaText: {
+    fontFamily: fontFamily.display,
+    fontWeight: displayWeight('600'),
+    fontSize: fontSize.lg,
+    color: ON_PRIMARY,
+  },
+  ctaPlainText: { fontSize: fontSize.base, fontWeight: '500', color: ON_PRIMARY },
+  ctaWaitingText: { fontSize: fontSize.base, fontWeight: '500', color: TEXT_MUTED },
 });

@@ -16,6 +16,8 @@
  * not above the discounted one. `OrderPricingCard` applies the same rule.
  */
 
+import { calculateDeliveryFee } from '@foodwaste/shared';
+
 const round = (value: number): number => parseFloat(value.toFixed(3));
 
 /** A missing or unparseable amount counts as 0 rather than rendering "NaN". */
@@ -59,4 +61,23 @@ export function computeCheckoutPricing(input: CheckoutPricingInput): CheckoutPri
     total: round(subtotal + deliveryFee),
     hasDiscount,
   };
+}
+
+/**
+ * The delivery fee checkout may quote, or `null` while it cannot know it.
+ *
+ * The backend prices every delivery from the shop's coordinates and the
+ * delivery point (`order.service.ts`, `calculateDeliveryFee`), so a fee is
+ * only quoted once that distance exists. Until then the screen says
+ * "Calculating…" and the order cannot be confirmed (DESIGN.md §16) - never the
+ * cheapest band, never zero, either of which the backend would not charge.
+ * Pickup has no fee at all.
+ */
+export function quoteDeliveryFee(
+  deliveryMode: 'pickup' | 'delivery',
+  distanceKm: number | null,
+): number | null {
+  if (deliveryMode === 'pickup') return 0;
+  if (distanceKm === null || !Number.isFinite(distanceKm)) return null;
+  return calculateDeliveryFee(distanceKm);
 }

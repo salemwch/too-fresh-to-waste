@@ -24,12 +24,22 @@ const SRC = join(__dirname, '..', '..');
 /**
  * Baselines whose light and dark cells are allowed to match.
  *
- * Empty. The two always-fixed surfaces in the app - the leaderboard's dark
- * gold-accented ground and the welcome splash's brand ground - have no matrix
- * suite yet, so nothing currently needs an exemption. When they get one, they
- * belong here with the reason, not in a snapshot nobody re-reads.
+ * The leaderboard's dark gold-accented ground and the welcome splash's brand
+ * ground are also always fixed, but have no matrix suite yet. When they get
+ * one, they belong here with the reason, not in a snapshot nobody re-reads.
  */
-const EXEMPT: ReadonlyArray<{ baseline: string; reason: string }> = [];
+const CHECKOUT_LIGHT_ONLY =
+  'Checkout design C continues the offer details sheet on fixed light tokens ' +
+  '(DESIGN.md §19-E43, §19-E44); production is light-only (§19-E27). Both get ' +
+  'one dark pass together. Owner decision 2026-10-28.';
+
+const EXEMPT: ReadonlyArray<{ baseline: string; reason: string }> = [
+  'CheckoutScreen loading the offer loading 1',
+  'CheckoutScreen no stored user location no-user-location 1',
+  'CheckoutScreen online payment disabled by the server flag online-payment-off 1',
+  'CheckoutScreen phone not verified phone-unverified 1',
+  'CheckoutScreen pickup, cash, online payment available default-pickup-cash 1',
+].map(baseline => ({ baseline, reason: CHECKOUT_LIGHT_ONLY }));
 
 const snapshotFiles = (dir: string, out: string[] = []): string[] => {
   for (const entry of readdirSync(dir)) {
@@ -69,10 +79,15 @@ describe('dark mode is reachable on every baselined surface (MD3)', () => {
     expect(Object.keys(baselines).length).toBeGreaterThan(40);
   });
 
-  it('has an exemption list that matches what is documented here', () => {
-    // Guards the seam: growing this list is a design decision, and it should
-    // show up as a diff on this file rather than as a quietly skipped screen.
-    expect(EXEMPT).toEqual([]);
+  it('exempts only baselines that exist, each with its reason', () => {
+    // Growing this list is a design decision, so it shows up as a diff on this
+    // file rather than as a quietly skipped screen. A baseline that is renamed
+    // or removed must take its exemption with it, or the list drifts.
+    for (const { baseline, reason } of EXEMPT) {
+      expect(Object.keys(baselines)).toContain(baseline);
+      expect(reason.length).toBeGreaterThan(0);
+    }
+    expect(new Set(EXEMPT.map(e => e.baseline)).size).toBe(EXEMPT.length);
   });
 
   it('renders differently in dark than in light, on every baseline', () => {
