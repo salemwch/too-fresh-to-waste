@@ -28,6 +28,8 @@
  */
 import { createHash, createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 
+import { JsonWebTokenError } from '@nestjs/jwt';
+
 import type { ConfigService } from '@nestjs/config';
 import type { JwtService, JwtSignOptions, JwtVerifyOptions } from '@nestjs/jwt';
 
@@ -199,7 +201,10 @@ function accessTokenVerifyOptions(
   const accepted: string[] = acceptedAccessTokenAlgorithms(config);
 
   if (algorithm === undefined || !accepted.includes(algorithm)) {
-    throw new Error(`Access token algorithm ${algorithm ?? 'unknown'} is not accepted`);
+    // jsonwebtoken's own error for this ("invalid algorithm"), so the auth
+    // guard reads an unreadable or foreign token as a failed verification,
+    // not as a request that sent no token.
+    throw new JsonWebTokenError(`Access token algorithm ${algorithm ?? 'unknown'} is not accepted`);
   }
   if (algorithm === ACCESS_TOKEN_ALGORITHM && keys !== null) {
     // `secret` for the same precedence reason as in accessTokenSignOptions.

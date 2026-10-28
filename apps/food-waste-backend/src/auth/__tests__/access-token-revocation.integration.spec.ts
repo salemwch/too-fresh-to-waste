@@ -300,8 +300,10 @@ describe.each(ACCESS_TOKEN_MODES)(
       };
 
       /** A hand-made access token, signed the way this mode's backend signs them. */
-      const signAccess = (payload: Record<string, unknown>, expiresIn: '5m' | '15m'): string =>
-        jwtService.sign(payload, accessTokenSignOptions(configService, expiresIn));
+      const signAccess = (
+        payload: Record<string, unknown>,
+        expiresIn: '5m' | '15m' | '-1m',
+      ): string => jwtService.sign(payload, accessTokenSignOptions(configService, expiresIn));
 
       /** The `alg` a token's header names. */
       const algorithmOf = (token: string): string | undefined =>
@@ -589,6 +591,44 @@ describe.each(ACCESS_TOKEN_MODES)(
           );
 
           expect((await profile(pair.accessToken)).status).toBe(401);
+        });
+
+        // Production 2026-10-28: every expired access token answered
+        // LINK_INVALID ("This link is invalid or has expired."), the email-link
+        // code, so the logs read as broken links instead of the routine
+        // expiry the apps refresh.
+        it('an expired access token says the session expired, not that a link is invalid', async () => {
+          const consumer = await aConsumer();
+          const pair = await tokenService.generateTokenPair(
+            consumer.id,
+            consumer.email,
+            UserRole.CONSUMER,
+          );
+          const {
+            iat: _iat,
+            exp: _exp,
+            ...claims
+          } = jwtService.decode<Record<string, unknown>>(pair.accessToken);
+          const expired = signAccess(claims, '-1m');
+
+          const reply = await profile(expired);
+
+          expect(reply.status).toBe(401);
+          expect(reply.body['code']).toBe('SESSION_EXPIRED');
+        });
+
+        it('a token that is not a signed token says the session expired', async () => {
+          const reply = await profile('not.a.token');
+
+          expect(reply.status).toBe(401);
+          expect(reply.body['code']).toBe('SESSION_EXPIRED');
+        });
+
+        it('a request with no token asks to sign in', async () => {
+          const reply = await call('GET', '/users/profile');
+
+          expect(reply.status).toBe(401);
+          expect(reply.body['code']).toBe('AUTH_REQUIRED');
         });
       });
 
