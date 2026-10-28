@@ -1,6 +1,7 @@
 import Geolocation from '@react-native-community/geolocation';
 
 import {
+  NATIVE_GRACE_MS,
   getCurrentPositionOnce,
   resetInFlightPositionRequestForTests,
   type PositionFixError,
@@ -9,17 +10,13 @@ import {
 /**
  * These tests protect a native invariant, not a UX nicety.
  *
- * PlayServicesLocationManager keeps the single-shot LocationCallback in ONE
- * shared instance field and unregisters via that field rather than via `this`.
- * Two overlapping single-shot requests therefore register two callbacks against
- * one slot: the first delivery nulls the field, the second calls
- * removeLocationUpdates(null), and Play Services throws
- * `NullPointerException: Listener must not be null` on the main thread. The
- * process dies immediately — no catch block anywhere in JS can save it.
- *
- * That crash shipped in release 70. So "only one native call is ever in flight"
- * is the single assertion that matters here; everything else exists to make
- * sure the guard cannot dead-end and strand the app with no location at all.
+ * Unpatched, PlayServicesLocationManager keeps the single-shot LocationCallback
+ * in ONE shared instance field and unregisters via that field. Two overlapping
+ * single-shot requests crash the process (`Listener must not be null`), which
+ * shipped in release 70. The library patch makes each request remove itself
+ * and honour `timeout`; that Java is not reachable from Jest, so what is pinned
+ * here is the JS half: one native call at a time, `timeout` handed to native,
+ * and a slot that can never strand the app with no location at all.
  */
 
 jest.mock('@react-native-community/geolocation', () => ({
@@ -152,6 +149,28 @@ describe('getCurrentPositionOnce', () => {
     await second;
   });
 
+  it('frees the slot when the location is unavailable (location services off)', async () => {
+    const first = getCurrentPositionOnce();
+    callArgs(0).error(nativeError(2, 'Location not available (FusedLocationProvider/settings).'));
+    await expect(first).rejects.toMatchObject({ code: 2 });
+
+    const second = getCurrentPositionOnce();
+    await Promise.resolve();
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+
+    callArgs(1).success(position(36.8, 10.1));
+    await expect(second).resolves.toMatchObject({ latitude: 36.8 });
+  });
+
+  it('starts one native request per call when calls come one after another', async () => {
+    for (let n = 0; n < 3; n += 1) {
+      const pending = getCurrentPositionOnce();
+      callArgs(n).success(position(36.8 + n, 10.1));
+      await expect(pending).resolves.toMatchObject({ latitude: 36.8 + n });
+    }
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(3);
+  });
+
   it('is inert when the native layer delivers twice', async () => {
     const first = getCurrentPositionOnce();
 
@@ -203,15 +222,109 @@ describe('getCurrentPositionOnce timeout', () => {
     await expect(pending).rejects.toMatchObject({ code: 3 });
   });
 
-  it('releases the in-flight slot after a timeout', async () => {
+  it('keeps the native request after a timeout, so a retry joins it instead of adding one', async () => {
     const pending = getCurrentPositionOnce({ timeoutMs: 15_000 });
     jest.advanceTimersByTime(15_000);
     await expect(pending).rejects.toMatchObject({ code: 3 });
 
-    void getCurrentPositionOnce({ timeoutMs: 15_000 }).catch(() => undefined);
+    // "Try again": Play Services still holds the first callback (it has no
+    // cancel), so a second registration here is the crash.
+    const retry = getCurrentPositionOnce({ timeoutMs: 15_000 });
+    await Promise.resolve();
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+
+    // The first request's fix, whenever it comes, answers the retry.
+    callArgs(0).success(position(36.81, 10.18));
+    await expect(retry).resolves.toMatchObject({ latitude: 36.81 });
+  });
+
+  it('times out each caller on its own clock while they share one native request', async () => {
+    const patient = getCurrentPositionOnce({ timeoutMs: 30_000 });
+    const hurried = getCurrentPositionOnce({ timeoutMs: 5_000 });
+
+    jest.advanceTimersByTime(5_000);
+    await expect(hurried).rejects.toMatchObject({ code: 3 });
+
+    callArgs(0).success(position(36.8, 10.1));
+    await expect(patient).resolves.toMatchObject({ latitude: 36.8 });
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('frees the slot once the timed-out request finally answers', async () => {
+    const pending = getCurrentPositionOnce({ timeoutMs: 15_000 });
+    jest.advanceTimersByTime(15_000);
+    await expect(pending).rejects.toMatchObject({ code: 3 });
+
+    callArgs(0).success(position(36.8, 10.1));
+    await Promise.resolve();
     await Promise.resolve();
 
+    void getCurrentPositionOnce({ timeoutMs: 15_000 }).catch(() => undefined);
+    await Promise.resolve();
     expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands its timeout to native, which stops the request there', () => {
+    void getCurrentPositionOnce({ timeoutMs: 15_000 }).catch(() => undefined);
+
+    // Unpatched Play Services never read this. The patch stops the request at
+    // it, which is what lets the slot free itself after a timeout.
+    expect(callArgs(0).options.timeout).toBe(15_000);
+  });
+
+  it('answers a retry with the native timeout of the request it joined', async () => {
+    const pending = getCurrentPositionOnce({ timeoutMs: 15_000 });
+    jest.advanceTimersByTime(15_000);
+    await expect(pending).rejects.toMatchObject({ code: 3 });
+    const retry = getCurrentPositionOnce({ timeoutMs: 15_000 });
+
+    // Native gives up a moment after the JS timer: the retry hears that, not a
+    // second registration, and the next call starts afresh.
+    callArgs(0).error(nativeError(3, 'Location request timed out (FusedLocationProvider).'));
+    await expect(retry).rejects.toMatchObject({ code: 3 });
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+
+    void getCurrentPositionOnce({ timeoutMs: 15_000 }).catch(() => undefined);
+    await Promise.resolve();
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases the slot when native never answers, instead of holding it forever', async () => {
+    const pending = getCurrentPositionOnce({ timeoutMs: 15_000 });
+    jest.advanceTimersByTime(15_000);
+    await expect(pending).rejects.toMatchObject({ code: 3 });
+
+    // Inside the grace a retry still joins the request native may answer.
+    jest.advanceTimersByTime(NATIVE_GRACE_MS - 1);
+    void getCurrentPositionOnce({ timeoutMs: 15_000 }).catch(() => undefined);
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+
+    // Past it, the request is presumed lost (an unpatched binary, a dropped
+    // callback) and the next caller gets a request of its own.
+    jest.advanceTimersByTime(1);
+    void getCurrentPositionOnce({ timeoutMs: 15_000 }).catch(() => undefined);
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a late answer from a released request neither settle nor free the newer one', async () => {
+    void getCurrentPositionOnce({ timeoutMs: 15_000 }).catch(() => undefined);
+    jest.advanceTimersByTime(15_000 + NATIVE_GRACE_MS);
+
+    const newer = getCurrentPositionOnce({ timeoutMs: 15_000 });
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+
+    // The old request finally answers, with a stale place.
+    callArgs(0).success(position(1, 1));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // A caller now still joins the newer request; nothing new starts.
+    const joined = getCurrentPositionOnce({ timeoutMs: 15_000 });
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(2);
+
+    callArgs(1).success(position(36.8, 10.1));
+    await expect(newer).resolves.toMatchObject({ latitude: 36.8 });
+    await expect(joined).resolves.toMatchObject({ latitude: 36.8 });
   });
 
   it('does not fire the timeout after a fix has arrived', async () => {

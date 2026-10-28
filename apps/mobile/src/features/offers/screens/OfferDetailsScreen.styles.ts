@@ -60,6 +60,9 @@ export const styles = StyleSheet.create({
     backgroundColor: SURFACE,
   },
   retryButton: { marginTop: sp[5] },
+  // The offer the API no longer has (§19-E43), as checkout words it.
+  goneTitle: { marginTop: sp.md, textAlign: 'center', fontSize: fontSize.lg, color: TEXT_STRONG },
+  goneBody: { marginTop: sp.sm, textAlign: 'center', fontSize: fontSize.base, color: TEXT_MUTED },
 
   // Hero
   // The tint shows while the photo loads, and in place of a missing one.

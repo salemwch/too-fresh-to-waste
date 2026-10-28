@@ -119,5 +119,10 @@ paid.
     details reads the date from the phone's clock, checkout from the server's.
   - The matrix cases "a distant establishment" and "no stored user location"
     move `useLocation`, which checkout never reads, so they pass trivially.
+- Resolved 2026-10-28 in `checkout-resilience.md`: leaving during placing, the
+  location that waited forever (and always did on iOS), the network failure that
+  read "Offer not found", and the uncancelled geocode (a late answer is dropped,
+  and the address clears when the point moves). The other items in the list
+  above remain open.
 - Resolved 2026-10-28: OfferDetails' second header (see Decisions). Still not
   seen on a device (none connected).

@@ -31,6 +31,7 @@ import { ordersService } from '../services/ordersService';
 import { cancelErrorKey, isCancelRefusal } from '../utils/orderIssueErrors';
 import { myOrdersQueryKey, orderDetailQueryKey, orderIssueQueryKey } from '../utils/orderQueryKeys';
 import { minutesLeft } from '../utils/orderSupport';
+import { refreshOfferStock } from '../utils/refreshOfferStock';
 
 import type { Order } from '../types/order.types';
 
@@ -94,6 +95,8 @@ const OrderSupportSectionComponent: React.FC<OrderSupportSectionProps> = ({
       // request whose answer never arrived.
       void queryClient.invalidateQueries({ queryKey: orderDetailQueryKey(orderId) });
       void queryClient.invalidateQueries({ queryKey: myOrdersQueryKey });
+      // A cancel puts the bags back on sale.
+      refreshOfferStock(queryClient);
     },
   });
 

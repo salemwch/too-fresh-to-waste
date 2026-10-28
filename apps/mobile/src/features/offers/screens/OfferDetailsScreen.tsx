@@ -1,5 +1,6 @@
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
-import React, { useEffect, useState } from 'react';
+import { StackActions } from '@react-navigation/native';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, ScrollView, Pressable, Linking, Alert } from 'react-native';
 import FastImage from 'react-native-fast-image';
@@ -30,6 +31,7 @@ import {
 import { ReviewSummarySection } from '../components/ReviewSummarySection';
 import { SkeletonOfferDetails } from '../components/SkeletonOfferDetails';
 import { useOffer } from '../hooks/useOffers';
+import { isOfferGone } from '../utils/offerLoadError';
 import { distanceKm, isPickupTomorrow, reserveState, savePercent } from '../utils/offerDetails';
 import { offerTypeKey } from '../utils/offerTypeLabel';
 
@@ -61,7 +63,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { offerId } = route.params;
-  const { data: offer, isLoading, refetch } = useOffer(offerId);
+  const { data: offer, error, isLoading, refetch } = useOffer(offerId);
   const userCoordinates = useAppSelector(state => state.location.coordinates);
   const establishment =
     typeof offer?.establishmentId === 'object' && offer.establishmentId !== null
@@ -106,8 +108,32 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offer?._id, offer?.id, offerId]);
 
+  // To Home, where the other offers are, whichever way the user came in.
+  const seeOtherOffers = useCallback(
+    () => navigation.dispatch(StackActions.popTo('MainTabs', { screen: 'Home' })),
+    [navigation],
+  );
+
   if (isLoading) {
     return <SkeletonOfferDetails />;
+  }
+
+  // The API no longer has it (404 / 410): that is the answer, even over the
+  // copy this screen already had, whose "Reserve" would lead to an offer that
+  // is not there. Same words as checkout's (§19-E43, §19-E44).
+  if (error != null && isOfferGone(error)) {
+    return (
+      <View style={styles.centerContainer} testID='offer-details-gone'>
+        <IoniconsIcon name='storefront-outline' color={PRIMARY} size={64} />
+        <Text accessibilityRole='header' weight='bold' style={styles.goneTitle}>
+          {t('checkout.offerGoneTitle')}
+        </Text>
+        <Text style={styles.goneBody}>{t('checkout.offerGoneBody')}</Text>
+        <Button variant='primary' style={styles.retryButton} onPress={seeOtherOffers}>
+          {t('checkout.seeOtherOffers')}
+        </Button>
+      </View>
+    );
   }
 
   // A failed background refetch keeps the offer it had: show that, not the

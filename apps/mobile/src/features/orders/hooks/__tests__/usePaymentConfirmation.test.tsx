@@ -19,6 +19,8 @@ import { act, renderHook } from '@testing-library/react-native';
 import React from 'react';
 import { AppState } from 'react-native';
 
+import { offerDetailQueryKey } from '@/features/offers/hooks/offerQueryRoots';
+
 import { myOrdersQueryKey, orderDetailQueryKey } from '../../utils/orderQueryKeys';
 import { usePaymentConfirmation } from '../usePaymentConfirmation';
 
@@ -192,9 +194,23 @@ describe('stopping', () => {
 
     expect(queryClient.getQueryData<Order>(KEY)?.status).toBe(OrderStatus.EXPIRED);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: myOrdersQueryKey });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['offer', 'offer-9'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: offerDetailQueryKey('offer-9') });
     await advance(30_000);
     expect(mockCheckPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes the bags left on Search's list and Favorites too when the order closes", async () => {
+    // Seeded as Search and Favorites cache them: these lists show bags left.
+    const searchList = ['nearbyOffers', 'offers', null];
+    const favoritesList = ['favorites', 'infinite', undefined];
+    queryClient.setQueryData(searchList, []);
+    queryClient.setQueryData(favoritesList, { pages: [], pageParams: [] });
+    mockCheckPayment.mockResolvedValueOnce(CLOSED);
+    renderLoop({ initialReturn: 'failed' });
+    await flush();
+
+    expect(queryClient.getQueryState(searchList)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(favoritesList)?.isInvalidated).toBe(true);
   });
 
   it('stops when the order changes by another route (GET, socket)', async () => {

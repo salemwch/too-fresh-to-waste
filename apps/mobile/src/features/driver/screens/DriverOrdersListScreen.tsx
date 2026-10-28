@@ -1,8 +1,9 @@
 import { FlashList } from '@shopify/flash-list';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Platform,
   RefreshControl,
@@ -14,10 +15,18 @@ import {
 } from 'react-native';
 
 import Geolocation from '@react-native-community/geolocation';
-import { check, PERMISSIONS, request, RESULTS, openSettings } from 'react-native-permissions';
+import { openSettings } from 'react-native-permissions';
 
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { isLocationEnabled } from '@/native/LastKnownLocation';
+import {
+  checkLocationAccess,
+  recheckedNext,
+  requestLocationAccess,
+  requestPreciseAccess,
+  type LocationAccess,
+} from '@/services/location/locationPermission';
 import { mirrorGlyph } from '@/utils/rtl';
 import type { DriverOrdersListNavigationProp } from '@/navigation/types';
 
@@ -45,17 +54,38 @@ const WARNING = colorTokens.base.warning[500];
 const { base: sp, radius } = spacingTokens;
 const { fontSize } = typographyTokens;
 
-const LOCATION_PERMISSION = Platform.select({
-  ios: PERMISSIONS.IOS.LOCATION_WHEN_IN_USE,
-  android: PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
-  default: PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
-});
+/** Android's own page for location on the whole phone (the app's page cannot turn it on). */
+const LOCATION_SOURCE_SETTINGS = 'android.settings.LOCATION_SOURCE_SETTINGS';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type PermState = 'checking' | 'requesting' | 'granted' | 'denied' | 'blocked';
+/**
+ * `restricted`: no prompt and no settings page of this app can change it (iOS
+ * parental controls or a managed device; Android never answers it).
+ */
+type PermState = 'checking' | 'requesting' | 'granted' | 'denied' | 'blocked' | 'restricted';
+
+/**
+ * Approximate is granted here: the pool is matched by distance in kilometres,
+ * and the heartbeat only says which drivers are near a store. Precise is an
+ * upgrade the driver asks for, never a gate.
+ */
+function permStateOf(access: LocationAccess): PermState {
+  if (access.grant !== 'none') return 'granted';
+  if (access.next === 'ask') return 'denied';
+  return access.next === 'settings' ? 'blocked' : 'restricted';
+}
+
+/** Opens the phone's location page, or the app's settings where that fails. */
+function openLocationSettings(): void {
+  if (Platform.OS === 'android') {
+    void Linking.sendIntent(LOCATION_SOURCE_SETTINGS).catch(() => Linking.openSettings());
+    return;
+  }
+  void openSettings().catch(() => Linking.openSettings());
+}
 
 interface Coords {
   lat: number;
@@ -189,7 +219,7 @@ const ActiveOrderBanner: React.FC<ActiveOrderBannerProps> = ({ order, onResume }
 // ---------------------------------------------------------------------------
 
 interface PermissionViewProps {
-  state: 'denied' | 'blocked';
+  state: 'denied' | 'blocked' | 'restricted';
   onRetry: () => void;
 }
 
@@ -197,6 +227,16 @@ const PermissionView: React.FC<PermissionViewProps> = ({ state, onRetry }) => {
   const styles = useStyles();
   const { t } = useTranslation();
   const isBlocked = state === 'blocked';
+  if (state === 'restricted') {
+    // No button: neither a prompt nor this app's settings page can change it.
+    return (
+      <View style={styles.centerContainer} testID='driver-location-restricted'>
+        <Text style={styles.errorIcon}>📍</Text>
+        <Text style={styles.loadingTitle}>{t('driver.locationRequired')}</Text>
+        <Text style={styles.loadingSubtitle}>{t('driver.locationRestrictedBody')}</Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.centerContainer}>
       <Text style={styles.errorIcon}>📍</Text>
@@ -224,6 +264,36 @@ const PermissionView: React.FC<PermissionViewProps> = ({ state, onRetry }) => {
           {isBlocked ? t('driver.openSettings') : t('driver.grantLocationAccess')}
         </Text>
       </TouchableOpacity>
+    </View>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Location notice - approximate, or location off for the whole phone
+// ---------------------------------------------------------------------------
+
+interface LocationNoticeProps {
+  message: string;
+  action: { label: string; hint: string; onPress: () => void } | null;
+}
+
+const LocationNotice: React.FC<LocationNoticeProps> = ({ message, action }) => {
+  const styles = useStyles();
+  return (
+    <View style={styles.locationNotice} testID='driver-location-notice'>
+      <Text style={styles.locationNoticeText}>{message}</Text>
+      {action != null && (
+        <TouchableOpacity
+          testID='driver-location-notice-action'
+          onPress={action.onPress}
+          activeOpacity={0.75}
+          accessibilityRole='button'
+          accessibilityHint={action.hint}
+          hitSlop={sp.md}
+        >
+          <Text style={styles.locationNoticeAction}>{action.label}</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };
@@ -265,74 +335,207 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const [permState, setPermState] = useState<PermState>('checking');
+  /** Set only while the grant is approximate: what can still raise it. */
+  const [approximateNext, setApproximateNext] = useState<LocationAccess['next'] | null>(null);
+  /** Android: location is off for the whole phone (iOS cannot tell; it reads as blocked). */
+  const [servicesOff, setServicesOff] = useState(false);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [gpsError, setGpsError] = useState(false);
   const watchIdRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  /** The last access read, for the Android re-check rule (`recheckedNext`). */
+  const accessRef = useRef<LocationAccess | null>(null);
+  /**
+   * Prompts open (a count: the first prompt and an upgrade can overlap). The
+   * app leaves the foreground for each, and its answer wins over a re-read.
+   */
+  const promptsOpenRef = useRef(0);
 
   // ── Permission handling ──────────────────────────────────────────────────
 
+  const stopWatcher = useCallback(() => {
+    if (watchIdRef.current === null) return;
+    Geolocation.clearWatch(watchIdRef.current);
+    watchIdRef.current = null;
+  }, []);
+
   const startWatcher = useCallback(() => {
     if (watchIdRef.current !== null) return; // already watching
+    setGpsError(false);
     watchIdRef.current = Geolocation.watchPosition(
       pos => {
         setGpsError(false);
+        setServicesOff(false);
         setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
       },
-      () => setGpsError(true),
+      () => {
+        setGpsError(true);
+        // No fix: location off for the phone is not a weak signal, and only
+        // the phone's location page can fix it. Started while it was off, the
+        // library registered nothing natively (its settings check failed), so
+        // the id is dropped and the watch starts again once location is on.
+        void isLocationEnabled().then(enabled => {
+          if (!mountedRef.current) return;
+          setServicesOff(enabled === false);
+          if (enabled === false) stopWatcher();
+        });
+      },
       { enableHighAccuracy: true, distanceFilter: 100, interval: 10_000, fastestInterval: 5_000 },
     );
-  }, []);
+  }, [stopWatcher]);
 
+  /** `locationOn` false: granted, but no watch can run until location is on. */
+  const applyAccess = useCallback(
+    (access: LocationAccess, locationOn = true) => {
+      if (!mountedRef.current) return;
+      accessRef.current = access;
+      const next = permStateOf(access);
+      setPermState(next);
+      setApproximateNext(access.grant === 'approximate' ? access.next : null);
+      if (next === 'granted' && locationOn) {
+        startWatcher();
+      } else if (next === 'granted') {
+        stopWatcher();
+      } else {
+        // Revoked meanwhile (iOS keeps the process): no position is kept or sent.
+        stopWatcher();
+        setCoords(null);
+      }
+    },
+    [startWatcher, stopWatcher],
+  );
+
+  // FINE and COARSE together on Android, so "Approximate" is a real answer.
   const requestPermission = useCallback(async () => {
     setPermState('requesting');
+    promptsOpenRef.current += 1;
     try {
-      const result = await request(LOCATION_PERMISSION!);
-      if (result === RESULTS.GRANTED || result === RESULTS.LIMITED) {
-        setPermState('granted');
-        startWatcher();
-      } else if (result === RESULTS.BLOCKED || result === RESULTS.UNAVAILABLE) {
-        setPermState('blocked');
-      } else {
-        setPermState('denied');
-      }
+      const access = await requestLocationAccess();
+      applyAccess(access);
     } catch {
-      setPermState('denied');
+      // A prompt that failed grants nothing; the retry stays.
+      if (mountedRef.current) setPermState('denied');
+    } finally {
+      promptsOpenRef.current -= 1;
     }
-  }, [startWatcher]);
+  }, [applyAccess]);
 
-  // On mount: check first, only request dialog when needed
+  // Approximate to precise, only on the driver's tap. Android: the system
+  // upgrade dialog. iOS has no prompt here: the temporary full-accuracy prompt
+  // carries checkout's purpose sentence, so Precise Location is in the settings.
+  const upgradeToPrecise = useCallback(async () => {
+    // A second tap while the dialog is up asks nothing more.
+    if (promptsOpenRef.current > 0) return;
+    promptsOpenRef.current += 1;
+    try {
+      const access = await requestPreciseAccess();
+      applyAccess(access);
+    } catch {
+      // Stays approximate: a failed upgrade never reads as precise.
+    } finally {
+      promptsOpenRef.current -= 1;
+    }
+  }, [applyAccess]);
+
+  // On mount: check first, prompt only when nothing was ever granted. Never
+  // over an approximate grant: that is the driver's answer.
   useEffect(() => {
-    let cancelled = false;
-
+    mountedRef.current = true;
     const init = async () => {
       try {
-        const current = await check(LOCATION_PERMISSION!);
-        if (cancelled) return;
-
-        if (current === RESULTS.GRANTED || current === RESULTS.LIMITED) {
-          setPermState('granted');
-          startWatcher();
-        } else if (current === RESULTS.BLOCKED || current === RESULTS.UNAVAILABLE) {
-          setPermState('blocked');
-        } else {
-          // undetermined or denied → trigger the system dialog immediately
+        const current = await checkLocationAccess();
+        if (!mountedRef.current) return;
+        if (current.grant === 'none' && current.next === 'ask') {
           await requestPermission();
+        } else {
+          applyAccess(current);
         }
       } catch {
-        if (!cancelled) setPermState('denied');
+        // Unread is not granted: the retry asks again.
+        if (mountedRef.current) setPermState('denied');
       }
     };
 
     void init();
     return () => {
-      cancelled = true;
-      if (watchIdRef.current !== null) {
-        Geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
+      mountedRef.current = false;
+      stopWatcher();
     };
+    // Mount only: the callbacks are stable, and a re-run would prompt again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Back from the settings (or anywhere): read again, so a grant, a refusal or
+  // location turned on there shows without restarting the app. Location first:
+  // a grant read with location still off would start a watch that cannot run.
+  const recheck = useCallback(() => {
+    if (promptsOpenRef.current > 0) return;
+    void (async () => {
+      const enabled = await isLocationEnabled();
+      if (!mountedRef.current) return;
+      setServicesOff(enabled === false);
+      try {
+        const checked = await checkLocationAccess();
+        const known = accessRef.current;
+        applyAccess(
+          known === null ? checked : { ...checked, next: recheckedNext(known.next, checked.next) },
+          enabled !== false,
+        );
+      } catch {
+        // Keeps what it had: an unread permission changes nothing.
+      }
+    })();
+  }, [applyAccess]);
+
+  useEffect(() => {
+    let previous = AppState.currentState;
+    const sub = AppState.addEventListener('change', nextState => {
+      const returning = previous !== 'active' && nextState === 'active';
+      previous = nextState;
+      if (returning) recheck();
+    });
+    return () => sub.remove();
+  }, [recheck]);
+
+  // Android: location turned on from the notification shade pauses nothing,
+  // so 'change' never fires; the window regaining focus does.
+  useEffect(() => {
+    if (!servicesOff || Platform.OS !== 'android') return undefined;
+    const sub = AppState.addEventListener('focus', recheck);
+    return () => sub.remove();
+  }, [servicesOff, recheck]);
+
+  const preciseAction = useMemo(() => {
+    if (approximateNext === null || approximateNext === 'none') return null;
+    if (Platform.OS === 'android' && approximateNext === 'ask') {
+      return {
+        label: t('driver.usePreciseLocation'),
+        hint: t('driver.a11yUsePreciseLocationHint'),
+        onPress: () => {
+          void upgradeToPrecise();
+        },
+      };
+    }
+    return {
+      label: t('driver.openSettings'),
+      hint: t('driver.a11yOpenSettingsHint'),
+      onPress: () => {
+        void openSettings().catch(() => Linking.openSettings());
+      },
+    };
+  }, [approximateNext, t, upgradeToPrecise]);
+
+  const turnOnAction = useMemo(
+    () =>
+      Platform.OS === 'android'
+        ? {
+            label: t('driver.turnOnLocation'),
+            hint: t('driver.a11yTurnOnLocationHint'),
+            onPress: openLocationSettings,
+          }
+        : null,
+    [t],
+  );
 
   // ── Server state ─────────────────────────────────────────────────────────
 
@@ -397,7 +600,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
     );
   }
 
-  if (permState === 'denied' || permState === 'blocked') {
+  if (permState === 'denied' || permState === 'blocked' || permState === 'restricted') {
     return (
       <PermissionView
         state={permState}
@@ -444,34 +647,48 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
 
   // The status bar stays mounted in every state below so the driver can always
   // go online/offline and reach their earnings.
+  // Location off with a list on screen says so above it; with no fix yet, the
+  // waiting state below says it instead.
+  const notice =
+    servicesOff && hasCoords
+      ? { message: t('driver.locationServicesOff'), action: turnOnAction }
+      : approximateNext !== null
+        ? { message: t('driver.approximateLocation'), action: preciseAction }
+        : null;
+
   const statusBar = (
-    <View style={styles.statusBar}>
-      <View
-        style={[styles.statusDot, isOnline ? styles.statusDotOnline : styles.statusDotOffline]}
-      />
-      <Text style={styles.statusText}>{isOnline ? t('driver.online') : t('driver.offline')}</Text>
+    <>
+      <View style={styles.statusBar}>
+        <View
+          style={[styles.statusDot, isOnline ? styles.statusDotOnline : styles.statusDotOffline]}
+        />
+        <Text style={styles.statusText}>{isOnline ? t('driver.online') : t('driver.offline')}</Text>
 
-      <Switch
-        value={isOnline}
-        onValueChange={next => setOnline(next)}
-        disabled={isTogglingStatus}
-        trackColor={{ false: colors.outlineVariant, true: colorTokens.base.success[300] }}
-        thumbColor={isOnline ? colors.success : colors.surface}
-        accessibilityLabel={isOnline ? t('driver.a11yGoOffline') : t('driver.a11yGoOnline')}
-        accessibilityHint={isOnline ? t('driver.a11yGoOfflineHint') : t('driver.a11yGoOnlineHint')}
-      />
+        <Switch
+          value={isOnline}
+          onValueChange={next => setOnline(next)}
+          disabled={isTogglingStatus}
+          trackColor={{ false: colors.outlineVariant, true: colorTokens.base.success[300] }}
+          thumbColor={isOnline ? colors.success : colors.surface}
+          accessibilityLabel={isOnline ? t('driver.a11yGoOffline') : t('driver.a11yGoOnline')}
+          accessibilityHint={
+            isOnline ? t('driver.a11yGoOfflineHint') : t('driver.a11yGoOnlineHint')
+          }
+        />
 
-      <TouchableOpacity
-        style={styles.earningsButton}
-        onPress={() => navigation.navigate('DriverEarnings')}
-        activeOpacity={0.75}
-        accessibilityRole='button'
-        accessibilityLabel={t('driver.a11yViewEarnings')}
-        accessibilityHint={t('driver.a11yViewEarningsHint')}
-      >
-        <Text style={styles.earningsButtonText}>{t('driver.earnings')}</Text>
-      </TouchableOpacity>
-    </View>
+        <TouchableOpacity
+          style={styles.earningsButton}
+          onPress={() => navigation.navigate('DriverEarnings')}
+          activeOpacity={0.75}
+          accessibilityRole='button'
+          accessibilityLabel={t('driver.a11yViewEarnings')}
+          accessibilityHint={t('driver.a11yViewEarningsHint')}
+        >
+          <Text style={styles.earningsButtonText}>{t('driver.earnings')}</Text>
+        </TouchableOpacity>
+      </View>
+      {notice !== null && <LocationNotice message={notice.message} action={notice.action} />}
+    </>
   );
 
   // An active delivery takes over the screen: the driver may only carry one
@@ -503,7 +720,25 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
       <View style={styles.container}>
         {statusBar}
         <View style={styles.centerContainer}>
-          {gpsError ? (
+          {servicesOff ? (
+            <>
+              <Text style={styles.errorIcon}>📍</Text>
+              <Text style={styles.loadingTitle}>{t('driver.locationOffTitle')}</Text>
+              <Text style={styles.loadingSubtitle}>{t('driver.locationServicesOff')}</Text>
+              {turnOnAction !== null && (
+                <TouchableOpacity
+                  testID='driver-turn-on-location'
+                  style={styles.permissionButton}
+                  onPress={turnOnAction.onPress}
+                  activeOpacity={0.8}
+                  accessibilityRole='button'
+                  accessibilityHint={turnOnAction.hint}
+                >
+                  <Text style={styles.permissionButtonText}>{turnOnAction.label}</Text>
+                </TouchableOpacity>
+              )}
+            </>
+          ) : gpsError ? (
             <>
               <Text style={styles.errorIcon}>📡</Text>
               <Text style={styles.loadingTitle}>{t('driver.gpsWeak')}</Text>
@@ -640,7 +875,22 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     earningsButtonText: { fontSize: fontSize.sm, fontWeight: '600', color: c.primary },
 
+    // ── Location notice ──
+    locationNotice: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: sp.sm,
+      paddingHorizontal: sp.md,
+      paddingVertical: sp.sm,
+      backgroundColor: colorTokens.base.warning[50],
+      borderBottomWidth: 1,
+      borderColor: WARNING,
+    },
+    locationNoticeText: { flex: 1, fontSize: fontSize.sm, color: c.onSurface },
+    locationNoticeAction: { fontSize: fontSize.sm, fontWeight: '700', color: c.primary },
+
     // ── Active delivery banner ──
+
     activeOnlyContainer: { flex: 1, padding: sp.md },
     activeBanner: {
       flexDirection: 'row',

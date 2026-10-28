@@ -1,11 +1,12 @@
 import { configureStore } from '@reduxjs/toolkit';
 import Geolocation from '@react-native-community/geolocation';
-import { request } from 'react-native-permissions';
+import { Platform } from 'react-native';
+import { check, checkMultiple, request, requestMultiple } from 'react-native-permissions';
 
-import { getLastKnownLocation } from '@/native/LastKnownLocation';
+import { getLastKnownLocation, isLocationEnabled } from '@/native/LastKnownLocation';
 import { resetInFlightPositionRequestForTests } from '@/services/location/getCurrentPositionOnce';
 
-import locationReducer, { requestLocationAsync } from '../locationSlice';
+import locationReducer, { checkPermissionAsync, requestLocationAsync } from '../locationSlice';
 
 /**
  * `requestLocationAsync` must issue exactly ONE getCurrentPosition call.
@@ -34,8 +35,14 @@ import locationReducer, { requestLocationAsync } from '../locationSlice';
 jest.mock('react-native-permissions', () => ({
   request: jest.fn(),
   check: jest.fn(),
+  checkLocationAccuracy: jest.fn(async () => 'full'),
+  checkMultiple: jest.fn(),
+  requestMultiple: jest.fn(),
   PERMISSIONS: {
-    ANDROID: { ACCESS_FINE_LOCATION: 'android.permission.ACCESS_FINE_LOCATION' },
+    ANDROID: {
+      ACCESS_FINE_LOCATION: 'android.permission.ACCESS_FINE_LOCATION',
+      ACCESS_COARSE_LOCATION: 'android.permission.ACCESS_COARSE_LOCATION',
+    },
     IOS: { LOCATION_WHEN_IN_USE: 'ios.permission.LOCATION_WHEN_IN_USE' },
   },
   RESULTS: {
@@ -58,6 +65,8 @@ jest.mock('@react-native-community/geolocation', () => ({
 
 jest.mock('@/native/LastKnownLocation', () => ({
   getLastKnownLocation: jest.fn(),
+  // Android answers; iOS (no such method) and a native failure answer null.
+  isLocationEnabled: jest.fn(async () => true),
 }));
 
 jest.mock('@/utils/logger', () => ({
@@ -75,6 +84,14 @@ const mockGetLastKnownLocation = getLastKnownLocation as jest.MockedFunction<
 type SuccessFn = Parameters<typeof Geolocation.getCurrentPosition>[0];
 type ErrorFn = NonNullable<Parameters<typeof Geolocation.getCurrentPosition>[1]>;
 
+/**
+ * Lets the thunk run up to the native call: permission, accuracy, cache. A
+ * count of hops tied to today's awaits broke when the permission read gained one.
+ */
+const settle = async (): Promise<void> => {
+  for (let hop = 0; hop < 20; hop += 1) await Promise.resolve();
+};
+
 const makeStore = () => configureStore({ reducer: { location: locationReducer } });
 
 const position = (latitude: number, longitude: number, accuracy = 12) =>
@@ -82,6 +99,7 @@ const position = (latitude: number, longitude: number, accuracy = 12) =>
 
 /** Grants permission and reports no usable native cache — the fresh-install state. */
 const arrangeFreshInstall = (): void => {
+  jest.mocked(check).mockResolvedValue('denied' as Awaited<ReturnType<typeof check>>);
   mockRequest.mockResolvedValue('granted' as Awaited<ReturnType<typeof request>>);
   mockGetLastKnownLocation.mockResolvedValue(null);
 };
@@ -100,6 +118,10 @@ describe('requestLocationAsync issues a single position request', () => {
     // request pending would otherwise have the next test JOIN it instead of
     // issuing its own call.
     resetInFlightPositionRequestForTests();
+    // clearAllMocks keeps implementations: a test that changes these must not
+    // hand its answer to the next one.
+    jest.mocked(check).mockReset();
+    jest.mocked(isLocationEnabled).mockReset().mockResolvedValue(true);
   });
 
   it('calls getCurrentPosition exactly once', async () => {
@@ -110,9 +132,7 @@ describe('requestLocationAsync issues a single position request', () => {
     const store = makeStore();
 
     const pending = store.dispatch(requestLocationAsync());
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
 
     expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
 
@@ -139,6 +159,93 @@ describe('requestLocationAsync issues a single position request', () => {
     expect(requestLocationAsync.fulfilled.match(action)).toBe(true);
   });
 
+  it('says location is off for the whole phone, and asks Play Services for nothing', async () => {
+    arrangeFreshInstall();
+    jest.mocked(isLocationEnabled).mockResolvedValueOnce(false);
+    const store = makeStore();
+
+    const action = await store.dispatch(requestLocationAsync());
+
+    // A request now would only wait out its timeout for a fix that cannot come.
+    expect(mockGetCurrentPosition).not.toHaveBeenCalled();
+    expect(requestLocationAsync.rejected.match(action)).toBe(true);
+    expect(store.getState().location.error).toBe('locationServicesOff');
+    // The permission is granted: services off is not a refusal.
+    expect(store.getState().location.permissionStatus).toBe('granted');
+  });
+
+  it('says location is off when it is turned off during the search', async () => {
+    arrangeFreshInstall();
+    // On at the start; the native request then ends at once (code 2).
+    jest.mocked(isLocationEnabled).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const cb = captureCallbacks();
+    mockGetCurrentPosition.mockImplementation(() => undefined);
+    const store = makeStore();
+
+    const pending = store.dispatch(requestLocationAsync());
+    await settle();
+    cb.error()({ code: 2, message: 'Location is turned off' } as never);
+    await pending;
+
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(store.getState().location.error).toBe('locationServicesOff');
+  });
+
+  it('still uses a fresh native cache while location is off', async () => {
+    arrangeFreshInstall();
+    jest.mocked(isLocationEnabled).mockResolvedValueOnce(false);
+    mockGetLastKnownLocation.mockResolvedValue({
+      latitude: 35.7667,
+      longitude: 10.6004,
+      accuracy: 20,
+      timestamp: Date.now(),
+    });
+    const store = makeStore();
+
+    const action = await store.dispatch(requestLocationAsync());
+
+    expect(requestLocationAsync.fulfilled.match(action)).toBe(true);
+    expect(mockGetCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it('tries for a fix when it cannot tell whether location is on (iOS, a native failure)', async () => {
+    arrangeFreshInstall();
+    jest.mocked(isLocationEnabled).mockResolvedValueOnce(null);
+    mockGetCurrentPosition.mockImplementation(() => undefined);
+    const cb = captureCallbacks();
+    const store = makeStore();
+
+    const pending = store.dispatch(requestLocationAsync());
+    await settle();
+    cb.success()(position(36.8065, 10.1815));
+    await pending;
+
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a restricted location (iOS parental controls) apart from a refusal, without prompting', async () => {
+    jest.mocked(check).mockResolvedValue('unavailable' as Awaited<ReturnType<typeof check>>);
+    const store = makeStore();
+
+    await store.dispatch(requestLocationAsync());
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockGetCurrentPosition).not.toHaveBeenCalled();
+    expect(store.getState().location.permissionStatus).toBe('restricted');
+    expect(store.getState().location.error).toBe('permissionRestricted');
+  });
+
+  it('reads a refusal as blocked when it needs the settings', async () => {
+    jest.mocked(check).mockResolvedValue('blocked' as Awaited<ReturnType<typeof check>>);
+    const store = makeStore();
+
+    await store.dispatch(requestLocationAsync());
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(store.getState().location.permissionStatus).toBe('blocked');
+    expect(store.getState().location.error).toBe('permissionNotGranted');
+  });
+
   it('does not request a position when permission is refused', async () => {
     mockRequest.mockResolvedValue('denied' as Awaited<ReturnType<typeof request>>);
     const store = makeStore();
@@ -158,9 +265,7 @@ describe('requestLocationAsync issues a single position request', () => {
     const store = makeStore();
 
     const pending = store.dispatch(requestLocationAsync());
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     cb.success()(position(36.8065, 10.1815));
     await pending;
 
@@ -171,6 +276,85 @@ describe('requestLocationAsync issues a single position request', () => {
     expect(store.getState().location.source).toBe('gps');
   });
 
+  it('browses with the Android approximate grant: nearby offers need no door', async () => {
+    arrangeFreshInstall();
+    jest
+      .spyOn(Platform, 'select')
+      .mockImplementation(
+        (spec: Record<string, unknown>) =>
+          ('android' in spec ? spec['android'] : spec['default']) as never,
+      );
+    // Not asked yet, then the user picks Approximate. FINE asked alone is what
+    // the old code did.
+    jest.mocked(checkMultiple).mockResolvedValue({
+      'android.permission.ACCESS_FINE_LOCATION': 'denied',
+      'android.permission.ACCESS_COARSE_LOCATION': 'denied',
+    } as never);
+    mockRequest.mockResolvedValue('denied' as Awaited<ReturnType<typeof request>>);
+    jest.mocked(requestMultiple).mockResolvedValue({
+      'android.permission.ACCESS_FINE_LOCATION': 'denied',
+      'android.permission.ACCESS_COARSE_LOCATION': 'granted',
+    } as never);
+    const cb = captureCallbacks();
+    mockGetCurrentPosition.mockImplementation(() => undefined);
+    const store = makeStore();
+
+    const pending = store.dispatch(requestLocationAsync());
+    await settle();
+    cb.success()(position(36.8065, 10.1815));
+    await pending;
+
+    expect(store.getState().location.coordinates).toEqual({
+      latitude: 36.8065,
+      longitude: 10.1815,
+    });
+    jest.restoreAllMocks();
+  });
+
+  it('does not ask again over an approximate grant: checkout asks to upgrade, on a tap', async () => {
+    arrangeFreshInstall();
+    jest
+      .spyOn(Platform, 'select')
+      .mockImplementation(
+        (spec: Record<string, unknown>) =>
+          ('android' in spec ? spec['android'] : spec['default']) as never,
+      );
+    jest.mocked(checkMultiple).mockResolvedValue({
+      'android.permission.ACCESS_FINE_LOCATION': 'denied',
+      'android.permission.ACCESS_COARSE_LOCATION': 'granted',
+    } as never);
+    const cb = captureCallbacks();
+    mockGetCurrentPosition.mockImplementation(() => undefined);
+    const store = makeStore();
+
+    const pending = store.dispatch(requestLocationAsync());
+    await settle();
+    cb.success()(position(36.8065, 10.1815));
+    await pending;
+
+    expect(requestMultiple).not.toHaveBeenCalled();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(store.getState().location.permissionStatus).toBe('granted');
+    jest.restoreAllMocks();
+  });
+
+  it('does not ask on iOS once granted', async () => {
+    arrangeFreshInstall();
+    jest.mocked(check).mockResolvedValue('granted' as Awaited<ReturnType<typeof check>>);
+    mockGetLastKnownLocation.mockResolvedValue({
+      latitude: 35.7667,
+      longitude: 10.6004,
+      accuracy: 20,
+      timestamp: Date.now(),
+    });
+    const store = makeStore();
+
+    await store.dispatch(requestLocationAsync());
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(store.getState().location.permissionStatus).toBe('granted');
+  });
+
   it('surfaces a translatable error code when the provider fails', async () => {
     arrangeFreshInstall();
     const cb = captureCallbacks();
@@ -178,9 +362,7 @@ describe('requestLocationAsync issues a single position request', () => {
     const store = makeStore();
 
     const pending = store.dispatch(requestLocationAsync());
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     cb.error()({ code: 3, message: 'GPS_UNAVAILABLE' } as Parameters<ErrorFn>[0]);
     await pending;
 
@@ -203,13 +385,28 @@ describe('requestLocationAsync issues a single position request', () => {
     const store = makeStore();
 
     const pending = store.dispatch(requestLocationAsync());
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     cb.error()({ code, message: 'native text' } as Parameters<ErrorFn>[0]);
     await pending;
 
     expect(store.getState().location.error).toBe(expected);
+  });
+
+  it('marks location refused when the fix is refused after the permission read granted', async () => {
+    // Revoked between the permission read and the fix: the app must not keep
+    // believing it has location, or it never asks again.
+    arrangeFreshInstall();
+    const cb = captureCallbacks();
+    mockGetCurrentPosition.mockImplementation(() => undefined);
+    const store = makeStore();
+
+    const pending = store.dispatch(requestLocationAsync());
+    await settle();
+    cb.error()({ code: 1, message: 'revoked' } as Parameters<ErrorFn>[0]);
+    await pending;
+
+    expect(store.getState().location.error).toBe('permissionDenied');
+    expect(store.getState().location.permissionStatus).toBe('denied');
   });
 
   it('reports a refused permission prompt as permissionNotGranted', async () => {
@@ -230,9 +427,7 @@ describe('requestLocationAsync issues a single position request', () => {
     const store = makeStore();
 
     const pending = store.dispatch(requestLocationAsync());
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     cb.success()(position(36.8065, 10.1815));
     await pending;
 
@@ -272,9 +467,7 @@ describe('requestLocationAsync timeout', () => {
 
     const pending = store.dispatch(requestLocationAsync());
     // Let the permission + native-cache awaits drain before the timer matters.
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
 
     jest.advanceTimersByTime(30_000);
     const action = await pending;
@@ -285,5 +478,41 @@ describe('requestLocationAsync timeout', () => {
     expect(requestLocationAsync.rejected.match(action)).toBe(true);
     expect(store.getState().location.isLoading).toBe(false);
     expect(store.getState().location.error).toBe('timeout');
+  });
+});
+
+describe('checkPermissionAsync', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest
+      .spyOn(Platform, 'select')
+      .mockImplementation(
+        (spec: Record<string, unknown>) =>
+          ('android' in spec ? spec['android'] : spec['default']) as never,
+      );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ['precise', 'granted', 'granted', 'granted'],
+    ['approximate (Android 12+ "Approximate")', 'denied', 'granted', 'granted'],
+    ['not asked yet', 'denied', 'denied', 'denied'],
+    ['blocked', 'blocked', 'blocked', 'blocked'],
+    ['restricted (a managed device)', 'unavailable', 'unavailable', 'restricted'],
+  ] as const)('reads %s on Android as %s', async (_label, fine, coarse, expected) => {
+    jest.mocked(checkMultiple).mockResolvedValue({
+      'android.permission.ACCESS_FINE_LOCATION': fine,
+      'android.permission.ACCESS_COARSE_LOCATION': coarse,
+    } as never);
+    const store = makeStore();
+
+    await store.dispatch(checkPermissionAsync());
+
+    expect(store.getState().location.permissionStatus).toBe(expected);
+    // Reading never prompts.
+    expect(requestMultiple).not.toHaveBeenCalled();
   });
 });

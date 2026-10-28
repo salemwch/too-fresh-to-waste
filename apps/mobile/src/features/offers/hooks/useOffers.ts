@@ -11,8 +11,9 @@ import { useCallback } from 'react';
 import { Logger } from '@/utils/logger';
 
 import { offersService } from '../services/offersService';
+import { retryOfferLoad } from '../utils/offerLoadError';
 
-import { OFFERS_QUERY_ROOT } from './offerQueryRoots';
+import { OFFERS_QUERY_ROOT, offerDetailQueryKey } from './offerQueryRoots';
 
 import type { OfferListItem, OfferSearchParams, OffersResponse, Offer } from '../types/offer.types';
 import { Freshness } from '@/lib/react-query/freshness';
@@ -66,7 +67,7 @@ const offerKeys = {
   lists: () => [...offerKeys.all, 'list'] as const,
   list: (filters: OfferSearchParams) => [...offerKeys.lists(), filters] as const,
   details: () => [...offerKeys.all, 'detail'] as const,
-  detail: (id: string) => [...offerKeys.details(), id] as const,
+  detail: offerDetailQueryKey,
   pickupToday: (limit: number, dateStr: string) =>
     [...offerKeys.all, 'pickup-today', limit, dateStr] as const,
   pickupTomorrow: (limit: number, dateStr: string) =>
@@ -112,7 +113,9 @@ export function useOffer(
     enabled: !!offerId,
     staleTime: Freshness.STANDARD,
     gcTime: 1000 * 60 * 30, // Keep in cache for 30 minutes
-    retry: 2, // Retry failed requests twice
+    // Every observer of this key retries alike: twice, never a 404 / 410 (the
+    // offer is gone, and asking again only delays saying so).
+    retry: retryOfferLoad,
     ...options,
   });
 }

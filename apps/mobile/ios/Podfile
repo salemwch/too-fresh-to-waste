@@ -10,8 +10,12 @@ node_require('react-native-permissions/scripts/setup.rb')
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
+# LocationAccuracy: checkLocationAccuracy / requestLocationAccuracy (Precise
+# Location, temporary full accuracy at checkout). Without it both reject, and
+# the app reads every grant as approximate (it never assumes precise).
 setup_permissions([
   'Camera',
+  'LocationAccuracy',
   'LocationWhenInUse',
   'Notifications',
   'PhotoLibrary',

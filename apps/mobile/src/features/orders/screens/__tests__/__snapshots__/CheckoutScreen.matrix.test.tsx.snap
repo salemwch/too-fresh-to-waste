@@ -4856,13 +4856,8 @@ exports[`CheckoutScreen no stored user location no-user-location standard-light-
 }
 `;
 
-exports[`CheckoutScreen offer gone offer-not-found large-light-en 1`] = `
+exports[`CheckoutScreen offer could not be loaded offer-load-failed large-light-en 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -4871,13 +4866,59 @@ exports[`CheckoutScreen offer gone offer-not-found large-light-en 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
     "@color": "#D32F2F",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
     "backgroundColor": "#1E4448",
     "borderColor": "#1E4448",
     "borderRadius": 8,
@@ -4888,27 +4929,597 @@ exports[`CheckoutScreen offer gone offer-not-found large-light-en 1`] = `
     "paddingHorizontal": 24,
     "paddingVertical": 16,
   },
-  "View[0]/View[2]/View[0]/View[0]": {
+}
+`;
+
+exports[`CheckoutScreen offer could not be loaded offer-load-failed small-dark-en 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#D32F2F",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
     "flexDirection": "row",
   },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#212121",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#54ACB5",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
+    "backgroundColor": "#54ACB5",
+    "borderColor": "#54ACB5",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+}
+`;
+
+exports[`CheckoutScreen offer could not be loaded offer-load-failed small-light-en 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#D32F2F",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
     "fontWeight": "500",
     "letterSpacing": 0.25,
     "lineHeight": 21,
     "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+}
+`;
+
+exports[`CheckoutScreen offer could not be loaded offer-load-failed standard-dark-ar 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#D32F2F",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#212121",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#54ACB5",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
+    "backgroundColor": "#54ACB5",
+    "borderColor": "#54ACB5",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+}
+`;
+
+exports[`CheckoutScreen offer could not be loaded offer-load-failed standard-dark-en 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#D32F2F",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#212121",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#54ACB5",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
+    "backgroundColor": "#54ACB5",
+    "borderColor": "#54ACB5",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+}
+`;
+
+exports[`CheckoutScreen offer could not be loaded offer-load-failed standard-light-ar 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#D32F2F",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+}
+`;
+
+exports[`CheckoutScreen offer could not be loaded offer-load-failed standard-light-en 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#D32F2F",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+}
+`;
+
+exports[`CheckoutScreen offer could not be loaded offer-load-failed standard-light-fr 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#D32F2F",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[4]/View[0]": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+  "View[0]/View[4]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[4]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-load-failed": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-retry": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
+  },
+}
+`;
+
+exports[`CheckoutScreen offer gone offer-not-found large-light-en 1`] = `
+{
+  "View[0]/Text[1]": {
+    "color": "#212121",
+    "fontSize": 18,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 27,
+    "textAlign": "center",
+  },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "View[0]/View[0]/Icon[0]": {
+    "@color": "#1E4448",
+    "height": 64,
+    "textAlign": "center",
+    "width": 64,
+  },
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 40,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 16,
   },
 }
 `;
 
 exports[`CheckoutScreen offer gone offer-not-found small-dark-en 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -4917,13 +5528,37 @@ exports[`CheckoutScreen offer gone offer-not-found small-dark-en 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
-    "@color": "#D32F2F",
+    "@color": "#1E4448",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#212121",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
     "backgroundColor": "#54ACB5",
     "borderColor": "#54ACB5",
     "borderRadius": 8,
@@ -4933,28 +5568,12 @@ exports[`CheckoutScreen offer gone offer-not-found small-dark-en 1`] = `
     "opacity": 1,
     "paddingHorizontal": 24,
     "paddingVertical": 16,
-  },
-  "View[0]/View[2]/View[0]/View[0]": {
-    "flexDirection": "row",
-  },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
-    "color": "#212121",
-    "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
-    "textAlign": "center",
   },
 }
 `;
 
 exports[`CheckoutScreen offer gone offer-not-found small-light-en 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -4963,13 +5582,37 @@ exports[`CheckoutScreen offer gone offer-not-found small-light-en 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
-    "@color": "#D32F2F",
+    "@color": "#1E4448",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
     "backgroundColor": "#1E4448",
     "borderColor": "#1E4448",
     "borderRadius": 8,
@@ -4979,28 +5622,12 @@ exports[`CheckoutScreen offer gone offer-not-found small-light-en 1`] = `
     "opacity": 1,
     "paddingHorizontal": 24,
     "paddingVertical": 16,
-  },
-  "View[0]/View[2]/View[0]/View[0]": {
-    "flexDirection": "row",
-  },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
-    "color": "#FFFFFF",
-    "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
-    "textAlign": "center",
   },
 }
 `;
 
 exports[`CheckoutScreen offer gone offer-not-found standard-dark-ar 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -5009,13 +5636,37 @@ exports[`CheckoutScreen offer gone offer-not-found standard-dark-ar 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
-    "@color": "#D32F2F",
+    "@color": "#1E4448",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#212121",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
     "backgroundColor": "#54ACB5",
     "borderColor": "#54ACB5",
     "borderRadius": 8,
@@ -5025,28 +5676,12 @@ exports[`CheckoutScreen offer gone offer-not-found standard-dark-ar 1`] = `
     "opacity": 1,
     "paddingHorizontal": 24,
     "paddingVertical": 16,
-  },
-  "View[0]/View[2]/View[0]/View[0]": {
-    "flexDirection": "row",
-  },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
-    "color": "#212121",
-    "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
-    "textAlign": "center",
   },
 }
 `;
 
 exports[`CheckoutScreen offer gone offer-not-found standard-dark-en 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -5055,13 +5690,37 @@ exports[`CheckoutScreen offer gone offer-not-found standard-dark-en 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
-    "@color": "#D32F2F",
+    "@color": "#1E4448",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#212121",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
     "backgroundColor": "#54ACB5",
     "borderColor": "#54ACB5",
     "borderRadius": 8,
@@ -5072,27 +5731,11 @@ exports[`CheckoutScreen offer gone offer-not-found standard-dark-en 1`] = `
     "paddingHorizontal": 24,
     "paddingVertical": 16,
   },
-  "View[0]/View[2]/View[0]/View[0]": {
-    "flexDirection": "row",
-  },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
-    "color": "#212121",
-    "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
-    "textAlign": "center",
-  },
 }
 `;
 
 exports[`CheckoutScreen offer gone offer-not-found standard-light-ar 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -5101,13 +5744,37 @@ exports[`CheckoutScreen offer gone offer-not-found standard-light-ar 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
-    "@color": "#D32F2F",
+    "@color": "#1E4448",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
     "backgroundColor": "#1E4448",
     "borderColor": "#1E4448",
     "borderRadius": 8,
@@ -5117,28 +5784,12 @@ exports[`CheckoutScreen offer gone offer-not-found standard-light-ar 1`] = `
     "opacity": 1,
     "paddingHorizontal": 24,
     "paddingVertical": 16,
-  },
-  "View[0]/View[2]/View[0]/View[0]": {
-    "flexDirection": "row",
-  },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
-    "color": "#FFFFFF",
-    "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
-    "textAlign": "center",
   },
 }
 `;
 
 exports[`CheckoutScreen offer gone offer-not-found standard-light-en 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -5147,13 +5798,37 @@ exports[`CheckoutScreen offer gone offer-not-found standard-light-en 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
-    "@color": "#D32F2F",
+    "@color": "#1E4448",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
     "backgroundColor": "#1E4448",
     "borderColor": "#1E4448",
     "borderRadius": 8,
@@ -5163,28 +5838,12 @@ exports[`CheckoutScreen offer gone offer-not-found standard-light-en 1`] = `
     "opacity": 1,
     "paddingHorizontal": 24,
     "paddingVertical": 16,
-  },
-  "View[0]/View[2]/View[0]/View[0]": {
-    "flexDirection": "row",
-  },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
-    "color": "#FFFFFF",
-    "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
-    "textAlign": "center",
   },
 }
 `;
 
 exports[`CheckoutScreen offer gone offer-not-found standard-light-fr 1`] = `
 {
-  "View[0]": {
-    "backgroundColor": "#FFFFFF",
-    "padding": 24,
-    "paddingTop": 0,
-  },
   "View[0]/Text[1]": {
     "color": "#212121",
     "fontSize": 18,
@@ -5193,13 +5852,37 @@ exports[`CheckoutScreen offer gone offer-not-found standard-light-fr 1`] = `
     "lineHeight": 27,
     "textAlign": "center",
   },
+  "View[0]/Text[2]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
   "View[0]/View[0]/Icon[0]": {
-    "@color": "#D32F2F",
+    "@color": "#1E4448",
     "height": 64,
     "textAlign": "center",
     "width": 64,
   },
-  "View[0]/View[2]/View[0]": {
+  "View[0]/View[3]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "View[0]/View[3]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0.25,
+    "lineHeight": 21,
+    "textAlign": "center",
+  },
+  "checkout-offer-gone": {
+    "backgroundColor": "#FFFFFF",
+    "padding": 24,
+    "paddingTop": 0,
+  },
+  "checkout-see-offers": {
     "backgroundColor": "#1E4448",
     "borderColor": "#1E4448",
     "borderRadius": 8,
@@ -5209,17 +5892,6 @@ exports[`CheckoutScreen offer gone offer-not-found standard-light-fr 1`] = `
     "opacity": 1,
     "paddingHorizontal": 24,
     "paddingVertical": 16,
-  },
-  "View[0]/View[2]/View[0]/View[0]": {
-    "flexDirection": "row",
-  },
-  "View[0]/View[2]/View[0]/View[0]/Text[0]": {
-    "color": "#FFFFFF",
-    "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
-    "textAlign": "center",
   },
 }
 `;

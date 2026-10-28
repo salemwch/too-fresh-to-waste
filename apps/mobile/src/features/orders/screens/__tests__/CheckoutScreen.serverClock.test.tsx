@@ -30,6 +30,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+/* The leave guard needs a navigator; these suites render the screen bare.
+ * The guard itself is tested against a real stack in CheckoutScreen.leaveGuard. */
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  usePreventRemove: jest.fn(),
+}));
+
 jest.mock('react-native-maps', () => {
   const { View } = jest.requireActual('react-native');
   return { __esModule: true, default: View, Marker: View, PROVIDER_GOOGLE: 'google' };
@@ -57,6 +64,7 @@ jest.mock('react-redux', () => {
       isLoading: false,
       error: null,
     },
+    location: { coordinates: null },
   };
   const useSelector = (selector: (s: unknown) => unknown) => selector(state);
   const useDispatch = () => jest.fn();
@@ -100,6 +108,7 @@ jest.mock('../../hooks/useCreateOrder', () => ({
 
 const navigation = {
   navigate: jest.fn(),
+  popToTop: jest.fn(),
   goBack: jest.fn(),
   dispatch: jest.fn(),
   addListener: () => () => undefined,
@@ -127,7 +136,9 @@ function setClocks(phoneMs: number) {
 }
 
 function renderCheckout() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0, gcTime: 0 } },
+  });
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider>

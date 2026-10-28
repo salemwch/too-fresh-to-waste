@@ -27,7 +27,6 @@ const SHEET_OVERLAP = 32;
 const ROUND_BUTTON = 44;
 const SLOT_ART_TILE = 32;
 const MAP_HEIGHT = 200;
-const MAP_PLACEHOLDER_HEIGHT = 120;
 const ADDRESS_ART_TILE = 44;
 
 export const PRIMARY = base.primary[500];
@@ -66,6 +65,7 @@ export const styles = StyleSheet.create({
     backgroundColor: SURFACE,
   },
   errorTitle: { textAlign: 'center', color: TEXT_STRONG },
+  errorBody: { textAlign: 'center', fontSize: fontSize.base, color: TEXT_MUTED },
 
   // Hero
   hero: {
@@ -191,17 +191,14 @@ export const styles = StyleSheet.create({
     // the tip's offset below its middle.
     paddingBottom: Math.round(MAP_PIN_SIZE * (2 * PIN_TIP_Y - 1)),
   },
-  mapPlaceholder: {
-    height: MAP_PLACEHOLDER_HEIGHT,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: base.primary[200],
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: sp.sm,
-  },
   deliveryAddress: { flexDirection: 'row', alignItems: 'center', gap: sp.md, marginTop: sp.sm },
+  /** A text button with a full touch target (§11). */
+  locateAction: {
+    minHeight: ROUND_BUTTON,
+    justifyContent: 'center',
+    paddingHorizontal: sp.sm,
+  },
+  locateActionText: { fontSize: fontSize.sm, fontWeight: '600', color: PRIMARY },
 
   paymentCard: { backgroundColor: CREAM, borderRadius: radius.lg, overflow: 'hidden' },
 
@@ -244,6 +241,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: sp.md,
   },
   errorText: { flex: 1, fontSize: fontSize.base, color: base.error[600] },
+  /** The stock notice: its words, then the one thing to do about it. */
+  stockNotice: { flex: 1, alignItems: 'flex-start' },
+  stockText: { fontSize: fontSize.base, color: base.error[600] },
   cta: {
     minHeight: 48,
     borderRadius: radius.md,

@@ -10,7 +10,9 @@
  */
 export const LOCATION_ERROR_CODES = [
   'permissionNotGranted',
+  'permissionRestricted',
   'permissionDenied',
+  'locationServicesOff',
   'positionUnavailable',
   'timeout',
   'unknown',

@@ -35,12 +35,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { offerDetailQueryKey } from '@/features/offers/hooks/offerQueryRoots';
 import { Logger } from '@/utils/logger';
 
 import { ordersService } from '../services/ordersService';
 import { OrderStatus } from '../types/order.types';
 import { myOrdersQueryKey, orderDetailQueryKey } from '../utils/orderQueryKeys';
 import { nextCheckDelay } from '../utils/paymentConfirmation';
+import { refreshOfferStock } from '../utils/refreshOfferStock';
 
 import type { PaymentCheckOutcome } from '../services/ordersService';
 import type { Order } from '../types/order.types';
@@ -149,13 +151,13 @@ export function usePaymentConfirmation({
       if (next.status !== OrderStatus.PENDING_PAYMENT && current?.status !== next.status) {
         // The list badge changes, and stock either sold or went back on sale.
         void queryClient.invalidateQueries({ queryKey: myOrdersQueryKey });
-        void queryClient.invalidateQueries({ queryKey: ['offers'] });
-        void queryClient.invalidateQueries({ queryKey: ['nearby-offers'] });
-        void queryClient.invalidateQueries({ queryKey: ['featured-offers'] });
         for (const item of next.items ?? []) {
           const offerId = typeof item.offerId === 'string' ? item.offerId : item.offerId._id;
-          if (offerId) void queryClient.invalidateQueries({ queryKey: ['offer', offerId] });
+          if (offerId)
+            void queryClient.invalidateQueries({ queryKey: offerDetailQueryKey(offerId) });
         }
+        // After the details: it leaves their fetches running, not doubled.
+        refreshOfferStock(queryClient);
       }
     },
     [orderId, queryClient],

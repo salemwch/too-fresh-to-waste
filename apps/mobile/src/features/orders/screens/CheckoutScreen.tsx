@@ -1,6 +1,6 @@
-import { CommonActions } from '@react-navigation/native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import React, { useState, useCallback, useEffect } from 'react';
+import { CommonActions, StackActions, usePreventRemove } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -17,12 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Button, Icon } from '@/design-system/components/atoms';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { getCurrentPositionOnce } from '@/services/location/getCurrentPositionOnce';
 import { serverNow } from '@/services/serverClock';
 import { selectAuthUser, selectIsPhoneVerified } from '@/features/auth/store/authSlice';
-import { offersService } from '@/features/offers/services/offersService';
+import { offerDetailQueryKey } from '@/features/offers/hooks/offerQueryRoots';
+import { useOffer } from '@/features/offers/hooks/useOffers';
 import { nearbyOffersService } from '@/features/offers/services/nearbyOffersService';
 import { isPickupTomorrow } from '@/features/offers/utils/offerDetails';
+import { isOfferGone } from '@/features/offers/utils/offerLoadError';
 import { useAppSelector } from '@/hooks';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { usePressGuard } from '@/hooks/usePressGuard';
@@ -42,8 +43,11 @@ import { PhoneVerificationModal } from '../components/PhoneVerificationModal';
 import { SkeletonCheckoutScreen } from '../components/SkeletonCheckoutScreen';
 import { useEntrance } from '../hooks/useCheckoutMotion';
 import { useCreateOrder } from '../hooks/useCreateOrder';
+import { useDeliveryPoint } from '../hooks/useDeliveryPoint';
 import { ARABIC_SCRIPT, checkoutSummary } from '../utils/checkoutSummary';
 import { computeCheckoutPricing, quoteDeliveryFee } from '../utils/checkoutPricing';
+import { offerStock, type OfferStock } from '../utils/offerStock';
+import { refreshOfferStock } from '../utils/refreshOfferStock';
 
 import {
   ADDRESS_ART_SIZE,
@@ -59,10 +63,13 @@ import {
   styles,
 } from './CheckoutScreen.styles';
 
+import type { LatLng, LocateAction, LocateStatus } from '../hooks/useDeliveryPoint';
 import type { CreateOrderDto, Order } from '../types/order.types';
 import type { MainStackParamList, PaymentReturn } from '@/navigation/types';
+import type { RootState } from '@/store';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { Region } from 'react-native-maps';
 
 type CheckoutScreenNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Checkout'>;
 type CheckoutScreenRouteProp = RouteProp<MainStackParamList, 'Checkout'>;
@@ -79,6 +86,57 @@ const BAG_DROP = 24;
 const PIN_DROP = 28;
 const REVEAL_RISE = 8;
 
+/** Where the map starts with no stored location and no shop: central Tunis. */
+const CITY_FALLBACK: LatLng = { lat: 36.8065, lng: 10.1815 };
+/** About one street around the point. */
+const MAP_SPAN = 0.005;
+const MAP_MOVE_MS = 400;
+
+/** GPS statuses where the delivery point is the user's to set (DESIGN.md §19-E44). */
+const LOCATE_BY_HAND: readonly LocateStatus[] = [
+  'approximate',
+  'denied',
+  'blocked',
+  'restricted',
+  'servicesOff',
+  'failed',
+];
+
+/** The words for an offer that cannot take this order; `fewer` has its own. */
+const STOCK_MESSAGE_KEY: Record<Exclude<OfferStock['kind'], 'ok' | 'fewer'>, string> = {
+  soldOut: 'checkout.offerSoldOut',
+  expired: 'checkout.offerExpired',
+  unavailable: 'checkout.offerGoneTitle',
+};
+
+const STOCK_OK: OfferStock = Object.freeze({ kind: 'ok' });
+
+const locateMessageKey = (status: LocateStatus): string => {
+  switch (status) {
+    case 'failed':
+      return 'checkout.locationNotFound';
+    case 'approximate':
+      return 'checkout.locationApproximate';
+    case 'restricted':
+      return 'checkout.locationRestricted';
+    case 'servicesOff':
+      return 'checkout.locationServicesOff';
+    default:
+      return 'checkout.locationOff';
+  }
+};
+
+const locateActionKey = (action: NonNullable<LocateAction>, status: LocateStatus): string => {
+  if (action === 'settings') {
+    return status === 'servicesOff' ? 'checkout.turnOnLocation' : 'checkout.openSettings';
+  }
+  if (status === 'failed') return 'common.tryAgain';
+  if (status === 'approximate') return 'checkout.usePreciseLocation';
+  return 'checkout.useMyLocation';
+};
+
+const selectStoredCoordinates = (state: RootState) => state.location.coordinates;
+
 export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, route }) => {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -93,7 +151,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const isPhoneVerified = useAppSelector(selectIsPhoneVerified);
   const authUser = useAppSelector(selectAuthUser);
 
-  const [quantity] = useState(initialQuantity);
+  // Starts at what offer details chose; lowered only by the user, to the bags
+  // left ("Take N"), when this open's fetch finds fewer.
+  const [quantity, setQuantity] = useState(initialQuantity);
   const [selectedFulfillment, setSelectedFulfillment] = useState<'pickup' | 'delivery'>('pickup');
   const [selectedPayment, setSelectedPayment] = useState<'cash' | 'online'>('cash');
   const [customerNotes] = useState('');
@@ -116,8 +176,8 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     if (payingOnline) return 'online';
     return selectedFulfillment === 'delivery' ? 'pay_on_delivery' : 'cash_on_pickup';
   })();
-  const [deliveryPin, setDeliveryPin] = useState<{ lat: number; lng: number } | null>(null);
   const [deliveryAddressText, setDeliveryAddressText] = useState<string>('');
+  const sentAddress = useRef<{ at: LatLng; city: string } | null>(null);
 
   const [successModalVisible, setSuccessModalVisible] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
@@ -127,20 +187,47 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const [paymentSheetVisible, setPaymentSheetVisible] = useState(false);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
 
-  const { data: offer, isLoading: isLoadingOffer } = useQuery({
-    queryKey: ['offer', offerId],
-    queryFn: ({ signal }) => offersService.getOfferById(offerId, signal),
-  });
+  /*
+   * The same query as offer details, so coming from there the offer shows at
+   * once - and is fetched again behind it on every open, since the price, the
+   * bags left and the end time are what the user is about to agree to. An
+   * offer the API no longer has (404 / 410) is not retried; a load that may
+   * pass is, and then offers "Retry". Confirm waits for this open's own fetch:
+   * the copy from offer details can be minutes old (§19-E44).
+   */
+  const {
+    data: offer,
+    error: offerError,
+    refetch: refetchOffer,
+    isFetching: isFetchingOffer,
+    isFetchedAfterMount: offerFetchedHere,
+    isPaused: offerLoadPaused,
+  } = useOffer(offerId, { refetchOnMount: 'always' });
 
-  // Establishment coordinates from the populated offer (GeoJSON [lng, lat])
+  // Establishment coordinates from the populated offer (GeoJSON [lng, lat]);
+  // none rather than 0,0 when the pair is incomplete.
   const estCoords = (() => {
     const eid = offer?.establishmentId;
     if (typeof eid === 'object' && eid?.address?.coordinates?.coordinates) {
       const [lng, lat] = eid.address.coordinates.coordinates;
-      return { lat: lat ?? 0, lng: lng ?? 0 };
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        return { lat: Number(lat), lng: Number(lng) };
+      }
     }
     return null;
   })();
+
+  /*
+   * Delivery never waits on GPS (DESIGN.md §19-E44): the map starts at the
+   * stored location, else the shop, else the city, and the point is confirmed
+   * by a fix or by the user moving the map.
+   */
+  const stored = useAppSelector(selectStoredCoordinates);
+  const mapStart: LatLng = stored
+    ? { lat: stored.latitude, lng: stored.longitude }
+    : (estCoords ?? CITY_FALLBACK);
+  const delivery = useDeliveryPoint(selectedFulfillment === 'delivery', mapStart);
+  const deliveryPin = delivery.point;
 
   /*
    * Distance is shown - it is what the fee is priced from - but it gates
@@ -164,10 +251,48 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   // switch - and none with reduced motion.
   const pinFound = deliveryMode === 'delivery' && deliveryPin !== null;
   const heroIn = useEntrance(offer !== undefined, reduceMotion);
-  const pinIn = useEntrance(pinFound, reduceMotion);
+  const pinIn = useEntrance(deliveryMode === 'delivery', reduceMotion);
   const mapIn = useEntrance(pinFound, reduceMotion, 'timing');
   const pickupIn = useEntrance(deliveryMode === 'pickup', reduceMotion, 'timing');
   const locatingIn = useEntrance(locatingDelivery, reduceMotion, 'timing');
+
+  /*
+   * The map moves to a GPS fix; the user's own moves need nothing. A drag is
+   * known by `onPanDrag` (both providers) or `isGesture` (Google only); a move
+   * with neither is weighed by distance in the hook.
+   */
+  const mapRef = useRef<MapView>(null);
+  const draggingMap = useRef(false);
+  const fixTarget = delivery.target;
+  useEffect(() => {
+    if (fixTarget === null) return;
+    mapRef.current?.animateToRegion(
+      {
+        latitude: fixTarget.lat,
+        longitude: fixTarget.lng,
+        latitudeDelta: MAP_SPAN,
+        longitudeDelta: MAP_SPAN,
+      },
+      reduceMotion ? 0 : MAP_MOVE_MS,
+    );
+  }, [fixTarget, reduceMotion]);
+  // A new map starts with no drag in progress, whatever the last one was doing.
+  const mapShown = delivery.center !== null;
+  useEffect(() => {
+    draggingMap.current = false;
+  }, [mapShown]);
+  const { onMapMoved } = delivery;
+  const handleRegionChangeComplete = useCallback(
+    (region: Region, details?: { isGesture?: boolean }) => {
+      const byUser = draggingMap.current || details?.isGesture === true;
+      draggingMap.current = false;
+      onMapMoved({ lat: region.latitude, lng: region.longitude }, byUser);
+    },
+    [onMapMoved],
+  );
+  const handlePanDrag = useCallback(() => {
+    draggingMap.current = true;
+  }, []);
 
   // ── Analytics: checkout_started (fires once when offer data is ready) ──────
   const offerId_stable = offerId; // avoid stale closure warning
@@ -183,69 +308,38 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offer?.id, offer?._id]);
 
-  // ── GPS permission + initial pin when delivery mode selected ─────────────
+  /*
+   * Reverse-geocode the delivery point (debounced). The address belongs to one
+   * point: it is cleared the moment the point moves and a late answer for an
+   * older point is dropped, so a confirm right after a drag never sends the
+   * previous street with the new coordinates (it sends the coordinates).
+   */
   useEffect(() => {
-    if (deliveryMode !== 'delivery') {
-      setDeliveryPin(null);
-      return;
-    }
+    setDeliveryAddressText('');
+    if (!deliveryPin) return undefined;
 
-    let active = true;
-
-    // One request, routed through getCurrentPositionOnce so it cannot overlap
-    // another screen's single-shot request — two overlapping ones crash the
-    // process (Play Services `NullPointerException: Listener must not be
-    // null`).
-    const acquirePin = async (): Promise<void> => {
-      try {
-        const { request, PERMISSIONS } = await import('react-native-permissions');
-        const result = await request(PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION);
-        if (result !== 'granted') return;
-      } catch {
-        // Permissions module unavailable — fall through and try anyway. The
-        // permission may already be granted, and the request below fails
-        // harmlessly if it is not.
-      }
-
-      try {
-        const fix = await getCurrentPositionOnce({ enableHighAccuracy: true, timeoutMs: 15_000 });
-        if (active) setDeliveryPin({ lat: fix.latitude, lng: fix.longitude });
-      } catch {
-        // No pin. The user can still place one manually on the map, so this
-        // must stay silent rather than surfacing a technical error.
-      }
-    };
-
-    void acquirePin();
-
-    return () => {
-      active = false;
-    };
-  }, [deliveryMode]);
-
-  // Reverse-geocode the delivery pin to get a real address (debounced)
-  useEffect(() => {
-    if (!deliveryPin) {
-      setDeliveryAddressText('');
-      return;
-    }
-
+    let current = true;
+    const coordinatesText = `${deliveryPin.lat.toFixed(5)}, ${deliveryPin.lng.toFixed(5)}`;
     const timer = setTimeout(() => {
       nearbyOffersService
         .reverseGeocode({ latitude: deliveryPin.lat, longitude: deliveryPin.lng })
         .then(addr => {
+          if (!current) return;
           const text =
             addr.formattedAddress ||
             [addr.street, addr.city, addr.postalCode].filter(Boolean).join(', ') ||
-            `${deliveryPin.lat.toFixed(5)}, ${deliveryPin.lng.toFixed(5)}`;
+            coordinatesText;
           setDeliveryAddressText(text);
         })
         .catch(() => {
-          setDeliveryAddressText(`${deliveryPin.lat.toFixed(5)}, ${deliveryPin.lng.toFixed(5)}`);
+          if (current) setDeliveryAddressText(coordinatesText);
         });
     }, 600);
 
-    return () => clearTimeout(timer);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
   }, [deliveryPin]);
 
   const {
@@ -280,15 +374,26 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       setSuccessModalVisible(true);
 
       // Invalidate in the background so inventory stays fresh across the app.
-      void queryClient.invalidateQueries({ queryKey: ['offer', offerId] });
-      void queryClient.invalidateQueries({ queryKey: ['offers'] });
-      void queryClient.invalidateQueries({ queryKey: ['nearby-offers'] });
-      void queryClient.invalidateQueries({ queryKey: ['featured-offers'] });
+      void queryClient.invalidateQueries({ queryKey: offerDetailQueryKey(offerId) });
+      refreshOfferStock(queryClient);
     },
     onError: error => {
       Logger.error('[CheckoutScreen] Order creation failed', {}, error);
+      // A refusal is often the offer changing (the last bags taken, the offer
+      // ended): fetch it again so the footer shows what is left now.
+      void refetchOffer({ cancelRefetch: false });
     },
   });
+
+  /*
+   * While the order is being placed, nothing leaves this screen: the close
+   * button is disabled, and this stops Android back and `goBack` (and, through
+   * native-stack's `preventNativeDismiss`, the iOS swipe). Its answer - the
+   * payment page for an online order, the success sheet otherwise - has to
+   * land here. Released the moment the request ends, success or failure; a
+   * retry keeps the attempt's Idempotency-Key, so it never doubles the order.
+   */
+  usePreventRemove(isCreatingOrder, () => undefined);
 
   // Prompt for phone number immediately when the user enters checkout without one
   useEffect(() => {
@@ -317,6 +422,21 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       return eid._id ?? eid.id ?? '';
     })();
 
+    // Every check below reads this open's own fetch: the copy offer details
+    // left may still show bags that are gone. A fetch that failed counts as
+    // none (TanStack marks it fetched all the same), so the copy is never
+    // trusted. Asked for again, joining a fetch still running.
+    if (!offerFetchedHere || offerError != null) {
+      setValidationError(t('checkout.offerNotLoaded'));
+      void refetchOffer({ cancelRefetch: false });
+      return;
+    }
+    // Confirm is disabled on each of these, and the footer's stock notice says
+    // why and what to do. Reached anyway after phone verification, which
+    // confirms on its own: no order, and no second message - the notice is
+    // already there, and an error set here would outlive it.
+    if (offerStock(offer, quantity).kind !== 'ok') return;
+
     // The server's time: it is the server that refuses an ended offer and a
     // pickupDate in the past, so a phone clock set behind or ahead must not
     // decide either.
@@ -328,7 +448,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
     const msUntilExpiry = offerEndTime.getTime() - now.getTime();
     if (msUntilExpiry < 30 * 1000) {
       setValidationError(t('checkout.offerExpired'));
-      await queryClient.invalidateQueries({ queryKey: ['offer', offerId] });
+      await queryClient.invalidateQueries({ queryKey: offerDetailQueryKey(offerId) });
       return;
     }
 
@@ -339,6 +459,21 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       pickupDateIso: pickupDate.toISOString(),
       pickupDateTimestamp: pickupDate.getTime(),
     });
+
+    /*
+     * For one point, the address sent is the one first sent. The API's
+     * Idempotency-Key covers the whole address, so a retry carrying the street
+     * the geocode found in between would count as a second order.
+     */
+    let deliveryCity = '';
+    if (deliveryMode === 'delivery' && deliveryPin) {
+      const sent = sentAddress.current;
+      deliveryCity =
+        sent !== null && sent.at.lat === deliveryPin.lat && sent.at.lng === deliveryPin.lng
+          ? sent.city
+          : deliveryAddressText || `${deliveryPin.lat.toFixed(5)}, ${deliveryPin.lng.toFixed(5)}`;
+      sentAddress.current = { at: deliveryPin, city: deliveryCity };
+    }
 
     const orderData: CreateOrderDto = {
       items: [{ offerId, quantity }],
@@ -353,12 +488,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       ...(customerNotes ? { customerNotes } : {}),
       ...(deliveryMode === 'delivery' && deliveryPin
         ? {
-            deliveryAddress: {
-              city:
-                deliveryAddressText ||
-                `${deliveryPin.lat.toFixed(5)}, ${deliveryPin.lng.toFixed(5)}`,
-              coordinates: deliveryPin,
-            },
+            deliveryAddress: { city: deliveryCity, coordinates: deliveryPin },
           }
         : {}),
     };
@@ -386,6 +516,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   }, [
     offer,
     offerId,
+    offerFetchedHere,
+    offerError,
+    refetchOffer,
     quantity,
     selectedPaymentMethod,
     customerNotes,
@@ -431,10 +564,8 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
       // Stock is held from the moment the pending-payment order exists, so
       // refresh it across the app whatever the payment does next.
-      void queryClient.invalidateQueries({ queryKey: ['offer', offerId] });
-      void queryClient.invalidateQueries({ queryKey: ['offers'] });
-      void queryClient.invalidateQueries({ queryKey: ['nearby-offers'] });
-      void queryClient.invalidateQueries({ queryKey: ['featured-offers'] });
+      void queryClient.invalidateQueries({ queryKey: offerDetailQueryKey(offerId) });
+      refreshOfferStock(queryClient);
 
       if (createdOrder) {
         const resetAction = CommonActions.reset({
@@ -533,21 +664,86 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   );
 
   const close = useCallback(() => navigation.goBack(), [navigation]);
+  // To Home, where the offers are: checkout opens from an offer page or from
+  // an order (Orders tab), and neither would show another offer.
+  const seeOtherOffers = useCallback(
+    () => navigation.dispatch(StackActions.popTo('MainTabs', { screen: 'Home' })),
+    [navigation],
+  );
+  const retryOffer = useCallback(() => {
+    void refetchOffer();
+  }, [refetchOffer]);
+  // "Take N": the bags left, as this open's fetch counted them. The rest of
+  // checkout (mode, point, payment) stays as it is.
+  const takeBagsLeft = useCallback(() => {
+    if (!offer) return;
+    const stockNow = offerStock(offer, quantity);
+    if (stockNow.kind !== 'fewer') return;
+    setQuantity(stockNow.left);
+    setValidationError(null);
+    haptic('selection');
+  }, [offer, quantity]);
 
-  if (isLoadingOffer) {
-    return <SkeletonCheckoutScreen onClose={close} />;
-  }
+  // The API no longer has it: true even over the copy from offer details. Not
+  // once an order is on its way: the offer can go (the last bag was this one)
+  // while the success modal or the payment sheet is open, and replacing the
+  // screen would close them before the order is shown.
+  const orderUnderway = isCreatingOrder || createdOrder !== null || paymentUrl !== null;
+  const offerGone = offerError != null && isOfferGone(offerError) && !orderUnderway;
 
-  if (!offer) {
+  if (!offer || offerGone) {
+    // Loading, including the automatic retries of a load that may pass. A
+    // load waiting for a connection (paused offline) has not got through.
+    if (!offerGone && offerError == null && !offerLoadPaused) {
+      return <SkeletonCheckoutScreen onClose={close} />;
+    }
+
+    // Gone is the answer, not a failure: say so and lead on. Anything else is
+    // a load that did not get through: say that, and offer to try again.
+    const gone = offerGone;
     return (
-      <View style={[styles.centerContainer, { paddingTop: insets.top }]}>
-        <Icon name='alert-circle' family='Ionicons' size={64} color={ERROR} />
-        <Text variant='title' size='lg' weight='bold' style={styles.errorTitle}>
-          {t('offers.offerNotFound')}
+      <View
+        style={[styles.centerContainer, { paddingTop: insets.top }]}
+        testID={gone ? 'checkout-offer-gone' : 'checkout-load-failed'}
+      >
+        <Icon
+          name={gone ? 'storefront-outline' : 'cloud-offline'}
+          family='Ionicons'
+          size={64}
+          color={gone ? PRIMARY : ERROR}
+        />
+        <Text
+          accessibilityRole='header'
+          variant='title'
+          size='lg'
+          weight='bold'
+          style={styles.errorTitle}
+        >
+          {t(gone ? 'checkout.offerGoneTitle' : 'checkout.loadFailedTitle')}
         </Text>
-        <Button variant='primary' size='md' onPress={close}>
-          {t('common.goBack')}
-        </Button>
+        <Text style={styles.errorBody}>
+          {t(gone ? 'checkout.offerGoneBody' : 'checkout.loadFailedBody')}
+        </Text>
+        {gone ? (
+          <Button variant='primary' size='md' onPress={seeOtherOffers} testID='checkout-see-offers'>
+            {t('checkout.seeOtherOffers')}
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant='primary'
+              size='md'
+              onPress={retryOffer}
+              loading={isFetchingOffer}
+              testID='checkout-retry'
+            >
+              {t('common.retry')}
+            </Button>
+            <Button variant='text' size='md' onPress={close}>
+              {t('common.goBack')}
+            </Button>
+          </>
+        )}
       </View>
     );
   }
@@ -567,8 +763,21 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const cashDetail =
     deliveryMode === 'delivery' ? 'checkout.payDriverAtDoor' : 'checkout.payShopDirectly';
   const sectionLabelStyle = [styles.sectionLabel, isArabic && styles.sectionLabelArabic];
-  const errorMessage = orderError ?? validationError;
-  const confirmBlocked = isCreatingOrder || feeUnknown;
+  // What the offer, as fetched on this open, allows: a failed or missing fetch
+  // proves nothing, and an order under way is past this question.
+  const offerChecked = offerFetchedHere && offerError == null;
+  const stock = offerChecked && !orderUnderway ? offerStock(offer, quantity) : STOCK_OK;
+  const stockBlocked = stock.kind !== 'ok';
+  // The stock notice says it better than a refusal that led to it.
+  const errorMessage = stockBlocked ? null : (orderError ?? validationError);
+  const confirmBlocked = isCreatingOrder || feeUnknown || stockBlocked;
+  // GPS has given up (refused, blocked, restricted, no fix) or is only
+  // approximate: the point is the user's to set.
+  const locateNeedsHand = LOCATE_BY_HAND.includes(delivery.status);
+  const waitingLabel =
+    deliveryMode === 'delivery' && deliveryPin === null && locateNeedsHand
+      ? 'checkout.setDeliveryPoint'
+      : 'checkout.waitingForLocation';
 
   const rise = (value: Animated.Value) => ({
     opacity: value,
@@ -705,27 +914,30 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                   <Text style={styles.addressMuted}>{slotLine}</Text>
                 </View>
               </Animated.View>
-            ) : deliveryPin ? (
+            ) : delivery.center !== null ? (
               <View testID='checkout-delivery-map'>
-                <Animated.View style={rise(mapIn)}>
-                  <Text style={styles.mapHint}>{t('checkout.mapLabel')}</Text>
-                </Animated.View>
-                {/* The map itself never fades: a map view does not take a
-                    parent's opacity on every Android device. */}
+                <Text style={styles.mapHint}>{t('checkout.mapLabel')}</Text>
+                {/* There at once, whatever GPS does: the user can always set the
+                    point by hand. The map itself never fades - a map view does
+                    not take a parent's opacity on every Android device. */}
                 <View style={styles.map}>
                   <MapView
+                    ref={mapRef}
+                    testID='checkout-map'
                     style={StyleSheet.absoluteFill}
                     initialRegion={{
-                      latitude: deliveryPin.lat,
-                      longitude: deliveryPin.lng,
-                      latitudeDelta: 0.005,
-                      longitudeDelta: 0.005,
+                      latitude: delivery.center.lat,
+                      longitude: delivery.center.lng,
+                      latitudeDelta: MAP_SPAN,
+                      longitudeDelta: MAP_SPAN,
                     }}
-                    zoomEnabled={true}
-                    zoomControlEnabled={true}
-                    onRegionChangeComplete={region =>
-                      setDeliveryPin({ lat: region.latitude, lng: region.longitude })
-                    }
+                    // Held still while the order is placed: the point in flight is the
+                    // one shown.
+                    scrollEnabled={!isCreatingOrder}
+                    zoomEnabled={!isCreatingOrder}
+                    zoomControlEnabled={!isCreatingOrder}
+                    onPanDrag={handlePanDrag}
+                    onRegionChangeComplete={handleRegionChangeComplete}
                   />
                   {/* Static crosshair pin — the map scrolls beneath it */}
                   <View style={styles.mapPin} pointerEvents='none'>
@@ -746,31 +958,65 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                     </Animated.View>
                   </View>
                 </View>
-                <Animated.View style={[styles.deliveryAddress, rise(mapIn)]}>
-                  <View style={[styles.addressArt, { backgroundColor: CHECKOUT_ART_TINT.mapPin }]}>
-                    <CheckoutArt name='mapPin' size={ADDRESS_ART_SIZE} />
-                  </View>
-                  <View style={styles.addressText}>
-                    {deliveryAddressText !== '' && (
-                      <Text style={styles.addressStrong}>{deliveryAddressText}</Text>
+                {deliveryPin ? (
+                  <Animated.View
+                    testID='checkout-delivery-address'
+                    style={[styles.deliveryAddress, rise(mapIn)]}
+                  >
+                    <View
+                      style={[styles.addressArt, { backgroundColor: CHECKOUT_ART_TINT.mapPin }]}
+                    >
+                      <CheckoutArt name='mapPin' size={ADDRESS_ART_SIZE} />
+                    </View>
+                    <View style={styles.addressText}>
+                      {deliveryAddressText !== '' && (
+                        <Text style={styles.addressStrong}>{deliveryAddressText}</Text>
+                      )}
+                      {distanceKm !== null && (
+                        <Text style={styles.addressMuted}>
+                          {t('checkout.distanceFromMerchant', { distance: distanceKm.toFixed(1) })}
+                        </Text>
+                      )}
+                    </View>
+                  </Animated.View>
+                ) : (
+                  <Animated.View
+                    testID='checkout-delivery-status'
+                    accessibilityLiveRegion='polite'
+                    style={[styles.deliveryAddress, rise(locatingIn)]}
+                  >
+                    {locateNeedsHand ? (
+                      <>
+                        <Text style={[styles.addressMuted, styles.addressText]}>
+                          {t(locateMessageKey(delivery.status))}
+                        </Text>
+                        {delivery.action !== null && (
+                          <Pressable
+                            testID='checkout-locate-action'
+                            onPress={
+                              delivery.action === 'settings'
+                                ? delivery.openSettings
+                                : delivery.locate
+                            }
+                            accessibilityRole='button'
+                            style={styles.locateAction}
+                          >
+                            <Text style={styles.locateActionText}>
+                              {t(locateActionKey(delivery.action, delivery.status))}
+                            </Text>
+                          </Pressable>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <ActivityIndicator color={PRIMARY} />
+                        <Text style={styles.addressMuted}>{t('checkout.gettingLocation')}</Text>
+                      </>
                     )}
-                    {distanceKm !== null && (
-                      <Text style={styles.addressMuted}>
-                        {t('checkout.distanceFromMerchant', { distance: distanceKm.toFixed(1) })}
-                      </Text>
-                    )}
-                  </View>
-                </Animated.View>
+                  </Animated.View>
+                )}
               </View>
-            ) : (
-              <Animated.View
-                testID='checkout-locating'
-                style={[styles.mapPlaceholder, rise(locatingIn)]}
-              >
-                <ActivityIndicator color={PRIMARY} />
-                <Text style={styles.addressMuted}>{t('checkout.gettingLocation')}</Text>
-              </Animated.View>
-            )}
+            ) : null}
           </View>
 
           {/* How it is paid: who receives the money */}
@@ -860,6 +1106,30 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
             <Text style={styles.errorText}>{errorMessage}</Text>
           </View>
         )}
+        {stock.kind !== 'ok' && (
+          <View style={styles.errorBanner} accessibilityRole='alert' testID='checkout-stock'>
+            <Icon name='warning' family='Ionicons' size={20} color={ERROR} />
+            <View style={styles.stockNotice}>
+              <Text style={styles.stockText}>
+                {stock.kind === 'fewer'
+                  ? t('checkout.onlyBagsLeft', { count: stock.left })
+                  : t(STOCK_MESSAGE_KEY[stock.kind])}
+              </Text>
+              <Pressable
+                testID='checkout-stock-action'
+                accessibilityRole='button'
+                onPress={stock.kind === 'fewer' ? takeBagsLeft : seeOtherOffers}
+                style={styles.locateAction}
+              >
+                <Text style={styles.locateActionText}>
+                  {stock.kind === 'fewer'
+                    ? t('checkout.takeBagsLeft', { count: stock.left })
+                    : t('checkout.seeOtherOffers')}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
         <Pressable
           testID='checkout-confirm'
           accessibilityRole='button'
@@ -882,7 +1152,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
               <Text style={styles.ctaPlainText}>{t('checkout.placingOrder')}</Text>
             </>
           ) : feeUnknown ? (
-            <Text style={styles.ctaWaitingText}>{t('checkout.waitingForLocation')}</Text>
+            <Text style={styles.ctaWaitingText}>{t(waitingLabel)}</Text>
           ) : (
             <>
               <RNText style={[styles.ctaText, isArabic && styles.displayArabic]}>

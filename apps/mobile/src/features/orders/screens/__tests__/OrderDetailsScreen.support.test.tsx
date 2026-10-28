@@ -517,6 +517,28 @@ describe('cancelling', () => {
     await waitFor(() => expect(mockGetOrderById).toHaveBeenCalledTimes(2));
   });
 
+  it('puts the bags back on sale where they are shown: Home, Search, Favorites', async () => {
+    mockCancelOrder.mockResolvedValue(makeOrder({ status: OrderStatus.CANCELLED }));
+    await renderWith(makeOrder());
+    // Seeded as those screens cache them.
+    const lists = [
+      ['offers', 'pickup-today', 20, '2026-10-28', undefined, undefined],
+      ['nearbyOffers', 'offers', null],
+      ['favorites', 'infinite', undefined],
+    ];
+    for (const key of lists) queryClient.setQueryData(key, []);
+    const { buttons } = openConfirmation();
+
+    await act(async () => {
+      buttons[1]?.onPress?.();
+    });
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));
+    for (const key of lists) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+  });
+
   it.each([
     ['CANCEL_WINDOW_CLOSED', en.orders.cancelErrorWindowClosed],
     ['SOMETHING_ELSE', en.orders.cancelErrorGeneric],

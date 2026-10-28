@@ -49,13 +49,32 @@ Rules specific to `apps/mobile`. Architecture is documented in project CLAUDE.md
     forward, which reads as "it closed itself", not as a crash. Shipped in
     release 70 from two parallel "fast tier / accurate tier" calls inside
     `requestLocationAsync`. `watchPosition` uses a different field and is not
-    affected.
-13. **The Play Services path ignores `timeout`.** It is parsed into
-    `LocationOptions` and never read, and there is no way to cancel a pending
-    single-shot request. So a "try fast, then fall back to accurate" design is
-    unsafe **in sequence as well as in parallel**: the first request stays
-    registered forever and the second recreates the double-registration. Any
-    timeout has to be enforced in JS — `getCurrentPositionOnce` already does.
+    affected. **Since 2026-10-28 the library patch
+    (`patches/@react-native-community__geolocation@3.4.0.patch`) fixes this
+    natively**: each request removes itself. Keep the rule anyway - the patch
+    lives only as long as 3.4.0 does, and `getCurrentPositionOnce` is also what
+    shares one GPS search between callers.
+13. **Unpatched, the Play Services path ignores `timeout`** (parsed, never read)
+    and a single-shot request that fails or gets no fix stays registered, with
+    no cancel. That is why a "try fast, then fall back to accurate" design was
+    unsafe in sequence as well as in parallel. The patch stops each request at
+    `timeout` (a main-looper Handler and `removeLocationUpdates`; the same
+    timer-and-flag idea as the library's own `AndroidLocationManager`, which
+    uses `LocationManager` and the caller's looper) and on any failure,
+    including a permission revoked mid-request (answered as code 1 instead of
+    the library's rethrow inside a Task listener, which killed the process).
+    `LocationAvailability` false does not end a single-shot request unless
+    location is off for the whole phone (code 2 at once): Google calls it
+    "generally a best guess", false while GPS is cold or indoors, and a fix
+    often follows, so the library's fail-on-false gave up on fixes that were
+    coming. The JS side reads code 2 with `isLocationEnabled()` (the app's
+    `LastKnownLocation` module) to say "location is off" rather than "failed".
+    Upgrading or dropping the library means re-checking 3.4.0's
+    `PlayServicesLocationManager` against the patch first: pnpm refuses an
+    unused patch, but not a new version that still has the bug. Not using the
+    watch API for one-off fixes: `DriverOrdersListScreen` keeps a watch open
+    with `distanceFilter: 100`, and a one-off joining it never gets a fix while
+    the driver stands still.
 14. **BlueStacks pre-grants runtime location permission at install**, so
     `GrantPermissionsActivity` never launches and any bug behind the permission
     prompt is unreachable. `adb shell pm clear <pkg>` then

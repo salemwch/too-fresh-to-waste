@@ -71,6 +71,14 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
+/*
+ * react-native-permissions reads its TurboModule at import time, so any suite
+ * whose tree imports it statically (checkout's delivery point, the location
+ * slice) fails to load without a mock. The library's own jest mock grants
+ * every check and request; a suite that needs another answer mocks it itself.
+ */
+jest.mock('react-native-permissions', () => jest.requireActual('react-native-permissions/mock'));
+
 // Haptic feedback mock
 /*
  * The default export alone is not enough: src/utils/haptics.ts reads

@@ -22,11 +22,14 @@ import {
   type PayloadAction,
   type UnknownAction,
 } from '@reduxjs/toolkit';
-import { Platform } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
-import { check, request, PERMISSIONS, RESULTS, type Permission } from 'react-native-permissions';
 
-import { getLastKnownLocation } from '@/native/LastKnownLocation';
+import { getLastKnownLocation, isLocationEnabled } from '@/native/LastKnownLocation';
+import {
+  checkLocationAccess,
+  requestLocationAccess,
+  toPermissionStatus,
+} from '@/services/location/locationPermission';
 import {
   getCurrentPositionOnce,
   type PositionFixError,
@@ -76,7 +79,13 @@ const isAuthSuccessAction = (action: UnknownAction): action is AuthSuccessMatche
 const isAuthLogoutAction = (action: UnknownAction): boolean =>
   AUTH_LOGOUT_ACTION_TYPES.has(action.type);
 
-export type PermissionStatus = 'undetermined' | 'granted' | 'denied' | 'blocked';
+/**
+ * `restricted`: no prompt and no settings page can allow it (iOS parental
+ * controls or a managed device; Android never answers it). Location Services
+ * off for the whole phone is not one of these: Android reports it at the fix
+ * (`locationServicesOff`), iOS reports it as `blocked`.
+ */
+export type PermissionStatus = 'undetermined' | 'granted' | 'denied' | 'blocked' | 'restricted';
 
 // Why a location request failed, as a code - see ./locationErrors.
 export { type LocationErrorCode } from './locationErrors';
@@ -128,6 +137,8 @@ export interface LocationResult {
   accuracy?: number;
   error?: LocationErrorCode;
   errorCode?: number;
+  /** The permission this request found, when it found one short of a grant. */
+  permissionStatus?: PermissionStatus;
   /**
    * True when this request was dropped because an identical one was already
    * running. It is not a failure: another caller owns the in-flight request
@@ -224,35 +235,6 @@ function coordinatesChanged(a: LocationCoordinates | null, b: LocationCoordinate
 }
 
 /**
- * Get platform-specific location permission
- */
-function getLocationPermission(): Permission {
-  return Platform.select({
-    ios: PERMISSIONS.IOS.LOCATION_WHEN_IN_USE,
-    android: PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
-    default: PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
-  });
-}
-
-/**
- * Convert react-native-permissions result to our PermissionStatus
- */
-function mapPermissionResult(result: string): PermissionStatus {
-  switch (result) {
-    case RESULTS.GRANTED:
-    case RESULTS.LIMITED:
-      return 'granted';
-    case RESULTS.DENIED:
-      return 'denied';
-    case RESULTS.BLOCKED:
-    case RESULTS.UNAVAILABLE:
-      return 'blocked';
-    default:
-      return 'undetermined';
-  }
-}
-
-/**
  * Maps a geolocation error code (W3C: 1 permission denied, 2 position
  * unavailable, 3 timeout) to the app's LocationErrorCode. The user-facing
  * sentence lives in the locale files under location.errors.<code> and is
@@ -284,9 +266,7 @@ export const checkPermissionAsync = createAsyncThunk<
   { rejectValue: string }
 >('location/checkPermission', async (_, { rejectWithValue }) => {
   try {
-    const permission = getLocationPermission();
-    const result = await check(permission);
-    const status = mapPermissionResult(result);
+    const status = toPermissionStatus(await checkLocationAccess());
     Logger.debug('Location permission checked', { status });
     return status;
   } catch (error) {
@@ -302,11 +282,12 @@ export const checkPermissionAsync = createAsyncThunk<
  * 1. Native OS cache (getLastKnownLocation) — 0-50ms
  * 2. The library's own getLastLocation() short-circuit, when a fix newer than
  *    `maximumAge` already exists — 0-50ms
- * 3. A single live fused-provider request — 1-15s
+ * 3. A single live fused-provider request — 1-15s, unless location is off for
+ *    the whole phone (Android), which is said at once
  *
  * Tier 3 issues exactly one getCurrentPosition call. Two concurrent calls
  * crash the process inside Play Services; see the comment at that call site
- * before changing this.
+ * (step 4 in the body) before changing this.
  */
 export const requestLocationAsync = createAsyncThunk<
   LocationResult,
@@ -317,17 +298,25 @@ export const requestLocationAsync = createAsyncThunk<
   async (_, { rejectWithValue }) => {
     try {
       // ── 1. Request permission ─────────────────────────────────────────────
-      const permission = getLocationPermission();
-      const permResult = await request(permission);
-      const permStatus = mapPermissionResult(permResult);
+      // Asked only when nothing is granted yet: Android asks for precise and
+      // approximate together, and an approximate grant is enough to browse
+      // nearby offers. Asking again over one would show the upgrade-to-precise
+      // dialog on every request; checkout asks for that on a tap.
+      let access = await checkLocationAccess();
+      if (access.grant === 'none' && access.next === 'ask') {
+        access = await requestLocationAccess();
+      }
+      const permStatus = toPermissionStatus(access);
 
       Logger.info('Location permission requested', { status: permStatus });
 
       if (permStatus !== 'granted') {
         return rejectWithValue({
           success: false,
-          error: 'permissionNotGranted',
+          // Restricted gets its own words: "turn it on in Settings" is untrue.
+          error: permStatus === 'restricted' ? 'permissionRestricted' : 'permissionNotGranted',
           errorCode: 1,
+          permissionStatus: permStatus,
         });
       }
 
@@ -349,7 +338,19 @@ export const requestLocationAsync = createAsyncThunk<
         };
       }
 
-      // ── 3. Single live fused-provider request ─────────────────────────────
+      // ── 3. Location off for the whole phone (Android) ───────────────────
+      // Every fix would fail, so say so now instead of after the timeout. Only
+      // a definite "off": unknown (iOS, a native failure) tries for a fix.
+      if ((await isLocationEnabled()) === false) {
+        return rejectWithValue({
+          success: false,
+          error: 'locationServicesOff',
+          errorCode: 2,
+          permissionStatus: permStatus,
+        });
+      }
+
+      // ── 4. Single live fused-provider request ─────────────────────────────
       //
       // Routed through getCurrentPositionOnce, which serializes single-shot
       // requests process-wide. This used to issue TWO concurrent
@@ -386,6 +387,15 @@ export const requestLocationAsync = createAsyncThunk<
         const failure = fixError as Partial<PositionFixError> | null | undefined;
         const code = typeof failure?.code === 'number' ? failure.code : 2;
         Logger.warn('Location request failed', { code });
+        // Turned off during the search: say so, not "position unavailable".
+        if (code === 2 && (await isLocationEnabled()) === false) {
+          return rejectWithValue({
+            success: false,
+            error: 'locationServicesOff',
+            errorCode: 2,
+            permissionStatus: permStatus,
+          });
+        }
         return rejectWithValue({
           success: false,
           error: getErrorCode(code),
@@ -729,7 +739,10 @@ const locationSlice = createSlice({
       if (action.payload) {
         state.error = action.payload.error ?? 'requestFailed';
         // Update permission status if denied
-        if (action.payload.errorCode === 1) {
+        if (action.payload.permissionStatus !== undefined) {
+          state.permissionStatus = action.payload.permissionStatus;
+        } else if (action.payload.errorCode === 1) {
+          // A fix refused for permission, after the permission read granted.
           state.permissionStatus = 'denied';
         }
       }

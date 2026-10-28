@@ -7,6 +7,7 @@
  * sheet's lines depend on (rating, distance, saving).
  */
 
+import { StackActions } from '@react-navigation/native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { readdirSync } from 'fs';
 import i18n from 'i18next';
@@ -79,7 +80,8 @@ jest.mock('@/design-system/tokens/typography', () => {
 
 const navigate = jest.fn();
 const goBack = jest.fn();
-const navigation = { navigate, goBack } as unknown as React.ComponentProps<
+const dispatch = jest.fn();
+const navigation = { navigate, goBack, dispatch } as unknown as React.ComponentProps<
   typeof OfferDetailsScreen
 >['navigation'];
 const route = {
@@ -142,6 +144,7 @@ beforeEach(() => {
   mockLocation.coordinates = null;
   mockDirection.rtl = false;
   navigate.mockClear();
+  dispatch.mockClear();
 });
 
 const fontOf = (text: string | RegExp): unknown =>
@@ -518,6 +521,43 @@ describe('OfferDetailsScreen - before there is an offer', () => {
     fireEvent.press(screen.getByText(en.common.retry));
 
     expect(mockOfferState.refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OfferDetailsScreen - an offer the API no longer has', () => {
+  const notFound = () => Object.assign(new Error('Not found'), { httpStatus: 404 });
+
+  it('says so even over the copy it had, and offers no way to reserve it', () => {
+    // The copy from an earlier visit (cache, MMKV) still says 3 bags left.
+    mockOfferState.data = liveOffer();
+    mockOfferState.error = notFound();
+
+    renderScreen();
+
+    expect(screen.getByText(en.checkout.offerGoneTitle)).toBeTruthy();
+    expect(screen.getByText(en.checkout.offerGoneBody)).toBeTruthy();
+    expect(screen.queryByText(ctaText('9.90 TND'))).toBeNull();
+    expect(screen.queryByText(en.common.retry)).toBeNull();
+  });
+
+  it('leads to the other offers on Home', () => {
+    mockOfferState.data = undefined;
+    mockOfferState.error = Object.assign(new Error('Gone'), { httpStatus: 410 });
+
+    renderScreen();
+    fireEvent.press(screen.getByText(en.checkout.seeOtherOffers));
+
+    expect(dispatch).toHaveBeenCalledWith(StackActions.popTo('MainTabs', { screen: 'Home' }));
+  });
+
+  it('keeps showing the offer it had when a refresh fails for another reason', () => {
+    mockOfferState.data = liveOffer();
+    mockOfferState.error = Object.assign(new Error('Server'), { httpStatus: 503 });
+
+    renderScreen();
+
+    expect(screen.getByText(ctaText('9.90 TND'))).toBeTruthy();
+    expect(screen.queryByText(en.checkout.offerGoneTitle)).toBeNull();
   });
 });
 

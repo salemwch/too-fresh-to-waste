@@ -19,6 +19,7 @@ import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { matrixSnapshotAsync, renderCaseAsync, FULL_CASES } from '@/test-utils/visualMatrix';
+import en from '@/i18n/locales/en.json';
 import { makeOffer } from '@/test-utils/fixtures/offer';
 
 import { CheckoutScreen } from '../CheckoutScreen';
@@ -31,6 +32,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+/* The leave guard needs a navigator; these suites render the screen bare.
+ * The guard itself is tested against a real stack in CheckoutScreen.leaveGuard. */
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  usePreventRemove: jest.fn(),
+}));
+
 jest.mock('react-native-maps', () => {
   const { View } = jest.requireActual('react-native');
   return { __esModule: true, default: View, Marker: View, PROVIDER_GOOGLE: 'google' };
@@ -39,6 +47,8 @@ jest.mock('react-native-maps', () => {
 const mockState = {
   offer: makeOffer() as ReturnType<typeof makeOffer> | undefined,
   isLoadingOffer: false,
+  /* Why the offer is missing: a 404 (sold out, withdrawn) or no answer at all. */
+  offerFailure: 'gone' as 'gone' | 'network',
   onlinePayment: true,
   phoneVerified: true,
   /* Tunis city centre, ~0 km from the fixture establishment - inside the 5 km
@@ -60,7 +70,11 @@ jest.mock('@/features/offers/services/offersService', () => ({
   offersService: {
     getOfferById: jest.fn(async () => {
       if (mockState.isLoadingOffer) return new Promise(() => undefined);
-      if (!mockState.offer) throw new Error('offer not found');
+      if (!mockState.offer) {
+        throw mockState.offerFailure === 'gone'
+          ? Object.assign(new Error('Not found'), { httpStatus: 404 })
+          : Object.assign(new Error('Network Error'), { isNetworkFailure: true });
+      }
       return mockState.offer;
     }),
   },
@@ -91,6 +105,7 @@ jest.mock('react-redux', () => {
       isLoading: false,
       error: null,
     },
+    location: { coordinates: mockState.coordinates },
   });
   const useSelector = (selector: (s: unknown) => unknown) => selector(buildState());
   const useDispatch = () => jest.fn();
@@ -142,6 +157,7 @@ jest.mock('../../hooks/useCreateOrder', () => ({
 
 const navigation = {
   navigate: jest.fn(),
+  popToTop: jest.fn(),
   goBack: jest.fn(),
   dispatch: jest.fn(),
   addListener: () => () => undefined,
@@ -155,11 +171,12 @@ const route = {
 } as unknown as RouteProp<MainStackParamList, 'Checkout'>;
 
 /* A fresh client per case: react-query caches by key, and a shared client would
- * carry the first case's offer into the "offer gone" case. `retry: false` makes
- * a rejected fetch settle on the first flush rather than backing off. */
+ * carry the first case's offer into the "offer gone" case. Checkout retries a
+ * failed load itself (`retryOfferLoad`); `retryDelay: 0` lets those retries
+ * settle within the case instead of backing off for seconds. */
 const screen = () => {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    defaultOptions: { queries: { retry: false, retryDelay: 0, gcTime: 0 } },
   });
   return (
     <QueryClientProvider client={client}>
@@ -172,6 +189,7 @@ const setState = (patch: Partial<typeof mockState>) =>
   Object.assign(mockState, {
     offer: makeOffer(),
     isLoadingOffer: false,
+    offerFailure: 'gone',
     onlinePayment: true,
     phoneVerified: true,
     coordinates: { latitude: 36.8008, longitude: 10.1817 },
@@ -191,6 +209,12 @@ describe('CheckoutScreen', () => {
     // Sold out or withdrawn between listing and checkout.
     beforeAll(() => setState({ offer: undefined }));
     matrixSnapshotAsync('offer-not-found', screen, FULL_CASES);
+  });
+
+  describe('offer could not be loaded', () => {
+    // No connection: says so and offers a retry, never "not found".
+    beforeAll(() => setState({ offer: undefined, offerFailure: 'network' }));
+    matrixSnapshotAsync('offer-load-failed', screen, FULL_CASES);
   });
 
   describe('pickup, cash, online payment available', () => {
@@ -235,22 +259,32 @@ describe('state gates', () => {
   it('the loading case is the skeleton, not the form or the error', async () => {
     setState({ isLoadingOffer: true, offer: undefined });
     const { result } = await renderCaseAsync(screen(), CASE);
-    expect(result.queryByText('Offer Not Found')).toBeNull();
+    expect(result.queryByTestId('checkout-offer-gone')).toBeNull();
+    expect(result.queryByTestId('checkout-load-failed')).toBeNull();
     expect(result.queryByText('Subtotal')).toBeNull();
     expect(result.getByTestId('checkout-skeleton')).toBeTruthy();
   });
 
-  it('the offer-gone case renders the not-found branch', async () => {
+  it('the offer-gone case renders the gone branch', async () => {
     setState({ offer: undefined });
     const { result } = await renderCaseAsync(screen(), CASE);
-    expect(result.getByText('Offer Not Found')).toBeTruthy();
+    expect(result.getByText(en.checkout.offerGoneTitle)).toBeTruthy();
+    expect(result.queryByTestId('checkout-retry')).toBeNull();
+  });
+
+  it('the load-failed case renders the retry branch, not the gone one', async () => {
+    setState({ offer: undefined, offerFailure: 'network' });
+    const { result } = await renderCaseAsync(screen(), CASE);
+    expect(result.getByText(en.checkout.loadFailedTitle)).toBeTruthy();
+    expect(result.getByTestId('checkout-retry')).toBeTruthy();
+    expect(result.queryByText(en.checkout.offerGoneTitle)).toBeNull();
   });
 
   it('the populated cases render the order form', async () => {
     setState({});
     const { result } = await renderCaseAsync(screen(), CASE);
     expect(result.getByText('Subtotal')).toBeTruthy();
-    expect(result.queryByText('Offer Not Found')).toBeNull();
+    expect(result.queryByTestId('checkout-offer-gone')).toBeNull();
   });
 
   it('an unverified phone does not change the resting screen', async () => {

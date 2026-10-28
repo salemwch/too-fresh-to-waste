@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { request } from 'react-native-permissions';
+import { check, request } from 'react-native-permissions';
 
 import locationReducer, { requestLocationAsync } from '../locationSlice';
 
@@ -21,8 +21,12 @@ import locationReducer, { requestLocationAsync } from '../locationSlice';
 jest.mock('react-native-permissions', () => ({
   request: jest.fn(),
   check: jest.fn(),
+  checkLocationAccuracy: jest.fn(async () => 'full'),
   PERMISSIONS: {
-    ANDROID: { ACCESS_FINE_LOCATION: 'android.permission.ACCESS_FINE_LOCATION' },
+    ANDROID: {
+      ACCESS_FINE_LOCATION: 'android.permission.ACCESS_FINE_LOCATION',
+      ACCESS_COARSE_LOCATION: 'android.permission.ACCESS_COARSE_LOCATION',
+    },
     IOS: { LOCATION_WHEN_IN_USE: 'ios.permission.LOCATION_WHEN_IN_USE' },
   },
   RESULTS: {
@@ -49,11 +53,18 @@ jest.mock('@/utils/logger', () => ({
 
 const mockRequest = request as jest.MockedFunction<typeof request>;
 
+/** Lets the thunk reach the prompt: the permission is read before it is asked. */
+const reachPrompt = async (): Promise<void> => {
+  for (let hop = 0; hop < 20; hop += 1) await Promise.resolve();
+};
+
 const makeStore = () => configureStore({ reducer: { location: locationReducer } });
 
 describe('requestLocationAsync single-flight guard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Not asked yet: the only state in which the thunk shows the prompt.
+    jest.mocked(check).mockResolvedValue('denied' as Awaited<ReturnType<typeof check>>);
   });
 
   it('asks the OS once when two screens request at the same moment', async () => {
@@ -64,7 +75,7 @@ describe('requestLocationAsync single-flight guard', () => {
 
     void store.dispatch(requestLocationAsync());
     void store.dispatch(requestLocationAsync());
-    await Promise.resolve();
+    await reachPrompt();
 
     expect(mockRequest).toHaveBeenCalledTimes(1);
   });

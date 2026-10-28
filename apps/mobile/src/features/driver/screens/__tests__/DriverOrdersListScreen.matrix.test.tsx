@@ -60,6 +60,8 @@ jest.mock('react-native-permissions', () => ({
     UNAVAILABLE: 'unavailable',
   },
   check: jest.fn(async () => mockState.permission),
+  // Granted means precise here; the approximate notice is DriverOrdersListScreen.location.test.
+  checkLocationAccuracy: jest.fn(async () => 'full'),
   request: jest.fn(async () => mockState.permission),
   openSettings: jest.fn(),
 }));

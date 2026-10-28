@@ -26,3 +26,231 @@ index aab4a31b1f5332d33e5dab720d71ede81d8f16b3..1bf210a2e68764f66b51cf4433939356
  }
  
  apply plugin: 'com.android.library'
+diff --git a/android/src/main/java/com/reactnativecommunity/geolocation/PlayServicesLocationManager.java b/android/src/main/java/com/reactnativecommunity/geolocation/PlayServicesLocationManager.java
+index 423f7a5708b942284b2f49f69cc4d70bf0f9168a..afc7fe05fde062cac76d4f4bd7b4f993366fd75c 100644
+--- a/android/src/main/java/com/reactnativecommunity/geolocation/PlayServicesLocationManager.java
++++ b/android/src/main/java/com/reactnativecommunity/geolocation/PlayServicesLocationManager.java
+@@ -3,6 +3,7 @@ package com.reactnativecommunity.geolocation;
+ import android.annotation.SuppressLint;
+ import android.app.Activity;
+ import android.location.Location;
++import android.os.Handler;
+ import android.os.Looper;
+ import android.util.Log;
+ import android.content.Context;
+@@ -30,7 +31,6 @@ import com.google.android.gms.location.SettingsClient;
+ public class PlayServicesLocationManager extends BaseLocationManager {
+     private FusedLocationProviderClient mFusedLocationClient;
+     private LocationCallback mLocationCallback;
+-    private LocationCallback mSingleLocationCallback;
+     private SettingsClient mLocationServicesSettingsClient;
+ 
+     protected PlayServicesLocationManager(ReactApplicationContext reactContext) {
+@@ -43,11 +43,16 @@ public class PlayServicesLocationManager extends BaseLocationManager {
+     public void getCurrentLocationData(ReadableMap options, Callback success, Callback error) {
+         AndroidLocationManager.LocationOptions locationOptions = AndroidLocationManager.LocationOptions.fromReactMap(options);
+ 
++        // One callback per request, timed from here, so every path below answers
++        // exactly once by `timeout` - including a getLastLocation listener that
++        // never runs because the activity stopped.
++        final SingleLocationCallback singleCallback = new SingleLocationCallback(success, error);
++        singleCallback.startTimeout(locationOptions.timeout);
++
+         Activity currentActivity = mReactContext.getCurrentActivity();
+ 
+         if (currentActivity == null) {
+-            mSingleLocationCallback = createSingleLocationCallback(success, error);
+-            checkLocationSettings(options, mSingleLocationCallback, error);
++            checkLocationSettings(options, singleCallback);
+ 			return;
+         }
+ 
+@@ -55,14 +60,15 @@ public class PlayServicesLocationManager extends BaseLocationManager {
+             mFusedLocationClient.getLastLocation()
+                     .addOnSuccessListener(currentActivity, location -> {
+                         if (location != null && (SystemClock.currentTimeMillis() - location.getTime()) < locationOptions.maximumAge) {
+-                            success.invoke(locationToMap(location));
++                            singleCallback.succeed(location);
+                         } else {
+-                            mSingleLocationCallback = createSingleLocationCallback(success, error);
+-                            checkLocationSettings(options, mSingleLocationCallback, error);
++                            checkLocationSettings(options, singleCallback);
+                         }
+-                    });
++                    })
++                    .addOnFailureListener(currentActivity, err -> checkLocationSettings(options, singleCallback));
+         } catch (SecurityException e) {
+-            throw e;
++            // Answered as a refusal (code 1), not left to the timeout.
++            singleCallback.fail(PositionError.PERMISSION_DENIED, "Location permission missing (FusedLocationProvider).");
+         }
+     }
+ 
+@@ -88,7 +94,7 @@ public class PlayServicesLocationManager extends BaseLocationManager {
+             }
+         };
+ 
+-        checkLocationSettings(options, mLocationCallback, null);
++        checkLocationSettings(options, mLocationCallback);
+     }
+ 
+     @Override
+@@ -99,7 +105,7 @@ public class PlayServicesLocationManager extends BaseLocationManager {
+         mFusedLocationClient.removeLocationUpdates(mLocationCallback);
+     }
+ 
+-    private void checkLocationSettings(ReadableMap options, LocationCallback locationCallback, Callback error) {
++    private void checkLocationSettings(ReadableMap options, LocationCallback locationCallback) {
+         LocationOptions locationOptions = LocationOptions.fromReactMap(options);
+         LocationRequest.Builder requestBuilder = new LocationRequest.Builder(locationOptions.interval);
+         requestBuilder.setPriority(locationOptions.highAccuracy ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_LOW_POWER);
+@@ -125,21 +131,38 @@ public class PlayServicesLocationManager extends BaseLocationManager {
+                         return;
+                     }
+ 
+-                    if (error != null) {
+-                        error.invoke(
+-                            PositionError.buildError(PositionError.POSITION_UNAVAILABLE, "Location not available (FusedLocationProvider/settings).")
+-                        );
++                    if (locationCallback instanceof SingleLocationCallback) {
++                        ((SingleLocationCallback) locationCallback).fail(PositionError.POSITION_UNAVAILABLE, "Location not available (FusedLocationProvider/settings).");
+                         return;
+                     }
++
+                     emitError(PositionError.POSITION_UNAVAILABLE, "Location not available (FusedLocationProvider/settings).");
+                 });
+     }
+ 
+     private void requestLocationUpdates(LocationRequest locationRequest, LocationCallback locationCallback) {
++        // A single request that already answered (it timed out while the settings
++        // check ran) must not register: nothing would ever remove it.
++        SingleLocationCallback single = locationCallback instanceof SingleLocationCallback
++                ? (SingleLocationCallback) locationCallback
++                : null;
++        if (single != null && single.isFinished()) {
++            return;
++        }
+         try {
+             mFusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper());
+         } catch (SecurityException e) {
+-            throw e;
++            // This runs inside a Task listener, where a throw kills the process:
++            // the permission was revoked after the JS check. Answer it instead.
++            if (single != null) {
++                single.fail(PositionError.PERMISSION_DENIED, "Location permission missing (FusedLocationProvider).");
++            } else {
++                emitError(PositionError.PERMISSION_DENIED, "Location permission missing (FusedLocationProvider).");
++            }
++            return;
++        }
++        if (single != null) {
++            single.markRegistered();
+         }
+     }
+ 
+@@ -152,32 +175,86 @@ public class PlayServicesLocationManager extends BaseLocationManager {
+         return locationManager != null && (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
+     }
+ 
+-    private LocationCallback createSingleLocationCallback(Callback success, Callback error) {
+-        final CallbackHolder callbackHolder = new CallbackHolder(success, error);
++    /**
++     * One single-shot request. It removes itself, never a shared field, so two
++     * overlapping requests cannot unregister each other: with the shared field
++     * the second delivery called removeLocationUpdates(null) and Play Services
++     * threw "Listener must not be null" on the main thread. It also stops on a
++     * failure and on `timeout`, so a request that got no fix does not stay
++     * registered. Settings and location listeners and the handler all run on the
++     * main looper, so `finished` needs no lock.
++     */
++    private class SingleLocationCallback extends LocationCallback {
++        private final CallbackHolder callbackHolder;
++        private final Handler handler = new Handler(Looper.getMainLooper());
++        private final Runnable timeoutRunnable = () -> fail(PositionError.TIMEOUT, "Location request timed out (FusedLocationProvider).");
++        private boolean finished = false;
++        private boolean registered = false;
+ 
+-        return new LocationCallback() {
+-            @Override
+-            public void onLocationResult(@NonNull LocationResult locationResult) {
+-                Location location = locationResult.getLastLocation();
++        SingleLocationCallback(Callback success, Callback error) {
++            this.callbackHolder = new CallbackHolder(success, error);
++        }
+ 
+-                if (location == null) {
+-                    callbackHolder.error(PositionError.buildError(PositionError.POSITION_UNAVAILABLE, "No location provided (FusedLocationProvider/lastLocation)."));
+-                    return;
+-                }
++        void startTimeout(long timeout) {
++            // No timeout arrives as Long.MAX_VALUE, which postDelayed would overflow.
++            if (timeout > 0 && timeout < Long.MAX_VALUE / 2) {
++                handler.postDelayed(timeoutRunnable, timeout);
++            }
++        }
++
++        boolean isFinished() {
++            return finished;
++        }
++
++        void markRegistered() {
++            registered = true;
++        }
++
++        void succeed(Location location) {
++            if (finish()) callbackHolder.success(location);
++        }
+ 
+-                callbackHolder.success(location);
++        void fail(int code, String message) {
++            if (finish()) callbackHolder.error(PositionError.buildError(code, message));
++        }
+ 
+-                mFusedLocationClient.removeLocationUpdates(mSingleLocationCallback);
+-                mSingleLocationCallback = null;
++        /** True the first time only: a later fix or timeout is dropped. */
++        private boolean finish() {
++            if (finished) return false;
++            finished = true;
++            handler.removeCallbacks(timeoutRunnable);
++            if (registered) {
++                mFusedLocationClient.removeLocationUpdates(this);
+             }
++            return true;
++        }
+ 
+-            @Override
+-            public void onLocationAvailability(@NonNull LocationAvailability locationAvailability) {
+-                if (!locationAvailability.isLocationAvailable()) {
+-                    callbackHolder.error(PositionError.buildError(PositionError.POSITION_UNAVAILABLE, "Location not available (FusedLocationProvider/lastLocation)."));
+-                }
++        @Override
++        public void onLocationResult(@NonNull LocationResult locationResult) {
++            Location location = locationResult.getLastLocation();
++
++            if (location == null) {
++                fail(PositionError.POSITION_UNAVAILABLE, "No location provided (FusedLocationProvider/lastLocation).");
++                return;
+             }
+-        };
++
++            succeed(location);
++        }
++
++        /*
++         * Availability is "generally a best guess" that clients "should avoid
++         * treating ... as a certainty" (LocationAvailability, Google Play
++         * services reference): it reads false while GPS is still cold or
++         * indoors, and a fix often follows. Only location turned off for the
++         * whole phone is final, so only that fails now; anything else waits for
++         * the fix or the timeout.
++         */
++        @Override
++        public void onLocationAvailability(@NonNull LocationAvailability locationAvailability) {
++            if (!locationAvailability.isLocationAvailable() && !isAnyProviderAvailable()) {
++                fail(PositionError.POSITION_UNAVAILABLE, "Location is turned off (FusedLocationProvider).");
++            }
++        }
+     }
+ 
+     private static class CallbackHolder {

@@ -1933,10 +1933,12 @@ is absent, not "0.00 TND". Delivery has no distance limit: the fee grows with
 the distance (`calculateDeliveryFee`), so until the distance from the shop to
 the delivery point is known the fee and the total read "Calculating…" and the
 order cannot be confirmed - never the cheapest band, never zero, shown as if it
-were the price. Handle success, failure, timeout and duplicate webhook
-distinctly. On the mobile online-payment path the user leaves to an external
-browser: tell them they will return, then poll and show progress. Never
-auto-retry a payment without asking.
+were the price. The delivery point is the customer's: GPS only pre-fills it, the
+map is there at once and can always be moved by hand, and a refused or failed
+location says so with the action that fixes it - never "locating" forever.
+Handle success, failure, timeout and duplicate webhook distinctly. On the mobile
+online-payment path the user leaves to an external browser: tell them they will
+return, then poll and show progress. Never auto-retry a payment without asking.
 
 **Pickup.** The code is the largest element on screen, `font-mono`, legible at
 arm's length at full brightness. Show the window as a **countdown**
@@ -3140,6 +3142,11 @@ from five concepts, with the categories moved onto the rating line. Mobile
 - **No navigator header** (fixed 2026-10-28): the round back button over the
   photo is the way back. Until then the modal group's header was still shown, a
   second bar above the photo.
+- **Offer not there** (added 2026-10-28): a 404 / 410 (or a 400, a malformed id)
+  shows checkout's words (§19-E44) - "This offer is no longer available" with
+  "See other offers" (to Home) - even over the copy the screen already had,
+  whose reserve button would lead nowhere. It is not retried; other failures are
+  retried twice, then the existing "Error loading offer" with "Retry".
 
 **E44. Checkout: the offer sheet continued, with sticker art and motion.**
 `ACCEPTED 2026-10-28` Owner's pick ("C alive") from five concepts and a
@@ -3149,8 +3156,13 @@ side-by-side. Mobile `CheckoutScreen`:
   with the bag illustration and a round close button (the navigator header is
   hidden; "Cancel order" is gone: no order exists yet), under the §19-E43 white
   sheet (`radius 3xl`, overlapping by 32). The close button scrolls with the
-  hero, as on offer details; Android back and the modal swipe still leave. The
-  loading skeleton carries the same close button.
+  hero, as on offer details; Android back and the modal swipe still leave,
+  except while the order is being placed (`usePreventRemove`, which also drives
+  native-stack's `preventNativeDismiss` for the iOS swipe - not yet seen on a
+  device): the request would finish, but the payment sheet and the move to the
+  order would be lost with the screen. The map is held still then too, so the
+  point in flight is the one shown. The loading skeleton carries the same close
+  button.
 - **What is bought, first**: the green "Your order" eyebrow, the store name in
   Fraunces (§3.1, Arabic falls back), the pickup day and window in brand green
   over "bag title × quantity", then the food price (`4xl`) with the original
@@ -3166,23 +3178,107 @@ side-by-side. Mobile `CheckoutScreen`:
   always visible; the error banner sits directly above it. While the fee is
   unknown - the delivery point not found yet, or the shop without coordinates -
   the fee and the total read "Calculating…" and the button "Waiting for your
-  location" (§16).
+  location", or "Move the map to your door" once GPS has given up (§16).
+- **Delivery point** (§16, added 2026-10-28): choosing delivery shows the map at
+  once, centred on the stored location, else the shop, else Tunis. GPS (the
+  platform's own permission, asked only now) only pre-fills the point; the
+  user's own move sets it - a pan, or any rest more than about 11 m from where
+  the map opened (iOS reports no gesture, and a zoom moves the centre) - and a
+  fix that arrives after it does not move it. Once set, the point is wherever
+  the map comes to rest: the pin is the point sent. Under the map one status
+  line: "Getting your location..." with a spinner; refused: "Location is off.
+  Move the map to your door." with "Use my location"; blocked: the same with
+  "Open settings" (on Android, which cannot read "blocked" without asking, it
+  stays "Open settings" until a grant changes it). No fix: "We couldn't find
+  you..." with "Try again", which joins a location request still running rather
+  than starting a second one (mobile rule 13); the native timeout equals the
+  wait, so usually none is still running and it starts a fresh one. Location off
+  for the whole Android phone (revised 2026-10-28), before the search or during
+  it: "Location is turned off on this phone. Turn it on, or move the map to your
+  door." with "Turn on location", which opens the phone's location page, not the
+  app's. iOS cannot tell it apart from a refusal (Core Location reports it as
+  denied), so there it reads as blocked, with "Open settings". Approximate
+  (Android "Approximate", iOS Precise off; added 2026-10-28): the map moves near
+  the user but no point is set, since it can be kilometres off - "Your location
+  is approximate. Move the map to your door." with "Use precise location"
+  (Android's upgrade dialog; iOS asks for temporary full accuracy, for this
+  session, with the Info.plist purpose sentence - only on that tap, never on
+  Home) or "Open settings" (Android after the upgrade was refused). A grant
+  whose accuracy cannot be read is approximate, with no action, never precise. A
+  fix looser than 100 m, or older than a minute, is approximate too, even on a
+  precise grant, with no action: no prompt could tighten it. Restricted (iOS
+  parental controls or a managed device; Android never answers it): "Location
+  isn't available on this phone. Move the map to your door." and no action,
+  since neither the prompt nor the app's settings can change it. All of these,
+  and no fix, are re-checked when the app comes back (location off is also
+  re-checked when the Android notification shade closes, which pauses nothing).
+  The map settling where it opened is never taken as a choice. For one point,
+  the address sent on a retry is the one first sent (the order's Idempotency-Key
+  covers it).
+- **Offer not loaded** (added 2026-10-28): a 404 / 410 - the API no longer has
+  the offer (taken down) - or a 400 (a malformed id) is "This offer is no longer
+  available" with "See other offers" (to Home, from either way in), no retry,
+  even over the copy offer details left - but never while an order is under way:
+  the success sheet and the payment page stay. A sold-out, ended, paused or
+  taken-down offer still loads; checkout judges it from this open's own
+  successful fetch, never the copy offer details left, and before that fetch is
+  in or when it failed, confirm says "Offer details not loaded" while it is
+  asked for again, joining a fetch still running. **Bags left** (revised
+  2026-10-28): once that fetch is in, and again whenever it is refetched (an
+  order refused fetches it at once), a stock notice sits above the button in the
+  error banner's look (`error[600]` text, warning icon) and the button is
+  disabled. Fewer bags than chosen: "Only 2 bags are left." with "Take the 2
+  left" (Arabic dual and plural forms), which sets the quantity to what is left
+  and keeps the rest of checkout - mode, point, payment - as it was. None left,
+  ended, paused or taken down: the matching words ("This offer just sold
+  out...", the expired words, "This offer is no longer available") with "See
+  other offers" (to Home). Not shown while an order is under way. No stepper:
+  the bags are chosen on offer details; here they can only come down to what is
+  left. The server's reservation stays the authority (one atomic update that
+  refuses more than is left). Anything else is retried twice on its own, then
+  "Couldn't load this offer" with "Retry" and "Go back"; with no connection at
+  all it says so at once and loads by itself when the connection returns.
+  Checkout shares the offer details query: the offer shows at once from there
+  and is fetched again behind it on every open, since its price, bags left and
+  end time are what is agreed to.
 - **Motion (§8)**, React Native `Animated` on the native driver, transform and
   opacity only: the bag drops in once on open (spring `bouncy`); a tile or
   payment row the user picks springs and its art reacts (the scooter drives on,
   the shop hops), with a light haptic, only when the choice changes - never a
   row that becomes chosen because the other way to pay was withdrawn; the shop
-  card rises each time pickup is chosen, the locating card each time delivery
-  is; the map's hint and address rise and its pin drops each time the location
-  is found. The map itself never fades (Android). No decoration loops (the
-  loading pulse and spinners are progress indicators), prices change instantly
-  (§8.3 rule 5), and reduced motion turns every one off once the OS has
-  answered: the setting is read asynchronously, so an entrance already started
-  on the first frame is cut to its end, and one shown in place is never
+  card rises each time pickup is chosen, the location status line each time
+  delivery is; the pin drops each time delivery is chosen and the address rises
+  each time a point is set. The map itself never fades (Android). No decoration
+  loops (the loading pulse and spinners are progress indicators), prices change
+  instantly (§8.3 rule 5), and reduced motion turns every one off once the OS
+  has answered: the setting is read asynchronously, so an entrance already
+  started on the first frame is cut to its end, and one shown in place is never
   replayed.
 - **Light only**, as §19-E43 (owner decision 2026-10-28): its baselines are
   exempt in `darkModeCoverage.test.ts` with that reason, and checkout and offer
   details get one dark pass together.
+
+**E45. Driver list: a location notice under the status bar.** `OPEN 2026-10-28`
+Not yet seen by the owner. Mobile `DriverOrdersListScreen`, which predates the
+MD migration (emoji state icons, its own button style) and keeps that look:
+
+- **Approximate is enough** to list orders and send the heartbeat: the pool is
+  matched in kilometres. A one-line notice under the status bar, on
+  `warning[50]` with a `warning[500]` bottom border and `sm` text: "Approximate
+  location: orders are matched to your area, not your street." with "Use precise
+  location" (Android's upgrade dialog, on the tap only) or "Open Settings" (iOS,
+  where the temporary full-accuracy prompt carries checkout's purpose sentence,
+  and Android after the upgrade was refused); no action when nothing can raise
+  it. The text button reaches 44 through `hitSlop` `md`.
+- **Restricted**: "Location required" with why, and no button - neither a prompt
+  nor the app's settings can change it.
+- **Location off for the whole Android phone**: with no fix yet, the waiting
+  state reads "Location is off" with "Turn on location" (the phone's location
+  page) instead of "GPS signal weak"; with a list on screen, the same notice as
+  above says it. Cleared by the next fix, or once location is back on (the watch
+  starts again then, not before).
+- Everything is read again when the app comes back from the settings, and, while
+  location is off, when the Android notification shade closes.
 
 ## 20. Governance Rule
 
@@ -3364,3 +3460,5 @@ deliberate decision from a drift.
 | 2026-10-24 | §13.10 applied on mobile: toasts at the bottom centre above the tab bar and the Android keyboard, errors stay with a close button, success 4 s, live region; `toastPolicy.test.ts` enforces it. §19-E42 opened: one toast at a time, not three stacked (library limit).                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 2026-10-28 | §3.1 and §19-E43: the mobile offer details screen rebuilt as design C (owner pick). Fraunces (OFL, 9pt SemiBold and Bold) bundled as the mobile display face for its store name, price and reserve button; `#017C6E` added to the mobile palette as `base.brandGreen[500]`; fact cards at 12px with short copy; green save pill with white text; the reserve bottom sheet folded into the footer.                                                                                                                                                                                                                                                                                                          |
 | 2026-10-28 | §19-E44 and §19-E34 revised: the mobile checkout rebuilt as design C alive (owner pick). The offer sheet continued, sticker art in the Home rail style on its choice tiles and hero (seven new in-house SVGs, tiles on existing 50-step tints), Fraunces for the store name, price and button, motion with React Native Animated (no new dependency) and haptics. §16: delivery has no distance limit; the fee reads "Calculating…" until the delivery point is known.                                                                                                                                                                                                                                     |
+| 2026-10-28 | §19-E44 and §16: checkout has no dead ends. The delivery map is shown at once and the point can be set by hand (GPS only pre-fills it; refused, blocked and no-fix each say so with their action); leaving is blocked only while the order is being placed; a gone offer and a failed load are told apart, with "See other offers" or "Retry".                                                                                                                                                                                                                                                                                                                                                             |
+| 2026-10-28 | §19-E44: the delivery point's location states read each platform as it is. Approximate (Android coarse only, iOS Precise off) moves the map near the user without setting the point, with "Use precise location" or "Open settings"; restricted says location is not available on this phone and offers nothing. Android asks for precise and approximate together.                                                                                                                                                                                                                                                                                                                                        |
