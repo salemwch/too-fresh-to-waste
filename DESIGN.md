@@ -466,6 +466,23 @@ headings, body, labels, buttons or any text a task depends on. Both load with
 Mobile uses platform faces (`SF Pro Display`/`Text`, `Roboto`). Correct for
 native; not a divergence to fix.
 
+Mobile bundles two display faces, both Android assets
+(`android/app/src/main/assets/fonts`, the file name is the `fontFamily`), never
+used for body or labels:
+
+| Token                                  | Face                                       | Use                                                        |
+| -------------------------------------- | ------------------------------------------ | ---------------------------------------------------------- |
+| `'BebasNeue-Regular'`                  | Bebas Neue                                 | Onboarding and auth headlines (§19-E40)                    |
+| `fontFamily.display` / `displayStrong` | Fraunces, 9pt optical size, 600 / 700, OFL | Offer details: store name, price, reserve button (§19-E43) |
+
+Neither has Arabic letters, so text in Arabic script uses the primary family at
+the same size, bold: every display text in the Arabic app, and an Arabic name (a
+store called "مخبزة البحيرة") in English or French too. On Android a Fraunces
+text keeps its weight below 700: at 700 React Native looks for a
+`<name>_bold.ttf`, finds none and draws the system bold instead. iOS registers
+neither yet (no `UIAppFonts`), so iOS shows the platform face until that is done
+on a Mac.
+
 ### 3.2 Type scale
 
 **Smaller at every step than the Tailwind default. `text-base` is 14px, not
@@ -3066,6 +3083,42 @@ record of something important") already keeps a failed payment or order on its
 screen. §13.10 sets no time for info or warning toasts, so they keep theirs (3 s
 info).
 
+**E43. Offer details: serif store name and price on a white sheet.**
+`ACCEPTED 2026-10-28` Owner's pick ("C", built to the owner's reference image)
+from five concepts, with the categories moved onto the rating line. Mobile
+`OfferDetailsScreen`:
+
+- **Hero and sheet**: the photo (290 tall, a light top scrim for the status bar
+  and the round back / favourite buttons) under a white sheet with `radius 3xl`
+  top corners that overlaps it by 42. No drag handle: the sheet scrolls with the
+  page and does not move on its own (§19-E40's reasoning).
+- **Display face**: Fraunces (§3.1) for the store name (`2xl` 24, 700,
+  `primary`), the price (`4xl` 32, 700) and the reserve button (`lg` 18, 600).
+  The rest is the primary family. A first use outside this screen asks again.
+- **Brand green on mobile**: `#017C6E` (web `brand-green`, §2.2) added as
+  `base.brandGreen[500]`, for light grounds only: the eyebrow, the fact titles
+  and the save pill. White on it and it on cream both pass AA (5.11, 4.65).
+- **Save pill**: brand green with white text (owner decision), not gold: gold
+  stays on the dark ground (§2.2) and needs dark text on a light one.
+- **Fact cards**: three cream cards (`radius lg`), icon in `primary`, a green
+  title and a `n700` line, both `sm` 12 and one line each. The copy is short so
+  it fits at 12 (pickup day over the slot; distance over the city; the store
+  type alone) rather than taking 10px (`xs`) for UI copy. A missing distance
+  shows the city alone.
+- **Rating line**: star, rating, "(N reviews)", then "·" and the categories, on
+  one line that wraps rather than truncates. No rating: the categories alone.
+- **Footer**: the quantity stepper (a cream pill, 44 buttons) and the reserve
+  button together, with the total in the button ("Reserve · 9.90 TND →") and the
+  terms line under it. The reserve bottom sheet is gone: it only held the same
+  stepper and terms. Not started: an outlined "Opens at" button, no stepper.
+  Sold out: the disabled grey button, no stepper. `+` disables at the bags left.
+- **Bags left**: a coral chip (urgency, §2.2) beside the eyebrow, whatever the
+  count; the old footer turned red only under 3. Hidden at 0 and on a sold out
+  footer, where "3 bags left" beside "Sold out" would contradict it.
+- **Strike-through**: only with a saving to show, together with the pill.
+- **Light only**: the screen takes fixed light tokens, not the theme, as mobile
+  production is light-only (§19-E27). Dark mode needs its own pass here.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -3244,3 +3297,4 @@ deliberate decision from a drift.
 | 2026-10-21 | §13.13 CTA note, owner decision: one note per page may point at the page's main button and does not count toward the three-mark cap. Added on `/consumer` (closing store buttons) and `/partners` (hero kit button).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-10-21 | Section waves: the 14 inline 1440-wide wave dividers on /careers, /consumer, /esg, /how-to-collect and /humanity-mission are one `SectionWave` component (`components/sections/SectionWave.tsx`). It overhangs the section edge by 1px: the wave height is fractional at most widths, and ending exactly on the edge let a sub-pixel strip of teal show through as a grey line under the wave. Two raw `#f9f3f0` fills became `fill-cream`.                                                                                                                                                                                                                                                                |
 | 2026-10-24 | §13.10 applied on mobile: toasts at the bottom centre above the tab bar and the Android keyboard, errors stay with a close button, success 4 s, live region; `toastPolicy.test.ts` enforces it. §19-E42 opened: one toast at a time, not three stacked (library limit).                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 2026-10-28 | §3.1 and §19-E43: the mobile offer details screen rebuilt as design C (owner pick). Fraunces (OFL, 9pt SemiBold and Bold) bundled as the mobile display face for its store name, price and reserve button; `#017C6E` added to the mobile palette as `base.brandGreen[500]`; fact cards at 12px with short copy; green save pill with white text; the reserve bottom sheet folded into the footer.                                                                                                                                                                                                                                                                                                          |

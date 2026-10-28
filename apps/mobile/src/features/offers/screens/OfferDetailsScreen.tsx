@@ -1,47 +1,41 @@
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  ScrollView,
-  Dimensions,
-  Pressable,
-  TouchableWithoutFeedback,
-  Animated,
-  Linking,
-  Alert,
-  Easing,
-} from 'react-native';
+import { View, ScrollView, Pressable, Linking, Alert } from 'react-native';
 import FastImage from 'react-native-fast-image';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Button } from '@/design-system/components/atoms';
 import { mirrorIconName } from '@/design-system/components/atoms/Icon/rtlMirror';
-import { isAppRTL } from '@/i18n/direction';
-import { useTheme } from '@/design-system/providers';
-
+import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useFavoriteToggle } from '@/features/favorites/hooks';
+import { establishmentTypeLabelKey } from '@/features/search/utils/establishmentTypeLabel';
+import { useAppSelector } from '@/hooks/redux';
+import { isAppRTL } from '@/i18n/direction';
 import { analytics } from '@/utils/analytics';
-
-import { styles, PRIMARY_COLOR, WHITE, INDIGO } from './OfferDetailsScreen.styles';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
+
+import {
+  styles,
+  DISABLED_ICON,
+  ON_PRIMARY,
+  PRIMARY,
+  STAR,
+  TEXT_MUTED,
+  TEXT_STRONG,
+} from './OfferDetailsScreen.styles';
 
 import { ReviewSummarySection } from '../components/ReviewSummarySection';
 import { SkeletonOfferDetails } from '../components/SkeletonOfferDetails';
 import { useOffer } from '../hooks/useOffers';
-import { isOfferActive, OfferStatus } from '../types/offer.types';
+import { distanceKm, isPickupTomorrow, reserveState, savePercent } from '../utils/offerDetails';
 import { offerTypeKey } from '../utils/offerTypeLabel';
 
-import type { Offer } from '../types/offer.types';
 import type { MainStackParamList } from '@/navigation/types';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-
-import { colorTokens } from '@/design-system/tokens/colors';
-
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 type OfferDetailsScreenNavigationProp = NativeStackNavigationProp<
   MainStackParamList,
@@ -54,231 +48,29 @@ interface OfferDetailsScreenProps {
   route: OfferDetailsScreenRouteProp;
 }
 
-type OfferDetailsTheme = ReturnType<typeof useTheme>;
+// Black at 35% fading out: enough for the status bar and the round buttons.
+const HERO_SCRIM = ['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)'];
 
-interface ReserveBottomSheetProps {
-  visible: boolean;
-  onClose: () => void;
-  onConfirm: (quantity: number) => void;
-  offer: Offer;
-  theme: OfferDetailsTheme;
-}
+// Arabic, Arabic Supplement and Arabic Extended-A: Fraunces has none of them.
+const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
 
 // ─────────────────────────────────────────────────────────────────────────
-// Animated Bottom Sheet Sub-Component (Custom Overlay - Best Practice)
-// ─────────────────────────────────────────────────────────────────────────
-const ReserveBottomSheet: React.FC<ReserveBottomSheetProps> = ({
-  visible,
-  onClose,
-  onConfirm,
-  offer,
-  theme,
-}) => {
-  const { t } = useTranslation();
-  const [quantity, setQuantity] = useState(1);
-  const [slideAnim] = useState(() => new Animated.Value(SCREEN_HEIGHT));
-  const [fadeAnim] = useState(() => new Animated.Value(0));
-  const establishment =
-    typeof offer.establishmentId === 'object' && offer.establishmentId !== null
-      ? offer.establishmentId
-      : undefined;
-  const modalHeaderStyle = { backgroundColor: theme.colors.primary };
-  const qtyButtonStyle = { backgroundColor: theme.colors.primary };
-  const termsLinkColorStyle = { color: theme.colors.primary };
-
-  useEffect(() => {
-    if (visible) {
-      // ✅ Smooth, gentle animation
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 400,
-          easing: Easing.bezier(0.25, 0.1, 0.25, 1), // Smooth ease-out curve
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      // Reset animations when not visible
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 250,
-          useNativeDriver: true,
-        }),
-        Animated.timing(slideAnim, {
-          toValue: SCREEN_HEIGHT,
-          duration: 300,
-          easing: Easing.bezier(0.42, 0, 0.58, 1), // Smooth ease-in-out
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-  }, [visible, fadeAnim, slideAnim]);
-
-  const handleClose = () => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 250,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: SCREEN_HEIGHT,
-        duration: 300,
-        easing: Easing.bezier(0.42, 0, 0.58, 1), // Smooth ease-in-out
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      onClose();
-    });
-  };
-
-  if (!visible) return null;
-
-  const discountedPrice = offer.pricing?.discountedPrice ?? 0;
-  const total = (discountedPrice * quantity).toFixed(2);
-
-  // Get establishment name
-  const establishmentName = establishment?.name ?? t('offers.establishmentFallback');
-
-  // Get pickup time slot
-  const pickupSlot = offer.pickupTimeSlots?.[0];
-  const pickupTime = pickupSlot ? `${pickupSlot.startTime} - ${pickupSlot.endTime}` : '';
-  const handleTermsPress = () => {
-    Alert.alert(t('offers.termsConditions'), t('offers.termsAlert'));
-  };
-
-  return (
-    <View style={styles.modalOverlay} pointerEvents={visible ? 'auto' : 'none'}>
-      {/* Backdrop - covers screen content, not navigation header */}
-      <TouchableWithoutFeedback accessibilityRole='button' onPress={handleClose}>
-        <Animated.View
-          style={[
-            styles.modalBackdrop,
-            {
-              opacity: fadeAnim,
-            },
-          ]}
-        />
-      </TouchableWithoutFeedback>
-
-      {/* Bottom sheet content */}
-      <Animated.View
-        style={[
-          styles.modalContent,
-          {
-            transform: [{ translateY: slideAnim }],
-          },
-        ]}
-      >
-        {/* Header with establishment name */}
-        <View style={[styles.modalHeader, modalHeaderStyle]}>
-          <Text weight='bold' style={styles.modalHeaderTitle}>
-            {establishmentName}
-          </Text>
-          <Text size='sm' style={styles.modalHeaderSubtitle}>
-            {t(offerTypeKey(offer.type))}
-          </Text>
-          <View style={styles.modalTimeRow}>
-            <IoniconsIcon name='time' color={WHITE} size={16} />
-            <Text size='sm' style={styles.modalTimeText}>
-              {t('offers.pickupTime')}: {pickupTime}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.modalBody}>
-          <Text align='center' color='secondary' size='sm' style={styles.quantityLabel}>
-            {t('offers.selectQuantity')}
-          </Text>
-
-          {/* Quantity controls */}
-          <View style={styles.quantityControls}>
-            <Pressable
-              accessibilityRole='button'
-              accessibilityLabel={t('offers.a11yDecreaseQuantity')}
-              accessibilityHint={t('offers.a11yDecreaseQuantityHint')}
-              onPress={() => setQuantity(q => Math.max(1, q - 1))}
-              style={[styles.qtyButton, qtyButtonStyle]}
-            >
-              <IoniconsIcon name='remove' color={WHITE} size={20} />
-            </Pressable>
-            <Text weight='bold' size='xl'>
-              {quantity}
-            </Text>
-            <Pressable
-              accessibilityRole='button'
-              accessibilityLabel={t('offers.a11yIncreaseQuantity')}
-              accessibilityHint={t('offers.a11yIncreaseQuantityHint')}
-              onPress={() => setQuantity(q => Math.min(offer.availableQuantity ?? 1, q + 1))}
-              style={[styles.qtyButton, qtyButtonStyle]}
-            >
-              <IoniconsIcon name='add' color={WHITE} size={20} />
-            </Pressable>
-          </View>
-
-          {/* Terms & Conditions */}
-          <View style={styles.termsContainer}>
-            <Text size='xs' color='secondary' align='center' style={styles.termsText}>
-              {t('offers.termsPrefix')}{' '}
-              <Text
-                size='xs'
-                weight='semibold'
-                style={[styles.termsLink, termsLinkColorStyle]}
-                onPress={handleTermsPress}
-              >
-                {t('offers.termsConditions')}
-              </Text>
-            </Text>
-          </View>
-
-          <View style={styles.modalDivider} />
-
-          {/* Total */}
-          <View style={styles.totalRow}>
-            <Text size='md'>{t('common.total')}</Text>
-            <Text weight='bold' size='lg'>
-              {total} {offer.pricing.currency}
-            </Text>
-          </View>
-
-          {/* Reserve button */}
-          <Button
-            variant='primary'
-            size='lg'
-            style={styles.reserveButtonSpacing}
-            onPress={() => onConfirm(quantity)}
-          >
-            {t('offers.reserveNow')}
-          </Button>
-        </View>
-      </Animated.View>
-    </View>
-  );
-};
-
-// ─────────────────────────────────────────────────────────────────────────
-// Main Screen
+// Design C (DESIGN.md §19-E43)
 // ─────────────────────────────────────────────────────────────────────────
 export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigation, route }) => {
-  const theme = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { offerId } = route.params;
-  const { data: offer, isLoading, error, refetch } = useOffer(offerId);
+  const { data: offer, isLoading, refetch } = useOffer(offerId);
+  const userCoordinates = useAppSelector(state => state.location.coordinates);
   const establishment =
     typeof offer?.establishmentId === 'object' && offer.establishmentId !== null
       ? offer.establishmentId
       : undefined;
 
   const reviewEstablishmentId: string =
-    (establishment as { _id?: string; id?: string } | undefined)?._id ??
-    (establishment as { _id?: string; id?: string } | undefined)?.id ??
+    establishment?._id ??
+    establishment?.id ??
     (typeof offer?.establishmentId === 'string' ? offer.establishmentId : '');
   const merchant =
     typeof offer?.merchantId === 'object' && offer.merchantId !== null
@@ -292,9 +84,18 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     isLoading: isFavoriteLoading,
     isFavorite,
   } = useFavoriteToggle(offerId, offer?.title, offer?.images?.[0]);
-  const [isDescriptionOpen, setIsDescriptionOpen] = useState(true);
+  const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
   const [isAllergensOpen, setIsAllergensOpen] = useState(false);
-  const [isSheetVisible, setSheetVisible] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const reserve = offer !== undefined ? reserveState(offer) : null;
+  const maxQuantity = reserve?.kind === 'reserve' ? reserve.maxQuantity : 1;
+
+  // A refetch can leave fewer bags than the chosen quantity. Keep the state at
+  // the bound too, not only the display, so a later restock does not bring
+  // back a quantity the user never chose again.
+  useEffect(() => {
+    setQuantity(current => Math.min(Math.max(1, current), maxQuantity));
+  }, [maxQuantity]);
 
   // Fire once when offer data arrives — deferred until after navigation animation completes
   useEffect(() => {
@@ -309,9 +110,11 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     return <SkeletonOfferDetails />;
   }
 
-  if (error !== null || offer === undefined) {
+  // A failed background refetch keeps the offer it had: show that, not the
+  // error. The error view is for an offer that never loaded.
+  if (offer === undefined || reserve === null) {
     return (
-      <View style={[styles.centerContainer, { backgroundColor: theme.colors.background }]}>
+      <View style={styles.centerContainer}>
         <Text weight='bold' color='error'>
           ⚠️ {t('offers.errorLoading')}
         </Text>
@@ -328,53 +131,45 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     );
   }
 
-  const canReserve = isOfferActive(offer) && (offer.availableQuantity ?? 0) > 0;
-  const isNotStarted =
-    offer.status === OfferStatus.ACTIVE &&
-    offer.isActive &&
-    offer.isExpired !== true &&
-    offer.isSoldOut !== true &&
-    new Date() < new Date(offer.availableFrom);
+  const isRTL = isAppRTL();
+  const isArabic = i18n.language?.startsWith('ar') === true;
+  const displayArabic = isArabic ? styles.displayArabic : undefined;
+  const currency = offer.pricing?.currency ?? 'TND';
+  const discountedPrice = offer.pricing?.discountedPrice ?? 0;
+  // Clamped here as well for the one render before the effect above runs.
+  const chosenQuantity = Math.min(Math.max(1, quantity), maxQuantity);
+  const total = `${(discountedPrice * chosenQuantity).toFixed(2)} ${currency}`;
+  const saving = savePercent(offer.pricing);
+  const rating = establishment?.averageRating;
+  const hasRating = rating != null && rating > 0;
+  const reviewCount = establishment?.totalReviews ?? 0;
+  const categories = offer.categories?.filter(category => category.trim() !== '') ?? [];
+  const pickupSlot = offer.pickupTimeSlots?.[0];
+  const slotTimes =
+    pickupSlot?.startTime?.trim() && pickupSlot.endTime?.trim()
+      ? `${pickupSlot.startTime} - ${pickupSlot.endTime}`
+      : null;
+  const distance = distanceKm(userCoordinates, establishment?.address?.coordinates?.coordinates);
+  const city = establishment?.address?.city?.trim() ?? '';
+  const storeType = establishment?.type?.trim() ?? '';
+  // Not on a sold out footer: "3 bags left" beside "Sold out" contradicts it.
+  const bagsLeft = reserve.kind === 'soldOut' ? 0 : (offer.availableQuantity ?? 0);
+  const storeName = establishment?.name?.trim() || t('offers.establishmentFallback');
+  // Arabic letters take the primary family whatever the app language (§3.1).
+  const nameStyle = isArabic || ARABIC_SCRIPT.test(storeName) ? styles.displayArabic : undefined;
+  const address = establishment?.address;
+  const addressLine =
+    [address?.street, address?.city]
+      .filter((part): part is string => part != null && part.trim() !== '')
+      .join(', ') ||
+    address?.formattedAddress?.trim() ||
+    storeName;
+  const hasFacts = slotTimes !== null || distance !== null || city !== '' || storeType !== '';
 
-  let startTimeText: string | null = null;
-  if (isNotStarted && offer.availableFrom) {
-    try {
-      startTimeText = new Date(offer.availableFrom).toLocaleTimeString('en-US', {
-        timeZone: 'Africa/Tunis',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      });
-    } catch {
-      startTimeText = null;
-    }
-  }
-
-  const pickupDayLabel = (() => {
-    try {
-      const toTunisDate = (d: Date) => d.toLocaleDateString('en-US', { timeZone: 'Africa/Tunis' });
-      const offerDay = toTunisDate(new Date(offer.availableFrom));
-      const todayStr = toTunisDate(new Date());
-      const tomorrowStr = toTunisDate(new Date(Date.now() + 86400000));
-      if (offerDay === tomorrowStr) return t('common.tomorrow');
-      if (offerDay === todayStr) return t('common.today');
-      return t('common.today');
-    } catch {
-      return t('common.today');
-    }
-  })();
-
-  const todayBadgeStyle = { backgroundColor: theme.colors.primary };
-  const footerStyle = { borderTopColor: theme.colors.outlineVariant };
-  const reserveButtonStyle = {
-    backgroundColor: isNotStarted ? INDIGO : theme.colors.primary,
-    opacity: canReserve ? 1 : 0.6,
-  };
-
-  const handleConfirmReservation = (qty: number) => {
-    setSheetVisible(false);
+  const handleReserve = () => {
+    if (reserve.kind !== 'reserve') return;
     // ✅ BUGFIX: Backend aggregation returns _id, frontend expects id
-    navigation.navigate('Checkout', { offerId: offer._id ?? offer.id, quantity: qty });
+    navigation.navigate('Checkout', { offerId: offer._id ?? offer.id, quantity: chosenQuantity });
   };
 
   /**
@@ -389,16 +184,16 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
         return;
       }
 
-      const { address } = offer.establishmentId;
+      const { address: shopAddress } = offer.establishmentId;
 
       // Verify coordinates exist and are valid
-      if (address.coordinates?.coordinates?.length !== 2) {
+      if (shopAddress.coordinates?.coordinates?.length !== 2) {
         Alert.alert(t('offers.locationUnavailable'), t('offers.locationCoordsNotAvailable'));
         return;
       }
 
       // GeoJSON format: [longitude, latitude]
-      const [longitude, latitude] = address.coordinates.coordinates;
+      const [longitude, latitude] = shopAddress.coordinates.coordinates;
 
       // Validate coordinates
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
@@ -429,33 +224,39 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   const handleFavoritePress = () => {
     void toggleFavorite();
   };
+  const handleTermsPress = () => {
+    Alert.alert(t('offers.termsConditions'), t('offers.termsAlert'));
+  };
+
+  const hasNutrition =
+    (offer.nutritionalInfo?.allergens?.length ?? 0) > 0 ||
+    (offer.nutritionalInfo?.dietaryInfo?.length ?? 0) > 0;
+  const chevron = (open: boolean) => (
+    <IoniconsIcon name={open ? 'chevron-up' : 'chevron-down'} color={TEXT_MUTED} size={20} />
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* --- Header Section --- */}
-        <View style={styles.headerContainer}>
+    <View style={styles.container}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {/* --- Hero --- */}
+        <View style={styles.hero}>
           <FastImage
             source={{
               uri: offer.images?.[0] ?? '',
               priority: FastImage.priority.high,
               cache: FastImage.cacheControl.immutable,
             }}
-            style={styles.headerImage}
+            style={styles.heroImage}
             resizeMode={FastImage.resizeMode.cover}
             accessibilityIgnoresInvertColors
           />
-          <LinearGradient
-            colors={['rgba(0,0,0,0.7)', 'transparent', 'rgba(0,0,0,0.8)']}
-            style={styles.gradientOverlay}
-          />
-
-          <View style={styles.topNav}>
+          <LinearGradient colors={HERO_SCRIM} style={styles.heroScrim} />
+          <View style={[styles.topNav, { top: insets.top + spacingTokens.base.sm }]}>
             <Pressable
               accessibilityRole='button'
               accessibilityLabel={t('offers.a11yBackButton')}
               accessibilityHint={t('offers.a11yBackButtonHint')}
-              style={styles.iconButton}
+              style={styles.roundButton}
               onPress={() => navigation.goBack()}
             >
               {/*
@@ -463,36 +264,52 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                 design system's <Icon>, so nothing mirrors it for us.
               */}
               <IoniconsIcon
-                name={mirrorIconName('chevron-back', isAppRTL()) as 'chevron-back'}
-                color={colorTokens.base.neutral[900]}
+                name={mirrorIconName('chevron-back', isRTL) as 'chevron-back'}
+                color={TEXT_STRONG}
                 size={24}
               />
             </Pressable>
-            <View style={styles.topRightActions}>
-              <Pressable
-                style={styles.iconButton}
-                onPress={handleFavoritePress}
-                disabled={isFavoriteLoading}
-                accessibilityLabel={
-                  isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
-                }
-                accessibilityHint={
-                  isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
-                }
-                accessibilityRole='button'
-              >
+            <Pressable
+              style={styles.roundButton}
+              onPress={handleFavoritePress}
+              disabled={isFavoriteLoading}
+              accessibilityLabel={
+                isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
+              }
+              accessibilityHint={
+                isFavorite ? t('offers.removeFromFavorites') : t('offers.addToFavorites')
+              }
+              accessibilityRole='button'
+            >
+              <IoniconsIcon
+                name={isFavorite ? 'heart' : 'heart-outline'}
+                color={isFavorite ? PRIMARY : TEXT_STRONG}
+                size={20}
+              />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* --- Sheet --- */}
+        <View style={styles.sheet}>
+          <View style={styles.between}>
+            <Text style={[styles.eyebrow, isArabic && styles.eyebrowArabic]} numberOfLines={1}>
+              {t(offerTypeKey(offer.type))}
+            </Text>
+            {bagsLeft > 0 && (
+              <View style={styles.bagsLeftChip}>
                 <IoniconsIcon
-                  name={isFavorite ? 'heart' : 'heart-outline'}
-                  color={isFavorite ? PRIMARY_COLOR : colorTokens.base.neutral[900]}
-                  size={20}
+                  name='bag-handle-outline'
+                  color={styles.bagsLeftText.color}
+                  size={14}
                 />
-              </Pressable>
-            </View>
+                <Text style={styles.bagsLeftText}>{t('offers.bagsLeft', { count: bagsLeft })}</Text>
+              </View>
+            )}
           </View>
 
-          {/* Merchant Logo - Bottom Left */}
-          {(offer.establishmentId !== '' || establishment !== undefined) && (
-            <View style={styles.merchantLogoContainer}>
+          <View style={styles.store}>
+            <View style={styles.logo} accessibilityElementsHidden importantForAccessibility='no'>
               {merchant?.profileImage != null && merchant.profileImage.length > 0 ? (
                 <FastImage
                   source={{
@@ -500,279 +317,313 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                     priority: FastImage.priority.normal,
                     cache: FastImage.cacheControl.immutable,
                   }}
-                  style={styles.merchantLogo}
+                  style={styles.logoImage}
                   resizeMode={FastImage.resizeMode.cover}
                   accessibilityIgnoresInvertColors
                 />
               ) : (
-                <View style={styles.merchantLogoPlaceholder}>
-                  <Text weight='bold' style={styles.logoPlaceholderText}>
-                    {establishment?.name !== undefined
-                      ? establishment.name.charAt(0).toUpperCase()
-                      : 'E'}
-                  </Text>
-                </View>
-              )}
-            </View>
-          )}
-
-          <View style={styles.headerTextContainer}>
-            <Text weight='bold' style={styles.headerTitleText} size='xl' numberOfLines={1}>
-              {establishment?.name ?? t('offers.establishmentFallback')}
-            </Text>
-            <Text style={styles.headerSubtitleText} numberOfLines={1}>
-              {offer.categories?.join(' • ')}
-            </Text>
-          </View>
-        </View>
-
-        {/* --- Info Section --- */}
-        <View style={styles.contentContainer}>
-          <View style={styles.itemHeader}>
-            <View style={styles.itemTitleRow}>
-              <IoniconsIcon name='bag' color={theme.colors.secondary} size={20} />
-              <Text weight='semibold' size='md' style={styles.offerTypeText}>
-                {t(offerTypeKey(offer.type))}
-              </Text>
-            </View>
-            <View style={styles.priceContainer}>
-              <Text size='md' color='secondary' style={styles.oldPrice}>
-                {(offer.pricing?.originalPrice ?? 0).toFixed(2)} {offer.pricing?.currency ?? 'TND'}
-              </Text>
-              <Text weight='bold' size='lg' style={{ color: theme.colors.primary }}>
-                {(offer.pricing?.discountedPrice ?? 0).toFixed(2)}{' '}
-                {offer.pricing?.currency ?? 'TND'}
-              </Text>
-            </View>
-          </View>
-
-          {/* --- Rating Section --- */}
-          {establishment?.averageRating != null && establishment.averageRating > 0 && (
-            <View style={styles.ratingRow}>
-              <IoniconsIcon name='star' color='#facc15' size={16} />
-              <Text weight='semibold' size='md' style={styles.ratingText}>
-                {establishment.averageRating.toFixed(1)}
-              </Text>
-              {establishment.totalReviews != null && establishment.totalReviews > 0 && (
-                <Text size='md' color='secondary' style={styles.reviewCount}>
-                  ({establishment.totalReviews})
+                <Text style={[styles.storeName, nameStyle, styles.logoInitial]}>
+                  {storeName.charAt(0).toUpperCase()}
                 </Text>
               )}
             </View>
-          )}
-
-          <View style={styles.pickupRow}>
-            <IoniconsIcon name='time' color={colorTokens.light.onSurfaceVariant} size={20} />
-            <Text style={styles.pickupText}>
-              {t('offers.pickUp')}: {offer.pickupTimeSlots?.[0]?.startTime} -{' '}
-              {offer.pickupTimeSlots?.[0]?.endTime}
-            </Text>
-            <View style={[styles.todayBadge, todayBadgeStyle]}>
-              <Text weight='bold' style={styles.todayBadgeText}>
-                {pickupDayLabel}
+            <View style={styles.storeText}>
+              <Text accessibilityRole='header' style={[styles.storeName, nameStyle]}>
+                {storeName}
               </Text>
+              {(hasRating || categories.length > 0) && (
+                <View style={styles.meta} testID='offer-meta-line'>
+                  {hasRating && (
+                    <>
+                      <IoniconsIcon name='star' color={STAR} size={16} />
+                      <Text style={styles.metaRating}>{rating.toFixed(1)}</Text>
+                      {reviewCount > 0 && (
+                        <>
+                          <View style={styles.metaBar} />
+                          <Text style={styles.metaText}>
+                            {t('offers.reviewCount', { count: reviewCount })}
+                          </Text>
+                        </>
+                      )}
+                    </>
+                  )}
+                  {hasRating && categories.length > 0 && (
+                    <Text style={styles.metaText} importantForAccessibility='no'>
+                      ·
+                    </Text>
+                  )}
+                  {categories.length > 0 && (
+                    <Text style={styles.metaText}>{categories.join(' · ')}</Text>
+                  )}
+                </View>
+              )}
             </View>
           </View>
 
-          {offer.pickupTimeSlots?.[0]?.maxOrders != null && (
-            <View style={styles.slotLimitRow}>
-              <IoniconsIcon name='people' color={colorTokens.light.onSurfaceVariant} size={16} />
-              <Text style={styles.slotLimitText}>
-                {t('offers.slotLimit', { count: offer.pickupTimeSlots[0].maxOrders })}
-              </Text>
+          {/* --- Fact cards --- */}
+          {hasFacts && (
+            <View style={styles.facts} testID='offer-facts'>
+              {slotTimes !== null && (
+                <View style={styles.fact} testID='offer-fact-pickup'>
+                  <IoniconsIcon name='time-outline' color={PRIMARY} size={20} />
+                  <Text style={styles.factTitle} numberOfLines={1}>
+                    {isPickupTomorrow(offer.availableFrom)
+                      ? t('offers.pickupDayTomorrow')
+                      : t('offers.pickupDayToday')}
+                  </Text>
+                  <Text style={styles.factLine} numberOfLines={1}>
+                    {slotTimes}
+                  </Text>
+                </View>
+              )}
+              {(distance !== null || city !== '') && (
+                <View style={styles.fact} testID='offer-fact-distance'>
+                  <IoniconsIcon name='location-outline' color={PRIMARY} size={20} />
+                  <Text style={styles.factTitle} numberOfLines={1}>
+                    {distance !== null
+                      ? t('location.distanceKm', { value: distance.toFixed(1) })
+                      : city}
+                  </Text>
+                  {distance !== null && city !== '' && (
+                    <Text style={styles.factLine} numberOfLines={1}>
+                      {city}
+                    </Text>
+                  )}
+                </View>
+              )}
+              {storeType !== '' && (
+                <View style={styles.fact} testID='offer-fact-store-type'>
+                  <IoniconsIcon name='storefront-outline' color={PRIMARY} size={20} />
+                  <Text style={styles.factTitle} numberOfLines={1}>
+                    {t(establishmentTypeLabelKey(storeType))}
+                  </Text>
+                </View>
+              )}
             </View>
           )}
 
-          {/* --- Location Card --- */}
-          {establishment?.address !== undefined && (
-            <Pressable
-              accessibilityRole='button'
-              style={styles.locationCard}
-              onPress={handleOpenMapsPress}
-            >
-              <View style={styles.locationContent}>
-                <View style={styles.locationIconContainer}>
-                  <IoniconsIcon name='location' color={WHITE} size={16} />
-                </View>
-                <View style={styles.locationTextContainer}>
-                  <Text weight='semibold' style={styles.locationAddress} numberOfLines={1}>
-                    {establishment.address.street}, {establishment.address.city}
-                  </Text>
-                  <Text size='sm' color='secondary' style={styles.locationSubtext}>
-                    {t('offers.tapToViewMap')}
-                  </Text>
-                </View>
-              </View>
-              {/* Raw Ionicons again - mirrored by hand, as above. */}
-              <IoniconsIcon
-                name={mirrorIconName('chevron-forward', isAppRTL()) as 'chevron-forward'}
-                color={colorTokens.light.onSurfaceVariant}
-                size={20}
-              />
-            </Pressable>
+          <View style={styles.rule} />
+
+          {/* --- Price --- */}
+          {saving !== null && (
+            <Text style={styles.strike}>
+              {`${(offer.pricing?.originalPrice ?? 0).toFixed(2)} ${currency}`}
+            </Text>
           )}
-
-          <View style={styles.divider} />
-
-          {/* --- Description Accordion --- */}
-          <View style={styles.section}>
-            <Pressable
-              accessibilityRole='button'
-              style={styles.accordionHeader}
-              onPress={() => setIsDescriptionOpen(!isDescriptionOpen)}
-            >
-              <Text weight='semibold' size='md'>
-                {t('offers.whatToKnow')}
-              </Text>
-              {isDescriptionOpen ? (
-                <IoniconsIcon
-                  name='chevron-up'
-                  color={colorTokens.light.onSurfaceVariant}
-                  size={20}
-                />
-              ) : (
-                <IoniconsIcon
-                  name='chevron-down'
-                  color={colorTokens.light.onSurfaceVariant}
-                  size={20}
-                />
-              )}
-            </Pressable>
-            {isDescriptionOpen && (
-              <View style={styles.accordionContent}>
-                {offer.description ? (
-                  <Text color='secondary' style={styles.descriptionText}>
-                    {offer.description}
-                  </Text>
-                ) : (
-                  <>
-                    <Text weight='bold' style={styles.descriptionText}>
-                      {t('offers.surpriseBagTitle')}
-                    </Text>
-                    <Text color='secondary' style={styles.descriptionText}>
-                      {t('offers.surpriseBagDescription')}
-                    </Text>
-                  </>
-                )}
+          <View style={styles.priceRow}>
+            <Text style={[styles.price, displayArabic]}>
+              {`${discountedPrice.toFixed(2)} ${currency}`}
+            </Text>
+            {saving !== null && (
+              <View style={styles.savePill}>
+                <Text style={styles.saveText}>{t('offers.savePercent', { percent: saving })}</Text>
               </View>
             )}
           </View>
 
-          {/* --- Reviews summary --- */}
-          {reviewEstablishmentId.length > 0 && (
-            <>
-              <View style={styles.divider} />
-              <ReviewSummarySection establishmentId={reviewEstablishmentId} />
-            </>
-          )}
+          {/* --- More --- */}
+          <View style={styles.more}>
+            <Pressable
+              accessibilityRole='button'
+              accessibilityState={{ expanded: isDescriptionOpen }}
+              style={styles.accordionHeader}
+              onPress={() => setIsDescriptionOpen(open => !open)}
+            >
+              <Text style={styles.accordionTitle}>{t('offers.whatToKnow')}</Text>
+              {chevron(isDescriptionOpen)}
+            </Pressable>
+            {isDescriptionOpen && (
+              <View style={styles.accordionBody}>
+                {offer.description ? (
+                  <Text style={styles.bodyText}>{offer.description}</Text>
+                ) : (
+                  <>
+                    <Text style={styles.bodyStrong}>{t('offers.surpriseBagTitle')}</Text>
+                    <Text style={styles.bodyText}>{t('offers.surpriseBagDescription')}</Text>
+                  </>
+                )}
+              </View>
+            )}
 
-          {/* --- Allergens & Dietary Accordion --- */}
-          {offer.nutritionalInfo &&
-            ((offer.nutritionalInfo.allergens?.length ?? 0) > 0 ||
-              (offer.nutritionalInfo.dietaryInfo?.length ?? 0) > 0) && (
-              <View style={styles.section}>
+            {hasNutrition && (
+              <View style={styles.sectionTop}>
                 <Pressable
                   accessibilityRole='button'
+                  accessibilityState={{ expanded: isAllergensOpen }}
                   style={styles.accordionHeader}
-                  onPress={() => setIsAllergensOpen(!isAllergensOpen)}
+                  onPress={() => setIsAllergensOpen(open => !open)}
                 >
-                  <Text weight='semibold' size='md'>
-                    {t('offers.ingredientsAllergens')}
-                  </Text>
-                  {isAllergensOpen ? (
-                    <IoniconsIcon
-                      name='chevron-up'
-                      color={colorTokens.light.onSurfaceVariant}
-                      size={20}
-                    />
-                  ) : (
-                    <IoniconsIcon
-                      name='chevron-down'
-                      color={colorTokens.light.onSurfaceVariant}
-                      size={20}
-                    />
-                  )}
+                  <Text style={styles.accordionTitle}>{t('offers.ingredientsAllergens')}</Text>
+                  {chevron(isAllergensOpen)}
                 </Pressable>
                 {isAllergensOpen && (
-                  <View style={styles.accordionContent}>
-                    {/* Display Allergens */}
-                    {(offer.nutritionalInfo.allergens?.length ?? 0) > 0 && (
-                      <View style={styles.nutritionSection}>
-                        <Text weight='semibold' size='sm' style={styles.nutritionHeading}>
-                          {t('offers.allergens')}
+                  <View style={styles.accordionBody}>
+                    {(offer.nutritionalInfo?.allergens?.length ?? 0) > 0 && (
+                      <>
+                        <Text style={styles.nutritionHeading}>{t('offers.allergens')}</Text>
+                        <Text style={styles.bodyText}>
+                          {offer.nutritionalInfo?.allergens?.join(', ')}
                         </Text>
-                        <Text color='secondary' style={styles.nutritionBody}>
-                          {offer.nutritionalInfo.allergens?.join(', ')}
-                        </Text>
-                      </View>
+                      </>
                     )}
-
-                    {/* Display Dietary Info */}
-                    {(offer.nutritionalInfo.dietaryInfo?.length ?? 0) > 0 && (
-                      <View
-                        style={[
-                          styles.nutritionSection,
-                          (offer.nutritionalInfo.allergens?.length ?? 0) > 0 &&
-                            styles.nutritionSectionSpaced,
-                        ]}
-                      >
-                        <Text weight='semibold' size='sm' style={styles.nutritionHeading}>
-                          {t('offers.dietaryInfo')}
-                        </Text>
+                    {(offer.nutritionalInfo?.dietaryInfo?.length ?? 0) > 0 && (
+                      <>
+                        <Text style={styles.nutritionHeading}>{t('offers.dietaryInfo')}</Text>
                         <View style={styles.dietaryTags}>
-                          {offer.nutritionalInfo.dietaryInfo?.map((item, index) => (
+                          {offer.nutritionalInfo?.dietaryInfo?.map((item, index) => (
                             <View key={index} style={styles.dietaryTag}>
-                              <Text size='xs' weight='medium' style={styles.dietaryTagText}>
+                              <Text style={styles.dietaryTagText}>
                                 {item.charAt(0).toUpperCase() + item.slice(1)}
                               </Text>
                             </View>
                           ))}
                         </View>
-                      </View>
+                      </>
                     )}
                   </View>
                 )}
               </View>
             )}
 
-          <View style={styles.footerSpacer} />
+            {address !== undefined && (
+              <Pressable
+                accessibilityRole='button'
+                accessibilityHint={t('offers.tapToViewMap')}
+                style={styles.location}
+                onPress={handleOpenMapsPress}
+              >
+                <View style={styles.pin}>
+                  <IoniconsIcon name='location-outline' color={ON_PRIMARY} size={16} />
+                </View>
+                <View style={styles.locationText}>
+                  <Text style={styles.locationAddress} numberOfLines={1}>
+                    {addressLine}
+                  </Text>
+                  <Text style={styles.locationHint}>{t('offers.tapToViewMap')}</Text>
+                </View>
+                {/* Raw Ionicons again - mirrored by hand, as above. */}
+                <IoniconsIcon
+                  name={mirrorIconName('chevron-forward', isRTL) as 'chevron-forward'}
+                  color={TEXT_MUTED}
+                  size={20}
+                />
+              </Pressable>
+            )}
+
+            {pickupSlot?.maxOrders != null && (
+              <View style={[styles.slotLimitRow, styles.sectionTop]}>
+                <IoniconsIcon name='people-outline' color={TEXT_MUTED} size={16} />
+                <Text style={styles.slotLimitText}>
+                  {t('offers.slotLimit', { count: pickupSlot.maxOrders })}
+                </Text>
+              </View>
+            )}
+
+            {reviewEstablishmentId.length > 0 && (
+              <View style={styles.sectionTop}>
+                <ReviewSummarySection establishmentId={reviewEstablishmentId} />
+              </View>
+            )}
+          </View>
         </View>
       </ScrollView>
 
-      {/* --- Sticky Footer --- */}
-      <View style={[styles.footer, footerStyle, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-        <View style={styles.footerInfo}>
-          <Text size='xs' color='secondary'>
-            {t('common.remaining')}
-          </Text>
-          <Text weight='bold' color={(offer.availableQuantity ?? 0) < 3 ? 'error' : 'primary'}>
-            {t('offers.bagsLeft', { count: offer.availableQuantity ?? 0 })}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole='button'
-          style={[styles.reserveButton, reserveButtonStyle]}
-          onPress={() => canReserve && setSheetVisible(true)}
-          disabled={!canReserve}
-        >
-          <Text weight='bold' style={styles.reserveButtonText}>
-            {canReserve
-              ? t('offers.reserve')
-              : isNotStarted && startTimeText != null
-                ? t('offers.opensAt', { time: startTimeText })
-                : t('offers.soldOut')}
-          </Text>
-        </Pressable>
-      </View>
+      {/* --- Footer --- */}
+      <View
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacingTokens.base.md) }]}
+      >
+        {reserve.kind === 'reserve' && (
+          <>
+            <View style={styles.stepper}>
+              <Pressable
+                accessibilityRole='button'
+                accessibilityLabel={t('offers.a11yDecreaseQuantity')}
+                accessibilityHint={t('offers.a11yDecreaseQuantityHint')}
+                accessibilityState={{ disabled: chosenQuantity <= 1 }}
+                disabled={chosenQuantity <= 1}
+                onPress={() => setQuantity(Math.max(1, chosenQuantity - 1))}
+                style={({ pressed }) => [
+                  styles.stepperButton,
+                  pressed && styles.stepperButtonPressed,
+                ]}
+              >
+                <IoniconsIcon
+                  name='remove'
+                  color={chosenQuantity <= 1 ? DISABLED_ICON : PRIMARY}
+                  size={20}
+                />
+              </Pressable>
+              <Text style={styles.stepperValue} accessibilityLiveRegion='polite'>
+                {chosenQuantity}
+              </Text>
+              <Pressable
+                accessibilityRole='button'
+                accessibilityLabel={t('offers.a11yIncreaseQuantity')}
+                accessibilityHint={t('offers.a11yIncreaseQuantityHint')}
+                accessibilityState={{ disabled: chosenQuantity >= reserve.maxQuantity }}
+                disabled={chosenQuantity >= reserve.maxQuantity}
+                onPress={() => setQuantity(Math.min(reserve.maxQuantity, chosenQuantity + 1))}
+                style={({ pressed }) => [
+                  styles.stepperButton,
+                  pressed && styles.stepperButtonPressed,
+                ]}
+              >
+                <IoniconsIcon
+                  name='add'
+                  color={chosenQuantity >= reserve.maxQuantity ? DISABLED_ICON : PRIMARY}
+                  size={20}
+                />
+              </Pressable>
+            </View>
+            <Pressable
+              accessibilityRole='button'
+              accessibilityLabel={`${t('offers.reserve')}, ${total}`}
+              accessibilityHint={t('offers.a11yReserveHint')}
+              onPress={handleReserve}
+              style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
+            >
+              <Text style={[styles.ctaText, displayArabic]} numberOfLines={1}>
+                {`${t('offers.reserve')} · ${total}`}
+              </Text>
+              <IoniconsIcon
+                name={mirrorIconName('arrow-forward', isRTL) as 'arrow-forward'}
+                color={ON_PRIMARY}
+                size={20}
+              />
+            </Pressable>
+            <View style={styles.terms}>
+              <IoniconsIcon name='shield-checkmark-outline' color={TEXT_MUTED} size={14} />
+              <Text style={styles.termsText}>
+                {t('offers.termsPrefix')}{' '}
+                <Text style={[styles.termsText, styles.termsLink]} onPress={handleTermsPress}>
+                  {t('offers.termsConditions')}
+                </Text>
+              </Text>
+            </View>
+          </>
+        )}
 
-      {/* Bottom Sheet Overlay - renders within screen, not as Modal */}
-      <ReserveBottomSheet
-        visible={isSheetVisible}
-        onClose={() => setSheetVisible(false)}
-        onConfirm={handleConfirmReservation}
-        offer={offer}
-        theme={theme}
-      />
+        {reserve.kind === 'opensAt' && (
+          <View
+            accessibilityRole='button'
+            accessibilityState={{ disabled: true }}
+            style={[styles.cta, styles.ctaWaiting]}
+          >
+            <IoniconsIcon name='time-outline' color={PRIMARY} size={16} />
+            <Text style={styles.ctaWaitingText}>{t('offers.opensAt', { time: reserve.time })}</Text>
+          </View>
+        )}
+
+        {reserve.kind === 'soldOut' && (
+          <View
+            accessibilityRole='button'
+            accessibilityState={{ disabled: true }}
+            style={[styles.cta, styles.ctaSoldOut]}
+          >
+            <Text style={styles.ctaSoldOutText}>{t('offers.soldOut')}</Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 };

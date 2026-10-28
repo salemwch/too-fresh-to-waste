@@ -1,252 +1,289 @@
 /**
- * OfferDetailsScreen palette and styles.
+ * OfferDetailsScreen styles - design C (DESIGN.md §19-E43).
  *
- * Split out of the screen following the design system's co-located
- * `*.styles.ts` convention. Moved verbatim — no visual change.
+ * Photo hero under a white sheet; Fraunces for the store name, the price and
+ * the reserve button (§3.1); cream fact cards; the stepper and the reserve
+ * button together in the footer.
  */
 
-import { Dimensions, Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { colorTokens } from '@/design-system/tokens/colors';
+import { shadowTokens } from '@/design-system/tokens/shadows';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
-const { base: sp } = spacingTokens;
+import type { TextStyle } from 'react-native';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { base: sp, radius } = spacingTokens;
+const { fontFamily, fontSize } = typographyTokens;
+const { base } = colorTokens;
 
-export const PRIMARY_COLOR = colorTokens.base.primary[500];
+const HERO_HEIGHT = 290;
+/** How far the sheet rises over the photo. */
+const SHEET_OVERLAP = 42;
+const LOGO_SIZE = 56;
+const ROUND_BUTTON = 44;
+const PIN_SIZE = 32;
+const META_BAR_HEIGHT = 12;
 
-const SURFACE = '#fff';
-const SURFACE_MUTED = colorTokens.base.neutral[200];
-const SURFACE_SUBTLE = colorTokens.base.neutral[100];
-const SURFACE_SOFT = '#eafaf8';
-const SURFACE_OVERLAY = 'rgba(255,255,255,0.9)';
-const BACKDROP = 'rgba(0,0,0,0.6)';
-const SHADOW = '#000';
-const TEXT_PRIMARY = colorTokens.base.neutral[900];
-const TEXT_MUTED = colorTokens.base.neutral[700];
-const TEXT_SECONDARY = colorTokens.base.neutral[700];
-const TEXT_TERTIARY = colorTokens.light.onSurfaceVariant;
-export const WHITE = '#fff';
-export const INDIGO = '#6366f1';
-const TEAL = '#0f766e';
-const SUCCESS_BORDER = '#a7f3d0';
+export const PRIMARY = base.primary[500];
+export const ON_PRIMARY = base.neutral[0];
+export const TEXT_STRONG = base.neutral[900];
+export const TEXT_MUTED = base.neutral[700];
+export const DISABLED_ICON = base.neutral[600];
+/** The rating star: decoration beside the number that carries the value. */
+export const STAR = colorTokens.harmonious.amber;
+const BRAND_GREEN = base.brandGreen[500];
+const CREAM = colorTokens.light.background;
+const HAIRLINE = base.neutral[300];
+const SURFACE = base.neutral[0];
+const SOLD_OUT_FILL = base.neutral[200];
+
+/*
+ * Each Fraunces weight is its own asset, picked by name, so the weight stays
+ * normal on Android: at 700 or more React Native looks for
+ * `<name>_bold.ttf`, finds none, and draws the system bold instead of
+ * Fraunces. Where Fraunces is not registered (iOS today) the platform face
+ * needs the weight.
+ */
+const displayWeight = (weight: TextStyle['fontWeight']): TextStyle['fontWeight'] =>
+  Platform.OS === 'android' ? 'normal' : weight;
 
 export const styles = StyleSheet.create({
-  container: { flex: 1 },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  container: { flex: 1, backgroundColor: SURFACE },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: sp.lg,
+    backgroundColor: SURFACE,
+  },
   retryButton: { marginTop: sp[5] },
-  scrollContent: { paddingBottom: 0 },
-  headerContainer: { height: 280, width: '100%', position: 'relative' },
-  // resizeMode is a FastImage prop, not a style - see OfferDetailsScreen.
-  headerImage: { width: '100%', height: '100%' },
-  gradientOverlay: { ...StyleSheet.absoluteFill },
+
+  // Hero
+  // The tint shows while the photo loads, and in place of a missing one.
+  hero: { height: HERO_HEIGHT, width: '100%', backgroundColor: base.primary[50] },
+  heroImage: { ...StyleSheet.absoluteFill },
+  heroScrim: { position: 'absolute', top: 0, left: 0, right: 0, height: HERO_HEIGHT * 0.3 },
   topNav: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 50 : 30,
-    insetInlineStart: 16,
-    insetInlineEnd: 16,
+    top: 0,
+    left: sp.md,
+    right: sp.md,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    zIndex: 10,
   },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: SURFACE_OVERLAY,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topRightActions: { flexDirection: 'row' },
-  merchantLogoContainer: {
-    position: 'absolute',
-    bottom: 20,
-    insetInlineStart: 20,
-    zIndex: 5,
-  },
-  merchantLogo: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  roundButton: {
+    width: ROUND_BUTTON,
+    height: ROUND_BUTTON,
+    borderRadius: radius.full,
     backgroundColor: SURFACE,
-    borderWidth: 3,
-    borderColor: SURFACE,
-    shadowColor: SHADOW,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  merchantLogoPlaceholder: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: INDIGO,
-    borderWidth: 3,
-    borderColor: SURFACE,
-    justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: SHADOW,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
+    justifyContent: 'center',
+    ...shadowTokens.cross.sm,
   },
-  logoPlaceholderText: { color: WHITE, fontSize: 16 },
-  headerTextContainer: {
-    position: 'absolute',
-    bottom: 20,
-    insetInlineStart: 90,
-    insetInlineEnd: 20,
+
+  // Sheet
+  sheet: {
+    marginTop: -SHEET_OVERLAP,
+    backgroundColor: SURFACE,
+    borderTopLeftRadius: radius['3xl'],
+    borderTopRightRadius: radius['3xl'],
+    paddingTop: sp.lg,
+    paddingHorizontal: sp.md,
+    paddingBottom: sp.md,
   },
-  headerTitleText: { color: WHITE },
-  headerSubtitleText: { color: SURFACE_MUTED },
-  contentContainer: { paddingHorizontal: sp[5], paddingTop: 24 },
-  itemHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  itemTitleRow: { flexDirection: 'row', alignItems: 'center' },
-  offerTypeText: { marginStart: sp[3] },
-  priceContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  oldPrice: { textDecorationLine: 'line-through' },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 6 },
-  ratingText: { color: TEXT_PRIMARY },
-  reviewCount: { color: TEXT_TERTIARY },
-  pickupRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
-  pickupText: { fontSize: 15, color: TEXT_MUTED, marginStart: 8, marginEnd: 8 },
-  todayBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
-  todayBadgeText: { color: WHITE, fontSize: 10 },
-  slotLimitRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 8 },
-  slotLimitText: { fontSize: 13, color: TEXT_SECONDARY, fontWeight: '500' },
-  locationCard: {
-    marginTop: 24,
-    backgroundColor: SURFACE_SOFT,
-    borderRadius: 12,
-    padding: 16,
+  between: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: sp.sm,
+  },
+  eyebrow: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: BRAND_GREEN,
+    flexShrink: 1,
+  },
+  eyebrowArabic: { letterSpacing: 0 },
+  bagsLeftChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: sp.xs,
+    backgroundColor: base.accent[50],
+    borderWidth: 1,
+    borderColor: base.accent[200],
+    borderRadius: radius.md,
+    paddingVertical: sp.xxs,
+    paddingHorizontal: sp.sm,
   },
-  locationContent: { flexDirection: 'row', alignItems: 'flex-start', flex: 1, gap: 16 },
-  locationIconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: TEAL,
+  bagsLeftText: { fontSize: fontSize.sm, fontWeight: '600', color: base.accent[700] },
+
+  store: { flexDirection: 'row', alignItems: 'center', gap: sp.md, marginTop: sp.md },
+  logo: {
+    width: LOGO_SIZE,
+    height: LOGO_SIZE,
+    borderRadius: radius.full,
+    backgroundColor: PRIMARY,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
+    overflow: 'hidden',
   },
-  locationTextContainer: { flex: 1, justifyContent: 'center' },
-  locationAddress: {
-    color: TEAL,
-    fontSize: 15,
-    lineHeight: 20,
+  logoImage: { width: LOGO_SIZE, height: LOGO_SIZE },
+  logoInitial: { color: ON_PRIMARY, fontSize: fontSize['2xl'] },
+  storeText: { flex: 1, minWidth: 0 },
+  storeName: {
+    fontFamily: fontFamily.displayStrong,
+    fontWeight: displayWeight('700'),
+    fontSize: fontSize['2xl'],
+    lineHeight: 30,
+    color: PRIMARY,
   },
-  locationSubtext: { marginTop: 2, fontWeight: '300' },
-  divider: { height: 1, backgroundColor: SURFACE_SUBTLE, marginVertical: 24 },
-  section: { marginVertical: 8 },
-  accordionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  accordionContent: { marginTop: sp[3] },
-  nutritionSection: { marginBottom: 0 },
-  descriptionText: { lineHeight: 22 },
-  nutritionHeading: { color: TEXT_PRIMARY },
-  nutritionBody: { lineHeight: 20, marginTop: 4 },
-  nutritionSectionSpaced: { marginTop: 16 },
-  dietaryTags: {
+  meta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 8,
-    gap: 8,
-  },
-  dietaryTag: {
-    backgroundColor: SURFACE_SOFT,
-    paddingHorizontal: sp[3],
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: SUCCESS_BORDER,
-  },
-  dietaryTagText: { color: TEAL },
-  footerSpacer: { height: 120 },
-  footer: {
-    position: 'absolute',
-    bottom: 0,
-    width: '100%',
-    backgroundColor: SURFACE,
-    padding: 16,
-    flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: 1,
+    columnGap: sp.sm,
+    rowGap: sp.xs,
+    marginTop: sp.xs,
   },
-  footerInfo: { flex: 1, marginEnd: 16 },
-  reserveButton: { flex: 2, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  reserveButtonText: { color: WHITE },
+  metaText: { fontSize: fontSize.sm, color: TEXT_MUTED },
+  metaRating: { fontSize: fontSize.sm, fontWeight: '600', color: TEXT_STRONG },
+  metaBar: { width: 1, height: META_BAR_HEIGHT, backgroundColor: HAIRLINE },
 
-  // ✅ BEST PRACTICE: Custom overlay (not Modal) - naturally respects navigation boundaries
-  // Renders within screen container, backdrop starts from screen content (below header)
-  modalOverlay: {
-    ...StyleSheet.absoluteFill, // Covers entire screen content
-    justifyContent: 'flex-end',
-    zIndex: 1000,
+  facts: { flexDirection: 'row', gap: sp.sm, marginTop: sp.md },
+  fact: {
+    flex: 1,
+    backgroundColor: CREAM,
+    borderRadius: radius.lg,
+    paddingVertical: sp.sm,
+    paddingHorizontal: sp.sm,
+    gap: sp.xs,
   },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill, // Covers entire screen content area
-    backgroundColor: BACKDROP,
+  factTitle: { fontSize: fontSize.sm, fontWeight: '600', color: BRAND_GREEN },
+  factLine: { fontSize: fontSize.sm, color: TEXT_MUTED },
+
+  rule: { height: 1, backgroundColor: HAIRLINE, marginVertical: sp.md },
+  strike: { fontSize: fontSize.base, color: TEXT_MUTED, textDecorationLine: 'line-through' },
+  priceRow: { flexDirection: 'row', alignItems: 'center', gap: sp.md },
+  price: {
+    fontFamily: fontFamily.displayStrong,
+    fontWeight: displayWeight('700'),
+    fontSize: fontSize['4xl'],
+    lineHeight: 40,
+    color: PRIMARY,
   },
-  modalContent: {
+  savePill: {
+    backgroundColor: BRAND_GREEN,
+    borderRadius: radius.full,
+    paddingVertical: sp.xxs,
+    paddingHorizontal: sp.sm,
+  },
+  saveText: { fontSize: fontSize.sm, fontWeight: '600', color: ON_PRIMARY },
+
+  more: { marginTop: sp.lg, borderTopWidth: 1, borderTopColor: HAIRLINE },
+  accordionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: 48,
+  },
+  accordionTitle: { fontSize: fontSize.md, fontWeight: '600', color: TEXT_STRONG },
+  accordionBody: { paddingBottom: sp.md, gap: sp.sm },
+  bodyText: { color: TEXT_MUTED, lineHeight: 21 },
+  bodyStrong: { color: TEXT_STRONG, fontWeight: '600' },
+  sectionTop: { borderTopWidth: 1, borderTopColor: HAIRLINE },
+  slotLimitRow: { flexDirection: 'row', alignItems: 'center', gap: sp.sm, minHeight: 48 },
+  slotLimitText: { flex: 1, fontSize: fontSize.sm, color: TEXT_MUTED },
+  location: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: sp.sm,
+    minHeight: 56,
+    borderTopWidth: 1,
+    borderTopColor: HAIRLINE,
+  },
+  pin: {
+    width: PIN_SIZE,
+    height: PIN_SIZE,
+    borderRadius: radius.full,
+    backgroundColor: PRIMARY,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locationText: { flex: 1, minWidth: 0 },
+  locationAddress: { fontWeight: '600', color: TEXT_STRONG },
+  locationHint: { fontSize: fontSize.sm, color: TEXT_MUTED },
+  nutritionHeading: { fontSize: fontSize.sm, fontWeight: '600', color: TEXT_STRONG },
+  dietaryTags: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm },
+  dietaryTag: {
+    backgroundColor: CREAM,
+    borderRadius: radius.full,
+    paddingVertical: sp.xs,
+    paddingHorizontal: sp[3],
+  },
+  dietaryTagText: { fontSize: fontSize.sm, color: PRIMARY },
+
+  // Footer
+  footer: {
     backgroundColor: SURFACE,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    overflow: 'hidden',
-    maxHeight: SCREEN_HEIGHT * 0.85, // 85% of screen height
-    shadowColor: SHADOW,
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
+    paddingTop: sp.sm,
+    paddingHorizontal: sp.md,
+    gap: sp.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: HAIRLINE,
   },
-  modalHeader: {
-    padding: sp[5],
-    paddingBottom: 16,
-    alignItems: 'center',
-  },
-  modalHeaderTitle: { color: WHITE, fontSize: 18 },
-  modalHeaderSubtitle: { color: SURFACE_MUTED, marginTop: 4 },
-  modalTimeRow: {
+  stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
+    justifyContent: 'space-between',
+    backgroundColor: CREAM,
+    borderRadius: radius.full,
+    padding: sp.xxs,
   },
-  modalTimeText: { color: WHITE, marginStart: 6 },
-  modalBody: { padding: 24, paddingTop: 16 },
-  quantityLabel: { marginBottom: 16 },
-  quantityControls: {
+  stepperButton: {
+    width: ROUND_BUTTON,
+    height: ROUND_BUTTON,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperButtonPressed: { backgroundColor: base.primary[50] },
+  stepperValue: { fontSize: fontSize.md, fontWeight: '500', color: TEXT_STRONG },
+  cta: {
+    minHeight: 48,
+    borderRadius: radius.md,
+    backgroundColor: PRIMARY,
     flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 30,
-    marginVertical: 10,
-  },
-  qtyButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: SHADOW,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 3,
+    gap: sp.sm,
+    paddingHorizontal: sp.md,
   },
-  reserveButtonSpacing: { marginTop: 24 },
-  termsContainer: {
-    marginTop: sp[5],
-    marginBottom: 8,
-    paddingHorizontal: 16,
+  ctaPressed: { backgroundColor: base.primary[600] },
+  ctaText: {
+    fontFamily: fontFamily.display,
+    fontWeight: displayWeight('600'),
+    fontSize: fontSize.lg,
+    color: ON_PRIMARY,
   },
-  termsText: { lineHeight: 18 },
-  termsLink: { textDecorationLine: 'underline' },
-  modalDivider: { height: 1, backgroundColor: SURFACE_MUTED, marginVertical: sp[5] },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  ctaWaiting: { backgroundColor: SURFACE, borderWidth: 1, borderColor: PRIMARY },
+  ctaWaitingText: { fontSize: fontSize.base, fontWeight: '500', color: PRIMARY },
+  ctaSoldOut: { backgroundColor: SOLD_OUT_FILL },
+  ctaSoldOutText: { fontSize: fontSize.base, fontWeight: '500', color: TEXT_MUTED },
+  terms: { flexDirection: 'row', justifyContent: 'center', gap: sp.xs },
+  termsText: {
+    flexShrink: 1,
+    fontSize: fontSize.sm,
+    lineHeight: 17,
+    color: TEXT_MUTED,
+    textAlign: 'center',
+  },
+  termsLink: { color: PRIMARY, fontWeight: '600', textDecorationLine: 'underline' },
+
+  /** Arabic has no Fraunces letters: the primary family, bold, same size. */
+  displayArabic: { fontFamily: fontFamily.primary, fontWeight: '700' },
 });

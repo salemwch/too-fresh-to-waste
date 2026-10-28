@@ -8,7 +8,7 @@
  * - Recent locations history
  * - Theme-aware styling (no hardcoded colors)
  * - Responsive layout
- * - Smooth animated backdrop (like OfferDetailsScreen)
+ * - Smooth animated backdrop
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -96,7 +96,7 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
   const theme = useTheme();
 
   // ============================================================================
-  // Animations (Same as OfferDetailsScreen)
+  // Animations
   // ============================================================================
 
   const [slideAnim] = useState(() => new Animated.Value(SCREEN_HEIGHT));

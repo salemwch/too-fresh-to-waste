@@ -83,6 +83,16 @@ const baseColors = {
     500: '#C4A25A',
   },
 
+  /**
+   * Brand green - the web `brand-green` (#017C6E, DESIGN.md §2.2), which owns
+   * light grounds. Added for the offer details screen (§19-E43): 5.11:1 with
+   * white either way round, 4.65:1 on the cream background. Never on the dark
+   * teal ground (2.08:1).
+   */
+  brandGreen: {
+    500: '#017C6E',
+  },
+
   // Semantic Colors
   success: {
     50: '#E8F5E8',

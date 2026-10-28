@@ -24,6 +24,26 @@ const fontFamily = {
     android: 'Roboto Mono',
     default: 'monospace',
   }),
+
+  /**
+   * Fraunces, a bundled display serif (DESIGN.md §3.1, §19-E43): the offer
+   * details store name, price and reserve button only. One static file per
+   * weight, so set the family and keep `fontWeight` below 700 on Android: at
+   * 700 or more React Native looks for `<name>_bold.ttf`, finds none, and
+   * draws the system bold instead. No Arabic letters - text in Arabic script
+   * takes the primary family instead. iOS does not register it yet (no
+   * `UIAppFonts`), so iOS keeps the platform face.
+   */
+  display: Platform.select({
+    android: 'Fraunces9pt-SemiBold',
+    ios: 'SF Pro Display',
+    default: 'System',
+  }),
+  displayStrong: Platform.select({
+    android: 'Fraunces9pt-Bold',
+    ios: 'SF Pro Display',
+    default: 'System',
+  }),
 } as const;
 
 // Font Weight Tokens

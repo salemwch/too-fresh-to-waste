@@ -42,7 +42,7 @@ const PALETTE_FILES = [
  *
  * Lower this when you clear some. Never raise it.
  */
-const MAX_RAW_COLORS = 316;
+const MAX_RAW_COLORS = 285;
 
 const HEX_LITERAL = /'#[0-9a-fA-F]{3,8}'/gu;
 
