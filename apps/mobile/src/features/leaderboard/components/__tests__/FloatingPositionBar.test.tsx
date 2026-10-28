@@ -10,8 +10,10 @@
  * and a comma, the same as 'en', so Arabic cannot tell `toLocaleString()` from
  * `toLocaleString('ar')`. French groups with a narrow no-break space.
  */
-import { render, screen } from '@testing-library/react-native';
+import { render as renderUnthemed, screen } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -20,6 +22,13 @@ import fr from '@/i18n/locales/fr.json';
 import { FloatingPositionBar } from '../FloatingPositionBar';
 
 import type { LeaderboardEntry } from '../../types/leaderboard.types';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'),

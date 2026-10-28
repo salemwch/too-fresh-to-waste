@@ -48,7 +48,7 @@ export const createAvatarStyles = (
   borderColor?: string,
   borderWidth?: number,
 ) => {
-  const { colors, typography } = theme;
+  const { colors } = theme;
 
   const borderRadius = getAvatarBorderRadius(variant, size, theme);
 
@@ -81,10 +81,10 @@ export const createAvatarStyles = (
       justifyContent: 'center',
       alignItems: 'center',
     },
+    // The face is the Text atom's (weight='semibold' in Avatar.tsx). The size
+    // scales with the avatar, which no fixed role can.
     initialsText: {
-      fontFamily: typography.fontFamily.primary,
       fontSize,
-      fontWeight: typography.fontWeight?.semibold ?? '600',
       color: colors.onPrimary,
       textAlign: 'center',
       textTransform: 'uppercase',

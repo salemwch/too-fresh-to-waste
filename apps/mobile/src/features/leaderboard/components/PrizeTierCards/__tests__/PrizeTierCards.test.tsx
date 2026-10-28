@@ -6,8 +6,10 @@
  * claims), so neither card may carry it.
  */
 
-import { render } from '@testing-library/react-native';
+import { render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -17,6 +19,13 @@ import fr from '@/i18n/locales/fr.json';
 import { PrizeTierCards } from '../PrizeTierCards';
 
 import type { RowTier } from '../../../utils/prizeTiers';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 const YOU = '✓ You';
 

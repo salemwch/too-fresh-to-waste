@@ -27,6 +27,7 @@ import i18n from '@/i18n';
 import type { ToastConfig, ToastConfigParams } from 'react-native-toast-message';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 import { toastBottomOffset } from '@/utils/toastPlacement';
 import { ERROR_TOAST_STAYS, SUCCESS_TOAST_MS } from '@/utils/toastTiming';
 
@@ -176,17 +177,16 @@ const styles = StyleSheet.create({
     marginStart: sp.sm,
     padding: sp.xs,
   },
+  // Type by role (DESIGN.md §3.4), spread: the toast renders from the
+  // library's config and keeps its module graph free of the Text atom.
   text1: {
-    fontSize: 14,
-    fontWeight: '600',
+    ...typographyTokens.styles.label.large,
     color: TOAST_COLORS.textPrimary,
     marginBottom: 2,
   },
   text2: {
-    fontSize: 12,
-    fontWeight: '400',
+    ...typographyTokens.styles.body.small,
     color: TOAST_COLORS.textSecondary,
-    lineHeight: 16,
   },
 });
 

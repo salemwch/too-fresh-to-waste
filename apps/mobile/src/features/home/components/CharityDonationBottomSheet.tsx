@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Modal,
   View,
-  Text,
   Pressable,
   StyleSheet,
   ScrollView,
@@ -21,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MonthlyGoalCauseType } from '@foodwaste/shared';
 
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 import { useMonthlyBagGoal } from '../hooks/useMonthlyBagGoal';
@@ -60,12 +60,24 @@ const DEFAULT_CAUSE: CauseConfig = { emoji: '🤲', bgColor: '#E0F2F1' };
 const Step = ({ emoji, label, isLast }: { emoji: string; label: string; isLast: boolean }) => (
   <View style={styles.stepRow}>
     <View style={styles.step}>
-      <Text style={styles.stepEmoji}>{emoji}</Text>
-      <Text style={styles.stepLabel} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.75}>
+      <Text variant='headline.small' style={styles.stepEmoji}>
+        {emoji}
+      </Text>
+      <Text
+        variant='body.small'
+        style={styles.stepLabel}
+        numberOfLines={3}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+      >
         {label}
       </Text>
     </View>
-    {!isLast && <Text style={styles.stepArrow}>›</Text>}
+    {!isLast && (
+      <Text variant='title.large' style={styles.stepArrow}>
+        ›
+      </Text>
+    )}
   </View>
 );
 
@@ -191,18 +203,24 @@ export const CharityDonationBottomSheet: React.FC<Props> = ({ visible, onClose }
         >
           {/* Cause icon — static, no animation */}
           <View style={[styles.causeIconBadge, { backgroundColor: cause.bgColor }]}>
-            <Text style={styles.causeIconEmoji}>{cause.emoji}</Text>
+            <Text variant='display.small'>{cause.emoji}</Text>
           </View>
 
           {/* Main headline */}
-          <Text style={styles.headline}>{t('home.charityHeadline')}</Text>
-          <Text style={styles.subline}>{t('home.charitySubline')}</Text>
+          <Text variant='screenTitle' style={styles.headline}>
+            {t('home.charityHeadline')}
+          </Text>
+          <Text variant='body.medium' style={styles.subline}>
+            {t('home.charitySubline')}
+          </Text>
 
           {/* Divider */}
           <View style={styles.divider} />
 
           {/* How it works */}
-          <Text style={styles.sectionLabel}>{t('home.charityHowItWorks')}</Text>
+          <Text variant='label.medium' style={styles.sectionLabel}>
+            {t('home.charityHowItWorks')}
+          </Text>
           <View style={styles.stepsContainer}>
             <Step emoji='🛍' label={t('home.charityStep1')} isLast={false} />
             <Step emoji='💚' label={t('home.charityStep2')} isLast={false} />
@@ -211,34 +229,52 @@ export const CharityDonationBottomSheet: React.FC<Props> = ({ visible, onClose }
 
           {/* What the money funds */}
           <View style={styles.divider} />
-          <Text style={styles.sectionLabel}>{t('home.charityImpactTitle')}</Text>
+          <Text variant='label.medium' style={styles.sectionLabel}>
+            {t('home.charityImpactTitle')}
+          </Text>
 
           <View style={styles.destinationsList}>
             <View style={styles.destinationRow}>
-              <Text style={styles.destinationEmoji}>🍞</Text>
-              <Text style={styles.destinationText}>
-                <Text style={styles.destinationBold}>{t('home.charityMealsTitle')}</Text>
+              <Text variant='title.medium' style={styles.destinationEmoji}>
+                🍞
+              </Text>
+              <Text variant='body.small' style={styles.destinationText}>
+                <Text variant='body.small' weight='bold' style={styles.destinationBold}>
+                  {t('home.charityMealsTitle')}
+                </Text>
                 {t('home.charityMealsDesc')}
               </Text>
             </View>
             <View style={styles.destinationRow}>
-              <Text style={styles.destinationEmoji}>👕</Text>
-              <Text style={styles.destinationText}>
-                <Text style={styles.destinationBold}>{t('home.charityClothesTitle')}</Text>
+              <Text variant='title.medium' style={styles.destinationEmoji}>
+                👕
+              </Text>
+              <Text variant='body.small' style={styles.destinationText}>
+                <Text variant='body.small' weight='bold' style={styles.destinationBold}>
+                  {t('home.charityClothesTitle')}
+                </Text>
                 {t('home.charityClothesDesc')}
               </Text>
             </View>
             <View style={styles.destinationRow}>
-              <Text style={styles.destinationEmoji}>📚</Text>
-              <Text style={styles.destinationText}>
-                <Text style={styles.destinationBold}>{t('home.charitySchoolTitle')}</Text>
+              <Text variant='title.medium' style={styles.destinationEmoji}>
+                📚
+              </Text>
+              <Text variant='body.small' style={styles.destinationText}>
+                <Text variant='body.small' weight='bold' style={styles.destinationBold}>
+                  {t('home.charitySchoolTitle')}
+                </Text>
                 {t('home.charitySchoolDesc')}
               </Text>
             </View>
             <View style={styles.destinationRow}>
-              <Text style={styles.destinationEmoji}>💊</Text>
-              <Text style={styles.destinationText}>
-                <Text style={styles.destinationBold}>{t('home.charityMedicineTitle')}</Text>
+              <Text variant='title.medium' style={styles.destinationEmoji}>
+                💊
+              </Text>
+              <Text variant='body.small' style={styles.destinationText}>
+                <Text variant='body.small' weight='bold' style={styles.destinationBold}>
+                  {t('home.charityMedicineTitle')}
+                </Text>
                 {t('home.charityMedicineDesc')}
               </Text>
             </View>
@@ -248,14 +284,16 @@ export const CharityDonationBottomSheet: React.FC<Props> = ({ visible, onClose }
           {stats != null && (
             <View style={styles.progressSection}>
               <View style={styles.progressHeader}>
-                <Text style={styles.progressLabel}>{t('home.communityProgress')}</Text>
-                <Text style={styles.progressFraction}>
+                <Text variant='body.small' weight='semibold' style={styles.progressLabel}>
+                  {t('home.communityProgress')}
+                </Text>
+                <Text variant='number' style={styles.progressFraction}>
                   {stats.currentCount.toLocaleString(i18n.language)} /{' '}
                   {stats.targetCount.toLocaleString(i18n.language)} {t('common.bags')}
                 </Text>
               </View>
               <ProgressBar percentage={stats.progressPercentage} />
-              <Text style={styles.progressCaption}>
+              <Text variant='body.small' style={styles.progressCaption}>
                 {t('home.charityMoreBags', { count: stats.remaining })}
               </Text>
             </View>
@@ -269,7 +307,9 @@ export const CharityDonationBottomSheet: React.FC<Props> = ({ visible, onClose }
             accessibilityLabel={t('common.close')}
             accessibilityHint={t('common.close')}
           >
-            <Text style={styles.closeButtonText}>{t('home.gotIt')}</Text>
+            <Text variant='button' style={styles.closeButtonText}>
+              {t('home.gotIt')}
+            </Text>
           </Pressable>
         </ScrollView>
       </Animated.View>
@@ -326,23 +366,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 16,
   },
-  causeIconEmoji: {
-    fontSize: 36,
-  },
   // Headline
   headline: {
-    fontSize: 22,
-    fontWeight: '700',
     color: colorTokens.base.neutral[900],
     textAlign: 'center',
-    lineHeight: 30,
     marginBottom: 8,
   },
   subline: {
-    fontSize: 14,
     color: colorTokens.base.neutral[700],
     textAlign: 'center',
-    lineHeight: 21,
     marginBottom: sp[5],
   },
   divider: {
@@ -351,10 +383,7 @@ const styles = StyleSheet.create({
     marginBottom: sp[5],
   },
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
     color: colorTokens.light.onSurfaceVariant,
-    letterSpacing: 1,
     textTransform: 'uppercase',
     marginBottom: 14,
     textAlign: 'center',
@@ -377,17 +406,13 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   stepEmoji: {
-    fontSize: 24,
     marginBottom: 6,
   },
   stepLabel: {
-    fontSize: 11,
     color: colorTokens.base.neutral[700],
     textAlign: 'center',
-    lineHeight: 15,
   },
   stepArrow: {
-    fontSize: 20,
     color: colorTokens.base.neutral[300],
     marginHorizontal: 4,
     marginBottom: 16,
@@ -403,19 +428,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   destinationEmoji: {
-    fontSize: 18,
-    lineHeight: 24,
     width: 24,
     textAlign: 'center',
   },
   destinationText: {
     flex: 1,
-    fontSize: 13,
     color: colorTokens.base.neutral[800],
-    lineHeight: 20,
   },
   destinationBold: {
-    fontWeight: '700',
     color: colorTokens.base.neutral[900],
   },
   // Progress
@@ -429,12 +449,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   progressLabel: {
-    fontSize: 13,
-    fontWeight: '600',
     color: colorTokens.base.neutral[800],
   },
   progressFraction: {
-    fontSize: 12,
     color: colorTokens.base.neutral[700],
   },
   progressTrack: {
@@ -449,7 +466,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   progressCaption: {
-    fontSize: 12,
     color: colorTokens.base.neutral[700],
     textAlign: 'center',
     fontStyle: 'italic',
@@ -462,8 +478,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   closeButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
     color: '#FFFFFF',
   },
 });

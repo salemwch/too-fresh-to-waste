@@ -38,10 +38,10 @@ export const ContactSupportScreen: React.FC = () => {
           <Icon name='headset' family='Ionicons' size={40} color={theme.colors.primary} />
         </View>
 
-        <Text variant='headline' size='lg' weight='bold' align='center' style={styles.title}>
+        <Text variant='screenTitle' align='center' style={styles.title}>
           {t('profile.supportScreen.title')}
         </Text>
-        <Text variant='body' size='sm' color='secondary' align='center' style={styles.subtitle}>
+        <Text variant='body.medium' color='secondary' align='center' style={styles.subtitle}>
           {t('profile.supportScreen.subtitle')}
         </Text>
 
@@ -54,13 +54,13 @@ export const ContactSupportScreen: React.FC = () => {
               <Icon name='mail-outline' family='Ionicons' size={20} color={theme.colors.primary} />
             </View>
             <View style={styles.cardText}>
-              <Text variant='label' size='xs' color='secondary' style={styles.cardLabel}>
+              <Text variant='label.small' color='secondary' style={styles.cardLabel}>
                 {t('profile.supportScreen.emailLabel')}
               </Text>
-              <Text variant='body' size='md' weight='semibold' color='primary'>
+              <Text variant='cardTitle' color='primary'>
                 {SUPPORT_EMAIL}
               </Text>
-              <Text variant='body' size='xs' color='secondary' style={styles.responseTime}>
+              <Text variant='body.small' color='secondary' style={styles.responseTime}>
                 {t('profile.supportScreen.responseTime')}
               </Text>
             </View>
@@ -76,12 +76,7 @@ export const ContactSupportScreen: React.FC = () => {
             })}
           >
             <Icon name='send-outline' family='Ionicons' size={16} color={theme.colors.onPrimary} />
-            <Text
-              variant='label'
-              size='sm'
-              weight='semibold'
-              style={[styles.emailButtonText, { color: theme.colors.onPrimary }]}
-            >
+            <Text variant='button' style={{ color: theme.colors.onPrimary }}>
               {t('profile.supportScreen.sendEmail')}
             </Text>
           </Pressable>
@@ -96,8 +91,7 @@ export const ContactSupportScreen: React.FC = () => {
             color={theme.colors.onSurfaceVariant}
           />
           <Text
-            variant='body'
-            size='xs'
+            variant='body.small'
             style={[styles.noteText, { color: theme.colors.onSurfaceVariant }]}
           >
             {t('profile.supportScreen.note')}
@@ -139,7 +133,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   cardText: { flex: 1 },
-  cardLabel: { marginBottom: 4, letterSpacing: 0.5 },
+  cardLabel: { marginBottom: 4 },
   responseTime: { marginTop: 4 },
   emailButton: {
     flexDirection: 'row',
@@ -149,7 +143,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
   },
-  emailButtonText: { letterSpacing: 0.2 },
   note: {
     width: '100%',
     flexDirection: 'row',
@@ -158,5 +151,5 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 10,
   },
-  noteText: { flex: 1, lineHeight: 18 },
+  noteText: { flex: 1 },
 });

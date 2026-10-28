@@ -78,10 +78,10 @@ export const EstablishmentOfferRow = React.memo(
     return (
       <View style={styles.section}>
         <View style={styles.header}>
-          <Text variant='title' size='md' weight='semibold' numberOfLines={1} style={styles.name}>
+          <Text variant='cardTitle' numberOfLines={1} style={styles.name}>
             {group.establishmentName}
           </Text>
-          <Text variant='body' size='sm' color='secondary'>
+          <Text variant='body.small' color='secondary'>
             {t('offers.offerCount', { count: group.offers.length })}
           </Text>
         </View>

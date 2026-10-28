@@ -1,8 +1,8 @@
 /**
  * AuthHeroLayout - the shared frame of sign-in and sign-up (DESIGN.md §19-E40).
  *
- * A brand-teal top holding a two-line headline in the onboarding's display
- * face, white then gold, and a cream sheet under it that holds the form. The
+ * A brand-teal top holding a two-line headline in the display role (Comfortaa,
+ * Noto Sans Arabic in Arabic, picked by the Text atom), white then gold, and a cream sheet under it that holds the form. The
  * sheet starts right under the headline: the owner asked for nothing else to
  * show above it.
  *
@@ -64,11 +64,12 @@ export const AUTH_FIELD_STYLE = {
   borderWidth: StyleSheet.hairlineWidth,
 } as const;
 
-/** Field labels on the auth sheet: `md` (16), two steps up from the Input default (12), in bold. */
-export const AUTH_LABEL_STYLE = {
-  fontSize: typographyTokens.fontSize.md,
-  fontWeight: typographyTokens.fontWeight.bold,
-} as const;
+/**
+ * Field labels on the auth sheet: `title.small` (16), two steps up from the
+ * Input default (12). A role spread, not a size and weight: the Input draws its
+ * label through the Text atom, which swaps the face for Arabic.
+ */
+export const AUTH_LABEL_STYLE = typographyTokens.styles.title.small;
 
 /** On the teal ground: white for the first line, brand gold for the second. */
 const HEADLINE_INK = colorTokens.base.neutral[0];
@@ -95,19 +96,7 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
     ref,
   ) {
     const theme = useTheme();
-    const { t, i18n } = useTranslation();
-    // By language, not I18nManager.isRTL: JS isRTL can disagree with native
-    // layout after a restart (memory: rtl_direction_source_of_truth).
-    const isArabic = i18n.language?.startsWith('ar') === true;
-    const line1Style = isArabic ? [styles.headline, styles.headlineArabic] : styles.headline;
-    const line2Style = isArabic
-      ? [
-          styles.headline,
-          styles.headlineArabic,
-          styles.headlineSecondary,
-          styles.headlineSecondaryArabic,
-        ]
-      : [styles.headline, styles.headlineSecondary];
+    const { t } = useTranslation();
     const insets = useSafeAreaInsets();
     useLightStatusBar();
     const isKeyboardShown = useIsKeyboardShown();
@@ -143,16 +132,18 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
            */}
           {isKeyboardShown ? null : (
             /*
-             * Two sizes, two Texts. The white statement is 7xl; the gold line is
-             * a step down (5xl), so its longer translations ("ÉCONOMISEZ DE
-             * L'ARGENT.") fit at a readable size. Each line fits itself to one
+             * Two sizes, two Texts. The white statement is display.large (48);
+             * the gold line is a step down, display.small (36), so its longer
+             * translations ("ÉCONOMISEZ DE L'ARGENT.") fit at a readable size.
+             * Arabic takes Noto Sans Arabic Bold from the Text atom. Each line fits itself to one
              * line, so a long line no longer shrinks the other with it.
              * One accessible heading: the View groups both lines, so a screen
              * reader reads them together as one heading.
              */
             <View accessible accessibilityRole='header' testID={`${testID}-headline`}>
               <Text
-                style={line1Style}
+                variant='display.large'
+                style={styles.headline}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.6}
@@ -160,7 +151,8 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
                 {headlineLine1}
               </Text>
               <Text
-                style={[line2Style, styles.headlineAccent]}
+                variant='display.small'
+                style={styles.headlineAccent}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.6}
@@ -182,7 +174,7 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
             showsVerticalScrollIndicator={false}
             testID={`${testID}-sheet`}
           >
-            <Text variant='headline.small' weight='bold' color={theme.colors.onSurface}>
+            <Text variant='screenTitle' color={theme.colors.onSurface}>
               {title}
             </Text>
             {children}
@@ -211,32 +203,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headline: {
-    fontFamily: 'BebasNeue-Regular',
-    // 7xl (48), lines set solid: Bebas Neue is a tall, condensed display face.
-    fontSize: typographyTokens.fontSize['7xl'],
-    lineHeight: typographyTokens.fontSize['7xl'],
-    letterSpacing: typographyTokens.letterSpacing.wide,
     color: HEADLINE_INK,
-  },
-  /**
-   * Arabic: Bebas Neue has no Arabic letters, so the line fell back to the
-   * system font at its regular weight and read thin beside the Latin display
-   * face (seen on the OPPO). The primary family in bold gives the system Arabic
-   * font its bold weight instead. 1.25 x the size leaves room for the marks
-   * above and below the letters.
-   */
-  headlineArabic: {
-    fontFamily: typographyTokens.fontFamily.primary,
-    fontWeight: typographyTokens.fontWeight.bold,
-    lineHeight: typographyTokens.fontSize['7xl'] * 1.25,
-  },
-  /** The gold supporting line: 5xl (36), a clear step below the statement. */
-  headlineSecondary: {
-    fontSize: typographyTokens.fontSize['5xl'],
-    lineHeight: typographyTokens.fontSize['5xl'],
-  },
-  headlineSecondaryArabic: {
-    lineHeight: typographyTokens.fontSize['5xl'] * 1.25,
   },
   headlineAccent: {
     color: HEADLINE_ACCENT,

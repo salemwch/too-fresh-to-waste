@@ -136,10 +136,7 @@ const CategoryTileComponent = ({
     onToggle(id);
   }, [onToggle, id]);
 
-  const selectedLabel = useMemo(
-    () => [styles.label, styles.labelSelected, { color: accent }],
-    [accent],
-  );
+  const selectedLabel = useMemo(() => [styles.label, { color: accent }], [accent]);
 
   const selectedPill = useMemo(() => [styles.pill, { borderColor: accent }], [accent]);
 
@@ -212,7 +209,12 @@ const CategoryTileComponent = ({
        * ordering here beyond sibling order.
        */}
       <View style={isSelected ? selectedPill : styles.pill}>
-        <Text style={isSelected ? selectedLabel : labelStyle} numberOfLines={2}>
+        <Text
+          variant='label.medium'
+          weight={isSelected ? 'bold' : 'semibold'}
+          style={isSelected ? selectedLabel : labelStyle}
+          numberOfLines={2}
+        >
           {label}
         </Text>
       </View>
@@ -313,12 +315,8 @@ const styles = StyleSheet.create({
     maxWidth: ITEM_WIDTH,
     alignItems: 'center',
   },
+  // label.medium; the selected tile's label one weight up (bold).
   label: {
-    fontSize: 11.5,
-    fontWeight: '700',
     textAlign: 'center',
-  },
-  labelSelected: {
-    fontWeight: '800',
   },
 });

@@ -134,8 +134,12 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
               },
             ]}
           >
-            {chip.emoji != null && <Text style={styles.chipIcon}>{chip.emoji}</Text>}
-            <Text variant='caption' style={[styles.chipLabel, { color: colors.accent }]}>
+            {chip.emoji != null && (
+              <Text variant='body.medium' style={styles.chipIcon}>
+                {chip.emoji}
+              </Text>
+            )}
+            <Text variant='label.medium' style={{ color: colors.accent }}>
               {chip.label}
             </Text>
             <Pressable
@@ -159,10 +163,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
           onPress={onClearAll}
           testID='active-filter-clear-all'
         >
-          <Text
-            variant='caption'
-            style={[styles.clearAllLabel, { color: colors.onSurfaceVariant }]}
-          >
+          <Text variant='label.medium' style={{ color: colors.onSurfaceVariant }}>
             {t('search.clearAll')}
           </Text>
         </Pressable>
@@ -197,11 +198,7 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   chipIcon: {
-    fontSize: 14,
     marginEnd: 4,
-  },
-  chipLabel: {
-    fontWeight: '500',
   },
   clearAllButton: {
     paddingHorizontal: sp[3],
@@ -211,8 +208,5 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  clearAllLabel: {
-    fontWeight: '500',
   },
 });

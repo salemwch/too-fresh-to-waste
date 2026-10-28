@@ -104,11 +104,9 @@ export const MapListToggle: React.FC<MapListToggleProps> = ({ value, onChange, s
           color={value === 'map' ? theme.colors.primary : theme.colors.onSurfaceVariant}
         />
         <Text
-          variant='label'
-          size='sm'
+          variant='label.medium'
           weight={value === 'map' ? 'bold' : 'medium'}
           color={value === 'map' ? 'primary' : 'secondary'}
-          lineHeight={20}
           style={styles.buttonText}
         >
           {t('search.mapToggle')}
@@ -131,11 +129,9 @@ export const MapListToggle: React.FC<MapListToggleProps> = ({ value, onChange, s
           color={value === 'list' ? theme.colors.primary : theme.colors.onSurfaceVariant}
         />
         <Text
-          variant='label'
-          size='sm'
+          variant='label.medium'
           weight={value === 'list' ? 'bold' : 'medium'}
           color={value === 'list' ? 'primary' : 'secondary'}
-          lineHeight={20}
           style={styles.buttonText}
         >
           {t('search.listToggle')}

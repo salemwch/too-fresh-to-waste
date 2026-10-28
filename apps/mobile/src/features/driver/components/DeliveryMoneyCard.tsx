@@ -14,13 +14,11 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from '@/design-system/components/atoms';
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { typographyTokens } from '@/design-system/tokens/typography';
 import { textAlignEnd } from '@/utils/rtl';
 
 import type { DriverInstruction } from '../services/driver.service';
 
 const { base: sp, radius } = spacingTokens;
-const { fontSize } = typographyTokens;
 
 export interface DeliveryMoneyCardProps {
   instruction: DriverInstruction;
@@ -37,23 +35,40 @@ const DeliveryMoneyCardComponent: React.FC<DeliveryMoneyCardProps> = ({
 
   return (
     <View style={styles.card} accessibilityRole='summary'>
-      <Text style={styles.title}>{t('driver.moneyTitle')}</Text>
+      <Text variant='label.medium' weight='semibold' transform='uppercase' style={styles.title}>
+        {t('driver.moneyTitle')}
+      </Text>
 
       <View style={styles.row}>
-        <Text style={styles.label}>{t('driver.payMerchant')}</Text>
-        <Text style={styles.value}>{money(instruction.payMerchant)}</Text>
+        <Text variant='body.medium' style={styles.label}>
+          {t('driver.payMerchant')}
+        </Text>
+        <Text variant='number' style={styles.value}>
+          {money(instruction.payMerchant)}
+        </Text>
       </View>
 
       <View style={[styles.row, styles.rowEmphasis]}>
-        <Text style={styles.labelEmphasis}>{t('driver.collectFromCustomer')}</Text>
-        <Text style={[styles.valueEmphasis, paidOnline && styles.valueOnline]}>
+        <Text variant='cardTitle' style={styles.labelEmphasis}>
+          {t('driver.collectFromCustomer')}
+        </Text>
+        {/* Paid online is a word, not a figure: a label in place of the price. */}
+        <Text
+          variant={paidOnline ? 'label.large' : 'price'}
+          weight='bold'
+          style={styles.valueEmphasis}
+        >
           {paidOnline ? t('driver.paidOnline') : money(instruction.collectFromCustomer)}
         </Text>
       </View>
 
       <View style={styles.row}>
-        <Text style={styles.label}>{t('driver.youKeep')}</Text>
-        <Text style={styles.value}>{money(instruction.driverKeeps)}</Text>
+        <Text variant='body.medium' style={styles.label}>
+          {t('driver.youKeep')}
+        </Text>
+        <Text variant='number' style={styles.value}>
+          {money(instruction.driverKeeps)}
+        </Text>
       </View>
     </View>
   );
@@ -74,11 +89,7 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       gap: sp.xs,
     },
     title: {
-      fontSize: fontSize.sm,
-      fontWeight: '700',
       color: c.onSurfaceVariant,
-      textTransform: 'uppercase',
-      letterSpacing: 0.6,
       marginBottom: sp.xxs,
     },
     row: {
@@ -95,33 +106,20 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       paddingVertical: sp.xs,
     },
     label: {
-      fontSize: fontSize.base,
       color: c.onSurfaceVariant,
       flexShrink: 1,
     },
     value: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
       color: c.onSurface,
-      fontVariant: ['tabular-nums'],
       textAlign: textAlignEnd(),
     },
     labelEmphasis: {
-      fontSize: fontSize.md,
-      fontWeight: '700',
       color: c.onPrimaryContainer,
       flexShrink: 1,
     },
     valueEmphasis: {
-      fontSize: fontSize.lg,
-      fontWeight: '800',
       color: c.onPrimaryContainer,
-      fontVariant: ['tabular-nums'],
       textAlign: textAlignEnd(),
-    },
-    valueOnline: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
     },
   }),
 );

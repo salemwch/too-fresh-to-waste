@@ -156,17 +156,10 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
             color={theme.colors.onSurfaceVariant}
           />
         </View>
-        <Text
-          variant='body'
-          size='md'
-          weight='medium'
-          align='center'
-          lineHeight={24}
-          style={styles.emptyTitle}
-        >
+        <Text variant='sectionTitle' align='center' style={styles.emptyTitle}>
           {t('search.sheetEmptyTitle')}
         </Text>
-        <Text variant='body' size='sm' color='secondary' align='center' lineHeight={20}>
+        <Text variant='body.small' color='secondary' align='center'>
           {t('search.sheetEmptySubtitle')}
         </Text>
         {/*
@@ -227,12 +220,7 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
                 { backgroundColor: theme.colors.primaryContainer },
               ]}
             >
-              <Text
-                variant='title'
-                size='lg'
-                weight='bold'
-                style={{ color: theme.colors.onPrimaryContainer }}
-              >
+              <Text variant='cardTitle' style={{ color: theme.colors.onPrimaryContainer }}>
                 {initial}
               </Text>
             </View>
@@ -240,26 +228,20 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
 
           {/* Name + rating + type */}
           <View style={styles.headerText}>
-            <Text variant='title' size='md' weight='bold' numberOfLines={1}>
+            <Text variant='cardTitle' numberOfLines={1}>
               {item?.name ?? ''}
             </Text>
             <View style={styles.ratingRow}>
               <Icon name='star' family='Ionicons' size={14} color='#F9A825' />
-              <Text
-                variant='body'
-                size='sm'
-                weight='medium'
-                lineHeight={20}
-                style={styles.ratingValue}
-              >
+              <Text variant='number' style={styles.ratingValue}>
                 {ratingDisplay}
               </Text>
-              <Text variant='body' size='xs' color='secondary' lineHeight={20}>
+              <Text variant='body.small' color='secondary'>
                 ({reviewCount})
               </Text>
               {item?.type ? (
                 <View style={[styles.typeBadge, { backgroundColor: theme.colors.surfaceVariant }]}>
-                  <Text variant='label' size='xs' color='secondary' lineHeight={18}>
+                  <Text variant='label.small' color='secondary'>
                     {t(establishmentTypeLabelKey(item.type))}
                   </Text>
                 </View>
@@ -283,7 +265,7 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
         {/* ── Offer count ────────────────────────────────────────── */}
         {(item?.activeOfferCount ?? 0) > 0 && (
           <View style={styles.countRow}>
-            <Text variant='label' size='sm' weight='semibold' color='primary' lineHeight={20}>
+            <Text variant='label.medium' weight='semibold' color='primary'>
               {t('search.offersAvailable', { count: item!.activeOfferCount })}
             </Text>
           </View>

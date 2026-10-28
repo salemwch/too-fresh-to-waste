@@ -107,13 +107,13 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Card style={styles.card}>
-          <Text variant='headline' size='lg' weight='bold' style={styles.title}>
+          <Text variant='screenTitle' style={styles.title}>
             {t('navigation.privacyData')}
           </Text>
 
           {/* ── Legal Documents ── */}
           <View style={styles.section}>
-            <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
+            <Text variant='sectionTitle' style={styles.sectionTitle}>
               {t('profile.legal')}
             </Text>
             <Pressable
@@ -126,12 +126,16 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
               accessibilityHint={t('common.a11yOpenLinkHint')}
             >
               <View style={styles.settingLeft}>
-                <Text style={styles.settingIcon}>🔒</Text>
-                <Text variant='body' size='md' weight='medium' color='primary'>
+                <Text variant='sectionTitle' style={styles.settingIcon}>
+                  🔒
+                </Text>
+                <Text variant='cardTitle' color='primary'>
                   {t('profile.privacyPolicy')}
                 </Text>
               </View>
-              <Text style={[styles.editLabel, { color: PRIMARY }]}>{t('profile.view')}</Text>
+              <Text variant='button' style={[styles.editLabel, { color: PRIMARY }]}>
+                {t('profile.view')}
+              </Text>
             </Pressable>
             <Pressable
               style={[styles.settingRow, styles.settingRowTop, { borderColor: BORDER }]}
@@ -145,18 +149,22 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
               accessibilityHint={t('common.a11yOpenLinkHint')}
             >
               <View style={styles.settingLeft}>
-                <Text style={styles.settingIcon}>📄</Text>
-                <Text variant='body' size='md' weight='medium' color='primary'>
+                <Text variant='sectionTitle' style={styles.settingIcon}>
+                  📄
+                </Text>
+                <Text variant='cardTitle' color='primary'>
                   {t('profile.termsConditions')}
                 </Text>
               </View>
-              <Text style={[styles.editLabel, { color: PRIMARY }]}>{t('profile.view')}</Text>
+              <Text variant='button' style={[styles.editLabel, { color: PRIMARY }]}>
+                {t('profile.view')}
+              </Text>
             </Pressable>
           </View>
 
           {/* ── Leaderboard Display ── */}
           <View style={styles.section}>
-            <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
+            <Text variant='sectionTitle' style={styles.sectionTitle}>
               {t('profile.leaderboardDisplay')}
             </Text>
             <Pressable
@@ -167,23 +175,27 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
               accessibilityHint={t('profile.a11yEditLeaderboardHint')}
             >
               <View style={styles.settingLeft}>
-                <Text style={styles.settingIcon}>🏆</Text>
+                <Text variant='sectionTitle' style={styles.settingIcon}>
+                  🏆
+                </Text>
                 <View>
-                  <Text variant='body' size='md' weight='medium' color='primary'>
+                  <Text variant='cardTitle' color='primary'>
                     {t('profile.communityLeaderboard')}
                   </Text>
-                  <Text variant='body' size='sm' color='secondary'>
+                  <Text variant='body.small' color='secondary'>
                     {consentLabel}
                   </Text>
                 </View>
               </View>
-              <Text style={[styles.editLabel, { color: PRIMARY }]}>{t('common.edit')}</Text>
+              <Text variant='button' style={[styles.editLabel, { color: PRIMARY }]}>
+                {t('common.edit')}
+              </Text>
             </Pressable>
           </View>
 
           {/* ── Heroes Wall ── (the same switches as the Profile tab's Privacy card) */}
           <View style={styles.section}>
-            <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
+            <Text variant='sectionTitle' style={styles.sectionTitle}>
               {t('profile.heroWallTitle')}
             </Text>
             <HeroWallSettings />
@@ -191,7 +203,7 @@ export const PrivacyScreen: React.FC<PrivacyScreenProps> = ({ navigation: _navig
 
           {/* ── Danger Zone ── */}
           <Card style={styles.dangerZone}>
-            <Text variant='title' size='md' weight='semibold' style={styles.dangerTitle}>
+            <Text variant='sectionTitle' style={styles.dangerTitle}>
               {t('profile.dangerZone')}
             </Text>
             <Button
@@ -252,8 +264,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   settingRowTop: { marginTop: 8 },
-  settingIcon: { fontSize: 22 },
-  editLabel: { fontSize: 14, fontWeight: '600' },
+  settingIcon: {},
+  editLabel: {},
 
   // ── Danger zone ──
   dangerZone: {

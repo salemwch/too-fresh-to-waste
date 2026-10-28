@@ -103,19 +103,12 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
               </View>
             </View>
 
-            <Text
-              variant='headline'
-              size='lg'
-              weight='semibold'
-              align='center'
-              style={styles.successTitle}
-            >
+            <Text variant='screenTitle' align='center' style={styles.successTitle}>
               {t('forgotPassword.checkYourEmail')}
             </Text>
 
             <Text
-              variant='body'
-              size='md'
+              variant='body.medium'
               color='secondary'
               align='center'
               style={styles.successMessage}
@@ -123,17 +116,11 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
               {t('forgotPassword.emailSentTo')}
             </Text>
 
-            <Text variant='body' size='md' weight='semibold' align='center' style={styles.email}>
+            <Text variant='body.medium' weight='semibold' align='center' style={styles.email}>
               {getValues('email')}
             </Text>
 
-            <Text
-              variant='body'
-              size='sm'
-              color='secondary'
-              align='center'
-              style={styles.instructions}
-            >
+            <Text variant='body.small' color='secondary' align='center' style={styles.instructions}>
               {t('forgotPassword.linkExpiry')}
             </Text>
 
@@ -161,7 +148,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
                 size={16}
                 color={theme.colors.onSurfaceVariant}
               />
-              <Text variant='body' size='xs' color='secondary' style={styles.helpText}>
+              <Text variant='body.small' color='secondary' style={styles.helpText}>
                 {t('forgotPassword.checkSpam')}
               </Text>
             </View>
@@ -191,11 +178,11 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
             </View>
           </View>
 
-          <Text variant='headline' size='lg' weight='semibold' align='center' style={styles.title}>
+          <Text variant='screenTitle' align='center' style={styles.title}>
             {t('forgotPassword.title')}
           </Text>
 
-          <Text variant='body' size='md' color='secondary' align='center' style={styles.subtitle}>
+          <Text variant='body.medium' color='secondary' align='center' style={styles.subtitle}>
             {t('forgotPassword.description')}
           </Text>
 
@@ -260,7 +247,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
             size={20}
             color={theme.colors.onSurfaceVariant}
           />
-          <Text variant='body' size='xs' color='secondary' style={styles.securityText}>
+          <Text variant='body.small' color='secondary' style={styles.securityText}>
             {t('forgotPassword.securityNote')}
           </Text>
         </View>
@@ -303,7 +290,6 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     marginBottom: 24,
-    lineHeight: 22,
   },
   successMessage: {
     marginBottom: 8,
@@ -313,7 +299,6 @@ const styles = StyleSheet.create({
   },
   instructions: {
     marginBottom: 32,
-    lineHeight: 20,
   },
   button: {
     marginTop: 24,
@@ -334,7 +319,6 @@ const styles = StyleSheet.create({
   helpText: {
     flex: 1,
     marginStart: 8,
-    lineHeight: 18,
   },
   securityInfo: {
     flexDirection: 'row',
@@ -345,6 +329,5 @@ const styles = StyleSheet.create({
   securityText: {
     flex: 1,
     marginStart: 8,
-    lineHeight: 18,
   },
 });

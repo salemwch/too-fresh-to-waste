@@ -5,8 +5,11 @@
  * distinctions that carry meaning: the prize cutoff and "this is you".
  */
 
-import { render } from '@testing-library/react-native';
+import { render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 jest.mock('../../UserAvatar', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
@@ -21,6 +24,13 @@ import { LeaderboardRow } from '../LeaderboardRow';
 import { DEFAULT_PRIZE_RANKS, firstDiscountRank } from '../../../utils/prizeTiers';
 
 import type { LeaderboardEntry } from '../../../types/leaderboard.types';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 const entry = (over: Partial<LeaderboardEntry> = {}): LeaderboardEntry =>
   ({
@@ -97,8 +107,8 @@ describe('LeaderboardRow', () => {
   });
 
   describe('the current user', () => {
-    // Every name is bold in the redesign, so weight alone no longer separates
-    // them — the accent colour is what makes your own row findable in a scroll.
+    // The accent colour is what makes your own row findable in a scroll; the
+    // name is set a weight heavier too (bold over the card title's semibold).
     it('emphasises their own name', () => {
       const mine = render(<LeaderboardRow entry={entry({ isCurrentUser: true })} />);
       const theirs = render(<LeaderboardRow entry={entry({ isCurrentUser: false })} />);
@@ -108,12 +118,14 @@ describe('LeaderboardRow', () => {
 
       expect(mineStyle.color).not.toBe(theirsStyle.color);
       expect(mineStyle.fontWeight).not.toBe(theirsStyle.fontWeight);
+      expect(mineStyle.fontSize).toBe(theirsStyle.fontSize);
     });
 
     it('leaves other names on the default treatment', () => {
       const { getByText } = render(<LeaderboardRow entry={entry({ isCurrentUser: false })} />);
 
-      expect(styleOf(getByText('Amine B')).fontWeight).toBe('700');
+      // The card-title role, as on every other card (DESIGN.md §3.4).
+      expect(styleOf(getByText('Amine B'))).toMatchObject(typographyTokens.styles.role.cardTitle);
     });
   });
 

@@ -142,15 +142,10 @@ export const ResendVerificationModal = memo<ResendVerificationModalProps>(
                         color={theme.colors.primary}
                       />
                     </View>
-                    <Text variant='headline.medium' weight='semibold' style={styles.title}>
+                    <Text variant='screenTitle' style={styles.title}>
                       {t('verifyEmail.title')}
                     </Text>
-                    <Text
-                      variant='body.medium'
-                      color='secondary'
-                      align='center'
-                      style={styles.description}
-                    >
+                    <Text variant='body.medium' color='secondary' align='center'>
                       {t('auth.resend.description')}
                     </Text>
                   </View>
@@ -316,9 +311,6 @@ const styles = StyleSheet.create({
   title: {
     marginBottom: 8,
   },
-  description: {
-    lineHeight: 20,
-  },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -349,6 +341,5 @@ const styles = StyleSheet.create({
   },
   helpText: {
     flex: 1,
-    lineHeight: 18,
   },
 });

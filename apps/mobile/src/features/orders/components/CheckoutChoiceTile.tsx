@@ -11,7 +11,6 @@ import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { typographyTokens } from '@/design-system/tokens/typography';
 
 import { useChoicePop } from '../hooks/useCheckoutMotion';
 
@@ -19,7 +18,6 @@ import { CHECKOUT_ART_TINT, CheckoutArt } from './CheckoutArt';
 
 const { base } = colorTokens;
 const { base: sp, radius } = spacingTokens;
-const { fontSize } = typographyTokens;
 
 const ART_TILE = 56;
 const ART_SIZE = 44;
@@ -95,8 +93,12 @@ export const CheckoutChoiceTile: React.FC<CheckoutChoiceTileProps> = ({
             <CheckoutArt name={art} size={ART_SIZE} />
           </Animated.View>
         </View>
-        <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
-        <Text style={styles.detail}>{detail}</Text>
+        <Text variant='cardTitle' style={[styles.label, selected && styles.labelSelected]}>
+          {label}
+        </Text>
+        <Text variant='body.small' style={styles.detail}>
+          {detail}
+        </Text>
       </Pressable>
     </Animated.View>
   );
@@ -138,7 +140,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { fontSize: fontSize.base, fontWeight: '600', color: base.neutral[900] },
+  label: { color: base.neutral[900] },
   labelSelected: { color: base.primary[500] },
-  detail: { fontSize: fontSize.sm, color: base.neutral[700], textAlign: 'center' },
+  detail: { color: base.neutral[700], textAlign: 'center' },
 });

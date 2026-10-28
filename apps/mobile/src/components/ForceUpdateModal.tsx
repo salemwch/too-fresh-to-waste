@@ -46,7 +46,7 @@ export const ForceUpdateModal = memo<ForceUpdateModalProps>(
               />
             </View>
 
-            <Text variant='headline.medium' weight='semibold' align='center' style={styles.title}>
+            <Text variant='screenTitle' align='center' style={styles.title}>
               {t('update.forceTitle')}
             </Text>
 
@@ -97,7 +97,6 @@ const styles = StyleSheet.create({
   },
   description: {
     marginBottom: 28,
-    lineHeight: 22,
   },
   button: {
     width: '100%',

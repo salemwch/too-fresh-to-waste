@@ -1,6 +1,8 @@
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, Text, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 import FastImage from 'react-native-fast-image';
 
 import { getBadgeTitleKey } from '@/features/loyalty/constants/badges';
@@ -43,7 +45,9 @@ const NeighborhoodRow: React.FC<{ entry: LeaderboardNeighborhoodEntry }> = ({ en
   return (
     <View style={[styles.row, isAnchor && styles.rowAnchor]}>
       <View style={[styles.rankCol, isAnchor && styles.rankColAnchor]}>
-        <Text style={[styles.rankNum, isAnchor && styles.rankNumAnchor]}>{entry.rank}</Text>
+        <Text variant='number' style={[styles.rankNum, isAnchor && styles.rankNumAnchor]}>
+          {entry.rank}
+        </Text>
       </View>
 
       {optimizedUri != null ? (
@@ -53,23 +57,30 @@ const NeighborhoodRow: React.FC<{ entry: LeaderboardNeighborhoodEntry }> = ({ en
         />
       ) : (
         <View style={[styles.avatar, styles.avatarFallback]}>
-          <Text style={styles.avatarInitials}>{initials}</Text>
+          <Text variant='label.large' weight='bold' style={styles.avatarInitials}>
+            {initials}
+          </Text>
         </View>
       )}
 
       <View style={styles.nameCol}>
-        <Text style={[styles.name, isAnchor && styles.nameAnchor]} numberOfLines={1}>
+        <Text
+          variant='cardTitle'
+          {...(isAnchor ? { weight: 'bold' as const } : {})}
+          style={[styles.name, isAnchor && styles.nameAnchor]}
+          numberOfLines={1}
+        >
           {name.firstName} {name.lastName}
         </Text>
         {entry.currentBadge != null && (
-          <Text style={styles.badge} numberOfLines={1}>
+          <Text variant='body.small' style={styles.badge} numberOfLines={1}>
             {badgeTitleKey != null ? t(badgeTitleKey) : entry.currentBadge}
           </Text>
         )}
       </View>
 
       <View style={[styles.ptsPill, isAnchor && styles.ptsPillAnchor]}>
-        <Text style={[styles.ptsText, isAnchor && styles.ptsTextAnchor]}>
+        <Text variant='number' style={[styles.ptsText, isAnchor && styles.ptsTextAnchor]}>
           {t('leaderboard.pointsCompact', {
             count: totalPoints,
             formatted: totalPoints.toLocaleString(i18n.language),
@@ -100,8 +111,12 @@ const NeighborhoodSectionComponent: React.FC<NeighborhoodSectionProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.divider} />
-      <Text style={styles.header}>{t('leaderboard.yourNeighborhood')}</Text>
-      <Text style={styles.subtitle}>{t('leaderboard.nearbyCompetitors')}</Text>
+      <Text variant='sectionTitle' style={styles.header}>
+        {t('leaderboard.yourNeighborhood')}
+      </Text>
+      <Text variant='body.small' style={styles.subtitle}>
+        {t('leaderboard.nearbyCompetitors')}
+      </Text>
       {entries.map(entry => (
         <MemoNeighborhoodRow key={entry.userId} entry={entry} />
       ))}
@@ -123,13 +138,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   header: {
-    fontSize: 18,
-    fontWeight: '700',
     color: TEXT_DARK,
     marginBottom: 4,
   },
   subtitle: {
-    fontSize: 13,
     color: TEXT_LIGHT,
     marginBottom: 14,
   },
@@ -174,8 +186,6 @@ const styles = StyleSheet.create({
     backgroundColor: `${CHAMPION_GOLD}20`,
   },
   rankNum: {
-    fontSize: 13,
-    fontWeight: '700',
     color: TEXT_LIGHT,
   },
   rankNumAnchor: {
@@ -192,24 +202,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarInitials: {
-    fontSize: 13,
-    fontWeight: '700',
     color: PRIMARY_DARK,
   },
   nameCol: {
     flex: 1,
   },
   name: {
-    fontSize: 14,
-    fontWeight: '500',
     color: TEXT_DARK,
   },
+  /** Set in bold too, through the Text atom's `weight`. */
   nameAnchor: {
-    fontWeight: '600',
     color: PRIMARY_DARK,
   },
   badge: {
-    fontSize: 11,
     color: TEXT_LIGHT,
     marginTop: 1,
   },
@@ -223,8 +228,6 @@ const styles = StyleSheet.create({
     backgroundColor: `${CHAMPION_GOLD}15`,
   },
   ptsText: {
-    fontSize: 12,
-    fontWeight: '600',
     color: TEXT_MUTED,
   },
   ptsTextAnchor: {

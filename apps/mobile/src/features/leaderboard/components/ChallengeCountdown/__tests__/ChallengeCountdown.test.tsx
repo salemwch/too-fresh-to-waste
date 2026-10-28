@@ -8,10 +8,19 @@
  * the one that would catch that regressing.
  */
 
-import { act, render } from '@testing-library/react-native';
+import { act, render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
 
+import { ThemeProvider } from '@/design-system/providers';
+
 import { ChallengeCountdown } from '../ChallengeCountdown';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 const SECOND = 1000;
 const MINUTE = 60_000;

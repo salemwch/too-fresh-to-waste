@@ -10,7 +10,6 @@ import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { typographyTokens } from '@/design-system/tokens/typography';
 
 import { useChoicePop } from '../hooks/useCheckoutMotion';
 
@@ -18,7 +17,6 @@ import { CHECKOUT_ART_TINT, CheckoutArt } from './CheckoutArt';
 
 const { base } = colorTokens;
 const { base: sp, radius } = spacingTokens;
-const { fontSize } = typographyTokens;
 
 const ART_TILE = 44;
 const ART_SIZE = 32;
@@ -63,8 +61,12 @@ export const CheckoutPaymentRow: React.FC<CheckoutPaymentRowProps> = ({
         </Animated.View>
       </View>
       <View style={styles.text}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.detail}>{detail}</Text>
+        <Text variant='cardTitle' style={styles.title}>
+          {title}
+        </Text>
+        <Text variant='body.small' style={styles.detail}>
+          {detail}
+        </Text>
       </View>
       {onPress ? (
         <View style={[styles.radio, selected && styles.radioSelected]}>
@@ -122,8 +124,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   text: { flex: 1, minWidth: 0 },
-  title: { fontSize: fontSize.base, fontWeight: '600', color: base.neutral[900] },
-  detail: { fontSize: fontSize.sm, color: base.neutral[700] },
+  title: { color: base.neutral[900] },
+  detail: { color: base.neutral[700] },
   radio: {
     width: RADIO,
     height: RADIO,

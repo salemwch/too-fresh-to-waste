@@ -10,7 +10,9 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -57,17 +59,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: sp.md,
   },
-  badgeIcon: { fontSize: 30 },
+  badgeIcon: {},
   title: {
-    fontSize: 18,
-    fontWeight: '800',
     color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: sp.sm,
   },
   body: {
-    fontSize: 14,
-    lineHeight: 20,
     color: TEXT_SECONDARY,
     textAlign: 'center',
     marginBottom: sp[5],
@@ -79,7 +77,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
   },
-  btnTxt: { fontSize: 15, fontWeight: '700', color: TEXT_WHITE },
+  btnTxt: { color: TEXT_WHITE },
 });
 
 interface SpotLockedInModalProps {
@@ -115,16 +113,20 @@ export const SpotLockedInModal: React.FC<SpotLockedInModalProps> = ({
         >
           <View style={styles.handle} />
           <View style={styles.badge}>
-            <Text style={styles.badgeIcon}>🏆</Text>
+            <Text variant='stat' style={styles.badgeIcon}>
+              🏆
+            </Text>
           </View>
-          <Text style={styles.title} accessibilityRole='header'>
+          <Text variant='sectionTitle' style={styles.title} accessibilityRole='header'>
             {t('leaderboard.lockedInSheetTitle')}
           </Text>
-          <Text style={styles.body}>
+          <Text variant='body.medium' style={styles.body}>
             {t('leaderboard.lockedInSheetBody', { count: recipientCount })}
           </Text>
           <Pressable style={styles.btn} onPress={onClose} accessibilityRole='button'>
-            <Text style={styles.btnTxt}>{t('leaderboard.lockedInSheetCta')}</Text>
+            <Text variant='button' style={styles.btnTxt}>
+              {t('leaderboard.lockedInSheetCta')}
+            </Text>
           </Pressable>
         </Pressable>
       </Pressable>

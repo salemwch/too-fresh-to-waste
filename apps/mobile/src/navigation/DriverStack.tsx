@@ -1,10 +1,11 @@
 import React, { createElement, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, PixelRatio, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, PixelRatio, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { logoutAsync } from '@/features/auth/store/authSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -52,6 +53,7 @@ function LogoutButton() {
          * space, was the constraint. Multiplying keeps 1.0x pixel-identical.
          */
         <Text
+          variant='body.small'
           style={[
             styles.driverName,
             { maxWidth: DRIVER_NAME_MAX_WIDTH * PixelRatio.getFontScale() },
@@ -68,7 +70,9 @@ function LogoutButton() {
         accessibilityHint={t('auth.a11ySignOutHint')}
         accessibilityRole='button'
       >
-        <Text style={styles.logoutText}>{t('auth.signOut')}</Text>
+        <Text variant='label.medium' weight='semibold' color='white'>
+          {t('auth.signOut')}
+        </Text>
       </TouchableOpacity>
     </View>
   );
@@ -83,7 +87,7 @@ export default function DriverStack() {
       screenOptions={{
         headerStyle: { backgroundColor: PRIMARY },
         headerTintColor: '#fff',
-        headerTitleStyle: { fontWeight: '600', fontSize: 16 },
+        // The title is AppHeader's own: the sectionTitle role.
         headerRight: () => <LogoutButton />,
         // AppHeader uses useSafeAreaInsets().top (reads via getRootWindowInsets)
         // which always returns the real status-bar height even on OEM builds
@@ -124,7 +128,6 @@ const styles = StyleSheet.create({
   },
   driverName: {
     color: 'rgba(255,255,255,0.75)',
-    fontSize: 13,
     maxWidth: DRIVER_NAME_MAX_WIDTH,
   },
   logoutBtn: {
@@ -134,10 +137,5 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.25)',
-  },
-  logoutText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
   },
 });

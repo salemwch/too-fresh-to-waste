@@ -126,10 +126,10 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTextBlock}>
-              <Text variant='body' size='lg' weight='semibold' style={{ color: TEXT_PRIMARY }}>
+              <Text variant='sectionTitle' style={{ color: TEXT_PRIMARY }}>
                 {t('voting.chooseCommunityPrize')}
               </Text>
-              <Text variant='body' size='sm' style={{ color: TEXT_SECONDARY }}>
+              <Text variant='body.small' style={{ color: TEXT_SECONDARY }}>
                 {t('voting.voteWeight', {
                   count: pointsSnapshot,
                   formatted: pointsSnapshot.toLocaleString(i18n.language),
@@ -196,19 +196,13 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
                   )}
 
                   <View style={styles.prizeInfo}>
-                    <Text
-                      variant='body'
-                      size='md'
-                      weight='semibold'
-                      style={styles.prizeNameText}
-                      numberOfLines={1}
-                    >
+                    <Text variant='cardTitle' style={styles.prizeNameText} numberOfLines={1}>
                       {prizeName}
                     </Text>
-                    <Text variant='body' size='sm' style={styles.prizeDescText} numberOfLines={2}>
+                    <Text variant='body.small' style={styles.prizeDescText} numberOfLines={2}>
                       {prizeDescription}
                     </Text>
-                    <Text variant='body' size='xs' style={styles.prizeValueText}>
+                    <Text variant='label.medium' style={styles.prizeValueText}>
                       {prize.value}
                     </Text>
                   </View>
@@ -242,7 +236,7 @@ export const VoteBottomSheet: React.FC<VoteBottomSheetProps> = ({
             }
             accessibilityHint={t('voting.a11ySubmitVoteHint')}
           >
-            <Text variant='body' size='md' weight='semibold' style={styles.castButtonText}>
+            <Text variant='button' style={styles.castButtonText}>
               {voteMutation.isPending
                 ? t('voting.casting')
                 : t('voting.castFinalVote', {

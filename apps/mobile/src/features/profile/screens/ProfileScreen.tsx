@@ -162,8 +162,7 @@ const MenuItem: React.FC<MenuItemProps> = ({
           color={disabled ? theme.colors.outlineVariant : theme.colors.onSurfaceVariant}
         />
         <Text
-          variant='body'
-          size='md'
+          variant='body.medium'
           style={[styles.menuItemLabel, disabled && { color: theme.colors.outlineVariant }]}
         >
           {label}
@@ -373,10 +372,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
               variant='circular'
             />
             <View style={styles.profileInfo}>
-              <Text variant='title' size='lg' weight='semibold' numberOfLines={1}>
+              <Text variant='title.large' weight='semibold' numberOfLines={1}>
                 {user?.firstName} {user?.lastName}
               </Text>
-              <Text variant='body' size='sm' color='secondary' numberOfLines={1}>
+              <Text variant='body.small' color='secondary' numberOfLines={1}>
                 {user?.email}
               </Text>
             </View>
@@ -427,8 +426,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
                 style={styles.loyaltyCard}
               >
                 <View style={styles.loyaltyCardLeft}>
-                  <Text style={styles.loyaltyCardLabel}>{t('profile.myPoints')}</Text>
-                  <Text style={styles.loyaltyCardTitle}>
+                  <Text variant='label.medium' style={styles.loyaltyCardLabel}>
+                    {t('profile.myPoints')}
+                  </Text>
+                  <Text variant='stat' style={styles.loyaltyCardTitle}>
                     {availablePoints !== null
                       ? availablePoints.toLocaleString(i18n.language)
                       : '--'}
@@ -438,7 +439,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
                       style={[styles.tierBadgePill, { backgroundColor: tierConfig.gradientStart }]}
                     >
                       <Icon name={tierConfig.icon} family='Ionicons' size={12} color='#FFFFFF' />
-                      <Text variant='body' size='xs' weight='bold' style={styles.tierBadgeText}>
+                      <Text variant='body.small' weight='bold' style={styles.tierBadgeText}>
                         {tierLabel(currentTier, t)}
                       </Text>
                     </View>
@@ -475,9 +476,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
             style={styles.leaderboardCard}
           >
             <View style={styles.leaderboardCardLeft}>
-              <Text style={styles.leaderboardCardLabel}>{t('profile.community')}</Text>
-              <Text style={styles.leaderboardCardTitle}>{t('profile.leaderboard')}</Text>
-              <Text style={styles.leaderboardCardSub}>{t('profile.seeWhereYouRank')}</Text>
+              <Text variant='label.medium' style={styles.leaderboardCardLabel}>
+                {t('profile.community')}
+              </Text>
+              <Text variant='sectionTitle' style={styles.leaderboardCardTitle}>
+                {t('profile.leaderboard')}
+              </Text>
+              <Text variant='body.small' style={styles.leaderboardCardSub}>
+                {t('profile.seeWhereYouRank')}
+              </Text>
             </View>
             <View style={styles.leaderboardCardRight}>
               <Icon name='trophy' family='Ionicons' size={36} color='rgba(255,255,255,0.4)' />
@@ -497,7 +504,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
 
         {/* Menu Sections */}
         <Card style={styles.menuCard}>
-          <Text variant='title' size='md' weight='semibold' style={styles.menuTitle}>
+          <Text variant='sectionTitle' style={styles.menuTitle}>
             {t('profile.account')}
           </Text>
           <View style={styles.menuList}>
@@ -518,7 +525,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
 
         {/* Security Settings */}
         <Card style={styles.menuCard}>
-          <Text variant='title' size='md' weight='semibold' style={styles.menuTitle}>
+          <Text variant='sectionTitle' style={styles.menuTitle}>
             {t('profile.securitySettings')}
           </Text>
           <View style={styles.menuList}>
@@ -550,12 +557,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
             />
           </View>
           {!biometricSupported && !loadingBiometric && (
-            <Text variant='body' size='xs' color='secondary' style={styles.biometricHint}>
+            <Text variant='body.small' color='secondary' style={styles.biometricHint}>
               {t('profile.biometricNotAvailable')}
             </Text>
           )}
           {biometricSupported && (
-            <Text variant='body' size='xs' color='secondary' style={styles.biometricHint}>
+            <Text variant='body.small' color='secondary' style={styles.biometricHint}>
               {t('profile.biometricHint', {
                 type: biometricName,
               })}
@@ -565,7 +572,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
 
         {/* Privacy Settings */}
         <Card style={styles.menuCard}>
-          <Text variant='title' size='md' weight='semibold' style={styles.menuTitle}>
+          <Text variant='sectionTitle' style={styles.menuTitle}>
             {t('profile.privacy')}
           </Text>
           <View style={styles.menuList}>
@@ -583,7 +590,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
               accessibilityHint={t('profile.a11yRealNameHint')}
             />
           </View>
-          <Text variant='body' size='xs' color='secondary' style={styles.biometricHint}>
+          <Text variant='body.small' color='secondary' style={styles.biometricHint}>
             {showRealName ? t('profile.realNameVisible') : t('profile.realNameHidden')}
           </Text>
           {/* Heroes Wall consent; the Privacy screen renders the same component. */}
@@ -593,7 +600,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
         </Card>
 
         <Card style={styles.menuCard}>
-          <Text variant='title' size='md' weight='semibold' style={styles.menuTitle}>
+          <Text variant='sectionTitle' style={styles.menuTitle}>
             {t('profile.preferences')}
           </Text>
           <View style={styles.menuList}>
@@ -607,7 +614,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
         </Card>
 
         <Card style={styles.menuCard}>
-          <Text variant='title' size='md' weight='semibold' style={styles.menuTitle}>
+          <Text variant='sectionTitle' style={styles.menuTitle}>
             {t('profile.support')}
           </Text>
           <View style={styles.menuList}>
@@ -622,7 +629,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
 
         {/* Follow Us */}
         <Card style={styles.menuCard}>
-          <Text variant='title' size='md' weight='semibold' style={styles.menuTitle}>
+          <Text variant='sectionTitle' style={styles.menuTitle}>
             {t('profile.followUs')}
           </Text>
           <View style={styles.socialRow}>
@@ -664,7 +671,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
         </Button>
 
         {/* App Version */}
-        <Text variant='body' size='xs' color='secondary' align='center' style={styles.appVersion}>
+        <Text variant='body.small' color='secondary' align='center' style={styles.appVersion}>
           {t('profile.appVersion')}
         </Text>
       </ScrollView>
@@ -729,16 +736,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   loyaltyCardLabel: {
-    fontSize: 11,
     color: WHITE_70,
-    fontWeight: '500',
-    letterSpacing: 0.5,
     textTransform: 'uppercase',
     marginBottom: 2,
   },
   loyaltyCardTitle: {
-    fontSize: 22,
-    fontWeight: '700',
     color: WHITE,
     marginBottom: 4,
   },
@@ -781,21 +783,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   leaderboardCardLabel: {
-    fontSize: 11,
     color: WHITE_70,
-    fontWeight: '500',
-    letterSpacing: 0.5,
     textTransform: 'uppercase',
     marginBottom: 2,
   },
   leaderboardCardTitle: {
-    fontSize: 22,
-    fontWeight: '700',
     color: WHITE,
     marginBottom: 4,
   },
   leaderboardCardSub: {
-    fontSize: 13,
     color: LEADERBOARD_SUBTEXT,
   },
   leaderboardCardRight: {

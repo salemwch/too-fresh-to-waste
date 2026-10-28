@@ -212,9 +212,7 @@ const EstablishmentMarkerComponent: React.FC<EstablishmentMarkerProps> = ({
                 Shown while the image loads so the marker is never empty. */}
             {(!imageReady || !hasOffers) && (
               <Text
-                variant='label'
-                size={hasOffers ? 'sm' : 'md'}
-                weight='bold'
+                variant={hasOffers ? 'number' : 'cardTitle'}
                 style={hasOffers ? styles.countText : { color: theme.colors.onPrimaryContainer }}
               >
                 {hasOffers ? displayCount : initial}
@@ -233,7 +231,7 @@ const EstablishmentMarkerComponent: React.FC<EstablishmentMarkerProps> = ({
             )}
             {hasOffers && imageReady && (
               <View style={styles.offerBadge}>
-                <Text variant='label' size='xs' weight='bold' style={styles.badgeText}>
+                <Text variant='badge' style={styles.badgeText}>
                   {displayCount}
                 </Text>
               </View>
@@ -314,9 +312,6 @@ const styles = StyleSheet.create({
   },
   countText: {
     color: WHITE,
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 20,
   },
   offerBadge: {
     position: 'absolute',
@@ -334,9 +329,6 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: WHITE,
-    fontSize: 11,
-    fontWeight: '700',
-    lineHeight: 14,
   },
   /** Soft oval shadow — replaces elevation so no snapshot clipping occurs. */
   markerShadow: {

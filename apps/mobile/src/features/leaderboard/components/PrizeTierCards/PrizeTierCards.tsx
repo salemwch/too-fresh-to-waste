@@ -14,7 +14,9 @@
 import { resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 
 import {
   BG_GOLD_CARD,
@@ -75,19 +77,16 @@ const styles = StyleSheet.create({
   },
   iconCircleGrand: { backgroundColor: GOLD_15 },
   iconCircleDiscount: { backgroundColor: MINT_ICON_BG },
-  icon: { fontSize: 20 },
-  name: { flex: 1, fontSize: 14, lineHeight: 17, fontWeight: '800', color: TEXT_PRIMARY },
-  tier: { fontSize: 12, color: TEXT_MUTED, marginTop: sp.sm, fontWeight: '600' },
-  footer: { marginTop: 'auto', paddingTop: sp[3], fontSize: 12, fontWeight: '700' },
+  icon: {},
+  name: { flex: 1, color: TEXT_PRIMARY },
+  tier: { color: TEXT_MUTED, marginTop: sp.sm },
+  footer: { marginTop: 'auto', paddingTop: sp[3] },
   footerGrand: { color: GOLD_INK },
   footerDiscount: { color: DISCOUNT_INK },
   youBadge: {
     position: 'absolute',
     top: 0,
     insetInlineEnd: 0,
-    fontSize: 10,
-    lineHeight: 12,
-    fontWeight: '800',
     color: SURFACE,
     backgroundColor: CHAMPION_GOLD,
     paddingHorizontal: sp.sm,
@@ -136,24 +135,34 @@ const TierCard: React.FC<TierCardProps> = ({
       style={[styles.card, isGrand ? styles.cardGrand : styles.cardDiscount]}
       testID={isGrand ? 'prize-tier-grand' : 'prize-tier-discount'}
     >
-      {isYours && <Text style={styles.youBadge}>{t('leaderboard.yourTierBadge')}</Text>}
+      {isYours && (
+        <Text variant='badge' style={styles.youBadge}>
+          {t('leaderboard.yourTierBadge')}
+        </Text>
+      )}
 
       <View style={styles.top}>
         <View
           style={[styles.iconCircle, isGrand ? styles.iconCircleGrand : styles.iconCircleDiscount]}
         >
-          <Text style={styles.icon}>{icon}</Text>
+          <Text variant='sectionTitle' style={styles.icon}>
+            {icon}
+          </Text>
         </View>
-        <Text style={styles.name} numberOfLines={2}>
+        <Text variant='cardTitle' style={styles.name} numberOfLines={2}>
           {name}
         </Text>
       </View>
 
-      <Text style={styles.tier}>
+      <Text variant='label.medium' weight='semibold' style={styles.tier}>
         {t(tierLabelKey, { count: tierLabelRank, rank: tierLabelRank })}
       </Text>
 
-      <Text style={[styles.footer, isGrand ? styles.footerGrand : styles.footerDiscount]}>
+      <Text
+        variant='label.medium'
+        weight='bold'
+        style={[styles.footer, isGrand ? styles.footerGrand : styles.footerDiscount]}
+      >
         {footer}
       </Text>
     </View>

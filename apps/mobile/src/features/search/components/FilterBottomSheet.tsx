@@ -155,11 +155,11 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
             >
               <Icon name='close' size={24} color={colors.onSurface} />
             </Pressable>
-            <Text variant='headline' style={styles.headerTitle}>
+            <Text variant='screenTitle' style={styles.headerTitle}>
               {t('search.filters')}
             </Text>
             <Pressable accessibilityRole='button' onPress={handleClear}>
-              <Text variant='body' style={accentTextStyle}>
+              <Text variant='button' style={accentTextStyle}>
                 {t('search.clear')}
               </Text>
             </Pressable>
@@ -173,7 +173,10 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
           >
             {/* Offer Type Section */}
             <View style={styles.section}>
-              <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
+              <Text
+                variant='sectionTitle'
+                style={[styles.sectionTitle, { color: colors.onSurface }]}
+              >
                 🎁 {t('search.offerTypeTitle')}
               </Text>
               <View style={styles.radioGroup}>
@@ -192,13 +195,12 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
                       ]}
                       onPress={() => toggleOfferType(option.value)}
                     >
-                      <Text style={styles.offerTypeIcon}>{option.icon}</Text>
+                      <Text variant='title.medium' style={styles.offerTypeIcon}>
+                        {option.icon}
+                      </Text>
                       <Text
-                        variant='body'
-                        style={[
-                          styles.optionLabel,
-                          isSelected ? styles.selectedText : onSurfaceTextStyle,
-                        ]}
+                        variant='body.medium'
+                        style={isSelected ? styles.selectedText : onSurfaceTextStyle}
                       >
                         {t(option.labelKey)}
                       </Text>
@@ -210,7 +212,10 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
 
             {/* Food Categories Section */}
             <View style={styles.section}>
-              <Text variant='title' style={[styles.sectionTitle, { color: colors.onSurface }]}>
+              <Text
+                variant='sectionTitle'
+                style={[styles.sectionTitle, { color: colors.onSurface }]}
+              >
                 🍕 {t('search.foodCategoriesTitle')}
               </Text>
               <View style={styles.chipWrap}>
@@ -229,13 +234,14 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
                       ]}
                       onPress={() => toggleCategory(option.value)}
                     >
-                      {option.icon && <Text style={styles.categoryIcon}>{option.icon}</Text>}
+                      {option.icon && (
+                        <Text variant='body.large' style={styles.categoryIcon}>
+                          {option.icon}
+                        </Text>
+                      )}
                       <Text
-                        variant='caption'
-                        style={[
-                          styles.optionLabel,
-                          isSelected ? styles.selectedText : onSurfaceTextStyle,
-                        ]}
+                        variant='label.large'
+                        style={isSelected ? styles.selectedText : onSurfaceTextStyle}
                       >
                         {t(option.labelKey)}
                       </Text>
@@ -257,12 +263,12 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
                 <ActivityIndicator color='#FFFFFF' />
               ) : (
                 <>
-                  <Text variant='label' weight='semibold' style={styles.applyButtonText}>
+                  <Text variant='button' style={styles.applyButtonText}>
                     {t('search.applyFilters')}
                   </Text>
                   {resultCount !== undefined && (
                     <View style={styles.resultBadge}>
-                      <Text variant='caption' style={[styles.resultBadgeText, primaryTextStyle]}>
+                      <Text variant='number' style={primaryTextStyle}>
                         {resultCount}
                       </Text>
                     </View>
@@ -325,7 +331,6 @@ const styles = StyleSheet.create({
   headerTitle: {
     flex: 1,
     textAlign: 'center',
-    fontWeight: '600',
   },
   scrollView: {
     flex: 1,
@@ -339,7 +344,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     marginBottom: sp[3],
-    fontWeight: '600',
   },
   radioGroup: {
     gap: 10,
@@ -353,7 +357,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   offerTypeIcon: {
-    fontSize: 18,
     marginEnd: 6,
   },
   chipGrid: {
@@ -384,11 +387,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   categoryIcon: {
-    fontSize: 16,
     marginEnd: 4,
-  },
-  optionLabel: {
-    fontSize: 14,
   },
   selectedText: {
     color: WHITE,
@@ -414,8 +413,5 @@ const styles = StyleSheet.create({
   },
   applyButtonText: {
     color: WHITE,
-  },
-  resultBadgeText: {
-    fontWeight: '600',
   },
 });

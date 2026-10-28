@@ -96,8 +96,12 @@ const OrdersErrorState: React.FC<{ onRetry: () => void }> = ({ onRetry }) => {
         size={48}
         color={colorTokens.base.error[500]}
       />
-      <Text style={styles.emptyTitle}>{t('orders.failedToLoad')}</Text>
-      <Text style={styles.emptySubtitle}>{t('orders.failedMessage')}</Text>
+      <Text variant='sectionTitle' style={styles.emptyTitle}>
+        {t('orders.failedToLoad')}
+      </Text>
+      <Text variant='body.medium' style={styles.emptySubtitle}>
+        {t('orders.failedMessage')}
+      </Text>
       <Button variant='primary' size='md' onPress={onRetry} testID='orders-error-retry'>
         {t('common.tryAgain')}
       </Button>
@@ -125,11 +129,11 @@ const EmptyState: React.FC<EmptyStateProps> = ({ tab, onBrowse }) => {
         />
       </View>
 
-      <Text style={styles.emptyTitle}>
+      <Text variant='sectionTitle' style={styles.emptyTitle}>
         {tab === 'active' ? t('orders.noActiveOrders') : t('orders.noOrderHistory')}
       </Text>
 
-      <Text style={styles.emptySubtitle}>
+      <Text variant='body.medium' style={styles.emptySubtitle}>
         {tab === 'active' ? t('orders.activeEmptyMessage') : t('orders.historyEmptyMessage')}
       </Text>
 
@@ -151,25 +155,39 @@ const EmptyState: React.FC<EmptyStateProps> = ({ tab, onBrowse }) => {
       {/* How It Works card (only on active tab) */}
       {tab === 'active' && (
         <View style={styles.howItWorksCard}>
-          <Text style={styles.howItWorksTitle}>{t('orders.howItWorks')}</Text>
+          <Text variant='cardTitle' style={styles.howItWorksTitle}>
+            {t('orders.howItWorks')}
+          </Text>
 
           <View style={styles.stepRow}>
             <View style={styles.stepDot}>
-              <Text style={styles.stepNum}>1</Text>
+              <Text variant='number' style={styles.stepNum}>
+                1
+              </Text>
             </View>
-            <Text style={styles.stepText}>{t('orders.step1')}</Text>
+            <Text variant='body.medium' style={styles.stepText}>
+              {t('orders.step1')}
+            </Text>
           </View>
           <View style={styles.stepRow}>
             <View style={styles.stepDot}>
-              <Text style={styles.stepNum}>2</Text>
+              <Text variant='number' style={styles.stepNum}>
+                2
+              </Text>
             </View>
-            <Text style={styles.stepText}>{t('orders.step2')}</Text>
+            <Text variant='body.medium' style={styles.stepText}>
+              {t('orders.step2')}
+            </Text>
           </View>
           <View style={styles.stepRow}>
             <View style={styles.stepDot}>
-              <Text style={styles.stepNum}>3</Text>
+              <Text variant='number' style={styles.stepNum}>
+                3
+              </Text>
             </View>
-            <Text style={styles.stepText}>{t('orders.step3')}</Text>
+            <Text variant='body.medium' style={styles.stepText}>
+              {t('orders.step3')}
+            </Text>
           </View>
         </View>
       )}
@@ -201,10 +219,17 @@ const TabPill: React.FC<TabPillProps> = ({ label, count, isActive, onPress }) =>
       accessibilityLabel={t('orders.a11yOrderTab', { label, count })}
       accessibilityHint={t('orders.a11yOrderTabHint')}
     >
-      <Text style={[styles.tabPillText, isActive && styles.tabPillTextActive]}>{label}</Text>
+      <Text variant='button' style={[styles.tabPillText, isActive && styles.tabPillTextActive]}>
+        {label}
+      </Text>
       {count > 0 && (
         <View style={[styles.tabCountBadge, isActive && styles.tabCountBadgeActive]}>
-          <Text style={[styles.tabCountText, isActive && styles.tabCountTextActive]}>{count}</Text>
+          <Text
+            variant='badge'
+            style={[styles.tabCountText, isActive && styles.tabCountTextActive]}
+          >
+            {count}
+          </Text>
         </View>
       )}
     </Pressable>
@@ -367,8 +392,6 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND_PRIMARY,
   },
   tabPillText: {
-    fontSize: 14,
-    fontWeight: '600',
     color: TEXT_SECONDARY,
   },
   tabPillTextActive: {
@@ -387,8 +410,6 @@ const styles = StyleSheet.create({
     backgroundColor: BADGE_ACTIVE_BACKGROUND,
   },
   tabCountText: {
-    fontSize: 11,
-    fontWeight: '700',
     color: TEXT_TERTIARY,
   },
   tabCountTextActive: {
@@ -421,18 +442,13 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: 8,
   },
   emptySubtitle: {
-    fontSize: 14,
-    fontWeight: '400',
     color: TEXT_SECONDARY,
     textAlign: 'center',
-    lineHeight: 22,
     marginBottom: 24,
   },
   browseButton: {
@@ -457,8 +473,6 @@ const styles = StyleSheet.create({
     }),
   },
   howItWorksTitle: {
-    fontSize: 16,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     marginBottom: 16,
   },
@@ -477,13 +491,9 @@ const styles = StyleSheet.create({
     marginEnd: sp[3],
   },
   stepNum: {
-    fontSize: 13,
-    fontWeight: '700',
     color: BRAND_PRIMARY,
   },
   stepText: {
-    fontSize: 14,
-    fontWeight: '400',
     color: TEXT_TERTIARY,
     flex: 1,
   },

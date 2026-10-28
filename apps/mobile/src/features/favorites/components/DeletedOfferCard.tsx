@@ -49,12 +49,18 @@ export const DeletedOfferCard: React.FC<DeletedOfferCardProps> = ({ offerId, sty
         <Icon name='alert-circle-outline' size={48} color={COLORS.textMuted} />
       </View>
 
-      <Text style={styles.title}>{t('favorites.offerNoLongerAvailable')}</Text>
-      <Text style={styles.description}>{t('favorites.offerRemovedByMerchant')}</Text>
+      <Text variant='cardTitle' style={styles.title}>
+        {t('favorites.offerNoLongerAvailable')}
+      </Text>
+      <Text variant='body.medium' style={styles.description}>
+        {t('favorites.offerRemovedByMerchant')}
+      </Text>
 
       <Pressable accessibilityRole='button' style={styles.removeButton} onPress={onRemove}>
         <Icon name='trash-outline' size={18} color={COLORS.danger} />
-        <Text style={styles.removeButtonText}>{t('favorites.removeFromFavorites')}</Text>
+        <Text variant='button' style={styles.removeButtonText}>
+          {t('favorites.removeFromFavorites')}
+        </Text>
       </Pressable>
     </View>
   );
@@ -74,18 +80,14 @@ const styles = StyleSheet.create({
     marginBottom: sp[3],
   },
   title: {
-    fontSize: 16,
-    fontWeight: '600',
     color: COLORS.textSecondary,
     marginBottom: 8,
     textAlign: 'center',
   },
   description: {
-    fontSize: 14,
     color: COLORS.textMuted,
     textAlign: 'center',
     marginBottom: 16,
-    lineHeight: 20,
   },
   removeButton: {
     flexDirection: 'row',
@@ -97,8 +99,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   removeButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
     color: COLORS.danger,
   },
 });

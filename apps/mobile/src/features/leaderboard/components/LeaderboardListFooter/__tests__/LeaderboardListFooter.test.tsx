@@ -6,10 +6,18 @@
  * request for the page already in flight.
  */
 
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
 
-jest.mock('@/design-system/components/atoms', () => ({ Icon: () => null }));
+import { ThemeProvider } from '@/design-system/providers';
+
+// The real Text atom: it is what sets each role's type.
+jest.mock('@/design-system/components/atoms', () => ({
+  Icon: () => null,
+  Text: jest.requireActual<typeof import('@/design-system/components/atoms/Text')>(
+    '@/design-system/components/atoms/Text',
+  ).Text,
+}));
 
 jest.mock('../../NeighborhoodSection', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
@@ -21,6 +29,13 @@ jest.mock('../../NeighborhoodSection', () => {
 });
 
 import { LeaderboardListFooter } from '../LeaderboardListFooter';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 const NO_ENTRIES: never[] = [];
 

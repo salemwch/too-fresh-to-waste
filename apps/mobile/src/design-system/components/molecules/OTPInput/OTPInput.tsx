@@ -18,6 +18,7 @@ import {
 
 import { useTheme } from '@/design-system/providers';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 const { base: sp } = spacingTokens;
 
@@ -222,9 +223,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  // A TextInput cannot be the Text atom, so the role is spread: one digit of
+  // a code is a headline figure (DESIGN.md §3.5), tabular like every number.
   input: {
-    fontSize: 24,
-    fontWeight: '600',
+    ...typographyTokens.styles.role.stat,
     textAlign: 'center',
     width: '100%',
     height: '100%',

@@ -58,6 +58,16 @@ export type TypographyVariant =
   | 'label.small'
   | 'badge'
   | 'code'
+  // Roles (DESIGN.md §3.4): one name per kind of text, the same on every card
+  | 'screenTitle'
+  | 'sectionTitle'
+  | 'cardTitle'
+  | 'button'
+  | 'price'
+  | 'priceLarge'
+  | 'priceOriginal'
+  | 'number'
+  | 'stat'
   // Shorthand variants (defaults to medium size) - for backward compatibility
   | 'display'
   | 'headline'
@@ -122,12 +132,7 @@ export interface StyleSystemProps {
   flexDirection?: 'row' | 'column' | 'row-reverse' | 'column-reverse';
   flexWrap?: 'wrap' | 'nowrap' | 'wrap-reverse';
   justifyContent?:
-    | 'flex-start'
-    | 'flex-end'
-    | 'center'
-    | 'space-between'
-    | 'space-around'
-    | 'space-evenly';
+    'flex-start' | 'flex-end' | 'center' | 'space-between' | 'space-around' | 'space-evenly';
   alignItems?: 'flex-start' | 'flex-end' | 'center' | 'stretch' | 'baseline';
   alignSelf?: 'auto' | 'flex-start' | 'flex-end' | 'center' | 'stretch' | 'baseline';
 

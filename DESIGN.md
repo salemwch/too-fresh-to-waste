@@ -463,25 +463,43 @@ only to make a marketing annotation look written by hand (§13.13). Never for
 headings, body, labels, buttons or any text a task depends on. Both load with
 `preload: false`; `unicode-range` keeps Aref Ruqaa off en/fr pages.
 
-Mobile uses platform faces (`SF Pro Display`/`Text`, `Roboto`). Correct for
-native; not a divergence to fix.
+**Mobile: Inter, Comfortaa and Noto Sans Arabic, bundled (owner decision
+2026-10-28).** One type system for every screen and card, decided once in
+`src/design-system/tokens/typography.ts` and taken by role through the `Text`
+atom (§3.4). Static files, one per weight, in
+`android/app/src/main/assets/fonts`; the file name is the `fontFamily` and the
+face's PostScript name. All from Google Fonts, OFL (licence files beside them).
 
-Mobile bundles two display faces, both Android assets
-(`android/app/src/main/assets/fonts`, the file name is the `fontFamily`), never
-used for body or labels:
+| Face             | Files (= `fontFamily`)                                    | Use                                                          |
+| ---------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| Comfortaa        | `Comfortaa-Bold`                                          | Screen and section titles, 20px and up only (§3.6)           |
+| Inter            | `Inter-Regular`, `-Medium`, `-SemiBold`, `-Bold`          | Everything else: card titles, body, labels, buttons, numbers |
+| Noto Sans Arabic | `NotoSansArabic-Regular`, `-Medium`, `-SemiBold`, `-Bold` | Arabic, in place of either, at the same weight               |
 
-| Token                                  | Face                                       | Use                                                                           |
-| -------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
-| `'BebasNeue-Regular'`                  | Bebas Neue                                 | Onboarding and auth headlines (§19-E40)                                       |
-| `fontFamily.display` / `displayStrong` | Fraunces, 9pt optical size, 600 / 700, OFL | Offer details and checkout: store name, price, main button (§19-E43, §19-E44) |
+Load-bearing rules:
 
-Neither has Arabic letters, so text in Arabic script uses the primary family at
-the same size, bold: every display text in the Arabic app, and an Arabic name (a
-store called "مخبزة البحيرة") in English or French too. On Android a Fraunces
-text keeps its weight below 700: at 700 React Native looks for a
-`<name>_bold.ttf`, finds none and draws the system bold instead. iOS registers
-neither yet (no `UIAppFonts`), so iOS shows the platform face until that is done
-on a Mac.
+- **The file carries the weight, so no style sets `fontWeight` beside a bundled
+  face.** At 700 React Native looks for `<name>_bold.ttf` and draws the system
+  bold when there is none; from Android 9 a heavier requested weight is drawn as
+  a fake bold over the file. A weight is chosen with `face(weight)` in the
+  tokens or the `Text` atom's `weight` prop, which picks the file. One file per
+  weight, not an XML font family: an XML family loses 500 and 600 below Android
+  9, and the app supports Android 7.
+- **Arabic is picked at render.** Inter and Comfortaa have no Arabic letters.
+  The `Text` atom swaps a bundled face for the Noto Sans Arabic face of the same
+  weight when the app is in Arabic (`isAppRTL()`) or the text is in Arabic
+  script (a store called "مخبزة البحيرة" in the English app). Comfortaa titles
+  take Noto Sans Arabic Bold.
+- **iOS keeps the system face until the files are registered** (`UIAppFonts` and
+  the Xcode resources, which need a Mac). `face()` gives iOS the system face at
+  the same weight, so iOS never asks for a font it does not have.
+- **Fraunces and Bebas Neue are retired** (§19-E40, E43, E44 superseded). Their
+  files leave the app once no screen names them.
+
+Enforced by `tokens/__tests__/typographyFaces.test.ts` (every face has its file,
+no `fontWeight` beside one, Comfortaa at 20px and up, numbers tabular) and
+`typographyBudget.test.ts` (hand-set sizes, weights, families and line heights
+outside the tokens, a ratchet that ends at zero).
 
 ### 3.2 Type scale
 
@@ -529,25 +547,28 @@ file but are **not approved for product UI**.
 
 Use these combinations. Do not assemble new ones.
 
-| Role           | Web classes                                                        | Mobile token      |
-| -------------- | ------------------------------------------------------------------ | ----------------- |
-| **Display**    | `font-heading text-6xl md:text-7xl font-bold tracking-tight`       | `display.large`   |
-| **H1**         | `font-heading text-4xl md:text-5xl font-bold tracking-tight`       | `headline.large`  |
-| **H2**         | `font-heading text-3xl md:text-4xl font-semibold tracking-tight`   | `headline.medium` |
-| **H3**         | `font-heading text-2xl font-semibold`                              | `headline.small`  |
-| **H4**         | `font-sans text-xl font-semibold`                                  | `title.large`     |
-| **H5**         | `font-sans text-lg font-medium`                                    | `title.medium`    |
-| **H6**         | `font-sans text-md font-medium`                                    | `title.small`     |
-| **Body**       | `text-base font-normal text-foreground`                            | `body.medium`     |
-| **Body long**  | `text-md font-normal leading-relaxed`                              | `body.large`      |
-| **Body small** | `text-sm font-normal`                                              | `body.small`      |
-| **Lead**       | `text-lg text-muted-foreground leading-relaxed`                    | -                 |
-| **Label**      | `text-sm font-medium tracking-wide`                                | `label.medium`    |
-| **Caption**    | `text-sm text-muted-foreground`                                    | `body.small`      |
-| **Overline**   | `text-sm font-semibold uppercase tracking-wider`                   | -                 |
-| **Button**     | `text-base font-medium tracking-wide`                              | `label.large`     |
-| **Badge**      | `text-xs font-semibold uppercase tracking-wider`                   | `badge`           |
-| **Annotation** | `font-annotation text-xl sm:text-2xl md:text-3xl text-brand-green` | -                 |
+| Role              | Web classes                                                        | Mobile token                    |
+| ----------------- | ------------------------------------------------------------------ | ------------------------------- |
+| **Display**       | `font-heading text-6xl md:text-7xl font-bold tracking-tight`       | `display.large`                 |
+| **H1**            | `font-heading text-4xl md:text-5xl font-bold tracking-tight`       | `headline.large`                |
+| **H2**            | `font-heading text-3xl md:text-4xl font-semibold tracking-tight`   | `headline.medium`               |
+| **H3**            | `font-heading text-2xl font-semibold`                              | `headline.small`                |
+| **H4**            | `font-sans text-xl font-semibold`                                  | `title.large`                   |
+| **H5**            | `font-sans text-lg font-medium`                                    | `title.medium`                  |
+| **H6**            | `font-sans text-md font-medium`                                    | `title.small`                   |
+| **Body**          | `text-base font-normal text-foreground`                            | `body.medium`                   |
+| **Body long**     | `text-md font-normal leading-relaxed`                              | `body.large`                    |
+| **Body small**    | `text-sm font-normal`                                              | `body.small`                    |
+| **Lead**          | `text-lg text-muted-foreground leading-relaxed`                    | -                               |
+| **Label**         | `text-sm font-medium tracking-wide`                                | `label.medium`                  |
+| **Caption**       | `text-sm text-muted-foreground`                                    | `body.small`                    |
+| **Overline**      | `text-sm font-semibold uppercase tracking-wider`                   | -                               |
+| **Button**        | `text-base font-medium tracking-wide`                              | `label.large`                   |
+| **Badge**         | `text-xs font-semibold uppercase tracking-wider`                   | `badge`                         |
+| **Screen title**  | -                                                                  | `screenTitle` (Comfortaa 24)    |
+| **Section title** | -                                                                  | `sectionTitle` (Comfortaa 20)   |
+| **Card title**    | -                                                                  | `cardTitle` (Inter SemiBold 16) |
+| **Annotation**    | `font-annotation text-xl sm:text-2xl md:text-3xl text-brand-green` | -                               |
 
 **Annotation on the dark teal ground** uses `text-secondary` (gold, 4.38 on
 `primary-500`) in place of `text-brand-green`, which measures 2.08 there (§2.2).
@@ -575,6 +596,11 @@ Money and countdowns are the highest-trust content in the product.
 **`tabular-nums` is mandatory on every number that changes in place.** Without
 it digits have different widths and the value jitters as it updates. This is the
 most common numeric-typography defect.
+
+Mobile takes these by role: `price` (Inter Bold 18), `priceLarge` (24, the one
+price a screen is about), `priceOriginal` (12, struck through), `number` (Inter
+SemiBold 14: quantity, countdown, distance, rating, points) and `stat` (Inter
+Bold 28). Every one is tabular.
 
 Currency always renders as **TND** through the shared formatter, never
 string-concatenated.
@@ -3015,8 +3041,11 @@ it reads against the white bag); the Tomorrow nightcap moved one step darker too
 `OfferCard.mascotStrip.test.tsx`.
 
 **E40. Sign-in and sign-up: brand headline over a cream sheet.**
-`ACCEPTED 2026-10-17` Owner's pick ("B, Food hero", revised) from five concepts.
-Both screens share `AuthHeroLayout`:
+
+> **Typography superseded 2026-10-28** (§3.1): the Bebas Neue headline becomes
+> Comfortaa, its Arabic Noto Sans Arabic Bold. The rest of this entry stands.
+> `ACCEPTED 2026-10-17` Owner's pick ("B, Food hero", revised) from five
+> concepts. Both screens share `AuthHeroLayout`:
 
 - **Hero**: the brand teal ground (`primary`) with a two-line headline in the
   onboarding's display face (Bebas Neue, `7xl` 48), white then brand gold.
@@ -3105,9 +3134,13 @@ screen. §13.10 sets no time for info or warning toasts, so they keep theirs (3 
 info).
 
 **E43. Offer details: serif store name and price on a white sheet.**
-`ACCEPTED 2026-10-28` Owner's pick ("C", built to the owner's reference image)
-from five concepts, with the categories moved onto the rating line. Mobile
-`OfferDetailsScreen`:
+
+> **Typography superseded 2026-10-28** (§3.1): Fraunces is retired: the store
+> name is Comfortaa or Inter by role, the price `priceLarge` (Inter Bold), the
+> button `button` (Inter SemiBold). The rest of this entry stands.
+> `ACCEPTED 2026-10-28` Owner's pick ("C", built to the owner's reference image)
+> from five concepts, with the categories moved onto the rating line. Mobile
+> `OfferDetailsScreen`:
 
 - **Hero and sheet**: the photo (290 tall, a light top scrim for the status bar
   and the round back / favourite buttons) under a white sheet with `radius 3xl`
@@ -3149,8 +3182,11 @@ from five concepts, with the categories moved onto the rating line. Mobile
   retried twice, then the existing "Error loading offer" with "Retry".
 
 **E44. Checkout: the offer sheet continued, with sticker art and motion.**
-`ACCEPTED 2026-10-28` Owner's pick ("C alive") from five concepts and a
-side-by-side. Mobile `CheckoutScreen`:
+
+> **Typography superseded 2026-10-28** (§3.1): Fraunces is retired here too, by
+> the same roles as §19-E43. The rest of this entry stands.
+> `ACCEPTED 2026-10-28` Owner's pick ("C alive") from five concepts and a
+> side-by-side. Mobile `CheckoutScreen`:
 
 - **Hero and sheet**: a teal-to-cream hero (170, below the status bar's inset)
   with the bag illustration and a round close button (the navigator header is
@@ -3462,3 +3498,4 @@ deliberate decision from a drift.
 | 2026-10-28 | §19-E44 and §19-E34 revised: the mobile checkout rebuilt as design C alive (owner pick). The offer sheet continued, sticker art in the Home rail style on its choice tiles and hero (seven new in-house SVGs, tiles on existing 50-step tints), Fraunces for the store name, price and button, motion with React Native Animated (no new dependency) and haptics. §16: delivery has no distance limit; the fee reads "Calculating…" until the delivery point is known.                                                                                                                                                                                                                                     |
 | 2026-10-28 | §19-E44 and §16: checkout has no dead ends. The delivery map is shown at once and the point can be set by hand (GPS only pre-fills it; refused, blocked and no-fix each say so with their action); leaving is blocked only while the order is being placed; a gone offer and a failed load are told apart, with "See other offers" or "Retry".                                                                                                                                                                                                                                                                                                                                                             |
 | 2026-10-28 | §19-E44: the delivery point's location states read each platform as it is. Approximate (Android coarse only, iOS Precise off) moves the map near the user without setting the point, with "Use precise location" or "Open settings"; restricted says location is not available on this phone and offers nothing. Android asks for precise and approximate together.                                                                                                                                                                                                                                                                                                                                        |
+| 2026-10-28 | §3.1, §3.4, §3.5: mobile type system (owner decision). Inter, Comfortaa (titles 20px and up) and Noto Sans Arabic bundled, one file per weight; every text by role through the `Text` atom (new roles screenTitle, sectionTitle, cardTitle, button, price, priceLarge, priceOriginal, number, stat), numbers tabular. Fraunces and Bebas Neue retired (§19-E40, E43, E44 typography superseded).                                                                                                                                                                                                                                                                                                           |

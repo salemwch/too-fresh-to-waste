@@ -85,10 +85,10 @@ export const ManualLocationModal = memo<ManualLocationModalProps>(
             style={styles.resultIcon}
           />
           <View style={styles.resultTextContainer}>
-            <Text variant='body' size='md' numberOfLines={1}>
+            <Text variant='cardTitle' numberOfLines={1}>
               {item.address?.city ?? item.displayName.split(',')[0]}
             </Text>
-            <Text variant='body' size='sm' color='secondary' numberOfLines={1}>
+            <Text variant='body.small' color='secondary' numberOfLines={1}>
               {item.displayName}
             </Text>
           </View>
@@ -108,7 +108,7 @@ export const ManualLocationModal = memo<ManualLocationModalProps>(
         return (
           <View style={styles.emptyState}>
             <ActivityIndicator size='large' color={theme.colors.primary} />
-            <Text variant='body' size='md' color='secondary' style={styles.emptyText}>
+            <Text variant='body.medium' color='secondary' style={styles.emptyText}>
               {t('location.searchingLocations')}
             </Text>
           </View>
@@ -124,7 +124,7 @@ export const ManualLocationModal = memo<ManualLocationModalProps>(
               size={48}
               color={theme.colors.error}
             />
-            <Text variant='body' size='md' color='secondary' style={styles.emptyText}>
+            <Text variant='body.medium' color='secondary' style={styles.emptyText}>
               {t('location.searchFailed')}
             </Text>
           </View>
@@ -140,7 +140,7 @@ export const ManualLocationModal = memo<ManualLocationModalProps>(
               size={48}
               color={theme.colors.onSurfaceVariant}
             />
-            <Text variant='body' size='md' color='secondary' style={styles.emptyText}>
+            <Text variant='body.medium' color='secondary' style={styles.emptyText}>
               {t('location.noLocationsFor', { query: debouncedQuery })}
             </Text>
           </View>
@@ -155,7 +155,7 @@ export const ManualLocationModal = memo<ManualLocationModalProps>(
             size={48}
             color={theme.colors.onSurfaceVariant}
           />
-          <Text variant='body' size='md' color='secondary' style={styles.emptyText}>
+          <Text variant='body.medium' color='secondary' style={styles.emptyText}>
             {t('location.searchPrompt')}
           </Text>
         </View>
@@ -181,9 +181,7 @@ export const ManualLocationModal = memo<ManualLocationModalProps>(
           >
             {/* Header */}
             <View style={[styles.header, { borderBottomColor: theme.colors.outlineVariant }]}>
-              <Text variant='title' size='lg' weight='semibold'>
-                {t('location.setLocation')}
-              </Text>
+              <Text variant='screenTitle'>{t('location.setLocation')}</Text>
               <Pressable
                 onPress={onClose}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

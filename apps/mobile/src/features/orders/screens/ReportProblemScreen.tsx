@@ -165,16 +165,14 @@ const StateView: React.FC<StateViewProps> = ({
         importantForAccessibility='no'
       />
       <Text
-        variant='title'
-        size='lg'
-        weight='semibold'
+        variant='sectionTitle'
         align='center'
         accessibilityRole='header'
         style={styles.stateTitle}
       >
         {title}
       </Text>
-      <Text variant='body' size='md' align='center' style={styles.stateBody}>
+      <Text variant='body.medium' align='center' style={styles.stateBody}>
         {body}
       </Text>
       <Button variant='primary' size='md' onPress={onPrimary} style={styles.stateAction}>
@@ -467,17 +465,17 @@ export const ReportProblemScreen: React.FC<ReportProblemScreenProps> = ({ naviga
         testID='report-problem-form'
       >
         <View style={styles.intro}>
-          <Text variant='title' size='xl' weight='bold' accessibilityRole='header'>
+          <Text variant='screenTitle' accessibilityRole='header'>
             {t('orderIssue.title')}
           </Text>
-          <Text variant='body' size='md' style={styles.muted}>
+          <Text variant='body.medium' style={styles.muted}>
             {t('orderIssue.subtitle')}
           </Text>
         </View>
 
         {lookupFailed ? (
           <Card style={styles.notice} testID='report-problem-lookup-failed'>
-            <Text variant='body' size='sm' style={styles.muted}>
+            <Text variant='body.small' style={styles.muted}>
               {t('orderIssue.lookupFailed')}
             </Text>
             <Button variant='ghost' size='sm' onPress={handleRetryIssue}>
@@ -487,12 +485,12 @@ export const ReportProblemScreen: React.FC<ReportProblemScreenProps> = ({ naviga
         ) : null}
 
         <View style={styles.section}>
-          <Text variant='title' size='md' weight='semibold' accessibilityRole='header'>
+          <Text variant='sectionTitle' accessibilityRole='header'>
             {t('orderIssue.reasonsLabel')}
           </Text>
           {reasonDropped ? (
             <Card style={styles.notice} testID='order-issue-reason-dropped'>
-              <Text variant='body' size='sm' style={styles.muted} accessibilityLiveRegion='polite'>
+              <Text variant='body.small' style={styles.muted} accessibilityLiveRegion='polite'>
                 {t('orderIssue.reasonNoLongerAvailable')}
               </Text>
             </Card>
@@ -535,7 +533,7 @@ export const ReportProblemScreen: React.FC<ReportProblemScreenProps> = ({ naviga
               : {})}
             testID='order-issue-description'
           />
-          <Text variant='body' size='sm' style={styles.counter} testID='order-issue-counter'>
+          <Text variant='body.small' style={styles.counter} testID='order-issue-counter'>
             {t('orderIssue.descriptionCounter', {
               length: description.length,
               max: ORDER_ISSUE_DESCRIPTION_MAX,
@@ -567,15 +565,8 @@ export const ReportProblemScreen: React.FC<ReportProblemScreenProps> = ({ naviga
                 importantForAccessibility='no'
               />
               <View style={styles.flex}>
-                <Text variant='body' size='md' weight='semibold'>
-                  {t('orderIssue.errorTitle')}
-                </Text>
-                <Text
-                  variant='body'
-                  size='sm'
-                  style={styles.muted}
-                  testID='report-problem-error-text'
-                >
+                <Text variant='cardTitle'>{t('orderIssue.errorTitle')}</Text>
+                <Text variant='body.small' style={styles.muted} testID='report-problem-error-text'>
                   {t(orderIssueErrorKey(sendError), { min: ORDER_ISSUE_DESCRIPTION_MIN_FOR_OTHER })}
                 </Text>
               </View>
@@ -596,13 +587,7 @@ export const ReportProblemScreen: React.FC<ReportProblemScreenProps> = ({ naviga
           {sendError && gap === null ? t('common.tryAgain') : t('orderIssue.submit')}
         </Button>
         {gap !== null ? (
-          <Text
-            variant='body'
-            size='sm'
-            align='center'
-            style={styles.muted}
-            testID='order-issue-gap'
-          >
+          <Text variant='body.small' align='center' style={styles.muted} testID='order-issue-gap'>
             {t(`orderIssue.gap.${gap}`, { min: ORDER_ISSUE_DESCRIPTION_MIN_FOR_OTHER })}
           </Text>
         ) : null}

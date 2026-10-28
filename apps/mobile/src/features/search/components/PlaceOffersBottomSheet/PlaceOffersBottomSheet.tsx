@@ -151,7 +151,7 @@ export const PlaceOffersBottomSheet: React.FC<PlaceOffersBottomSheetProps> = ({
       return (
         <View style={styles.centerContent}>
           <ActivityIndicator size='large' color={theme.colors.primary} />
-          <Text variant='body' size='sm' color='secondary' style={styles.loadingText}>
+          <Text variant='body.small' color='secondary' style={styles.loadingText}>
             {t('search.loadingOffers')}
           </Text>
         </View>
@@ -166,7 +166,7 @@ export const PlaceOffersBottomSheet: React.FC<PlaceOffersBottomSheetProps> = ({
           size={40}
           color={theme.colors.onSurfaceVariant}
         />
-        <Text variant='body' size='md' color='secondary' style={styles.emptyText}>
+        <Text variant='body.medium' color='secondary' style={styles.emptyText}>
           {t('search.noOffersAtLocation')}
         </Text>
       </View>
@@ -194,10 +194,10 @@ export const PlaceOffersBottomSheet: React.FC<PlaceOffersBottomSheetProps> = ({
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text variant='title' size='md' weight='bold' numberOfLines={1}>
+            <Text variant='cardTitle' numberOfLines={1}>
               {placeName}
             </Text>
-            <Text variant='body' size='sm' color='secondary' numberOfLines={1}>
+            <Text variant='body.small' color='secondary' numberOfLines={1}>
               {placeAddress}
             </Text>
           </View>
@@ -216,7 +216,7 @@ export const PlaceOffersBottomSheet: React.FC<PlaceOffersBottomSheetProps> = ({
         {/* Offers count */}
         {!isLoading && offers.length > 0 && (
           <View style={styles.countRow}>
-            <Text variant='label' size='sm' weight='semibold' color='primary'>
+            <Text variant='label.medium' weight='semibold' color='primary'>
               {t('search.offersAvailable', { count: offers.length })}
             </Text>
           </View>

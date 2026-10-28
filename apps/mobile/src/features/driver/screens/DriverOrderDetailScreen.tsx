@@ -20,13 +20,13 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { getCurrentPositionOnce } from '@/services/location/getCurrentPositionOnce';
@@ -38,8 +38,6 @@ import type {
 
 import { useAvailableOrders, useAcceptOrder } from '../hooks/useDriverOrders';
 import { getDriverErrorMessage, type DriverAvailableOrder } from '../services/driver.service';
-
-import { typographyTokens } from '@/design-system/tokens/typography';
 
 import { useTheme } from '@/design-system/providers';
 
@@ -55,7 +53,6 @@ const SUCCESS_ON = colorTokens.base.success[600];
 const WHITE = colorTokens.base.neutral[0];
 
 const { base: sp, radius, sizing } = spacingTokens;
-const { fontSize } = typographyTokens;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -122,8 +119,10 @@ const InfoRow: React.FC<InfoRowProps> = ({ label, value }) => {
 
   return (
     <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue} numberOfLines={2}>
+      <Text variant='body.small' style={styles.infoLabel}>
+        {label}
+      </Text>
+      <Text variant='body.small' weight='semibold' style={styles.infoValue} numberOfLines={2}>
         {value}
       </Text>
     </View>
@@ -144,7 +143,9 @@ const SectionCard: React.FC<SectionCardProps> = ({ title, children }) => {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>{title}</Text>
+      <Text variant='label.medium' weight='semibold' transform='uppercase' style={styles.cardTitle}>
+        {title}
+      </Text>
       {children}
     </View>
   );
@@ -228,7 +229,9 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size='large' color={colors.primary} />
-        <Text style={styles.loadingText}>{t('driver.loadingOrderDetails')}</Text>
+        <Text variant='body.medium' style={styles.loadingText}>
+          {t('driver.loadingOrderDetails')}
+        </Text>
       </View>
     );
   }
@@ -240,9 +243,15 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
   if (!order) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.notFoundIcon}>🚫</Text>
-        <Text style={styles.notFoundTitle}>{t('driver.orderNoLongerAvailable')}</Text>
-        <Text style={styles.notFoundSubtitle}>{t('driver.mayHaveBeenTaken')}</Text>
+        <Text variant='display.large' style={styles.notFoundIcon}>
+          🚫
+        </Text>
+        <Text variant='sectionTitle' style={styles.notFoundTitle}>
+          {t('driver.orderNoLongerAvailable')}
+        </Text>
+        <Text variant='body.medium' style={styles.notFoundSubtitle}>
+          {t('driver.mayHaveBeenTaken')}
+        </Text>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
@@ -250,7 +259,9 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
           accessibilityLabel={t('driver.a11yGoBack')}
           accessibilityHint={t('driver.a11yGoBackHint')}
         >
-          <Text style={styles.backButtonText}>{t('driver.backToOrders')}</Text>
+          <Text variant='button' style={styles.backButtonText}>
+            {t('driver.backToOrders')}
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -289,12 +300,18 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
         {/* ── Order header ── */}
         <View style={styles.headerCard}>
           <View style={styles.orderNumberRow}>
-            <Text style={styles.orderNumberLabel}>{t('driver.order')}</Text>
-            <Text style={styles.orderNumber}>#{order.orderNumber}</Text>
+            <Text variant='label.medium' transform='uppercase' style={styles.orderNumberLabel}>
+              {t('driver.order')}
+            </Text>
+            <Text variant='number' style={styles.orderNumber}>
+              #{order.orderNumber}
+            </Text>
           </View>
           <View style={styles.statusPill}>
             <View style={styles.statusDot} />
-            <Text style={styles.statusText}>{t('driver.available')}</Text>
+            <Text variant='label.medium' style={styles.statusText}>
+              {t('driver.available')}
+            </Text>
           </View>
         </View>
 
@@ -346,10 +363,10 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
         <SectionCard title={t('driver.itemsCount', { total: order.items.length })}>
           {order.items.map((item, idx) => (
             <View key={`${item.offerId}-${idx}`} style={styles.itemRow}>
-              <Text style={styles.itemTitle} numberOfLines={1}>
+              <Text variant='body.small' style={styles.itemTitle} numberOfLines={1}>
                 {item.offerTitle}
               </Text>
-              <Text style={styles.itemMeta}>
+              <Text variant='number' style={styles.itemMeta}>
                 x{item.quantity} · {item.totalPrice.toFixed(3)} TND
               </Text>
             </View>
@@ -359,13 +376,21 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
         {/* ── Earnings ── */}
         <View style={styles.earningsCard}>
           <View style={styles.earningsRow}>
-            <Text style={styles.earningsLabel}>{t('driver.deliveryFee')}</Text>
-            <Text style={styles.earningsSecondary}>{deliveryFee}</Text>
+            <Text variant='body.small' style={styles.earningsLabel}>
+              {t('driver.deliveryFee')}
+            </Text>
+            <Text variant='number' style={styles.earningsSecondary}>
+              {deliveryFee}
+            </Text>
           </View>
           <View style={styles.earningsDivider} />
           <View style={styles.earningsRow}>
-            <Text style={styles.earningsPrimaryLabel}>{t('driver.yourEarnings')}</Text>
-            <Text style={styles.earningsPrimaryAmount}>{earnings}</Text>
+            <Text variant='label.large' weight='bold' style={styles.earningsPrimaryLabel}>
+              {t('driver.yourEarnings')}
+            </Text>
+            <Text variant='price' style={styles.earningsPrimaryAmount}>
+              {earnings}
+            </Text>
           </View>
         </View>
 
@@ -388,7 +413,9 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
           {isPending ? (
             <ActivityIndicator color={WHITE} />
           ) : (
-            <Text style={styles.acceptButtonText}>{t('driver.acceptAndStart')}</Text>
+            <Text variant='button' style={styles.acceptButtonText}>
+              {t('driver.acceptAndStart')}
+            </Text>
           )}
         </TouchableOpacity>
       </View>
@@ -427,25 +454,19 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     loadingText: {
       marginTop: sp.md,
-      fontSize: fontSize.base,
       color: c.onSurfaceVariant,
     },
     notFoundIcon: {
-      fontSize: fontSize['7xl'],
       marginBottom: sp.md,
     },
     notFoundTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '700',
       color: c.onSurface,
       marginBottom: sp.xs,
       textAlign: 'center',
     },
     notFoundSubtitle: {
-      fontSize: fontSize.base,
       color: c.onSurfaceVariant,
       textAlign: 'center',
-      lineHeight: 22,
       marginBottom: sp.xl,
     },
     backButton: {
@@ -456,8 +477,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderColor: c.primary,
     },
     backButtonText: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
       color: c.primary,
     },
 
@@ -487,14 +506,9 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       gap: sp.xs,
     },
     orderNumberLabel: {
-      fontSize: fontSize.sm,
       color: c.onSurfaceVariant,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
     },
     orderNumber: {
-      fontSize: fontSize.lg,
-      fontWeight: '800',
       color: c.primary,
     },
     statusPill: {
@@ -513,8 +527,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       backgroundColor: c.success,
     },
     statusText: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
       color: SUCCESS_ON,
     },
 
@@ -527,11 +539,7 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       ...CARD_SHADOW,
     },
     cardTitle: {
-      fontSize: fontSize.sm,
-      fontWeight: '700',
       color: c.onSurfaceVariant,
-      textTransform: 'uppercase',
-      letterSpacing: 0.6,
       marginBottom: sp.sm,
     },
 
@@ -555,13 +563,10 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderBottomColor: c.outlineVariant,
     },
     infoLabel: {
-      fontSize: fontSize.sm,
       color: c.onSurfaceVariant,
       flex: 1,
     },
     infoValue: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
       color: c.onSurface,
       flex: 2,
       textAlign: textAlignEnd(),
@@ -577,15 +582,12 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderBottomColor: c.outlineVariant,
     },
     itemTitle: {
-      fontSize: fontSize.sm,
       color: c.onSurface,
       flex: 1,
       marginEnd: sp.sm,
     },
     itemMeta: {
-      fontSize: fontSize.sm,
       color: c.onSurfaceVariant,
-      fontWeight: '500',
     },
 
     // ── Earnings card ──
@@ -602,12 +604,9 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       alignItems: 'center',
     },
     earningsLabel: {
-      fontSize: fontSize.sm,
       color: SUCCESS_ON,
     },
     earningsSecondary: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
       color: SUCCESS_ON,
     },
     earningsDivider: {
@@ -617,13 +616,9 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       opacity: 0.4,
     },
     earningsPrimaryLabel: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
       color: c.success,
     },
     earningsPrimaryAmount: {
-      fontSize: fontSize.lg,
-      fontWeight: '800',
       color: c.success,
     },
 
@@ -660,9 +655,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     acceptButtonText: {
       color: WHITE,
-      fontSize: fontSize.md,
-      fontWeight: '700',
-      letterSpacing: 0.3,
     },
   }),
 );

@@ -14,6 +14,19 @@ import { Text } from '../Text';
 import { createBadgeStyles } from './Badge.styles';
 
 import type { BadgeProps } from './Badge.types';
+import type { TypographyVariant } from '../../../types';
+
+/**
+ * The badge role (DESIGN.md §3.4) for the two small sizes; the larger sizes
+ * take the label role of their size, uppercase and semibold like a badge.
+ */
+const TEXT_ROLE: Readonly<Record<NonNullable<BadgeProps['size']>, TypographyVariant>> = {
+  xs: 'badge',
+  sm: 'badge',
+  md: 'label.medium',
+  lg: 'label.large',
+  xl: 'label.large',
+};
 
 const hasRenderableNode = (
   value: React.ReactNode | undefined,
@@ -76,7 +89,16 @@ export const Badge = forwardRef<
         <>
           {hasRenderableNode(leftIcon) && <View style={styles.leftIcon}>{leftIcon}</View>}
 
-          {label !== undefined && <Text style={[styles.text, textStyle]}>{label}</Text>}
+          {label !== undefined && (
+            <Text
+              variant={TEXT_ROLE[size]}
+              weight='semibold'
+              transform='uppercase'
+              style={[styles.text, textStyle]}
+            >
+              {label}
+            </Text>
+          )}
 
           {hasRenderableNode(rightIcon) && <View style={styles.rightIcon}>{rightIcon}</View>}
 

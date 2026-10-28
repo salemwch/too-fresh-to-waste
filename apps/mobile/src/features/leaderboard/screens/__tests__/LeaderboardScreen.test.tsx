@@ -16,8 +16,10 @@
  */
 import { PrizeType, type PrizeClaimStatusResponse } from '@foodwaste/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, within } from '@testing-library/react-native';
+import { act, fireEvent, render as renderUnthemed, within } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -30,6 +32,13 @@ import type { LeaderboardEntry } from '../../types/leaderboard.types';
 import type { VotingCycleData } from '@/features/voting/types/voting.types';
 import type { MainStackNavigationProp } from '@/navigation/types';
 
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
+
 // FlashList renders nothing under the test renderer without a size; the
 // FlatList shim keeps the rows (and the discount-band rule) in the tree.
 jest.mock('@shopify/flash-list', () => {
@@ -37,7 +46,13 @@ jest.mock('@shopify/flash-list', () => {
   return { FlashList: FlatList };
 });
 
-jest.mock('@/design-system/components/atoms', () => ({ Icon: () => null }));
+// The real Text atom: it is what sets each role's type.
+jest.mock('@/design-system/components/atoms', () => ({
+  Icon: () => null,
+  Text: jest.requireActual<typeof import('@/design-system/components/atoms/Text')>(
+    '@/design-system/components/atoms/Text',
+  ).Text,
+}));
 
 // The shimmer runs an endless animation; the state under test is only whether it shows.
 jest.mock('../../components/SkeletonLeaderboardScreen', () => {

@@ -65,12 +65,21 @@ jest.mock('../../constants/tiers', () => ({
     jest.requireActual<typeof import('../../constants/tiers')>('../../constants/tiers').tierLabel,
 }));
 
+// Records the props the card gives the counter, so a test can read its role.
+const mockCounterProps = jest.fn<void, [{ value: number; variant?: string }]>();
+
 jest.mock('../AnimatedCounter', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
   const mockRN = jest.requireActual<typeof import('react-native')>('react-native');
   return {
-    AnimatedCounter: ({ value }: { value: number }) =>
-      mockReact.createElement(mockRN.Text, { testID: 'animated-counter' }, String(value)),
+    AnimatedCounter: (props: { value: number; variant?: string }) => {
+      mockCounterProps(props);
+      return mockReact.createElement(
+        mockRN.Text,
+        { testID: 'animated-counter' },
+        String(props.value),
+      );
+    },
   };
 });
 
@@ -95,6 +104,15 @@ describe('PremiumPointsCard', () => {
     expect(getByTestId('animated-counter')).toBeTruthy();
     expect(getByText('Available points')).toBeTruthy();
     expect(getByText('Silver')).toBeTruthy();
+  });
+
+  it('shows the points as the headline figure of the card (the stat role)', () => {
+    mockCounterProps.mockClear();
+    render(<PremiumPointsCard {...defaultProps} />);
+
+    expect(mockCounterProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: 1500, variant: 'stat' }),
+    );
   });
 
   // In English the label and the server's value read the same, so these run in

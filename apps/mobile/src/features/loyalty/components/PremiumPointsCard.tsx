@@ -16,6 +16,9 @@ import { getTierConfig, getTierProgress, getPointsToNextTier, tierLabel } from '
 
 import { AnimatedCounter } from './AnimatedCounter';
 
+/** The atom, so the star takes a role's size like every other text. */
+const AnimatedText = Animated.createAnimatedComponent(Text);
+
 import type { TierName } from '../types/loyalty.types';
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -136,21 +139,22 @@ const PremiumPointsCardComponent: React.FC<PremiumPointsCardProps> = ({
             variant='circular'
           />
           <View style={styles.nameColumn}>
-            <Text variant='body' size='lg' weight='bold' style={styles.userName}>
+            <Text variant='cardTitle' style={styles.userName}>
               {user?.firstName ?? ''}
             </Text>
-            <Text variant='body' size='sm' style={styles.userLastName}>
+            <Text variant='body.small' style={styles.userLastName}>
               {user?.lastName ?? ''}
             </Text>
           </View>
         </View>
         <View style={[styles.tierBadge, tierBadgeStyle]}>
           <Icon name={tierConfig.icon} family='Ionicons' size={16} color={INVERSE_TEXT} />
-          <Text variant='body' size='sm' weight='bold' style={styles.tierBadgeText}>
+          <Text variant='badge' style={styles.tierBadgeText}>
             {tierLabel(currentTier, t)}
           </Text>
           {votingLive && (
-            <Animated.Text
+            <AnimatedText
+              variant='body.medium'
               style={[
                 styles.starIcon,
                 {
@@ -160,21 +164,15 @@ const PremiumPointsCardComponent: React.FC<PremiumPointsCardProps> = ({
               ]}
             >
               ⭐
-            </Animated.Text>
+            </AnimatedText>
           )}
         </View>
       </View>
 
       {/* Points */}
       <View style={styles.pointsSection}>
-        <AnimatedCounter
-          value={availablePoints}
-          variant='headline'
-          size='xl'
-          weight='bold'
-          color={INVERSE_TEXT}
-        />
-        <Text variant='body' size='sm' style={styles.pointsSubtitle}>
+        <AnimatedCounter value={availablePoints} variant='stat' color={INVERSE_TEXT} />
+        <Text variant='body.small' style={styles.pointsSubtitle}>
           {t('loyalty.availablePoints')}
         </Text>
       </View>
@@ -186,7 +184,7 @@ const PremiumPointsCardComponent: React.FC<PremiumPointsCardProps> = ({
             style={[styles.progressFill, styles.progressFillSurface, progressFillStyle]}
           />
         </View>
-        <Text variant='body' size='xs' style={styles.progressCaption}>
+        <Text variant='body.small' style={styles.progressCaption}>
           {pointsToNext > 0
             ? t('loyalty.pointsToNextTier', {
                 count: pointsToNext,
@@ -248,7 +246,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -8,
     insetInlineEnd: -8,
-    fontSize: 14,
   },
   pointsSection: {
     alignItems: 'center',

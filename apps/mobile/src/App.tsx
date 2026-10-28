@@ -17,6 +17,7 @@ import { environment, validateEnvironmentConfig } from '@/config/environment';
 import { ThemedStatusBar } from '@/design-system/components/atoms/ThemedStatusBar';
 import { DARK_MODE_ENABLED, ThemeProvider } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
+import { typographyTokens } from '@/design-system/tokens/typography';
 import { AuthFlowState } from '@/features/auth/types';
 import { authKeys } from '@/features/auth/queryKeys';
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
@@ -54,6 +55,8 @@ interface GlobalErrorBoundaryState {
  * came from ThemeProvider itself. The token module is a plain object with no
  * React context behind it, which keeps the palette honest (no raw hex, per
  * .claude/rules/ui-ux.md) without depending on a provider that may be down.
+ * Type the same way: the roles are spread from the token module, since the
+ * Text atom reads the theme.
  */
 const crashStyles = StyleSheet.create({
   container: {
@@ -64,13 +67,12 @@ const crashStyles = StyleSheet.create({
     backgroundColor: colorTokens.light.background,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...typographyTokens.styles.role.sectionTitle,
     color: colorTokens.base.primary[500],
     marginBottom: 8,
   },
   body: {
-    fontSize: 14,
+    ...typographyTokens.styles.body.medium,
     color: colorTokens.base.neutral[600],
     textAlign: 'center',
     marginBottom: 24,
@@ -82,9 +84,8 @@ const crashStyles = StyleSheet.create({
     borderRadius: 8,
   },
   buttonLabel: {
+    ...typographyTokens.styles.role.button,
     color: colorTokens.base.neutral[0],
-    fontSize: 16,
-    fontWeight: '600',
   },
 });
 

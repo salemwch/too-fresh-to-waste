@@ -4,9 +4,18 @@
  */
 
 import React, { forwardRef } from 'react';
-import { Text as RNText, type TextInstance } from 'react-native';
+import {
+  StyleSheet,
+  Text as RNText,
+  type StyleProp,
+  type TextInstance,
+  type TextStyle,
+} from 'react-native';
+
+import { isAppRTL } from '@/i18n/direction';
 
 import { useTheme } from '../../../providers';
+import { ARABIC_SCRIPT, arabicFaceOf, face, type FaceWeight } from '../../../tokens/typography';
 
 import type { TextProps } from './Text.types';
 import type { TypographyVariant, UseThemeReturn } from '../../../types';
@@ -29,6 +38,10 @@ const getVariantStyle = (variant: TypographyVariant, typography: UseThemeReturn[
     return shorthandVariantMap[variant as keyof typeof shorthandVariantMap];
   }
 
+  if (variant in typography.styles.role) {
+    return typography.styles.role[variant as keyof typeof typography.styles.role];
+  }
+
   const [category, sizeToken] = variant.split('.') as [
     'body' | 'display' | 'headline' | 'label' | 'title',
     'large' | 'medium' | 'small' | undefined,
@@ -39,6 +52,37 @@ const getVariantStyle = (variant: TypographyVariant, typography: UseThemeReturn[
   }
 
   return typography.styles.body.medium;
+};
+
+/**
+ * The bundled face for a `weight` override. Only four weights are approved
+ * (DESIGN.md §3.3) and bundled, so the others take the nearest one.
+ */
+const FACE_FOR_WEIGHT: Readonly<Record<NonNullable<TextProps['weight']>, FaceWeight>> = {
+  thin: 'regular',
+  light: 'regular',
+  regular: 'regular',
+  medium: 'medium',
+  semibold: 'semibold',
+  bold: 'bold',
+  extrabold: 'bold',
+  black: 'bold',
+};
+
+/**
+ * Text in Arabic takes Noto Sans Arabic at the same weight: Inter and Comfortaa
+ * have no Arabic letters. Arabic when the app is in Arabic, or when the text
+ * itself is (a store called "مخبزة البحيرة" in the English app), with no letter
+ * spacing. Decided here,
+ * at render, because the app's language is only known then.
+ */
+const arabicFace = (children: React.ReactNode, style: StyleProp<TextStyle>): TextStyle | null => {
+  const isArabic = isAppRTL() || (typeof children === 'string' && ARABIC_SCRIPT.test(children));
+  if (!isArabic) return null;
+  const fontFamily = arabicFaceOf(StyleSheet.flatten(style)?.fontFamily);
+  // Arabic letters join; the tracking a label or badge role adds pulls them
+  // apart, so Arabic text is never spaced.
+  return { letterSpacing: 0, ...(fontFamily === undefined ? {} : { fontFamily }) };
 };
 
 /**
@@ -87,11 +131,9 @@ export const Text = forwardRef<TextInstance, TextProps>(
       variant = 'body.medium',
       color,
       align = 'left',
-      decoration = 'none',
-      transform = 'none',
+      decoration,
+      transform,
       weight,
-      size,
-      lineHeight,
       letterSpacing,
       italic = false,
       numberOfLines,
@@ -113,17 +155,6 @@ export const Text = forwardRef<TextInstance, TextProps>(
     // Get base style from variant
     const variantStyle = getVariantStyle(variant, typography);
 
-    // Resolve fontSize - accept both number and fontSize token key (string)
-    const resolveFontSize = (sizeValue: typeof size): number | undefined => {
-      if (sizeValue === undefined) return undefined;
-
-      // If it's a number, return as-is
-      if (typeof sizeValue === 'number') return sizeValue;
-
-      // If it's a string, look it up in typography.fontSize
-      return typography.fontSize[sizeValue];
-    };
-
     // Build complete text style
     const textStyle = {
       // Base variant styles
@@ -135,20 +166,15 @@ export const Text = forwardRef<TextInstance, TextProps>(
       // Alignment
       textAlign: align,
 
-      // Text decoration
-      textDecorationLine: decoration,
+      // Decoration and transform only when asked for: a default of 'none' here
+      // wiped the variant's own (the struck-through original price, the
+      // uppercase badge).
+      ...(decoration !== undefined ? { textDecorationLine: decoration } : {}),
+      ...(transform !== undefined ? { textTransform: transform } : {}),
 
-      // Text transform
-      textTransform: transform,
-
-      // Font weight override (defensive: fontWeight may be undefined during hydration)
-      ...(weight !== undefined ? { fontWeight: typography.fontWeight[weight] } : {}),
-
-      // Font size override - now handles both number and string
-      ...(size !== undefined ? { fontSize: resolveFontSize(size) } : {}),
-
-      // Line height override
-      ...(lineHeight !== undefined ? { lineHeight } : {}),
+      // Weight override: the bundled face of that weight, never a fontWeight
+      // beside one (see `face`).
+      ...(weight !== undefined ? face(FACE_FOR_WEIGHT[weight]) : {}),
 
       // Letter spacing override
       ...(letterSpacing !== undefined ? { letterSpacing } : {}),
@@ -160,7 +186,7 @@ export const Text = forwardRef<TextInstance, TextProps>(
     return (
       <RNText
         ref={ref}
-        style={[textStyle, style]}
+        style={[textStyle, style, arabicFace(children, [textStyle, style])]}
         numberOfLines={numberOfLines}
         ellipsizeMode={ellipsizeMode}
         selectable={selectable}

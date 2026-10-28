@@ -14,9 +14,10 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, StyleSheet, Animated } from 'react-native';
 
 import { Icon } from '@/design-system/components/atoms/Icon/Icon';
+import { Text } from '@/design-system/components/atoms/Text';
 import { useTheme } from '@/design-system/providers';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -110,7 +111,9 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
     >
       <View style={styles.content}>
         <Icon name='warning' size={18} color={theme.colors.onError} />
-        <Text style={[styles.message, { color: theme.colors.onError }]}>{message}</Text>
+        <Text variant='label.large' color={theme.colors.onError} style={styles.message}>
+          {message}
+        </Text>
       </View>
     </Animated.View>
   );
@@ -138,7 +141,5 @@ const styles = StyleSheet.create({
   },
   message: {
     marginStart: 8,
-    fontSize: 14,
-    fontWeight: '500',
   },
 });

@@ -260,20 +260,13 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
             </View>
 
             {/* Success Title */}
-            <Text
-              variant='headline'
-              size='lg'
-              weight='semibold'
-              align='center'
-              style={styles.successTitle}
-            >
+            <Text variant='screenTitle' align='center' style={styles.successTitle}>
               {t('resetPassword.successTitle')}
             </Text>
 
             {/* Success Message */}
             <Text
-              variant='body'
-              size='md'
+              variant='body.medium'
               color='secondary'
               align='center'
               style={styles.successMessage}
@@ -289,7 +282,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
                 size={20}
                 color={theme.colors.primary}
               />
-              <Text variant='body' size='sm' color='secondary' style={styles.securityNoteText}>
+              <Text variant='body.small' color='secondary' style={styles.securityNoteText}>
                 {t('resetPassword.sessionsLoggedOut')}
               </Text>
             </View>
@@ -330,12 +323,12 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
           </View>
 
           {/* Title */}
-          <Text variant='headline' size='lg' weight='semibold' align='center' style={styles.title}>
+          <Text variant='screenTitle' align='center' style={styles.title}>
             {t('resetPassword.title')}
           </Text>
 
           {/* Subtitle */}
-          <Text variant='body' size='md' color='secondary' align='center' style={styles.subtitle}>
+          <Text variant='body.medium' color='secondary' align='center' style={styles.subtitle}>
             {t('resetPassword.description')}
           </Text>
 
@@ -357,10 +350,10 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
                 color={theme.colors.onSurfaceVariant}
               />
               <View style={styles.emailTextContainer}>
-                <Text variant='body' size='xs' color='secondary'>
+                <Text variant='body.small' color='secondary'>
                   {t('resetPassword.resettingFor')}
                 </Text>
-                <Text variant='body' size='sm' weight='semibold' style={styles.emailText}>
+                <Text variant='body.small' weight='semibold' style={styles.emailText}>
                   {email}
                 </Text>
               </View>
@@ -383,8 +376,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
                 color={theme.colors.onErrorContainer}
               />
               <Text
-                variant='body'
-                size='sm'
+                variant='body.small'
                 style={[styles.errorBannerText, { color: theme.colors.onErrorContainer }]}
               >
                 {error}
@@ -448,8 +440,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
             <View style={styles.fieldErrorIndicator} accessible accessibilityRole='alert'>
               <Icon name='close-circle' family='Ionicons' size={16} color={theme.colors.error} />
               <Text
-                variant='body'
-                size='sm'
+                variant='body.small'
                 style={[styles.fieldErrorText, { color: theme.colors.error }]}
               >
                 {passwordReuseError}
@@ -513,7 +504,7 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({ naviga
             size={20}
             color={theme.colors.onSurfaceVariant}
           />
-          <Text variant='body' size='xs' color='secondary' style={styles.securityText}>
+          <Text variant='body.small' color='secondary' style={styles.securityText}>
             {t('resetPassword.securityNote')}
           </Text>
         </View>
@@ -550,7 +541,6 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     marginBottom: 24,
-    lineHeight: 22,
   },
   emailContainer: {
     flexDirection: 'row',
@@ -606,7 +596,6 @@ const styles = StyleSheet.create({
   securityText: {
     flex: 1,
     marginStart: 8,
-    lineHeight: 18,
   },
   // Success screen styles
   successCard: {
@@ -624,7 +613,6 @@ const styles = StyleSheet.create({
   },
   successMessage: {
     marginBottom: 24,
-    lineHeight: 22,
   },
   securityNote: {
     flexDirection: 'row',
@@ -636,7 +624,6 @@ const styles = StyleSheet.create({
   securityNoteText: {
     flex: 1,
     marginStart: sp[3],
-    lineHeight: 20,
   },
   successButton: {
     marginTop: 8,

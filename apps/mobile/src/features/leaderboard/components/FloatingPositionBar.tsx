@@ -1,6 +1,8 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, Text, StyleSheet, Pressable, Animated, Easing, Platform } from 'react-native';
+import { View, StyleSheet, Pressable, Animated, Easing, Platform } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 import FastImage from 'react-native-fast-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -66,16 +68,18 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
           />
         ) : (
           <View style={[styles.avatar, styles.avatarFallback]}>
-            <Text style={styles.avatarInitials}>{initials}</Text>
+            <Text variant='label.large' weight='bold' style={styles.avatarInitials}>
+              {initials}
+            </Text>
           </View>
         )}
 
         {/* Name + rank */}
         <View style={styles.info}>
-          <Text style={styles.name} numberOfLines={1}>
+          <Text variant='cardTitle' style={styles.name} numberOfLines={1}>
             {name.firstName} {name.lastName}
           </Text>
-          <Text style={styles.points}>
+          <Text variant='body.small' style={styles.points}>
             {t('leaderboard.points', {
               count: entry.totalPoints,
               formatted: entry.totalPoints.toLocaleString(i18n.language),
@@ -85,14 +89,18 @@ const FloatingPositionBarComponent: React.FC<FloatingPositionBarProps> = ({
 
         {/* Rank badge */}
         <View style={styles.rankBadge}>
-          <Text style={styles.rankHash}>#</Text>
-          <Text style={styles.rankNum}>{entry.rank.toLocaleString(i18n.language)}</Text>
+          <Text variant='number' style={styles.rankHash}>
+            #
+          </Text>
+          <Text variant='number' weight='bold' style={styles.rankNum}>
+            {entry.rank.toLocaleString(i18n.language)}
+          </Text>
         </View>
 
         {/* Percentile pill */}
         {entry.percentile != null && (
           <View style={styles.percentilePill}>
-            <Text style={styles.percentileTxt}>
+            <Text variant='label.medium' weight='semibold' style={styles.percentileTxt}>
               {t('leaderboard.topPercentile', { percentile: entry.percentile })}
             </Text>
           </View>
@@ -141,20 +149,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarInitials: {
-    fontSize: 13,
-    fontWeight: '700',
     color: '#FFFFFF',
   },
   info: {
     flex: 1,
   },
   name: {
-    fontSize: 14,
-    fontWeight: '600',
     color: '#FFFFFF',
   },
   points: {
-    fontSize: 11,
     color: 'rgba(255,255,255,0.65)',
     marginTop: 1,
   },
@@ -163,13 +166,9 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   rankHash: {
-    fontSize: 12,
-    fontWeight: '600',
     color: CHAMPION_GOLD,
   },
   rankNum: {
-    fontSize: 18,
-    fontWeight: '800',
     color: CHAMPION_GOLD,
   },
   percentilePill: {
@@ -179,8 +178,6 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   percentileTxt: {
-    fontSize: 11,
-    fontWeight: '600',
     color: CHAMPION_GOLD,
   },
 });

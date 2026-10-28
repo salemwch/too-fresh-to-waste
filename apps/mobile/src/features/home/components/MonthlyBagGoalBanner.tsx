@@ -1,9 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, Text, StyleSheet, Pressable, Animated, Easing, Image } from 'react-native';
+import { View, StyleSheet, Pressable, Animated, Easing, Image } from 'react-native';
 
 import { useMonthlyBagGoal } from '../hooks/useMonthlyBagGoal';
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { SkeletonMonthlyBagGoal } from './SkeletonMonthlyBagGoal';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -132,13 +132,15 @@ const MonthlyBagGoalBannerComponent: React.FC<MonthlyBagGoalBannerProps> = ({ on
         />
 
         <View style={styles.textContent}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text variant='cardTitle' style={styles.title} numberOfLines={1}>
             {seasonName} {'\u{1F389}'}
           </Text>
 
-          <Text style={styles.progressText} numberOfLines={1}>
-            <Text style={styles.progressCount}>{currentCount.toLocaleString(i18n.language)}</Text>
-            <Text style={styles.progressTotal}>
+          <Text variant='body.small' style={styles.progressText} numberOfLines={1}>
+            <Text variant='body.small' weight='bold' style={styles.progressCount}>
+              {currentCount.toLocaleString(i18n.language)}
+            </Text>
+            <Text variant='body.small' style={styles.progressTotal}>
               {' '}
               / {targetCount.toLocaleString(i18n.language)} {t('common.bags')}
             </Text>
@@ -150,7 +152,7 @@ const MonthlyBagGoalBannerComponent: React.FC<MonthlyBagGoalBannerProps> = ({ on
             trackColor={COLORS.progressTrack}
           />
 
-          <Text style={styles.remainingText} numberOfLines={1}>
+          <Text variant='body.small' style={styles.remainingText} numberOfLines={1}>
             {remainingLabel}
           </Text>
         </View>
@@ -195,25 +197,18 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontSize: 17,
-    fontWeight: '700',
     color: COLORS.white,
-    lineHeight: 22,
     marginBottom: 6,
   },
   progressText: {
-    fontSize: 13,
-    lineHeight: 18,
     // 6, not 8: the fourth line below the bar has to fit the same fixed height
     // the impact card uses. See `utils/heroCard.ts` for the line budget.
     marginBottom: 6,
   },
   progressCount: {
-    fontWeight: '700',
     color: COLORS.green,
   },
   progressTotal: {
-    fontWeight: '400',
     color: COLORS.textOnBrandMuted,
   },
   progressTrack: {
@@ -226,8 +221,6 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   remainingText: {
-    fontSize: 12,
-    lineHeight: 17,
     marginTop: 6,
     color: COLORS.textOnBrandMuted,
   },

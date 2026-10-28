@@ -167,10 +167,10 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
         showsVerticalScrollIndicator={false}
       >
         <Card style={styles.card}>
-          <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
+          <Text variant='sectionTitle' style={styles.sectionTitle}>
             {t('profile.securityScreen.title')}
           </Text>
-          <Text variant='body' size='sm' color='secondary' style={styles.subtitle}>
+          <Text variant='body.medium' color='secondary' style={styles.subtitle}>
             {provider
               ? t('profile.securityScreen.oauthSubtitle', { provider: provider.name })
               : t('profile.securityScreen.subtitle')}
@@ -193,15 +193,10 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
                 color={theme.colors.onSurfaceVariant}
               />
               <View style={styles.oauthInfoContent}>
-                <Text variant='body' size='sm' weight='medium'>
+                <Text variant='body.medium' weight='medium'>
                   {t('profile.securityScreen.oauthSignedIn', { provider: provider.name })}
                 </Text>
-                <Text
-                  variant='body'
-                  size='xs'
-                  color='secondary'
-                  style={styles.oauthInfoDescription}
-                >
+                <Text variant='body.small' color='secondary' style={styles.oauthInfoDescription}>
                   {t('profile.securityScreen.oauthDescription', { provider: provider.name })}
                 </Text>
               </View>
@@ -314,7 +309,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
                 size={16}
                 color={theme.colors.onSurfaceVariant}
               />
-              <Text variant='body' size='xs' color='secondary' style={styles.hintText}>
+              <Text variant='body.small' color='secondary' style={styles.hintText}>
                 {passwordHint(t)}
               </Text>
             </View>
@@ -338,8 +333,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ navigation }) =>
                 color={theme.colors.onErrorContainer}
               />
               <Text
-                variant='body'
-                size='sm'
+                variant='body.small'
                 style={[styles.errorText, { color: theme.colors.onErrorContainer }]}
               >
                 {serverError}
@@ -410,7 +404,6 @@ const styles = StyleSheet.create({
   },
   oauthInfoDescription: {
     marginTop: 4,
-    lineHeight: 18,
   },
   input: {
     marginBottom: 16,
@@ -437,7 +430,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    lineHeight: 20,
   },
   saveButton: {
     marginBottom: sp[3],

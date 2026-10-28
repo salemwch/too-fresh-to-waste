@@ -9,7 +9,6 @@ import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { googleSignInButtonColors } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { typographyTokens } from '@/design-system/tokens/typography';
 import { useAppDispatch } from '@/hooks/redux';
 import { Logger } from '@/utils/logger';
 import { showSuccessToast } from '@/utils/toast';
@@ -17,7 +16,6 @@ import { showSuccessToast } from '@/utils/toast';
 import { googleSignInAsync } from '../store/authSlice';
 
 const { base: sp, radius, sizing } = spacingTokens;
-const { fontFamily, fontSize, lineHeight } = typographyTokens;
 
 /**
  * Google's branding guidelines put 10px between the "G" and the label. The
@@ -25,9 +23,6 @@ const { fontFamily, fontSize, lineHeight } = typographyTokens;
  * (DESIGN.md §19-E35), so it stays a named constant here instead of a token.
  */
 const GOOGLE_LOGO_LABEL_GAP = 10;
-
-/** Google's label is 14/20: the 14px base size at the snug (1.4) ratio. */
-const LABEL_LINE_HEIGHT = Math.round(fontSize.base * lineHeight.snug);
 
 interface GoogleSignInButtonProps {
   referralCode?: string | undefined;
@@ -104,11 +99,10 @@ export function GoogleSignInButton({ referralCode }: GoogleSignInButtonProps) {
         accessibilityState={{ busy: isLoading }}
       >
         <GoogleLogo width={sizing.icon.md} height={sizing.icon.md} />
+        {/* Google's label is 14/20 at medium weight: the button role, medium. */}
         <Text
-          variant='body.medium'
+          variant='button'
           weight='medium'
-          size='base'
-          lineHeight={LABEL_LINE_HEIGHT}
           align='center'
           color={googleSignInButtonColors.label}
           style={styles.label}
@@ -125,8 +119,7 @@ export function GoogleSignInButton({ referralCode }: GoogleSignInButtonProps) {
             color={theme.colors.onErrorContainer}
           />
           <Text
-            variant='body'
-            size='xs'
+            variant='body.small'
             style={[styles.inlineErrorText, { color: theme.colors.onErrorContainer }]}
           >
             {error}
@@ -163,9 +156,8 @@ const styles = StyleSheet.create({
     backgroundColor: googleSignInButtonColors.surface,
   },
   label: {
-    // Google specifies Google Sans, which is not licensed here; the platform
-    // face is what its spec used before it (§19-E35).
-    fontFamily: fontFamily.primary,
+    // Google specifies Google Sans, which is not licensed here; the label takes
+    // the app's text face, as every other button does (DESIGN.md §3.1).
     // A flex-row child does not shrink by default, so a scaled font would clip
     // the label instead of wrapping it (textScalingSafety.test.tsx).
     flexShrink: 1,

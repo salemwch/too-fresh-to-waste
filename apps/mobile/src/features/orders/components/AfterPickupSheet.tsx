@@ -127,22 +127,21 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                     color={theme.colors.onSuccessContainer}
                   />
                   <Text
-                    size='md'
-                    weight='bold'
+                    variant='cardTitle'
                     style={[styles.flexText, { color: theme.colors.onSuccessContainer }]}
                     accessibilityRole='header'
                   >
                     {t(delivered ? 'afterPickup.thanksDelivered' : 'afterPickup.thanksPickedUp')}
                   </Text>
                 </View>
-                <Text size='sm' style={{ color: theme.colors.onSurface }}>
+                <Text variant='body.small' style={{ color: theme.colors.onSurface }}>
                   {t('afterPickup.donationGave', {
                     amount: money(donation.amount, donation.currency),
                   })}
                 </Text>
                 {donation.together ? (
                   <Text
-                    size='sm'
+                    variant='body.small'
                     weight='semibold'
                     style={{ color: theme.colors.onSuccessContainer }}
                   >
@@ -164,12 +163,12 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                 ]}
               >
                 <View style={styles.titleRow}>
-                  <Text size='md' weight='bold' style={styles.flexText} accessibilityRole='header'>
+                  <Text variant='cardTitle' style={styles.flexText} accessibilityRole='header'>
                     {t('orders.rateBag')}
                   </Text>
                   {points ? (
                     <View style={[styles.pill, { backgroundColor: theme.colors.secondary }]}>
-                      <Text size='xs' weight='bold' style={{ color: theme.colors.onSecondary }}>
+                      <Text variant='badge' style={{ color: theme.colors.onSecondary }}>
                         {t('loyalty.pointsSigned', { sign: '+', count: points.review })}
                       </Text>
                     </View>
@@ -204,7 +203,7 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
 
             {canPost ? (
               <View style={[styles.block, { backgroundColor: theme.colors.surfaceVariant }]}>
-                <Text size='md' weight='bold' accessibilityRole='header'>
+                <Text variant='cardTitle' accessibilityRole='header'>
                   {t('afterPickup.moreTitle')}
                 </Text>
                 <View style={styles.moreRow}>
@@ -214,11 +213,11 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                     size={18}
                     color={theme.colors.onSurfaceVariant}
                   />
-                  <Text size='sm' style={styles.flexText}>
+                  <Text variant='body.small' style={styles.flexText}>
                     {t('afterPickup.moreVideo')}
                   </Text>
                   {points ? (
-                    <Text size='sm' weight='bold'>
+                    <Text variant='number'>
                       {t('loyalty.writeReview.pointsPill', { points: points.video })}
                     </Text>
                   ) : null}
@@ -230,16 +229,16 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                     size={18}
                     color={theme.colors.onSurfaceVariant}
                   />
-                  <Text size='sm' style={styles.flexText}>
+                  <Text variant='body.small' style={styles.flexText}>
                     {t('afterPickup.morePhoto')}
                   </Text>
                   {points ? (
-                    <Text size='sm' weight='bold'>
+                    <Text variant='number'>
                       {t('loyalty.writeReview.pointsPill', { points: points.photo })}
                     </Text>
                   ) : null}
                 </View>
-                <Text size='xs' color='secondary'>
+                <Text variant='body.small' color='secondary'>
                   {t('afterPickup.moreBody')}
                 </Text>
                 <Button variant='outline' size='md' fullWidth onPress={onSeeHow}>

@@ -41,10 +41,10 @@ const ShareBagCardComponent: React.FC<ShareBagCardProps> = ({ orderId, onPress }
           />
         </View>
         <View style={styles.text}>
-          <Text size='sm' weight='bold'>
+          <Text variant='cardTitle'>
             {t('afterPickup.share.title', { points: box.points.video })}
           </Text>
-          <Text size='xs' color='secondary'>
+          <Text variant='body.small' color='secondary'>
             {t('afterPickup.share.body', { shop: box.order.establishmentName })}
           </Text>
         </View>

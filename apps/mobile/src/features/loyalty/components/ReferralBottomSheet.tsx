@@ -131,10 +131,10 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
         >
           <View style={styles.handle} />
 
-          <Text variant='title' size='lg' weight='bold' style={styles.title}>
+          <Text variant='sectionTitle' style={styles.title}>
             {t('loyalty.referEarnTitle')}
           </Text>
-          <Text variant='body' size='sm' color='secondary' style={styles.subtitle}>
+          <Text variant='body.medium' color='secondary' style={styles.subtitle}>
             {t('loyalty.referEarnBody')}
           </Text>
 
@@ -144,8 +144,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
             <>
               <Card variant='outlined' style={styles.linkCard}>
                 <Text
-                  variant='body'
-                  size='sm'
+                  variant='body.medium'
                   weight='medium'
                   numberOfLines={1}
                   style={styles.linkText}
@@ -174,7 +173,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     size={24}
                     color={copied ? COPIED_FG : theme.colors.onBackground}
                   />
-                  <Text variant='body' size='xs' weight='medium' style={styles.actionLabel}>
+                  <Text variant='label.medium' style={styles.actionLabel}>
                     {copied ? t('loyalty.copied') : t('loyalty.copy')}
                   </Text>
                 </Pressable>
@@ -195,7 +194,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     size={24}
                     color={theme.colors.onBackground}
                   />
-                  <Text variant='body' size='xs' weight='medium' style={styles.actionLabel}>
+                  <Text variant='label.medium' style={styles.actionLabel}>
                     {t('loyalty.share')}
                   </Text>
                 </Pressable>
@@ -211,7 +210,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                   accessibilityRole='button'
                 >
                   <Icon name='logo-whatsapp' family='Ionicons' size={24} color={WHATSAPP_FG} />
-                  <Text variant='body' size='xs' weight='medium' style={styles.actionLabel}>
+                  <Text variant='label.medium' style={styles.actionLabel}>
                     WhatsApp
                   </Text>
                 </Pressable>
@@ -225,7 +224,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     size={16}
                     color={colorTokens.base.primary[500]}
                   />
-                  <Text variant='body' size='xs' color='secondary' style={styles.infoText}>
+                  <Text variant='body.small' color='secondary' style={styles.infoText}>
                     {t('loyalty.referralFriendRule')}
                   </Text>
                 </View>
@@ -236,14 +235,14 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
                     size={16}
                     color={colorTokens.base.primary[500]}
                   />
-                  <Text variant='body' size='xs' color='secondary' style={styles.infoText}>
+                  <Text variant='body.small' color='secondary' style={styles.infoText}>
                     {t('loyalty.referralBusinessRule')}
                   </Text>
                 </View>
               </View>
             </>
           ) : (
-            <Text variant='body' size='sm' color='error' style={styles.errorText}>
+            <Text variant='body.medium' color='error' style={styles.errorText}>
               {t('errors.referralLinkFailed')}
             </Text>
           )}

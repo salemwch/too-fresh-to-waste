@@ -2,15 +2,7 @@ import { CommonActions, StackActions, usePreventRemove } from '@react-navigation
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ActivityIndicator,
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text as RNText,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import MapView from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,7 +36,7 @@ import { SkeletonCheckoutScreen } from '../components/SkeletonCheckoutScreen';
 import { useEntrance } from '../hooks/useCheckoutMotion';
 import { useCreateOrder } from '../hooks/useCreateOrder';
 import { useDeliveryPoint } from '../hooks/useDeliveryPoint';
-import { ARABIC_SCRIPT, checkoutSummary } from '../utils/checkoutSummary';
+import { checkoutSummary } from '../utils/checkoutSummary';
 import { computeCheckoutPricing, quoteDeliveryFee } from '../utils/checkoutPricing';
 import { offerStock, type OfferStock } from '../utils/offerStock';
 import { refreshOfferStock } from '../utils/refreshOfferStock';
@@ -712,16 +704,10 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
           size={64}
           color={gone ? PRIMARY : ERROR}
         />
-        <Text
-          accessibilityRole='header'
-          variant='title'
-          size='lg'
-          weight='bold'
-          style={styles.errorTitle}
-        >
+        <Text accessibilityRole='header' variant='sectionTitle' style={styles.errorTitle}>
           {t(gone ? 'checkout.offerGoneTitle' : 'checkout.loadFailedTitle')}
         </Text>
-        <Text style={styles.errorBody}>
+        <Text variant='body.medium' style={styles.errorBody}>
           {t(gone ? 'checkout.offerGoneBody' : 'checkout.loadFailedBody')}
         </Text>
         {gone ? (
@@ -750,8 +736,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
   const { storeName: rawStoreName, addressLine, slotTimes } = checkoutSummary(offer);
   const storeName = rawStoreName ?? t('offers.establishmentFallback');
-  // Arabic letters take the primary family whatever the app language (§3.1).
-  const nameStyle = isArabic || ARABIC_SCRIPT.test(storeName) ? styles.displayArabic : undefined;
   const pickupDay = t(
     isPickupTomorrow(offer.availableFrom, serverNow())
       ? 'offers.pickupDayTomorrow'
@@ -837,21 +821,21 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
         <View style={styles.sheet}>
           {/* What is being bought */}
-          <Text style={[styles.eyebrow, isArabic && styles.eyebrowArabic]}>
+          <Text variant='label.medium' style={[styles.eyebrow, isArabic && styles.eyebrowArabic]}>
             {t('checkout.yourOrder')}
           </Text>
-          <RNText accessibilityRole='header' style={[styles.storeName, nameStyle]}>
+          <Text accessibilityRole='header' variant='screenTitle' style={styles.storeName}>
             {storeName}
-          </RNText>
+          </Text>
           <View style={styles.orderLine}>
             <View style={[styles.slotArt, { backgroundColor: CHECKOUT_ART_TINT.clock }]}>
               <CheckoutArt name='clock' size={SLOT_ART_SIZE} />
             </View>
             <View style={styles.orderLineText}>
-              <Text testID='checkout-slot' style={styles.slot}>
+              <Text testID='checkout-slot' variant='label.medium' style={styles.slot}>
                 {slotLine}
               </Text>
-              <Text testID='checkout-bag-line' style={styles.bagLine}>
+              <Text testID='checkout-bag-line' variant='body.small' style={styles.bagLine}>
                 {`${offer.title} × ${quantity}`}
               </Text>
             </View>
@@ -859,14 +843,18 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
           <View style={styles.priceRow}>
             <View>
-              <RNText style={[styles.price, isArabic && styles.displayArabic]}>
+              <Text variant='priceLarge' style={styles.price}>
                 {money(subtotal)}
-              </RNText>
-              {hasDiscount && <Text style={styles.strike}>{money(originalTotal)}</Text>}
+              </Text>
+              {hasDiscount && (
+                <Text variant='priceOriginal' style={styles.strike}>
+                  {money(originalTotal)}
+                </Text>
+              )}
             </View>
             {hasDiscount && (
               <View style={styles.savePill}>
-                <Text style={styles.saveText}>
+                <Text variant='label.medium' style={styles.saveText}>
                   {t('checkout.youSave', { amount: discount.toFixed(2), currency })}
                 </Text>
               </View>
@@ -874,7 +862,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
           </View>
 
           {/* How it is received */}
-          <Text style={sectionLabelStyle}>{t('checkout.fulfillmentMethod')}</Text>
+          <Text variant='label.medium' style={sectionLabelStyle}>
+            {t('checkout.fulfillmentMethod')}
+          </Text>
           <View style={styles.tiles} accessibilityRole='radiogroup'>
             <CheckoutChoiceTile
               testID='checkout-pickup'
@@ -910,13 +900,19 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                   <CheckoutArt name='shop' size={ADDRESS_ART_SIZE} />
                 </View>
                 <View style={styles.addressText}>
-                  <Text style={styles.addressStrong}>{addressLine ?? storeName}</Text>
-                  <Text style={styles.addressMuted}>{slotLine}</Text>
+                  <Text variant='body.small' weight='semibold' style={styles.addressStrong}>
+                    {addressLine ?? storeName}
+                  </Text>
+                  <Text variant='body.small' style={styles.addressMuted}>
+                    {slotLine}
+                  </Text>
                 </View>
               </Animated.View>
             ) : delivery.center !== null ? (
               <View testID='checkout-delivery-map'>
-                <Text style={styles.mapHint}>{t('checkout.mapLabel')}</Text>
+                <Text variant='body.small' style={styles.mapHint}>
+                  {t('checkout.mapLabel')}
+                </Text>
                 {/* There at once, whatever GPS does: the user can always set the
                     point by hand. The map itself never fades - a map view does
                     not take a parent's opacity on every Android device. */}
@@ -970,10 +966,12 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                     </View>
                     <View style={styles.addressText}>
                       {deliveryAddressText !== '' && (
-                        <Text style={styles.addressStrong}>{deliveryAddressText}</Text>
+                        <Text variant='body.small' weight='semibold' style={styles.addressStrong}>
+                          {deliveryAddressText}
+                        </Text>
                       )}
                       {distanceKm !== null && (
-                        <Text style={styles.addressMuted}>
+                        <Text variant='body.small' style={styles.addressMuted}>
                           {t('checkout.distanceFromMerchant', { distance: distanceKm.toFixed(1) })}
                         </Text>
                       )}
@@ -987,7 +985,10 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                   >
                     {locateNeedsHand ? (
                       <>
-                        <Text style={[styles.addressMuted, styles.addressText]}>
+                        <Text
+                          variant='body.small'
+                          style={[styles.addressMuted, styles.addressText]}
+                        >
                           {t(locateMessageKey(delivery.status))}
                         </Text>
                         {delivery.action !== null && (
@@ -1001,7 +1002,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                             accessibilityRole='button'
                             style={styles.locateAction}
                           >
-                            <Text style={styles.locateActionText}>
+                            <Text variant='button' style={styles.locateActionText}>
                               {t(locateActionKey(delivery.action, delivery.status))}
                             </Text>
                           </Pressable>
@@ -1010,7 +1011,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                     ) : (
                       <>
                         <ActivityIndicator color={PRIMARY} />
-                        <Text style={styles.addressMuted}>{t('checkout.gettingLocation')}</Text>
+                        <Text variant='body.small' style={styles.addressMuted}>
+                          {t('checkout.gettingLocation')}
+                        </Text>
                       </>
                     )}
                   </Animated.View>
@@ -1020,7 +1023,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
           </View>
 
           {/* How it is paid: who receives the money */}
-          <Text style={sectionLabelStyle}>{t('checkout.paymentMethod')}</Text>
+          <Text variant='label.medium' style={sectionLabelStyle}>
+            {t('checkout.paymentMethod')}
+          </Text>
           <View style={styles.paymentCard} accessibilityRole='radiogroup'>
             <CheckoutPaymentRow
               testID='checkout-pay-cash'
@@ -1049,46 +1054,68 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
           </View>
 
           {/* Receipt - the same lines the order will store */}
-          <Text style={sectionLabelStyle}>{t('checkout.orderSummary')}</Text>
+          <Text variant='label.medium' style={sectionLabelStyle}>
+            {t('checkout.orderSummary')}
+          </Text>
           <View style={styles.lines}>
             {/* Omitted rather than shown as zero when there is no real reduction. */}
             {hasDiscount && (
               <>
                 <View style={styles.line}>
-                  <Text style={styles.lineLabel}>{t('checkout.originalPrice')}</Text>
-                  <Text style={[styles.lineValue, styles.lineStrike]}>{money(originalTotal)}</Text>
+                  <Text variant='body.medium' style={styles.lineLabel}>
+                    {t('checkout.originalPrice')}
+                  </Text>
+                  <Text variant='priceOriginal' style={[styles.lineValue, styles.lineStrike]}>
+                    {money(originalTotal)}
+                  </Text>
                 </View>
                 <View style={styles.line}>
-                  <Text style={styles.lineLabel}>{t('orders.discount')}</Text>
-                  <Text style={[styles.lineValue, styles.lineDiscount]}>-{money(discount)}</Text>
+                  <Text variant='body.medium' style={styles.lineLabel}>
+                    {t('orders.discount')}
+                  </Text>
+                  <Text variant='number' style={[styles.lineValue, styles.lineDiscount]}>
+                    -{money(discount)}
+                  </Text>
                 </View>
               </>
             )}
             <View style={styles.line}>
-              <Text style={styles.lineLabel}>{t('common.subtotal')}</Text>
-              <Text style={styles.lineValue}>{money(subtotal)}</Text>
+              <Text variant='body.medium' style={styles.lineLabel}>
+                {t('common.subtotal')}
+              </Text>
+              <Text variant='number' style={styles.lineValue}>
+                {money(subtotal)}
+              </Text>
             </View>
             {/* Delivery only: pickup has no fee line at all, not "0.00" (§16). */}
             {deliveryMode === 'delivery' && (
               <View style={styles.line} testID='checkout-fee-line'>
-                <Text style={styles.lineLabel}>{t('checkout.deliveryFee')}</Text>
+                <Text variant='body.medium' style={styles.lineLabel}>
+                  {t('checkout.deliveryFee')}
+                </Text>
                 {feeUnknown ? (
-                  <Text style={[styles.lineValue, styles.lineCalculating]}>
+                  <Text variant='body.medium' style={[styles.lineValue, styles.lineCalculating]}>
                     {t('checkout.calculatingFee')}
                   </Text>
                 ) : (
-                  <Text style={styles.lineValue}>{money(deliveryFee)}</Text>
+                  <Text variant='number' style={styles.lineValue}>
+                    {money(deliveryFee)}
+                  </Text>
                 )}
               </View>
             )}
             <View style={styles.totalLine} testID='checkout-total-line'>
-              <Text style={styles.totalLabel}>{t('checkout.totalAmount')}</Text>
+              <Text variant='cardTitle' style={styles.totalLabel}>
+                {t('checkout.totalAmount')}
+              </Text>
               {feeUnknown ? (
-                <Text style={[styles.lineValue, styles.lineCalculating]}>
+                <Text variant='body.medium' style={[styles.lineValue, styles.lineCalculating]}>
                   {t('checkout.calculatingFee')}
                 </Text>
               ) : (
-                <Text style={styles.totalValue}>{money(total)}</Text>
+                <Text variant='price' style={styles.totalValue}>
+                  {money(total)}
+                </Text>
               )}
             </View>
           </View>
@@ -1103,14 +1130,16 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
         {errorMessage != null && (
           <View style={styles.errorBanner} accessibilityRole='alert' testID='checkout-error'>
             <Icon name='warning' family='Ionicons' size={20} color={ERROR} />
-            <Text style={styles.errorText}>{errorMessage}</Text>
+            <Text variant='body.medium' style={styles.errorText}>
+              {errorMessage}
+            </Text>
           </View>
         )}
         {stock.kind !== 'ok' && (
           <View style={styles.errorBanner} accessibilityRole='alert' testID='checkout-stock'>
             <Icon name='warning' family='Ionicons' size={20} color={ERROR} />
             <View style={styles.stockNotice}>
-              <Text style={styles.stockText}>
+              <Text variant='body.medium' style={styles.stockText}>
                 {stock.kind === 'fewer'
                   ? t('checkout.onlyBagsLeft', { count: stock.left })
                   : t(STOCK_MESSAGE_KEY[stock.kind])}
@@ -1121,7 +1150,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                 onPress={stock.kind === 'fewer' ? takeBagsLeft : seeOtherOffers}
                 style={styles.locateAction}
               >
-                <Text style={styles.locateActionText}>
+                <Text variant='button' style={styles.locateActionText}>
                   {stock.kind === 'fewer'
                     ? t('checkout.takeBagsLeft', { count: stock.left })
                     : t('checkout.seeOtherOffers')}
@@ -1149,15 +1178,19 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
           {isCreatingOrder ? (
             <>
               <ActivityIndicator color={ON_PRIMARY} />
-              <Text style={styles.ctaPlainText}>{t('checkout.placingOrder')}</Text>
+              <Text variant='button' style={styles.ctaPlainText}>
+                {t('checkout.placingOrder')}
+              </Text>
             </>
           ) : feeUnknown ? (
-            <Text style={styles.ctaWaitingText}>{t(waitingLabel)}</Text>
+            <Text variant='button' style={styles.ctaWaitingText}>
+              {t(waitingLabel)}
+            </Text>
           ) : (
             <>
-              <RNText style={[styles.ctaText, isArabic && styles.displayArabic]}>
+              <Text variant='button' style={styles.ctaText}>
                 {`${t('checkout.confirmOrder')} · ${money(total)}`}
-              </RNText>
+              </Text>
               <Icon name='arrow-forward' family='Ionicons' size={20} color={ON_PRIMARY} />
             </>
           )}

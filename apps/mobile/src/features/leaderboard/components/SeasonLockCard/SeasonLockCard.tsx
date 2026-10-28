@@ -14,9 +14,9 @@
 
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import { SkeletonBox, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -56,9 +56,9 @@ const styles = StyleSheet.create({
   },
   cardLocked: { backgroundColor: BG_GOLD_CARD, borderColor: GOLD_45 },
   head: { flexDirection: 'row', alignItems: 'center', gap: sp.sm },
-  title: { flex: 1, fontSize: 15, fontWeight: '800', color: TEXT_PRIMARY },
-  days: { fontSize: 12, fontWeight: '700', color: TEXT_MUTED },
-  body: { fontSize: 13, lineHeight: 19, color: TEXT_SECONDARY },
+  title: { flex: 1, color: TEXT_PRIMARY },
+  days: { color: TEXT_MUTED },
+  body: { color: TEXT_SECONDARY },
   meterRow: { flexDirection: 'row', alignItems: 'center', gap: sp.sm },
   track: {
     flex: 1,
@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
   },
   fill: { height: 8, borderRadius: radius.full, backgroundColor: CHAMPION_GOLD },
   fillDone: { backgroundColor: DISCOUNT_INK },
-  meterLabel: { fontSize: 12, fontWeight: '700', color: GOLD_INK },
+  meterLabel: { color: GOLD_INK },
   cta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GOLD_15,
   },
-  ctaTxt: { fontSize: 12, fontWeight: '700', color: CHAMPION_GOLD },
+  ctaTxt: { color: CHAMPION_GOLD },
   placeholder: {
     marginHorizontal: sp[5],
     marginBottom: sp[3],
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: sp.sm,
   },
-  retryTxt: { flex: 1, fontSize: 13, color: TEXT_MUTED },
+  retryTxt: { flex: 1, color: TEXT_MUTED },
 });
 
 interface SeasonLockCardProps {
@@ -146,7 +146,9 @@ const SeasonLockCardComponent: React.FC<SeasonLockCardProps> = ({
           testID='season-lock-error'
         >
           <Icon name='refresh-outline' family='Ionicons' size={20} color={TEXT_MUTED} />
-          <Text style={styles.retryTxt}>{t('leaderboard.lockLoadError')}</Text>
+          <Text variant='body.small' style={styles.retryTxt}>
+            {t('leaderboard.lockLoadError')}
+          </Text>
         </Pressable>
       );
     }
@@ -186,16 +188,20 @@ const SeasonLockCardComponent: React.FC<SeasonLockCardProps> = ({
       testID={`season-lock-${state}`}
     >
       <View style={styles.head}>
-        <Text style={styles.title}>{title}</Text>
+        <Text variant='cardTitle' style={styles.title}>
+          {title}
+        </Text>
         {daysLeft !== null && (
-          <Text style={styles.days}>
+          <Text variant='label.medium' weight='bold' style={styles.days}>
             {daysLeft === 0
               ? t('leaderboard.lockEndsToday')
               : t('leaderboard.lockDaysLeft', { count: daysLeft })}
           </Text>
         )}
       </View>
-      <Text style={styles.body}>{body}</Text>
+      <Text variant='body.small' style={styles.body}>
+        {body}
+      </Text>
       <View style={styles.meterRow}>
         <View
           style={styles.track}
@@ -217,7 +223,9 @@ const SeasonLockCardComponent: React.FC<SeasonLockCardProps> = ({
             ]}
           />
         </View>
-        <Text style={styles.meterLabel}>{meterLabel}</Text>
+        <Text variant='label.medium' weight='bold' style={styles.meterLabel}>
+          {meterLabel}
+        </Text>
       </View>
       {!progress.qualified && (
         <Pressable
@@ -226,7 +234,9 @@ const SeasonLockCardComponent: React.FC<SeasonLockCardProps> = ({
           accessibilityRole='button'
           testID='season-lock-cta'
         >
-          <Text style={styles.ctaTxt}>{t('leaderboard.lockCta')}</Text>
+          <Text variant='button' style={styles.ctaTxt}>
+            {t('leaderboard.lockCta')}
+          </Text>
         </Pressable>
       )}
     </View>

@@ -451,7 +451,6 @@ const styles = StyleSheet.create({
   },
   errorBannerText: {
     flex: 1,
-    lineHeight: 20,
   },
   divider: {
     flexDirection: 'row',
@@ -468,7 +467,6 @@ const styles = StyleSheet.create({
     marginHorizontal: sp.md,
   },
   termsText: {
-    lineHeight: 20,
     textAlign: 'center',
     paddingHorizontal: sp.xs,
   },

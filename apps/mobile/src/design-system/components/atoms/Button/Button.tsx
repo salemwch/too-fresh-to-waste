@@ -6,7 +6,6 @@
 import React, { useState, forwardRef, useCallback } from 'react';
 import {
   Pressable,
-  Text,
   View,
   ActivityIndicator,
   Animated,
@@ -18,6 +17,7 @@ import { trigger as triggerHapticFeedback } from 'react-native-haptic-feedback';
 import { usePressGuard } from '../../../../hooks/usePressGuard';
 import { useTheme } from '../../../providers';
 import { Icon } from '../Icon';
+import { Text } from '../Text';
 
 import { createButtonStyles } from './Button.styles';
 
@@ -173,7 +173,10 @@ export const Button = forwardRef<React.ComponentRef<typeof Pressable>, ButtonPro
               color={styles.text.color}
             />
             {children != null && (
-              <Text style={[styles.text, { marginStart: theme.spacing.sm }, textStyle]}>
+              <Text
+                variant='button'
+                style={[styles.text, { marginStart: theme.spacing.sm }, textStyle]}
+              >
                 {typeof children === 'string' ? children : children}
               </Text>
             )}
@@ -184,7 +187,11 @@ export const Button = forwardRef<React.ComponentRef<typeof Pressable>, ButtonPro
       return (
         <View style={styles.loadingContainer}>
           {leftIconElement != null && <View style={styles.leftIcon}>{leftIconElement}</View>}
-          {children != null && <Text style={[styles.text, textStyle]}>{children}</Text>}
+          {children != null && (
+            <Text variant='button' style={[styles.text, textStyle]}>
+              {children}
+            </Text>
+          )}
           {rightIconElement != null && <View style={styles.rightIcon}>{rightIconElement}</View>}
         </View>
       );

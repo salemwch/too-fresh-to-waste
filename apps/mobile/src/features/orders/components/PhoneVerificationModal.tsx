@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Modal,
   View,
-  Text,
   StyleSheet,
   Pressable,
   TextInput,
@@ -26,8 +25,10 @@ import { selectAuthUser, updateUser } from '@/features/auth/store/authSlice';
 import { useAppSelector, useAppDispatch } from '@/hooks';
 import { apiClient } from '@/services/apiClient';
 import { Logger } from '@/utils/logger';
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 const { base: sp } = spacingTokens;
 
@@ -176,14 +177,22 @@ export const PhoneVerificationModal: React.FC<PhoneVerificationModalProps> = ({
         </TouchableWithoutFeedback>
 
         <Animated.View style={[styles.modalContent, { transform: [{ translateY: slideAnim }] }]}>
-          <Text style={styles.title}>{t('orders.enterPhoneTitle')}</Text>
-          <Text style={styles.subtitle}>{t('orders.enterPhoneSubtitle')}</Text>
+          <Text variant='screenTitle' style={styles.title}>
+            {t('orders.enterPhoneTitle')}
+          </Text>
+          <Text variant='body.medium' style={styles.subtitle}>
+            {t('orders.enterPhoneSubtitle')}
+          </Text>
 
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>{t('orders.phoneNumber')}</Text>
+            <Text variant='label.large' style={styles.label}>
+              {t('orders.phoneNumber')}
+            </Text>
             <View style={styles.phoneRow}>
               <View style={styles.prefixBox}>
-                <Text style={styles.prefixText}>{COUNTRY_PREFIX}</Text>
+                <Text variant='body.large' weight='semibold' style={styles.prefixText}>
+                  {COUNTRY_PREFIX}
+                </Text>
               </View>
               <TextInput
                 accessibilityLabel={t('orders.a11yPhoneInput')}
@@ -201,7 +210,11 @@ export const PhoneVerificationModal: React.FC<PhoneVerificationModalProps> = ({
             </View>
           </View>
 
-          {error != null && <Text style={styles.errorText}>{error}</Text>}
+          {error != null && (
+            <Text variant='body.medium' style={styles.errorText}>
+              {error}
+            </Text>
+          )}
 
           <Pressable
             accessibilityRole='button'
@@ -217,7 +230,9 @@ export const PhoneVerificationModal: React.FC<PhoneVerificationModalProps> = ({
             {isLoading ? (
               <ActivityIndicator color='#FFFFFF' />
             ) : (
-              <Text style={styles.buttonText}>{t('common.confirm')}</Text>
+              <Text variant='button' style={styles.buttonText}>
+                {t('common.confirm')}
+              </Text>
             )}
           </Pressable>
 
@@ -227,7 +242,9 @@ export const PhoneVerificationModal: React.FC<PhoneVerificationModalProps> = ({
             onPress={handleCloseAnimated}
             disabled={isLoading}
           >
-            <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
+            <Text variant='button' style={styles.cancelButtonText}>
+              {t('common.cancel')}
+            </Text>
           </Pressable>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -252,25 +269,19 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     marginBottom: 8,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 14,
     color: TEXT_SECONDARY,
     marginBottom: 24,
     textAlign: 'center',
-    lineHeight: 20,
   },
   inputContainer: {
     marginBottom: 16,
   },
   label: {
-    fontSize: 14,
-    fontWeight: '600',
     color: TEXT_MUTED,
     marginBottom: 8,
   },
@@ -289,8 +300,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   prefixText: {
-    fontSize: 16,
-    fontWeight: '600',
     color: TEXT_MUTED,
   },
   phoneInput: {
@@ -298,12 +307,13 @@ const styles = StyleSheet.create({
     borderTopStartRadius: 0,
     borderBottomStartRadius: 0,
   },
+  // A TextInput, so the role is spread here rather than taken through the atom.
   input: {
+    ...typographyTokens.styles.body.large,
     borderWidth: 1,
     borderColor: BORDER,
     borderRadius: 12,
     padding: 16,
-    fontSize: 16,
     color: TEXT_PRIMARY,
     backgroundColor: INPUT_SURFACE,
   },
@@ -319,8 +329,6 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     color: SURFACE,
-    fontSize: 16,
-    fontWeight: '600',
   },
   cancelButton: {
     marginTop: 16,
@@ -328,12 +336,9 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     color: TEXT_SECONDARY,
-    fontSize: 14,
-    fontWeight: '500',
   },
   errorText: {
     color: ERROR,
-    fontSize: 14,
     marginBottom: sp[3],
     textAlign: 'center',
   },

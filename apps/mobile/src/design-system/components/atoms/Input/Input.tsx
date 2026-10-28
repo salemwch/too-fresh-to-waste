@@ -126,7 +126,9 @@ export const Input = forwardRef<TextInputInstance, InputProps>(
       if (typeof label !== 'string') {
         return (
           <View style={styles.labelRow}>
-            <Text style={[styles.label, labelStyle]}>{label}</Text>
+            <Text variant='label.medium' style={[styles.label, labelStyle]}>
+              {label}
+            </Text>
           </View>
         );
       }
@@ -134,8 +136,15 @@ export const Input = forwardRef<TextInputInstance, InputProps>(
       // If label is a string, render with optional required asterisk
       return (
         <View style={styles.labelRow}>
-          <Text style={[styles.label, labelStyle]}>{label}</Text>
-          {required && <Text style={styles.requiredAsterisk}> *</Text>}
+          <Text variant='label.medium' style={[styles.label, labelStyle]}>
+            {label}
+          </Text>
+          {required && (
+            <Text variant='label.medium' style={styles.requiredAsterisk}>
+              {' '}
+              *
+            </Text>
+          )}
         </View>
       );
     };
@@ -144,11 +153,19 @@ export const Input = forwardRef<TextInputInstance, InputProps>(
     const renderHelperText = () => {
       const displayError = hasStringContent(error) ? error : errorText;
       if (hasStringContent(displayError)) {
-        return <Text style={[styles.errorText, errorTextStyle]}>{displayError}</Text>;
+        return (
+          <Text variant='body.small' style={[styles.errorText, errorTextStyle]}>
+            {displayError}
+          </Text>
+        );
       }
 
       if (hasStringContent(helperText)) {
-        return <Text style={[styles.helperText, helperTextStyle]}>{helperText}</Text>;
+        return (
+          <Text variant='body.small' style={[styles.helperText, helperTextStyle]}>
+            {helperText}
+          </Text>
+        );
       }
 
       return null;

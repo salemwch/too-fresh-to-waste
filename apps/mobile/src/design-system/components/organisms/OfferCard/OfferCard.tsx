@@ -24,7 +24,6 @@ import { Logger } from '@/utils/logger';
 
 import { useTheme } from '../../../providers';
 import { colorTokens } from '../../../tokens/colors';
-import { typographyTokens } from '../../../tokens/typography';
 import { Badge } from '../../atoms/Badge';
 import { Card } from '../../atoms/Card';
 import { ShimmerBlock } from '../../atoms/ShimmerBlock/ShimmerBlock';
@@ -73,8 +72,8 @@ const MASCOT_CONFIG: Record<MascotVariant, { color: string }> = {
 
 /*
  * Drawn on a 44x52 viewBox and scaled down to 32, about the height of two lines
- * of strip copy (2 x lineHeight 15). At its native 52 it stood taller than the
- * text and hung below it.
+ * of strip copy. At its native 52 it stood taller than the text and hung below
+ * it.
  */
 const BAG_MASCOT_HEIGHT = 32;
 const BAG_MASCOT_WIDTH = Math.round((BAG_MASCOT_HEIGHT * 44) / 52);
@@ -425,7 +424,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
       <View style={styles.topLeftBadges}>
         {showItemsLeft && itemsLeft > 0 && (
           <View style={styles.itemsLeftBadge}>
-            <Text variant='label.small' style={styles.itemsLeftText}>
+            <Text variant='label.medium' style={styles.itemsLeftText}>
               {itemsLeft > 5
                 ? t('offers.itemsLeftPlus')
                 : t('offers.itemsLeft', { count: itemsLeft })}
@@ -438,10 +437,10 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
       {hasRating && (
         <View style={styles.ratingBadge}>
           <View style={styles.ratingBadgeContent}>
-            <Text variant='label.small' style={styles.starIcon}>
+            <Text variant='label.medium' style={styles.starIcon}>
               ★
             </Text>
-            <Text variant='label.small' style={styles.ratingText}>
+            <Text variant='number' style={styles.ratingText}>
               {offer.establishment.averageRating!.toFixed(1)}
             </Text>
           </View>
@@ -537,12 +536,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
             : {})}
           style={styles.establishmentNameContainer}
         >
-          <Text
-            variant='body.small'
-            color={theme.colors.onSurfaceVariant}
-            numberOfLines={1}
-            style={styles.establishmentName}
-          >
+          <Text variant='body.small' color={theme.colors.onSurfaceVariant} numberOfLines={1}>
             {offer.establishment.name}
           </Text>
         </Pressable>
@@ -565,8 +559,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   const renderTitle = () => (
     <View style={styles.titleRow}>
       <Text
-        variant='body.medium'
-        weight='bold'
+        variant='cardTitle'
         color={theme.colors.onSurface}
         numberOfLines={2}
         style={styles.title}
@@ -648,16 +641,12 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
         {/* Price */}
         <View style={styles.priceContainer}>
           {hasDiscount && (
-            <Text
-              variant='body.small'
-              color={theme.colors.onSurfaceVariant}
-              style={styles.originalPrice}
-            >
+            <Text variant='priceOriginal' color={theme.colors.onSurfaceVariant}>
               {offer.pricing.currency}
               {offer.pricing.originalPrice.toFixed(2)}
             </Text>
           )}
-          <Text variant='body.medium' weight='bold' color={priceColor} style={styles.currentPrice}>
+          <Text variant='price' color={priceColor}>
             {offer.pricing.currency}
             {offer.pricing.discountedPrice.toFixed(2)}
           </Text>
@@ -683,7 +672,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
          * bag, and wraps where it is longer (French Urgent). Three lines, not two,
          * so a large system font wraps further instead of cutting the sentence.
          */}
-        <Text variant='label.small' style={styles.mascotCopy} numberOfLines={3}>
+        <Text variant='body.small' weight='bold' style={styles.mascotCopy} numberOfLines={3}>
           {mascotCopy}
         </Text>
       </View>
@@ -777,9 +766,6 @@ const createStyles = (
     },
     itemsLeftText: {
       color: COLORS.ITEMS_LEFT_TEXT,
-      fontSize: 12,
-      fontWeight: '600',
-      lineHeight: 10,
     },
     ratingBadge: {
       position: 'absolute',
@@ -797,14 +783,9 @@ const createStyles = (
     },
     starIcon: {
       color: COLORS.WHITE,
-      fontSize: 12,
-      lineHeight: 10,
     },
     ratingText: {
       color: COLORS.WHITE,
-      fontSize: 12,
-      fontWeight: '600',
-      lineHeight: 10,
     },
     establishmentLogo: {
       position: 'absolute',
@@ -872,15 +853,11 @@ const createStyles = (
       borderBottomRightRadius: 10,
       minHeight: 62,
     },
+    // body.small, bold: a label role's tracking pushes the English Urgent line
+    // onto a second line at 360dp. The approved strip is set without tracking.
     mascotCopy: {
       flex: 1,
       color: COLORS.WHITE,
-      fontSize: 11,
-      fontWeight: '700',
-      lineHeight: 15,
-      // label.small tracks at 0.5, which pushes the English Urgent line onto a
-      // second line at 360dp. The approved strip is set without tracking.
-      letterSpacing: typographyTokens.letterSpacing.normal,
     },
     content: {
       flex: 1,
@@ -895,12 +872,6 @@ const createStyles = (
     },
     establishmentNameContainer: {
       flex: 1,
-    },
-    establishmentName: {
-      // A supporting line now, not the headline: smaller and unweighted so it
-      // reads as attribution under the title rather than competing with it.
-      fontSize: 13,
-      lineHeight: 17,
     },
     favoriteButtonContent: {
       padding: 4,
@@ -919,11 +890,8 @@ const createStyles = (
     // flexShrink lets a long title ellipsize (numberOfLines={1}) instead of
     // pushing the badge past the card edge.
     title: {
-      // Headline of the card. Takes the size the establishment name used to
-      // have, because it is now the line that carries the choice.
+      // Headline of the card (cardTitle), the line that carries the choice.
       flex: 1,
-      fontSize: 16,
-      lineHeight: 20,
       flexShrink: 1,
     },
     pickupTimeRow: {
@@ -951,12 +919,6 @@ const createStyles = (
       flexDirection: 'row',
       alignItems: 'center',
       gap: theme.spacing.base.xs,
-    },
-    originalPrice: {
-      textDecorationLine: 'line-through',
-    },
-    currentPrice: {
-      fontSize: 16,
     },
   });
 };

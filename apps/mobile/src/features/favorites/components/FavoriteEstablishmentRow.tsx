@@ -95,10 +95,10 @@ export const FavoriteEstablishmentRow = React.memo(
     return (
       <View style={styles.section}>
         <View style={styles.header}>
-          <Text variant='title' size='md' weight='semibold' numberOfLines={1} style={styles.name}>
+          <Text variant='cardTitle' numberOfLines={1} style={styles.name}>
             {group.establishmentName}
           </Text>
-          <Text variant='body' size='sm' style={styles.countText}>
+          <Text variant='body.small' style={styles.countText}>
             {t('offers.offerCount', { count: offerCount })}
           </Text>
         </View>

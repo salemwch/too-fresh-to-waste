@@ -6,8 +6,10 @@
  * is driven here from a progress the endpoint can send, plus the three states
  * with no progress at all (loading, failed, no season).
  */
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -17,7 +19,20 @@ import { SeasonLockCard } from '../SeasonLockCard';
 
 import type { SeasonProgress } from '../../../services/seasonProgressService';
 
-jest.mock('@/design-system/components/atoms', () => ({ Icon: () => null }));
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
+
+// The real Text atom: it is what sets each role's type.
+jest.mock('@/design-system/components/atoms', () => ({
+  Icon: () => null,
+  Text: jest.requireActual<typeof import('@/design-system/components/atoms/Text')>(
+    '@/design-system/components/atoms/Text',
+  ).Text,
+}));
 
 const L = en.leaderboard;
 const fill = (template: string, values: Record<string, string | number>): string =>

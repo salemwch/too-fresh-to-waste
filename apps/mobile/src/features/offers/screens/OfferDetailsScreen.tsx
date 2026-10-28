@@ -53,9 +53,6 @@ interface OfferDetailsScreenProps {
 // Black at 35% fading out: enough for the status bar and the round buttons.
 const HERO_SCRIM = ['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)'];
 
-// Arabic, Arabic Supplement and Arabic Extended-A: Fraunces has none of them.
-const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
-
 // ─────────────────────────────────────────────────────────────────────────
 // Design C (DESIGN.md §19-E43)
 // ─────────────────────────────────────────────────────────────────────────
@@ -125,10 +122,12 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     return (
       <View style={styles.centerContainer} testID='offer-details-gone'>
         <IoniconsIcon name='storefront-outline' color={PRIMARY} size={64} />
-        <Text accessibilityRole='header' weight='bold' style={styles.goneTitle}>
+        <Text accessibilityRole='header' variant='sectionTitle' style={styles.goneTitle}>
           {t('checkout.offerGoneTitle')}
         </Text>
-        <Text style={styles.goneBody}>{t('checkout.offerGoneBody')}</Text>
+        <Text variant='body.medium' style={styles.goneBody}>
+          {t('checkout.offerGoneBody')}
+        </Text>
         <Button variant='primary' style={styles.retryButton} onPress={seeOtherOffers}>
           {t('checkout.seeOtherOffers')}
         </Button>
@@ -141,7 +140,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   if (offer === undefined || reserve === null) {
     return (
       <View style={styles.centerContainer}>
-        <Text weight='bold' color='error'>
+        <Text variant='body.medium' weight='bold' color='error'>
           ⚠️ {t('offers.errorLoading')}
         </Text>
         <Button
@@ -159,7 +158,6 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
 
   const isRTL = isAppRTL();
   const isArabic = i18n.language?.startsWith('ar') === true;
-  const displayArabic = isArabic ? styles.displayArabic : undefined;
   const currency = offer.pricing?.currency ?? 'TND';
   const discountedPrice = offer.pricing?.discountedPrice ?? 0;
   // Clamped here as well for the one render before the effect above runs.
@@ -181,8 +179,6 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   // Not on a sold out footer: "3 bags left" beside "Sold out" contradicts it.
   const bagsLeft = reserve.kind === 'soldOut' ? 0 : (offer.availableQuantity ?? 0);
   const storeName = establishment?.name?.trim() || t('offers.establishmentFallback');
-  // Arabic letters take the primary family whatever the app language (§3.1).
-  const nameStyle = isArabic || ARABIC_SCRIPT.test(storeName) ? styles.displayArabic : undefined;
   const address = establishment?.address;
   const addressLine =
     [address?.street, address?.city]
@@ -319,7 +315,11 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
         {/* --- Sheet --- */}
         <View style={styles.sheet}>
           <View style={styles.between}>
-            <Text style={[styles.eyebrow, isArabic && styles.eyebrowArabic]} numberOfLines={1}>
+            <Text
+              variant='label.medium'
+              style={[styles.eyebrow, isArabic && styles.eyebrowArabic]}
+              numberOfLines={1}
+            >
               {t(offerTypeKey(offer.type))}
             </Text>
             {bagsLeft > 0 && (
@@ -329,7 +329,9 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                   color={styles.bagsLeftText.color}
                   size={14}
                 />
-                <Text style={styles.bagsLeftText}>{t('offers.bagsLeft', { count: bagsLeft })}</Text>
+                <Text variant='label.medium' style={styles.bagsLeftText}>
+                  {t('offers.bagsLeft', { count: bagsLeft })}
+                </Text>
               </View>
             )}
           </View>
@@ -348,13 +350,13 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                   accessibilityIgnoresInvertColors
                 />
               ) : (
-                <Text style={[styles.storeName, nameStyle, styles.logoInitial]}>
+                <Text variant='headline.small' style={styles.logoInitial}>
                   {storeName.charAt(0).toUpperCase()}
                 </Text>
               )}
             </View>
             <View style={styles.storeText}>
-              <Text accessibilityRole='header' style={[styles.storeName, nameStyle]}>
+              <Text accessibilityRole='header' variant='screenTitle' style={styles.storeName}>
                 {storeName}
               </Text>
               {(hasRating || categories.length > 0) && (
@@ -362,11 +364,13 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                   {hasRating && (
                     <>
                       <IoniconsIcon name='star' color={STAR} size={16} />
-                      <Text style={styles.metaRating}>{rating.toFixed(1)}</Text>
+                      <Text variant='number' style={styles.metaRating}>
+                        {rating.toFixed(1)}
+                      </Text>
                       {reviewCount > 0 && (
                         <>
                           <View style={styles.metaBar} />
-                          <Text style={styles.metaText}>
+                          <Text variant='body.small' style={styles.metaText}>
                             {t('offers.reviewCount', { count: reviewCount })}
                           </Text>
                         </>
@@ -374,12 +378,18 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                     </>
                   )}
                   {hasRating && categories.length > 0 && (
-                    <Text style={styles.metaText} importantForAccessibility='no'>
+                    <Text
+                      variant='body.small'
+                      style={styles.metaText}
+                      importantForAccessibility='no'
+                    >
                       ·
                     </Text>
                   )}
                   {categories.length > 0 && (
-                    <Text style={styles.metaText}>{categories.join(' · ')}</Text>
+                    <Text variant='body.small' style={styles.metaText}>
+                      {categories.join(' · ')}
+                    </Text>
                   )}
                 </View>
               )}
@@ -392,12 +402,12 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               {slotTimes !== null && (
                 <View style={styles.fact} testID='offer-fact-pickup'>
                   <IoniconsIcon name='time-outline' color={PRIMARY} size={20} />
-                  <Text style={styles.factTitle} numberOfLines={1}>
+                  <Text variant='label.medium' style={styles.factTitle} numberOfLines={1}>
                     {isPickupTomorrow(offer.availableFrom)
                       ? t('offers.pickupDayTomorrow')
                       : t('offers.pickupDayToday')}
                   </Text>
-                  <Text style={styles.factLine} numberOfLines={1}>
+                  <Text variant='body.small' style={styles.factLine} numberOfLines={1}>
                     {slotTimes}
                   </Text>
                 </View>
@@ -405,13 +415,13 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               {(distance !== null || city !== '') && (
                 <View style={styles.fact} testID='offer-fact-distance'>
                   <IoniconsIcon name='location-outline' color={PRIMARY} size={20} />
-                  <Text style={styles.factTitle} numberOfLines={1}>
+                  <Text variant='label.medium' style={styles.factTitle} numberOfLines={1}>
                     {distance !== null
                       ? t('location.distanceKm', { value: distance.toFixed(1) })
                       : city}
                   </Text>
                   {distance !== null && city !== '' && (
-                    <Text style={styles.factLine} numberOfLines={1}>
+                    <Text variant='body.small' style={styles.factLine} numberOfLines={1}>
                       {city}
                     </Text>
                   )}
@@ -420,7 +430,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               {storeType !== '' && (
                 <View style={styles.fact} testID='offer-fact-store-type'>
                   <IoniconsIcon name='storefront-outline' color={PRIMARY} size={20} />
-                  <Text style={styles.factTitle} numberOfLines={1}>
+                  <Text variant='label.medium' style={styles.factTitle} numberOfLines={1}>
                     {t(establishmentTypeLabelKey(storeType))}
                   </Text>
                 </View>
@@ -432,17 +442,19 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
 
           {/* --- Price --- */}
           {saving !== null && (
-            <Text style={styles.strike}>
+            <Text variant='priceOriginal' style={styles.strike}>
               {`${(offer.pricing?.originalPrice ?? 0).toFixed(2)} ${currency}`}
             </Text>
           )}
           <View style={styles.priceRow}>
-            <Text style={[styles.price, displayArabic]}>
+            <Text variant='priceLarge' style={styles.price}>
               {`${discountedPrice.toFixed(2)} ${currency}`}
             </Text>
             {saving !== null && (
               <View style={styles.savePill}>
-                <Text style={styles.saveText}>{t('offers.savePercent', { percent: saving })}</Text>
+                <Text variant='label.medium' style={styles.saveText}>
+                  {t('offers.savePercent', { percent: saving })}
+                </Text>
               </View>
             )}
           </View>
@@ -455,17 +467,25 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               style={styles.accordionHeader}
               onPress={() => setIsDescriptionOpen(open => !open)}
             >
-              <Text style={styles.accordionTitle}>{t('offers.whatToKnow')}</Text>
+              <Text variant='cardTitle' style={styles.accordionTitle}>
+                {t('offers.whatToKnow')}
+              </Text>
               {chevron(isDescriptionOpen)}
             </Pressable>
             {isDescriptionOpen && (
               <View style={styles.accordionBody}>
                 {offer.description ? (
-                  <Text style={styles.bodyText}>{offer.description}</Text>
+                  <Text variant='body.medium' style={styles.bodyText}>
+                    {offer.description}
+                  </Text>
                 ) : (
                   <>
-                    <Text style={styles.bodyStrong}>{t('offers.surpriseBagTitle')}</Text>
-                    <Text style={styles.bodyText}>{t('offers.surpriseBagDescription')}</Text>
+                    <Text variant='body.medium' weight='semibold' style={styles.bodyStrong}>
+                      {t('offers.surpriseBagTitle')}
+                    </Text>
+                    <Text variant='body.medium' style={styles.bodyText}>
+                      {t('offers.surpriseBagDescription')}
+                    </Text>
                   </>
                 )}
               </View>
@@ -479,26 +499,32 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                   style={styles.accordionHeader}
                   onPress={() => setIsAllergensOpen(open => !open)}
                 >
-                  <Text style={styles.accordionTitle}>{t('offers.ingredientsAllergens')}</Text>
+                  <Text variant='cardTitle' style={styles.accordionTitle}>
+                    {t('offers.ingredientsAllergens')}
+                  </Text>
                   {chevron(isAllergensOpen)}
                 </Pressable>
                 {isAllergensOpen && (
                   <View style={styles.accordionBody}>
                     {(offer.nutritionalInfo?.allergens?.length ?? 0) > 0 && (
                       <>
-                        <Text style={styles.nutritionHeading}>{t('offers.allergens')}</Text>
-                        <Text style={styles.bodyText}>
+                        <Text variant='label.medium' style={styles.nutritionHeading}>
+                          {t('offers.allergens')}
+                        </Text>
+                        <Text variant='body.medium' style={styles.bodyText}>
                           {offer.nutritionalInfo?.allergens?.join(', ')}
                         </Text>
                       </>
                     )}
                     {(offer.nutritionalInfo?.dietaryInfo?.length ?? 0) > 0 && (
                       <>
-                        <Text style={styles.nutritionHeading}>{t('offers.dietaryInfo')}</Text>
+                        <Text variant='label.medium' style={styles.nutritionHeading}>
+                          {t('offers.dietaryInfo')}
+                        </Text>
                         <View style={styles.dietaryTags}>
                           {offer.nutritionalInfo?.dietaryInfo?.map((item, index) => (
                             <View key={index} style={styles.dietaryTag}>
-                              <Text style={styles.dietaryTagText}>
+                              <Text variant='label.medium' style={styles.dietaryTagText}>
                                 {item.charAt(0).toUpperCase() + item.slice(1)}
                               </Text>
                             </View>
@@ -522,10 +548,17 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                   <IoniconsIcon name='location-outline' color={ON_PRIMARY} size={16} />
                 </View>
                 <View style={styles.locationText}>
-                  <Text style={styles.locationAddress} numberOfLines={1}>
+                  <Text
+                    variant='body.medium'
+                    weight='semibold'
+                    style={styles.locationAddress}
+                    numberOfLines={1}
+                  >
                     {addressLine}
                   </Text>
-                  <Text style={styles.locationHint}>{t('offers.tapToViewMap')}</Text>
+                  <Text variant='body.small' style={styles.locationHint}>
+                    {t('offers.tapToViewMap')}
+                  </Text>
                 </View>
                 {/* Raw Ionicons again - mirrored by hand, as above. */}
                 <IoniconsIcon
@@ -539,7 +572,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
             {pickupSlot?.maxOrders != null && (
               <View style={[styles.slotLimitRow, styles.sectionTop]}>
                 <IoniconsIcon name='people-outline' color={TEXT_MUTED} size={16} />
-                <Text style={styles.slotLimitText}>
+                <Text variant='body.small' style={styles.slotLimitText}>
                   {t('offers.slotLimit', { count: pickupSlot.maxOrders })}
                 </Text>
               </View>
@@ -579,7 +612,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                   size={20}
                 />
               </Pressable>
-              <Text style={styles.stepperValue} accessibilityLiveRegion='polite'>
+              <Text variant='number' style={styles.stepperValue} accessibilityLiveRegion='polite'>
                 {chosenQuantity}
               </Text>
               <Pressable
@@ -608,7 +641,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               onPress={handleReserve}
               style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
             >
-              <Text style={[styles.ctaText, displayArabic]} numberOfLines={1}>
+              <Text variant='button' style={styles.ctaText} numberOfLines={1}>
                 {`${t('offers.reserve')} · ${total}`}
               </Text>
               <IoniconsIcon
@@ -619,9 +652,14 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
             </Pressable>
             <View style={styles.terms}>
               <IoniconsIcon name='shield-checkmark-outline' color={TEXT_MUTED} size={14} />
-              <Text style={styles.termsText}>
+              <Text variant='body.small' style={styles.termsText}>
                 {t('offers.termsPrefix')}{' '}
-                <Text style={[styles.termsText, styles.termsLink]} onPress={handleTermsPress}>
+                <Text
+                  variant='body.small'
+                  weight='semibold'
+                  style={[styles.termsText, styles.termsLink]}
+                  onPress={handleTermsPress}
+                >
                   {t('offers.termsConditions')}
                 </Text>
               </Text>
@@ -636,7 +674,9 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
             style={[styles.cta, styles.ctaWaiting]}
           >
             <IoniconsIcon name='time-outline' color={PRIMARY} size={16} />
-            <Text style={styles.ctaWaitingText}>{t('offers.opensAt', { time: reserve.time })}</Text>
+            <Text variant='button' style={styles.ctaWaitingText}>
+              {t('offers.opensAt', { time: reserve.time })}
+            </Text>
           </View>
         )}
 
@@ -646,7 +686,9 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
             accessibilityState={{ disabled: true }}
             style={[styles.cta, styles.ctaSoldOut]}
           >
-            <Text style={styles.ctaSoldOutText}>{t('offers.soldOut')}</Text>
+            <Text variant='button' style={styles.ctaSoldOutText}>
+              {t('offers.soldOut')}
+            </Text>
           </View>
         )}
       </View>

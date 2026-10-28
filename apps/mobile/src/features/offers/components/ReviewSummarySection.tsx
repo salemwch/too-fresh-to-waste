@@ -70,17 +70,17 @@ export const ReviewSummarySection: React.FC<Props> = ({ establishmentId }) => {
   return (
     <View style={styles.container}>
       {/* Title */}
-      <Text weight='semibold' size='md' style={styles.title}>
+      <Text variant='cardTitle' style={styles.title}>
         {t('reviews.summaryTitle')}
       </Text>
 
       {/* Average rating */}
       <View style={styles.ratingRow}>
         <IoniconsIcon name='star' size={28} color={starColor} />
-        <Text weight='bold' style={[styles.ratingText, { color: starColor }]}>
+        <Text variant='stat' style={{ color: starColor }}>
           {summary.averageRating.toFixed(1)}
         </Text>
-        <Text size='md' color='secondary' style={styles.ratingMax}>
+        <Text variant='body.medium' color='secondary' style={styles.ratingMax}>
           / 5.0
         </Text>
       </View>
@@ -89,7 +89,7 @@ export const ReviewSummarySection: React.FC<Props> = ({ establishmentId }) => {
       {topHighlights.length > 0 && (
         <>
           <View style={styles.divider} />
-          <Text size='sm' weight='semibold' color='secondary' style={styles.highlightsTitle}>
+          <Text variant='label.medium' color='secondary' style={styles.highlightsTitle}>
             {t('reviews.topHighlights', { count: topHighlights.length })}
           </Text>
           {topHighlights.map(key => (
@@ -97,7 +97,7 @@ export const ReviewSummarySection: React.FC<Props> = ({ establishmentId }) => {
               <View style={[styles.iconCircle, iconCircleStyle]}>
                 <IoniconsIcon name={HIGHLIGHT_ICONS[key]} size={20} color={theme.colors.primary} />
               </View>
-              <Text size='md' style={styles.highlightLabel}>
+              <Text variant='body.medium' style={styles.highlightLabel}>
                 {t(HIGHLIGHT_LABEL_KEYS[key])}
               </Text>
             </View>
@@ -107,7 +107,7 @@ export const ReviewSummarySection: React.FC<Props> = ({ establishmentId }) => {
 
       {/* Footer */}
       <View style={styles.divider} />
-      <Text size='sm' color='secondary' style={styles.footer}>
+      <Text variant='body.small' color='secondary' style={styles.footer}>
         {t('reviews.basedOnRatings', { count: summary.totalReviews })}
       </Text>
     </View>
@@ -130,10 +130,6 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 4,
   },
-  ratingText: {
-    fontSize: 28,
-    lineHeight: 34,
-  },
   ratingMax: {
     marginTop: 4,
   },
@@ -145,7 +141,6 @@ const styles = StyleSheet.create({
   highlightsTitle: {
     marginBottom: 10,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   highlightRow: {
     flexDirection: 'row',

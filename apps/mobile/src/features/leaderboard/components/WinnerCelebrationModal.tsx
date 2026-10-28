@@ -17,18 +17,10 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  Pressable,
-  ScrollView,
-  ActivityIndicator,
-} from 'react-native';
+import { View, StyleSheet, Modal, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 import type { PrizeClaimResponse } from '@foodwaste/shared';
@@ -145,42 +137,64 @@ export const WinnerCelebrationModal: React.FC<WinnerCelebrationModalProps> = ({
                   <Icon name='checkmark-circle' family='Ionicons' size={64} color={SUCCESS} />
                 </View>
 
-                <Text style={styles.heading}>{t('leaderboard.prizeClaimed')}</Text>
+                <Text variant='headline.small' style={styles.heading}>
+                  {t('leaderboard.prizeClaimed')}
+                </Text>
 
                 <View style={styles.ticketCard}>
-                  <Text style={styles.ticketPrize}>{prizeLabel}</Text>
-                  {firstName != null && <Text style={styles.ticketName}>{firstName}</Text>}
-                  <Text style={styles.ticketRank}>
+                  <Text variant='stat' style={styles.ticketPrize}>
+                    {prizeLabel}
+                  </Text>
+                  {firstName != null && (
+                    <Text variant='cardTitle' style={styles.ticketName}>
+                      {firstName}
+                    </Text>
+                  )}
+                  <Text variant='body.medium' style={styles.ticketRank}>
                     {t('leaderboard.ticketRank', { rank: ticketRank })}
                   </Text>
                   <View style={styles.statusBadge}>
-                    <Text style={styles.statusBadgeText}>{statusLabel}</Text>
+                    <Text variant='badge' style={styles.statusBadgeText}>
+                      {statusLabel}
+                    </Text>
                   </View>
                 </View>
 
-                <Text style={styles.body}>{t('leaderboard.teamWillCallPeriod')}</Text>
+                <Text variant='body.medium' style={styles.body}>
+                  {t('leaderboard.teamWillCallPeriod')}
+                </Text>
               </>
             ) : (
               /* ── Initial / Claiming / Error state ── */
               <>
-                <Text style={styles.trophyEmoji}>{'\u{1F3C6}'}</Text>
+                <Text variant='display.large' style={styles.trophyEmoji}>
+                  {'\u{1F3C6}'}
+                </Text>
 
-                <Text style={styles.heading}>{t('leaderboard.congratulations')}</Text>
+                <Text variant='headline.small' style={styles.heading}>
+                  {t('leaderboard.congratulations')}
+                </Text>
 
-                <Text style={styles.subtext}>{t('leaderboard.finishedRank', { rank })}</Text>
+                <Text variant='body.medium' style={styles.subtext}>
+                  {t('leaderboard.finishedRank', { rank })}
+                </Text>
 
-                <Text style={styles.prizeText}>
+                <Text variant='title.medium' weight='bold' style={styles.prizeText}>
                   {t('leaderboard.youWonPrize', { prize: prizeLabel })}
                 </Text>
 
                 {error != null && (
                   <View style={styles.errorBanner}>
                     <Icon name='alert-circle-outline' family='Ionicons' size={18} color={ERROR} />
-                    <Text style={styles.errorText}>{error}</Text>
+                    <Text variant='body.small' style={styles.errorText}>
+                      {error}
+                    </Text>
                   </View>
                 )}
 
-                <Text style={styles.note}>{t('leaderboard.teamWillCall')}</Text>
+                <Text variant='body.small' style={styles.note}>
+                  {t('leaderboard.teamWillCall')}
+                </Text>
               </>
             )}
           </ScrollView>
@@ -194,7 +208,9 @@ export const WinnerCelebrationModal: React.FC<WinnerCelebrationModalProps> = ({
               accessibilityLabel={t('leaderboard.gotIt')}
               accessibilityHint={t('leaderboard.a11yDismissCelebration')}
             >
-              <Text style={styles.modalBtnTxt}>{t('leaderboard.gotIt')}</Text>
+              <Text variant='button' style={styles.modalBtnTxt}>
+                {t('leaderboard.gotIt')}
+              </Text>
             </Pressable>
           ) : (
             <Pressable
@@ -208,7 +224,9 @@ export const WinnerCelebrationModal: React.FC<WinnerCelebrationModalProps> = ({
               {isClaiming ? (
                 <ActivityIndicator size='small' color={INVERSE_TEXT} />
               ) : (
-                <Text style={styles.modalBtnTxt}>{t('leaderboard.claimYourPrize')}</Text>
+                <Text variant='button' style={styles.modalBtnTxt}>
+                  {t('leaderboard.claimYourPrize')}
+                </Text>
               )}
             </Pressable>
           )}
@@ -249,7 +267,6 @@ const styles = StyleSheet.create({
 
   // ── Trophy / icon area ──
   trophyEmoji: {
-    fontSize: 56,
     textAlign: 'center',
     marginBottom: sp[3],
   },
@@ -260,38 +277,29 @@ const styles = StyleSheet.create({
 
   // ── Typography ──
   heading: {
-    fontSize: 24,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: 8,
   },
   subtext: {
-    fontSize: 16,
     color: TEXT_SECONDARY,
     textAlign: 'center',
     marginBottom: 8,
   },
   prizeText: {
-    fontSize: 18,
-    fontWeight: '700',
     color: GOLD_TEXT,
     textAlign: 'center',
     marginBottom: 16,
   },
   body: {
-    fontSize: 15,
     color: TEXT_SECONDARY,
     textAlign: 'center',
-    lineHeight: 22,
     marginBottom: 16,
     paddingHorizontal: 8,
   },
   note: {
-    fontSize: 13,
     color: TEXT_TERTIARY,
     textAlign: 'center',
-    lineHeight: 19,
     marginBottom: 4,
   },
 
@@ -308,21 +316,16 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   ticketPrize: {
-    fontSize: 22,
-    fontWeight: '800',
     color: GOLD_TEXT,
     textAlign: 'center',
     marginBottom: 8,
   },
   ticketName: {
-    fontSize: 16,
-    fontWeight: '600',
     color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: 4,
   },
   ticketRank: {
-    fontSize: 14,
     color: TEXT_SECONDARY,
     textAlign: 'center',
     marginBottom: sp[3],
@@ -337,8 +340,6 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   statusBadgeText: {
-    fontSize: 13,
-    fontWeight: '600',
     color: AMBER_TEXT,
   },
 
@@ -356,9 +357,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    fontSize: 13,
     color: ERROR,
-    lineHeight: 18,
   },
 
   // ── Button (matches PrizeModal modalBtn) ──
@@ -373,8 +372,6 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   modalBtnTxt: {
-    fontSize: 15,
-    fontWeight: '700',
     color: INVERSE_TEXT,
   },
 });

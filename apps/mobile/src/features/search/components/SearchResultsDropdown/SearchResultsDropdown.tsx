@@ -130,13 +130,13 @@ export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
       {showLoading ? (
         <View style={styles.loading}>
           <ActivityIndicator size='small' color={theme.colors.primary} />
-          <Text variant='body' size='sm' color='secondary' style={styles.loadingText}>
+          <Text variant='body.small' color='secondary' style={styles.loadingText}>
             {t('search.searching')}
           </Text>
         </View>
       ) : showEmpty ? (
         <View style={styles.empty}>
-          <Text variant='body' size='sm' color='secondary'>
+          <Text variant='body.small' color='secondary'>
             {t('search.noResultsFor', { query })}
           </Text>
         </View>
@@ -144,7 +144,7 @@ export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
         <>
           {appShown.length > 0 && (
             <>
-              <Text variant='label' size='xs' color='secondary' style={styles.sectionHeader}>
+              <Text variant='label.small' color='secondary' style={styles.sectionHeader}>
                 {t('search.sectionInApp')}
               </Text>
               {appShown.map((est, index) => (
@@ -174,17 +174,17 @@ export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
                     />
                   </View>
                   <View style={styles.itemText}>
-                    <Text variant='body' size='sm' weight='medium' numberOfLines={1}>
+                    <Text variant='cardTitle' numberOfLines={1}>
                       {est.item.name}
                     </Text>
-                    <Text variant='body' size='xs' color='secondary' numberOfLines={1}>
+                    <Text variant='body.small' color='secondary' numberOfLines={1}>
                       {est.item.address?.city ?? est.distance.formatted}
                     </Text>
                   </View>
                   <View
                     style={[styles.sourceBadge, { backgroundColor: theme.colors.primaryContainer }]}
                   >
-                    <Text variant='label' size='xs' color='primary'>
+                    <Text variant='badge' color='primary'>
                       {t('search.sourceApp')}
                     </Text>
                   </View>
@@ -195,7 +195,7 @@ export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
 
           {googleShown.length > 0 && (
             <>
-              <Text variant='label' size='xs' color='secondary' style={styles.sectionHeader}>
+              <Text variant='label.small' color='secondary' style={styles.sectionHeader}>
                 {t('search.sectionMorePlaces')}
               </Text>
               {googleShown.map((place, index) => (
@@ -220,10 +220,10 @@ export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
                     />
                   </View>
                   <View style={styles.itemText}>
-                    <Text variant='body' size='sm' weight='medium' numberOfLines={1}>
+                    <Text variant='cardTitle' numberOfLines={1}>
                       {place.name}
                     </Text>
-                    <Text variant='body' size='xs' color='secondary' numberOfLines={1}>
+                    <Text variant='body.small' color='secondary' numberOfLines={1}>
                       {place.subtext}
                     </Text>
                   </View>

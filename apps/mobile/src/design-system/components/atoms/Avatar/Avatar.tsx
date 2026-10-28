@@ -132,7 +132,10 @@ export const Avatar = forwardRef<
 
         return (
           <View style={styles.initialsContainer}>
-            <Text style={[styles.initialsText, color !== undefined ? { color } : undefined]}>
+            <Text
+              weight='semibold'
+              style={[styles.initialsText, color !== undefined ? { color } : undefined]}
+            >
               {displayInitials}
             </Text>
           </View>

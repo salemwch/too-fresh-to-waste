@@ -23,7 +23,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -39,8 +38,10 @@ import { SecureStorage } from '@/services/SecureStorage';
 import { backgroundStorage } from '@/utils/backgroundStorage';
 import { Logger } from '@/utils/logger';
 import { passwordRule } from '@/utils/validation/schemas';
+import { Text } from '@/design-system/components/atoms';
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import { colorTokens } from '@/design-system/tokens/colors';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -125,8 +126,12 @@ export default function ForceChangePasswordScreen() {
     >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps='handled'>
         <View style={styles.header}>
-          <Text style={styles.title}>{t('auth.forceChangeTitle')}</Text>
-          <Text style={styles.subtitle}>{t('auth.forceChangeSubtitle')}</Text>
+          <Text variant='screenTitle' style={styles.title}>
+            {t('auth.forceChangeTitle')}
+          </Text>
+          <Text variant='body.medium' style={styles.subtitle}>
+            {t('auth.forceChangeSubtitle')}
+          </Text>
         </View>
 
         <View style={styles.form}>
@@ -151,7 +156,9 @@ export default function ForceChangePasswordScreen() {
             )}
           />
           {errors.newPassword != null && (
-            <Text style={styles.errorText}>{errors.newPassword.message}</Text>
+            <Text variant='body.small' style={styles.errorText}>
+              {errors.newPassword.message}
+            </Text>
           )}
 
           <TouchableOpacity
@@ -167,7 +174,9 @@ export default function ForceChangePasswordScreen() {
             {isSubmitting ? (
               <ActivityIndicator color='#fff' />
             ) : (
-              <Text style={styles.buttonText}>{t('auth.savePassword')}</Text>
+              <Text variant='button' style={styles.buttonText}>
+                {t('auth.savePassword')}
+              </Text>
             )}
           </TouchableOpacity>
         </View>
@@ -193,15 +202,11 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       marginBottom: 32,
     },
     title: {
-      fontSize: 24,
-      fontWeight: '700',
       color: c.primary,
       marginBottom: 8,
     },
     subtitle: {
-      fontSize: 14,
       color: c.onSurfaceVariant,
-      lineHeight: 20,
     },
     form: {
       gap: 0,
@@ -211,7 +216,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderColor: c.outline,
       borderRadius: 10,
       padding: 14,
-      fontSize: 16,
+      // A TextInput cannot take the Text atom: the role is spread instead.
+      ...typographyTokens.styles.body.large,
       marginBottom: 8,
       backgroundColor: c.surface,
       color: c.onBackground,
@@ -221,7 +227,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     errorText: {
       color: c.error,
-      fontSize: 12,
       marginBottom: 16,
     },
     button: {
@@ -236,8 +241,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     buttonText: {
       color: '#fff',
-      fontSize: 16,
-      fontWeight: '700',
     },
   }),
 );

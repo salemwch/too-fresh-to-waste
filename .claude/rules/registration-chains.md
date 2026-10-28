@@ -57,7 +57,7 @@ command that proves it.
 | An `@ApiProperty` on a union, array or map             | An explicit `type:` (or `additionalProperties` for a map)                              | `common/dto/__tests__/api-property-types.spec.ts`                                  |
 | A custom URL scheme (mobile `linking.ts` `prefixes`)   | Manifest + `Info.plist`; shared `MOBILE_APP_SCHEME` if it changes                      | mobile `linking.test.ts`; backend `payments/__tests__/mobile-app-scheme.spec.ts`   |
 | A points reason code (`PointReasonCode`)               | Mobile `REASON_LABELS` entry, its keys in en / fr / ar                                 | mobile `type-check`; `RecentActivityList.test.tsx`                                 |
-| A mobile `fontFamily` naming a bundled font            | The `.ttf` of that exact name in `android/app/src/main/assets/fonts`                   | `OfferDetailsScreen.designC.test.tsx` (Fraunces only; Bebas Neue has none)         |
+| A mobile `fontFamily` naming a bundled font            | The `.ttf` of that exact name in `android/app/src/main/assets/fonts`                   | `tokens/__tests__/typographyFaces.test.ts` (faces named in `typography.ts`)        |
 | An iOS location-accuracy purpose key or accuracy call  | Info.plist `NSLocationTemporaryUsageDescriptionDictionary`, Podfile `LocationAccuracy` | `iosLocationAccuracySetup.test.ts` (declared only; `pod install` + device not run) |
 
 **What the key checks cannot see.** Web `used-keys.test.ts` checks en, fr and ar

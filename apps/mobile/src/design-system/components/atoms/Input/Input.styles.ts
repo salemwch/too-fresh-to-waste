@@ -19,37 +19,42 @@ export const createInputStyles = (
 ) => {
   const { colors, spacing, typography, shadows } = theme;
 
+  // The typed text takes a body role by size (DESIGN.md §3.4). A TextInput
+  // cannot be the Text atom, so the role is spread here.
+  const inputTextRole = {
+    xs: typography.styles.body.small,
+    sm: typography.styles.body.small,
+    md: typography.styles.body.medium,
+    lg: typography.styles.body.large,
+    xl: typography.styles.body.large,
+  }[size];
+
   // Size variations
   const sizeStyles = {
     xs: {
       paddingHorizontal: spacing.base.sm,
       paddingVertical: spacing.base.xs,
       minHeight: spacing.sizing.input.sm - 8,
-      fontSize: typography.fontSize.sm,
     },
     sm: {
       paddingHorizontal: spacing.base.md,
       paddingVertical: spacing.base.sm,
       minHeight: spacing.sizing.input.sm,
-      fontSize: typography.fontSize.sm,
     },
     md: {
       paddingHorizontal: spacing.base.md,
       paddingVertical: spacing.base.md,
       minHeight: spacing.sizing.input.md,
-      fontSize: typography.fontSize.base,
     },
     lg: {
       paddingHorizontal: spacing.base.lg,
       paddingVertical: spacing.base.md,
       minHeight: spacing.sizing.input.lg,
-      fontSize: typography.fontSize.md,
     },
     xl: {
       paddingHorizontal: spacing.base.lg,
       paddingVertical: spacing.base.lg,
       minHeight: spacing.sizing.input.lg + 8,
-      fontSize: typography.fontSize.lg,
     },
   };
 
@@ -136,21 +141,15 @@ export const createInputStyles = (
 
   // Text styles
   const textStyle = {
-    fontFamily: typography.styles.body.medium.fontFamily,
-    fontSize: sizeStyles[size].fontSize,
-    fontWeight: typography.styles.body.medium.fontWeight,
-    lineHeight: typography.styles.body.medium.lineHeight, // Already absolute pixels (21), no multiplication needed
+    ...inputTextRole,
     color: state === 'disabled' ? colors.onSurfaceVariant : colors.base.neutral[900], // Darker color for better visibility
     flex: 1,
     textAlignVertical: 'center' as const,
     includeFontPadding: false,
   };
 
-  // Label styles
+  // Label styles: the type is the label.medium role, set by the Text atom.
   const labelStyle = {
-    fontFamily: typography.styles.label.medium.fontFamily,
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.styles.label.medium.fontWeight,
     color:
       state === 'error'
         ? colors.error
@@ -160,14 +159,10 @@ export const createInputStyles = (
     marginBottom: spacing.base.xs,
   };
 
-  // Helper/Error text styles
+  // Helper/Error text styles: the type is the body.small role, set by the Text atom.
   const helperTextStyle = {
-    fontFamily: typography.styles.body.small.fontFamily,
-    fontSize: typography.fontSize.xs,
-    fontWeight: typography.styles.body.small.fontWeight,
     color: state === 'error' ? colors.error : colors.onSurfaceVariant,
     marginTop: spacing.base.xs,
-    lineHeight: typography.styles.body.small.lineHeight, // Use body.small lineHeight directly (18px)
   };
 
   return StyleSheet.create({
@@ -237,7 +232,6 @@ export const createInputStyles = (
     },
     requiredAsterisk: {
       color: colors.error,
-      fontSize: typography.fontSize.sm,
     },
   });
 };

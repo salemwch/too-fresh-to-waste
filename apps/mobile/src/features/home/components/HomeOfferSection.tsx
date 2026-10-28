@@ -199,9 +199,7 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
       <View style={styles.section}>
         {/* Section Header */}
         <View style={styles.sectionHeader}>
-          <Text variant='title' size='lg' weight='semibold'>
-            {title}
-          </Text>
+          <Text variant='sectionTitle'>{title}</Text>
           {onSeeAllPress && (
             <Button
               variant='ghost'
@@ -242,9 +240,7 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
       <View style={styles.section}>
         {/* Section Header */}
         <View style={styles.sectionHeader}>
-          <Text variant='title' size='lg' weight='semibold'>
-            {title}
-          </Text>
+          <Text variant='sectionTitle'>{title}</Text>
           {onSeeAllPress && (
             <Button
               variant='ghost'
@@ -260,7 +256,7 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
 
         {/* Error State */}
         <Card style={styles.placeholderCard}>
-          <Text variant='body' size='md' color='error' align='center'>
+          <Text variant='body.medium' color='error' align='center'>
             {t('home.sectionLoadFailed')}
           </Text>
           <Button
@@ -287,9 +283,7 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
       <View style={styles.section}>
         {/* Section Header */}
         <View style={styles.sectionHeader}>
-          <Text variant='title' size='lg' weight='semibold'>
-            {title}
-          </Text>
+          <Text variant='sectionTitle'>{title}</Text>
           {onSeeAllPress && (
             <Button
               variant='ghost'
@@ -305,12 +299,11 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
 
         {/* Empty State */}
         <Card style={styles.placeholderCard}>
-          <Text variant='body' size='md' color='secondary' align='center'>
+          <Text variant='body.medium' color='secondary' align='center'>
             {emptyMessage}
           </Text>
           <Text
-            variant='body'
-            size='sm'
+            variant='body.small'
             color='secondary'
             align='center'
             style={styles.placeholderSubtext}
@@ -329,9 +322,7 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
     <View style={styles.section}>
       {/* Section Header */}
       <View style={styles.sectionHeader}>
-        <Text variant='title' size='lg' weight='semibold'>
-          {title}
-        </Text>
+        <Text variant='sectionTitle'>{title}</Text>
         {onSeeAllPress && (
           <Button
             variant='ghost'

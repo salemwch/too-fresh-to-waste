@@ -108,9 +108,7 @@ export const ConfirmCashSheet: React.FC<ConfirmCashSheetProps> = ({
     >
       {paidOnline ? (
         <View style={styles.notice}>
-          <Text variant='body' size='md'>
-            {t('driver.confirmOnlineBody')}
-          </Text>
+          <Text variant='body.medium'>{t('driver.confirmOnlineBody')}</Text>
         </View>
       ) : (
         <>
@@ -128,7 +126,7 @@ export const ConfirmCashSheet: React.FC<ConfirmCashSheetProps> = ({
           />
           {feedback?.kind === 'warning' ? (
             <View style={styles.warning} accessibilityLiveRegion='polite'>
-              <Text variant='body' size='sm' style={styles.warningText}>
+              <Text variant='body.small' style={styles.warningText}>
                 {feedback.text}
               </Text>
             </View>

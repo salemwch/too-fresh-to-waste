@@ -13,7 +13,9 @@
 
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 
 import { getBadgeTitleKey } from '@/features/loyalty/constants/badges';
 
@@ -81,17 +83,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: BORDER_CARD_LIGHT,
   },
-  rankNum: { fontSize: 12, fontWeight: '800', color: TEXT_MUTED },
+  rankNum: { color: TEXT_MUTED },
   rankNumMedal: { color: SURFACE },
 
   nameCol: { flex: 1, minWidth: 0 },
-  fullName: { fontSize: 14, fontWeight: '700', color: TEXT_PRIMARY },
+  fullName: { color: TEXT_PRIMARY },
   /**
    * Finding yourself in a long list is the row's second job. The border alone
    * is too quiet for that at a glance, so the name carries the accent too.
    */
-  fullNameMe: { fontWeight: '800', color: GOLD_INK },
-  badgeLabel: { fontSize: 12, color: TEXT_TERTIARY, marginTop: 1 },
+  /** Set in bold too, through the Text atom's `weight`. */
+  fullNameMe: { color: GOLD_INK },
+  badgeLabel: { color: TEXT_TERTIARY, marginTop: 1 },
 
   /**
    * Would win the grand prize if the season closed now (`prizeNow`): a word,
@@ -109,11 +112,11 @@ const styles = StyleSheet.create({
   },
   chipPrize: { backgroundColor: GOLD_10, borderColor: GOLD_45 },
   chipBags: { borderColor: BORDER_CARD_LIGHT },
-  chipTxt: { fontSize: 10, fontWeight: '800' },
+  chipTxt: {},
   chipTxtPrize: { color: GOLD_INK },
   chipTxtBags: { color: TEXT_MUTED },
 
-  ptsText: { fontSize: 14, fontWeight: '800', color: TEXT_PRIMARY },
+  ptsText: { color: TEXT_PRIMARY },
   ptsTextChampion: { color: CHAMPION_GOLD },
 });
 
@@ -152,7 +155,9 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
       ]}
     >
       <View style={[styles.rankChip, medal != null && { backgroundColor: medal.chip }]}>
-        <Text style={[styles.rankNum, medal != null && styles.rankNumMedal]}>{entry.rank}</Text>
+        <Text variant='number' style={[styles.rankNum, medal != null && styles.rankNumMedal]}>
+          {entry.rank}
+        </Text>
       </View>
 
       <UserAvatar
@@ -163,11 +168,16 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
       />
 
       <View style={styles.nameCol}>
-        <Text style={[styles.fullName, entry.isCurrentUser && styles.fullNameMe]} numberOfLines={1}>
+        <Text
+          variant='cardTitle'
+          {...(entry.isCurrentUser ? { weight: 'bold' as const } : {})}
+          style={[styles.fullName, entry.isCurrentUser && styles.fullNameMe]}
+          numberOfLines={1}
+        >
           {name.firstName} {name.lastName}
         </Text>
         {entry.currentBadge != null && (
-          <Text style={styles.badgeLabel} numberOfLines={1}>
+          <Text variant='body.small' style={styles.badgeLabel} numberOfLines={1}>
             {badgeTitleKey != null ? t(badgeTitleKey) : entry.currentBadge}
           </Text>
         )}
@@ -181,18 +191,20 @@ const LeaderboardRowComponent: React.FC<LeaderboardRowProps> = ({
           accessibilityHint={t('leaderboard.a11yPrizeChipHint')}
           testID='leaderboard-row-prize-chip'
         >
-          <Text style={[styles.chipTxt, styles.chipTxtPrize]}>{t('leaderboard.prizeChip')}</Text>
+          <Text variant='label.small' weight='bold' style={[styles.chipTxt, styles.chipTxtPrize]}>
+            {t('leaderboard.prizeChip')}
+          </Text>
         </View>
       )}
       {entry.isCurrentUser && bagsToQualify !== null && bagsToQualify > 0 && (
         <View style={[styles.chip, styles.chipBags]} testID='leaderboard-row-bags-chip'>
-          <Text style={[styles.chipTxt, styles.chipTxtBags]}>
+          <Text variant='label.small' weight='bold' style={[styles.chipTxt, styles.chipTxtBags]}>
             {t('leaderboard.bagsToGoChip', { count: bagsToQualify })}
           </Text>
         </View>
       )}
 
-      <Text style={[styles.ptsText, entry.rank === 1 && styles.ptsTextChampion]}>
+      <Text variant='number' style={[styles.ptsText, entry.rank === 1 && styles.ptsTextChampion]}>
         {t('leaderboard.pointsCompact', {
           count: entry.totalPoints,
           formatted: entry.totalPoints.toLocaleString(i18n.language),

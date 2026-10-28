@@ -94,12 +94,11 @@ export const LoyaltyScreen: React.FC<LoyaltyScreenProps> = ({ navigation, route 
     return (
       <View style={[styles.centerContainer, { backgroundColor: theme.colors.background }]}>
         <Icon name='alert-circle-outline' family='Ionicons' size={48} color={theme.colors.error} />
-        <Text variant='body' size='md' color='secondary' style={styles.errorText}>
+        <Text variant='body.medium' color='secondary' style={styles.errorText}>
           {t('loyalty.loadFailed')}
         </Text>
         <Text
-          variant='body'
-          size='sm'
+          variant='button'
           color='primary'
           style={styles.retryText}
           accessibilityRole='button'

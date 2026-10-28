@@ -17,11 +17,11 @@ import { resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
 
 import { SkeletonLeaderboardScreen } from '../components/SkeletonLeaderboardScreen';
 
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import { useMonthlyBagGoal } from '@/features/home/hooks/useMonthlyBagGoal';
 import { useLoyaltyAccount } from '@/features/loyalty/hooks/useLoyalty';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -391,7 +391,7 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         {prizesKnown && item.rank === cutAfterRank + 1 && (
           <View style={styles.cutline}>
             <View style={styles.cutlineRule} />
-            <Text style={styles.cutlineText}>
+            <Text variant='label.medium' weight='bold' style={styles.cutlineText}>
               {t('leaderboard.discountBand', { rank: item.rank, percent: discountPercent })}
             </Text>
             <View style={styles.cutlineRule} />
@@ -415,10 +415,16 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
       isError ? null : (
         <View style={styles.emptyState}>
           <Icon name='trophy-outline' family='Ionicons' size={48} color={TEXT_MUTED} />
-          <Text style={styles.emptyTitle}>{t('leaderboard.emptyTitle')}</Text>
-          <Text style={styles.emptyBody}>{t('leaderboard.emptyBody')}</Text>
+          <Text variant='cardTitle' style={styles.emptyTitle}>
+            {t('leaderboard.emptyTitle')}
+          </Text>
+          <Text variant='body.medium' style={styles.emptyBody}>
+            {t('leaderboard.emptyBody')}
+          </Text>
           <Pressable style={styles.emptyCta} onPress={handleFindBag} accessibilityRole='button'>
-            <Text style={styles.emptyCtaTxt}>{t('leaderboard.emptyCta')}</Text>
+            <Text variant='button' style={styles.emptyCtaTxt}>
+              {t('leaderboard.emptyCta')}
+            </Text>
           </Pressable>
         </View>
       ),
@@ -455,14 +461,20 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityRole='button'
           >
             <Icon name='refresh-outline' family='Ionicons' size={28} color={TEXT_MUTED} />
-            <Text style={styles.errorText}>{t('leaderboard.prizesLoadError')}</Text>
+            <Text variant='body.medium' style={styles.errorText}>
+              {t('leaderboard.prizesLoadError')}
+            </Text>
           </Pressable>
         )}
         {noSeason && (
           <View style={styles.emptyState}>
             <Icon name='trophy-outline' family='Ionicons' size={48} color={TEXT_MUTED} />
-            <Text style={styles.emptyTitle}>{t('leaderboard.noSeasonTitle')}</Text>
-            <Text style={styles.emptyBody}>{t('leaderboard.noSeasonBody')}</Text>
+            <Text variant='cardTitle' style={styles.emptyTitle}>
+              {t('leaderboard.noSeasonTitle')}
+            </Text>
+            <Text variant='body.medium' style={styles.emptyBody}>
+              {t('leaderboard.noSeasonBody')}
+            </Text>
           </View>
         )}
 
@@ -471,8 +483,10 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* Section header for list */}
         <View style={styles.listHeader}>
-          <Text style={styles.listTitle}>{t('leaderboard.rankings')}</Text>
-          <Text style={styles.listMeta}>
+          <Text variant='sectionTitle' style={styles.listTitle}>
+            {t('leaderboard.rankings')}
+          </Text>
+          <Text variant='label.medium' weight='semibold' style={styles.listMeta}>
             {t('leaderboard.participantCount', {
               count: data?.pages[0]?.total ?? allEntries.length,
             })}
@@ -482,14 +496,18 @@ export const LeaderboardScreen: React.FC<Props> = ({ navigation }) => {
         {/* Names the winning band before the first row, so the medals below
             are read as a prize tier rather than as decoration. */}
         {prizesKnown && allEntries.length > 0 && (
-          <Text style={styles.winBand}>{t('leaderboard.winningBand', { count: prizeRanks })}</Text>
+          <Text variant='badge' style={styles.winBand}>
+            {t('leaderboard.winningBand', { count: prizeRanks })}
+          </Text>
         )}
 
         {/* Error state */}
         {isError && (
           <Pressable style={styles.centerState} onPress={handleRetry} accessibilityRole='button'>
             <Icon name='refresh-outline' family='Ionicons' size={28} color={TEXT_MUTED} />
-            <Text style={styles.errorText}>{t('leaderboard.tapToRetry')}</Text>
+            <Text variant='body.medium' style={styles.errorText}>
+              {t('leaderboard.tapToRetry')}
+            </Text>
           </Pressable>
         )}
       </View>
@@ -701,15 +719,12 @@ const styles = StyleSheet.create({
     marginBottom: sp[3],
     marginTop: sp.xs,
   },
-  listTitle: { fontSize: 20, fontWeight: '800', color: TEXT_PRIMARY },
-  listMeta: { fontSize: 12, color: TEXT_MUTED, fontWeight: '600' },
+  listTitle: { color: TEXT_PRIMARY },
+  listMeta: { color: TEXT_MUTED },
 
   winBand: {
     paddingHorizontal: sp[5],
     marginBottom: sp.sm,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: GOLD_INK,
   },
@@ -722,19 +737,19 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   cutlineRule: { flex: 1, height: 1, backgroundColor: DIVIDER },
-  cutlineText: { fontSize: 12, fontWeight: '700', color: TEXT_MUTED },
+  cutlineText: { color: TEXT_MUTED },
 
   // ── States ──
   centerState: { alignItems: 'center', paddingVertical: 40, gap: 8 },
-  errorText: { fontSize: 14, color: TEXT_MUTED, textAlign: 'center' },
+  errorText: { color: TEXT_MUTED, textAlign: 'center' },
   emptyState: {
     alignItems: 'center',
     paddingHorizontal: sp[5],
     paddingVertical: sp.xl,
     gap: sp.sm,
   },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: TEXT_PRIMARY, textAlign: 'center' },
-  emptyBody: { fontSize: 14, color: TEXT_MUTED, textAlign: 'center' },
+  emptyTitle: { color: TEXT_PRIMARY, textAlign: 'center' },
+  emptyBody: { color: TEXT_MUTED, textAlign: 'center' },
   loadMoreSpinner: { alignItems: 'center', paddingVertical: 16 },
   emptyCta: {
     flexDirection: 'row',
@@ -750,8 +765,6 @@ const styles = StyleSheet.create({
     borderColor: GOLD_15,
   },
   emptyCtaTxt: {
-    fontSize: 12,
-    fontWeight: '700',
     color: CHAMPION_GOLD,
   },
 });

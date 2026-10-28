@@ -52,20 +52,19 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
         }
       >
         <Card style={styles.card}>
-          <Text variant='headline' size='lg' weight='bold' style={styles.title}>
+          <Text variant='screenTitle' style={styles.title}>
             {t('orders.historyTitle')}
           </Text>
 
           <View style={styles.emptyState}>
-            <Text variant='display' size='xl' style={styles.emptyStateIcon}>
+            <Text variant='headline.small' style={styles.emptyStateIcon}>
               📜
             </Text>
-            <Text variant='body' size='md' align='center' color='secondary'>
+            <Text variant='body.medium' align='center' color='secondary'>
               {t('orders.historyEmpty')}
             </Text>
             <Text
-              variant='body'
-              size='sm'
+              variant='body.small'
               align='center'
               color='secondary'
               style={styles.emptyStateNote}

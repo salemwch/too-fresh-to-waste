@@ -8,7 +8,9 @@
 import { MIN_BAGS_FOR_DISCOUNT, resolveSeasonDiscountPercent } from '@foodwaste/shared';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -59,8 +61,6 @@ const styles = StyleSheet.create({
     marginBottom: sp[5],
   },
   title: {
-    fontSize: 18,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     marginBottom: sp[3],
   },
@@ -77,8 +77,8 @@ const styles = StyleSheet.create({
     backgroundColor: PRIMARY,
     marginTop: 6,
   },
-  goalTxt: { flex: 1, fontSize: 14, color: TEXT_SECONDARY, lineHeight: 20 },
-  goalBold: { fontWeight: '700', color: TEXT_PRIMARY },
+  goalTxt: { flex: 1, color: TEXT_SECONDARY },
+  goalBold: { color: TEXT_PRIMARY },
   divider: {
     height: 1,
     backgroundColor: BORDER_SUBTLE,
@@ -99,15 +99,13 @@ const styles = StyleSheet.create({
   },
   tierIconPhone: { backgroundColor: `${PRIMARY}12` },
   tierIconDiscount: { backgroundColor: DISCOUNT_TINT },
-  tierEmoji: { fontSize: 22 },
+  tierEmoji: {},
   tierInfo: { flex: 1 },
-  tierTitle: { fontSize: 15, fontWeight: '700', color: TEXT_PRIMARY, marginBottom: 2 },
-  tierRank: { fontSize: 12, color: PRIMARY, fontWeight: '600', marginBottom: 4 },
-  tierDesc: { fontSize: 13, color: TEXT_SECONDARY, lineHeight: 19 },
-  note: { fontSize: 13, color: TEXT_TERTIARY, lineHeight: 19, marginBottom: sp[3] },
+  tierTitle: { color: TEXT_PRIMARY, marginBottom: 2 },
+  tierRank: { color: PRIMARY, marginBottom: 4 },
+  tierDesc: { color: TEXT_SECONDARY },
+  note: { color: TEXT_TERTIARY, marginBottom: sp[3] },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     marginBottom: 6,
   },
@@ -117,12 +115,10 @@ const styles = StyleSheet.create({
     gap: sp[3],
     paddingVertical: 8,
   },
-  prizeEmoji: { fontSize: 20, width: 26, textAlign: 'center' },
-  prizeName: { fontSize: 14, fontWeight: '600', color: TEXT_PRIMARY },
-  prizeValue: { fontSize: 12, color: TEXT_TERTIARY, marginTop: 1 },
+  prizeEmoji: { width: 26, textAlign: 'center' },
+  prizeName: { color: TEXT_PRIMARY },
+  prizeValue: { color: TEXT_TERTIARY, marginTop: 1 },
   electedBadge: {
-    fontSize: 10,
-    fontWeight: '700',
     color: PRIMARY,
     backgroundColor: `${PRIMARY}12`,
     paddingHorizontal: 8,
@@ -150,7 +146,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  btnTxt: { fontSize: 15, fontWeight: '700', color: TEXT_WHITE },
+  btnTxt: { color: TEXT_WHITE },
 });
 
 export interface PrizeInfoModalProps {
@@ -224,17 +220,21 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
           >
-            <Text style={styles.title}>{t('leaderboard.howGrandPrizeWorks')}</Text>
+            <Text variant='sectionTitle' style={styles.title}>
+              {t('leaderboard.howGrandPrizeWorks')}
+            </Text>
 
             <View style={styles.goalRow}>
               <View style={styles.goalDot} />
-              <Text style={styles.goalTxt}>
+              <Text variant='body.medium' style={styles.goalTxt}>
                 {daysLeft != null && daysLeft > 0 ? (
-                  <Text style={styles.goalBold}>
+                  <Text variant='body.medium' weight='bold' style={styles.goalBold}>
                     {t('leaderboard.prizesUnlockIn', { count: daysLeft })}
                   </Text>
                 ) : (
-                  <Text style={styles.goalBold}>{t('leaderboard.prizeDropLive')}</Text>
+                  <Text variant='body.medium' weight='bold' style={styles.goalBold}>
+                    {t('leaderboard.prizeDropLive')}
+                  </Text>
                 )}
               </Text>
             </View>
@@ -243,16 +243,18 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
 
             <View style={styles.tier}>
               <View style={[styles.tierIcon, styles.tierIconPhone]}>
-                <Text style={styles.tierEmoji}>{grandPrize.icon}</Text>
+                <Text variant='sectionTitle' style={styles.tierEmoji}>
+                  {grandPrize.icon}
+                </Text>
               </View>
               <View style={styles.tierInfo}>
-                <Text style={styles.tierTitle}>
+                <Text variant='cardTitle' style={styles.tierTitle}>
                   {grandPrize.name ?? t('leaderboard.prizeVotedByCommunity')}
                 </Text>
-                <Text style={styles.tierRank}>
+                <Text variant='label.medium' weight='semibold' style={styles.tierRank}>
                   {t('leaderboard.grandPrizeRank', { count: prizeRanks })}
                 </Text>
-                <Text style={styles.tierDesc}>
+                <Text variant='body.small' style={styles.tierDesc}>
                   {grandPrize.name
                     ? t('leaderboard.grandPrizeDesc', { count: prizeRanks })
                     : t('leaderboard.grandPrizeUndecidedDesc', { count: prizeRanks })}
@@ -262,14 +264,18 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
 
             <View style={styles.tier}>
               <View style={[styles.tierIcon, styles.tierIconDiscount]}>
-                <Text style={styles.tierEmoji}>🎁</Text>
+                <Text variant='sectionTitle' style={styles.tierEmoji}>
+                  🎁
+                </Text>
               </View>
               <View style={styles.tierInfo}>
-                <Text style={styles.tierTitle}>{t('leaderboard.prizeDiscount', { percent })}</Text>
-                <Text style={styles.tierRank}>
+                <Text variant='cardTitle' style={styles.tierTitle}>
+                  {t('leaderboard.prizeDiscount', { percent })}
+                </Text>
+                <Text variant='label.medium' weight='semibold' style={styles.tierRank}>
                   {t('leaderboard.prizeDiscountRank', { rank: firstDiscountRank(prizeRanks) })}
                 </Text>
-                <Text style={styles.tierDesc}>
+                <Text variant='body.small' style={styles.tierDesc}>
                   {t('leaderboard.prizeDiscountDesc', { percent })}
                 </Text>
               </View>
@@ -280,7 +286,9 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
             {seasonRule && ruleDates && (
               <View testID='prize-info-season-rule'>
                 <View style={styles.divider} />
-                <Text style={styles.sectionTitle}>{t('leaderboard.whoCanWinTitle')}</Text>
+                <Text variant='cardTitle' style={styles.sectionTitle}>
+                  {t('leaderboard.whoCanWinTitle')}
+                </Text>
                 {[
                   t('leaderboard.qualifyRule', {
                     count: seasonRule.minimumBags,
@@ -293,7 +301,9 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
                 ].map(rule => (
                   <View key={rule} style={styles.ruleRow}>
                     <View style={styles.ruleDot} />
-                    <Text style={styles.goalTxt}>{rule}</Text>
+                    <Text variant='body.medium' style={styles.goalTxt}>
+                      {rule}
+                    </Text>
                   </View>
                 ))}
               </View>
@@ -304,19 +314,31 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
             {ballotPrizes.length > 0 && (
               <>
                 <View style={styles.divider} />
-                <Text style={styles.sectionTitle}>{t('leaderboard.whatYouCanWin')}</Text>
-                <Text style={styles.note}>
+                <Text variant='cardTitle' style={styles.sectionTitle}>
+                  {t('leaderboard.whatYouCanWin')}
+                </Text>
+                <Text variant='body.small' style={styles.note}>
                   {t('leaderboard.ballotExplainer', { count: ballotPrizes.length })}
                 </Text>
                 {ballotPrizes.map(prize => (
                   <View key={prize.id} style={styles.prizeRow}>
-                    <Text style={styles.prizeEmoji}>{prize.icon}</Text>
+                    <Text variant='sectionTitle' style={styles.prizeEmoji}>
+                      {prize.icon}
+                    </Text>
                     <View style={styles.tierInfo}>
-                      <Text style={styles.prizeName}>{prize.name}</Text>
-                      {prize.value ? <Text style={styles.prizeValue}>{prize.value}</Text> : null}
+                      <Text variant='cardTitle' style={styles.prizeName}>
+                        {prize.name}
+                      </Text>
+                      {prize.value ? (
+                        <Text variant='body.small' style={styles.prizeValue}>
+                          {prize.value}
+                        </Text>
+                      ) : null}
                     </View>
                     {prize.isElected && (
-                      <Text style={styles.electedBadge}>{t('leaderboard.electedBadge')}</Text>
+                      <Text variant='badge' style={styles.electedBadge}>
+                        {t('leaderboard.electedBadge')}
+                      </Text>
                     )}
                   </View>
                 ))}
@@ -324,11 +346,15 @@ export const PrizeInfoModal: React.FC<PrizeInfoModalProps> = ({
             )}
 
             <View style={styles.divider} />
-            <Text style={styles.note}>{t('leaderboard.rankingNote')}</Text>
+            <Text variant='body.small' style={styles.note}>
+              {t('leaderboard.rankingNote')}
+            </Text>
           </ScrollView>
 
           <Pressable style={styles.btn} onPress={onClose} accessibilityRole='button'>
-            <Text style={styles.btnTxt}>{t('leaderboard.gotItExclaim')}</Text>
+            <Text variant='button' style={styles.btnTxt}>
+              {t('leaderboard.gotItExclaim')}
+            </Text>
           </Pressable>
         </Pressable>
       </Pressable>

@@ -78,16 +78,21 @@ export const LocationHeader: React.FC<LocationHeaderProps> = ({ onPress }) => {
       {/* Location Text Container */}
       <View style={styles.locationTextContainer}>
         {/* "Chosen Location" Label */}
-        <Text color={theme.colors.onSurfaceVariant} style={styles.locationLabel}>
+        <Text
+          variant='label.small'
+          color={theme.colors.onSurfaceVariant}
+          style={styles.locationLabel}
+        >
           {t('location.chosenLocation')}
         </Text>
 
         {/* Location Name - Pre-formatted from selector ✅ */}
         <Text
+          variant='body.medium'
+          weight='semibold'
           numberOfLines={1}
           ellipsizeMode='tail'
           color={theme.colors.onSurface}
-          style={styles.locationText}
         >
           {formattedLocationDisplay}
         </Text>
@@ -125,24 +130,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   /*
-   * No hardcoded `lineHeight` on either of these.
-   *
-   * `fontSize` is scaled by the OS accessibility setting; a literal
-   * `lineHeight` is not. At a 2.0x system font scale these were 20px and 28px
-   * of glyph inside 12px and 18px line boxes, so both lines were clipped.
-   * Device-verified on 2026-08-30.
-   *
-   * Letting React Native derive the line height from the (already scaled) font
-   * keeps the ratio correct at every scale. At 1.0x the derived values are
-   * within a pixel of the literals they replace, so the header looks the same.
+   * Type from the roles (label.small over body.medium semibold, DESIGN.md
+   * §3.4), line height included. The 2026-08-30 note here found a literal
+   * line height clipped at a 2.0x system font scale; the roles carry one, so
+   * that check now belongs to the roles, not to this header.
    */
   locationLabel: {
-    fontSize: 10,
-    fontWeight: '500',
     marginBottom: 2,
-  },
-  locationText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
 });

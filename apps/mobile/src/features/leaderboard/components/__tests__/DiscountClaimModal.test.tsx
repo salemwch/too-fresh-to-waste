@@ -11,8 +11,10 @@
  * The seam is the HTTP client: the real query, unwrap and render all run.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 import i18n from '@/i18n';
 import ar from '@/i18n/locales/ar.json';
@@ -20,6 +22,13 @@ import ar from '@/i18n/locales/ar.json';
 import { DiscountClaimModal } from '../DiscountClaimModal';
 
 import type { GrandPrizeMiss, PrizeClaimResponse } from '@foodwaste/shared';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 const mockGet = jest.fn();
 jest.mock('@/services/apiClient', () => ({
@@ -32,7 +41,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('@/design-system/components/atoms', () => ({ Icon: () => null }));
+// The real Text atom: it is what sets each role's type.
+jest.mock('@/design-system/components/atoms', () => ({
+  Icon: () => null,
+  Text: jest.requireActual<typeof import('@/design-system/components/atoms/Text')>(
+    '@/design-system/components/atoms/Text',
+  ).Text,
+}));
 
 interface Establishment {
   _id: string;

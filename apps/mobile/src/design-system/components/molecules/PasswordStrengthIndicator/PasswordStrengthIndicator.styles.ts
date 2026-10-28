@@ -49,7 +49,6 @@ export const createPasswordStrengthIndicatorStyles = (
     },
     dropdownRuleText: {
       flex: 1,
-      fontSize: 10,
       color: theme.colors.onSurface,
     },
     dropdownProgressBarContainer: {
@@ -71,8 +70,6 @@ export const createPasswordStrengthIndicatorStyles = (
       borderColor: theme.colors.success,
     },
     successCueText: {
-      fontSize: 10,
-      fontWeight: '600',
       color: theme.colors.onSuccessContainer,
       marginStart: 6,
     },
@@ -86,19 +83,7 @@ export const createPasswordStrengthIndicatorStyles = (
       marginBottom: theme.spacing.xs,
     },
     strengthLabel: {
-      fontSize: 14,
-      fontWeight: '600',
       color: theme.colors.onSurface,
-    },
-    strengthScore: {
-      fontSize: 12,
-      fontWeight: '500',
-    },
-    crackTimeText: {
-      fontSize: 11,
-      color: theme.colors.onSurfaceVariant,
-      marginTop: theme.spacing.xs,
-      fontStyle: 'italic',
     },
     progressBarWrapper: {
       height: 8,
@@ -110,8 +95,6 @@ export const createPasswordStrengthIndicatorStyles = (
       marginTop: theme.spacing.sm,
     },
     rulesSectionTitle: {
-      fontSize: 13,
-      fontWeight: '600',
       color: theme.colors.onSurface,
       marginBottom: theme.spacing.sm,
     },
@@ -139,12 +122,11 @@ export const createPasswordStrengthIndicatorStyles = (
     },
     ruleText: {
       flex: 1,
-      fontSize: 13,
       color: theme.colors.onSurface,
     },
+    // Met rules are set in the medium weight by the Text atom's `weight`.
     ruleTextMet: {
       color: theme.colors.onSurface,
-      fontWeight: '500',
     },
     ruleTextUnmet: {
       color: theme.colors.onSurfaceVariant,
@@ -159,13 +141,11 @@ export const createPasswordStrengthIndicatorStyles = (
       backgroundColor: theme.colors.surfaceVariant,
     },
     feedbackText: {
-      fontSize: 12,
       color: theme.colors.onSurfaceVariant,
-      lineHeight: 16,
     },
+    // Medium weight once valid, through the Text atom's `weight`.
     feedbackTextSuccess: {
       color: theme.colors.primary,
-      fontWeight: '500',
     },
     feedbackTextWarning: {
       color: theme.colors.error, // Use error color as warning
@@ -179,12 +159,6 @@ export const createPasswordStrengthIndicatorStyles = (
       borderTopWidth: 1,
       borderTopColor: theme.colors.outlineVariant,
     },
-    advancedRulesTitle: {
-      fontSize: 12,
-      fontWeight: '600',
-      color: theme.colors.onSurfaceVariant,
-      marginBottom: theme.spacing.xs,
-    },
     warningBanner: {
       marginTop: theme.spacing.md,
       padding: theme.spacing.sm,
@@ -197,9 +171,7 @@ export const createPasswordStrengthIndicatorStyles = (
     },
     warningBannerText: {
       flex: 1,
-      fontSize: 12,
       color: theme.colors.onWarningContainer,
       marginStart: theme.spacing.sm,
-      lineHeight: 16,
     },
   });

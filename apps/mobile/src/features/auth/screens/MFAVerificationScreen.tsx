@@ -28,6 +28,7 @@ import type {
   MFAVerificationRouteProp,
 } from '@/navigation/types';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 const { base: sp } = spacingTokens;
 
@@ -199,25 +200,19 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
           </View>
 
           {/* Title */}
-          <Text variant='headline' size='lg' weight='semibold' align='center' style={styles.title}>
+          <Text variant='screenTitle' align='center' style={styles.title}>
             {t('mfa.title')}
           </Text>
 
           {/* Description */}
-          <Text
-            variant='body'
-            size='md'
-            color='secondary'
-            align='center'
-            style={styles.description}
-          >
+          <Text variant='body.medium' color='secondary' align='center' style={styles.description}>
             {t('mfa.description')}
           </Text>
 
           {/* Error Banner */}
           {hasErrorMessage && (
             <View style={[styles.errorBanner, { backgroundColor: theme.colors.errorContainer }]}>
-              <Text variant='body' size='sm' style={{ color: theme.colors.onErrorContainer }}>
+              <Text variant='body.small' style={{ color: theme.colors.onErrorContainer }}>
                 {resolveAuthError(t, error)}
               </Text>
             </View>
@@ -292,16 +287,10 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
               color={theme.colors.onSurfaceVariant}
             />
             <View style={styles.helpTextContainer}>
-              <Text
-                variant='body'
-                size='xs'
-                weight='medium'
-                color='secondary'
-                style={styles.helpTitle}
-              >
+              <Text variant='label.medium' color='secondary' style={styles.helpTitle}>
                 {t('mfa.helpTitle')}
               </Text>
-              <Text variant='body' size='xs' color='secondary' style={styles.helpText}>
+              <Text variant='body.small' color='secondary' style={styles.helpText}>
                 {t('mfa.helpTips')}
               </Text>
             </View>
@@ -321,8 +310,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
           >
             <Icon name='arrow-back' family='Ionicons' size={20} color={theme.colors.primary} />
             <Text
-              variant='body'
-              size='sm'
+              variant='body.small'
               color='primary'
               weight='medium'
               style={styles.backToLoginText}
@@ -340,7 +328,7 @@ export const MFAVerificationScreen: React.FC<MFAVerificationScreenProps> = ({
             size={16}
             color={theme.colors.onSurfaceVariant}
           />
-          <Text variant='body' size='xs' color='secondary' style={styles.securityText}>
+          <Text variant='body.small' color='secondary' style={styles.securityText}>
             {t('mfa.securityNote')}
           </Text>
         </View>
@@ -377,7 +365,6 @@ const styles = StyleSheet.create({
   },
   description: {
     marginBottom: 32,
-    lineHeight: 22,
   },
   errorBanner: {
     padding: sp[3],
@@ -394,8 +381,9 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 12,
     borderWidth: 2,
-    fontSize: 24,
-    fontWeight: 'bold',
+    // One code digit: the stat role, spread because a TextInput cannot take
+    // the Text atom.
+    ...typographyTokens.styles.role.stat,
     textAlign: 'center',
   },
   codeInputFocused: {
@@ -424,9 +412,7 @@ const styles = StyleSheet.create({
   helpTitle: {
     marginBottom: 8,
   },
-  helpText: {
-    lineHeight: 18,
-  },
+  helpText: {},
   divider: {
     marginBottom: 16,
   },
@@ -450,6 +436,5 @@ const styles = StyleSheet.create({
   securityText: {
     flex: 1,
     marginStart: 8,
-    lineHeight: 18,
   },
 });

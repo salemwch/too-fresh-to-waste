@@ -1,11 +1,11 @@
 import React, { memo, useCallback } from 'react';
 import { readingGradient } from '@/utils/rtl';
 import { useTranslation } from 'react-i18next';
-import { View, Text, StyleSheet, Pressable, Image } from 'react-native';
+import { View, StyleSheet, Pressable, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
 import { useDonationStats } from '../hooks/useDonations';
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import {
@@ -89,16 +89,19 @@ const ImpactBannerComponent: React.FC<ImpactBannerProps> = ({ onExpand }) => {
             already carries that note.
           */}
           <View style={styles.textContent}>
-            <Text style={styles.title} numberOfLines={2}>
+            <Text variant='cardTitle' style={styles.title} numberOfLines={2}>
               {t('home.impactTitle')}
             </Text>
-            <Text style={styles.amountLine} numberOfLines={1}>
-              <Text style={styles.amount}>
+            <Text variant='body.small' style={styles.amountLine} numberOfLines={1}>
+              <Text variant='body.small' weight='bold' style={styles.amount}>
                 {totalDonations.toFixed(2)} {currency}
               </Text>
-              <Text style={styles.amountSuffix}> {t('home.raisedSoFar')}</Text>
+              <Text variant='body.small' style={styles.amountSuffix}>
+                {' '}
+                {t('home.raisedSoFar')}
+              </Text>
             </Text>
-            <Text style={styles.contributorLine} numberOfLines={1}>
+            <Text variant='body.small' style={styles.contributorLine} numberOfLines={1}>
               {t('home.contributorCount', { count: contributorCount })}
             </Text>
           </View>
@@ -146,29 +149,20 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontSize: 15,
-    fontWeight: '600',
     color: COLORS.textPrimary,
-    lineHeight: 20,
     marginBottom: 4,
   },
   amountLine: {
-    fontSize: 13,
-    lineHeight: 18,
     marginBottom: 2,
   },
   amount: {
-    fontWeight: '700',
     color: COLORS.success,
   },
   amountSuffix: {
-    fontWeight: '400',
     color: COLORS.textSecondary,
   },
   contributorLine: {
-    fontSize: 12,
     color: COLORS.textSecondary,
-    lineHeight: 17,
   },
   chevronBtn: {
     width: 36,

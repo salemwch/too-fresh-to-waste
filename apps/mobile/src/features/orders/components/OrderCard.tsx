@@ -274,7 +274,9 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
     >
       {/* ── Status Badge (absolute top-right) ── */}
       <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
-        <Text style={[styles.statusText, { color: statusConfig.text }]}>{statusLabel}</Text>
+        <Text variant='badge' style={{ color: statusConfig.text }}>
+          {statusLabel}
+        </Text>
       </View>
 
       {/* ── Top Row: Image + Info ── */}
@@ -304,13 +306,15 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
 
         {/* Info */}
         <View style={styles.infoColumn}>
-          <Text style={styles.offerTitle} numberOfLines={1}>
+          <Text variant='cardTitle' style={styles.offerTitle} numberOfLines={1}>
             {firstItem?.offerTitle ?? t('offers.types.surprise_bag')}
           </Text>
-          <Text style={styles.establishmentName} numberOfLines={1}>
+          <Text variant='body.small' style={styles.establishmentName} numberOfLines={1}>
             {establishmentName}
           </Text>
-          <Text style={styles.orderNumber}>#{order.orderNumber}</Text>
+          <Text variant='label.medium' style={styles.orderNumber}>
+            #{order.orderNumber}
+          </Text>
         </View>
       </View>
 
@@ -323,7 +327,7 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
             size={16}
             color={colorTokens.base.neutral[700]}
           />
-          <Text style={styles.pickupText}>
+          <Text variant='body.small' style={styles.pickupText}>
             {t('orders.pickupWindow', {
               date: pickupDateLabel,
               start: startTime,
@@ -333,7 +337,9 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
           {withinPickupWindow && (
             <View style={styles.goNowContainer}>
               <PulsingDot />
-              <Text style={styles.goNowText}>{t('orders.goNow')}</Text>
+              <Text variant='badge' style={styles.goNowText}>
+                {t('orders.goNow')}
+              </Text>
             </View>
           )}
         </View>
@@ -345,7 +351,9 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
             size={16}
             color={colorTokens.light.onSurfaceVariant}
           />
-          <Text style={styles.pickupText}>{t('orders.pickupTimePending')}</Text>
+          <Text variant='body.small' style={styles.pickupText}>
+            {t('orders.pickupTimePending')}
+          </Text>
         </View>
       )}
 
@@ -354,11 +362,17 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
 
       {/* ── Bottom Row: Quantity + Pricing ── */}
       <View style={styles.bottomRow}>
-        <Text style={styles.quantityText}>{t('orders.bagQuantity', { count: totalQuantity })}</Text>
+        <Text variant='number' style={styles.quantityText}>
+          {t('orders.bagQuantity', { count: totalQuantity })}
+        </Text>
 
         <View style={styles.priceContainer}>
-          {hasDiscount && <Text style={styles.originalPrice}>{originalTotal.toFixed(2)}</Text>}
-          <Text style={styles.activePrice}>
+          {hasDiscount && (
+            <Text variant='priceOriginal' style={styles.originalPrice}>
+              {originalTotal.toFixed(2)}
+            </Text>
+          )}
+          <Text variant='price' style={styles.activePrice}>
             {(order.pricing?.total ?? 0).toFixed(2)} {currency}
           </Text>
         </View>
@@ -408,12 +422,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderRadius: 8,
       zIndex: 1,
     },
-    statusText: {
-      fontSize: 11,
-      fontWeight: '700',
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-    },
 
     // Top row
     topRow: {
@@ -443,20 +451,13 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       justifyContent: 'center',
     },
     offerTitle: {
-      fontSize: 16,
-      fontWeight: '700',
       color: c.onBackground,
-      lineHeight: 22,
     },
     establishmentName: {
-      fontSize: 13,
-      fontWeight: '500',
       color: c.onSurfaceVariant,
       marginTop: 2,
     },
     orderNumber: {
-      fontSize: 12,
-      fontWeight: '600',
       color: colorTokens.light.onSurfaceVariant,
       marginTop: 2,
     },
@@ -468,8 +469,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       marginBottom: sp[3],
     },
     pickupText: {
-      fontSize: 13,
-      fontWeight: '500',
       color: c.onSurfaceVariant,
       marginStart: 6,
       flex: 1,
@@ -484,12 +483,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       marginStart: 8,
     },
     goNowText: {
-      fontSize: 11,
-      fontWeight: '800',
       color: SUCCESS_TEXT,
       marginStart: 4,
-      textTransform: 'uppercase',
-      letterSpacing: 0.3,
     },
     pulsingDot: {
       width: 6,
@@ -514,8 +509,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       alignItems: 'center',
     },
     quantityText: {
-      fontSize: 14,
-      fontWeight: '600',
       color: c.onSurfaceVariant,
     },
     priceContainer: {
@@ -524,14 +517,10 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       gap: 8,
     },
     originalPrice: {
-      fontSize: 13,
-      fontWeight: '500',
       color: colorTokens.light.onSurfaceVariant,
       textDecorationLine: 'line-through',
     },
     activePrice: {
-      fontSize: 16,
-      fontWeight: '800',
       color: c.primary,
     },
   }),

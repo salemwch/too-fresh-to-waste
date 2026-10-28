@@ -17,7 +17,7 @@ export const createBadgeStyles = (
   color?: string,
   borderColor?: string,
 ) => {
-  const { colors, spacing, typography } = theme;
+  const { colors, spacing } = theme;
 
   // Size variations
   const sizeStyles = {
@@ -25,35 +25,30 @@ export const createBadgeStyles = (
       paddingHorizontal: spacing.base.xs,
       paddingVertical: spacing.base.xxs,
       minHeight: spacing.sizing.badge.sm - 4,
-      fontSize: typography.fontSize.xs - 2,
       dotSize: 6,
     },
     sm: {
       paddingHorizontal: spacing.base.sm,
       paddingVertical: spacing.base.xs,
       minHeight: spacing.sizing.badge.sm,
-      fontSize: typography.fontSize.xs,
       dotSize: 8,
     },
     md: {
       paddingHorizontal: spacing.base.md,
       paddingVertical: spacing.base.sm,
       minHeight: spacing.sizing.badge.md,
-      fontSize: typography.fontSize.sm,
       dotSize: 10,
     },
     lg: {
       paddingHorizontal: spacing.base.lg,
       paddingVertical: spacing.base.sm,
       minHeight: spacing.sizing.badge.lg,
-      fontSize: typography.fontSize.base,
       dotSize: 12,
     },
     xl: {
       paddingHorizontal: spacing.base.xl,
       paddingVertical: spacing.base.md,
       minHeight: spacing.sizing.badge.lg + 4,
-      fontSize: typography.fontSize.md,
       dotSize: 14,
     },
   };
@@ -131,14 +126,9 @@ export const createBadgeStyles = (
         borderColor: finalBorder,
       }),
     },
+    // Type comes from a role by size, set by the Text atom in Badge.tsx.
     text: {
-      fontFamily: typography.styles.badge.fontFamily,
-      fontSize: sizeStyles[size].fontSize,
-      fontWeight: typography.styles.badge.fontWeight,
-      letterSpacing: typography.styles.badge.letterSpacing,
-      textTransform: typography.styles.badge.textTransform,
       color: finalText,
-      lineHeight: sizeStyles[size].fontSize * 1.2,
     },
     leftIcon: {
       marginEnd: spacing.base.xs,

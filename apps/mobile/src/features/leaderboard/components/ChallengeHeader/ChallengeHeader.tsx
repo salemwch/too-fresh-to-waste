@@ -19,7 +19,7 @@
 import React, { memo } from 'react';
 import { readingGradient } from '@/utils/rtl';
 import { useTranslation } from 'react-i18next';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
 import trophyImg from '../../../../assets/images/prize-trophy.webp';
@@ -36,6 +36,7 @@ import {
   TEXT_85,
   TEXT_WHITE,
 } from '../../constants/palette';
+import { Text } from '@/design-system/components/atoms';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 const { base: sp, radius } = spacingTokens;
@@ -69,24 +70,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   title: {
-    fontSize: 32,
-    lineHeight: 36,
-    fontWeight: '800',
     color: TEXT_WHITE,
-    letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '700',
     color: MINT,
     marginTop: sp.xs,
   },
   /** Every line of copy clears the trophy, so none of them can run under it. */
   textColumn: { paddingInlineEnd: TROPHY_RESERVE },
   body: {
-    fontSize: 14,
-    lineHeight: 19,
     color: TEXT_85,
     marginTop: 10,
   },
@@ -101,9 +93,7 @@ const styles = StyleSheet.create({
   endDate: {
     textAlign: 'center',
     marginTop: 10,
-    fontSize: 10,
     color: TEXT_25,
-    fontWeight: '500',
   },
   endDateBold: { color: TEXT_40 },
 });
@@ -125,9 +115,15 @@ const ChallengeHeaderComponent: React.FC<ChallengeHeaderProps> = ({ endDate }) =
         style={styles.hero}
       >
         <View style={styles.textColumn}>
-          <Text style={styles.title}>{t('leaderboard.grandPrize')}</Text>
-          <Text style={styles.subtitle}>{t('leaderboard.communityMilestone')}</Text>
-          <Text style={styles.body}>{t('leaderboard.heroBody')}</Text>
+          <Text variant='headline.large' style={styles.title}>
+            {t('leaderboard.grandPrize')}
+          </Text>
+          <Text variant='body.medium' weight='bold' style={styles.subtitle}>
+            {t('leaderboard.communityMilestone')}
+          </Text>
+          <Text variant='body.medium' style={styles.body}>
+            {t('leaderboard.heroBody')}
+          </Text>
         </View>
 
         <Image
@@ -146,7 +142,7 @@ const ChallengeHeaderComponent: React.FC<ChallengeHeaderProps> = ({ endDate }) =
         </View>
 
         {endDate != null && (
-          <Text style={styles.endDate}>
+          <Text variant='label.small' style={styles.endDate}>
             {t('leaderboard.endsOn', {
               // Device locale, not a hardcoded 'en-US': the rest of this screen
               // is translated, so an English date beside Arabic copy reads as a

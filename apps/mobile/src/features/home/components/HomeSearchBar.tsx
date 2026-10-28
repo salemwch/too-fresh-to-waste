@@ -22,6 +22,7 @@ import { View, StyleSheet, Pressable, TextInput } from 'react-native';
 
 import { Text, Icon } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
+import { typographyTokens } from '@/design-system/tokens/typography';
 import { ActiveFilterChips } from '@/features/search/components';
 import { hasSheetFilters, countSheetFilters } from '@/features/search/types/filter.types';
 
@@ -153,7 +154,9 @@ const HomeSearchBarComponent = ({
             <Icon name='options-outline' family='Ionicons' size={18} color={COLORS.onBrand} />
             {hasFilters && (
               <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{filterCount}</Text>
+                <Text variant='badge' style={styles.filterBadgeText}>
+                  {filterCount}
+                </Text>
               </View>
             )}
           </Pressable>
@@ -168,7 +171,7 @@ const HomeSearchBarComponent = ({
             <View style={styles.searchChipContainer}>
               <View style={styles.searchChip}>
                 <Icon name='search' family='Ionicons' size={14} color={COLORS.brand} />
-                <Text style={styles.searchChipText} numberOfLines={1}>
+                <Text variant='label.large' style={styles.searchChipText} numberOfLines={1}>
                   {searchQuery}
                 </Text>
                 <Pressable
@@ -255,10 +258,10 @@ const styles = StyleSheet.create({
     marginEnd: sp[3],
   },
 
-  // Search input takes remaining space
+  // Search input takes remaining space. A TextInput, so the role is spread.
   searchInput: {
+    ...typographyTokens.styles.body.medium,
     flex: 1,
-    fontSize: 15,
     color: COLORS.textPrimary,
     padding: 0,
     margin: 0,
@@ -291,8 +294,6 @@ const styles = StyleSheet.create({
   },
   filterBadgeText: {
     color: COLORS.textInverse,
-    fontSize: 10,
-    fontWeight: '700',
   },
 
   // Active filters section
@@ -317,8 +318,6 @@ const styles = StyleSheet.create({
     maxWidth: '80%',
   },
   searchChipText: {
-    fontSize: 14,
-    fontWeight: '500',
     color: COLORS.brand,
     flex: 1,
   },

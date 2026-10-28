@@ -9,7 +9,6 @@ import {
   RefreshControl,
   StyleSheet,
   Switch,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -17,6 +16,7 @@ import {
 import Geolocation from '@react-native-community/geolocation';
 import { openSettings } from 'react-native-permissions';
 
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { isLocationEnabled } from '@/native/LastKnownLocation';
@@ -39,8 +39,6 @@ import {
 import { useLocationHeartbeat } from '../hooks/useLocationHeartbeat';
 import type { DriverAvailableOrder } from '../services/driver.service';
 
-import { typographyTokens } from '@/design-system/tokens/typography';
-
 import { useTheme } from '@/design-system/providers';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
@@ -52,7 +50,6 @@ import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/cre
 const WARNING = colorTokens.base.warning[500];
 
 const { base: sp, radius } = spacingTokens;
-const { fontSize } = typographyTokens;
 
 /** Android's own page for location on the whole phone (the app's page cannot turn it on). */
 const LOCATION_SOURCE_SETTINGS = 'android.settings.LOCATION_SOURCE_SETTINGS';
@@ -147,27 +144,35 @@ const OrderCard: React.FC<OrderCardProps> = ({ item, onPress }) => {
       accessibilityHint={t('driver.a11yOrderCardHint')}
     >
       <View style={styles.cardRow}>
-        <Text style={styles.cityText} numberOfLines={1}>
+        <Text variant='cardTitle' style={styles.cityText} numberOfLines={1}>
           {city}
         </Text>
-        {item.orderNumber ? <Text style={styles.orderNumberText}>#{item.orderNumber}</Text> : null}
+        {item.orderNumber ? (
+          <Text variant='number' style={styles.orderNumberText}>
+            #{item.orderNumber}
+          </Text>
+        ) : null}
       </View>
       {street ? (
-        <Text style={styles.streetText} numberOfLines={1}>
+        <Text variant='body.small' style={styles.streetText} numberOfLines={1}>
           {street}
         </Text>
       ) : null}
       <View style={styles.divider} />
       <View style={styles.cardRow}>
-        <Text style={styles.windowLabel}>{t('driver.collectBetween')}</Text>
-        <Text style={styles.windowTime}>
+        <Text variant='label.medium' transform='uppercase' style={styles.windowLabel}>
+          {t('driver.collectBetween')}
+        </Text>
+        <Text variant='number' style={styles.windowTime}>
           {start} → {end}
         </Text>
       </View>
       {earnings != null ? (
         <View style={styles.earningsRow}>
-          <Text style={styles.earningsLabel}>{t('driver.yourEarnings')}</Text>
-          <Text style={styles.earningsAmount}>
+          <Text variant='label.medium' style={styles.earningsLabel}>
+            {t('driver.yourEarnings')}
+          </Text>
+          <Text variant='price' style={styles.earningsAmount}>
             {earnings} {t('common.currency')}
           </Text>
         </View>
@@ -200,14 +205,16 @@ const ActiveOrderBanner: React.FC<ActiveOrderBannerProps> = ({ order, onResume }
       accessibilityHint={t('driver.a11yResumeHint')}
     >
       <View style={styles.activeBannerBody}>
-        <Text style={styles.activeBannerTitle}>{t('driver.deliveryInProgress')}</Text>
-        <Text style={styles.activeBannerSubtitle}>
+        <Text variant='cardTitle' style={styles.activeBannerTitle}>
+          {t('driver.deliveryInProgress')}
+        </Text>
+        <Text variant='body.small' style={styles.activeBannerSubtitle}>
           {collected ? t('driver.bannerCollected') : t('driver.bannerHeadToStore')}
         </Text>
       </View>
       {/* Chevron kept out of the translation string and mirrored explicitly —
           RN flips layout under RTL but not directional glyphs. */}
-      <Text style={styles.activeBannerAction}>
+      <Text variant='button' style={styles.activeBannerAction}>
         {t('driver.resume')} {mirrorGlyph('›')}
       </Text>
     </TouchableOpacity>
@@ -231,17 +238,27 @@ const PermissionView: React.FC<PermissionViewProps> = ({ state, onRetry }) => {
     // No button: neither a prompt nor this app's settings page can change it.
     return (
       <View style={styles.centerContainer} testID='driver-location-restricted'>
-        <Text style={styles.errorIcon}>📍</Text>
-        <Text style={styles.loadingTitle}>{t('driver.locationRequired')}</Text>
-        <Text style={styles.loadingSubtitle}>{t('driver.locationRestrictedBody')}</Text>
+        <Text variant='display.medium' style={styles.errorIcon}>
+          📍
+        </Text>
+        <Text variant='cardTitle' style={styles.loadingTitle}>
+          {t('driver.locationRequired')}
+        </Text>
+        <Text variant='body.small' style={styles.loadingSubtitle}>
+          {t('driver.locationRestrictedBody')}
+        </Text>
       </View>
     );
   }
   return (
     <View style={styles.centerContainer}>
-      <Text style={styles.errorIcon}>📍</Text>
-      <Text style={styles.loadingTitle}>{t('driver.locationRequired')}</Text>
-      <Text style={styles.loadingSubtitle}>
+      <Text variant='display.medium' style={styles.errorIcon}>
+        📍
+      </Text>
+      <Text variant='cardTitle' style={styles.loadingTitle}>
+        {t('driver.locationRequired')}
+      </Text>
+      <Text variant='body.small' style={styles.loadingSubtitle}>
         {isBlocked ? t('driver.locationBlockedBody') : t('driver.locationNeededBody')}
       </Text>
       <TouchableOpacity
@@ -260,7 +277,7 @@ const PermissionView: React.FC<PermissionViewProps> = ({ state, onRetry }) => {
           isBlocked ? t('driver.a11yOpenSettingsHint') : t('driver.a11yGrantLocationHint')
         }
       >
-        <Text style={styles.permissionButtonText}>
+        <Text variant='button' color='white'>
           {isBlocked ? t('driver.openSettings') : t('driver.grantLocationAccess')}
         </Text>
       </TouchableOpacity>
@@ -281,7 +298,9 @@ const LocationNotice: React.FC<LocationNoticeProps> = ({ message, action }) => {
   const styles = useStyles();
   return (
     <View style={styles.locationNotice} testID='driver-location-notice'>
-      <Text style={styles.locationNoticeText}>{message}</Text>
+      <Text variant='body.small' style={styles.locationNoticeText}>
+        {message}
+      </Text>
       {action != null && (
         <TouchableOpacity
           testID='driver-location-notice-action'
@@ -291,7 +310,9 @@ const LocationNotice: React.FC<LocationNoticeProps> = ({ message, action }) => {
           accessibilityHint={action.hint}
           hitSlop={sp.md}
         >
-          <Text style={styles.locationNoticeAction}>{action.label}</Text>
+          <Text variant='label.medium' weight='semibold' style={styles.locationNoticeAction}>
+            {action.label}
+          </Text>
         </TouchableOpacity>
       )}
     </View>
@@ -307,9 +328,15 @@ const EmptyState: React.FC = () => {
   const { t } = useTranslation();
   return (
     <View style={styles.emptyContainer}>
-      <Text style={styles.emptyIcon}>📦</Text>
-      <Text style={styles.emptyTitle}>{t('driver.noOrdersNearby')}</Text>
-      <Text style={styles.emptySubtitle}>{t('driver.noOrdersNearbyBody', { newline: '\n' })}</Text>
+      <Text variant='display.large' style={styles.emptyIcon}>
+        📦
+      </Text>
+      <Text variant='sectionTitle' style={styles.emptyTitle}>
+        {t('driver.noOrdersNearby')}
+      </Text>
+      <Text variant='body.medium' style={styles.emptySubtitle}>
+        {t('driver.noOrdersNearbyBody', { newline: '\n' })}
+      </Text>
     </View>
   );
 };
@@ -319,9 +346,15 @@ const OfflineState: React.FC = () => {
   const { t } = useTranslation();
   return (
     <View style={styles.emptyContainer}>
-      <Text style={styles.emptyIcon}>🌙</Text>
-      <Text style={styles.emptyTitle}>{t('driver.youreOffline')}</Text>
-      <Text style={styles.emptySubtitle}>{t('driver.offlineBody')}</Text>
+      <Text variant='display.large' style={styles.emptyIcon}>
+        🌙
+      </Text>
+      <Text variant='sectionTitle' style={styles.emptyTitle}>
+        {t('driver.youreOffline')}
+      </Text>
+      <Text variant='body.medium' style={styles.emptySubtitle}>
+        {t('driver.offlineBody')}
+      </Text>
     </View>
   );
 };
@@ -593,7 +626,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size='large' color={colors.primary} />
-        <Text style={styles.loadingTitle}>
+        <Text variant='cardTitle' style={styles.loadingTitle}>
           {permState === 'checking' ? t('driver.startingUp') : t('driver.requestingLocation')}
         </Text>
       </View>
@@ -615,8 +648,12 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size='large' color={colors.primary} />
-        <Text style={styles.loadingTitle}>{t('driver.loadingProfile')}</Text>
-        <Text style={styles.loadingSubtitle}>{t('driver.serverWakingUp')}</Text>
+        <Text variant='cardTitle' style={styles.loadingTitle}>
+          {t('driver.loadingProfile')}
+        </Text>
+        <Text variant='body.small' style={styles.loadingSubtitle}>
+          {t('driver.serverWakingUp')}
+        </Text>
       </View>
     );
   }
@@ -626,9 +663,15 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
   if (profileError || !profile) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.errorIcon}>📡</Text>
-        <Text style={styles.loadingTitle}>{t('driver.cantReachServer')}</Text>
-        <Text style={styles.loadingSubtitle}>{t('driver.serverErrorBody')}</Text>
+        <Text variant='display.medium' style={styles.errorIcon}>
+          📡
+        </Text>
+        <Text variant='cardTitle' style={styles.loadingTitle}>
+          {t('driver.cantReachServer')}
+        </Text>
+        <Text variant='body.small' style={styles.loadingSubtitle}>
+          {t('driver.serverErrorBody')}
+        </Text>
         <TouchableOpacity
           style={styles.permissionButton}
           onPress={() => {
@@ -639,7 +682,9 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
           accessibilityLabel={t('driver.a11yRetryProfile')}
           accessibilityHint={t('driver.a11yRetryProfileHint')}
         >
-          <Text style={styles.permissionButtonText}>{t('common.tryAgain')}</Text>
+          <Text variant='button' color='white'>
+            {t('common.tryAgain')}
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -662,7 +707,9 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
         <View
           style={[styles.statusDot, isOnline ? styles.statusDotOnline : styles.statusDotOffline]}
         />
-        <Text style={styles.statusText}>{isOnline ? t('driver.online') : t('driver.offline')}</Text>
+        <Text variant='label.large' weight='bold' style={styles.statusText}>
+          {isOnline ? t('driver.online') : t('driver.offline')}
+        </Text>
 
         <Switch
           value={isOnline}
@@ -684,7 +731,9 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
           accessibilityLabel={t('driver.a11yViewEarnings')}
           accessibilityHint={t('driver.a11yViewEarningsHint')}
         >
-          <Text style={styles.earningsButtonText}>{t('driver.earnings')}</Text>
+          <Text variant='label.medium' weight='semibold' style={styles.earningsButtonText}>
+            {t('driver.earnings')}
+          </Text>
         </TouchableOpacity>
       </View>
       {notice !== null && <LocationNotice message={notice.message} action={notice.action} />}
@@ -699,7 +748,9 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
         {statusBar}
         <View style={styles.activeOnlyContainer}>
           <ActiveOrderBanner order={activeOrder} onResume={handleResumeActive} />
-          <Text style={styles.activeHint}>{t('driver.finishDeliveryFirst')}</Text>
+          <Text variant='body.small' style={styles.activeHint}>
+            {t('driver.finishDeliveryFirst')}
+          </Text>
         </View>
       </View>
     );
@@ -722,9 +773,15 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
         <View style={styles.centerContainer}>
           {servicesOff ? (
             <>
-              <Text style={styles.errorIcon}>📍</Text>
-              <Text style={styles.loadingTitle}>{t('driver.locationOffTitle')}</Text>
-              <Text style={styles.loadingSubtitle}>{t('driver.locationServicesOff')}</Text>
+              <Text variant='display.medium' style={styles.errorIcon}>
+                📍
+              </Text>
+              <Text variant='cardTitle' style={styles.loadingTitle}>
+                {t('driver.locationOffTitle')}
+              </Text>
+              <Text variant='body.small' style={styles.loadingSubtitle}>
+                {t('driver.locationServicesOff')}
+              </Text>
               {turnOnAction !== null && (
                 <TouchableOpacity
                   testID='driver-turn-on-location'
@@ -734,21 +791,33 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
                   accessibilityRole='button'
                   accessibilityHint={turnOnAction.hint}
                 >
-                  <Text style={styles.permissionButtonText}>{turnOnAction.label}</Text>
+                  <Text variant='button' color='white'>
+                    {turnOnAction.label}
+                  </Text>
                 </TouchableOpacity>
               )}
             </>
           ) : gpsError ? (
             <>
-              <Text style={styles.errorIcon}>📡</Text>
-              <Text style={styles.loadingTitle}>{t('driver.gpsWeak')}</Text>
-              <Text style={styles.loadingSubtitle}>{t('driver.gpsWeakHint')}</Text>
+              <Text variant='display.medium' style={styles.errorIcon}>
+                📡
+              </Text>
+              <Text variant='cardTitle' style={styles.loadingTitle}>
+                {t('driver.gpsWeak')}
+              </Text>
+              <Text variant='body.small' style={styles.loadingSubtitle}>
+                {t('driver.gpsWeakHint')}
+              </Text>
             </>
           ) : (
             <>
               <ActivityIndicator size='large' color={colors.primary} />
-              <Text style={styles.loadingTitle}>{t('driver.locatingYou')}</Text>
-              <Text style={styles.loadingSubtitle}>{t('driver.acquiringGps')}</Text>
+              <Text variant='cardTitle' style={styles.loadingTitle}>
+                {t('driver.locatingYou')}
+              </Text>
+              <Text variant='body.small' style={styles.loadingSubtitle}>
+                {t('driver.acquiringGps')}
+              </Text>
             </>
           )}
         </View>
@@ -762,7 +831,9 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
         {statusBar}
         <View style={styles.centerContainer}>
           <ActivityIndicator size='large' color={colors.primary} />
-          <Text style={styles.loadingTitle}>{t('driver.searchingOrders')}</Text>
+          <Text variant='cardTitle' style={styles.loadingTitle}>
+            {t('driver.searchingOrders')}
+          </Text>
         </View>
       </View>
     );
@@ -774,10 +845,19 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
 
       <View style={styles.headerBar}>
         <View style={[styles.liveIndicator, ordersError && styles.liveIndicatorError]} />
-        <Text style={styles.headerText}>
+        <Text
+          variant='label.medium'
+          weight='semibold'
+          transform='uppercase'
+          style={styles.headerText}
+        >
           {ordersError ? t('driver.noOrdersAvailable') : t('driver.liveOrdersNearYou')}
         </Text>
-        {!ordersError && <Text style={styles.countBadge}>{orders.length}</Text>}
+        {!ordersError && (
+          <Text variant='number' style={styles.countBadge}>
+            {orders.length}
+          </Text>
+        )}
       </View>
 
       <FlashList
@@ -829,18 +909,15 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     loadingTitle: {
       marginTop: sp.md,
-      fontSize: fontSize.md,
-      fontWeight: '600',
       color: c.onSurface,
       textAlign: 'center',
     },
     loadingSubtitle: {
       marginTop: sp.xs,
-      fontSize: fontSize.sm,
       color: c.onSurfaceVariant,
       textAlign: 'center',
     },
-    errorIcon: { fontSize: fontSize['6xl'], marginBottom: sp.sm },
+    errorIcon: { marginBottom: sp.sm },
     permissionButton: {
       marginTop: sp.lg,
       backgroundColor: c.primary,
@@ -848,7 +925,6 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       paddingVertical: sp.sm,
       borderRadius: radius.lg,
     },
-    permissionButtonText: { color: '#fff', fontSize: fontSize.base, fontWeight: '600' },
 
     // ── Status bar (online toggle + earnings) ──
     statusBar: {
@@ -864,7 +940,7 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     statusDot: { width: 10, height: 10, borderRadius: 5 },
     statusDotOnline: { backgroundColor: c.success },
     statusDotOffline: { backgroundColor: c.onSurfaceVariant },
-    statusText: { flex: 1, fontSize: fontSize.base, fontWeight: '700', color: c.onSurface },
+    statusText: { flex: 1, color: c.onSurface },
     earningsButton: {
       marginStart: sp.sm,
       paddingHorizontal: sp.sm,
@@ -873,7 +949,7 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderWidth: 1,
       borderColor: c.primary,
     },
-    earningsButtonText: { fontSize: fontSize.sm, fontWeight: '600', color: c.primary },
+    earningsButtonText: { color: c.primary },
 
     // ── Location notice ──
     locationNotice: {
@@ -886,8 +962,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderBottomWidth: 1,
       borderColor: WARNING,
     },
-    locationNoticeText: { flex: 1, fontSize: fontSize.sm, color: c.onSurface },
-    locationNoticeAction: { fontSize: fontSize.sm, fontWeight: '700', color: c.primary },
+    locationNoticeText: { flex: 1, color: c.onSurface },
+    locationNoticeAction: { color: c.primary },
 
     // ── Active delivery banner ──
 
@@ -903,22 +979,14 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       ...CARD_SHADOW,
     },
     activeBannerBody: { flex: 1 },
-    activeBannerTitle: {
-      fontSize: fontSize.md,
-      fontWeight: '700',
-      color: c.onSurface,
-      marginBottom: sp.xxs,
-    },
-    activeBannerSubtitle: { fontSize: fontSize.sm, color: c.onSurfaceVariant, lineHeight: 18 },
+    activeBannerTitle: { color: c.onSurface, marginBottom: sp.xxs },
+    activeBannerSubtitle: { color: c.onSurfaceVariant },
     activeBannerAction: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
       color: c.primary,
       marginStart: sp.sm,
     },
     activeHint: {
       marginTop: sp.md,
-      fontSize: fontSize.sm,
       color: c.onSurfaceVariant,
       textAlign: 'center',
     },
@@ -935,15 +1003,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     },
     liveIndicator: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.success },
     liveIndicatorError: { backgroundColor: c.onSurfaceVariant },
-    headerText: {
-      flex: 1,
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: c.onSurfaceVariant,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-    },
-    countBadge: { fontSize: fontSize.sm, fontWeight: '700', color: c.primary },
+    headerText: { flex: 1, color: c.onSurfaceVariant },
+    countBadge: { color: c.primary },
     listContent: { padding: sp.md, gap: sp.sm, paddingBottom: sp['2xl'] },
     card: {
       backgroundColor: c.surface,
@@ -958,22 +1019,12 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       justifyContent: 'space-between',
       marginBottom: sp.xxs,
     },
-    cityText: { fontSize: fontSize.md, fontWeight: '700', color: c.primary, flex: 1 },
-    orderNumberText: {
-      fontSize: fontSize.sm,
-      fontWeight: '500',
-      color: c.onSurfaceVariant,
-      marginStart: sp.xs,
-    },
-    streetText: { fontSize: fontSize.sm, color: c.onSurfaceVariant, marginBottom: sp.xs },
+    cityText: { color: c.primary, flex: 1 },
+    orderNumberText: { color: c.onSurfaceVariant, marginStart: sp.xs },
+    streetText: { color: c.onSurfaceVariant, marginBottom: sp.xs },
     divider: { height: 1, backgroundColor: c.outlineVariant, marginVertical: sp.sm },
-    windowLabel: {
-      fontSize: fontSize.sm,
-      color: c.onSurfaceVariant,
-      textTransform: 'uppercase',
-      letterSpacing: 0.4,
-    },
-    windowTime: { fontSize: fontSize.sm, fontWeight: '600', color: c.onSurface },
+    windowLabel: { color: c.onSurfaceVariant },
+    windowTime: { color: c.onSurface },
     earningsRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -984,12 +1035,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       paddingHorizontal: sp.sm,
       paddingVertical: sp.xs,
     },
-    earningsLabel: {
-      fontSize: fontSize.sm,
-      color: colorTokens.base.success[600],
-      fontWeight: '500',
-    },
-    earningsAmount: { fontSize: fontSize.base, fontWeight: '700', color: c.success },
+    earningsLabel: { color: colorTokens.base.success[600] },
+    earningsAmount: { color: c.success },
     emptyContainer: {
       flex: 1,
       justifyContent: 'center',
@@ -997,19 +1044,12 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       paddingHorizontal: sp.xl,
       paddingBottom: sp['4xl'],
     },
-    emptyIcon: { fontSize: fontSize['7xl'], marginBottom: sp.md },
+    emptyIcon: { marginBottom: sp.md },
     emptyTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '700',
       color: c.onSurface,
       marginBottom: sp.xs,
       textAlign: 'center',
     },
-    emptySubtitle: {
-      fontSize: fontSize.base,
-      color: c.onSurfaceVariant,
-      textAlign: 'center',
-      lineHeight: 22,
-    },
+    emptySubtitle: { color: c.onSurfaceVariant, textAlign: 'center' },
   }),
 );

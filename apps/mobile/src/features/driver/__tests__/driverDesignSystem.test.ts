@@ -16,8 +16,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { typographyTokens } from '@/design-system/tokens/typography';
-
 const SCREENS_DIR = join(__dirname, '..', 'screens');
 const SNAPSHOT_DIR = join(SCREENS_DIR, '__tests__', '__snapshots__');
 
@@ -41,16 +39,15 @@ describe('driver flow design-system compliance (MD4)', () => {
       expect(offenders.map(o => `${screen}:${o.line} ${o.text.trim()}`)).toEqual([]);
     });
 
-    it('every fontSize token the driver screens use exists in the scale', () => {
-      const scale = typographyTokens.fontSize as Record<string, number>;
-      const used = new Set<string>();
-      for (const screen of SCREENS) {
-        for (const m of read(screen).matchAll(/fontSize:\s*fontSize(?:\.(\w+)|\['([^']+)'\])/gu)) {
-          used.add(m[1] ?? m[2] ?? '');
-        }
-      }
-      expect(used.size).toBeGreaterThan(0);
-      expect([...used].filter(k => scale[k] === undefined)).toEqual([]);
+    // Since 2026-10-28 a size comes with its role (DESIGN.md §3.4), so the
+    // screens name no font size at all, token or number.
+    it.each(SCREENS)('%s takes every font size from a role', screen => {
+      const offenders = read(screen)
+        .split('\n')
+        .map((line, i) => ({ line: i + 1, text: line }))
+        .filter(({ text }) => /fontSize:/u.test(text));
+
+      expect(offenders.map(o => `${screen}:${o.line} ${o.text.trim()}`)).toEqual([]);
     });
   });
 

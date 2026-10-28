@@ -147,10 +147,10 @@ const OrderSupportSectionComponent: React.FC<OrderSupportSectionProps> = ({
               importantForAccessibility='no'
             />
             <View style={styles.rowText}>
-              <Text variant='body' size='md' weight='semibold' style={styles.title}>
+              <Text variant='cardTitle' style={styles.title}>
                 {t('orders.cancelWindowTitle')}
               </Text>
-              <Text variant='body' size='sm' style={styles.body}>
+              <Text variant='body.small' style={styles.body}>
                 {t('orders.cancelWindowBody', { count: minutesLeft(cancelDeadline, now) })}
               </Text>
             </View>
@@ -183,10 +183,10 @@ const OrderSupportSectionComponent: React.FC<OrderSupportSectionProps> = ({
               importantForAccessibility='no'
             />
             <View style={styles.rowText}>
-              <Text variant='body' size='md' weight='semibold' style={styles.title}>
+              <Text variant='cardTitle' style={styles.title}>
                 {t('orders.problemReportedTitle')}
               </Text>
-              <Text variant='body' size='sm' style={styles.body}>
+              <Text variant='body.small' style={styles.body}>
                 {t('orders.problemReportedBody')}
               </Text>
             </View>

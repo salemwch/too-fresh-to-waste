@@ -16,7 +16,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import {
   View,
-  Text,
   StyleSheet,
   Modal,
   Pressable,
@@ -29,7 +28,7 @@ import FastImage from 'react-native-fast-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import {
   CATEGORY_BY_TYPE,
   ESTABLISHMENT_CATEGORIES,
@@ -47,6 +46,7 @@ import {
   type PrizeClaimResponse,
 } from '@foodwaste/shared';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 import { bagMeterFill } from '../utils/seasonLock';
 
@@ -273,17 +273,22 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
           <View style={styles.modalHandle} />
 
           {/* Title */}
-          <Text style={styles.heading}>
+          <Text variant='sectionTitle' style={styles.heading}>
             {hasClaimed ? t('leaderboard.voucherTitle') : t('leaderboard.chooseBusiness')}
           </Text>
 
           {/* Why this is the discount and not the grand prize */}
           {miss && (
             <View style={styles.missBanner} testID='discount-bags-short'>
-              <Text style={styles.missTitle} accessibilityRole='header'>
+              <Text
+                variant='body.medium'
+                weight='bold'
+                style={styles.missTitle}
+                accessibilityRole='header'
+              >
                 {t('leaderboard.grandPrizeMissTitle')}
               </Text>
-              <Text style={styles.missHint}>
+              <Text variant='body.small' style={styles.missHint}>
                 {t('leaderboard.grandPrizeMissBody', {
                   rank,
                   count: miss.minimumBags,
@@ -299,17 +304,17 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                 />
               </View>
               <View style={styles.missRow}>
-                <Text style={styles.missTitle}>
+                <Text variant='body.medium' weight='bold' style={styles.missTitle}>
                   {t('leaderboard.grandPrizeMissProgress', {
                     saved: miss.bagsSaved,
                     count: miss.minimumBags,
                   })}
                 </Text>
-                <Text style={styles.missHint}>
+                <Text variant='body.small' style={styles.missHint}>
                   {t('leaderboard.grandPrizeMissShort', { count: miss.short })}
                 </Text>
               </View>
-              <Text style={styles.missHint}>
+              <Text variant='body.small' style={styles.missHint}>
                 {t('leaderboard.grandPrizeMissNext', { count: miss.minimumBags })}
               </Text>
             </View>
@@ -356,28 +361,39 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                 <View style={styles.voucherIconCircle}>
                   <Icon name='gift-outline' family='Ionicons' size={28} color={PRIMARY} />
                 </View>
-                <Text style={styles.voucherDiscount}>
+                <Text variant='stat' style={styles.voucherDiscount}>
                   {t('leaderboard.prizeDiscount', { percent: voucherPercent })}
                 </Text>
-                <Text style={styles.voucherEstName}>
+                <Text variant='cardTitle' style={styles.voucherEstName}>
                   {claimData?.establishmentName ?? t('leaderboard.partnerBusiness')}
                 </Text>
 
                 {/* Voucher code */}
                 {claimData?.voucherCode != null && (
                   <View style={styles.voucherCodeBox}>
-                    <Text style={styles.voucherCodeLabel}>{t('leaderboard.voucherCode')}</Text>
-                    <Text style={styles.voucherCode}>{claimData.voucherCode}</Text>
+                    <Text variant='label.small' style={styles.voucherCodeLabel}>
+                      {t('leaderboard.voucherCode')}
+                    </Text>
+                    <Text variant='stat' style={styles.voucherCode}>
+                      {claimData.voucherCode}
+                    </Text>
                   </View>
                 )}
 
-                <Text style={styles.voucherUser}>{firstName}</Text>
+                <Text variant='body.medium' style={styles.voucherUser}>
+                  {firstName}
+                </Text>
                 <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
-                  <Text style={[styles.statusBadgeText, { color: statusConfig.text }]}>
+                  <Text
+                    variant='badge'
+                    style={[styles.statusBadgeText, { color: statusConfig.text }]}
+                  >
                     {statusConfig.label}
                   </Text>
                 </View>
-                <Text style={styles.voucherNote}>{t('leaderboard.voucherNote')}</Text>
+                <Text variant='body.small' style={styles.voucherNote}>
+                  {t('leaderboard.voucherNote')}
+                </Text>
               </View>
             ) : isLoading ? (
               /* ── Loading skeletons ── */
@@ -396,12 +412,12 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
               /* ── Empty state ── */
               <View style={styles.emptyState}>
                 <Icon name='storefront-outline' family='Ionicons' size={48} color={TEXT_TERTIARY} />
-                <Text style={styles.emptyHeading}>
+                <Text variant='cardTitle' style={styles.emptyHeading}>
                   {debouncedSearch.length > 0
                     ? t('leaderboard.noResults')
                     : t('leaderboard.noPartners')}
                 </Text>
-                <Text style={styles.emptySubtext}>
+                <Text variant='body.medium' style={styles.emptySubtext}>
                   {debouncedSearch.length > 0
                     ? t('leaderboard.tryDifferentSearch')
                     : t('leaderboard.checkBackLater')}
@@ -411,7 +427,7 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
               /* ── Establishment list ── */
               <>
                 {/* Result count */}
-                <Text style={styles.resultCount}>
+                <Text variant='body.small' style={styles.resultCount}>
                   {t('leaderboard.businessesFound', { count: total })}
                 </Text>
 
@@ -442,23 +458,29 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                         />
                       ) : (
                         <View style={[styles.estAvatar, styles.estAvatarFallback]}>
-                          <Text style={styles.estAvatarInitials}>{initials}</Text>
+                          <Text
+                            variant='label.large'
+                            weight='bold'
+                            style={styles.estAvatarInitials}
+                          >
+                            {initials}
+                          </Text>
                         </View>
                       )}
 
                       {/* Info */}
                       <View style={styles.estInfo}>
-                        <Text style={styles.estName} numberOfLines={1}>
+                        <Text variant='cardTitle' style={styles.estName} numberOfLines={1}>
                           {est.name}
                         </Text>
                         <View style={styles.estMetaRow}>
                           <View style={styles.typeBadge}>
-                            <Text style={styles.typeBadgeText}>
+                            <Text variant='badge' style={styles.typeBadgeText}>
                               {t(categoryLabelKey(est.type))}
                             </Text>
                           </View>
                           {est.address?.city != null && (
-                            <Text style={styles.estCity} numberOfLines={1}>
+                            <Text variant='body.small' style={styles.estCity} numberOfLines={1}>
                               {est.address.city}
                             </Text>
                           )}
@@ -487,7 +509,9 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                       <ActivityIndicator size='small' color={PRIMARY} />
                     ) : (
                       <>
-                        <Text style={styles.showMoreText}>{t('leaderboard.showMore')}</Text>
+                        <Text variant='button' style={styles.showMoreText}>
+                          {t('leaderboard.showMore')}
+                        </Text>
                         <Icon
                           name='chevron-down-outline'
                           family='Ionicons'
@@ -506,7 +530,9 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
           {error != null && !hasClaimed && (
             <View style={styles.errorBanner}>
               <Icon name='alert-circle-outline' family='Ionicons' size={18} color={ERROR} />
-              <Text style={styles.errorText}>{error}</Text>
+              <Text variant='body.small' style={styles.errorText}>
+                {error}
+              </Text>
             </View>
           )}
 
@@ -519,7 +545,9 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
               accessibilityLabel={t('leaderboard.gotIt')}
               accessibilityHint={t('leaderboard.a11yDismissVoucher')}
             >
-              <Text style={styles.modalBtnTxt}>{t('leaderboard.gotIt')}</Text>
+              <Text variant='button' style={styles.modalBtnTxt}>
+                {t('leaderboard.gotIt')}
+              </Text>
             </Pressable>
           ) : (
             <Pressable
@@ -544,7 +572,7 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
               {isClaiming ? (
                 <ActivityIndicator size='small' color={INVERSE_TEXT} />
               ) : (
-                <Text style={styles.modalBtnTxt} numberOfLines={1}>
+                <Text variant='button' style={styles.modalBtnTxt} numberOfLines={1}>
                   {selectedName != null
                     ? t('leaderboard.claimAt', { name: selectedName, percent: seasonPercent })
                     : t('leaderboard.selectBusiness')}
@@ -588,8 +616,6 @@ const styles = StyleSheet.create({
 
   // ── Heading ──
   heading: {
-    fontSize: 20,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: 16,
@@ -609,15 +635,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchInput: {
+    ...typographyTokens.styles.body.medium,
     flex: 1,
-    fontSize: 15,
     color: TEXT_PRIMARY,
     paddingVertical: 0,
   },
 
   // ── Result count ──
   resultCount: {
-    fontSize: 12,
     color: TEXT_TERTIARY,
     marginBottom: 8,
   },
@@ -649,8 +674,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   estAvatarInitials: {
-    fontSize: 15,
-    fontWeight: '700',
     color: PRIMARY,
   },
   estInfo: {
@@ -658,8 +681,6 @@ const styles = StyleSheet.create({
     marginStart: sp[3],
   },
   estName: {
-    fontSize: 15,
-    fontWeight: '600',
     color: TEXT_PRIMARY,
   },
   estMetaRow: {
@@ -675,12 +696,9 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   typeBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
     color: PRIMARY,
   },
   estCity: {
-    fontSize: 12,
     color: TEXT_SECONDARY,
   },
 
@@ -695,8 +713,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   showMoreText: {
-    fontSize: 14,
-    fontWeight: '600',
     color: PRIMARY,
   },
 
@@ -741,13 +757,10 @@ const styles = StyleSheet.create({
     gap: sp[3],
   },
   emptyHeading: {
-    fontSize: 16,
-    fontWeight: '600',
     color: TEXT_PRIMARY,
     textAlign: 'center',
   },
   emptySubtext: {
-    fontSize: 14,
     color: TEXT_SECONDARY,
     textAlign: 'center',
     maxWidth: 240,
@@ -774,15 +787,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   voucherDiscount: {
-    fontSize: 28,
-    fontWeight: '800',
     color: GOLD_TEXT,
     textAlign: 'center',
     marginBottom: 4,
   },
   voucherEstName: {
-    fontSize: 16,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: 16,
@@ -798,20 +807,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   voucherCodeLabel: {
-    fontSize: 10,
-    fontWeight: '600',
     color: TEXT_TERTIARY,
-    letterSpacing: 1.5,
     marginBottom: 4,
   },
   voucherCode: {
-    fontSize: 22,
-    fontWeight: '800',
     color: PRIMARY,
-    letterSpacing: 2,
+    // A code read out character by character: tracked wide (DESIGN.md §3.5).
+    letterSpacing: typographyTokens.letterSpacing.widest,
   },
   voucherUser: {
-    fontSize: 14,
     color: TEXT_SECONDARY,
     textAlign: 'center',
     marginBottom: sp[3],
@@ -822,15 +826,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     marginBottom: 16,
   },
-  statusBadgeText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
+  statusBadgeText: {},
   voucherNote: {
-    fontSize: 13,
     color: TEXT_TERTIARY,
     textAlign: 'center',
-    lineHeight: 19,
   },
 
   // ── Why a discount and not the grand prize ──
@@ -842,8 +841,8 @@ const styles = StyleSheet.create({
     marginBottom: sp[3],
     gap: sp.xs,
   },
-  missTitle: { fontSize: 13, fontWeight: '700', color: AMBER_TEXT, lineHeight: 18 },
-  missHint: { fontSize: 13, color: AMBER_TEXT, lineHeight: 18 },
+  missTitle: { color: AMBER_TEXT },
+  missHint: { color: AMBER_TEXT },
   // Same meter as SeasonLockCard's, in this banner's amber.
   missTrack: {
     height: 8,
@@ -869,9 +868,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    fontSize: 13,
     color: ERROR,
-    lineHeight: 18,
   },
 
   // ── Button ──
@@ -887,8 +884,6 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   modalBtnTxt: {
-    fontSize: 15,
-    fontWeight: '700',
     color: INVERSE_TEXT,
   },
 });

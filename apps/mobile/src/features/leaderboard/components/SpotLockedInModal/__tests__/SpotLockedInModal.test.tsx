@@ -3,12 +3,21 @@
  * the screen's decision (`shouldShowLockedIn`, tested with the utils); the
  * sheet's own job is the copy for the season's winner count and closing.
  */
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 import en from '@/i18n/locales/en.json';
 
 import { SpotLockedInModal } from '../SpotLockedInModal';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual<Record<string, unknown>>('react-native-safe-area-context'),

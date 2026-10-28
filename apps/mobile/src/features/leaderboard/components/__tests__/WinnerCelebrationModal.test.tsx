@@ -7,14 +7,23 @@
  * phone again.
  */
 
-import { render } from '@testing-library/react-native';
+import { render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 import { WinnerCelebrationModal } from '../WinnerCelebrationModal';
 
 import en from '@/i18n/locales/en.json';
 
 import type { PrizeClaimResponse } from '@foodwaste/shared';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -23,7 +32,13 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('@/design-system/components/atoms', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
   const mockRN = jest.requireActual<typeof import('react-native')>('react-native');
-  return { Icon: () => mockReact.createElement(mockRN.Text, null, 'icon') };
+  return {
+    Icon: () => mockReact.createElement(mockRN.Text, null, 'icon'),
+    // The real Text atom: it is what sets each role's type.
+    Text: jest.requireActual<typeof import('@/design-system/components/atoms/Text')>(
+      '@/design-system/components/atoms/Text',
+    ).Text,
+  };
 });
 
 /** Sourced from en.json so a renamed key fails here rather than silently. */

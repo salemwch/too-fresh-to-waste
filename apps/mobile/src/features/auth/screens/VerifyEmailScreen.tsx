@@ -192,7 +192,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
           </View>
 
           {/* Title */}
-          <Text variant='headline' size='lg' weight='semibold' align='center' style={styles.title}>
+          <Text variant='screenTitle' align='center' style={styles.title}>
             {isVerifying
               ? t('verifyEmail.verifying')
               : verificationStatus === 'success'
@@ -206,8 +206,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
           {isVerifying ? (
             <>
               <Text
-                variant='body'
-                size='md'
+                variant='body.medium'
                 color='secondary'
                 align='center'
                 style={styles.description}
@@ -219,8 +218,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
           ) : verificationStatus === 'success' ? (
             <>
               <Text
-                variant='body'
-                size='md'
+                variant='body.medium'
                 color='secondary'
                 align='center'
                 style={styles.description}
@@ -228,8 +226,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
                 {t('verifyEmail.successMessage')}
               </Text>
               <Text
-                variant='body'
-                size='sm'
+                variant='body.small'
                 color='secondary'
                 align='center'
                 style={styles.instructions}
@@ -240,8 +237,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
           ) : verificationStatus === 'error' ? (
             <>
               <Text
-                variant='body'
-                size='md'
+                variant='body.medium'
                 color='secondary'
                 align='center'
                 style={styles.description}
@@ -249,8 +245,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
                 {t('verifyEmail.failedMessage')}
               </Text>
               <Text
-                variant='body'
-                size='sm'
+                variant='body.small'
                 color='secondary'
                 align='center'
                 style={styles.instructions}
@@ -285,8 +280,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
             <>
               {/* Pending state - waiting for user to verify */}
               <Text
-                variant='body'
-                size='md'
+                variant='body.medium'
                 color='secondary'
                 align='center'
                 style={styles.description}
@@ -298,7 +292,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
               <View
                 style={[styles.emailContainer, { backgroundColor: theme.colors.surfaceContainer }]}
               >
-                <Text variant='body' size='md' weight='semibold' align='center'>
+                <Text variant='body.medium' weight='semibold' align='center'>
                   {email}
                 </Text>
               </View>
@@ -362,8 +356,7 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
                 color={theme.colors.onErrorContainer}
               />
               <Text
-                variant='body'
-                size='sm'
+                variant='body.small'
                 style={[styles.inlineErrorText, { color: theme.colors.onErrorContainer }]}
               >
                 {inlineError}
@@ -381,16 +374,10 @@ export const VerifyEmailScreen: React.FC<VerifyEmailScreenProps> = ({ navigation
                 color={theme.colors.onSurfaceVariant}
               />
               <View style={styles.helpTextContainer}>
-                <Text
-                  variant='body'
-                  size='xs'
-                  weight='medium'
-                  color='secondary'
-                  style={styles.helpTitle}
-                >
+                <Text variant='label.medium' color='secondary' style={styles.helpTitle}>
                   {t('verifyEmail.helpTitle')}
                 </Text>
-                <Text variant='body' size='xs' color='secondary' style={styles.helpText}>
+                <Text variant='body.small' color='secondary' style={styles.helpText}>
                   {t('verifyEmail.helpTips')}
                   {'\n'}
                   {t('verifyEmail.helpSupport')}
@@ -435,16 +422,13 @@ const styles = StyleSheet.create({
   },
   description: {
     marginBottom: 16,
-    lineHeight: 22,
   },
   emailContainer: {
     padding: 16,
     borderRadius: 8,
     marginBottom: 24,
   },
-  instructions: {
-    lineHeight: 20,
-  },
+  instructions: {},
   verifiedButton: {
     marginBottom: sp[3],
   },
@@ -473,9 +457,7 @@ const styles = StyleSheet.create({
   helpTitle: {
     marginBottom: 8,
   },
-  helpText: {
-    lineHeight: 18,
-  },
+  helpText: {},
   supportLink: {
     textDecorationLine: 'underline',
   },

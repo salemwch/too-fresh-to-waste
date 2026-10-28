@@ -188,12 +188,12 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
           <Icon name='location-sharp' family='Ionicons' size={18} color={theme.colors.primary} />
         </View>
         <View style={styles.searchResultText}>
-          <Text variant='body' size='md' weight='medium' numberOfLines={1}>
+          <Text variant='cardTitle' numberOfLines={1}>
             {item.address?.city && item.address.city !== 'Unknown'
               ? item.address.city
               : (item.displayName?.split(',')[0] ?? t('location.unknownLocation'))}
           </Text>
-          <Text variant='body' size='sm' color='secondary' numberOfLines={1}>
+          <Text variant='body.small' color='secondary' numberOfLines={1}>
             {item.displayName ?? ''}
           </Text>
         </View>
@@ -251,9 +251,7 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
 
         {/* Header */}
         <View style={styles.header}>
-          <Text variant='title' size='lg' weight='bold'>
-            {t('location.locationAndDistance')}
-          </Text>
+          <Text variant='screenTitle'>{t('location.locationAndDistance')}</Text>
           <Pressable
             accessibilityRole='button'
             accessibilityLabel={t('common.close')}
@@ -276,14 +274,12 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
             >
               <Icon name='resize' family='Ionicons' size={20} color={theme.colors.primary} />
             </View>
-            <Text variant='title' size='md' weight='semibold'>
-              {t('location.searchRadius')}
-            </Text>
+            <Text variant='sectionTitle'>{t('location.searchRadius')}</Text>
           </View>
 
           <View style={styles.sliderContainer}>
             <View style={styles.sliderValueContainer}>
-              <Text variant='display' size='md' weight='bold' color='primary'>
+              <Text variant='stat' color='primary'>
                 {formatRadius(localRadius)}
               </Text>
             </View>
@@ -304,10 +300,10 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
             />
 
             <View style={styles.sliderLabels}>
-              <Text variant='label' size='xs' color='secondary' lineHeight={18}>
+              <Text variant='label.small' color='secondary'>
                 {t('location.distanceMeters', { value: 500 })}
               </Text>
-              <Text variant='label' size='xs' color='secondary' lineHeight={18}>
+              <Text variant='label.small' color='secondary'>
                 {t('location.distanceKm', { value: 15 })}
               </Text>
             </View>
@@ -328,9 +324,7 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
             >
               <Icon name='search' family='Ionicons' size={20} color={theme.colors.primary} />
             </View>
-            <Text variant='title' size='md' weight='semibold'>
-              {t('location.searchCity')}
-            </Text>
+            <Text variant='sectionTitle'>{t('location.searchCity')}</Text>
           </View>
 
           <Input
@@ -358,7 +352,7 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
               {isSearching ? (
                 <View style={styles.searchLoading}>
                   <ActivityIndicator size='small' color={theme.colors.primary} />
-                  <Text variant='body' size='sm' color='secondary' style={styles.searchLoadingText}>
+                  <Text variant='body.small' color='secondary' style={styles.searchLoadingText}>
                     {t('search.searching')}
                   </Text>
                 </View>
@@ -374,7 +368,7 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
                 />
               ) : (
                 <View style={styles.noResults}>
-                  <Text variant='body' size='sm' color='secondary'>
+                  <Text variant='body.small' color='secondary'>
                     {t('location.noCitiesFound')}
                   </Text>
                 </View>
@@ -402,10 +396,8 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
               )}
             </View>
             <View style={styles.useLocationText}>
-              <Text variant='title' size='md' weight='semibold'>
-                {t('location.useMyCurrentLocation')}
-              </Text>
-              <Text variant='body' size='sm' color='secondary'>
+              <Text variant='cardTitle'>{t('location.useMyCurrentLocation')}</Text>
+              <Text variant='body.small' color='secondary'>
                 {isLoadingLocation ? t('location.gettingLocation') : t('location.enableGpsHint')}
               </Text>
             </View>

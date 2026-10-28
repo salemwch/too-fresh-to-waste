@@ -36,10 +36,8 @@ const OrderHeaderComponent: React.FC<OrderHeaderProps> = ({ order }) => {
   return (
     <View style={styles.header}>
       <View>
-        <Text variant='headline' size='lg' weight='bold'>
-          {t('orders.orderDetails')}
-        </Text>
-        <Text variant='body' size='sm' color='secondary' style={styles.orderNumber}>
+        <Text variant='screenTitle'>{t('orders.orderDetails')}</Text>
+        <Text variant='number' color='secondary' style={styles.orderNumber}>
           #{order.orderNumber}
         </Text>
       </View>

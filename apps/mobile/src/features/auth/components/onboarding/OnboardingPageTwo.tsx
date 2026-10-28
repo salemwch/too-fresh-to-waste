@@ -1,11 +1,12 @@
 import React from 'react';
 import { isAppRTL } from '@/i18n/direction';
 import { useTranslation } from 'react-i18next';
-import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Icon from '@react-native-vector-icons/ionicons';
 import ShapesIcon from '@/assets/images/shapes.svg';
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 const { width: RAW_W, height: RAW_H } = Dimensions.get('window');
@@ -23,6 +24,7 @@ const WHITE = '#FFFFFF';
 
 const CIRCLE_SIZE = sw(90);
 const NAV_BTN_SIZE = sw(52);
+const NAV_ICON_SIZE = sw(28);
 
 interface OnboardingPageTwoProps {
   /** Advance to page 3. */
@@ -34,6 +36,23 @@ interface OnboardingPageTwoProps {
   /** True once a terminal action has fired, so it cannot fire twice. */
   isLeaving: boolean;
 }
+
+/**
+ * A feature's title: the headline role (Comfortaa; Noto Sans Arabic Bold in
+ * Arabic), held to one line and shrinking to fit as the condensed face it
+ * replaced did, so a long French title does not push the rows off the screen.
+ */
+const FeatureTitle = ({ children }: { children: string }) => (
+  <Text
+    variant='headline.small'
+    style={styles.featureTitle}
+    numberOfLines={1}
+    adjustsFontSizeToFit
+    minimumFontScale={0.6}
+  >
+    {children}
+  </Text>
+);
 
 export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
   onNext,
@@ -55,7 +74,9 @@ export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
           accessibilityRole='button'
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         >
-          <Text style={styles.skipText}>{t('welcome.skip')}</Text>
+          <Text variant='button' style={styles.skipText}>
+            {t('welcome.skip')}
+          </Text>
         </Pressable>
       </View>
 
@@ -74,8 +95,10 @@ export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
             />
           </View>
           <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>{t('onboarding2.saveMoney')}</Text>
-            <Text style={styles.featureDesc}>{t('onboarding2.saveMoneyDesc')}</Text>
+            <FeatureTitle>{t('onboarding2.saveMoney')}</FeatureTitle>
+            <Text variant='body.medium' style={styles.featureDesc}>
+              {t('onboarding2.saveMoneyDesc')}
+            </Text>
           </View>
         </View>
 
@@ -87,8 +110,10 @@ export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
             <Icon name='leaf' size={sw(42)} color={WHITE} />
           </View>
           <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>{t('onboarding2.reduceWaste')}</Text>
-            <Text style={styles.featureDesc}>{t('onboarding2.reduceWasteDesc')}</Text>
+            <FeatureTitle>{t('onboarding2.reduceWaste')}</FeatureTitle>
+            <Text variant='body.medium' style={styles.featureDesc}>
+              {t('onboarding2.reduceWasteDesc')}
+            </Text>
           </View>
         </View>
 
@@ -100,8 +125,10 @@ export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
             <Icon name='trophy' size={sw(42)} color={WHITE} />
           </View>
           <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>{t('onboarding2.earnPrizes')}</Text>
-            <Text style={styles.featureDesc}>{t('onboarding2.earnPrizesDesc')}</Text>
+            <FeatureTitle>{t('onboarding2.earnPrizes')}</FeatureTitle>
+            <Text variant='body.medium' style={styles.featureDesc}>
+              {t('onboarding2.earnPrizesDesc')}
+            </Text>
           </View>
         </View>
 
@@ -113,8 +140,10 @@ export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
             <Icon name='globe-outline' size={sw(42)} color={WHITE} />
           </View>
           <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>{t('onboarding2.makeImpact')}</Text>
-            <Text style={styles.featureDesc}>{t('onboarding2.makeImpactDesc')}</Text>
+            <FeatureTitle>{t('onboarding2.makeImpact')}</FeatureTitle>
+            <Text variant='body.medium' style={styles.featureDesc}>
+              {t('onboarding2.makeImpactDesc')}
+            </Text>
           </View>
         </View>
       </View>
@@ -131,7 +160,13 @@ export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
             accessibilityLabel={t('common.back')}
             accessibilityHint={t('auth.a11yPreviousOnboarding')}
           >
-            <Text style={styles.navArrow}>‹</Text>
+            {/* A vector icon is content, not layout, so it is mirrored by hand
+                in Arabic, as on page 3. */}
+            <Icon
+              name={isAppRTL() ? 'chevron-forward' : 'chevron-back'}
+              size={NAV_ICON_SIZE}
+              color={WHITE}
+            />
           </Pressable>
 
           <View style={styles.dots}>
@@ -148,7 +183,11 @@ export const OnboardingPageTwo: React.FC<OnboardingPageTwoProps> = ({
             accessibilityLabel={t('common.next')}
             accessibilityHint={t('auth.a11yGoToLogin')}
           >
-            <Text style={[styles.navArrow, styles.navArrowRight]}>›</Text>
+            <Icon
+              name={isAppRTL() ? 'chevron-back' : 'chevron-forward'}
+              size={NAV_ICON_SIZE}
+              color={WHITE}
+            />
           </Pressable>
         </View>
       </View>
@@ -174,9 +213,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   skipText: {
-    fontSize: sw(14),
     color: 'rgba(255,255,255,0.7)',
-    fontWeight: '500',
   },
 
   // ── Feature rows ──
@@ -217,16 +254,10 @@ const styles = StyleSheet.create({
     gap: sh(4),
   },
   featureTitle: {
-    fontFamily: 'BebasNeue-Regular',
-    fontSize: sw(26),
-    fontWeight: '400',
-    letterSpacing: sw(0.5),
     color: WHITE,
   },
   featureDesc: {
-    fontSize: sw(14),
     color: 'rgba(255,255,255,0.65)',
-    lineHeight: sw(20),
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -251,17 +282,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  navArrow: {
-    color: WHITE,
-    fontSize: sw(28),
-    fontWeight: '700',
-    lineHeight: sw(34),
-    marginEnd: sw(3),
-  },
-  navArrowRight: {
-    marginEnd: 0,
-    marginStart: sw(3),
   },
   dots: {
     flexDirection: 'row',

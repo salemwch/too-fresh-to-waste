@@ -162,6 +162,9 @@ const GlowCard: React.FC<GlowCardProps> = ({ children, variant }) => {
 
 // ── Confetti Particle ──
 
+/** The design-system Text, animated: the confetti takes its size from a role. */
+const AnimatedText = Animated.createAnimatedComponent(Text);
+
 const ConfettiParticle: React.FC<{ emoji: string; delay: number; left: DimensionValue }> = ({
   emoji,
   delay,
@@ -194,7 +197,8 @@ const ConfettiParticle: React.FC<{ emoji: string; delay: number; left: Dimension
   const rotate = anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '25deg'] });
 
   return (
-    <Animated.Text
+    <AnimatedText
+      variant='body.large'
       style={[
         styles.confetti,
         {
@@ -205,7 +209,7 @@ const ConfettiParticle: React.FC<{ emoji: string; delay: number; left: Dimension
       ]}
     >
       {emoji}
-    </Animated.Text>
+    </AnimatedText>
   );
 };
 
@@ -245,8 +249,7 @@ export const VotingCard: React.FC = () => {
     return (
       <View style={styles.container}>
         <Text
-          variant='body'
-          size='xs'
+          variant='label.small'
           weight='semibold'
           transform='uppercase'
           style={[styles.sectionLabel, { color: GOLD }]}
@@ -261,17 +264,12 @@ export const VotingCard: React.FC = () => {
             <ConfettiParticle emoji='✨' delay={3800} left='88%' />
           </View>
           <View style={styles.iconRow}>
-            <Text style={styles.emoji}>🏆</Text>
-            <Text
-              variant='body'
-              size='md'
-              weight='bold'
-              style={[styles.headingText, { color: GOLD }]}
-            >
+            <Text variant='title.large'>🏆</Text>
+            <Text variant='cardTitle' style={[styles.headingText, { color: GOLD }]}>
               {t('voting.communityHasSpoken')}
             </Text>
           </View>
-          <Text variant='body' size='sm' style={styles.subText}>
+          <Text variant='body.medium' style={styles.subText}>
             {cycle.winner?.name
               ? t('voting.wonChampionship', { name: cycle.winner.name })
               : t('voting.winnerAnnounced')}
@@ -285,7 +283,7 @@ export const VotingCard: React.FC = () => {
               accessibilityLabel={prizeClaimed ? t('voting.viewVoucher') : t('voting.claimPrize')}
               accessibilityHint={t('common.a11yOpensDetailsHint')}
             >
-              <Text variant='body' size='sm' weight='bold' style={styles.voteButtonText}>
+              <Text variant='button' style={styles.voteButtonText}>
                 {prizeClaimed ? t('voting.viewVoucher') : t('voting.claimPrize')}
               </Text>
             </Pressable>
@@ -320,8 +318,7 @@ export const VotingCard: React.FC = () => {
     return (
       <View style={styles.container}>
         <Text
-          variant='body'
-          size='xs'
+          variant='label.small'
           weight='semibold'
           transform='uppercase'
           style={[styles.sectionLabel, { color: GOLD }]}
@@ -330,17 +327,12 @@ export const VotingCard: React.FC = () => {
         </Text>
         <GlowCard variant='gold-slow'>
           <View style={styles.iconRow}>
-            <Text style={styles.emoji}>🏆</Text>
-            <Text
-              variant='body'
-              size='sm'
-              weight='bold'
-              style={[styles.headingText, { color: TEXT_PRIMARY }]}
-            >
+            <Text variant='title.large'>🏆</Text>
+            <Text variant='cardTitle' style={[styles.headingText, { color: TEXT_PRIMARY }]}>
               {t('voting.nextVoteSoon')}
             </Text>
           </View>
-          <Text variant='body' size='xs' style={[styles.subtleText, { color: TEXT_SECONDARY }]}>
+          <Text variant='body.small' style={[styles.subtleText, { color: TEXT_SECONDARY }]}>
             {t('voting.keepStreaks')}
           </Text>
         </GlowCard>
@@ -355,8 +347,7 @@ export const VotingCard: React.FC = () => {
     return (
       <View style={styles.container}>
         <Text
-          variant='body'
-          size='xs'
+          variant='label.small'
           weight='semibold'
           transform='uppercase'
           style={styles.sectionLabel}
@@ -366,19 +357,14 @@ export const VotingCard: React.FC = () => {
         <GlowCard variant='neon-slow'>
           <View style={styles.iconRow}>
             <Icon name='checkmark-circle' family='Ionicons' size={22} color={SUCCESS} />
-            <Text
-              variant='body'
-              size='md'
-              weight='bold'
-              style={[styles.headingText, { color: SUCCESS }]}
-            >
+            <Text variant='cardTitle' style={[styles.headingText, { color: SUCCESS }]}>
               {t('voting.youVoted')}
             </Text>
           </View>
-          <Text variant='body' size='sm' style={styles.subText}>
+          <Text variant='body.medium' style={styles.subText}>
             {votedPrizeName}
           </Text>
-          <Text variant='body' size='xs' style={styles.subtleText}>
+          <Text variant='body.small' style={styles.subtleText}>
             {getCountdown(cycle.ballotClosesAt, t)}
           </Text>
         </GlowCard>
@@ -391,8 +377,7 @@ export const VotingCard: React.FC = () => {
     return (
       <View style={styles.container}>
         <Text
-          variant='body'
-          size='xs'
+          variant='label.small'
           weight='semibold'
           transform='uppercase'
           style={styles.sectionLabel}
@@ -401,17 +386,12 @@ export const VotingCard: React.FC = () => {
         </Text>
         <GlowCard variant='neon'>
           <View style={styles.iconRow}>
-            <Text style={styles.emoji}>🏆</Text>
-            <Text
-              variant='body'
-              size='md'
-              weight='bold'
-              style={[styles.headingText, { color: PRIMARY_500 }]}
-            >
+            <Text variant='title.large'>🏆</Text>
+            <Text variant='cardTitle' style={[styles.headingText, { color: PRIMARY_500 }]}>
               {t('voting.votingLive')}
             </Text>
           </View>
-          <Text variant='body' size='xs' style={styles.subtleText}>
+          <Text variant='body.small' style={styles.subtleText}>
             {getCountdown(cycle.ballotClosesAt, t)}
           </Text>
           <Pressable
@@ -421,7 +401,7 @@ export const VotingCard: React.FC = () => {
             accessibilityLabel={t('voting.voteNow')}
             accessibilityHint={t('common.a11yAppliesActionHint')}
           >
-            <Text variant='body' size='sm' weight='bold' style={styles.voteButtonText}>
+            <Text variant='button' style={styles.voteButtonText}>
               {t('voting.voteNow')}
             </Text>
           </Pressable>
@@ -446,8 +426,7 @@ export const VotingCard: React.FC = () => {
     return (
       <View style={styles.container}>
         <Text
-          variant='body'
-          size='xs'
+          variant='label.small'
           weight='semibold'
           transform='uppercase'
           style={styles.sectionLabel}
@@ -457,19 +436,14 @@ export const VotingCard: React.FC = () => {
         <GlowCard variant='static'>
           <View style={styles.iconRow}>
             <Icon name='lock-closed-outline' family='Ionicons' size={22} color={TEXT_SECONDARY} />
-            <Text
-              variant='body'
-              size='md'
-              weight='bold'
-              style={[styles.headingText, { color: TEXT_SECONDARY }]}
-            >
+            <Text variant='cardTitle' style={[styles.headingText, { color: TEXT_SECONDARY }]}>
               {t('voting.votingLive')}
             </Text>
           </View>
-          <Text variant='body' size='sm' style={styles.subText}>
+          <Text variant='body.medium' style={styles.subText}>
             {t('voting.saveToParticipate', { count: needed })}
           </Text>
-          <Text variant='body' size='xs' style={styles.subtleText}>
+          <Text variant='body.small' style={styles.subtleText}>
             {getCountdown(cycle.ballotClosesAt, t)}
           </Text>
         </GlowCard>
@@ -485,8 +459,7 @@ export const VotingCard: React.FC = () => {
     return (
       <View style={styles.container}>
         <Text
-          variant='body'
-          size='xs'
+          variant='label.small'
           weight='semibold'
           transform='uppercase'
           style={styles.sectionLabel}
@@ -495,17 +468,17 @@ export const VotingCard: React.FC = () => {
         </Text>
         <GlowCard variant='neon-slow'>
           <View style={styles.iconRow}>
-            <Text style={styles.emoji}>⏳</Text>
-            <Text variant='body' size='md' weight='bold' style={styles.headingText}>
+            <Text variant='title.large'>⏳</Text>
+            <Text variant='cardTitle' style={styles.headingText}>
               {t('voting.countingVotes')}
             </Text>
           </View>
           {votedPrizeName !== null && (
-            <Text variant='body' size='sm' style={styles.subText}>
+            <Text variant='body.medium' style={styles.subText}>
               {t('voting.youVotedFor', { prize: votedPrizeName })}
             </Text>
           )}
-          <Text variant='body' size='xs' style={styles.subtleText}>
+          <Text variant='body.small' style={styles.subtleText}>
             {t('voting.resultsSoon')}
           </Text>
         </GlowCard>
@@ -525,8 +498,7 @@ export const VotingCard: React.FC = () => {
   return (
     <View style={styles.container}>
       <Text
-        variant='body'
-        size='xs'
+        variant='label.small'
         weight='semibold'
         transform='uppercase'
         style={styles.sectionLabel}
@@ -535,13 +507,8 @@ export const VotingCard: React.FC = () => {
       </Text>
       <GlowCard variant='neon'>
         <View style={styles.iconRow}>
-          <Text style={styles.emoji}>🌍</Text>
-          <Text
-            variant='body'
-            size='md'
-            weight='bold'
-            style={[styles.headingText, { color: PRIMARY_500 }]}
-          >
+          <Text variant='title.large'>🌍</Text>
+          <Text variant='cardTitle' style={[styles.headingText, { color: PRIMARY_500 }]}>
             {cycle.name}
           </Text>
         </View>
@@ -549,7 +516,7 @@ export const VotingCard: React.FC = () => {
           {}
           <View style={[styles.progressFill, { width: `${pct}%` }]} />
         </View>
-        <Text variant='body' size='xs' style={styles.subtleText}>
+        <Text variant='body.small' style={styles.subtleText}>
           {t('voting.challengeProgress', {
             progress: progress.toLocaleString(i18n.language),
             target: target.toLocaleString(i18n.language),
@@ -557,7 +524,7 @@ export const VotingCard: React.FC = () => {
           })}
         </Text>
         {!isEligibleAlready && (
-          <Text variant='body' size='xs' style={styles.eligibilityHint}>
+          <Text variant='body.small' style={styles.eligibilityHint}>
             {t('voting.saveToUnlock', { count: requiredBags - userBags })}
           </Text>
         )}
@@ -579,7 +546,6 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     color: PRIMARY_300,
-    letterSpacing: 1.5,
     marginBottom: 10,
     paddingHorizontal: 4,
     textTransform: 'uppercase',
@@ -599,9 +565,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  emoji: {
-    fontSize: 22,
   },
   headingText: {
     color: TEXT_PRIMARY,
@@ -666,7 +629,6 @@ const styles = StyleSheet.create({
   },
   confetti: {
     position: 'absolute',
-    fontSize: 16,
     bottom: 0,
   },
 });

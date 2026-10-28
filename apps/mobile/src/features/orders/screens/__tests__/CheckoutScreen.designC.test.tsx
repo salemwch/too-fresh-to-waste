@@ -24,13 +24,14 @@ import {
 } from 'react-native-permissions';
 
 import { ThemeProvider } from '@/design-system/providers';
-import { typographyTokens } from '@/design-system/tokens/typography';
+import { BUNDLED_FACES, typographyTokens } from '@/design-system/tokens/typography';
 import {
   NEARBY_OFFERS_QUERY_ROOT,
   offerDetailQueryKey,
 } from '@/features/offers/hooks/offerQueryRoots';
 import { nearbyOffersService } from '@/features/offers/services/nearbyOffersService';
 import { offersService } from '@/features/offers/services/offersService';
+import { resetAppDirectionForTests, setAppDirection } from '@/i18n/direction';
 import ar from '@/i18n/locales/ar.json';
 import { isLocationEnabled } from '@/native/LastKnownLocation';
 import en from '@/i18n/locales/en.json';
@@ -69,23 +70,22 @@ jest.mock('react-native-maps', () => {
   return { __esModule: true, default: MapView, Marker: View, PROVIDER_GOOGLE: 'google' };
 });
 
-// Jest runs as iOS, where the display tokens fall back to the platform face.
-// The Android names make the face each text takes visible to the assertions.
+// Jest runs as iOS, where the roles keep the system face. The tokens read
+// `Platform.OS` when they load, so loading them as Android makes the face each
+// text takes (Inter, Comfortaa, Noto Sans Arabic) visible to the assertions.
 jest.mock('@/design-system/tokens/typography', () => {
-  const actual = jest.requireActual<typeof import('@/design-system/tokens/typography')>(
-    '@/design-system/tokens/typography',
-  );
-  return {
-    ...actual,
-    typographyTokens: {
-      ...actual.typographyTokens,
-      fontFamily: {
-        ...actual.typographyTokens.fontFamily,
-        display: 'Fraunces9pt-SemiBold',
-        displayStrong: 'Fraunces9pt-Bold',
-      },
-    },
-  };
+  const { Platform: platformModule } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  const platform = platformModule as { OS: string };
+  const os = platform.OS;
+  platform.OS = 'android';
+  try {
+    return jest.requireActual<typeof import('@/design-system/tokens/typography')>(
+      '@/design-system/tokens/typography',
+    );
+  } finally {
+    platform.OS = os;
+  }
 });
 
 const at = (minutes: number): string => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -276,8 +276,9 @@ async function openCheckout() {
 }
 
 const confirmLabel = (total: string) => `${en.checkout.confirmOrder} · ${total}`;
-const fontOf = (text: string) =>
-  StyleSheet.flatten(screen.getByText(text).props['style']).fontFamily;
+const styleOf = (text: string) => StyleSheet.flatten(screen.getByText(text).props['style']);
+const fontOf = (text: string) => styleOf(text).fontFamily;
+const { role } = typographyTokens.styles;
 const isChecked = (testID: string) =>
   screen.getByTestId(testID).props['accessibilityState']?.checked === true;
 
@@ -836,17 +837,45 @@ describe('checkout design C - feedback', () => {
 });
 
 describe('checkout design C - type and motion', () => {
-  it('sets a Latin store name in Fraunces and an Arabic one in the primary family', async () => {
+  it('sets the store name as the screen title, the price large and the button as a button', async () => {
     await openCheckout();
-    expect(String(fontOf('Boulangerie du Lac'))).toMatch(/^Fraunces/);
-    screen.unmount();
 
+    expect(styleOf('Boulangerie du Lac')).toMatchObject(role.screenTitle);
+    expect(fontOf('Boulangerie du Lac')).toBe(BUNDLED_FACES.heading);
+    // The sheet's price comes first; the receipt repeats it as a plain price.
+    const [sheetPrice] = screen.getAllByText('6.00 TND');
+    expect(StyleSheet.flatten(sheetPrice?.props['style'])).toMatchObject(role.priceLarge);
+    const totalLine = within(screen.getByTestId('checkout-total-line'));
+    expect(StyleSheet.flatten(totalLine.getByText('6.00 TND').props['style'])).toMatchObject(
+      role.price,
+    );
+    expect(styleOf(confirmLabel('6.00 TND'))).toMatchObject(role.button);
+    expect(fontOf(confirmLabel('6.00 TND'))).toBe(BUNDLED_FACES.latin.semibold);
+  });
+
+  // The type is the roles' (DESIGN.md §3.4): a font, size, weight or line
+  // height in the screen's styles would override the role and drift.
+  it('keeps layout and colour only in its styles, no type of their own', () => {
+    const { styles } = jest.requireActual<typeof import('../CheckoutScreen.styles')>(
+      '../CheckoutScreen.styles',
+    );
+    for (const [name, style] of Object.entries(styles)) {
+      for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight']) {
+        expect([name, key, key in (StyleSheet.flatten(style) ?? {})]).toEqual([name, key, false]);
+      }
+    }
+  });
+
+  it('sets a store name in Arabic script in Noto Sans Arabic in the English app', async () => {
     const shop = makeOffer().establishmentId as unknown as Record<string, unknown>;
     mockOffer.current = Promise.resolve(
       liveOffer({ establishmentId: { ...shop, name: 'مخبزة البحيرة' } as never }),
     );
     await openCheckout();
-    expect(fontOf('مخبزة البحيرة')).toBe(typographyTokens.fontFamily.primary);
+
+    expect(fontOf('مخبزة البحيرة')).toBe(BUNDLED_FACES.arabic.bold);
+    expect(styleOf('مخبزة البحيرة').fontSize).toBe(role.screenTitle.fontSize);
+    expect(fontOf(confirmLabel('6.00 TND'))).toBe(BUNDLED_FACES.latin.semibold);
   });
 
   it('shows the bag already in place with reduced motion', async () => {
@@ -920,9 +949,15 @@ describe('checkout design C - the rest of each state', () => {
   });
 
   it('names tomorrow when the pickup opens tomorrow', async () => {
-    const opens = new Date();
-    opens.setDate(opens.getDate() + 1);
-    opens.setHours(10, 0, 0, 0);
+    // Tomorrow at 10:00 in Tunis, the calendar the screen reads. Built from the
+    // test machine's own calendar it failed whenever the two disagree on the
+    // date: 23:00-24:00 UTC on a UTC runner.
+    const [month, day, year] = new Date(Date.now() + 86_400_000)
+      .toLocaleDateString('en-US', { timeZone: 'Africa/Tunis' })
+      .split('/');
+    const opens = new Date(
+      `${year}-${month?.padStart(2, '0')}-${day?.padStart(2, '0')}T10:00:00+01:00`,
+    );
     mockOffer.current = Promise.resolve(
       liveOffer({
         availableFrom: opens.toISOString(),
@@ -951,12 +986,13 @@ describe('checkout design C - Arabic', () => {
       .map(node => String(StyleSheet.flatten(node.props['style'])?.fontFamily ?? ''));
 
   afterEach(async () => {
+    resetAppDirectionForTests();
     await i18n.changeLanguage('en');
   });
 
-  it('uses Fraunces somewhere in English, so the check below can see it', async () => {
+  it('uses Latin faces in English, so the check below can see them', async () => {
     await openCheckout();
-    expect(families().some(f => f.startsWith('Fraunces'))).toBe(true);
+    expect(families().some(f => f.startsWith('Inter-'))).toBe(true);
   });
 
   it('says in Arabic that location is off, with its action', async () => {
@@ -981,12 +1017,14 @@ describe('checkout design C - Arabic', () => {
     expect(screen.getByText(ar.checkout.seeOtherOffers)).toBeTruthy();
   });
 
-  it('sets no text in Fraunces when the app is in Arabic', async () => {
+  it('sets every bundled text in Noto Sans Arabic when the app is in Arabic', async () => {
+    setAppDirection('rtl');
     await i18n.changeLanguage('ar');
     await openCheckout();
 
-    expect(screen.getByText(`${ar.checkout.confirmOrder} · 6.00 TND`)).toBeTruthy();
-    expect(families().filter(f => f.startsWith('Fraunces'))).toEqual([]);
+    expect(fontOf(`${ar.checkout.confirmOrder} · 6.00 TND`)).toBe(BUNDLED_FACES.arabic.semibold);
+    const latin = [...Object.values(BUNDLED_FACES.latin), BUNDLED_FACES.heading] as string[];
+    expect(families().filter(f => latin.includes(f))).toEqual([]);
   });
 });
 

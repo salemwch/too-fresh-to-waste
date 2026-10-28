@@ -39,15 +39,10 @@ const PricingRow: React.FC<PricingRowProps> = ({ label, value, currency, isBold,
 
   return (
     <View style={styles.row}>
-      <Text variant='body' size='md' weight={bold ? 'bold' : 'regular'}>
+      <Text variant='body.medium' weight={bold ? 'bold' : 'regular'}>
         {label}
       </Text>
-      <Text
-        variant='body'
-        size='md'
-        weight={bold ? 'bold' : 'regular'}
-        color={discount ? 'success' : ''}
-      >
+      <Text variant={bold ? 'price' : 'number'} color={discount ? 'success' : ''}>
         {discount ? '-' : ''}
         {Math.abs(value).toFixed(2)} {currency}
       </Text>
@@ -67,13 +62,7 @@ const OrderPricingCardComponent: React.FC<OrderPricingCardProps> = ({ order }) =
 
   return (
     <Card style={cardStyles.card}>
-      <Text
-        variant='body'
-        size='sm'
-        weight='bold'
-        color='secondary'
-        style={cardStyles.sectionTitle}
-      >
+      <Text variant='label.medium' weight='bold' color='secondary' style={cardStyles.sectionTitle}>
         {t('orders.pricing')}
       </Text>
 

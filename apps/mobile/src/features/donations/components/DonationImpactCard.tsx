@@ -38,9 +38,13 @@ const DonationImpactCardComponent: React.FC<DonationImpactCardProps> = ({ onPres
         style={styles.card}
       >
         <View style={styles.cardLeft}>
-          <Text style={styles.label}>{t('profile.community')}</Text>
-          <Text style={styles.title}>{t('donations.mercyImpact')}</Text>
-          <Text style={styles.sub}>
+          <Text variant='label.medium' style={styles.label}>
+            {t('profile.community')}
+          </Text>
+          <Text variant='sectionTitle' style={styles.title}>
+            {t('donations.mercyImpact')}
+          </Text>
+          <Text variant='body.small' style={styles.sub}>
             {stats
               ? t('donations.heartsJoined', { count: stats.contributorCount })
               : t('donations.seeHowWeHelp')}
@@ -80,21 +84,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   label: {
-    fontSize: 11,
     color: WHITE_70,
-    fontWeight: '500',
-    letterSpacing: 0.5,
     textTransform: 'uppercase',
     marginBottom: 2,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '700',
     color: WHITE,
     marginBottom: 4,
   },
   sub: {
-    fontSize: 13,
     color: 'rgba(255,220,220,0.85)',
   },
   cardRight: {

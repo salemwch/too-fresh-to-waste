@@ -616,6 +616,5 @@ const styles = StyleSheet.create({
   },
   helpText: {
     flex: 1,
-    lineHeight: 20,
   },
 });

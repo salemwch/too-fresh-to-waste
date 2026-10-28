@@ -115,11 +115,13 @@ export const FloatingVoteTab: React.FC<FloatingVoteTabProps> = ({ forceVisible }
           accessibilityHint={t('voting.a11yVotingLiveHint')}
         >
           <Animated.View style={[styles.tab, { width: widthAnim }]}>
-            <Text style={styles.trophy}>🏆</Text>
+            <Text variant='sectionTitle' style={styles.trophy}>
+              🏆
+            </Text>
 
             {expanded && (
               <Animated.View style={[styles.expandedContent, { opacity: textOpacity }]}>
-                <Text variant='body' size='sm' weight='bold' style={styles.label}>
+                <Text variant='body.small' weight='bold' style={styles.label}>
                   {t('voting.tabLabel')}
                 </Text>
 
@@ -131,7 +133,9 @@ export const FloatingVoteTab: React.FC<FloatingVoteTabProps> = ({ forceVisible }
                   accessibilityHint={t('voting.a11yCollapseTab')}
                   hitSlop={8}
                 >
-                  <Text style={styles.closeIcon}>✕</Text>
+                  <Text variant='label.large' weight='bold' style={styles.closeIcon}>
+                    ✕
+                  </Text>
                 </Pressable>
               </Animated.View>
             )}
@@ -173,9 +177,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 8,
   },
-  trophy: {
-    fontSize: 20,
-  },
+  trophy: {},
   expandedContent: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -183,7 +185,6 @@ const styles = StyleSheet.create({
   },
   label: {
     color: '#FFFFFF',
-    lineHeight: 16,
   },
   closeBtn: {
     width: 20,
@@ -193,7 +194,5 @@ const styles = StyleSheet.create({
   },
   closeIcon: {
     color: 'rgba(255,255,255,0.8)',
-    fontSize: 13,
-    fontWeight: '700',
   },
 });

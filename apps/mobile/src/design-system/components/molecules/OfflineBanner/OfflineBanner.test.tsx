@@ -18,11 +18,16 @@ import { render, screen } from '@testing-library/react-native';
 
 import { OfflineBanner } from './OfflineBanner';
 
-jest.mock('@/design-system/providers', () => ({
-  useTheme: () => ({
-    colors: { error: '#D32F2F', onError: '#FFFFFF', onSurface: '#212121' },
-  }),
-}));
+// The message is the Text atom, which reads the type roles from the theme.
+jest.mock('@/design-system/providers', () => {
+  const { typographyTokens } = jest.requireActual('@/design-system/tokens/typography');
+  return {
+    useTheme: () => ({
+      colors: { error: '#D32F2F', onError: '#FFFFFF', onSurface: '#212121' },
+      typography: typographyTokens,
+    }),
+  };
+});
 
 jest.mock('@/design-system/components/atoms/Icon/Icon', () => ({
   Icon: () => null,

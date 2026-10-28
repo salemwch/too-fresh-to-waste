@@ -70,11 +70,11 @@ export const DriverSheet: React.FC<DriverSheetProps> = ({
         <View style={styles.sheet} accessibilityViewIsModal>
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <Text variant='title' size='lg' weight='bold' accessibilityRole='header'>
+              <Text variant='screenTitle' accessibilityRole='header'>
                 {title}
               </Text>
               {subtitle ? (
-                <Text variant='body' size='sm' color='secondary'>
+                <Text variant='body.small' color='secondary'>
                   {subtitle}
                 </Text>
               ) : null}

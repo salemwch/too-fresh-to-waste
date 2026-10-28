@@ -80,10 +80,10 @@ const EarnCard: React.FC<{ method: EarnMethod; points: string; onPress?: () => v
       <View style={[styles.iconCircle, { backgroundColor: method.bgColor }]}>
         <Icon name={method.icon} family='Ionicons' size={24} color={method.color} />
       </View>
-      <Text variant='body' size='sm' weight='semibold' style={styles.earnLabel}>
+      <Text variant='label.large' style={styles.earnLabel}>
         {t(method.labelKey)}
       </Text>
-      <Text variant='body' size='xs' weight='bold' style={{ color: method.color }}>
+      <Text variant='number' style={{ color: method.color }}>
         {points}
       </Text>
     </Card>
@@ -124,7 +124,7 @@ const HowYouEarnGridComponent: React.FC<HowYouEarnGridProps> = ({
 
   return (
     <View style={styles.container}>
-      <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
+      <Text variant='sectionTitle' style={styles.sectionTitle}>
         {t('loyalty.howYouEarn')}
       </Text>
       <View style={styles.grid}>

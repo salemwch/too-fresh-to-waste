@@ -1,9 +1,91 @@
 /**
  * Design System - Typography Tokens
- * Platform-specific typography system following iOS HIG and Material Design
+ *
+ * The one place a font, size or weight is decided (DESIGN.md §3). Screens and
+ * cards take a role from `typographyStyles` through the `Text` atom's
+ * variants; they never set a font family, size or weight of their own.
  */
 
-import { Platform } from 'react-native';
+import { Platform, type TextStyle } from 'react-native';
+
+/** The approved weights (DESIGN.md §3.3), one bundled file each. */
+export type FaceWeight = 'regular' | 'medium' | 'semibold' | 'bold';
+
+/**
+ * The bundled faces (DESIGN.md §3.1): Inter for text and numbers, Comfortaa for
+ * screen and section titles, Noto Sans Arabic for Arabic (neither of the other
+ * two has Arabic letters). The name is the Android asset file in
+ * `android/app/src/main/assets/fonts` and the face's PostScript name, which is
+ * what iOS will look up once the files are registered there.
+ */
+export const BUNDLED_FACES = {
+  latin: {
+    regular: 'Inter-Regular',
+    medium: 'Inter-Medium',
+    semibold: 'Inter-SemiBold',
+    bold: 'Inter-Bold',
+  },
+  arabic: {
+    regular: 'NotoSansArabic-Regular',
+    medium: 'NotoSansArabic-Medium',
+    semibold: 'NotoSansArabic-SemiBold',
+    bold: 'NotoSansArabic-Bold',
+  },
+  heading: 'Comfortaa-Bold',
+} as const;
+
+const WEIGHT_VALUE = {
+  regular: '400',
+  medium: '500',
+  semibold: '600',
+  bold: '700',
+} as const satisfies Record<FaceWeight, TextStyle['fontWeight']>;
+
+/**
+ * Android only: iOS has no bundled face registered yet (no `UIAppFonts`, which
+ * needs a Mac), so it keeps the system face at the same weight.
+ */
+const usesBundledFaces = (): boolean => Platform.OS === 'android';
+
+/**
+ * The style for a text face at one weight.
+ *
+ * On Android the file carries the weight, so there is no `fontWeight` beside
+ * it: at 700 React Native looks for `<name>_bold.ttf` and draws the system bold
+ * when there is none, and from Android 9 a heavier requested weight makes the
+ * system synthesise a fake bold over the file's own.
+ */
+export const face = (weight: FaceWeight): TextStyle =>
+  usesBundledFaces()
+    ? { fontFamily: BUNDLED_FACES.latin[weight] }
+    : { fontWeight: WEIGHT_VALUE[weight] };
+
+/** Comfortaa Bold: screen and section titles only, 20px and up (§3.6). */
+const headingFace = (): TextStyle =>
+  usesBundledFaces() ? { fontFamily: BUNDLED_FACES.heading } : { fontWeight: WEIGHT_VALUE.bold };
+
+/** Every bundled Latin face, mapped to the Arabic face that replaces it. */
+const ARABIC_FACE_OF: Readonly<Record<string, string>> = {
+  [BUNDLED_FACES.latin.regular]: BUNDLED_FACES.arabic.regular,
+  [BUNDLED_FACES.latin.medium]: BUNDLED_FACES.arabic.medium,
+  [BUNDLED_FACES.latin.semibold]: BUNDLED_FACES.arabic.semibold,
+  [BUNDLED_FACES.latin.bold]: BUNDLED_FACES.arabic.bold,
+  [BUNDLED_FACES.heading]: BUNDLED_FACES.arabic.bold,
+};
+
+/**
+ * The Arabic face for a bundled face, or the family unchanged when it is not
+ * one (a system face, or none on iOS). Called at render: whether the app is in
+ * Arabic is only known then (see `isAppRTL`).
+ */
+export const arabicFaceOf = (fontFamily: string | undefined): string | undefined =>
+  fontFamily === undefined ? undefined : (ARABIC_FACE_OF[fontFamily] ?? fontFamily);
+
+/** Arabic script, the Arabic Supplement and Arabic Extended-A blocks. */
+export const ARABIC_SCRIPT = /[؀-ۿݐ-ݿࢠ-ࣿ]/u;
+
+/** Digits of one width, so a price or countdown does not jitter (§3.5). */
+const TABULAR = ['tabular-nums'] as const satisfies TextStyle['fontVariant'];
 
 // Font Family Tokens
 const fontFamily = {
@@ -23,26 +105,6 @@ const fontFamily = {
     ios: 'SF Mono',
     android: 'Roboto Mono',
     default: 'monospace',
-  }),
-
-  /**
-   * Fraunces, a bundled display serif (DESIGN.md §3.1, §19-E43): the offer
-   * details store name, price and reserve button only. One static file per
-   * weight, so set the family and keep `fontWeight` below 700 on Android: at
-   * 700 or more React Native looks for `<name>_bold.ttf`, finds none, and
-   * draws the system bold instead. No Arabic letters - text in Arabic script
-   * takes the primary family instead. iOS does not register it yet (no
-   * `UIAppFonts`), so iOS keeps the platform face.
-   */
-  display: Platform.select({
-    android: 'Fraunces9pt-SemiBold',
-    ios: 'SF Pro Display',
-    default: 'System',
-  }),
-  displayStrong: Platform.select({
-    android: 'Fraunces9pt-Bold',
-    ios: 'SF Pro Display',
-    default: 'System',
   }),
 } as const;
 
@@ -101,23 +163,20 @@ const typographyStyles = {
   // Display Styles - Large headers, hero text
   display: {
     large: {
-      fontFamily: fontFamily.primary,
+      ...headingFace(),
       fontSize: fontSize['7xl'], // 48px
-      fontWeight: fontWeight.bold,
       lineHeight: 60, // Absolute pixels (48 * 1.25 = 60)
       letterSpacing: letterSpacing.tight,
     },
     medium: {
-      fontFamily: fontFamily.primary,
+      ...headingFace(),
       fontSize: fontSize['6xl'], // 42px
-      fontWeight: fontWeight.bold,
       lineHeight: 52, // Absolute pixels (42 * 1.24 = 52)
       letterSpacing: letterSpacing.tight,
     },
     small: {
-      fontFamily: fontFamily.primary,
+      ...headingFace(),
       fontSize: fontSize['5xl'], // 36px
-      fontWeight: fontWeight.semibold,
       lineHeight: 50, // Absolute pixels (36 * 1.4 = 50)
       letterSpacing: letterSpacing.normal,
     },
@@ -126,23 +185,20 @@ const typographyStyles = {
   // Headline Styles - Page titles, section headers
   headline: {
     large: {
-      fontFamily: fontFamily.primary,
+      ...headingFace(),
       fontSize: fontSize['4xl'], // 32px
-      fontWeight: fontWeight.semibold,
       lineHeight: 48, // Absolute pixels for React Native (32 * 1.5 = 48)
       letterSpacing: letterSpacing.normal,
     },
     medium: {
-      fontFamily: fontFamily.primary,
+      ...headingFace(),
       fontSize: fontSize['3xl'], // 28px
-      fontWeight: fontWeight.semibold,
       lineHeight: 42, // Absolute pixels (28 * 1.5 = 42)
       letterSpacing: letterSpacing.normal,
     },
     small: {
-      fontFamily: fontFamily.primary,
+      ...headingFace(),
       fontSize: fontSize['2xl'], // 24px
-      fontWeight: fontWeight.medium,
       lineHeight: 36, // Absolute pixels (24 * 1.5 = 36)
       letterSpacing: letterSpacing.normal,
     },
@@ -151,23 +207,20 @@ const typographyStyles = {
   // Title Styles - Card titles, component headers
   title: {
     large: {
-      fontFamily: fontFamily.secondary,
+      ...face('medium'),
       fontSize: fontSize.xl, // 20px
-      fontWeight: fontWeight.medium,
       lineHeight: 30, // Absolute pixels (20 * 1.5 = 30)
       letterSpacing: letterSpacing.normal,
     },
     medium: {
-      fontFamily: fontFamily.secondary,
+      ...face('medium'),
       fontSize: fontSize.lg, // 18px
-      fontWeight: fontWeight.medium,
       lineHeight: 27, // Absolute pixels (18 * 1.5 = 27)
       letterSpacing: letterSpacing.normal,
     },
     small: {
-      fontFamily: fontFamily.secondary,
+      ...face('medium'),
       fontSize: fontSize.md, // 16px
-      fontWeight: fontWeight.medium,
       lineHeight: 24, // Absolute pixels (16 * 1.5 = 24)
       letterSpacing: letterSpacing.wide,
     },
@@ -176,23 +229,20 @@ const typographyStyles = {
   // Body Styles - Main content text
   body: {
     large: {
-      fontFamily: fontFamily.secondary,
+      ...face('regular'),
       fontSize: fontSize.md, // 16px
-      fontWeight: fontWeight.regular,
       lineHeight: 24, // Absolute pixels (16 * 1.5 = 24)
       letterSpacing: letterSpacing.normal,
     },
     medium: {
-      fontFamily: fontFamily.secondary,
+      ...face('regular'),
       fontSize: fontSize.base, // 14px
-      fontWeight: fontWeight.regular,
       lineHeight: 21, // Absolute pixels (14 * 1.5 = 21)
       letterSpacing: letterSpacing.normal,
     },
     small: {
-      fontFamily: fontFamily.secondary,
+      ...face('regular'),
       fontSize: fontSize.sm, // 12px
-      fontWeight: fontWeight.regular,
       lineHeight: 18, // Absolute pixels (12 * 1.5 = 18)
       letterSpacing: letterSpacing.normal,
     },
@@ -201,23 +251,20 @@ const typographyStyles = {
   // Label Styles - Form labels, buttons, small UI text
   label: {
     large: {
-      fontFamily: fontFamily.secondary,
+      ...face('medium'),
       fontSize: fontSize.base, // 14
-      fontWeight: fontWeight.medium,
       lineHeight: 21, // 14 × 1.5 — absolute pixels required by React Native
       letterSpacing: letterSpacing.wide,
     },
     medium: {
-      fontFamily: fontFamily.secondary,
+      ...face('medium'),
       fontSize: fontSize.sm, // 12
-      fontWeight: fontWeight.medium,
       lineHeight: 18, // 12 × 1.5 — absolute pixels required by React Native
       letterSpacing: letterSpacing.wide,
     },
     small: {
-      fontFamily: fontFamily.secondary,
+      ...face('medium'),
       fontSize: fontSize.xs, // 10
-      fontWeight: fontWeight.medium,
       lineHeight: 15, // 10 × 1.5 — absolute pixels required by React Native
       letterSpacing: letterSpacing.wider,
     },
@@ -226,34 +273,33 @@ const typographyStyles = {
   // Food-Specific Typography
   price: {
     original: {
-      fontFamily: fontFamily.secondary,
+      ...face('regular'),
       fontSize: fontSize.sm, // 12
-      fontWeight: fontWeight.regular,
       lineHeight: 18, // 12 × 1.5 — absolute pixels required by React Native
       letterSpacing: letterSpacing.normal,
       textDecorationLine: 'line-through' as const,
+      fontVariant: TABULAR,
     },
     discounted: {
-      fontFamily: fontFamily.secondary,
+      ...face('bold'),
       fontSize: fontSize.lg, // 18
-      fontWeight: fontWeight.bold,
       lineHeight: 27, // 18 × 1.5 — absolute pixels required by React Native
       letterSpacing: letterSpacing.normal,
+      fontVariant: TABULAR,
     },
     savings: {
-      fontFamily: fontFamily.secondary,
+      ...face('semibold'),
       fontSize: fontSize.sm, // 12
-      fontWeight: fontWeight.semibold,
       lineHeight: 18, // 12 × 1.5 — absolute pixels required by React Native
       letterSpacing: letterSpacing.normal,
+      fontVariant: TABULAR,
     },
   },
 
   // Status & Badge Typography
   badge: {
-    fontFamily: fontFamily.secondary,
+    ...face('semibold'),
     fontSize: fontSize.xs, // 10
-    fontWeight: fontWeight.semibold,
     lineHeight: 14, // compact but safe — absolute pixels required by React Native
     letterSpacing: letterSpacing.wider,
     textTransform: 'uppercase' as const,
@@ -266,6 +312,83 @@ const typographyStyles = {
     fontWeight: fontWeight.regular,
     lineHeight: 18, // 12 × 1.5 — absolute pixels required by React Native
     letterSpacing: letterSpacing.normal,
+  },
+
+  /**
+   * Roles (DESIGN.md §3.4, §3.5): what a screen or card asks for by name, so
+   * every card title, paragraph and price in the app is set the same way.
+   * Paragraphs are `body.medium` / `body.small`, labels `label.*`.
+   */
+  role: {
+    /** Screen header. Comfortaa, 20px and up only. */
+    screenTitle: {
+      ...headingFace(),
+      fontSize: fontSize['2xl'], // 24
+      lineHeight: 34, // 24 × 1.4
+      letterSpacing: letterSpacing.normal,
+    },
+    /** Section header on a screen ("Urgent deals"). */
+    sectionTitle: {
+      ...headingFace(),
+      fontSize: fontSize.xl, // 20
+      lineHeight: 28, // 20 × 1.4
+      letterSpacing: letterSpacing.normal,
+    },
+    /** A card's name line: store, offer, order. */
+    cardTitle: {
+      ...face('semibold'),
+      fontSize: fontSize.md, // 16
+      lineHeight: 22, // 16 × 1.375
+      letterSpacing: letterSpacing.normal,
+    },
+    /** Text on a button. */
+    button: {
+      ...face('semibold'),
+      fontSize: fontSize.base, // 14
+      lineHeight: 20, // 14 × 1.43
+      letterSpacing: letterSpacing.wide,
+    },
+    /** The price a customer pays, on a card or a row. */
+    price: {
+      ...face('bold'),
+      fontSize: fontSize.lg, // 18
+      lineHeight: 24, // 18 × 1.33
+      letterSpacing: letterSpacing.normal,
+      fontVariant: TABULAR,
+    },
+    /** The one price a screen is about: offer details, the checkout total. */
+    priceLarge: {
+      ...face('bold'),
+      fontSize: fontSize['2xl'], // 24
+      lineHeight: 32, // 24 × 1.33
+      letterSpacing: letterSpacing.normal,
+      fontVariant: TABULAR,
+    },
+    /** The price before the discount, struck through. */
+    priceOriginal: {
+      ...face('regular'),
+      fontSize: fontSize.sm, // 12
+      lineHeight: 18, // 12 × 1.5
+      letterSpacing: letterSpacing.normal,
+      textDecorationLine: 'line-through' as const,
+      fontVariant: TABULAR,
+    },
+    /** Any other figure: quantity, countdown, distance, rating, points. */
+    number: {
+      ...face('semibold'),
+      fontSize: fontSize.base, // 14
+      lineHeight: 20, // 14 × 1.43
+      letterSpacing: letterSpacing.normal,
+      fontVariant: TABULAR,
+    },
+    /** A headline figure: bags saved, earnings, impact. */
+    stat: {
+      ...face('bold'),
+      fontSize: fontSize['3xl'], // 28
+      lineHeight: 36, // 28 × 1.29
+      letterSpacing: letterSpacing.normal,
+      fontVariant: TABULAR,
+    },
   },
 } as const;
 

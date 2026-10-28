@@ -52,19 +52,18 @@ const OrderIssuePhotoFieldComponent: React.FC<OrderIssuePhotoFieldProps> = ({
   return (
     <View style={styles.field} testID='order-issue-photo-field'>
       <View style={styles.header}>
-        <Text variant='title' size='md' weight='semibold' accessibilityRole='header'>
+        <Text variant='sectionTitle' accessibilityRole='header'>
           {t('orderIssue.photoLabel')}
         </Text>
         <Text
-          variant='body'
-          size='sm'
+          variant='label.medium'
           weight='semibold'
           style={required ? styles.required : styles.optional}
         >
           {required ? t('orderIssue.photoRequired') : t('orderIssue.photoOptional')}
         </Text>
       </View>
-      <Text variant='body' size='sm' style={styles.hint}>
+      <Text variant='body.small' style={styles.hint}>
         {required ? t('orderIssue.photoRequiredHint') : t('orderIssue.photoOptionalHint')}
       </Text>
 
@@ -131,12 +130,7 @@ const OrderIssuePhotoFieldComponent: React.FC<OrderIssuePhotoFieldProps> = ({
             accessibilityElementsHidden
             importantForAccessibility='no'
           />
-          <Text
-            variant='body'
-            size='sm'
-            style={styles.problemText}
-            testID='order-issue-photo-problem'
-          >
+          <Text variant='body.small' style={styles.problemText} testID='order-issue-photo-problem'>
             {t(`orderIssue.photoErrors.${problem}`)}
           </Text>
         </View>

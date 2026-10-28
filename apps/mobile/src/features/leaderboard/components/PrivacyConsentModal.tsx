@@ -18,9 +18,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -85,15 +86,23 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
             contentContainerStyle={styles.scrollContent}
           >
             {/* Icon */}
-            <Text style={styles.icon}>🏆</Text>
+            <Text variant='display.large' style={styles.icon}>
+              🏆
+            </Text>
 
             {/* Heading */}
-            <Text style={styles.heading}>{t('leaderboard.leaderboardDisplay')}</Text>
+            <Text variant='sectionTitle' style={styles.heading}>
+              {t('leaderboard.leaderboardDisplay')}
+            </Text>
 
             {/* Body */}
-            <Text style={styles.body}>{t('leaderboard.consentBody')}</Text>
+            <Text variant='body.medium' style={styles.body}>
+              {t('leaderboard.consentBody')}
+            </Text>
 
-            <Text style={styles.hint}>{t('leaderboard.changeAnyTime')}</Text>
+            <Text variant='body.small' style={styles.hint}>
+              {t('leaderboard.changeAnyTime')}
+            </Text>
           </ScrollView>
 
           {/* Primary button — real identity */}
@@ -106,7 +115,9 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
             {mutation.isPending && mutation.variables === true ? (
               <ActivityIndicator color={INVERSE_TEXT} size='small' />
             ) : (
-              <Text style={styles.btnPrimaryTxt}>{t('leaderboard.showNameAndPhoto')}</Text>
+              <Text variant='button' style={styles.btnPrimaryTxt}>
+                {t('leaderboard.showNameAndPhoto')}
+              </Text>
             )}
           </Pressable>
 
@@ -120,7 +131,9 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
             {mutation.isPending && mutation.variables === false ? (
               <ActivityIndicator color={PRIMARY} size='small' />
             ) : (
-              <Text style={styles.btnOutlineTxt}>{t('leaderboard.stayAnonymous')}</Text>
+              <Text variant='button' style={styles.btnOutlineTxt}>
+                {t('leaderboard.stayAnonymous')}
+              </Text>
             )}
           </Pressable>
         </View>
@@ -169,25 +182,19 @@ const styles = StyleSheet.create({
     paddingBottom: sp[5],
   },
   icon: {
-    fontSize: 48,
     marginBottom: 16,
   },
   heading: {
-    fontSize: 20,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     textAlign: 'center',
     marginBottom: sp[3],
   },
   body: {
-    fontSize: 15,
     color: TEXT_SECONDARY,
     textAlign: 'center',
-    lineHeight: 22,
     marginBottom: 10,
   },
   hint: {
-    fontSize: 13,
     color: TEXT_SECONDARY,
     textAlign: 'center',
     opacity: 0.7,
@@ -215,13 +222,9 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   btnPrimaryTxt: {
-    fontSize: 15,
-    fontWeight: '700',
     color: INVERSE_TEXT,
   },
   btnOutlineTxt: {
-    fontSize: 15,
-    fontWeight: '600',
     color: PRIMARY,
   },
 });

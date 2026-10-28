@@ -7,7 +7,10 @@ import React from 'react';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { StyleSheet } from 'react-native';
 
+import { resetAppDirectionForTests, setAppDirection } from '@/i18n/direction';
+
 import { ThemeProvider } from '../../../providers';
+import { typographyTokens } from '../../../tokens/typography';
 
 import { Text } from './Text';
 
@@ -129,18 +132,10 @@ describe('Text', () => {
     );
   });
 
-  it('applies custom size', () => {
-    const { getByText } = renderWithTheme(<Text size={24}>Custom Size</Text>);
-    const textElement = getByText('Custom Size');
-    expect(getFlattenedStyle(textElement)).toMatchObject(expect.objectContaining({ fontSize: 24 }));
-  });
-
-  it('applies custom line height', () => {
-    const { getByText } = renderWithTheme(<Text lineHeight={30}>Custom Line Height</Text>);
-    const textElement = getByText('Custom Line Height');
-    expect(getFlattenedStyle(textElement)).toMatchObject(
-      expect.objectContaining({ lineHeight: 30 }),
-    );
+  it('takes its size and line height from the variant alone', () => {
+    const { getByText } = renderWithTheme(<Text variant='cardTitle'>Boulangerie</Text>);
+    const { fontSize, lineHeight } = typographyTokens.styles.role.cardTitle;
+    expect(getFlattenedStyle(getByText('Boulangerie'))).toMatchObject({ fontSize, lineHeight });
   });
 
   it('applies custom letter spacing', () => {
@@ -215,5 +210,93 @@ describe('Text', () => {
     );
     expect(getByText(/Hello/)).toBeTruthy();
     expect(getByText('World')).toBeTruthy();
+  });
+  describe('roles', () => {
+    it.each([
+      'screenTitle',
+      'sectionTitle',
+      'cardTitle',
+      'button',
+      'price',
+      'priceLarge',
+      'priceOriginal',
+      'number',
+      'stat',
+    ] as const)('sets the %s role from the tokens', role => {
+      const { getByText } = renderWithTheme(<Text variant={role}>{role}</Text>);
+      expect(getFlattenedStyle(getByText(role))).toMatchObject(typographyTokens.styles.role[role]);
+    });
+  });
+
+  it('keeps the badge uppercase unless a transform is asked for', () => {
+    const { getByText } = renderWithTheme(<Text variant='badge'>new</Text>);
+    expect(getFlattenedStyle(getByText('new'))['textTransform']).toBe('uppercase');
+  });
+
+  describe('weight', () => {
+    // The test platform is iOS, where the faces are not registered and the
+    // weight stays a fontWeight on the system face (see typographyFaces.test).
+    it.each([
+      ['semibold', '600'],
+      ['extrabold', '700'],
+      ['light', '400'],
+    ] as const)('takes the nearest bundled weight for %s', (weight, value) => {
+      const { getByText } = renderWithTheme(<Text weight={weight}>{weight}</Text>);
+      expect(getFlattenedStyle(getByText(weight))['fontWeight']).toBe(value);
+    });
+  });
+
+  describe('Arabic', () => {
+    afterEach(() => {
+      resetAppDirectionForTests();
+    });
+
+    it('takes the Arabic face of the same weight when the app is in Arabic', () => {
+      setAppDirection('rtl');
+      const { getByText } = renderWithTheme(
+        <Text style={{ fontFamily: 'Inter-SemiBold' }}>Boulangerie</Text>,
+      );
+      expect(getFlattenedStyle(getByText('Boulangerie'))['fontFamily']).toBe(
+        'NotoSansArabic-SemiBold',
+      );
+    });
+
+    it('takes the Arabic face for Arabic text in the English app', () => {
+      setAppDirection('ltr');
+      const { getByText } = renderWithTheme(
+        <Text style={{ fontFamily: 'Comfortaa-Bold' }}>مخبزة البحيرة</Text>,
+      );
+      expect(getFlattenedStyle(getByText('مخبزة البحيرة'))['fontFamily']).toBe(
+        'NotoSansArabic-Bold',
+      );
+    });
+
+    it('keeps the Latin face for Latin text in the English app', () => {
+      setAppDirection('ltr');
+      const { getByText } = renderWithTheme(
+        <Text style={{ fontFamily: 'Inter-SemiBold' }}>Boulangerie</Text>,
+      );
+      expect(getFlattenedStyle(getByText('Boulangerie'))['fontFamily']).toBe('Inter-SemiBold');
+    });
+
+    it('takes the tracking off a label in Arabic, so the letters stay joined', () => {
+      setAppDirection('rtl');
+      const { getByText } = renderWithTheme(<Text variant='label.small'>جديد</Text>);
+      expect(getFlattenedStyle(getByText('جديد'))['letterSpacing']).toBe(0);
+    });
+
+    it('keeps the label tracking for Latin text in the English app', () => {
+      setAppDirection('ltr');
+      const { getByText } = renderWithTheme(<Text variant='label.small'>NEW</Text>);
+      expect(getFlattenedStyle(getByText('NEW'))['letterSpacing']).toBe(
+        typographyTokens.letterSpacing.wider,
+      );
+    });
+
+    it('leaves a face that is not bundled alone', () => {
+      setAppDirection('rtl');
+      const { getByText } = renderWithTheme(<Text style={{ fontFamily: 'monospace' }}>A1B2</Text>);
+      expect(getFlattenedStyle(getByText('A1B2'))['fontFamily']).toBe('monospace');
+    });
   });
 });

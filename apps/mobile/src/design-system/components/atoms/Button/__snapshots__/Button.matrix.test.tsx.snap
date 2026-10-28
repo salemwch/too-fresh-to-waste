@@ -8,9 +8,9 @@ exports[`Button / disabled large-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#9E9E9E",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -35,9 +35,9 @@ exports[`Button / disabled small-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#9E9E9E",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -62,9 +62,9 @@ exports[`Button / disabled standard-dark-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#9E9E9E",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -89,9 +89,9 @@ exports[`Button / disabled standard-light-ar 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#9E9E9E",
     "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -116,9 +116,9 @@ exports[`Button / disabled standard-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#9E9E9E",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -143,9 +143,9 @@ exports[`Button / disabled standard-light-fr 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#9E9E9E",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -170,9 +170,9 @@ exports[`Button / outline large-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#1E4448",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -197,9 +197,9 @@ exports[`Button / outline small-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#1E4448",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -224,9 +224,9 @@ exports[`Button / outline standard-dark-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#54ACB5",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -251,9 +251,9 @@ exports[`Button / outline standard-light-ar 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#1E4448",
     "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -278,9 +278,9 @@ exports[`Button / outline standard-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#1E4448",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -305,9 +305,9 @@ exports[`Button / outline standard-light-fr 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#1E4448",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -332,9 +332,9 @@ exports[`Button / primary large-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -359,9 +359,9 @@ exports[`Button / primary small-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -386,9 +386,9 @@ exports[`Button / primary standard-dark-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#212121",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -413,9 +413,9 @@ exports[`Button / primary standard-light-ar 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -440,9 +440,9 @@ exports[`Button / primary standard-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -467,9 +467,9 @@ exports[`Button / primary standard-light-fr 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#FFFFFF",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -494,9 +494,9 @@ exports[`Button / secondary large-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#212121",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -521,9 +521,9 @@ exports[`Button / secondary small-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#212121",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -548,9 +548,9 @@ exports[`Button / secondary standard-dark-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#212121",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -575,9 +575,9 @@ exports[`Button / secondary standard-light-ar 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#212121",
     "fontSize": 14,
-    "fontWeight": "500",
-    "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -602,9 +602,9 @@ exports[`Button / secondary standard-light-en 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#212121",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {
@@ -629,9 +629,9 @@ exports[`Button / secondary standard-light-fr 1`] = `
   "View[0]/View[0]/View[0]/Text[0]": {
     "color": "#212121",
     "fontSize": 14,
-    "fontWeight": "500",
+    "fontWeight": "600",
     "letterSpacing": 0.25,
-    "lineHeight": 21,
+    "lineHeight": 20,
     "textAlign": "center",
   },
   "btn": {

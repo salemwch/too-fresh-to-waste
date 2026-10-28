@@ -126,10 +126,10 @@ export const WriteReviewSheet: React.FC<WriteReviewSheetProps> = ({ visible, onC
               contentContainerStyle={styles.content}
             >
               <View style={styles.headerText}>
-                <Text variant='title' size='lg' weight='bold' accessibilityRole='header'>
+                <Text variant='sectionTitle' accessibilityRole='header'>
                   {t('loyalty.writeReview.title')}
                 </Text>
-                <Text size='sm' color='secondary'>
+                <Text variant='body.medium' color='secondary'>
                   {t('loyalty.writeReview.intro')}
                 </Text>
               </View>
@@ -148,16 +148,14 @@ export const WriteReviewSheet: React.FC<WriteReviewSheetProps> = ({ visible, onC
                       />
                     </View>
                     <View style={styles.rowText}>
-                      <Text size='sm' weight='semibold'>
-                        {t(row.titleKey)}
-                      </Text>
-                      <Text size='xs' color='secondary'>
+                      <Text variant='cardTitle'>{t(row.titleKey)}</Text>
+                      <Text variant='body.small' color='secondary'>
                         {t(row.bodyKey)}
                       </Text>
                     </View>
                     {points ? (
                       <View style={[styles.pill, { backgroundColor: theme.colors.secondary }]}>
-                        <Text size='xs' weight='bold' style={{ color: theme.colors.onSecondary }}>
+                        <Text variant='badge' style={{ color: theme.colors.onSecondary }}>
                           {t('loyalty.writeReview.pointsPill', { points: points[row.key] })}
                         </Text>
                       </View>
@@ -175,13 +173,11 @@ export const WriteReviewSheet: React.FC<WriteReviewSheetProps> = ({ visible, onC
                   },
                 ]}
               >
-                <Text size='sm' weight='bold'>
-                  {t('loyalty.writeReview.tagsTitle')}
-                </Text>
+                <Text variant='cardTitle'>{t('loyalty.writeReview.tagsTitle')}</Text>
                 <View style={styles.tagLines}>
                   <View style={styles.tagLine}>
                     <Icon name='at' family='Ionicons' size={16} color={theme.colors.onSurface} />
-                    <Text size='sm' style={styles.flexText}>
+                    <Text variant='body.medium' style={styles.flexText}>
                       {t('loyalty.writeReview.tagsOurs')}
                     </Text>
                   </View>
@@ -192,7 +188,7 @@ export const WriteReviewSheet: React.FC<WriteReviewSheetProps> = ({ visible, onC
                       size={16}
                       color={theme.colors.onSurface}
                     />
-                    <Text size='sm' style={styles.flexText}>
+                    <Text variant='body.medium' style={styles.flexText}>
                       {t('loyalty.writeReview.tagsShop')}
                     </Text>
                   </View>
@@ -209,9 +205,7 @@ export const WriteReviewSheet: React.FC<WriteReviewSheetProps> = ({ visible, onC
                         size={14}
                         color={theme.colors.onSurface}
                       />
-                      <Text size='xs' weight='semibold'>
-                        {t(platform.labelKey)}
-                      </Text>
+                      <Text variant='label.medium'>{t(platform.labelKey)}</Text>
                     </View>
                   ))}
                 </View>
@@ -219,19 +213,17 @@ export const WriteReviewSheet: React.FC<WriteReviewSheetProps> = ({ visible, onC
                   {STEPS.map((stepKey, index) => (
                     <View key={stepKey} style={styles.step}>
                       <View style={[styles.stepNumber, { backgroundColor: theme.colors.primary }]}>
-                        <Text size='xs' weight='bold' style={{ color: theme.colors.onPrimary }}>
+                        <Text variant='number' style={{ color: theme.colors.onPrimary }}>
                           {String(index + 1)}
                         </Text>
                       </View>
-                      <Text size='sm' style={styles.flexText}>
+                      <Text variant='body.medium' style={styles.flexText}>
                         {t(stepKey)}
                       </Text>
                     </View>
                   ))}
                 </View>
-                <Text size='xs' weight='semibold'>
-                  {t('loyalty.writeReview.oneLink')}
-                </Text>
+                <Text variant='label.medium'>{t('loyalty.writeReview.oneLink')}</Text>
               </View>
 
               <SocialPostLinkBox />

@@ -11,8 +11,10 @@
  * would pass every other test here.
  */
 
-import { render } from '@testing-library/react-native';
+import { render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
+
+import { ThemeProvider } from '@/design-system/providers';
 
 jest.mock('../../UserAvatar', () => {
   const mockReact = jest.requireActual<typeof import('react')>('react');
@@ -26,6 +28,13 @@ jest.mock('../../UserAvatar', () => {
 import { PodiumTop3 } from '../PodiumTop3';
 
 import type { LeaderboardEntry } from '../../../types/leaderboard.types';
+
+/** The Text atom reads the theme, so every render here gets the provider. */
+const ThemeWrapper = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider defaultTheme='light'>{children}</ThemeProvider>
+);
+const render: typeof renderUnthemed = (ui, options) =>
+  renderUnthemed(ui, { wrapper: ThemeWrapper, ...options });
 
 const entry = (rank: number): LeaderboardEntry =>
   ({

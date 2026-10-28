@@ -148,16 +148,10 @@ export const LocationSelectionModal = memo<LocationSelectionModalProps>(
                   {/* Header */}
                   <View style={styles.header}>
                     <Icon name='location' size={48} color={theme.colors.primary} />
-                    <Text
-                      variant='headline'
-                      size='lg'
-                      weight='bold'
-                      align='center'
-                      style={styles.headerTitle}
-                    >
+                    <Text variant='screenTitle' align='center' style={styles.headerTitle}>
                       {t('location.whereToLook')}
                     </Text>
-                    <Text variant='body' size='md' color='secondary' align='center'>
+                    <Text variant='body.medium' color='secondary' align='center'>
                       {t('location.findDealsNearYou')}
                     </Text>
                   </View>
@@ -166,7 +160,7 @@ export const LocationSelectionModal = memo<LocationSelectionModalProps>(
                   {error && (
                     <View style={[styles.errorContainer, errorContainerStyle]}>
                       <Icon name='alert-circle' size={20} color={theme.colors.error} />
-                      <Text variant='body' size='sm' color='error' style={styles.errorText}>
+                      <Text variant='body.small' color='error' style={styles.errorText}>
                         {error}
                       </Text>
                     </View>
@@ -188,10 +182,8 @@ export const LocationSelectionModal = memo<LocationSelectionModalProps>(
                         <Icon name='navigate' size={24} color={theme.colors.primary} />
                       </View>
                       <View style={styles.optionTextContainer}>
-                        <Text variant='body' size='md' weight='semibold'>
-                          {t('location.a11yUseMyLocation')}
-                        </Text>
-                        <Text variant='body' size='sm' color='secondary'>
+                        <Text variant='cardTitle'>{t('location.a11yUseMyLocation')}</Text>
+                        <Text variant='body.small' color='secondary'>
                           {t('location.bestDealsNearYou')}
                         </Text>
                       </View>
@@ -204,8 +196,7 @@ export const LocationSelectionModal = memo<LocationSelectionModalProps>(
                         style={[styles.divider, { backgroundColor: theme.colors.outlineVariant }]}
                       />
                       <Text
-                        variant='body'
-                        size='sm'
+                        variant='label.medium'
                         color='secondary'
                         transform='uppercase'
                         style={styles.dividerText}
@@ -228,12 +219,7 @@ export const LocationSelectionModal = memo<LocationSelectionModalProps>(
                       accessibilityHint={t('location.a11ySearchCityHint')}
                     >
                       <Icon name='search' size={20} color={theme.colors.secondary} />
-                      <Text
-                        variant='body'
-                        size='md'
-                        color='secondary'
-                        style={styles.searchPlaceholder}
-                      >
+                      <Text variant='body.large' color='secondary' style={styles.searchPlaceholder}>
                         {t('location.searchCityOrArea')}
                       </Text>
                     </Pressable>
@@ -243,7 +229,7 @@ export const LocationSelectionModal = memo<LocationSelectionModalProps>(
                   {isLoading && (
                     <View style={styles.loadingContainer}>
                       <ActivityIndicator size='large' color={theme.colors.primary} />
-                      <Text variant='body' size='sm' color='secondary' style={styles.loadingText}>
+                      <Text variant='body.small' color='secondary' style={styles.loadingText}>
                         {t('location.gettingLocation')}
                       </Text>
                     </View>

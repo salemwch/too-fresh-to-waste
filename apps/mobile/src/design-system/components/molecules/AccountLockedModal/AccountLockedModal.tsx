@@ -149,7 +149,7 @@ export const AccountLockedModal = memo<AccountLockedModalProps>(
             </View>
 
             {/* Title */}
-            <Text variant='headline.medium' weight='semibold' align='center' style={styles.title}>
+            <Text variant='screenTitle' align='center' style={styles.title}>
               {isExpired ? t('auth.locked.titleUnlocked') : t('auth.locked.titleLocked')}
             </Text>
 
@@ -179,7 +179,7 @@ export const AccountLockedModal = memo<AccountLockedModalProps>(
                   <Text variant='label.small' color='secondary'>
                     {t('auth.locked.unlocksIn')}
                   </Text>
-                  <Text variant='body.large' weight='semibold' color='primary'>
+                  <Text variant='number' color='primary'>
                     {timeRemaining}
                   </Text>
                 </View>
@@ -300,7 +300,6 @@ const styles = StyleSheet.create({
   },
   description: {
     marginBottom: 24,
-    lineHeight: 22,
   },
   timerContainer: {
     flexDirection: 'row',
@@ -328,7 +327,6 @@ const styles = StyleSheet.create({
   },
   suggestionText: {
     flex: 1,
-    lineHeight: 20,
   },
   buttonContainer: {
     gap: sp[3],

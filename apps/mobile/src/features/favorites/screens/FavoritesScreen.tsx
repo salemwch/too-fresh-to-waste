@@ -123,7 +123,10 @@ const FilterChipComponent: React.FC<FilterChipProps> = ({ filter, isSelected, on
           accessibilityIgnoresInvertColors
         />
       )}
-      <Text style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}>
+      <Text
+        variant='label.large'
+        style={[styles.filterChipText, isSelected && styles.filterChipTextActive]}
+      >
         {t(filter.labelKey)}
       </Text>
     </Pressable>
@@ -422,10 +425,10 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
         {error && !isLoading && (
           <Card style={styles.errorCard}>
             <Icon name='alert-circle-outline' family='Ionicons' size={48} color={COLORS.danger} />
-            <Text variant='title' size='md' weight='semibold' style={styles.errorTitle}>
+            <Text variant='sectionTitle' style={styles.errorTitle}>
               {t('favorites.failedToLoad')}
             </Text>
-            <Text variant='body' size='sm' style={styles.errorSubtext}>
+            <Text variant='body.small' style={styles.errorSubtext}>
               {t('favorites.failedMessage')}
             </Text>
             <Button variant='primary' size='md' onPress={handleRetry}>
@@ -445,9 +448,13 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
               <Icon name='heart-outline' family='Ionicons' size={64} color={COLORS.success} />
             </LinearGradient>
 
-            <Text style={styles.emptyTitle}>{t('favorites.noFavorites')}</Text>
+            <Text variant='screenTitle' style={styles.emptyTitle}>
+              {t('favorites.noFavorites')}
+            </Text>
 
-            <Text style={styles.emptyDescription}>{t('favorites.noFavoritesDescription')}</Text>
+            <Text variant='body.medium' style={styles.emptyDescription}>
+              {t('favorites.noFavoritesDescription')}
+            </Text>
 
             <Pressable
               style={styles.browseButton}
@@ -455,7 +462,9 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
               accessibilityRole='button'
             >
               <Icon name='search-outline' family='Ionicons' size={20} color={COLORS.textInverse} />
-              <Text style={styles.browseButtonText}>{t('favorites.browseOffers')}</Text>
+              <Text variant='button' style={styles.browseButtonText}>
+                {t('favorites.browseOffers')}
+              </Text>
             </Pressable>
 
             <View style={styles.tipCard}>
@@ -463,8 +472,12 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
                 <Icon name='bulb-outline' family='Ionicons' size={20} color={COLORS.warning} />
               </View>
               <View style={styles.tipContent}>
-                <Text style={styles.tipTitle}>{t('favorites.proTip')}</Text>
-                <Text style={styles.tipText}>{t('favorites.proTipText')}</Text>
+                <Text variant='body.medium' weight='semibold' style={styles.tipTitle}>
+                  {t('favorites.proTip')}
+                </Text>
+                <Text variant='body.small' style={styles.tipText}>
+                  {t('favorites.proTipText')}
+                </Text>
               </View>
             </View>
           </View>
@@ -534,8 +547,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.brand,
   },
   filterChipText: {
-    fontSize: 14,
-    fontWeight: '600',
     color: COLORS.textSecondary,
   },
   filterChipTextActive: {
@@ -561,17 +572,13 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   emptyTitle: {
-    fontSize: 24,
-    fontWeight: '700',
     color: COLORS.textPrimary,
     marginBottom: sp[3],
     textAlign: 'center',
   },
   emptyDescription: {
-    fontSize: 15,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 22,
     marginBottom: 32,
   },
   browseButton: {
@@ -595,8 +602,6 @@ const styles = StyleSheet.create({
     }),
   },
   browseButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
     color: COLORS.textInverse,
   },
   tipCard: {
@@ -632,15 +637,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tipTitle: {
-    fontSize: 14,
-    fontWeight: '600',
     color: COLORS.textPrimary,
     marginBottom: 4,
   },
   tipText: {
-    fontSize: 13,
     color: COLORS.textSecondary,
-    lineHeight: 18,
   },
   favoritesSection: {
     paddingTop: 4,

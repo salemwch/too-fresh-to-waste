@@ -25,7 +25,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   View,
-  Text,
   TouchableOpacity,
   StyleSheet,
   Platform,
@@ -34,7 +33,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { shouldStackAtFontScale } from '@/design-system/utils/largeFontScale';
 
@@ -79,7 +78,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ navigation, options, route
     const text = typeof options.headerTitle === 'string' ? options.headerTitle : routeTitle;
     return (
       <Text
-        style={[styles.defaultTitle, options.headerTitleStyle as object, { color: tintColor }]}
+        variant='sectionTitle'
+        color={tintColor}
+        style={options.headerTitleStyle as object}
         numberOfLines={1}
       >
         {text}
@@ -233,9 +234,5 @@ const styles = StyleSheet.create({
     padding: 6,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  defaultTitle: {
-    fontSize: 18,
-    fontWeight: '700',
   },
 });

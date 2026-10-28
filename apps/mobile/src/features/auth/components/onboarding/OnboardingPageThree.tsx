@@ -1,10 +1,11 @@
 import React from 'react';
 import { isAppRTL } from '@/i18n/direction';
 import { useTranslation } from 'react-i18next';
-import { Dimensions, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@react-native-vector-icons/ionicons';
 import ShapesIcon from '@/assets/images/shapes.svg';
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 const { width: RAW_W, height: RAW_H } = Dimensions.get('window');
@@ -50,21 +51,43 @@ export const OnboardingPageThree: React.FC<OnboardingPageThreeProps> = ({
         accessibilityIgnoresInvertColors
       />
 
-      {/* Headline */}
+      {/* Headline: the display role (Comfortaa; Noto Sans Arabic Bold in
+          Arabic). Each line holds to one line and shrinks to fit, as the
+          condensed face it replaced did, so the body below keeps its place. */}
       <View style={styles.headline}>
-        <Text style={[styles.headlineLine, styles.headlineWhite]}>
+        <Text
+          variant='display.small'
+          style={[styles.headlineLine, styles.headlineWhite]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+        >
           {t('onboarding3.headline1')}
         </Text>
-        <Text style={[styles.headlineLine, styles.headlineWhite]}>
+        <Text
+          variant='display.small'
+          style={[styles.headlineLine, styles.headlineWhite]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+        >
           {t('onboarding3.headline2')}
         </Text>
-        <Text style={[styles.headlineLine, styles.headlineCoral]}>
+        <Text
+          variant='display.small'
+          style={[styles.headlineLine, styles.headlineCoral]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
+        >
           {t('onboarding3.headline3')}
         </Text>
       </View>
 
       {/* Body text */}
-      <Text style={styles.bodyText}>{t('onboarding3.bodyText')}</Text>
+      <Text variant='body.medium' style={styles.bodyText}>
+        {t('onboarding3.bodyText')}
+      </Text>
 
       {/* Shapes decoration */}
       <ShapesIcon
@@ -86,7 +109,9 @@ export const OnboardingPageThree: React.FC<OnboardingPageThreeProps> = ({
           accessibilityRole='button'
           testID='onboarding3-create-account'
         >
-          <Text style={styles.btnCreateText}>{t('onboarding3.createAccount')}</Text>
+          <Text variant='button' style={styles.btnCreateText}>
+            {t('onboarding3.createAccount')}
+          </Text>
         </Pressable>
 
         <View style={styles.navRow}>
@@ -143,11 +168,6 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   headlineLine: {
-    fontFamily: 'BebasNeue-Regular',
-    fontSize: sw(42),
-    fontWeight: '400',
-    letterSpacing: sw(1.5),
-    lineHeight: sw(48),
     textTransform: 'uppercase',
   },
   headlineWhite: {
@@ -163,10 +183,7 @@ const styles = StyleSheet.create({
     top: sh(230),
     insetInlineStart: sw(24),
     width: sw(195),
-    fontSize: sw(14.5),
     color: 'rgba(255,255,255,0.65)',
-    lineHeight: sw(14.5 * 1.58),
-    fontWeight: '400',
     zIndex: 10,
   },
 
@@ -210,9 +227,6 @@ const styles = StyleSheet.create({
   },
   btnCreateText: {
     color: WHITE,
-    fontSize: sw(17),
-    fontWeight: '700',
-    letterSpacing: 0.3,
   },
   navRow: {
     flexDirection: 'row',

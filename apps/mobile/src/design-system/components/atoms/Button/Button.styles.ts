@@ -15,7 +15,7 @@ export const createButtonStyles = (
   disabled: boolean = false,
   shape: NonNullable<ButtonProps['shape']> = 'default',
 ) => {
-  const { colors, spacing, typography, shadows } = theme;
+  const { colors, spacing, shadows } = theme;
 
   // Base button styles
   const baseButton = {
@@ -98,35 +98,11 @@ export const createButtonStyles = (
 
   // Text styles based on variant and size
   const getTextStyle = () => {
+    // Font, size, weight and line height come from the `button` role, set by
+    // the Text atom in Button.tsx (DESIGN.md §3.4): one button text for every
+    // size, so a small button and a large one read as the same control.
     const baseTextStyle = {
-      fontFamily: typography.styles.label.medium.fontFamily,
-      fontWeight: typography.styles.label.medium.fontWeight,
-      letterSpacing: typography.styles.label.medium.letterSpacing,
       textAlign: 'center' as const,
-    };
-
-    // Size-based text styles
-    const textSizeStyles = {
-      xs: {
-        fontSize: typography.fontSize.sm, // 12px
-        lineHeight: 18, // 12 * 1.5 = 18px
-      },
-      sm: {
-        fontSize: typography.fontSize.sm, // 12px
-        lineHeight: 18, // 12 * 1.5 = 18px
-      },
-      md: {
-        fontSize: typography.fontSize.base, // 14px
-        lineHeight: 21, // 14 * 1.5 = 21px
-      },
-      lg: {
-        fontSize: typography.fontSize.md, // 16px
-        lineHeight: 20, // 16 * 1.5 = 24px
-      },
-      xl: {
-        fontSize: typography.fontSize.lg, // 18px
-        lineHeight: 27, // 18 * 1.5 = 27px
-      },
     };
 
     // Variant-based text colors
@@ -143,7 +119,6 @@ export const createButtonStyles = (
 
     return {
       ...baseTextStyle,
-      ...textSizeStyles[size],
       ...textColorStyles[variant],
     };
   };

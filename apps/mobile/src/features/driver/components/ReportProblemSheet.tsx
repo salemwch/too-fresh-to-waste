@@ -69,7 +69,7 @@ const Choice: React.FC<ChoiceProps> = ({ label, selected, onPress }) => {
       ) : (
         <View style={styles.radioRing} />
       )}
-      <Text variant='body' size='md' style={styles.choiceText}>
+      <Text variant='body.medium' style={styles.choiceText}>
         {label}
       </Text>
     </Pressable>
@@ -143,7 +143,7 @@ export const ReportProblemSheet: React.FC<ReportProblemSheetProps> = ({
 
       {reason ? (
         <>
-          <Text variant='title' size='md' weight='semibold' accessibilityRole='header'>
+          <Text variant='sectionTitle' accessibilityRole='header'>
             {t('driver.foodOutcomeTitle')}
           </Text>
           <View accessibilityRole='radiogroup' style={styles.group}>

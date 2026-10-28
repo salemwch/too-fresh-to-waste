@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Animated, Easing, type StyleProp, type TextStyle } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
+import type { TypographyVariant } from '@/design-system/types';
 
 interface AnimatedCounterProps {
   value: number;
@@ -15,9 +16,8 @@ interface AnimatedCounterProps {
   style?: StyleProp<TextStyle>;
   prefix?: string;
   suffix?: string;
-  /** Text variant forwarded to the design-system Text */
-  variant?: 'headline' | 'title' | 'body';
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  /** Typography role forwarded to the design-system Text; it alone sets the size. */
+  variant?: TypographyVariant;
   weight?: 'regular' | 'medium' | 'semibold' | 'bold';
   color?: string;
 }
@@ -28,9 +28,8 @@ const AnimatedCounterComponent: React.FC<AnimatedCounterProps> = ({
   style,
   prefix = '',
   suffix = '',
-  variant = 'headline',
-  size = 'lg',
-  weight = 'bold',
+  variant = 'number',
+  weight,
   color,
 }) => {
   const { i18n } = useTranslation();
@@ -58,7 +57,11 @@ const AnimatedCounterComponent: React.FC<AnimatedCounterProps> = ({
   }, [value, duration, animValue]);
 
   return (
-    <Text variant={variant} size={size} weight={weight} style={[colorStyle, style]}>
+    <Text
+      variant={variant}
+      {...(weight !== undefined ? { weight } : {})}
+      style={[colorStyle, style]}
+    >
       {prefix}
       {displayValue.toLocaleString(i18n.language)}
       {suffix}

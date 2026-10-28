@@ -70,24 +70,18 @@ function CategoryRow({
       <View style={styles.categoryInfo}>
         <View style={styles.categoryLabelRow}>
           <View style={styles.categoryNameRow}>
-            <Text variant='body' size='sm' weight='semibold' style={styles.categoryLabel}>
+            <Text variant='body.small' weight='semibold' style={styles.categoryLabel}>
               {label}
             </Text>
             {isActive && (
               <View style={styles.activePill}>
-                <Text
-                  variant='body'
-                  size='xs'
-                  weight='bold'
-                  transform='uppercase'
-                  style={styles.activePillText}
-                >
+                <Text variant='badge' style={styles.activePillText}>
                   {t('donations.active')}
                 </Text>
               </View>
             )}
           </View>
-          <Text variant='body' size='xs' style={styles.categoryCount}>
+          <Text variant='body.small' style={styles.categoryCount}>
             {t('donations.categoryCount', {
               total: totalItems,
               target: targetCount,
@@ -104,7 +98,7 @@ function CategoryRow({
             ]}
           />
         </View>
-        <Text variant='body' size='xs' style={styles.percentText}>
+        <Text variant='body.small' style={styles.percentText}>
           {percent.toFixed(1)}%
         </Text>
       </View>
@@ -129,7 +123,7 @@ export const DonationImpactScreen: React.FC = () => {
             size={48}
             color={theme.colors.error}
           />
-          <Text variant='body' size='md' color='secondary' align='center'>
+          <Text variant='body.medium' color='secondary' align='center'>
             {t('donations.loadFailed')}
           </Text>
           <Button
@@ -151,7 +145,7 @@ export const DonationImpactScreen: React.FC = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={styles.loadingContainer}>
-          <Text variant='body' size='sm' color='secondary'>
+          <Text variant='body.small' color='secondary'>
             {t('donations.loadingImpact')}
           </Text>
         </View>
@@ -172,33 +166,49 @@ export const DonationImpactScreen: React.FC = () => {
           style={styles.heroBanner}
         >
           <Icon name='heart' family='Ionicons' size={32} color={WHITE_90} />
-          <Text style={styles.heroTitle}>{t('donations.togetherWeGive')}</Text>
-          <Text style={styles.heroSubtitle}>{t('donations.everyOrderContributes')}</Text>
+          <Text variant='screenTitle' style={styles.heroTitle}>
+            {t('donations.togetherWeGive')}
+          </Text>
+          <Text variant='body.medium' style={styles.heroSubtitle}>
+            {t('donations.everyOrderContributes')}
+          </Text>
 
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{stats.totalDonations.toFixed(2)}</Text>
-              <Text style={styles.statLabel}>
+              <Text variant='stat' style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                {stats.totalDonations.toFixed(2)}
+              </Text>
+              <Text variant='body.small' style={styles.statLabel}>
                 {t('donations.tndRaised', { currency: t('common.currency') })}
               </Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{stats.mealCount}</Text>
-              <Text style={styles.statLabel}>{t('donations.mealsFunded')}</Text>
+              <Text variant='stat' style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                {stats.mealCount}
+              </Text>
+              <Text variant='body.small' style={styles.statLabel}>
+                {t('donations.mealsFunded')}
+              </Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>{stats.contributorCount}</Text>
-              <Text style={styles.statLabel}>{t('donations.contributors')}</Text>
+              <Text variant='stat' style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                {stats.contributorCount}
+              </Text>
+              <Text variant='body.small' style={styles.statLabel}>
+                {t('donations.contributors')}
+              </Text>
             </View>
           </View>
 
           {/* Overall progress */}
           <View style={styles.overallProgress}>
             <View style={styles.overallProgressHeader}>
-              <Text style={styles.overallProgressLabel}>{t('donations.overallProgress')}</Text>
-              <Text style={styles.overallProgressPercent}>
+              <Text variant='label.medium' weight='semibold' style={styles.overallProgressLabel}>
+                {t('donations.overallProgress')}
+              </Text>
+              <Text variant='number' weight='bold' style={styles.overallProgressPercent}>
                 {stats.progressPercentage.toFixed(1)}%
               </Text>
             </View>
@@ -210,7 +220,7 @@ export const DonationImpactScreen: React.FC = () => {
                 ]}
               />
             </View>
-            <Text style={styles.overallProgressSub}>
+            <Text variant='body.small' style={styles.overallProgressSub}>
               {t('donations.goalProgress', {
                 current: stats.totalDonations.toFixed(2),
                 target: stats.targetAmount,
@@ -223,16 +233,13 @@ export const DonationImpactScreen: React.FC = () => {
         {/* Categories section */}
         <View style={styles.categoriesSection}>
           <Text
-            variant='title'
-            size='md'
-            weight='semibold'
+            variant='sectionTitle'
             style={[styles.headerTitleSpacing, { color: theme.colors.onBackground }]}
           >
             {t('donations.donationCategories')}
           </Text>
           <Text
-            variant='body'
-            size='xs'
+            variant='body.small'
             style={[styles.headerSubtitleSpacing, { color: theme.colors.onSurfaceVariant }]}
           >
             {t('donations.fundsAllocated')}
@@ -267,10 +274,10 @@ export const DonationImpactScreen: React.FC = () => {
             color={theme.colors.onSurfaceVariant}
           />
           <View style={styles.causeTextContainer}>
-            <Text variant='body' size='xs' color='secondary'>
+            <Text variant='body.small' color='secondary'>
               {t('donations.currentCampaign')}
             </Text>
-            <Text variant='body' size='sm' weight='semibold'>
+            <Text variant='body.small' weight='semibold'>
               {stats.cause}
             </Text>
           </View>
@@ -301,14 +308,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   heroTitle: {
-    fontSize: 24,
-    fontWeight: '700',
     color: WHITE,
     marginTop: sp[3],
-    lineHeight: 32,
   },
   heroSubtitle: {
-    fontSize: 14,
     color: WHITE_60,
     marginTop: 4,
     marginBottom: sp[5],
@@ -324,12 +327,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statValue: {
-    fontSize: 20,
-    fontWeight: '700',
     color: WHITE,
   },
   statLabel: {
-    fontSize: 11,
     color: WHITE_60,
     marginTop: 2,
   },
@@ -350,14 +350,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   overallProgressLabel: {
-    fontSize: 12,
     color: WHITE_90,
-    fontWeight: '600',
   },
   overallProgressPercent: {
-    fontSize: 12,
     color: WHITE,
-    fontWeight: '700',
   },
   overallProgressTrack: {
     height: 8,
@@ -371,7 +367,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   overallProgressSub: {
-    fontSize: 11,
     color: WHITE_60,
     marginTop: 6,
     textAlign: textAlignEnd(),
@@ -427,7 +422,6 @@ const styles = StyleSheet.create({
   },
   activePillText: {
     color: WHITE,
-    fontSize: 9,
   },
   categoryCount: {
     color: colorTokens.base.neutral[700],

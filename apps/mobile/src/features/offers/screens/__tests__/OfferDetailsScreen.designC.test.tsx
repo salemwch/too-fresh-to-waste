@@ -9,16 +9,14 @@
 
 import { StackActions } from '@react-navigation/native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { readdirSync } from 'fs';
 import i18n from 'i18next';
-import { join } from 'path';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 
 import { ThemeProvider } from '../../../../design-system/providers';
 import en from '../../../../i18n/locales/en.json';
 import { makeOffer } from '../../../../test-utils/fixtures/offer';
-import { typographyTokens } from '@/design-system/tokens/typography';
+import { BUNDLED_FACES, typographyTokens } from '@/design-system/tokens/typography';
 import { Currency } from '@foodwaste/shared';
 
 import { OfferStatus } from '../../types/offer.types';
@@ -59,23 +57,21 @@ jest.mock('@/i18n/direction', () => ({
   ...jest.requireActual<object>('@/i18n/direction'),
   isAppRTL: () => mockDirection.rtl,
 }));
-// Jest runs as iOS, where the display tokens fall back to the platform face.
-// The Android names make the face each text takes visible to the assertions.
+// Jest runs as iOS, where the roles keep the system face. The tokens read
+// `Platform.OS` when they load, so loading them as Android makes the face each
+// text takes (Inter, Comfortaa, Noto Sans Arabic) visible to the assertions.
 jest.mock('@/design-system/tokens/typography', () => {
-  const actual = jest.requireActual<typeof import('@/design-system/tokens/typography')>(
-    '@/design-system/tokens/typography',
-  );
-  return {
-    ...actual,
-    typographyTokens: {
-      ...actual.typographyTokens,
-      fontFamily: {
-        ...actual.typographyTokens.fontFamily,
-        display: 'Fraunces9pt-SemiBold',
-        displayStrong: 'Fraunces9pt-Bold',
-      },
-    },
-  };
+  const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+  const platform = Platform as { OS: string };
+  const os = platform.OS;
+  platform.OS = 'android';
+  try {
+    return jest.requireActual<typeof import('@/design-system/tokens/typography')>(
+      '@/design-system/tokens/typography',
+    );
+  } finally {
+    platform.OS = os;
+  }
 });
 
 const navigate = jest.fn();
@@ -147,8 +143,9 @@ beforeEach(() => {
   dispatch.mockClear();
 });
 
-const fontOf = (text: string | RegExp): unknown =>
-  StyleSheet.flatten(screen.getByText(text).props['style']).fontFamily;
+const styleOf = (text: string | RegExp) =>
+  StyleSheet.flatten(screen.getByText(text).props['style']);
+const fontOf = (text: string | RegExp): unknown => styleOf(text).fontFamily;
 const iconNames = (): string[] =>
   screen
     .UNSAFE_getAllByType('Icon' as unknown as React.ComponentType)
@@ -343,42 +340,48 @@ describe('OfferDetailsScreen - the sheet, edges', () => {
   });
 });
 
-describe('OfferDetailsScreen - display face (DESIGN.md §3.1)', () => {
-  const PRIMARY_FAMILY = typographyTokens.fontFamily.primary;
+describe('OfferDetailsScreen - type roles (DESIGN.md §3.4)', () => {
+  const { role } = typographyTokens.styles;
 
   afterEach(async () => {
+    mockDirection.rtl = false;
     await act(async () => {
       await i18n.changeLanguage('en');
     });
   });
 
-  it('sets the store name, the price and the button in Fraunces', () => {
+  it('sets the store name as the screen title, the price large and the button as a button', () => {
     renderScreen();
 
-    expect(fontOf('Boulangerie du Lac')).toBe('Fraunces9pt-Bold');
-    expect(fontOf('9.90 TND')).toBe('Fraunces9pt-Bold');
-    expect(fontOf(ctaText('9.90 TND'))).toBe('Fraunces9pt-SemiBold');
+    expect(styleOf('Boulangerie du Lac')).toMatchObject(role.screenTitle);
+    expect(fontOf('Boulangerie du Lac')).toBe(BUNDLED_FACES.heading);
+    expect(styleOf('9.90 TND')).toMatchObject(role.priceLarge);
+    expect(fontOf('9.90 TND')).toBe(BUNDLED_FACES.latin.bold);
+    expect(styleOf(ctaText('9.90 TND'))).toMatchObject(role.button);
+    expect(fontOf(ctaText('9.90 TND'))).toBe(BUNDLED_FACES.latin.semibold);
   });
 
-  it('sets a store name in Arabic script in the primary family, whatever the app language', () => {
+  it('sets a store name in Arabic script in Noto Sans Arabic, whatever the app language', () => {
     mockOfferState.data = liveOffer({ establishmentId: { ...SHOP, name: 'مخبزة البحيرة' } });
 
     renderScreen();
 
-    expect(fontOf('مخبزة البحيرة')).toBe(PRIMARY_FAMILY);
-    expect(fontOf('9.90 TND')).toBe('Fraunces9pt-Bold');
+    expect(fontOf('مخبزة البحيرة')).toBe(BUNDLED_FACES.arabic.bold);
+    expect(styleOf('مخبزة البحيرة').fontSize).toBe(role.screenTitle.fontSize);
+    expect(fontOf('9.90 TND')).toBe(BUNDLED_FACES.latin.bold);
   });
 
-  it('uses the primary family for all three in Arabic', async () => {
+  it('takes the Arabic face of each role when the app is in Arabic', async () => {
+    mockDirection.rtl = true;
     await act(async () => {
       await i18n.changeLanguage('ar');
     });
 
     renderScreen();
 
-    expect(fontOf('Boulangerie du Lac')).toBe(PRIMARY_FAMILY);
-    expect(fontOf('9.90 TND')).toBe(PRIMARY_FAMILY);
-    expect(fontOf(ctaText('9.90 TND'))).toBe(PRIMARY_FAMILY);
+    expect(fontOf('Boulangerie du Lac')).toBe(BUNDLED_FACES.arabic.bold);
+    expect(fontOf('9.90 TND')).toBe(BUNDLED_FACES.arabic.bold);
+    expect(fontOf(ctaText('9.90 TND'))).toBe(BUNDLED_FACES.arabic.semibold);
   });
 });
 
@@ -561,55 +564,17 @@ describe('OfferDetailsScreen - an offer the API no longer has', () => {
   });
 });
 
-describe('Fraunces registration (DESIGN.md §3.1)', () => {
-  // The token names a file Android looks up in assets/fonts. A name with no
-  // file falls back to Roboto silently - this is the check for that chain.
-  it('names an asset that exists, for each Android display weight', () => {
-    jest.isolateModules(() => {
-      jest.doMock('react-native', () => ({
-        Platform: {
-          OS: 'android',
-          select: (spec: Record<string, unknown>) => spec['android'] ?? spec['default'],
-        },
-      }));
-      const { typographyTokens: androidTokens } = jest.requireActual<
-        typeof import('../../../../design-system/tokens/typography')
-      >('../../../../design-system/tokens/typography');
-      const fonts = join(__dirname, '../../../../../android/app/src/main/assets/fonts');
-
-      // Exact names: Windows matches files case-insensitively, Android does not.
-      const files = readdirSync(fonts);
-
-      for (const family of [
-        androidTokens.fontFamily.display,
-        androidTokens.fontFamily.displayStrong,
-      ]) {
-        expect(family).toMatch(/^Fraunces/);
-        expect(files).toContain(`${family}.ttf`);
+describe('OfferDetailsScreen styles', () => {
+  // The type is the roles' (DESIGN.md §3.4): a font, size, weight or line
+  // height set here would override the role and drift from every other card.
+  it('hold layout and colour only, no type of their own', () => {
+    const { styles } = jest.requireActual<typeof import('../OfferDetailsScreen.styles')>(
+      '../OfferDetailsScreen.styles',
+    );
+    for (const [name, style] of Object.entries(styles)) {
+      for (const key of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight']) {
+        expect([name, key, key in (StyleSheet.flatten(style) ?? {})]).toEqual([name, key, false]);
       }
-    });
-  });
-
-  // At 700 or more Android looks for "<name>_bold.ttf", finds none and draws
-  // the system bold: the Fraunces texts must stay below that weight.
-  it('keeps every Fraunces text below the weight that swaps it for the system bold', () => {
-    jest.isolateModules(() => {
-      jest.doMock('react-native', () => ({
-        Platform: {
-          OS: 'android',
-          select: (spec: Record<string, unknown>) => spec['android'] ?? spec['default'],
-        },
-        StyleSheet: { create: (sheet: unknown) => sheet, absoluteFill: {}, hairlineWidth: 1 },
-      }));
-      const { styles } = jest.requireActual<typeof import('../OfferDetailsScreen.styles')>(
-        '../OfferDetailsScreen.styles',
-      );
-
-      for (const style of [styles.storeName, styles.price, styles.ctaText]) {
-        expect(String(style.fontFamily)).toMatch(/^Fraunces/);
-        const weight = style.fontWeight === 'normal' ? 400 : Number(style.fontWeight);
-        expect(weight).toBeLessThan(700);
-      }
-    });
+    }
   });
 });

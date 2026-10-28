@@ -126,10 +126,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={styles.content}>
-          <Text variant='headline' size='lg' color='error' align='center' style={styles.title}>
+          <Text variant='sectionTitle' color='error' align='center' style={styles.title}>
             {t('auth.accessDeniedTitle')}
           </Text>
-          <Text variant='body' size='md' color='secondary' align='center' style={styles.message}>
+          <Text variant='body.large' color='secondary' align='center'>
             {t('auth.accessDeniedBody')}
           </Text>
         </View>
@@ -155,10 +155,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={styles.content}>
-          <Text variant='headline' size='lg' color='warning' align='center' style={styles.title}>
+          <Text variant='sectionTitle' color='warning' align='center' style={styles.title}>
             {t('auth.verificationRequiredTitle')}
           </Text>
-          <Text variant='body' size='md' color='secondary' align='center' style={styles.message}>
+          <Text variant='body.large' color='secondary' align='center'>
             {t('auth.verificationRequiredBody')}
           </Text>
         </View>
@@ -186,8 +186,5 @@ const styles = StyleSheet.create({
   },
   title: {
     marginBottom: 16,
-  },
-  message: {
-    lineHeight: 24,
   },
 });

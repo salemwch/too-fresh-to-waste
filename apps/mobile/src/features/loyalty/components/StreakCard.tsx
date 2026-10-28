@@ -95,12 +95,14 @@ const StreakRow: React.FC<StreakRowProps> = ({
       {/* Header */}
       <View style={styles.streakHeader}>
         <View style={styles.titleRow}>
-          <Text style={styles.emoji}>{emoji}</Text>
-          <Text variant='body' size='md' weight='semibold' style={styles.title}>
+          <Text variant='title.medium' style={styles.emoji}>
+            {emoji}
+          </Text>
+          <Text variant='cardTitle' style={styles.title}>
             {title}
           </Text>
         </View>
-        <Text variant='body' size='sm' weight='bold' style={{ color: valueBadgeColor }}>
+        <Text variant='number' style={{ color: valueBadgeColor }}>
           {valueBadge}
         </Text>
       </View>
@@ -119,10 +121,10 @@ const StreakRow: React.FC<StreakRowProps> = ({
 
       {/* Footer */}
       <View style={styles.streakFooter}>
-        <Text variant='body' size='xs' color='secondary'>
+        <Text variant='body.small' color='secondary'>
           {progressLabel}
         </Text>
-        <Text variant='body' size='xs' color='secondary'>
+        <Text variant='body.small' color='secondary'>
           {detailsLabel}
         </Text>
       </View>
@@ -151,8 +153,7 @@ const StreakCardComponent: React.FC<StreakCardProps> = ({ gamification }) => {
   return (
     <View style={styles.container}>
       <Text
-        variant='body'
-        size='xs'
+        variant='label.small'
         weight='semibold'
         transform='uppercase'
         style={styles.sectionLabel}
@@ -202,7 +203,6 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     color: TEXT_SECONDARY,
-    letterSpacing: 1,
     marginBottom: 10,
     paddingHorizontal: 4,
   },
@@ -236,7 +236,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emoji: {
-    fontSize: 18,
     marginEnd: 8,
   },
   title: {

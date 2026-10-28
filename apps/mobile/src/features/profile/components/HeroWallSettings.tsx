@@ -89,8 +89,7 @@ const ConsentSwitchRowComponent: React.FC<ConsentSwitchRowProps> = ({
         <View style={styles.rowLeft}>
           <Icon name={icon} family='Ionicons' size='lg' color={glyphColor} />
           <Text
-            variant='body'
-            size='md'
+            variant='body.large'
             style={[styles.rowLabel, dimmed && { color: theme.colors.outlineVariant }]}
           >
             {label}
@@ -110,8 +109,7 @@ const ConsentSwitchRowComponent: React.FC<ConsentSwitchRowProps> = ({
         </View>
       </Pressable>
       <Text
-        variant='body'
-        size='xs'
+        variant='body.small'
         color='secondary'
         style={styles.hint}
         accessibilityElementsHidden
@@ -245,7 +243,7 @@ export const HeroWallSettings: React.FC = () => {
       )}
       {loadFailed && (
         <View style={styles.loadError}>
-          <Text variant='body' size='xs' color='secondary' style={styles.loadErrorText}>
+          <Text variant='body.small' color='secondary' style={styles.loadErrorText}>
             {t('profile.heroWallLoadError')}
           </Text>
           <Pressable
@@ -255,7 +253,7 @@ export const HeroWallSettings: React.FC = () => {
             accessibilityLabel={t('common.retry')}
             accessibilityHint={t('profile.heroWallA11yRetryHint')}
           >
-            <Text variant='body' size='sm' weight='semibold' color={theme.colors.primary}>
+            <Text variant='button' color={theme.colors.primary}>
               {t('common.retry')}
             </Text>
           </Pressable>
@@ -275,7 +273,7 @@ export const HeroWallSettings: React.FC = () => {
             size='lg'
             color={theme.colors.onSurfaceVariant}
           />
-          <Text variant='body' size='md' style={styles.rowLabel}>
+          <Text variant='body.large' style={styles.rowLabel}>
             {t('profile.heroWallSeeWall')}
           </Text>
         </View>

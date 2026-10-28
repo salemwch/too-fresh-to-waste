@@ -56,26 +56,20 @@ const PickupDetailsCardComponent: React.FC<PickupDetailsCardProps> = ({ order })
 
   return (
     <Card style={cardStyles.card}>
-      <Text
-        variant='body'
-        size='sm'
-        weight='bold'
-        color='secondary'
-        style={cardStyles.sectionTitle}
-      >
+      <Text variant='label.medium' weight='bold' color='secondary' style={cardStyles.sectionTitle}>
         {t('orders.pickupDetails')}
       </Text>
 
       <View style={styles.row}>
         <Icon name='calendar' family='Ionicons' size={ICON_SIZE} color={ICON_COLOR} />
-        <Text variant='body' size='md' style={styles.text}>
+        <Text variant='body.medium' style={styles.text}>
           {formattedDate}
         </Text>
       </View>
 
       <View style={styles.row}>
         <Icon name='time' family='Ionicons' size={ICON_SIZE} color={ICON_COLOR} />
-        <Text variant='body' size='md' style={styles.text}>
+        <Text variant='body.medium' style={styles.text}>
           {pickupDetails.timeSlot.startTime} – {pickupDetails.timeSlot.endTime}
         </Text>
       </View>
@@ -88,7 +82,7 @@ const PickupDetailsCardComponent: React.FC<PickupDetailsCardProps> = ({ order })
             size={ICON_SIZE}
             color={ICON_COLOR}
           />
-          <Text variant='body' size='sm' color='secondary' style={styles.text}>
+          <Text variant='body.small' color='secondary' style={styles.text}>
             {pickupDetails.instructions}
           </Text>
         </View>

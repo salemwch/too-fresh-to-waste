@@ -16,7 +16,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 
 import {
   CHAMPION_GOLD,
@@ -45,22 +47,14 @@ const styles = StyleSheet.create({
     borderColor: COUNTDOWN_SEGMENT_BORDER,
   },
   num: {
-    fontSize: 24,
-    fontWeight: '800',
     color: CHAMPION_GOLD,
-    letterSpacing: -0.5,
   },
   label: {
-    fontSize: 8,
     color: TEXT_30,
-    fontWeight: '700',
-    letterSpacing: 0.8,
     marginTop: 3,
   },
   colon: {
-    fontSize: 20,
     color: COUNTDOWN_SEPARATOR,
-    fontWeight: '800',
     paddingBottom: 10,
   },
 });
@@ -71,8 +65,13 @@ export interface ChallengeCountdownProps {
 
 const Segment: React.FC<{ value: number; label: string }> = ({ value, label }) => (
   <View style={styles.segment}>
-    <Text style={styles.num}>{value}</Text>
-    <Text style={styles.label}>{label}</Text>
+    {/* The hero's countdown is its headline figure: the stat role, tabular. */}
+    <Text variant='stat' style={styles.num}>
+      {value}
+    </Text>
+    <Text variant='label.small' style={styles.label}>
+      {label}
+    </Text>
   </View>
 );
 
@@ -99,11 +98,17 @@ export const ChallengeCountdown: React.FC<ChallengeCountdownProps> = ({ endDate 
   return (
     <View style={styles.row}>
       <Segment value={countdown.days} label={t('leaderboard.countdownDays')} />
-      <Text style={styles.colon}>:</Text>
+      <Text variant='stat' style={styles.colon}>
+        :
+      </Text>
       <Segment value={countdown.hours} label={t('leaderboard.countdownHours')} />
-      <Text style={styles.colon}>:</Text>
+      <Text variant='stat' style={styles.colon}>
+        :
+      </Text>
       <Segment value={countdown.mins} label={t('leaderboard.countdownMins')} />
-      <Text style={styles.colon}>:</Text>
+      <Text variant='stat' style={styles.colon}>
+        :
+      </Text>
       <Segment value={countdown.secs} label={t('leaderboard.countdownSecs')} />
     </View>
   );

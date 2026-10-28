@@ -7,9 +7,6 @@
 
 import type { Offer } from '@/features/offers/types/offer.types';
 
-/** Arabic letters, which Fraunces does not have (DESIGN.md §3.1). */
-export const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
-
 export interface CheckoutSummary {
   /** The shop's name, trimmed; null when the offer carries none. */
   storeName: string | null;

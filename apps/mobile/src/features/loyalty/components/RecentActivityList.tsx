@@ -162,14 +162,14 @@ const TransactionRow: React.FC<{ tx: PointTransaction }> = ({ tx }) => {
     <View style={styles.txRow}>
       <Icon name={config.icon} family='Ionicons' size={24} color={config.color} />
       <View style={styles.txInfo}>
-        <Text variant='body' size='sm' weight='medium' numberOfLines={1}>
+        <Text variant='body.medium' weight='medium' numberOfLines={1}>
           {activityLabel(tx, t)}
         </Text>
-        <Text variant='body' size='xs' color='secondary'>
+        <Text variant='body.small' color='secondary'>
           {formatRelativeTime(tx.createdAt, t, i18n.language)}
         </Text>
       </View>
-      <Text variant='body' size='sm' weight='bold' style={config.amountStyle}>
+      <Text variant='number' style={config.amountStyle}>
         {t('loyalty.pointsSigned', { sign, count: Math.abs(tx.amount) })}
       </Text>
     </View>
@@ -192,7 +192,7 @@ const RecentActivityListComponent: React.FC<RecentActivityListProps> = ({
   if (recentTxs.length === 0) {
     return (
       <Card variant='elevated' style={styles.card}>
-        <Text variant='title' size='md' weight='semibold' style={styles.title}>
+        <Text variant='sectionTitle' style={styles.title}>
           {t('loyalty.recentActivity')}
         </Text>
         <View style={styles.emptyState}>
@@ -202,7 +202,7 @@ const RecentActivityListComponent: React.FC<RecentActivityListProps> = ({
             size={32}
             color={colorTokens.base.neutral[300]}
           />
-          <Text variant='body' size='sm' color='secondary' style={styles.emptyText}>
+          <Text variant='body.medium' color='secondary' style={styles.emptyText}>
             {t('loyalty.noActivity')}
           </Text>
         </View>
@@ -212,7 +212,7 @@ const RecentActivityListComponent: React.FC<RecentActivityListProps> = ({
 
   return (
     <Card variant='elevated' style={styles.card}>
-      <Text variant='title' size='md' weight='semibold' style={styles.title}>
+      <Text variant='sectionTitle' style={styles.title}>
         {t('loyalty.recentActivity')}
       </Text>
       {recentTxs.map((tx, idx) => (

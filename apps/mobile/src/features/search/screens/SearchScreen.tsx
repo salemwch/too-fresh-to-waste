@@ -379,10 +379,10 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
         <View style={[styles.emptyIconContainer, { backgroundColor: theme.colors.surfaceVariant }]}>
           <Icon name='search' family='Ionicons' size={48} color={theme.colors.onSurfaceVariant} />
         </View>
-        <Text variant='title' size='lg' weight='semibold' align='center' style={styles.emptyTitle}>
+        <Text variant='sectionTitle' align='center' style={styles.emptyTitle}>
           {t('search.noOffersFound')}
         </Text>
-        <Text variant='body' size='md' color='secondary' align='center' style={styles.emptyText}>
+        <Text variant='body.medium' color='secondary' align='center' style={styles.emptyText}>
           {t('search.noOffersFoundHint')}
         </Text>
       </View>
@@ -392,10 +392,10 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
   const renderListHeader = useCallback(
     () => (
       <View style={styles.listHeader}>
-        <Text variant='title' size='md' weight='semibold'>
+        <Text variant='sectionTitle'>
           {t('search.businessesNearby', { count: groupedEstablishments.length })}
         </Text>
-        <Text variant='body' size='sm' color='secondary'>
+        <Text variant='body.small' color='secondary'>
           {selectedPlace
             ? t('search.withinRadiusOfPlace', { radius: searchRadius, place: selectedPlace.name })
             : t('search.withinRadius', { radius: searchRadius })}
@@ -424,16 +424,10 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
                 size={48}
                 color={theme.colors.onSurfaceVariant}
               />
-              <Text
-                variant='title'
-                size='md'
-                weight='semibold'
-                align='center'
-                style={styles.mapErrorTitle}
-              >
+              <Text variant='sectionTitle' align='center' style={styles.mapErrorTitle}>
                 {t('search.mapUnavailable')}
               </Text>
-              <Text variant='body' size='sm' color='secondary' align='center'>
+              <Text variant='body.small' color='secondary' align='center'>
                 {t('search.mapUnavailableDescription')}
               </Text>
               <Pressable
@@ -443,12 +437,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
                 accessibilityLabel={t('search.a11yRetryMap')}
                 accessibilityHint={t('search.a11yRetryMapHint')}
               >
-                <Text
-                  variant='label'
-                  size='sm'
-                  weight='semibold'
-                  style={{ color: theme.colors.onPrimary }}
-                >
+                <Text variant='button' style={{ color: theme.colors.onPrimary }}>
                   {t('search.retry')}
                 </Text>
               </Pressable>

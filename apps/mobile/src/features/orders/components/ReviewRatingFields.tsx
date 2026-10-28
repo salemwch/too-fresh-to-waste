@@ -81,7 +81,7 @@ const ReviewRatingFieldsComponent: React.FC<ReviewRatingFieldsProps> = ({
 
   return (
     <View>
-      <Text size='sm' color='secondary' style={styles.sectionLabel}>
+      <Text variant='body.small' color='secondary' style={styles.sectionLabel}>
         {prompt}
       </Text>
       <View style={styles.starsRow}>
@@ -105,7 +105,7 @@ const ReviewRatingFieldsComponent: React.FC<ReviewRatingFieldsProps> = ({
       {/* Highlight chips — only appear after star selection */}
       {rating > 0 && (
         <>
-          <Text size='sm' color='secondary' style={styles.sectionLabel}>
+          <Text variant='body.small' color='secondary' style={styles.sectionLabel}>
             {t('reviews.whatDidYouLike')}
           </Text>
           <View style={styles.chipsGrid}>
@@ -131,7 +131,7 @@ const ReviewRatingFieldsComponent: React.FC<ReviewRatingFieldsProps> = ({
                     color={isActive ? primaryColor : theme.colors.onSurfaceVariant}
                   />
                   <Text
-                    size='sm'
+                    variant='label.medium'
                     weight={isActive ? 'semibold' : 'regular'}
                     style={{ color: isActive ? primaryColor : theme.colors.onSurface }}
                   >
@@ -156,7 +156,10 @@ export const ReviewErrorRow: React.FC<{ message: string }> = ({ message }) => {
   return (
     <View style={[styles.errorRow, { backgroundColor: theme.colors.errorContainer }]}>
       <IoniconsIcon name='alert-circle-outline' size={16} color={theme.colors.onErrorContainer} />
-      <Text size='sm' style={[styles.inlineErrorText, { color: theme.colors.onErrorContainer }]}>
+      <Text
+        variant='body.small'
+        style={[styles.inlineErrorText, { color: theme.colors.onErrorContainer }]}
+      >
         {message}
       </Text>
     </View>

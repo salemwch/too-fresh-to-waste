@@ -114,7 +114,7 @@ const Notice: React.FC<NoticeProps> = ({ icon, tone, title, body }) => {
       <View style={styles.noticeText}>
         {title ? (
           <Text
-            size='sm'
+            variant='body.medium'
             weight='semibold'
             style={{ color: palette.fg }}
             accessibilityRole='header'
@@ -122,7 +122,7 @@ const Notice: React.FC<NoticeProps> = ({ icon, tone, title, body }) => {
             {title}
           </Text>
         ) : null}
-        <Text size='sm' style={{ color: theme.colors.onSurface }}>
+        <Text variant='body.medium' style={{ color: theme.colors.onSurface }}>
           {body}
         </Text>
       </View>
@@ -184,9 +184,7 @@ const LinkForm: React.FC<{ box: BoxWithBag }> = ({ box }) => {
 
   return (
     <View style={styles.form}>
-      <Text size='sm' weight='semibold'>
-        {t('loyalty.socialBox.kindLegend')}
-      </Text>
+      <Text variant='label.medium'>{t('loyalty.socialBox.kindLegend')}</Text>
       <View style={styles.segment} accessibilityRole='radiogroup'>
         {KINDS.map(option => {
           const selected = kind === option;
@@ -211,7 +209,11 @@ const LinkForm: React.FC<{ box: BoxWithBag }> = ({ box }) => {
                 size={18}
                 color={ink}
               />
-              <Text size='sm' weight={selected ? 'semibold' : 'regular'} style={{ color: ink }}>
+              <Text
+                variant='label.medium'
+                weight={selected ? 'semibold' : 'regular'}
+                style={{ color: ink }}
+              >
                 {option === SocialPostKind.VIDEO
                   ? t('loyalty.socialBox.kindVideo', { points: box.points.video })
                   : t('loyalty.socialBox.kindPhoto', { points: box.points.photo })}
@@ -245,7 +247,7 @@ const LinkForm: React.FC<{ box: BoxWithBag }> = ({ box }) => {
           size={22}
           color={tagged ? theme.colors.primary : theme.colors.onSurfaceVariant}
         />
-        <Text size='sm' style={styles.checkText}>
+        <Text variant='body.medium' style={styles.checkText}>
           {t('loyalty.socialBox.tagsConfirm', { shop })}
         </Text>
       </Pressable>
@@ -265,7 +267,7 @@ const LinkForm: React.FC<{ box: BoxWithBag }> = ({ box }) => {
       >
         {t('loyalty.socialBox.send')}
       </Button>
-      <Text size='xs' color='secondary' align='center'>
+      <Text variant='body.small' color='secondary' align='center'>
         {t('loyalty.socialBox.openUntil')}
       </Text>
     </View>
@@ -289,7 +291,7 @@ export const SocialPostLinkBox: React.FC = () => {
     if (isLoading) return <LinkBoxSkeleton />;
     return (
       <View style={styles.errorBox}>
-        <Text size='sm' color='secondary' align='center'>
+        <Text variant='body.medium' color='secondary' align='center'>
           {t('loyalty.socialBox.loadFailed')}
         </Text>
         <Button
@@ -382,10 +384,8 @@ export const SocialPostLinkBox: React.FC = () => {
           />
         </View>
         <View style={styles.bagText}>
-          <Text size='sm' weight='semibold'>
-            {t('loyalty.socialBox.bagFrom', { shop })}
-          </Text>
-          <Text size='xs' color='secondary'>
+          <Text variant='cardTitle'>{t('loyalty.socialBox.bagFrom', { shop })}</Text>
+          <Text variant='body.small' color='secondary'>
             {t('loyalty.socialBox.receivedOn', { date: shortDate(order.receivedAt, locale) ?? '' })}
           </Text>
         </View>

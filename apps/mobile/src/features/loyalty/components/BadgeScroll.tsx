@@ -61,8 +61,7 @@ const BadgeCell: React.FC<{ item: BadgeItem }> = ({ item }) => {
         )}
       </View>
       <Text
-        variant='body'
-        size='xs'
+        variant='label.small'
         weight={item.earned ? 'semibold' : 'regular'}
         style={[styles.badgeTitle, !item.earned && styles.lockedText]}
         numberOfLines={2}
@@ -113,10 +112,8 @@ const BadgeScrollComponent: React.FC<BadgeScrollProps> = ({ earnedBadges: earned
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text variant='title' size='md' weight='semibold'>
-          {t('loyalty.badges.header')}
-        </Text>
-        <Text variant='body' size='sm' color='secondary'>
+        <Text variant='sectionTitle'>{t('loyalty.badges.header')}</Text>
+        <Text variant='number' color='secondary'>
           {earnedCount}/{totalCount}
         </Text>
       </View>
@@ -178,7 +175,6 @@ const styles = StyleSheet.create({
   },
   badgeTitle: {
     textAlign: 'center',
-    lineHeight: 14,
   },
   lockedText: {
     color: LOCKED_TEXT_COLOR,

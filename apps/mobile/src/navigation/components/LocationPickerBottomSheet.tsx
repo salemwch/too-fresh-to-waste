@@ -32,6 +32,7 @@ const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 const { base: sp } = spacingTokens;
 
@@ -321,11 +322,12 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                 />
               </View>
               <Text
+                variant='body.large'
+                weight='semibold'
                 style={[
                   styles.locationText,
                   {
                     color: theme.colors.onPrimaryContainer,
-                    fontWeight: theme.typography.fontWeight?.semibold ?? '600',
                   },
                 ]}
               >
@@ -338,11 +340,11 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
               <View style={styles.recentSection}>
                 {/* Sentence-case copy, upper-cased by `sectionHeader` as Recent Locations is. */}
                 <Text
+                  variant='label.medium'
                   style={[
                     styles.sectionHeader,
                     {
                       color: theme.colors.onSurfaceVariant,
-                      fontWeight: theme.typography.fontWeight?.semibold ?? '600',
                     },
                   ]}
                 >
@@ -350,7 +352,10 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                 </Text>
 
                 {isSearching ? (
-                  <Text style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>
+                  <Text
+                    variant='body.large'
+                    style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}
+                  >
                     {t('location.searchingLocations')}
                   </Text>
                 ) : searchResults !== undefined && searchResults.length > 0 ? (
@@ -386,14 +391,13 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                         <View style={styles.searchResultTextContainer}>
                           {/* Primary: City name (BOLD) */}
                           <Text
+                            variant='cardTitle'
                             style={[
-                              styles.searchResultPrimaryText,
                               {
                                 color:
                                   currentLocation === location.name
                                     ? theme.colors.onPrimaryContainer
                                     : theme.colors.onSurface,
-                                fontWeight: theme.typography.fontWeight?.semibold ?? '600',
                               },
                             ]}
                             numberOfLines={1}
@@ -402,14 +406,13 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                           </Text>
                           {/* Secondary: Full address context (GRAY) */}
                           <Text
+                            variant='body.small'
                             style={[
-                              styles.searchResultSecondaryText,
                               {
                                 color:
                                   currentLocation === location.name
                                     ? theme.colors.onPrimaryContainer
                                     : theme.colors.onSurfaceVariant,
-                                fontWeight: theme.typography.fontWeight?.regular ?? '400',
                               },
                             ]}
                             numberOfLines={1}
@@ -421,7 +424,10 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                     </Pressable>
                   ))
                 ) : (
-                  <Text style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}>
+                  <Text
+                    variant='body.large'
+                    style={[styles.emptyText, { color: theme.colors.onSurfaceVariant }]}
+                  >
                     {t('location.noLocationsFor', { query: searchQuery })}
                   </Text>
                 )}
@@ -432,11 +438,11 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
             {recentLocations.length > 0 && searchQuery.length === 0 && (
               <View style={styles.recentSection}>
                 <Text
+                  variant='label.medium'
                   style={[
                     styles.sectionHeader,
                     {
                       color: theme.colors.onSurfaceVariant,
-                      fontWeight: theme.typography.fontWeight?.semibold ?? '600',
                     },
                   ]}
                 >
@@ -471,14 +477,13 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                     <View style={styles.searchResultTextContainer}>
                       {/* Primary: City name (BOLD) */}
                       <Text
+                        variant='cardTitle'
                         style={[
-                          styles.searchResultPrimaryText,
                           {
                             color:
                               currentLocation === location.name
                                 ? theme.colors.onPrimaryContainer
                                 : theme.colors.onSurface,
-                            fontWeight: theme.typography.fontWeight?.semibold ?? '600',
                           },
                         ]}
                         numberOfLines={1}
@@ -487,14 +492,13 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                       </Text>
                       {/* Secondary: Full address context (GRAY) */}
                       <Text
+                        variant='body.small'
                         style={[
-                          styles.searchResultSecondaryText,
                           {
                             color:
                               currentLocation === location.name
                                 ? theme.colors.onPrimaryContainer
                                 : theme.colors.onSurfaceVariant,
-                            fontWeight: theme.typography.fontWeight?.regular ?? '400',
                           },
                         ]}
                         numberOfLines={1}
@@ -525,6 +529,7 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                   color={theme.colors.onSurfaceVariant}
                 />
                 <Text
+                  variant='body.large'
                   style={[
                     styles.emptyText,
                     {
@@ -536,6 +541,7 @@ export const LocationPickerBottomSheet: React.FC<LocationPickerBottomSheetProps>
                   {t('location.noRecentLocations')}
                 </Text>
                 <Text
+                  variant='body.medium'
                   style={[
                     styles.emptySubtext,
                     {
@@ -604,9 +610,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: sp[3],
   },
+  // A TextInput, so the role is spread here rather than taken through the atom.
   searchInput: {
+    ...typographyTokens.styles.body.large,
     flex: 1,
-    fontSize: 16,
     height: '100%',
   },
   locationButton: {
@@ -625,16 +632,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   locationText: {
-    fontSize: 16,
     flex: 1,
   },
   recentSection: {
     marginTop: 8,
   },
   sectionHeader: {
-    fontSize: 12,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
     marginBottom: sp[3],
     marginStart: 4,
   },
@@ -663,27 +667,17 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  searchResultPrimaryText: {
-    fontSize: 16,
-    lineHeight: 20,
-  },
-  searchResultSecondaryText: {
-    fontSize: 14,
-    lineHeight: 18,
-  },
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 40,
   },
   emptyText: {
-    fontSize: 16,
     textAlign: 'center',
     paddingHorizontal: sp[5],
     paddingVertical: 16,
   },
   emptySubtext: {
-    fontSize: 14,
     textAlign: 'center',
   },
 });

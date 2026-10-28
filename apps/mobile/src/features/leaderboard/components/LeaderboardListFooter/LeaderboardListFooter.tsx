@@ -8,9 +8,9 @@
 
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 
 import { NeighborhoodSection } from '../NeighborhoodSection';
 
@@ -38,8 +38,6 @@ const styles = StyleSheet.create({
     borderColor: GOLD_15,
   },
   viewMoreTxt: {
-    fontSize: 12,
-    fontWeight: '700',
     color: CHAMPION_GOLD,
   },
 });
@@ -83,7 +81,9 @@ const LeaderboardListFooterComponent: React.FC<LeaderboardListFooterProps> = ({
 
       {showViewMore && (
         <Pressable style={styles.viewMoreBtn} onPress={onViewMore} accessibilityRole='button'>
-          <Text style={styles.viewMoreTxt}>{t('leaderboard.viewMore')}</Text>
+          <Text variant='button' style={styles.viewMoreTxt}>
+            {t('leaderboard.viewMore')}
+          </Text>
           <Icon name='chevron-down-outline' family='Ionicons' size={16} color={CHAMPION_GOLD} />
         </Pressable>
       )}

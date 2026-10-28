@@ -2,22 +2,19 @@
  * CheckoutScreen styles - design C alive (DESIGN.md §19-E44).
  *
  * The offer details sheet continued (§19-E43): a teal-to-cream hero with the bag
- * drawing, a white sheet, Fraunces for the store name, the price and the confirm
- * button (§3.1), illustrated choice tiles, and the button always in the footer.
- * Light only: fixed light tokens, as production is light-only (§19-E27).
+ * drawing, a white sheet, illustrated choice tiles, and the button always in
+ * the footer. Type comes from the roles through the `Text` atom (DESIGN.md
+ * §3.4): these styles hold layout and colour only. Light only: fixed light
+ * tokens, as production is light-only (§19-E27).
  */
 
-import { Platform, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { colorTokens } from '@/design-system/tokens/colors';
 import { shadowTokens } from '@/design-system/tokens/shadows';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { typographyTokens } from '@/design-system/tokens/typography';
-
-import type { TextStyle } from 'react-native';
 
 const { base: sp, radius } = spacingTokens;
-const { fontFamily, fontSize } = typographyTokens;
 const { base } = colorTokens;
 
 /** Below the status bar: the screen adds the top inset to it. */
@@ -48,11 +45,6 @@ const HAIRLINE = base.neutral[300];
 const SURFACE = base.neutral[0];
 const WAITING_FILL = base.neutral[200];
 
-/* Same reason as offer details: each Fraunces weight is its own Android asset,
- * so the weight stays normal there or React Native swaps in the system bold. */
-const displayWeight = (weight: TextStyle['fontWeight']): TextStyle['fontWeight'] =>
-  Platform.OS === 'android' ? 'normal' : weight;
-
 export const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: SURFACE },
   scroll: { flexGrow: 1 },
@@ -65,7 +57,7 @@ export const styles = StyleSheet.create({
     backgroundColor: SURFACE,
   },
   errorTitle: { textAlign: 'center', color: TEXT_STRONG },
-  errorBody: { textAlign: 'center', fontSize: fontSize.base, color: TEXT_MUTED },
+  errorBody: { textAlign: 'center', color: TEXT_MUTED },
 
   // Hero
   hero: {
@@ -96,23 +88,10 @@ export const styles = StyleSheet.create({
     paddingHorizontal: sp.md,
     paddingBottom: sp.lg,
   },
-  eyebrow: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: BRAND_GREEN,
-  },
+  eyebrow: { textTransform: 'uppercase', color: BRAND_GREEN },
+  /** Arabic letters join: the label role's tracking would pull them apart. */
   eyebrowArabic: { letterSpacing: 0 },
-  storeName: {
-    fontFamily: fontFamily.displayStrong,
-    fontWeight: displayWeight('700'),
-    fontSize: fontSize['2xl'],
-    lineHeight: 30,
-    color: PRIMARY,
-  },
-  /** Arabic has no Fraunces letters: the primary family, bold, same size. */
-  displayArabic: { fontFamily: fontFamily.primary, fontWeight: '700' },
+  storeName: { color: PRIMARY },
   orderLine: { flexDirection: 'row', alignItems: 'center', gap: sp.sm, marginTop: sp.sm },
   slotArt: {
     width: SLOT_ART_TILE,
@@ -122,8 +101,8 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   orderLineText: { flex: 1, minWidth: 0 },
-  slot: { fontSize: fontSize.sm, fontWeight: '600', color: BRAND_GREEN },
-  bagLine: { fontSize: fontSize.sm, color: TEXT_MUTED },
+  slot: { color: BRAND_GREEN },
+  bagLine: { color: TEXT_MUTED },
 
   priceRow: {
     flexDirection: 'row',
@@ -132,26 +111,17 @@ export const styles = StyleSheet.create({
     gap: sp.sm,
     marginTop: sp.md,
   },
-  price: {
-    fontFamily: fontFamily.displayStrong,
-    fontWeight: displayWeight('700'),
-    fontSize: fontSize['4xl'],
-    lineHeight: 40,
-    color: TEXT_STRONG,
-  },
-  strike: { fontSize: fontSize.sm, color: TEXT_MUTED, textDecorationLine: 'line-through' },
+  price: { color: TEXT_STRONG },
+  strike: { color: TEXT_MUTED },
   savePill: {
     backgroundColor: BRAND_GREEN,
     borderRadius: radius.full,
     paddingVertical: sp.xxs,
     paddingHorizontal: sp.sm,
   },
-  saveText: { fontSize: fontSize.sm, fontWeight: '600', color: ON_PRIMARY },
+  saveText: { color: ON_PRIMARY },
 
   sectionLabel: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    letterSpacing: 0.5,
     textTransform: 'uppercase',
     color: TEXT_MUTED,
     marginTop: sp.lg,
@@ -178,9 +148,9 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   addressText: { flex: 1, minWidth: 0 },
-  addressStrong: { fontSize: fontSize.sm, fontWeight: '600', color: TEXT_STRONG },
-  addressMuted: { fontSize: fontSize.sm, color: TEXT_MUTED },
-  mapHint: { fontSize: fontSize.sm, color: TEXT_MUTED, marginBottom: sp.sm },
+  addressStrong: { color: TEXT_STRONG },
+  addressMuted: { color: TEXT_MUTED },
+  mapHint: { color: TEXT_MUTED, marginBottom: sp.sm },
   map: { height: MAP_HEIGHT, borderRadius: radius.lg, overflow: 'hidden' },
   mapPin: {
     ...StyleSheet.absoluteFill,
@@ -198,7 +168,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: sp.sm,
   },
-  locateActionText: { fontSize: fontSize.sm, fontWeight: '600', color: PRIMARY },
+  locateActionText: { color: PRIMARY },
 
   paymentCard: { backgroundColor: CREAM, borderRadius: radius.lg, overflow: 'hidden' },
 
@@ -207,8 +177,8 @@ export const styles = StyleSheet.create({
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: sp.md },
   lineLabel: { color: base.neutral[800] },
   lineValue: { color: base.neutral[800] },
-  lineStrike: { color: TEXT_MUTED, textDecorationLine: 'line-through' },
-  lineDiscount: { color: base.success[600], fontWeight: '500' },
+  lineStrike: { color: TEXT_MUTED },
+  lineDiscount: { color: base.success[600] },
   lineCalculating: { color: TEXT_MUTED, fontStyle: 'italic' },
   totalLine: {
     flexDirection: 'row',
@@ -219,8 +189,8 @@ export const styles = StyleSheet.create({
     paddingTop: sp.sm,
     marginTop: sp.xs,
   },
-  totalLabel: { fontSize: fontSize.lg, fontWeight: '700', color: TEXT_STRONG },
-  totalValue: { fontSize: fontSize.lg, fontWeight: '700', color: TEXT_STRONG },
+  totalLabel: { color: TEXT_STRONG },
+  totalValue: { color: TEXT_STRONG },
 
   // Footer
   footer: {
@@ -240,10 +210,10 @@ export const styles = StyleSheet.create({
     paddingVertical: sp.sm,
     paddingHorizontal: sp.md,
   },
-  errorText: { flex: 1, fontSize: fontSize.base, color: base.error[600] },
+  errorText: { flex: 1, color: base.error[600] },
   /** The stock notice: its words, then the one thing to do about it. */
   stockNotice: { flex: 1, alignItems: 'flex-start' },
-  stockText: { fontSize: fontSize.base, color: base.error[600] },
+  stockText: { color: base.error[600] },
   cta: {
     minHeight: 48,
     borderRadius: radius.md,
@@ -257,12 +227,7 @@ export const styles = StyleSheet.create({
   ctaPressed: { backgroundColor: base.primary[600] },
   ctaBusy: { backgroundColor: base.primary[400] },
   ctaWaiting: { backgroundColor: WAITING_FILL },
-  ctaText: {
-    fontFamily: fontFamily.display,
-    fontWeight: displayWeight('600'),
-    fontSize: fontSize.lg,
-    color: ON_PRIMARY,
-  },
-  ctaPlainText: { fontSize: fontSize.base, fontWeight: '500', color: ON_PRIMARY },
-  ctaWaitingText: { fontSize: fontSize.base, fontWeight: '500', color: TEXT_MUTED },
+  ctaText: { color: ON_PRIMARY },
+  ctaPlainText: { color: ON_PRIMARY },
+  ctaWaitingText: { color: TEXT_MUTED },
 });

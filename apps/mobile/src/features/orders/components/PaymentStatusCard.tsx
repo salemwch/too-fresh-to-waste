@@ -125,17 +125,11 @@ const CheckingNotice: React.FC<CheckingNoticeProps> = ({ startedAt, slowFromStar
           importantForAccessibility='no'
         />
         <View style={styles.rowText}>
-          <Text
-            variant='body'
-            size='md'
-            weight='semibold'
-            style={styles.title}
-            testID='payment-checking-title'
-          >
+          <Text variant='cardTitle' style={styles.title} testID='payment-checking-title'>
             {title}
           </Text>
           {slow ? (
-            <Text variant='body' size='sm' style={styles.body} accessibilityLiveRegion='polite'>
+            <Text variant='body.small' style={styles.body} accessibilityLiveRegion='polite'>
               {t('payment.checkingBody')}
             </Text>
           ) : null}
@@ -179,7 +173,7 @@ const PaymentStatusCardComponent: React.FC<PaymentStatusCardProps> = ({
   });
 
   const openFailedLine = openFailed ? (
-    <Text variant='body' size='sm' style={styles.errorText} accessibilityLiveRegion='polite'>
+    <Text variant='body.small' style={styles.errorText} accessibilityLiveRegion='polite'>
       {t('payment.openFailed')}
     </Text>
   ) : null;
@@ -218,17 +212,17 @@ const PaymentStatusCardComponent: React.FC<PaymentStatusCardProps> = ({
             <View style={styles.rowText}>
               {notFinished ? (
                 <>
-                  <Text variant='body' size='md' weight='semibold' style={styles.title}>
+                  <Text variant='cardTitle' style={styles.title}>
                     {t('payment.notFinishedTitle')}
                   </Text>
-                  <Text variant='body' size='sm' style={styles.body}>
+                  <Text variant='body.small' style={styles.body}>
                     {minutesLeft !== null
                       ? t('payment.notFinishedBody', { count: minutesLeft })
                       : t('payment.notFinishedBodyNoTime')}
                   </Text>
                 </>
               ) : (
-                <Text variant='body' size='md' weight='semibold' style={styles.title}>
+                <Text variant='cardTitle' style={styles.title}>
                   {t('orders.awaitingPayment')}
                 </Text>
               )}
@@ -267,10 +261,10 @@ const PaymentStatusCardComponent: React.FC<PaymentStatusCardProps> = ({
               importantForAccessibility='no'
             />
             <View style={styles.rowText}>
-              <Text variant='body' size='md' weight='semibold' style={styles.title}>
+              <Text variant='cardTitle' style={styles.title}>
                 {failed ? t('payment.failedTitle') : t('payment.expiredTitle')}
               </Text>
-              <Text variant='body' size='sm' style={styles.body}>
+              <Text variant='body.small' style={styles.body}>
                 {failed ? t('payment.failedBody') : t('payment.expiredBody')}
               </Text>
             </View>

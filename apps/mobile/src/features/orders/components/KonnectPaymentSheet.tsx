@@ -206,7 +206,7 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
           >
             <Icon name='close' family='Ionicons' size={24} color={TEXT_PRIMARY} />
           </Pressable>
-          <Text style={styles.headerTitle} accessibilityRole='header'>
+          <Text variant='cardTitle' style={styles.headerTitle} accessibilityRole='header'>
             {t('payment.securePayment')}
           </Text>
           <View style={styles.headerSpacer} />
@@ -216,10 +216,16 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
         {loadError ? (
           <View style={styles.errorContainer}>
             <Icon name='cloud-offline' family='Ionicons' size={48} color={TEXT_SECONDARY} />
-            <Text style={styles.errorTitle}>{t('orders.paymentLoadFailed')}</Text>
-            <Text style={styles.errorSubtitle}>{t('orders.paymentLoadFailedHint')}</Text>
+            <Text variant='sectionTitle' style={styles.errorTitle}>
+              {t('orders.paymentLoadFailed')}
+            </Text>
+            <Text variant='body.medium' style={styles.errorSubtitle}>
+              {t('orders.paymentLoadFailedHint')}
+            </Text>
             <Pressable style={styles.retryButton} onPress={handleRetry} accessibilityRole='button'>
-              <Text style={styles.retryButtonText}>{t('common.retry')}</Text>
+              <Text variant='button' style={styles.retryButtonText}>
+                {t('common.retry')}
+              </Text>
             </Pressable>
           </View>
         ) : (
@@ -240,7 +246,9 @@ export const KonnectPaymentSheet: React.FC<KonnectPaymentSheetProps> = ({
         {isLoading && !loadError && (
           <View style={styles.loadingOverlay}>
             <ActivityIndicator size='large' color={BRAND_PRIMARY} />
-            <Text style={styles.loadingText}>{t('orders.loadingPayment')}</Text>
+            <Text variant='body.medium' style={styles.loadingText}>
+              {t('orders.loadingPayment')}
+            </Text>
           </View>
         )}
       </View>
@@ -278,8 +286,6 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.base.neutral[100],
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '600',
     color: TEXT_PRIMARY,
   },
   headerSpacer: {
@@ -297,7 +303,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: sp[3],
-    fontSize: 15,
     color: TEXT_SECONDARY,
   },
   errorContainer: {
@@ -308,13 +313,10 @@ const styles = StyleSheet.create({
     gap: sp[3],
   },
   errorTitle: {
-    fontSize: 17,
-    fontWeight: '600',
     color: TEXT_PRIMARY,
     textAlign: 'center',
   },
   errorSubtitle: {
-    fontSize: 14,
     color: TEXT_SECONDARY,
     textAlign: 'center',
   },
@@ -326,8 +328,6 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND_PRIMARY,
   },
   retryButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
     color: '#FFFFFF',
   },
 });

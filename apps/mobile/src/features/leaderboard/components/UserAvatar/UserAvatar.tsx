@@ -6,8 +6,10 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import FastImage from 'react-native-fast-image';
+
+import { Text } from '@/design-system/components/atoms';
 
 import { IMAGE_PRESETS, getOptimizedImageUrl } from '@/utils/imageTransform';
 
@@ -20,13 +22,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   initials: {
-    fontWeight: '700',
     color: CHAMPION_GOLD,
   },
 });
 
-/** Initials sit at just over a third of the frame at every size. */
-const INITIALS_SIZE_RATIO = 0.35;
+/**
+ * Initials take a role by frame size, about a third of the frame each: the
+ * podium champion (88) `stat` (28), the runners-up (64) `title.large` (20),
+ * a list row (36) `label.large` (14). All bold.
+ */
+const initialsVariant = (size: number): 'stat' | 'title.large' | 'label.large' =>
+  size >= 80 ? 'stat' : size >= 56 ? 'title.large' : 'label.large';
 
 const RING_WIDTH = 2.5;
 
@@ -54,7 +60,6 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     () => (borderColor != null ? { borderWidth: RING_WIDTH, borderColor } : undefined),
     [borderColor],
   );
-  const fontSizeStyle = useMemo(() => ({ fontSize: size * INITIALS_SIZE_RATIO }), [size]);
   const initials = `${firstName?.[0] ?? '?'}${lastName?.[0] ?? ''}`.toUpperCase();
 
   if (uri != null && !imageFailed) {
@@ -70,7 +75,9 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
 
   return (
     <View style={[styles.fallback, frameStyle, ringStyle]}>
-      <Text style={[styles.initials, fontSizeStyle]}>{initials}</Text>
+      <Text variant={initialsVariant(size)} weight='bold' style={styles.initials}>
+        {initials}
+      </Text>
     </View>
   );
 };

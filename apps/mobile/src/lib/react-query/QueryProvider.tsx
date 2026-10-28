@@ -25,6 +25,7 @@ import { queryClient } from './queryClient';
 import type { ErrorInfo, ReactNode } from 'react';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 const { base: sp } = spacingTokens;
 
@@ -192,7 +193,8 @@ export const QueryProvider: React.FC<QueryProviderProps> = ({
  * Convenience hook for accessing the query client instance
  */
 /**
- * Styles for error fallback
+ * Styles for error fallback. This renders above ThemeProvider, where the Text
+ * atom cannot read a theme, so the type roles are spread from the tokens.
  */
 const styles = StyleSheet.create({
   errorContainer: {
@@ -203,14 +205,13 @@ const styles = StyleSheet.create({
     backgroundColor: ERROR_BACKGROUND,
   },
   errorTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    ...typographyTokens.styles.role.screenTitle,
     color: ERROR_TITLE,
     marginBottom: sp[3],
     textAlign: 'center',
   },
   errorMessage: {
-    fontSize: 16,
+    ...typographyTokens.styles.body.large,
     color: ERROR_MESSAGE,
     textAlign: 'center',
     marginBottom: 24,
@@ -223,9 +224,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   retryButtonText: {
+    ...typographyTokens.styles.role.button,
     color: RETRY_LABEL,
-    fontSize: 16,
-    fontWeight: '600',
   },
 });
 

@@ -5,7 +5,7 @@
  */
 
 import { makeOffer } from '../../../../test-utils/fixtures/offer';
-import { ARABIC_SCRIPT, checkoutSummary } from '../checkoutSummary';
+import { checkoutSummary } from '../checkoutSummary';
 
 import type { Offer } from '@/features/offers/types/offer.types';
 
@@ -94,15 +94,5 @@ describe('checkoutSummary', () => {
     });
 
     expect(checkoutSummary(offer).slotTimes).toBe('18:00 - 19:30');
-  });
-});
-
-describe('ARABIC_SCRIPT', () => {
-  it.each([
-    ['مخبزة البحيرة', true],
-    ['Boulangerie du Lac', false],
-    ['Café 21', false],
-  ])('%s -> %s', (name, expected) => {
-    expect(ARABIC_SCRIPT.test(name)).toBe(expected);
   });
 });

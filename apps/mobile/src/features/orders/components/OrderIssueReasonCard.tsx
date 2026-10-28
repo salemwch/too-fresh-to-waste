@@ -66,10 +66,10 @@ const OrderIssueReasonCardComponent: React.FC<OrderIssueReasonCardProps> = ({
         importantForAccessibility='no'
       />
       <View style={styles.text}>
-        <Text variant='body' size='md' weight='semibold' style={styles.label}>
+        <Text variant='cardTitle' style={styles.label}>
           {label}
         </Text>
-        <Text variant='body' size='sm' style={styles.hint}>
+        <Text variant='body.small' style={styles.hint}>
           {hint}
         </Text>
       </View>

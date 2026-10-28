@@ -64,29 +64,8 @@ export interface TextProps
    */
   weight?: 'thin' | 'light' | 'regular' | 'medium' | 'semibold' | 'bold' | 'extrabold' | 'black';
 
-  /**
-   * Font size override (use sparingly, prefer variant)
-   * Can be a number (e.g., 18) or a fontSize token key (e.g., 'lg', 'md', 'sm')
-   */
-  size?:
-    | number
-    | 'xs'
-    | 'sm'
-    | 'base'
-    | 'md'
-    | 'lg'
-    | 'xl'
-    | '2xl'
-    | '3xl'
-    | '4xl'
-    | '5xl'
-    | '6xl'
-    | '7xl';
-
-  /**
-   * Line height override
-   */
-  lineHeight?: number;
+  // No size or line-height override: the variant (a role, DESIGN.md §3.4)
+  // alone decides both, so the same kind of text is the same on every card.
 
   /**
    * Letter spacing override

@@ -248,8 +248,10 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
     return (
       <View style={[styles.progressBarContainer, progressBarStyle]}>
         <View style={styles.progressBarLabel}>
-          <Text style={styles.strengthLabel}>{t('auth.passwordStrength')}</Text>
-          <Text style={[styles.strengthScore, { color: strength.color }]}>
+          <Text variant='label.large' weight='semibold' style={styles.strengthLabel}>
+            {t('auth.passwordStrength')}
+          </Text>
+          <Text variant='label.medium' style={{ color: strength.color }}>
             {t(strength.label.key, strength.label.values)}
           </Text>
         </View>
@@ -301,7 +303,11 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
           <Icon name={iconName} size={iconSize} color={iconColor} />
         </View>
 
-        <Text style={[textBaseStyle, textStateStyle, ruleTextStyle]}>
+        <Text
+          variant={dropdownMode === true ? 'body.small' : 'body.medium'}
+          {...(rule.isMet ? { weight: 'medium' as const } : {})}
+          style={[textBaseStyle, textStateStyle, ruleTextStyle]}
+        >
           {t(rule.label.key, rule.label.values)}
         </Text>
       </View>
@@ -329,7 +335,9 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
 
     return (
       <View style={styles.rulesContainer}>
-        <Text style={styles.rulesSectionTitle}>{t('auth.passwordRequirements')}</Text>
+        <Text variant='label.large' weight='semibold' style={styles.rulesSectionTitle}>
+          {t('auth.passwordRequirements')}
+        </Text>
 
         {/* Basic Rules Only */}
         <View style={styles.basicRulesContainer}>{basicRules.map(renderRuleItem)}</View>
@@ -346,7 +354,9 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
     return (
       <View style={styles.successCue as ViewStyle}>
         <Icon name='checkmark-circle' size={16} color={theme.colors.primary} />
-        <Text style={styles.successCueText as TextStyle}>{t('auth.allRequirementsMet')}</Text>
+        <Text variant='label.small' weight='semibold' style={styles.successCueText as TextStyle}>
+          {t('auth.allRequirementsMet')}
+        </Text>
       </View>
     );
   };
@@ -370,6 +380,8 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
           return (
             <Text
               key={`feedback-${entry.key}`}
+              variant='body.small'
+              {...(isValid ? { weight: 'medium' as const } : {})}
               style={[styles.feedbackText, feedbackStyle, feedbackTextStyle]}
             >
               {index === 0 ? message : `• ${message}`}
@@ -400,7 +412,7 @@ export const PasswordStrengthIndicator: React.FC<PasswordStrengthIndicatorProps>
             already reads `colors.warning` (#F57C00), so the icon was a slightly
             different orange from the box around it. */}
         <Icon name='warning' size={20} color={theme.colors.warning} />
-        <Text style={styles.warningBannerText}>
+        <Text variant='body.small' style={styles.warningBannerText}>
           {t('auth.passwordTooWeakBanner', { level: t('auth.passwordStrengthLevel.fair') })}
         </Text>
       </View>

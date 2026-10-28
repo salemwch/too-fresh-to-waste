@@ -1,11 +1,12 @@
 import React from 'react';
 import { isAppRTL } from '@/i18n/direction';
 import { useTranslation } from 'react-i18next';
-import { Dimensions, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Image, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import LeafLogo from '@/assets/images/leaf-logo.svg';
 import ShapesIcon from '@/assets/images/shapes.svg';
+import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 import FOOD_IMG from '@/assets/images/boal.webp';
@@ -71,7 +72,9 @@ export const OnboardingPageOne: React.FC<OnboardingPageOneProps> = ({
       <View style={styles.topBar}>
         <View style={styles.logoRow}>
           <LeafLogo width={sw(36)} height={sw(36)} />
-          <Text style={styles.logoName}>{t('common.appName')}</Text>
+          <Text variant='cardTitle' style={styles.logoName}>
+            {t('common.appName')}
+          </Text>
         </View>
         <Pressable
           onPress={onSkip}
@@ -79,13 +82,18 @@ export const OnboardingPageOne: React.FC<OnboardingPageOneProps> = ({
           accessibilityRole='button'
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         >
-          <Text style={styles.skipText}>{t('welcome.skip')}</Text>
+          <Text variant='button' style={styles.skipText}>
+            {t('welcome.skip')}
+          </Text>
         </Pressable>
       </View>
 
       {/* ── Headline + body ── */}
       <View style={styles.textBlock}>
+        {/* The display role (Comfortaa; Noto Sans Arabic Bold in Arabic). The
+            accent line is a plain span so it inherits the role's face and size. */}
         <Text
+          variant='display.large'
           style={styles.headline}
           numberOfLines={3}
           adjustsFontSizeToFit
@@ -93,11 +101,13 @@ export const OnboardingPageOne: React.FC<OnboardingPageOneProps> = ({
         >
           {t('welcome.headline.line1')}
           {'\n'}
-          <Text style={styles.headlineAccent}>{t('welcome.headline.line2')}</Text>
+          <RNText style={styles.headlineAccent}>{t('welcome.headline.line2')}</RNText>
           {'\n'}
           {t('welcome.headline.line3')}
         </Text>
-        <Text style={styles.bodyText}>{t('welcome.bodyText')}</Text>
+        <Text variant='body.medium' style={styles.bodyText}>
+          {t('welcome.bodyText')}
+        </Text>
       </View>
 
       {/* ── Food bowl + doodle ── */}
@@ -128,7 +138,9 @@ export const OnboardingPageOne: React.FC<OnboardingPageOneProps> = ({
           accessibilityRole='button'
           testID='welcome-get-started-button'
         >
-          <Text style={styles.getStartedText}>{t('welcome.getStarted')}</Text>
+          <Text variant='button' style={styles.getStartedText}>
+            {t('welcome.getStarted')}
+          </Text>
         </Pressable>
 
         <View style={styles.dots}>
@@ -161,15 +173,10 @@ const styles = StyleSheet.create({
     gap: sw(8),
   },
   logoName: {
-    fontSize: sw(16),
-    fontWeight: '700',
     color: WHITE,
-    letterSpacing: -0.2,
   },
   skipText: {
-    fontSize: sw(14),
     color: 'rgba(255,255,255,0.7)',
-    fontWeight: '500',
   },
 
   /*
@@ -187,8 +194,8 @@ const styles = StyleSheet.create({
    * the two extra lines (~114dp on a 360x800dp phone) came straight out of the
    * bowl, which shrank to half its English size. One Text with
    * `adjustsFontSizeToFit` shrinks all three lines together, only as far as the
-   * longest needs: English fits at full size and is unchanged, and the fixed
-   * lineHeight keeps the block, and so the bowl, the same height in every
+   * longest needs: English fits at full size and is unchanged, and the role's
+   * fixed line height keeps the block, and so the bowl, the same height in every
    * locale.
    */
   textBlock: {
@@ -197,11 +204,6 @@ const styles = StyleSheet.create({
     marginTop: sh(22),
   },
   headline: {
-    fontFamily: 'BebasNeue-Regular',
-    fontSize: sw(56),
-    fontWeight: '400',
-    letterSpacing: sw(1.5),
-    lineHeight: sw(62),
     color: WHITE,
   },
   headlineAccent: {
@@ -210,10 +212,7 @@ const styles = StyleSheet.create({
   bodyText: {
     marginTop: sh(18),
     width: sw(190),
-    fontSize: sw(14),
     color: 'rgba(255,255,255,0.8)',
-    lineHeight: sw(22),
-    fontWeight: '400',
   },
 
   /*
@@ -288,9 +287,6 @@ const styles = StyleSheet.create({
   },
   getStartedText: {
     color: WHITE,
-    fontSize: sw(17),
-    fontWeight: '700',
-    letterSpacing: 0.3,
   },
   dots: {
     flexDirection: 'row',

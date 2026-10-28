@@ -587,9 +587,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                   ]}
                 >
                   {value === true && (
-                    <Text style={[styles.checkboxCheckmark, { color: theme.colors.onPrimary }]}>
-                      ✓
-                    </Text>
+                    <Icon
+                      name='checkmark'
+                      family='Ionicons'
+                      size={14}
+                      color={theme.colors.onPrimary}
+                    />
                   )}
                 </View>
                 <Text variant='body.small' color='secondary' style={styles.rememberMeLabel}>
@@ -776,12 +779,6 @@ const styles = StyleSheet.create({
     marginEnd: sp.sm,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  checkboxCheckmark: {
-    fontSize: 14,
-    lineHeight: 14,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
   },
   divider: {
     flexDirection: 'row',

@@ -366,10 +366,10 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
         ]}
       >
         <Icon name='alert-circle-outline' family='Ionicons' size={48} color={theme.colors.error} />
-        <Text variant='title' size='lg' weight='semibold' style={styles.errorTitle}>
+        <Text variant='sectionTitle' style={styles.errorTitle}>
           {t('orders.orderNotFound')}
         </Text>
-        <Text variant='body' size='md' color='secondary' align='center' style={styles.errorSubtext}>
+        <Text variant='body.medium' color='secondary' align='center' style={styles.errorSubtext}>
           {t('orders.orderNotFoundMessage')}
         </Text>
         <Button
@@ -439,7 +439,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({ navigati
                 size={28}
                 color={theme.colors.base?.success?.[500] ?? colorTokens.base.success[500]}
               />
-              <Text variant='body' size='md' weight='semibold' style={styles.successText}>
+              <Text variant='cardTitle' style={styles.successText}>
                 {t('orders.pickupConfirmed')}
               </Text>
             </View>

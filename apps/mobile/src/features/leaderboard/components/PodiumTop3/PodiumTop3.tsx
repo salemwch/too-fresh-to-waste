@@ -16,7 +16,9 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+
+import { Text } from '@/design-system/components/atoms';
 
 import { UserAvatar } from '../UserAvatar';
 
@@ -65,8 +67,6 @@ const styles = StyleSheet.create({
   },
   item: { flex: 1, alignItems: 'center' },
   crown: {
-    fontSize: 26,
-    lineHeight: 28,
     ...Platform.select({
       ios: {
         shadowColor: CHAMPION_GOLD,
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
       android: {},
     }),
   },
-  medal: { fontSize: 20, lineHeight: 24 },
+  medal: {},
   /** Cream gap between the avatar and its gold ring, so the ring reads as a ring. */
   championRing: {
     padding: 3,
@@ -96,16 +96,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: { fontSize: 13, fontWeight: '800', color: SURFACE },
+  chipText: { color: SURFACE },
   name: {
-    fontSize: 13,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     marginTop: 6,
     textAlign: 'center',
   },
-  pts: { fontSize: 12, fontWeight: '700', color: TEXT_MUTED },
-  ptsChampion: { fontSize: 20, fontWeight: '800', color: CHAMPION_GOLD, letterSpacing: -0.3 },
+  pts: { color: TEXT_MUTED },
+  ptsChampion: { color: CHAMPION_GOLD },
   block3: {
     width: '100%',
     marginTop: 10,
@@ -146,21 +144,30 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({ entries }) => {
         return (
           <View key={entry.userId} style={styles.item}>
             {isChampion ? (
-              <Text style={styles.crown}>👑</Text>
+              <Text variant='stat' style={styles.crown}>
+                👑
+              </Text>
             ) : (
-              <Text style={styles.medal}>{rank === 2 ? '🥈' : '🥉'}</Text>
+              <Text variant='sectionTitle' style={styles.medal}>
+                {rank === 2 ? '🥈' : '🥉'}
+              </Text>
             )}
 
             {isChampion ? <View style={styles.championRing}>{avatar}</View> : avatar}
 
             <View style={[styles.chip, { backgroundColor: MEDAL_COLOR[rank] }]}>
-              <Text style={styles.chipText}>{rank}</Text>
+              <Text variant='number' weight='bold' style={styles.chipText}>
+                {rank}
+              </Text>
             </View>
 
-            <Text style={styles.name} numberOfLines={1}>
+            <Text variant='cardTitle' style={styles.name} numberOfLines={1}>
               {name.firstName}
             </Text>
-            <Text style={isChampion ? styles.ptsChampion : styles.pts}>
+            <Text
+              variant={isChampion ? 'stat' : 'number'}
+              style={isChampion ? styles.ptsChampion : styles.pts}
+            >
               {(entry.totalPoints ?? 0).toLocaleString(i18n.language)}
             </Text>
 

@@ -24,6 +24,7 @@ import { getPickupErrorKey } from '../../utils/orderStatus';
 import type { InlinePickupError } from '../../utils/orderStatus';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { typographyTokens } from '@/design-system/tokens/typography';
 
 const { base: sp } = spacingTokens;
 
@@ -61,12 +62,14 @@ const styles = StyleSheet.create({
   confirmHint: {
     marginBottom: sp[3],
   },
+  // A TextInput cannot be the Text atom, so the role is spread: the code is a
+  // headline figure (DESIGN.md §3.5), as in the OTP boxes. The wide spacing
+  // keeps the digits apart for reading aloud at the counter.
   codeInput: {
+    ...typographyTokens.styles.role.stat,
     height: 56,
     borderWidth: 1.5,
     borderRadius: 12,
-    fontSize: 24,
-    fontWeight: 'bold',
     letterSpacing: 8,
     backgroundColor: CODE_INPUT_BACKGROUND,
   },
@@ -130,7 +133,7 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
             size={28}
             color={theme.colors.base?.success?.[500] ?? FALLBACK_SUCCESS}
           />
-          <Text variant='body' size='md' weight='semibold' style={styles.successText}>
+          <Text variant='cardTitle' style={styles.successText}>
             {t('orders.pickupConfirmed')}
           </Text>
         </View>
@@ -144,10 +147,10 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
         <View style={styles.expiredRow}>
           <Icon name='timer-outline' family='Ionicons' size={28} color={errorColor} />
           <View style={styles.expiredTextContainer}>
-            <Text variant='body' size='md' weight='semibold' style={{ color: errorColor }}>
+            <Text variant='cardTitle' style={{ color: errorColor }}>
               {t('orders.orderExpired')}
             </Text>
-            <Text variant='body' size='sm' color='secondary'>
+            <Text variant='body.small' color='secondary'>
               {t('orders.orderExpiredMessage')}
             </Text>
           </View>
@@ -158,16 +161,10 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
 
   return (
     <Card style={cardStyles.card}>
-      <Text
-        variant='body'
-        size='sm'
-        weight='bold'
-        color='secondary'
-        style={cardStyles.sectionTitle}
-      >
+      <Text variant='label.medium' weight='bold' color='secondary' style={cardStyles.sectionTitle}>
         {t('orders.confirmPickup')}
       </Text>
-      <Text variant='body' size='sm' color='secondary' style={styles.confirmHint}>
+      <Text variant='body.small' color='secondary' style={styles.confirmHint}>
         {t('orders.confirmPickupHint')}
       </Text>
 
@@ -198,7 +195,7 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
       {errorCode != null && (
         <View style={styles.inlineError}>
           <Icon name='alert-circle' family='Ionicons' size={16} color={errorColor} />
-          <Text variant='body' size='sm' style={[styles.inlineErrorText, { color: errorColor }]}>
+          <Text variant='body.small' style={[styles.inlineErrorText, { color: errorColor }]}>
             {t(getPickupErrorKey(errorCode))}
           </Text>
         </View>

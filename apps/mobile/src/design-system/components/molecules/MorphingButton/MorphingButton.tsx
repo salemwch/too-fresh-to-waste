@@ -25,12 +25,16 @@ import { trigger as triggerHapticFeedback } from 'react-native-haptic-feedback';
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 
 import { useTheme } from '../../../providers';
+import { Text } from '../../atoms/Text';
 
 import type { StyleProp, ViewStyle } from 'react-native';
 
 const BUTTON_HEIGHT = 56;
 /** react-native-reanimated's withTiming default, preserved so timings match. */
 const DEFAULT_EASING = Easing.inOut(Easing.quad);
+
+/** The atom, so the label takes the `button` role and the Arabic face. */
+const AnimatedText = Animated.createAnimatedComponent(Text);
 
 const CheckIcon = ({ progress }: { progress: Animated.Value }) => (
   <Animated.View
@@ -250,15 +254,25 @@ export const MorphingButton: React.FC<MorphingButtonProps> = ({
         >
           <Animated.View style={[styles.liquid, { backgroundColor: accentColor }, liquidStyle]} />
 
-          <Animated.Text style={[styles.labelText, { color: theme.colors.onPrimary }, labelStyle]}>
-            {label}
-          </Animated.Text>
+          <View style={styles.labelLayer} pointerEvents='none'>
+            <AnimatedText
+              variant='button'
+              align='center'
+              style={[{ color: theme.colors.onPrimary }, labelStyle]}
+            >
+              {label}
+            </AnimatedText>
+          </View>
 
-          <Animated.Text
-            style={[styles.loadingLabel, { color: theme.colors.onPrimary }, loadingLabelStyle]}
-          >
-            {t('auth.loggingInShort')}
-          </Animated.Text>
+          <View style={styles.labelLayer} pointerEvents='none'>
+            <AnimatedText
+              variant='button'
+              align='center'
+              style={[{ color: theme.colors.onPrimary }, loadingLabelStyle]}
+            >
+              {t('auth.loggingInShort')}
+            </AnimatedText>
+          </View>
 
           <View style={styles.iconWrapper}>
             <CheckIcon progress={checkVisible} />
@@ -291,27 +305,11 @@ const styles = StyleSheet.create({
     height: BUTTON_HEIGHT * 3,
     borderRadius: BUTTON_HEIGHT * 1.5,
   },
-  labelText: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    lineHeight: BUTTON_HEIGHT,
-    textAlign: 'center',
-    fontWeight: '600',
-    fontSize: 16,
-  },
-  loadingLabel: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    lineHeight: BUTTON_HEIGHT,
-    textAlign: 'center',
-    fontWeight: '600',
-    fontSize: 16,
+  // Centres a label in the button. The label used to centre itself with a
+  // 56px line height; the role keeps its own, so the layer centres it.
+  labelLayer: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: 'center',
   },
   iconContainer: {
     position: 'absolute',

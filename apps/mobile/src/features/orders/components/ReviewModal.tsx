@@ -52,11 +52,9 @@ export const ReviewModal: React.FC<Props> = ({
         <View style={[styles.sheet, { backgroundColor: theme.colors.surface }]}>
           {/* Header */}
           <View style={styles.header}>
-            <Text weight='bold' size='lg'>
-              {t('orders.rateBag')}
-            </Text>
+            <Text variant='screenTitle'>{t('orders.rateBag')}</Text>
             {storeName ? (
-              <Text size='sm' color='secondary'>
+              <Text variant='body.small' color='secondary'>
                 {storeName}
               </Text>
             ) : null}

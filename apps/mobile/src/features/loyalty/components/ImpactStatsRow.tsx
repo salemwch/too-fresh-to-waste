@@ -89,8 +89,7 @@ const ImpactStatsRowComponent: React.FC<ImpactStatsRowProps> = ({ totalBagsSaved
   return (
     <View style={styles.container}>
       <Text
-        variant='body'
-        size='xs'
+        variant='label.small'
         weight='semibold'
         transform='uppercase'
         style={styles.sectionLabel}
@@ -100,13 +99,13 @@ const ImpactStatsRowComponent: React.FC<ImpactStatsRowProps> = ({ totalBagsSaved
       <View style={styles.row}>
         {cards.map(card => (
           <View key={card.id} style={styles.card}>
-            <Text variant='headline' size='lg' weight='bold' style={styles.value}>
+            <Text variant='stat' style={styles.value}>
               {card.value}
             </Text>
-            <Text variant='body' size='sm' weight='medium' style={styles.label}>
+            <Text variant='label.medium' style={styles.label}>
               {card.label}
             </Text>
-            <Text variant='body' size='xs' color='secondary'>
+            <Text variant='body.small' color='secondary'>
               {card.sublabel}
             </Text>
           </View>
@@ -125,7 +124,6 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     color: TEXT_SECONDARY,
-    letterSpacing: 1,
     marginBottom: 10,
     paddingHorizontal: 4,
   },

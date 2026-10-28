@@ -24,7 +24,6 @@ export const cardStyles = StyleSheet.create({
   },
   sectionTitle: {
     marginBottom: sp[3],
-    letterSpacing: 0.8,
   },
   divider: {
     height: 1,

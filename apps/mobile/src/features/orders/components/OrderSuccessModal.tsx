@@ -25,6 +25,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
+import { typographyTokens } from '@/design-system/tokens/typography';
 import { serverNowMs } from '@/services/serverClock';
 import { haptic } from '@/utils/haptics';
 
@@ -181,7 +182,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
               /* ── Loading state: same card frame, spinner inside ── */
               <View style={styles.loadingContent}>
                 <ActivityIndicator size='large' color={PRIMARY} />
-                <Text style={styles.loadingText}>{t('checkout.placingOrder')}</Text>
+                <Text variant='body.medium' style={styles.loadingText}>
+                  {t('checkout.placingOrder')}
+                </Text>
               </View>
             ) : (
               /* ── Order content: morphs in once data arrives ── */
@@ -190,8 +193,12 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                   {/* Order Number */}
                   <View style={styles.orderNumberRow}>
                     <Icon name='receipt-outline' family='Ionicons' size={18} color={PRIMARY} />
-                    <Text style={styles.orderNumberLabel}>{t('orders.order')}</Text>
-                    <Text style={styles.orderNumberText}>{order.orderNumber}</Text>
+                    <Text variant='label.large' style={styles.orderNumberLabel}>
+                      {t('orders.order')}
+                    </Text>
+                    <Text variant='number' style={styles.orderNumberText}>
+                      {order.orderNumber}
+                    </Text>
                   </View>
 
                   <View style={styles.divider} />
@@ -200,26 +207,32 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                   <View style={styles.section}>
                     <View style={styles.sectionHeader}>
                       <Icon name='bag-check' family='Ionicons' size={18} color={PRIMARY} />
-                      <Text style={styles.sectionTitle}>{t('checkout.orderSummary')}</Text>
+                      <Text variant='cardTitle' style={styles.sectionTitle}>
+                        {t('checkout.orderSummary')}
+                      </Text>
                     </View>
 
                     {(order.items ?? []).map((item, index) => (
                       <View key={index} style={styles.itemRow}>
                         <View style={styles.itemLeft}>
-                          <Text style={styles.itemQuantity}>{item.quantity}x</Text>
-                          <Text style={styles.itemName} numberOfLines={1}>
+                          <Text variant='number' style={styles.itemQuantity}>
+                            {item.quantity}x
+                          </Text>
+                          <Text variant='body.medium' style={styles.itemName} numberOfLines={1}>
                             {item.offerTitle}
                           </Text>
                         </View>
-                        <Text style={styles.itemPrice}>
+                        <Text variant='number' style={styles.itemPrice}>
                           {(item.totalPrice ?? 0).toFixed(2)} {currency}
                         </Text>
                       </View>
                     ))}
 
                     <View style={styles.totalRow}>
-                      <Text style={styles.totalLabel}>{t('common.total')}</Text>
-                      <Text style={styles.totalValue}>
+                      <Text variant='cardTitle' style={styles.totalLabel}>
+                        {t('common.total')}
+                      </Text>
+                      <Text variant='price' style={styles.totalValue}>
                         {(order.pricing?.total ?? 0).toFixed(2)} {currency}
                       </Text>
                     </View>
@@ -237,7 +250,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                           size={16}
                           color={colorTokens.base.neutral[700]}
                         />
-                        <Text style={styles.pickupText}>
+                        <Text variant='body.small' style={styles.pickupText}>
                           {order.pickupDetails?.scheduledDate
                             ? new Date(order.pickupDetails.scheduledDate).toLocaleDateString(
                                 'en-US',
@@ -257,7 +270,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                           size={16}
                           color={colorTokens.base.neutral[700]}
                         />
-                        <Text style={styles.pickupText}>
+                        <Text variant='body.small' style={styles.pickupText}>
                           {order.pickupDetails?.timeSlot?.startTime ?? '—'} -{' '}
                           {order.pickupDetails?.timeSlot?.endTime ?? '—'}
                         </Text>
@@ -269,7 +282,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                           size={16}
                           color={colorTokens.base.neutral[700]}
                         />
-                        <Text style={styles.pickupText} numberOfLines={1}>
+                        <Text variant='body.small' style={styles.pickupText} numberOfLines={1}>
                           {getEstablishmentName(order)}
                         </Text>
                       </View>
@@ -282,7 +295,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                   {pickupConfirmed ? (
                     <View style={styles.pickupSuccessRow}>
                       <Icon name='checkmark-circle' family='Ionicons' size={24} color={SUCCESS} />
-                      <Text style={styles.pickupSuccessText}>{t('orders.pickupConfirmed')}</Text>
+                      <Text variant='body.medium' weight='bold' style={styles.pickupSuccessText}>
+                        {t('orders.pickupConfirmed')}
+                      </Text>
                     </View>
                   ) : isOrderExpired ? (
                     <View style={styles.expiredRow}>
@@ -293,18 +308,26 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         color={colorTokens.base.error[500]}
                       />
                       <View style={styles.expiredTextContainer}>
-                        <Text style={styles.expiredTitle}>{t('orders.orderExpired')}</Text>
-                        <Text style={styles.expiredSubtitle}>{t('orders.pickupWindowEnded')}</Text>
+                        <Text variant='body.medium' weight='bold' style={styles.expiredTitle}>
+                          {t('orders.orderExpired')}
+                        </Text>
+                        <Text variant='body.small' style={styles.expiredSubtitle}>
+                          {t('orders.pickupWindowEnded')}
+                        </Text>
                       </View>
                     </View>
                   ) : (
                     <View style={styles.section}>
-                      <Text style={styles.pickupCodeHint}>
+                      <Text variant='body.small' style={styles.pickupCodeHint}>
                         <Trans
                           i18nKey='orders.pickupCodeHintModal'
                           components={{
                             accent: (
-                              <Text style={[styles.pickupCodeAccent, pickupCodeAccentStyle]} />
+                              <Text
+                                variant='body.small'
+                                weight='bold'
+                                style={pickupCodeAccentStyle}
+                              />
                             ),
                           }}
                         />
@@ -333,12 +356,14 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                             size={14}
                             color={colorTokens.base.error[500]}
                           />
-                          <Text style={styles.inlineErrorText}>
+                          <Text variant='body.small' style={styles.inlineErrorText}>
                             {t(getPickupErrorKey(pickupError))}
                           </Text>
                         </View>
                       ) : (
-                        <Text style={styles.codeInputFootnote}>{t('orders.enterLater')}</Text>
+                        <Text variant='body.small' style={styles.codeInputFootnote}>
+                          {t('orders.enterLater')}
+                        </Text>
                       )}
 
                       <Pressable
@@ -351,7 +376,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                             styles.confirmPickupButtonDisabled,
                         ]}
                       >
-                        <Text style={styles.confirmPickupButtonText}>
+                        <Text variant='button' style={styles.confirmPickupButtonText}>
                           {confirmMutation.isPending
                             ? t('orders.confirming')
                             : t('orders.confirmPickupButton')}
@@ -374,7 +399,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                       end={readingGradient(0, 0).end}
                       style={styles.ctaButton}
                     >
-                      <Text style={styles.ctaButtonText}>
+                      <Text variant='button' style={styles.ctaButtonText}>
                         {pickupConfirmed ? t('common.close') : t('orders.viewMyOrder')}
                       </Text>
                     </LinearGradient>
@@ -426,8 +451,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 16,
-    fontSize: 16,
-    fontWeight: '600',
     color: TEXT_MUTED,
   },
 
@@ -443,15 +466,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   orderNumberLabel: {
-    fontSize: 15,
-    fontWeight: '600',
     color: TEXT_SECONDARY,
   },
   orderNumberText: {
-    fontSize: 15,
-    fontWeight: '700',
     color: PRIMARY,
-    letterSpacing: 0.5,
   },
 
   // Section
@@ -464,8 +482,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
     marginStart: 8,
   },
@@ -484,21 +500,15 @@ const styles = StyleSheet.create({
     marginEnd: sp[3],
   },
   itemQuantity: {
-    fontSize: 14,
-    fontWeight: '700',
     color: PRIMARY,
     marginEnd: 8,
     minWidth: 24,
   },
   itemName: {
-    fontSize: 14,
     color: TEXT_MUTED,
-    fontWeight: '500',
     flex: 1,
   },
   itemPrice: {
-    fontSize: 14,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
   },
 
@@ -512,13 +522,9 @@ const styles = StyleSheet.create({
     borderTopColor: BORDER,
   },
   totalLabel: {
-    fontSize: 15,
-    fontWeight: '700',
     color: TEXT_PRIMARY,
   },
   totalValue: {
-    fontSize: 17,
-    fontWeight: '800',
     color: PRIMARY,
   },
 
@@ -536,30 +542,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   pickupText: {
-    fontSize: 13,
     color: TEXT_MUTED,
     marginStart: 8,
-    fontWeight: '500',
     flex: 1,
   },
 
   // Confirm Pickup
   pickupCodeHint: {
-    fontSize: 13,
     color: TEXT_SECONDARY,
     marginBottom: 10,
-    lineHeight: 18,
   },
-  pickupCodeAccent: {
-    fontWeight: '700',
-  },
+  // A TextInput, so the role is spread here rather than taken through the atom.
   codeInput: {
+    ...typographyTokens.styles.role.stat,
     height: 48,
     borderWidth: 1.5,
     borderColor: BORDER,
     borderRadius: 12,
-    fontSize: 22,
-    fontWeight: 'bold',
     letterSpacing: 8,
     backgroundColor: INPUT_SURFACE,
     color: TEXT_PRIMARY,
@@ -568,7 +567,6 @@ const styles = StyleSheet.create({
     borderColor: ERROR,
   },
   codeInputFootnote: {
-    fontSize: 11,
     color: TEXT_TERTIARY,
     marginTop: 6,
     textAlign: 'center',
@@ -581,9 +579,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   inlineErrorText: {
-    fontSize: 12,
     color: ERROR,
-    fontWeight: '500',
   },
   confirmPickupButton: {
     marginTop: sp[3],
@@ -596,8 +592,6 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   confirmPickupButtonText: {
-    fontSize: 15,
-    fontWeight: '700',
     color: WHITE,
   },
   pickupSuccessRow: {
@@ -611,8 +605,6 @@ const styles = StyleSheet.create({
     borderColor: SUCCESS_BORDER,
   },
   pickupSuccessText: {
-    fontSize: 15,
-    fontWeight: '700',
     color: SUCCESS_TEXT,
   },
   expiredRow: {
@@ -630,12 +622,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   expiredTitle: {
-    fontSize: 14,
-    fontWeight: '700',
     color: ERROR,
   },
   expiredSubtitle: {
-    fontSize: 12,
     color: ERROR_TEXT,
   },
 
@@ -675,9 +664,6 @@ const styles = StyleSheet.create({
     }),
   },
   ctaButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
     color: WHITE,
-    letterSpacing: 0.3,
   },
 });

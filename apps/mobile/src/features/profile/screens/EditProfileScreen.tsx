@@ -77,7 +77,7 @@ const SectionHeader: React.FC<{ title: string; icon: string }> = ({ title, icon 
   return (
     <View style={styles.sectionHeader}>
       <Icon name={icon} family='Ionicons' size={20} color={theme.colors.primary} />
-      <Text variant='title' size='md' weight='semibold' style={styles.sectionTitle}>
+      <Text variant='sectionTitle' style={styles.sectionTitle}>
         {title}
       </Text>
     </View>
@@ -364,23 +364,17 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ navigation
                 size={16}
                 color={theme.colors.primary}
               />
-              <Text
-                variant='label'
-                size='sm'
-                weight='medium'
-                color='primary'
-                style={styles.changePhotoText}
-              >
+              <Text variant='button' color='primary' style={styles.changePhotoText}>
                 {isImageUploading ? t('profile.uploading') : t('profile.changePhoto')}
               </Text>
             </Pressable>
             {imageUri != null && !isImageUploading && (
-              <Text variant='body' size='xs' color='success' style={styles.imageStatusText}>
+              <Text variant='body.small' color='success' style={styles.imageStatusText}>
                 {t('profile.newImageSelected')}
               </Text>
             )}
             {isImageUploading && (
-              <Text variant='body' size='xs' color='primary' style={styles.imageStatusText}>
+              <Text variant='body.small' color='primary' style={styles.imageStatusText}>
                 {t('profile.uploadingImage')}
               </Text>
             )}
@@ -568,8 +562,7 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ navigation
               color={theme.colors.onErrorContainer}
             />
             <Text
-              variant='body'
-              size='sm'
+              variant='body.small'
               style={[styles.inlineErrorText, { color: theme.colors.onErrorContainer }]}
             >
               {saveError}
@@ -610,7 +603,7 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ navigation
             size={20}
             color={theme.colors.primary}
           />
-          <Text variant='body' size='xs' color='secondary' style={styles.infoText}>
+          <Text variant='body.small' color='secondary' style={styles.infoText}>
             {t('profile.privacyNote')}
           </Text>
         </View>
@@ -702,6 +695,5 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     marginStart: 8,
-    lineHeight: 18,
   },
 });

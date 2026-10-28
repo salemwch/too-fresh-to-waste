@@ -32,9 +32,6 @@ const styles = StyleSheet.create({
   right: {
     alignItems: 'flex-end',
   },
-  originalPrice: {
-    textDecorationLine: 'line-through',
-  },
 });
 
 /** `offerId` arrives raw or populated depending on the endpoint. */
@@ -52,20 +49,20 @@ const ItemRow: React.FC<ItemRowProps> = ({ item, currency }) => {
   return (
     <View style={styles.row}>
       <View style={styles.left}>
-        <Text variant='body' size='md' weight='semibold' numberOfLines={2}>
+        <Text variant='cardTitle' numberOfLines={2}>
           {item.offerTitle}
         </Text>
-        <Text variant='body' size='sm' color='secondary'>
+        <Text variant='body.small' color='secondary'>
           {t('common.quantity')}: {item.quantity}
         </Text>
       </View>
       <View style={styles.right}>
         {item.discountAmount > 0 && (
-          <Text variant='body' size='xs' color='secondary' style={styles.originalPrice}>
+          <Text variant='priceOriginal' color='secondary'>
             {item.originalPrice.toFixed(2)} {currency}
           </Text>
         )}
-        <Text variant='body' size='md' weight='semibold'>
+        <Text variant='price'>
           {item.totalPrice.toFixed(2)} {currency}
         </Text>
       </View>
@@ -82,13 +79,7 @@ const OrderItemsCardComponent: React.FC<OrderItemsCardProps> = ({ order }) => {
 
   return (
     <Card style={cardStyles.card}>
-      <Text
-        variant='body'
-        size='sm'
-        weight='bold'
-        color='secondary'
-        style={cardStyles.sectionTitle}
-      >
+      <Text variant='label.medium' weight='bold' color='secondary' style={cardStyles.sectionTitle}>
         {t('orders.items')}
       </Text>
       {(order.items ?? NO_ITEMS).map((item, index) => (

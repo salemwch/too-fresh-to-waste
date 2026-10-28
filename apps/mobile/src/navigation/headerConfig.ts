@@ -1,7 +1,7 @@
 import { createElement } from 'react';
-import { Platform, TouchableOpacity, View, Text as RNText } from 'react-native';
+import { Platform, TouchableOpacity, View } from 'react-native';
 
-import { Icon } from '@/design-system/components/atoms';
+import { Icon, Text } from '@/design-system/components/atoms';
 import i18n from '@/i18n';
 
 import { AppHeader } from './components/AppHeader';
@@ -12,17 +12,13 @@ import type { NativeStackNavigationOptions } from '@react-navigation/native-stac
 // ─────────────────────────────────────────────────────────────────────────────
 // Header Title factory
 //
-// Creates the styled Text component passed to options.headerTitle.
-// AppHeader reads options.headerTitle and renders it inside its own layout,
-// so the font/color styling here is preserved exactly.
+// Creates the title passed to options.headerTitle. AppHeader reads
+// options.headerTitle and renders it inside its own layout. The title is the
+// `sectionTitle` role through the Text atom (DESIGN.md §3.4), which also
+// picks the Arabic face at render.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const createHeaderTitle = (
-  fontFamily: string,
-  fontSize: number,
-  fontWeight: string,
-  defaultColor: string,
-) => {
+const createHeaderTitle = (defaultColor: string) => {
   const HeaderTitle = ({ children, tintColor }: { children: string; tintColor?: string }) =>
     createElement(
       View,
@@ -33,32 +29,30 @@ const createHeaderTitle = (
         },
       },
       createElement(
-        RNText,
-        {
-          style: {
-            fontFamily,
-            fontSize,
-            fontWeight: fontWeight as
-              | 'normal'
-              | 'bold'
-              | '100'
-              | '200'
-              | '300'
-              | '400'
-              | '500'
-              | '600'
-              | '700'
-              | '800'
-              | '900',
-            color: tintColor ?? defaultColor,
-          },
-          numberOfLines: 1,
-        },
+        Text,
+        { variant: 'sectionTitle', color: tintColor ?? defaultColor, numberOfLines: 1 },
         children,
       ),
     );
   HeaderTitle.displayName = 'HeaderTitle';
   return HeaderTitle;
+};
+
+/**
+ * `headerTitleStyle` for a title set as a plain string: the face and size of
+ * the `sectionTitle` role, as AppHeader's own title. The face is a
+ * `fontFamily` on Android and a `fontWeight` on iOS, never both (see `face` in
+ * the typography tokens).
+ */
+const headerTitleStyleFor = (
+  theme: ThemeContextValue,
+): NonNullable<NativeStackNavigationOptions['headerTitleStyle']> => {
+  const { fontFamily, fontWeight, fontSize } = theme.typography.styles.role.sectionTitle;
+  return {
+    ...(fontFamily !== undefined ? { fontFamily } : {}),
+    ...(fontWeight !== undefined ? { fontWeight } : {}),
+    fontSize,
+  };
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -160,22 +154,13 @@ export const getDefaultScreenOptions = (
     backgroundColor: theme.colors.background,
   },
   headerTintColor: theme.colors.onSurface,
-  headerTitleStyle: {
-    fontFamily: theme.typography.fontFamily.primary,
-    fontSize: theme.typography.fontSize.xl,
-    fontWeight: theme.typography.fontWeight?.bold ?? '700',
-  },
+  headerTitleStyle: headerTitleStyleFor(theme),
   headerShadowVisible: false,
   animation: 'slide_from_right',
   statusBarStyle: statusBarStyleFor(theme),
   statusBarTranslucent: true,
   statusBarBackgroundColor: 'transparent',
-  headerTitle: createHeaderTitle(
-    theme.typography.fontFamily.primary,
-    theme.typography.fontSize.xl,
-    theme.typography.fontWeight?.bold ?? '700',
-    theme.colors.onSurface,
-  ),
+  headerTitle: createHeaderTitle(theme.colors.onSurface),
   // JS header — reads useSafeAreaInsets().top for correct per-device spacing.
   header: props => createElement(AppHeader, props),
 });
@@ -190,30 +175,20 @@ export const getModalScreenOptions = (theme: ThemeContextValue): NativeStackNavi
 });
 
 /**
- * Auth screen options.
- * Slightly smaller title (lg instead of xl), semibold instead of bold.
+ * Auth screen options. The title takes the same role as every other header.
  */
 export const getAuthScreenOptions = (theme: ThemeContextValue): NativeStackNavigationOptions => ({
   headerStyle: {
     backgroundColor: theme.colors.background,
   },
   headerTintColor: theme.colors.onSurface,
-  headerTitleStyle: {
-    fontFamily: theme.typography.fontFamily.primary,
-    fontSize: theme.typography.fontSize.lg,
-    fontWeight: theme.typography.fontWeight?.semibold ?? '600',
-  },
+  headerTitleStyle: headerTitleStyleFor(theme),
   headerShadowVisible: false,
   animation: 'slide_from_right',
   statusBarStyle: statusBarStyleFor(theme),
   statusBarTranslucent: true,
   statusBarBackgroundColor: 'transparent',
-  headerTitle: createHeaderTitle(
-    theme.typography.fontFamily.primary,
-    theme.typography.fontSize.lg,
-    theme.typography.fontWeight?.semibold ?? '600',
-    theme.colors.onSurface,
-  ),
+  headerTitle: createHeaderTitle(theme.colors.onSurface),
   // JS header — same safe-area approach as getDefaultScreenOptions.
   header: props => createElement(AppHeader, props),
 });
