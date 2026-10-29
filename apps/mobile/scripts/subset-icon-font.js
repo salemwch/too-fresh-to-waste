@@ -32,7 +32,7 @@
 const fs = require('fs');
 const path = require('path');
 const subsetFont = require('subset-font');
-const { scanUsedIconNames, loadGlyphMap } = require('./lib/iconScan');
+const { scanUsedIconNames, loadGlyphMap, SUBSET_GLYPHMAP_PATH } = require('./lib/iconScan');
 
 const UPSTREAM = require.resolve('@react-native-vector-icons/ionicons/fonts/Ionicons.ttf');
 const OUT = path.resolve(__dirname, '../android/app/src/main/assets/fonts/Ionicons.ttf');
@@ -57,6 +57,13 @@ async function main() {
       `(${((1 - subset.length / source.length) * 100).toFixed(1)}% smaller)`,
   );
   console.log(`Written: ${OUT}`);
+
+  // The JS side of the same subset: Metro bundles this map in place of the
+  // package's full one (metro.config.js), so the bundle carries the names the
+  // font can draw and no others.
+  const subsetMap = Object.fromEntries(used.map(name => [name, glyphMap[name]]));
+  fs.writeFileSync(SUBSET_GLYPHMAP_PATH, `${JSON.stringify(subsetMap, null, 2)}\n`);
+  console.log(`Written: ${SUBSET_GLYPHMAP_PATH} (${used.length} names)`);
 }
 
 main().catch(err => {

@@ -116,12 +116,18 @@ function reachedPackages(entry: string): Map<string, string[]> {
 const reachesZod = (file: string) =>
   [...reachedPackages(file)].filter(([pkg]) => pkg === 'zod' || pkg.startsWith('zod/'));
 
-const ENTRIES = ROOTS.flatMap(root => filesIn(join(SRC, root)));
+// index.native.ts is the whole package as the mobile app sees it (Metro has no
+// tree shaking), so walking it covers every module the app bundles from here.
+const ENTRIES = [...ROOTS.flatMap(root => filesIn(join(SRC, root))), join(SRC, 'index.native.ts')];
 
 describe('plain-value modules stay free of the validation library', () => {
   it('finds the modules it is meant to guard', () => {
     expect(ENTRIES.map(file => relative(SRC, file).replace(/\\/g, '/'))).toEqual(
-      expect.arrayContaining(['constants/review.constants.ts', 'enums/index.ts']),
+      expect.arrayContaining([
+        'constants/review.constants.ts',
+        'enums/index.ts',
+        'index.native.ts',
+      ]),
     );
   });
 

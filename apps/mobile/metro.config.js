@@ -139,6 +139,31 @@ const isSentryBrowserFeedbackWrapper = (context, moduleName, platform) =>
   // written on another, and the test feeds Windows paths on Linux CI.
   (context.originModulePath ?? '').replace(/\\/g, '/').includes('/@sentry/browser/');
 
+/**
+ * The Ionicons glyph map, cut to the names the app uses. The package's own
+ * glyphmaps/Ionicons.json names all 1,357 glyphs (30 KB of the bundle) while
+ * the shipped font draws only the ~170 the app references, so the other names
+ * could only ever render '?'. scripts/subset-icon-font.js writes the cut map
+ * from the same scan that cuts the font; src/__tests__/iconFontSubset.test.ts
+ * checks the two agree. Android only, like the font subset itself.
+ */
+const IONICONS_GLYPHMAP = /[\\/]@react-native-vector-icons[\\/]ionicons[\\/]/;
+const SUBSET_IONICONS_GLYPHMAP = path.join(projectRoot, 'src/assets/data/ionicons-glyphmap.json');
+const isIoniconsGlyphMap = (context, moduleName, platform) =>
+  platform === 'android' &&
+  /(^|\/)glyphmaps\/Ionicons\.json$/.test(moduleName) &&
+  IONICONS_GLYPHMAP.test(context.originModulePath ?? '');
+
+/**
+ * One react-hook-form in the bundle. The app imports it as ESM (its
+ * dist/index.esm.mjs), while @hookform/resolvers' CommonJS build requires it
+ * and gets dist/index.cjs.js - a second full copy, 44 KB, with its own module
+ * state. Every request is resolved as an ESM import, so both land on the same
+ * file. The resolvers only call its plain helpers (get, set, appendErrors),
+ * which the ESM build exports by the same names.
+ */
+const isReactHookFormRequest = moduleName => moduleName === 'react-hook-form';
+
 // ============================================================================
 // METRO CONFIGURATION
 // ============================================================================
@@ -298,6 +323,12 @@ const config = {
       }
       if (isSentryBrowserFeedbackWrapper(context, moduleName, platform)) {
         return { type: 'empty' };
+      }
+      if (isIoniconsGlyphMap(context, moduleName, platform)) {
+        return { type: 'sourceFile', filePath: SUBSET_IONICONS_GLYPHMAP };
+      }
+      if (isReactHookFormRequest(moduleName)) {
+        return context.resolveRequest({ ...context, isESMImport: true }, moduleName, platform);
       }
       if (isSentryCoreRequest(moduleName)) {
         return resolveSingleSentryCore(context, moduleName, platform);

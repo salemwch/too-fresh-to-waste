@@ -40,6 +40,8 @@ const path = require('path');
 const SRC_DIR = path.resolve(__dirname, '../../src');
 const GLYPHMAP_PATH =
   require.resolve('@react-native-vector-icons/ionicons/glyphmaps/Ionicons.json');
+/** The glyph map Metro bundles instead of GLYPHMAP_PATH (written by subset-icon-font.js). */
+const SUBSET_GLYPHMAP_PATH = path.join(SRC_DIR, 'assets/data/ionicons-glyphmap.json');
 
 /** name -> codepoint (number) for the full upstream font */
 function loadGlyphMap() {
@@ -78,4 +80,4 @@ function scanUsedIconNames() {
   return [...used].sort();
 }
 
-module.exports = { scanUsedIconNames, loadGlyphMap, SRC_DIR };
+module.exports = { scanUsedIconNames, loadGlyphMap, SRC_DIR, SUBSET_GLYPHMAP_PATH };

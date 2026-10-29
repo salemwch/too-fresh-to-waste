@@ -5,7 +5,8 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@foodwaste/shared": ["../../packages/shared/src"],
+      // The React Native entry: everything but the zod schemas (see its header).
+      "@foodwaste/shared": ["../../packages/shared/src/index.native.ts"],
       "@foodwaste/shared/*": ["../../packages/shared/src/*"],
       "@/*": ["./src/*"],
       "@/components/*": ["./src/components/*"],

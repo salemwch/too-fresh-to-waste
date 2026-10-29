@@ -32,6 +32,7 @@ module.exports = {
        * require(), so `import` is not an option here and no-require-imports is
        * reporting the only form that works. `scripts/*.js` are the asset
        * pipeline and its budget guard - same story, run by node, never bundled.
+       * `babel/*.js` are local Babel plugins, which Babel itself require()s.
        */
       files: [
         '*.config.js',
@@ -41,6 +42,7 @@ module.exports = {
         'metro.config.js',
         'babel.config.js',
         'scripts/**/*.js',
+        'babel/**/*.js',
       ],
       // Node/Jest globals: these run outside the app bundle, so the React
       // Native env does not declare `require`, `module`, `__dirname` or `jest`.
@@ -123,7 +125,7 @@ module.exports = {
       'error',
       {
         selector:
-          "Property[key.name=/^(marginLeft|marginRight|paddingLeft|paddingRight|borderLeftWidth|borderRightWidth)$/]",
+          'Property[key.name=/^(marginLeft|marginRight|paddingLeft|paddingRight|borderLeftWidth|borderRightWidth)$/]',
         message:
           'Use the logical property instead (marginStart/marginEnd, paddingStart/paddingEnd, borderStartWidth/borderEndWidth) — physical left/right props do not flip in Arabic.',
       },

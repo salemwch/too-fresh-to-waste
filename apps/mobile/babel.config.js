@@ -82,6 +82,14 @@ module.exports = {
     '@babel/plugin-transform-export-namespace-from',
 
     /**
+     * Inline the attribute-name strings Sentry imports from
+     * @sentry/conventions/attributes, so the 313 KB module (mostly metadata
+     * tables Sentry never reads at run time) stays out of the bundle. See the
+     * plugin's header for what it refuses to inline.
+     */
+    './babel/inline-sentry-conventions',
+
+    /**
      * Module Resolver Plugin
      *
      * Transforms path aliases at compile time

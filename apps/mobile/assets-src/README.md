@@ -19,3 +19,19 @@ Regenerate the shipped variants with:
 The directory is gitignored (multi-MB binaries belong in design storage or Git
 LFS, per the "Large assets" block in the root `.gitignore`). Archive these
 masters in the design system store; do not rely on a working copy.
+
+## Fonts (`fonts/`)
+
+Full upstream Inter, Comfortaa and Noto Sans Arabic files. Unlike the PNG
+masters above, these ARE committed (about 2.2 MB; they were already in the
+repository, under `android/app/src/main/assets/fonts/`, before they moved here).
+The app ships subsets of them, about 55% smaller: no Cyrillic, Greek, Vietnamese
+or extended Arabic, which the app never draws. What each face keeps, and why a
+dropped character still renders, is in `scripts/lib/textFonts.js`.
+
+Regenerate the shipped fonts after changing a master or the kept ranges:
+
+    pnpm --filter @foodwaste/mobile assets:subset-text-fonts
+
+`src/__tests__/textFontSubset.test.ts` fails if a shipped font cannot draw a
+character of the app's own text that its master can.
