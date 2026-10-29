@@ -13,8 +13,8 @@ import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useFavoriteToggle } from '@/features/favorites/hooks';
 import { establishmentTypeLabelKey } from '@/features/search/utils/establishmentTypeLabel';
 import { useAppSelector } from '@/hooks/redux';
+import { useTunisToday } from '@/hooks/useTunisToday';
 import { isAppRTL } from '@/i18n/direction';
-import { serverNow } from '@/services/serverClock';
 import { analytics } from '@/utils/analytics';
 import { Logger } from '@/utils/logger';
 import { pickupDateLabel, pickupDay } from '@/utils/pickupDay';
@@ -61,6 +61,7 @@ const HERO_SCRIM = ['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)'];
 export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigation, route }) => {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const today = useTunisToday();
   const { offerId } = route.params;
   const { data: offer, error, isLoading, refetch } = useOffer(offerId);
   const userCoordinates = useAppSelector(state => state.location.coordinates);
@@ -175,7 +176,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     pickupSlot?.startTime?.trim() && pickupSlot.endTime?.trim()
       ? `${pickupSlot.startTime} - ${pickupSlot.endTime}`
       : null;
-  const day = pickupDay(offer.availableFrom, offer.availableUntil, serverNow());
+  const day = pickupDay(offer.availableFrom, offer.availableUntil, today);
   const distance = distanceKm(userCoordinates, establishment?.address?.coordinates?.coordinates);
   const city = establishment?.address?.city?.trim() ?? '';
   const storeType = establishment?.type?.trim() ?? '';
@@ -411,7 +412,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                       : day.kind === 'tomorrow'
                         ? t('offers.pickupDayTomorrow')
                         : t('offers.pickupDayOn', {
-                            date: pickupDateLabel(day.date, i18n.language),
+                            date: pickupDateLabel(day.date, i18n.language, today),
                           })}
                   </Text>
                   <Text variant='body.small' style={styles.factLine} numberOfLines={1}>

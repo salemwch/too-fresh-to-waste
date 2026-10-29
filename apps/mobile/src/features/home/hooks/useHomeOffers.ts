@@ -22,8 +22,10 @@ import {
 } from '@/features/offers/hooks/useOffers';
 import { OfferStatus as Status } from '@/features/offers/types/offer.types';
 import { useAppSelector } from '@/hooks/redux';
+import { useTunisToday } from '@/hooks/useTunisToday';
 import { Logger } from '@/utils/logger';
 import { isAuthReadyForApiCalls } from '@/utils/tokenValidator';
+import { tunisDay } from '@/utils/tunisCalendar';
 
 import { HOME_API_CONFIG, HOME_UI_CONFIG } from '../constants/homeConstants';
 
@@ -259,25 +261,21 @@ export function useHomeOffers(
   // Exclude tomorrow's offers — Hottest Deals should only show today's bargains.
   // Backend has no pickupDate filter, so we apply it client-side.
   // Memoized: this derived object is a render input downstream, so it must only
-  // change identity when the underlying query data changes.
+  // change identity when the underlying query data or the Tunis day changes (an
+  // offer held back as tomorrow's belongs here after midnight).
+  const today = useTunisToday();
   const hottestDeals = useMemo(() => {
     if (!hottestDealsRaw) return undefined;
 
-    const todayDateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Tunis' });
     return {
       ...hottestDealsRaw,
       data: (hottestDealsRaw.data ?? []).filter(offer => {
-        try {
-          const offerDateStr = new Date(offer.availableFrom).toLocaleDateString('en-CA', {
-            timeZone: 'Africa/Tunis',
-          });
-          return offerDateStr <= todayDateStr;
-        } catch {
-          return true;
-        }
+        const startDay = tunisDay(new Date(offer.availableFrom));
+        // No readable start reads as today, as the card's day label does.
+        return startDay === null || startDay <= today;
       }),
     };
-  }, [hottestDealsRaw]);
+  }, [hottestDealsRaw, today]);
 
   /**
    * PRIORITY 3: Pickup today offers

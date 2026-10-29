@@ -8,7 +8,9 @@
 import { useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
+import { useTunisToday } from '@/hooks/useTunisToday';
 import { Logger } from '@/utils/logger';
+import { addDays } from '@/utils/tunisCalendar';
 
 import { offersService } from '../services/offersService';
 import { retryOfferLoad } from '../utils/offerLoadError';
@@ -221,9 +223,10 @@ export function usePickupTodayOffers(
   filters?: Pick<OfferSearchParams, 'type' | 'establishmentTypes' | 'cuisineTypes' | 'categories'>,
   options?: Omit<UseQueryOptions<OfferListItem[], Error>, 'queryKey' | 'queryFn'>,
 ) {
-  // Include Tunisia-local date so the cache key changes at midnight and the
-  // offer moves from "tomorrow" to "today" without a manual refresh.
-  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Tunis' });
+  // The Tunis day is in the key, and useTunisToday re-renders at midnight, so
+  // the list is fetched again then: the offer moves from "tomorrow" to "today"
+  // without a manual refresh, even on a screen left open.
+  const todayStr = useTunisToday();
   return useQuery<OfferListItem[], Error>({
     queryKey: [...offerKeys.pickupToday(limit, todayStr), userLocation, filters],
     queryFn: async ({ signal }) => {
@@ -263,9 +266,8 @@ export function usePickupTomorrowOffers(
   filters?: Pick<OfferSearchParams, 'type' | 'establishmentTypes' | 'cuisineTypes' | 'categories'>,
   options?: Omit<UseQueryOptions<OfferListItem[], Error>, 'queryKey' | 'queryFn'>,
 ) {
-  const tomorrowStr = new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA', {
-    timeZone: 'Africa/Tunis',
-  });
+  // Keyed by day like Pickup Today, so it moves on at midnight too.
+  const tomorrowStr = addDays(useTunisToday(), 1);
   return useQuery<OfferListItem[], Error>({
     queryKey: [...offerKeys.pickupTomorrow(limit, tomorrowStr), userLocation, filters],
     queryFn: async ({ signal }) => {

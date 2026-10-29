@@ -34,6 +34,11 @@ describe('formatPickupTime', () => {
     expect(result).toMatch(/\d{2}:\d{2}/);
   });
 
+  it('falls back to the closing time at the shop, Tunis time, not the phone zone', () => {
+    // 22:30 UTC is 23:30 in Tunis.
+    expect(formatPickupTime(undefined, '2026-08-01T22:30:00.000Z')).toBe('23:30');
+  });
+
   it('falls back to availableUntil when slots array is empty', () => {
     const result = formatPickupTime([], '2026-08-01T14:30:00.000Z');
     expect(result).not.toBeNull();

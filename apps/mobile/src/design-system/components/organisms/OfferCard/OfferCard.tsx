@@ -25,7 +25,7 @@ import FastImage from 'react-native-fast-image';
 import Svg, { Circle, Ellipse, G, Path, Polygon, Rect } from 'react-native-svg';
 
 import { CtaState } from '@/features/offers/types';
-import { serverNow } from '@/services/serverClock';
+import { useTunisToday } from '@/hooks/useTunisToday';
 import { haptic } from '@/utils/haptics';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
 import { Logger } from '@/utils/logger';
@@ -321,17 +321,31 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
     [offer.pickupTimeSlots, offer.availableUntil],
   );
   // The day comes from the one rule Home's sections and the details screen use,
-  // so a Pickup Tomorrow card says tomorrow.
-  const pickupLine = useMemo(() => {
+  // so a Pickup Tomorrow card says tomorrow - and says today once midnight
+  // passes with the card on screen, because `today` changes then.
+  const today = useTunisToday();
+  const pickup = useMemo(() => {
     if (pickupWindow === null || pickupWindow.length === 0) return null;
-    const day = pickupDay(offer.availableFrom, offer.availableUntil, serverNow());
-    if (day.kind === 'today') return t('offers.cardPickupToday', { time: pickupWindow });
-    if (day.kind === 'tomorrow') return t('offers.cardPickupTomorrow', { time: pickupWindow });
-    return t('offers.cardPickupOn', {
-      date: pickupDateLabel(day.date, i18n.language),
-      time: pickupWindow,
-    });
-  }, [pickupWindow, offer.availableFrom, offer.availableUntil, t, i18n.language]);
+    const time = pickupWindow;
+    const day = pickupDay(offer.availableFrom, offer.availableUntil, today);
+    if (day.kind === 'today') {
+      return {
+        line: t('offers.cardPickupToday', { time }),
+        spoken: t('offers.a11yOfferCardPickupToday', { time }),
+      };
+    }
+    if (day.kind === 'tomorrow') {
+      return {
+        line: t('offers.cardPickupTomorrow', { time }),
+        spoken: t('offers.a11yOfferCardPickupTomorrow', { time }),
+      };
+    }
+    const date = pickupDateLabel(day.date, i18n.language, today);
+    return {
+      line: t('offers.cardPickupOn', { date, time }),
+      spoken: t('offers.a11yOfferCardPickupOn', { date, time }),
+    };
+  }, [pickupWindow, offer.availableFrom, offer.availableUntil, today, t, i18n.language]);
   const distanceText = useMemo(() => {
     const distance = formatDistance(offer.distance);
     if (distance === null) return null;
@@ -424,6 +438,9 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
     if (distanceText !== null && distanceText.length > 0) {
       label += t('offers.a11yOfferCardDistance', { distance: distanceText });
     }
+    // The day and window the card shows, without its clock emoji, which a
+    // screen reader would announce as "one o'clock".
+    if (pickup !== null) label += pickup.spoken;
     if (isNotStarted && startTimeText !== null) {
       label += t('offers.a11yOfferCardStartsAt', { time: startTimeText });
     } else if (itemsLeft > 0) {
@@ -433,7 +450,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
     }
 
     return label;
-  }, [accessibilityLabel, distanceText, isNotStarted, itemsLeft, offer, startTimeText, t]);
+  }, [accessibilityLabel, distanceText, isNotStarted, itemsLeft, offer, pickup, startTimeText, t]);
 
   // ==================== Render Functions ====================
 
@@ -660,7 +677,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   const renderPickupTime = () => {
     if (!showPickupTime) return null;
 
-    const hasPickupTime = pickupLine !== null;
+    const hasPickupTime = pickup !== null;
     const hasDistance = showDistance && distanceText !== null && distanceText.length > 0;
 
     return (
@@ -680,7 +697,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
             adjustsFontSizeToFit
             style={styles.pickupTime}
           >
-            {pickupLine}
+            {pickup?.line}
           </Text>
         )}
         {/* Its own element, not a prefix of the distance: the row mirrors

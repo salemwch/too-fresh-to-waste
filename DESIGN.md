@@ -1382,10 +1382,15 @@ acceptable and often better.
 - **The collection-window line** is one line, never wrapped, never cut:
   `🕐 Today 10:47 - 16:30 • 8.8 km`. The day is the shared `pickupDay` rule
   (today / tomorrow / a date, Tunis time - the same split as Home's Pickup Today
-  and Pickup Tomorrow), never a fixed "today". The copy is kept short (one word
-  for the day, no label) so it rarely shrinks; a large system font or a wide
-  window shrinks the time (`adjustsFontSizeToFit`) and the distance keeps its
-  size. There is no shrink floor: RN 0.87's Fabric text layout does not read
+  and Pickup Tomorrow), never a fixed "today". It follows the day while the card
+  is on screen: today comes from `useTunisToday`, which changes at Tunis
+  midnight and when the app returns to the foreground, so a "Tomorrow" card says
+  "Today" from 00:00 with no refresh (the orders list, details and checkout read
+  the same clock). The card's screen-reader label says the same day and window,
+  without the emoji, which TalkBack reads as a time. The copy is kept short (one
+  word for the day, no label) so it rarely shrinks; a large system font or a
+  wide window shrinks the time (`adjustsFontSizeToFit`) and the distance keeps
+  its size. There is no shrink floor: RN 0.87's Fabric text layout does not read
   `minimumFontScale` (lint forbids it), so fit is a copy decision, not a prop.
   The dot is its own element between window and distance, so the row's RTL
   mirroring keeps it in the middle; the distance uses `location.distanceKm` /

@@ -3,6 +3,8 @@
  * Production-ready card component for displaying food offers
  * Aligned with backend schema: apps/food-waste-backend/src/offers/schemas/offer.schema.ts
  */
+import { TUNIS_TIME_ZONE } from '@/utils/tunisCalendar';
+
 import type { OfferListItem } from '@/features/offers/types';
 import type { ViewStyle, ImageStyle } from 'react-native';
 
@@ -222,18 +224,22 @@ export const formatPickupTime = (
       return `${firstSlot?.startTime} - ${firstSlot?.endTime}`;
     }
 
-    // Priority 2: Fallback to availableUntil timestamp
-    // Convert UTC to local timezone for display
+    // Priority 2: Fallback to availableUntil, as the time at the shop (Tunis),
+    // like the slots, whatever zone the phone is in.
     if (availableUntil != null) {
       const until = new Date(availableUntil);
       if (Number.isNaN(until.getTime())) return null;
-      const formatTime = (date: Date) =>
-        date.toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        });
-      return formatTime(until);
+      const options: Intl.DateTimeFormatOptions = {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      };
+      try {
+        return until.toLocaleTimeString('en-US', { ...options, timeZone: TUNIS_TIME_ZONE });
+      } catch {
+        // Hermes without time zone data: the phone's own zone.
+        return until.toLocaleTimeString('en-US', options);
+      }
     }
 
     return null;
@@ -271,7 +277,7 @@ export const formatStartTime = (availableFrom: string): string | null => {
     const from = new Date(availableFrom);
     if (Number.isNaN(from.getTime())) return null;
     return from.toLocaleTimeString('en-US', {
-      timeZone: 'Africa/Tunis',
+      timeZone: TUNIS_TIME_ZONE,
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,

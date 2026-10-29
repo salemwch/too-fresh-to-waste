@@ -4,7 +4,7 @@
  */
 
 import { haversineKm } from '@/utils/geo';
-import { TUNIS_TIME_ZONE } from '@/utils/pickupDay';
+import { TUNIS_TIME_ZONE } from '@/utils/tunisCalendar';
 
 import { isOfferActive, OfferStatus } from '../types/offer.types';
 

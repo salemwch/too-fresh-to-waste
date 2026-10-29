@@ -971,6 +971,32 @@ describe('checkout design C - the rest of each state', () => {
     );
   });
 
+  it('says today from Tunis midnight with checkout still open', async () => {
+    jest.useFakeTimers({ now: new Date('2026-10-28T22:59:30.000Z') }); // 23:59:30 in Tunis
+    try {
+      mockOffer.current = Promise.resolve(
+        liveOffer({
+          availableFrom: '2026-10-28T23:00:00.000Z', // 00:00 on the 29th in Tunis
+          availableUntil: '2026-10-29T20:00:00.000Z',
+        }),
+      );
+      await openCheckout();
+      expect(screen.getByTestId('checkout-slot').props['children']).toBe(
+        `${en.offers.pickupDayTomorrow} · 14:00 - 16:00`,
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+
+      expect(screen.getByTestId('checkout-slot').props['children']).toBe(
+        `${en.offers.pickupDayToday} · 14:00 - 16:00`,
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('says only the day when the offer has no pickup times', async () => {
     mockOffer.current = Promise.resolve(liveOffer({ pickupTimeSlots: [] }));
     await openCheckout();

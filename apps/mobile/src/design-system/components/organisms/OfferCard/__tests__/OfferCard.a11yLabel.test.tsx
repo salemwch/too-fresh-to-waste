@@ -1,8 +1,11 @@
 /**
  * OfferCard - the label TalkBack / VoiceOver reads for the whole card.
  *
- * It is built from translated clauses (summary, discount, distance, then one of
- * starts-at / items-left / sold-out), each carrying its own leading separator.
+ * It is built from translated clauses (summary, discount, distance, the pickup
+ * day and window, then one of starts-at / items-left / sold-out), each carrying
+ * its own leading separator. The pickup clause says the day the card shows
+ * ("retrait demain 19:00"), without the card's clock emoji, which a screen
+ * reader announces as a time of its own.
  * It used to be an English template with English clauses appended, so a French
  * or Arabic screen-reader user heard English on every card. English is the one
  * locale where that regression is invisible, so these assert in fr and ar, and
@@ -21,6 +24,8 @@ import fr from '@/i18n/locales/fr.json';
 
 import { ThemeProvider } from '../../../../providers';
 import { OfferCard } from '../OfferCard';
+import { pickupDateLabel } from '@/utils/pickupDay';
+
 import { formatStartTime } from '../OfferCard.types';
 
 import type { OfferCardProps } from '../OfferCard.types';
@@ -57,6 +62,11 @@ const BUNDLES: ReadonlyArray<readonly [string, Bundle]> = [
 const TITLE = 'Panier surprise';
 const SHOP = 'Boulangerie du Lac';
 const AVAILABLE_FROM = '2099-01-01T13:30:00.000Z';
+// 10:00 in Tunis on 28 Oct 2026, the day every expected clause is read on.
+const NOW = Date.parse('2026-10-28T09:00:00.000Z');
+const TODAY = '2026-10-28';
+// availableUntil 18:00 UTC is 19:00 at the shop; the card shows it with no slots.
+const CLOSES = '19:00';
 
 const baseOffer = {
   id: 'o1',
@@ -90,7 +100,16 @@ const summary = (t: Bundle, establishment: string): string =>
     currency: 'TND',
   });
 
+/** The pickup clause for an offer whose window is open today. */
+const pickupToday = (t: Bundle): string =>
+  fill(t.offers.a11yOfferCardPickupToday, { time: CLOSES });
+
+beforeEach(() => {
+  jest.spyOn(Date, 'now').mockReturnValue(NOW);
+});
+
 afterEach(async () => {
+  jest.restoreAllMocks();
   await i18n.changeLanguage('en');
 });
 
@@ -106,6 +125,7 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
       fill(t.offers.a11yOfferCardDistance, {
         distance: fill(t.location.distanceKm, { value: '1.5' }),
       }) +
+      pickupToday(t) +
       pluralOf(t.offers, 'a11yItemsLeft', locale, 5);
 
     expect(labelOf(baseOffer)).toBe(expected);
@@ -118,6 +138,7 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
       fill(t.offers.a11yOfferCardDistance, {
         distance: fill(t.location.distanceKm, { value: '1.5' }),
       }) +
+      pickupToday(t) +
       t.offers.a11ySoldOut;
 
     expect(labelOf({ ...baseOffer, availableQuantity: 0 })).toBe(expected);
@@ -132,6 +153,10 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
       fill(t.offers.a11yOfferCardDistance, {
         distance: fill(t.location.distanceKm, { value: '1.5' }),
       }) +
+      fill(t.offers.a11yOfferCardPickupOn, {
+        date: pickupDateLabel(new Date(AVAILABLE_FROM), locale, TODAY),
+        time: CLOSES,
+      }) +
       fill(t.offers.a11yOfferCardStartsAt, { time });
 
     expect(
@@ -143,6 +168,7 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
     const { establishment: _omitted, distance: _none, ...rest } = baseOffer;
     const expected =
       summary(t, t.offers.a11yUnknownEstablishment) +
+      pickupToday(t) +
       pluralOf(t.offers, 'a11yItemsLeft', locale, 5);
 
     expect(labelOf({ ...rest, pricing: { ...baseOffer.pricing, discountPercentage: 0 } })).toBe(
@@ -150,10 +176,26 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
     );
   });
 
+  it('says tomorrow for a Pickup Tomorrow offer, as the card shows it', () => {
+    const label = labelOf({
+      ...baseOffer,
+      availableFrom: '2026-10-28T23:00:00.000Z', // 00:00 on the 29th in Tunis
+      availableUntil: '2026-10-29T14:00:00.000Z',
+      pickupTimeSlots: [{ startTime: '00:00', endTime: '15:00' }],
+    });
+
+    expect(label).toContain(fill(t.offers.a11yOfferCardPickupTomorrow, { time: '00:00 - 15:00' }));
+    expect(label).not.toContain(fill(t.offers.a11yOfferCardPickupToday, { time: '00:00 - 15:00' }));
+  });
+
+  it('never reads out the clock emoji', () => {
+    expect(labelOf(baseOffer)).not.toContain('🕐');
+  });
+
   it('leaves no placeholder or English clause in the label', () => {
     const label = labelOf(baseOffer);
 
     expect(label).not.toMatch(/\{\{|offers\.a11y/u);
-    expect(label).not.toMatch(/items left|% off|away|from Boulangerie|Price/u);
+    expect(label).not.toMatch(/items left|% off|away|from Boulangerie|Price|pickup/u);
   });
 });

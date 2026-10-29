@@ -247,6 +247,30 @@ describe('OfferDetailsScreen - the sheet, edges', () => {
     );
   });
 
+  it('says "Pickup today" from Tunis midnight with the screen still open', () => {
+    jest.useFakeTimers({ now: new Date('2026-10-28T22:59:30.000Z') }); // 23:59:30 in Tunis
+    try {
+      mockOfferState.data = liveOffer({
+        availableFrom: '2026-10-28T23:00:00.000Z', // 00:00 on the 29th in Tunis
+        availableUntil: '2026-10-29T20:00:00.000Z',
+      });
+      renderScreen();
+      expect(screen.getByTestId('offer-fact-pickup')).toHaveTextContent(
+        `${en.offers.pickupDayTomorrow}18:00 - 19:30`,
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+
+      expect(screen.getByTestId('offer-fact-pickup')).toHaveTextContent(
+        `${en.offers.pickupDayToday}18:00 - 19:30`,
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('drops the pickup card, not " - ", when a slot has no times', () => {
     mockOfferState.data = liveOffer({
       pickupTimeSlots: [{ startTime: '', endTime: '19:30', currentOrders: 0 }],

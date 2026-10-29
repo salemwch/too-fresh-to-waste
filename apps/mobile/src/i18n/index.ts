@@ -5,6 +5,7 @@ import 'intl-pluralrules';
 
 import { mmkvStorage } from '@/storage/mmkv';
 import { persistNativeDirection, setAppDirection } from './direction';
+import { FALLBACK_LANGUAGE } from './fallbackLanguage';
 import en from './locales/en.json';
 import fr from './locales/fr.json';
 import ar from './locales/ar.json';
@@ -79,7 +80,7 @@ i18next.use(initReactI18next).init({
     ar: { translation: ar },
   },
   lng: initialLanguage,
-  fallbackLng: 'en',
+  fallbackLng: FALLBACK_LANGUAGE,
   interpolation: { escapeValue: false },
   react: { useSuspense: false },
 });

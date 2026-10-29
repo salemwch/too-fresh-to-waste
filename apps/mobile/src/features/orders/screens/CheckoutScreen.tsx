@@ -19,6 +19,7 @@ import { useAppSelector } from '@/hooks';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { usePressGuard } from '@/hooks/usePressGuard';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useTunisToday } from '@/hooks/useTunisToday';
 import { isAppRTL } from '@/i18n/direction';
 import { analytics } from '@/utils/analytics';
 import { haversineKm } from '@/utils/geo';
@@ -133,6 +134,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
+  const today = useTunisToday();
   const isRTL = isAppRTL();
   const isArabic = i18n.language?.startsWith('ar') === true;
   const queryClient = useQueryClient();
@@ -736,13 +738,13 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
   const { storeName: rawStoreName, addressLine, slotTimes } = checkoutSummary(offer);
   const storeName = rawStoreName ?? t('offers.establishmentFallback');
-  const day = pickupDay(offer.availableFrom, offer.availableUntil, serverNow());
+  const day = pickupDay(offer.availableFrom, offer.availableUntil, today);
   const dayLabel =
     day.kind === 'today'
       ? t('offers.pickupDayToday')
       : day.kind === 'tomorrow'
         ? t('offers.pickupDayTomorrow')
-        : t('offers.pickupDayOn', { date: pickupDateLabel(day.date, i18n.language) });
+        : t('offers.pickupDayOn', { date: pickupDateLabel(day.date, i18n.language, today) });
   const slotLine = slotTimes !== null ? `${dayLabel} · ${slotTimes}` : dayLabel;
   const cashTitle =
     deliveryMode === 'delivery' ? 'checkout.cashOnDelivery' : 'checkout.cashAtPickup';

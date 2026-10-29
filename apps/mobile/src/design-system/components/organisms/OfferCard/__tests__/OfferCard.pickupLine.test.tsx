@@ -7,13 +7,17 @@
  * every offer. The day now comes from pickupDay, the rule Home's sections,
  * the offer details and checkout share.
  *
+ * The day follows the Tunis calendar while the card is on screen: a Pickup
+ * Tomorrow card left open says "Today" from midnight, with no refresh, because
+ * the card reads today from useTunisToday.
+ *
  * In Arabic the row mirrors, so the window sits on the right and the distance
  * on the left. The dot used to be the first character of the distance text,
  * "• 8.8km", which put it on the distance's outer edge; it is now its own
  * element between the two, and the row's own mirroring keeps it there.
  */
 
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -28,6 +32,7 @@ import { OfferCard } from '../OfferCard';
 
 // 10:00 in Tunis on 28 Oct 2026.
 const NOW = Date.parse('2026-10-28T09:00:00.000Z');
+const TODAY = '2026-10-28';
 
 const WINDOW = '00:00 - 15:00';
 
@@ -99,7 +104,7 @@ describe.each([
   it('names the date for an offer scheduled after tomorrow', () => {
     const view = renderCard(DAYS.later);
     // 30 Oct 23:00 UTC is 31 Oct in Tunis.
-    const date = pickupDateLabel(new Date('2026-10-30T23:00:00.000Z'), locale);
+    const date = pickupDateLabel(new Date('2026-10-30T23:00:00.000Z'), locale, TODAY);
 
     expect(view.getByText(fill(t.offers.cardPickupOn, { date, time: WINDOW }))).toBeTruthy();
   });
@@ -109,6 +114,54 @@ describe.each([
 
     expect(view.getByText(fill(t.location.distanceKm, { value: '8.8' }))).toBeTruthy();
     expect(view.getByTestId('offer-card-pickup-separator', HIDDEN)).toBeTruthy();
+  });
+});
+
+describe('OfferCard left on screen across midnight, Tunis time', () => {
+  beforeEach(() => {
+    // The fake clock owns time here, so the card's day clock can be driven.
+    jest.restoreAllMocks();
+    jest.useFakeTimers({ now: new Date('2026-10-28T22:59:30.000Z') }); // 23:59:30 in Tunis
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const pastMidnight = () => {
+    act(() => {
+      jest.advanceTimersByTime(60_000);
+    });
+  };
+
+  it('turns Tomorrow into Today at midnight, with no refresh', () => {
+    const view = renderCard(DAYS.tomorrow);
+    expect(view.getByText(fill(en.offers.cardPickupTomorrow, { time: WINDOW }))).toBeTruthy();
+
+    pastMidnight();
+
+    expect(view.getByText(fill(en.offers.cardPickupToday, { time: WINDOW }))).toBeTruthy();
+    expect(view.queryByText(fill(en.offers.cardPickupTomorrow, { time: WINDOW }))).toBeNull();
+  });
+
+  it('tells a screen reader the new day too', () => {
+    const view = renderCard(DAYS.tomorrow);
+
+    pastMidnight();
+
+    expect(view.getByTestId('offer-card').props['accessibilityLabel']).toContain(
+      fill(en.offers.a11yOfferCardPickupToday, { time: WINDOW }),
+    );
+  });
+
+  it("dates yesterday's window by the day it ended", () => {
+    const view = renderCard(DAYS.today);
+    expect(view.getByText(fill(en.offers.cardPickupToday, { time: WINDOW }))).toBeTruthy();
+
+    pastMidnight();
+
+    const date = pickupDateLabel(new Date('2026-10-28T14:00:00.000Z'), 'en', '2026-10-29');
+    expect(view.getByText(fill(en.offers.cardPickupOn, { date, time: WINDOW }))).toBeTruthy();
   });
 });
 
