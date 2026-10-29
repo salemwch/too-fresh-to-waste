@@ -63,13 +63,7 @@ const Step = ({ emoji, label, isLast }: { emoji: string; label: string; isLast: 
       <Text variant='headline.small' style={styles.stepEmoji}>
         {emoji}
       </Text>
-      <Text
-        variant='body.small'
-        style={styles.stepLabel}
-        numberOfLines={3}
-        adjustsFontSizeToFit
-        minimumFontScale={0.75}
-      >
+      <Text variant='body.small' style={styles.stepLabel} numberOfLines={3} adjustsFontSizeToFit>
         {label}
       </Text>
     </View>

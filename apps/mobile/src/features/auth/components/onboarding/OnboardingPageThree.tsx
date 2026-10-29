@@ -60,7 +60,6 @@ export const OnboardingPageThree: React.FC<OnboardingPageThreeProps> = ({
           style={[styles.headlineLine, styles.headlineWhite]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.6}
         >
           {t('onboarding3.headline1')}
         </Text>
@@ -69,7 +68,6 @@ export const OnboardingPageThree: React.FC<OnboardingPageThreeProps> = ({
           style={[styles.headlineLine, styles.headlineWhite]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.6}
         >
           {t('onboarding3.headline2')}
         </Text>
@@ -78,7 +76,6 @@ export const OnboardingPageThree: React.FC<OnboardingPageThreeProps> = ({
           style={[styles.headlineLine, styles.headlineCoral]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.6}
         >
           {t('onboarding3.headline3')}
         </Text>

@@ -146,7 +146,6 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
                 style={styles.headline}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.6}
               >
                 {headlineLine1}
               </Text>
@@ -155,7 +154,6 @@ export const AuthHeroLayout = forwardRef<ScrollViewInstance, AuthHeroLayoutProps
                 style={styles.headlineAccent}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.6}
               >
                 {headlineLine2}
               </Text>

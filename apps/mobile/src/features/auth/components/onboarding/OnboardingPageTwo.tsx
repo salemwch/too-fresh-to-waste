@@ -43,13 +43,7 @@ interface OnboardingPageTwoProps {
  * replaced did, so a long French title does not push the rows off the screen.
  */
 const FeatureTitle = ({ children }: { children: string }) => (
-  <Text
-    variant='headline.small'
-    style={styles.featureTitle}
-    numberOfLines={1}
-    adjustsFontSizeToFit
-    minimumFontScale={0.6}
-  >
+  <Text variant='headline.small' style={styles.featureTitle} numberOfLines={1} adjustsFontSizeToFit>
     {children}
   </Text>
 );

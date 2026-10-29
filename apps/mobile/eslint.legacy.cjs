@@ -145,6 +145,16 @@ module.exports = {
         message:
           "Inside waitFor, use expect(query).not.toBeOnTheScreen(): toBeNull()/toBeFalsy() print the element's whole fiber graph on every failed poll and can starve the render being waited for.",
       },
+      {
+        // RN 0.87's Fabric text layout never reads it: the JS Text forwards
+        // minimumFontScale, and Android's TextLayoutManager reads only
+        // minimumFontSize (default 4), which JS cannot set (it is not in
+        // TextNativeComponent's validAttributes). The prop promised a floor
+        // that did not exist (DESIGN.md §13.4).
+        selector: "JSXAttribute[name.name='minimumFontScale']",
+        message:
+          'minimumFontScale does nothing on the new architecture (RN 0.87 Fabric): there is no shrink floor. Make the copy fit, or let it wrap, instead.',
+      },
     ],
     // RN-specific accessibility rules
     'react-native-a11y/has-accessibility-props': 'error',
