@@ -62,6 +62,8 @@ export enum NotificationTrigger {
   SEASON_QUALIFY_REMINDER = 'season_qualify_reminder',
   /** An admin or moderator approved or refused a customer's social post link (SocialPostsService). */
   SOCIAL_POST_DECIDED = 'social_post_decided',
+  /** A saved offer can be ordered again (notification engine, `favorite_back`). */
+  FAVORITE_BACK = 'favorite_back',
 
   // Delivery — driver-facing
   DRIVER_NEW_ORDER_NEARBY = 'driver_new_order_nearby',

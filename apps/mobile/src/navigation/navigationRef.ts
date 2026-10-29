@@ -3,6 +3,7 @@
  * Enables navigation from outside React components (notifications, links).
  * Pattern: https://reactnavigation.org/docs/navigating-without-navigation-prop/
  */
+import { NotificationTriggerName } from '@foodwaste/shared';
 import { createNavigationContainerRef, CommonActions } from '@react-navigation/native';
 
 import { Logger } from '@/utils/logger';
@@ -10,6 +11,9 @@ import { Logger } from '@/utils/logger';
 import type { RootNavigatorParamList } from './types';
 
 export const navigationRef = createNavigationContainerRef<RootNavigatorParamList>();
+
+// A MongoDB ObjectId: 24 hex digits, nothing before or after.
+const OBJECT_ID = /^[a-f\d]{24}$/iu;
 
 // ─── Notification payload from FCM data field ──────────────────────────────
 export interface NotificationNavData {
@@ -110,6 +114,20 @@ export function navigateFromNotification(data: NotificationNavData): void {
             },
           ],
         },
+      },
+    ]);
+    return;
+  }
+
+  // A saved offer is back (notification engine). Nothing reads
+  // NOTIFICATION_ROUTES here at run time: navigateFromNotification.test.ts keeps
+  // this branch and NOTIFICATION_ROUTES.favorite_back in step. An id that is not
+  // an ObjectId never reaches OfferDetails and lands on the default route below.
+  if (trigger === NotificationTriggerName.FAVORITE_BACK && offerId && OBJECT_ID.test(offerId)) {
+    resetTo([
+      {
+        name: 'MainStack',
+        state: { routes: [{ name: 'MainTabs' }, { name: 'OfferDetails', params: { offerId } }] },
       },
     ]);
     return;

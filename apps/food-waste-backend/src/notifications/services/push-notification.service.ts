@@ -4,11 +4,19 @@ import { InjectModel } from '@nestjs/mongoose';
 import { getMessaging } from 'firebase-admin/messaging';
 import { Model, Types } from 'mongoose';
 
+import { NOTIFICATION_DEVICE_TOKENS_MAX } from '../../common/constants/document-limits.constant';
 import { FirebaseAdminService } from '../../common/services/firebase-admin.service';
 import { INotificationProvider, NotificationResult } from '../interfaces/notification.interfaces';
 import { NotificationFailure } from '../notifications.constants';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTarget, NotificationPayload } from '../types/notification.types';
+import {
+  classifyFcmError,
+  type DeviceDispatchResult,
+  hashToken,
+  legacyResultOf,
+  type PushDispatchOptions,
+} from '../utils/push-device-result.util';
 
 import type { FirebaseError } from 'firebase-admin/app';
 import type {
@@ -19,6 +27,11 @@ import type {
   TokenMessage,
   TopicMessage,
 } from 'firebase-admin/messaging';
+
+/** The tokens once each, in the order of their last occurrence: the most recent registration is the one that counts. */
+function latestUnique(tokens: readonly string[]): string[] {
+  return [...new Set([...tokens].reverse())].reverse();
+}
 
 @Injectable()
 export class PushNotificationService implements INotificationProvider {
@@ -53,50 +66,72 @@ export class PushNotificationService implements INotificationProvider {
     if (!this.firebaseAdminService.isInitialized()) {
       return { success: false, error: NotificationFailure.PUSH_UNAVAILABLE };
     }
-    let firstToken: string | undefined;
     try {
-      const deviceTokens = await this.getDeviceTokens(target);
-
-      if (deviceTokens.length === 0) {
-        return {
-          success: false,
-          error: NotificationFailure.NO_DEVICE_TOKENS,
-        };
-      }
-
-      firstToken = deviceTokens[0];
-      if (!firstToken) {
-        return {
-          success: false,
-          error: NotificationFailure.NO_DEVICE_TOKENS,
-        };
-      }
-
-      const message = this.buildFirebaseMessage(payload, firstToken);
-
-      const messageId = await this.sendFirebaseMessage(message);
-
-      return {
-        success: true,
-        messageId,
-        deliveryStatus: 'sent',
-      };
+      const devices = await this.dispatch(target, payload);
+      return legacyResultOf(devices);
     } catch (error) {
+      // dispatch rejects only before any device is sent to (reading the
+      // tokens failed), so the legacy retry is safe.
       this.logger.error(
         `Push notification failed: ${(error as Error).message}`,
         (error as Error).stack,
       );
-
-      // Clean stale token if the error indicates it's unregistered
-      if (this.isStaleTokenError(error as FirebaseError) && firstToken) {
-        void this.removeStaleTokens([firstToken]);
-      }
-
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
+      return { success: false, error: (error as Error).message };
     }
+  }
+
+  /**
+   * One `send` per device, in parallel, to the user's NOTIFICATION_DEVICE_TOKENS_MAX most
+   * recent tokens (a token stored more than once counts once, at its latest
+   * place: rows written by the old read-then-push registration can hold
+   * copies), with each device's answer. FCM's sendEachForMulticast is
+   * one request per token as well; separate sends keep every caller's stub of
+   * `getMessaging().send` valid. Dead tokens are pruned without touching the
+   * results of the devices that accepted. Rejects only before anything is
+   * sent (Firebase not set up, the tokens unreadable), so a rejection always
+   * means "not sent".
+   */
+  async dispatch(
+    target: NotificationTarget,
+    payload: NotificationPayload,
+    options: PushDispatchOptions = {},
+  ): Promise<DeviceDispatchResult[]> {
+    this.ensureFirebaseInitialized();
+    const tokens = latestUnique(await this.getDeviceTokens(target))
+      .slice(-NOTIFICATION_DEVICE_TOKENS_MAX)
+      .filter(token => !options.skipTokenHashes?.has(hashToken(token)));
+    const answers = await Promise.allSettled(
+      tokens.map(async token => {
+        // async so that nothing thrown while building one device's message can
+        // escape the map after other devices' sends are already in flight.
+        const messageId = await this.sendFirebaseMessage(
+          this.buildFirebaseMessage(payload, token, options),
+        );
+        return messageId;
+      }),
+    );
+    const devices = answers.map((answer, i): DeviceDispatchResult => {
+      const tokenHash = hashToken(tokens[i] ?? '');
+      if (answer.status === 'fulfilled') {
+        return { tokenHash, result: 'accepted', fcmMessageId: answer.value };
+      }
+      const error = answer.reason as { code?: unknown; message?: unknown } | undefined;
+      const device: DeviceDispatchResult = {
+        tokenHash,
+        result: classifyFcmError(answer.reason),
+        ...(typeof error?.code === 'string' ? { errorCode: error.code } : {}),
+        ...(typeof error?.message === 'string' ? { errorMessage: error.message } : {}),
+      };
+      this.logger.warn(
+        `Push to device ${tokenHash.slice(0, 12)} ${device.result}: ${device.errorCode ?? device.errorMessage ?? ''}`,
+      );
+      return device;
+    });
+    const dead = tokens.filter((_, i) => devices[i]?.result === 'invalid');
+    if (dead.length > 0) {
+      void this.removeStaleTokens(dead);
+    }
+    return devices;
   }
 
   async sendBulk(
@@ -203,7 +238,11 @@ export class PushNotificationService implements INotificationProvider {
     return [];
   }
 
-  private buildFirebaseMessage(payload: NotificationPayload, token: string): TokenMessage {
+  private buildFirebaseMessage(
+    payload: NotificationPayload,
+    token: string,
+    options: PushDispatchOptions = {},
+  ): TokenMessage {
     return {
       token,
       notification: {
@@ -215,7 +254,8 @@ export class PushNotificationService implements INotificationProvider {
       android: {
         notification: {
           sound: payload.sound ?? 'default',
-          channelId: 'food_waste_notifications',
+          channelId: options.channelId ?? 'food_waste_notifications',
+          ...(options.tag !== undefined ? { tag: options.tag } : {}),
           priority: 'high',
           defaultSound: true,
           defaultVibrateTimings: true,
@@ -224,6 +264,7 @@ export class PushNotificationService implements INotificationProvider {
         data: this.sanitizeData(payload.data ?? {}),
       },
       apns: {
+        ...(options.tag !== undefined ? { headers: { 'apns-collapse-id': options.tag } } : {}),
         payload: {
           aps: {
             alert: {
@@ -310,14 +351,7 @@ export class PushNotificationService implements INotificationProvider {
    * Ref: https://firebase.google.com/docs/cloud-messaging/manage-tokens
    */
   private isStaleTokenError(error: FirebaseError | undefined): boolean {
-    if (!error) {
-      return false;
-    }
-    return (
-      error.code === 'messaging/registration-token-not-registered' ||
-      error.code === 'messaging/invalid-registration-token' ||
-      error.code === 'messaging/mismatched-credential'
-    );
+    return classifyFcmError(error) === 'invalid';
   }
 
   /**

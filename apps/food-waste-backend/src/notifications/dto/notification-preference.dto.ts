@@ -2,12 +2,14 @@ import { ApiExtraModels, ApiProperty, ApiPropertyOptional } from '@nestjs/swagge
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsObject,
   IsArray,
   ValidateNested,
   IsNumber,
+  MaxLength,
   Min,
   Max,
 } from 'class-validator';
@@ -137,6 +139,8 @@ export class UpdateNotificationPreferencesDto {
 export class AddDeviceTokenDto {
   @ApiProperty({ description: 'FCM device token for push notifications' })
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(4096) // it drives an updateMany across accounts (a token belongs to its latest owner)
   deviceToken!: string;
 
   @ApiPropertyOptional({ description: 'Device platform (ios, android, web)' })

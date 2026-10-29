@@ -3,6 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { DateTime } from 'luxon';
 import { Model, Types, FilterQuery } from 'mongoose';
 
+import { NOTIFICATION_DEVICE_TOKENS_MAX } from '../../common/constants/document-limits.constant';
+import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
 import { UpdateNotificationPreferencesDto } from '../dto/notification-preference.dto';
 import {
   NotificationPreference,
@@ -80,50 +82,88 @@ export class NotificationPreferencesService {
     return preferences.save();
   }
 
+  /**
+   * Registers a device: the token is released from every other user, then
+   * moves to the end of this user's list (most recent) and only the
+   * NOTIFICATION_DEVICE_TOKENS_MAX most recent are kept, in one atomic update.
+   * The token is a $literal there, so a value starting with "$" is never read
+   * as a field.
+   */
   async addDeviceToken(userId: string, deviceToken: string) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
-
-    // Add token if not already present
-    if (!preferences.deviceTokens.includes(deviceToken)) {
-      preferences.deviceTokens.push(deviceToken);
-      await preferences.save();
-      this.logger.log(`Added device token for user ${userId}`);
+    const owner = new Types.ObjectId(userId);
+    if (!(await this.preferencesModel.exists({ userId: owner }))) {
+      try {
+        await this.createDefaultPreferences(userId);
+      } catch (error) {
+        // Two first registrations at once (a user's phone and tablet signing
+        // in together): the unique userId index lets one create the row and
+        // the other meets E11000. The row is there, so carry on to the update.
+        if (!isDuplicateKeyError(error)) {
+          throw error;
+        }
+      }
     }
-
+    // A phone that signs in as another user can stay in the previous user's
+    // list (their sign-out call is best effort), and that user's pushes would
+    // then show on it: the token belongs to whoever registered it last. A plain
+    // string in a filter and in $pull is a value, never a field path or
+    // operator, so no $literal is needed here; the index on deviceTokens serves
+    // the filter, and the owner is skipped so their own token is never out of
+    // their row, not even between the two writes.
+    await this.preferencesModel.updateMany(
+      { userId: { $ne: owner }, deviceTokens: deviceToken },
+      { $pull: { deviceTokens: deviceToken } },
+    );
+    const token = { $literal: deviceToken };
+    const preferences = await this.preferencesModel
+      .findOneAndUpdate(
+        { userId: owner },
+        [
+          {
+            $set: {
+              deviceTokens: {
+                $slice: [
+                  {
+                    $concatArrays: [
+                      {
+                        $filter: {
+                          input: { $ifNull: ['$deviceTokens', []] },
+                          cond: { $ne: ['$$this', token] },
+                        },
+                      },
+                      [token],
+                    ],
+                  },
+                  -NOTIFICATION_DEVICE_TOKENS_MAX,
+                ],
+              },
+            },
+          },
+        ],
+        { new: true },
+      )
+      .exec();
+    this.logger.log(`Added device token for user ${userId}`);
     return preferences;
   }
 
-  async removeDeviceToken(userId: string, deviceToken: string) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
-
-    // Remove token if present
-    const tokenIndex = preferences.deviceTokens.indexOf(deviceToken);
-    if (tokenIndex > -1) {
-      preferences.deviceTokens.splice(tokenIndex, 1);
-      await preferences.save();
+  /**
+   * Sign-out: every copy of the token leaves this user's list (rows written by
+   * the old read-then-push registration can hold it twice) in one atomic
+   * update. A user with no row gets none: there is nothing to remove, and a
+   * sign-out must not create one. The token is in the filter too, so a user
+   * who does not hold it is not written (`timestamps` would bump `updatedAt`
+   * on a pull that removes nothing). Nothing is returned: the only caller (the
+   * controller) answers `{ success: true }` and reads no row.
+   */
+  async removeDeviceToken(userId: string, deviceToken: string): Promise<void> {
+    const result = await this.preferencesModel.updateOne(
+      { userId: new Types.ObjectId(userId), deviceTokens: deviceToken },
+      { $pull: { deviceTokens: deviceToken } },
+    );
+    if (result.modifiedCount > 0) {
       this.logger.log(`Removed device token for user ${userId}`);
     }
-
-    return preferences;
-  }
-
-  async updateDeviceTokens(userId: string, deviceTokens: string[]) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
-
-    preferences.deviceTokens = Array.from(new Set(deviceTokens)); // Remove duplicates
-    return preferences.save();
   }
 
   async enableChannel(

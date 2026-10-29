@@ -433,6 +433,7 @@ export class NotificationService {
       [NotificationTrigger.ORDER_CONFIRMED]: NotificationChannel.ORDER_UPDATES,
       [NotificationTrigger.PICKUP_REMINDER_2H]: NotificationChannel.PICKUP_REMINDERS,
       [NotificationTrigger.NEW_OFFER_NEARBY]: NotificationChannel.OFFERS,
+      [NotificationTrigger.FAVORITE_BACK]: NotificationChannel.OFFERS,
       [NotificationTrigger.PERSONALIZED_PROMOTION]: NotificationChannel.MARKETING,
       [NotificationTrigger.SECURITY_ALERT]: NotificationChannel.SECURITY,
       [NotificationTrigger.ESTABLISHMENT_APPROVED]: NotificationChannel.ADMIN,

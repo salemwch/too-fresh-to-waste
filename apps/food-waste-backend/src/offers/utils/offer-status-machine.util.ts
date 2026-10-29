@@ -1,5 +1,7 @@
 import { OfferStatus } from '../schemas/offer.schema';
 
+import { windowOpenAt } from './orderable.util';
+
 /**
  * The offer status machine: what a person may do to an offer, judged on the
  * status it is in. The one table both `PATCH /offers/:id/status` and
@@ -97,11 +99,7 @@ export const OFFER_STATUS_RULES: Readonly<Record<OfferStatus, OfferStatusRule>> 
  * unreadable end counts as ended: an offer cannot be on sale with no window.
  */
 export function windowStillOpen(availableUntil: unknown): boolean {
-  if (!(availableUntil instanceof Date) && typeof availableUntil !== 'string') {
-    return false;
-  }
-  const end = new Date(availableUntil).getTime();
-  return Number.isFinite(end) && end > Date.now();
+  return windowOpenAt(availableUntil, new Date());
 }
 
 /**

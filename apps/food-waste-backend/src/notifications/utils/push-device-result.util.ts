@@ -1,0 +1,80 @@
+import { createHash } from 'node:crypto';
+
+import { NotificationFailure } from '../notifications.constants';
+
+import type { NotificationResult } from '../interfaces/notification.interfaces';
+
+export type DeviceResultKind = 'accepted' | 'invalid' | 'transient' | 'error' | 'ambiguous';
+
+export interface DeviceDispatchResult {
+  /** sha256 hex of the FCM token: the token itself is never stored or logged. */
+  tokenHash: string;
+  result: DeviceResultKind;
+  fcmMessageId?: string;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export interface PushDispatchOptions {
+  /** Android `notification.tag` and APNs `apns-collapse-id`: a repeat replaces, never stacks. */
+  tag?: string;
+  /** Android channel; the legacy one when absent. */
+  channelId?: string;
+  /** Devices already answered for this send: a retry goes only to the others. */
+  skipTokenHashes?: ReadonlySet<string>;
+}
+
+/** Tokens FCM says are dead (https://firebase.google.com/docs/cloud-messaging/manage-tokens). */
+const INVALID = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+  'messaging/mismatched-credential',
+]);
+
+/** FCM answered "not now": safe to try again later. */
+const TRANSIENT = new Set([
+  'messaging/server-unavailable',
+  'messaging/internal-error',
+  'messaging/message-rate-exceeded',
+  'messaging/device-message-rate-exceeded',
+]);
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/**
+ * What a rejected `send` means for one device. Only a `messaging/` code is an
+ * answer from FCM; anything else may have reached FCM and been delivered.
+ */
+export function classifyFcmError(error: unknown): Exclude<DeviceResultKind, 'accepted'> {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  if (typeof code !== 'string' || !code.startsWith('messaging/')) {
+    return 'ambiguous';
+  }
+  if (INVALID.has(code)) {
+    return 'invalid';
+  }
+  return TRANSIENT.has(code) ? 'transient' : 'error';
+}
+
+/**
+ * The legacy result of a push to every device: a success when any device
+ * accepted it, so one dead phone beside a live one is not retried; a failure
+ * only when none did, so a total failure still reaches the Bull retry.
+ */
+export function legacyResultOf(devices: readonly DeviceDispatchResult[]): NotificationResult {
+  if (devices.length === 0) {
+    return { success: false, error: NotificationFailure.NO_DEVICE_TOKENS };
+  }
+  const accepted = devices.find(device => device.result === 'accepted');
+  if (accepted) {
+    return {
+      success: true,
+      ...(accepted.fcmMessageId !== undefined ? { messageId: accepted.fcmMessageId } : {}),
+      deliveryStatus: 'sent',
+    };
+  }
+  const firstError = devices.find(device => device.errorMessage !== undefined)?.errorMessage;
+  return { success: false, error: firstError ?? 'Push notification failed' };
+}

@@ -3,6 +3,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types, Query } from 'mongoose';
 
 import { applySoftDeleteFilter } from '../../common/utils/soft-delete-aggregate.util';
+import { COMEBACK_REASONS, comebackReasonOf, type ComebackReason } from '../utils/orderable.util';
 
 export type OfferDocument = Offer &
   Document & {
@@ -37,6 +38,26 @@ export interface PriceInfo {
   discountPercentage: number;
   currency: Currency;
 }
+
+/**
+ * An offer's last comeback: the write that put it back on sale after it ended
+ * by stock or by time (`offers/utils/orderable.util.ts`). `seq` counts them,
+ * so `<offerId>:<seq>` names one comeback for good; the favourite-back sweep
+ * reads `at`. Written only inside the write that makes the comeback.
+ */
+@Schema({ _id: false })
+export class OfferComeback {
+  @Prop({ type: Number, required: true, min: 1 })
+  seq!: number;
+
+  @Prop({ type: Date, required: true })
+  at!: Date;
+
+  @Prop({ type: String, required: true, enum: COMEBACK_REASONS })
+  reason!: ComebackReason;
+}
+
+export const OfferComebackSchema = SchemaFactory.createForClass(OfferComeback);
 
 @Schema({ timestamps: true })
 export class Offer {
@@ -250,6 +271,10 @@ export class Offer {
   @Prop()
   expiredAt?: Date;
 
+  /** Absent until the offer's first comeback. */
+  @Prop({ type: OfferComebackSchema })
+  comeback?: OfferComeback;
+
   // Soft Delete Fields
   @Prop({ default: false })
   isDeleted!: boolean;
@@ -395,6 +420,27 @@ OfferSchema.pre('save', function (next) {
       this.status = OfferStatus.SOLD_OUT;
     } else if (availableQuantity > 0 && this.status === OfferStatus.SOLD_OUT) {
       this.status = OfferStatus.ACTIVE;
+      // Only OffersService.create saves an offer today, and a new offer is
+      // never a comeback. A later save() reopening a stored one stamps like
+      // every other reopening. With no stamp yet the whole subdocument is set
+      // (an $inc beside a $set of the parent would conflict); after that it is
+      // an $inc, so a concurrent stamp is not lost.
+      const reason = this.isNew
+        ? null
+        : comebackReasonOf(
+            { status: OfferStatus.SOLD_OUT, availableUntil: this.availableUntil },
+            this,
+            now,
+          );
+      if (reason !== null) {
+        if (this.comeback === undefined || this.comeback === null) {
+          this.set('comeback', { seq: 1, at: now, reason });
+        } else {
+          this.$inc('comeback.seq', 1);
+          this.set('comeback.at', now);
+          this.set('comeback.reason', reason);
+        }
+      }
     }
   }
 
@@ -444,6 +490,12 @@ OfferSchema.index(
 
 /** Expiring-offers sweep and cron jobs. */
 OfferSchema.index({ availableUntil: 1, status: 1 }, { name: 'idx_offers_availableUntil_status' });
+
+/** The favourite-back sweep: recent comebacks, read from their stamp. */
+OfferSchema.index(
+  { 'comeback.at': 1 },
+  { name: 'offers_comeback_at', partialFilterExpression: { 'comeback.at': { $exists: true } } },
+);
 
 /** Price-range filtering. */
 OfferSchema.index(

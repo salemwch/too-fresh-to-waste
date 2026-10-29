@@ -220,7 +220,7 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
   async function send(
     who: Caller,
     id: Types.ObjectId,
-    suffix: '' | '/status',
+    suffix: '' | '/status' | '/reactivate' | '/enable',
     body: Json,
   ): Promise<Reply> {
     caller = who;
@@ -234,6 +234,17 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
   }
 
   const inHours = (hours: number): string => new Date(Date.now() + hours * HOUR_MS).toISOString();
+
+  /** `PATCH /offers/:id/reactivate` with a four-hour window opening in an hour. */
+  const reactivate = async (who: Caller, id: Types.ObjectId): Promise<Reply> => {
+    const r = await send(who, id, '/reactivate', {
+      availableFrom: inHours(1),
+      availableUntil: inHours(5),
+      pickupTimeSlots: [{ startTime: '10:00', endTime: '12:00', maxOrders: 5 }],
+      totalQuantity: 5,
+    });
+    return r;
+  };
 
   const sixHours = inHours(6);
   const endsAtSixHours = (after: Json): boolean =>
@@ -461,22 +472,6 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
           expect((await stored(id))['status']).toBe(status);
         }
       });
-
-      async function reactivate(who: Caller, id: Types.ObjectId): Promise<Reply> {
-        caller = who;
-        const res = await fetch(`${base}/offers/${id.toHexString()}/reactivate`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            availableFrom: inHours(1),
-            availableUntil: inHours(5),
-            pickupTimeSlots: [{ startTime: '10:00', endTime: '12:00', maxOrders: 5 }],
-            totalQuantity: 5,
-          }),
-        });
-        const body = (await res.json()) as Json;
-        return { status: res.status, code: body['code'] };
-      }
 
       it('an administrator reactivates it: on sale in a new window, counts and slots reset', async () => {
         const id = await put(OfferStatus.SUSPENDED, suspendedPassed);
@@ -923,6 +918,121 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
     });
   });
 
+  describe('a comeback is stamped in the write that puts the offer back on sale', () => {
+    const comebackOf = async (id: Types.ObjectId): Promise<unknown> =>
+      (await stored(id))['comeback'];
+    /** Every bag sold; its one slot takes seven orders (the most the new total allows), so the total may rise to 7. */
+    const SOLD_OUT_ROOM_FOR_MORE: Json = {
+      soldQuantity: 5,
+      pickupTimeSlots: [{ startTime: '10:00', endTime: '12:00', maxOrders: 7, currentOrders: 5 }],
+    };
+
+    it('more bags on a sold-out offer bring it back, stamped once, by stock', async () => {
+      const id = await put(OfferStatus.SOLD_OUT, SOLD_OUT_ROOM_FOR_MORE);
+      expect(await send(OWNER, id, '', { totalQuantity: 7 })).toEqual(OK);
+
+      expect((await stored(id))['status']).toBe(OfferStatus.ACTIVE);
+      expect(await comebackOf(id)).toEqual({ seq: 1, at: expect.any(Date), reason: 'stock' });
+    });
+
+    it('more bags on a hidden sold-out offer reopen it without a comeback', async () => {
+      const id = await put(OfferStatus.SOLD_OUT, { ...SOLD_OUT_ROOM_FOR_MORE, isActive: false });
+      expect(await send(OWNER, id, '', { totalQuantity: 7 })).toEqual(OK);
+
+      expect((await stored(id))['status']).toBe(OfferStatus.ACTIVE);
+      expect(await comebackOf(id)).toBeUndefined();
+    });
+
+    const PAST_WINDOW: Json = {
+      availableFrom: new Date(Date.now() - 5 * HOUR_MS),
+      availableUntil: new Date(Date.now() - HOUR_MS),
+    };
+
+    it.each([
+      ['an EXPIRED offer', 'time', OfferStatus.EXPIRED, PAST_WINDOW],
+      ['an ACTIVE offer past its window', 'time', OfferStatus.ACTIVE, PAST_WINDOW],
+      [
+        'a SOLD_OUT offer past its window',
+        'time',
+        OfferStatus.SOLD_OUT,
+        { ...PAST_WINDOW, soldQuantity: 5 },
+      ],
+      ['a SOLD_OUT offer inside its window', 'stock', OfferStatus.SOLD_OUT, { soldQuantity: 5 }],
+    ] as const)('reactivating %s stamps one comeback, by %s', async (_c, reason, status, extra) => {
+      const id = await put(status, extra);
+      expect(await reactivate(OWNER, id)).toEqual(OK);
+      expect(await comebackOf(id)).toEqual({ seq: 1, at: expect.any(Date), reason });
+    });
+
+    it('putting a sold-out offer with bags left back on sale stamps one comeback, by stock', async () => {
+      const id = await put(OfferStatus.SOLD_OUT, { soldQuantity: 4 });
+      expect(await send(OWNER, id, '/status', { status: OfferStatus.ACTIVE })).toEqual(OK);
+      expect(await comebackOf(id)).toEqual({ seq: 1, at: expect.any(Date), reason: 'stock' });
+    });
+
+    it('the same through the edit form (a status in PATCH /offers/:id) stamps it once', async () => {
+      const id = await put(OfferStatus.SOLD_OUT, { soldQuantity: 4 });
+      expect(await send(OWNER, id, '', { status: OfferStatus.ACTIVE })).toEqual(OK);
+      expect(await comebackOf(id)).toEqual({ seq: 1, at: expect.any(Date), reason: 'stock' });
+    });
+
+    it('a form with a status and more bags on a sold-out offer stamps once', async () => {
+      const id = await put(OfferStatus.SOLD_OUT, SOLD_OUT_ROOM_FOR_MORE);
+      expect(await send(OWNER, id, '', { status: OfferStatus.ACTIVE, totalQuantity: 7 })).toEqual(
+        OK,
+      );
+      expect(await comebackOf(id)).toEqual({ seq: 1, at: expect.any(Date), reason: 'stock' });
+    });
+
+    /**
+     * The one write the stock sync would judge by the wrong window: more bags
+     * and a new open window on a SOLD_OUT offer whose window ended. The sync
+     * sees the document as written (the new window open), so it would call
+     * that reopening "stock" where the rule says "time". The status machine
+     * never lets it get there: a SOLD_OUT offer past its window is over, and
+     * its window does not move (OFFER_WINDOW_PASSED), so nothing is written
+     * and no comeback is judged. Pinned, so allowing it later fails here
+     * and the stock sync is then given the status and window it was read in.
+     */
+    it('more bags and a new window on a sold-out offer whose window ended are refused, nothing written', async () => {
+      const id = await put(OfferStatus.SOLD_OUT, { ...SOLD_OUT_ROOM_FOR_MORE, ...PAST_WINDOW });
+      const before = await stored(id);
+      const r = await send(OWNER, id, '', {
+        totalQuantity: 7,
+        availableFrom: inHours(1),
+        availableUntil: inHours(5),
+      });
+      expect(r).toEqual(WINDOW_PASSED);
+      expect(await stored(id)).toEqual(before);
+      expect(await comebackOf(id)).toBeUndefined();
+    });
+
+    const PUBLISH = { suffix: '/status', body: { status: OfferStatus.ACTIVE } } as const;
+    const UNHIDE = { suffix: '/enable', body: {} } as const;
+
+    it.each([
+      ['reactivating a CANCELLED offer', OfferStatus.CANCELLED, {}, OWNER, 'reactivate'],
+      [
+        'an administrator reactivating a SUSPENDED offer past its window',
+        OfferStatus.SUSPENDED,
+        PAST_WINDOW,
+        ADMIN,
+        'reactivate',
+      ],
+      ['undoing a cancel', OfferStatus.CANCELLED, {}, OWNER, PUBLISH],
+      ['a first publication', OfferStatus.DRAFT, {}, OWNER, PUBLISH],
+      ['un-hiding an offer', OfferStatus.ACTIVE, { isActive: false }, OWNER, UNHIDE],
+    ] as const)('%s is not a comeback', async (_c, status, extra, who, write) => {
+      const id = await put(status, extra);
+      const r =
+        write === 'reactivate'
+          ? await reactivate(who, id)
+          : await send(who, id, write.suffix, write.body);
+      expect(r).toEqual(OK);
+      expect(await comebackOf(id)).toBeUndefined();
+    });
+  });
+
   describe('PATCH /offers/:id/feature and /unfeature answer with the offer as written', () => {
     it.each([
       ['/feature', true],
@@ -993,19 +1103,7 @@ describe('Offer updates follow the offer status machine (real MongoDB, HTTP)', (
 
     it.each(Object.values(OfferStatus))('from %s', async from => {
       const id = await put(from, { ...START[from], soldQuantity: 2 });
-      caller = OWNER;
-      const res = await fetch(`${base}/offers/${id.toHexString()}/reactivate`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          availableFrom: inHours(1),
-          availableUntil: inHours(5),
-          pickupTimeSlots: [{ startTime: '10:00', endTime: '12:00', maxOrders: 5 }],
-          totalQuantity: 5,
-        }),
-      });
-      const body = (await res.json()) as Json;
-      const r = { status: res.status, code: body['code'] };
+      const r = await reactivate(OWNER, id);
 
       expect(r).toEqual(REACTIVATES[from]);
       const after = await stored(id);

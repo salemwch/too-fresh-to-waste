@@ -2,6 +2,8 @@
  * navigateFromNotification - where a tapped push lands. The trigger comes in
  * the push's data; a trigger with no route of its own lands on Home.
  */
+import { NOTIFICATION_ROUTES } from '@foodwaste/shared';
+
 import { navigateFromNotification, navigationRef } from '../navigationRef';
 
 jest.mock('@/utils/logger', () => ({
@@ -61,5 +63,33 @@ describe('navigateFromNotification', () => {
     navigateFromNotification({ trigger: 'season_qualify_reminder' });
 
     expect(navigationRef.dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the shared notification route registry', () => {
+  const OFFER_ID = '0123456789abcdef01234567';
+
+  it.each(Object.entries(NOTIFICATION_ROUTES))(
+    '%s lands on the screen the registry names, with its id',
+    (trigger, route) => {
+      navigateFromNotification({ trigger, offerId: OFFER_ID });
+
+      expect(landing()).toEqual(['MainStack', 'MainTabs', route.screen]);
+      const params = lastReset().payload.routes[0]?.state?.routes.at(-1)?.params;
+      expect(params).toEqual({ offerId: OFFER_ID });
+      // The registry names the params the screen takes: one that names others fails here.
+      expect(Object.keys(params ?? {}).sort()).toEqual([...route.params].sort());
+    },
+  );
+
+  it.each([
+    ['missing', undefined],
+    ['not an object id', 'abc'],
+    ['a prefix before the id', 'x0123456789abcdef01234567'],
+    ['an id with a path after it', '0123456789abcdef01234567/../x'],
+  ])('favorite_back with an offer id %s never opens an offer page', (_c, offerId) => {
+    navigateFromNotification({ trigger: 'favorite_back', ...(offerId ? { offerId } : {}) });
+
+    expect(landing()).not.toContain('OfferDetails');
   });
 });

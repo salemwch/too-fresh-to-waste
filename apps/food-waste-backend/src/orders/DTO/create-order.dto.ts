@@ -31,6 +31,7 @@ import {
   IsMinQuantity,
   IsNotProfane,
 } from '../../common/validators/business-constraints.validator';
+import { ORDER_BOOKING_HORIZON_DAYS } from '../../offers/utils/orderable.util';
 
 import { PICKUP_CODE_PATTERN } from '@foodwaste/shared';
 import type {
@@ -130,7 +131,9 @@ export class CreateOrderDto implements Omit<CreateOrderInput, 'deliveryMode'> {
    */
   @IsDateString({}, { message: 'pickupDate must be a valid ISO 8601 date string' })
   @IsFutureDate(0, { message: 'Pickup time must be in the future' }) // BUSINESS RULE: No minimum delay
-  @IsWithinDays(30, { message: 'Cannot book pickup more than 30 days in advance' }) // BUSINESS RULE
+  @IsWithinDays(ORDER_BOOKING_HORIZON_DAYS, {
+    message: `Cannot book pickup more than ${ORDER_BOOKING_HORIZON_DAYS} days in advance`,
+  }) // BUSINESS RULE
   pickupDate!: string;
 
   /**

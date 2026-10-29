@@ -2,6 +2,8 @@ import type { ClientSession, Model, Types } from 'mongoose';
 
 import { OfferStatus, type OfferDocument } from '../schemas/offer.schema';
 
+import { afterWrite, comebackReasonOf, withComebackStamp } from './orderable.util';
+
 /** A status move the stock sync made: the offer, where it went, and the bags left. */
 export type SoldOutTransition = { offerId: Types.ObjectId; to: OfferStatus; available: number };
 
@@ -17,11 +19,15 @@ export type SoldOutTransition = { offerId: Types.ObjectId; to: OfferStatus; avai
  * for all of them: a second copy drifts. Pass the offers as that write left them, and the write's session,
  * so the status is judged on the counts written. One write at a time: a
  * transaction's operations share one session.
+ *
+ * Pass offers read with at least `ORDERABLE_FIELDS`: with fewer, a comeback
+ * reads as not orderable and is never stamped.
  */
 export async function syncSoldOutStatus(
   offerModel: Model<OfferDocument>,
   offers: readonly (OfferDocument | null)[],
   session?: ClientSession,
+  now: Date = new Date(),
 ): Promise<SoldOutTransition[]> {
   const transitions: SoldOutTransition[] = [];
   const options = session ? { session } : {};
@@ -32,7 +38,14 @@ export async function syncSoldOutStatus(
     const available = offer.totalQuantity - offer.reservedQuantity - offer.soldQuantity;
     const to = stockStatusTarget(offer.status, available);
     if (to) {
-      await offerModel.findByIdAndUpdate(offer._id, { status: to }, options);
+      // A sold-out offer reopened into "orderable now" is a comeback, stamped
+      // in this same update, so it commits or aborts with the release.
+      const reason = comebackReasonOf(offer, afterWrite(offer, { status: to }), now);
+      await offerModel.findByIdAndUpdate(
+        offer._id,
+        withComebackStamp({ status: to }, reason, now),
+        options,
+      );
       transitions.push({ offerId: offer._id as Types.ObjectId, to, available });
     }
   }

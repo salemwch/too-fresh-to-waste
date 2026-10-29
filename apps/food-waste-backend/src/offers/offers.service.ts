@@ -64,6 +64,13 @@ import {
   syncSoldOutStatus,
   type SoldOutTransition,
 } from './utils/offer-stock-status.util';
+import {
+  ORDERABLE_FIELDS,
+  afterWrite,
+  comebackReasonOf,
+  withComebackStamp,
+  type OrderableOffer,
+} from './utils/orderable.util';
 import { Offer, OfferDocument, OfferStatus, OfferType, Currency } from './schemas/offer.schema';
 
 import { appError } from '../common/errors';
@@ -382,22 +389,15 @@ interface OfferRefs {
   establishmentId?: unknown;
 }
 
-/** The fields of an offer that decide which status it may move to. */
-interface OfferStatusRefs extends OfferRefs {
-  totalQuantity?: unknown;
-  availableFrom?: unknown;
-  availableUntil?: unknown;
-  reservedQuantity?: unknown;
-  soldQuantity?: unknown;
-  isActive?: unknown;
-}
+/** The fields of an offer that decide which status it may move to: who works on it, and what `isOrderableNow` reads. */
+interface OfferStatusRefs extends OfferRefs, OrderableOffer {}
 
 /**
  * The fields the checks before a write read (`assertCanUpdateOffer`, and a
- * lost race judged again in `changedOfferError`).
+ * lost race judged again in `changedOfferError`): who works on the offer, and
+ * what `isOrderableNow` reads, so `updateStatus` can judge a comeback on it.
  */
-const STATUS_REF_FIELDS =
-  'status merchantId establishmentId totalQuantity availableFrom availableUntil reservedQuantity soldQuantity isActive';
+const STATUS_REF_FIELDS = `merchantId establishmentId ${ORDERABLE_FIELDS}`;
 
 /**
  * The admin actions on one offer. Each is the rule of its single route
@@ -2013,6 +2013,17 @@ export class OffersService {
     const statusFollowsQuantity = this.statusFollowsTotal(offer, updateOfferDto);
     const judgedOnStatus =
       updateOfferDto.status !== undefined || window?.moved === true || statusFollowsQuantity;
+    const fields = {
+      ...updateOfferDto,
+      // Judged on the status the filter holds, so this is the status moved from.
+      ...this.statusWriteFields(offer.status, updateOfferDto.status),
+      lastModifiedBy: new Types.ObjectId(userId),
+    };
+    // A status in the form putting a sold-out offer back on sale is a
+    // comeback. A new total alone is stamped by the stock sync instead: then
+    // the status here is unchanged, so this finds none.
+    const now = new Date();
+    const comeback = comebackReasonOf(offer, afterWrite(offer, fields), now);
     const transitions = await this.writeOfferUpdate(
       {
         _id: new Types.ObjectId(id),
@@ -2020,12 +2031,7 @@ export class OffersService {
         ...(actor.role === UserRole.ADMIN ? {} : NO_RESERVATIONS),
         ...bagsGuard(updateOfferDto.status, newTotal),
       },
-      {
-        ...updateOfferDto,
-        // Judged on the status the filter holds, so this is the status moved from.
-        ...this.statusWriteFields(offer.status, updateOfferDto.status),
-        lastModifiedBy: new Types.ObjectId(userId),
-      },
+      withComebackStamp(fields, comeback, now),
       statusFollowsQuantity,
     );
     if (transitions === null) {
@@ -2071,7 +2077,7 @@ export class OffersService {
     const written = await this.writeWithStockSync(async session => {
       const offer = await this.offerModel
         .findOneAndUpdate(filter, update, { new: true, session })
-        .select('status totalQuantity reservedQuantity soldQuantity')
+        .select(ORDERABLE_FIELDS)
         .exec();
       return offer;
     });
@@ -2172,6 +2178,10 @@ export class OffersService {
     // and with a bag left when it puts the offer on sale (`bagsGuard`);
     // otherwise nothing is written and the caller learns why.
     const keepsReservationsSafe = !isAdmin && STATUSES_THAT_STRAND_RESERVATIONS.has(status);
+    // Putting a sold-out offer back on sale is a comeback (orderable.util.ts),
+    // stamped in this same guarded write.
+    const now = new Date();
+    const comeback = comebackReasonOf(offer, afterWrite(offer, updateData), now);
     const updatedOffer = await this.offerModel
       .findOneAndUpdate(
         {
@@ -2180,7 +2190,7 @@ export class OffersService {
           ...(keepsReservationsSafe ? NO_RESERVATIONS : {}),
           ...bagsGuard(status, undefined),
         },
-        updateData,
+        withComebackStamp(updateData, comeback, now),
         { new: true },
       )
       .select('_id status isActive publishedAt updatedAt')
@@ -3623,32 +3633,35 @@ export class OffersService {
     // Reset the counts and set the new window, only on the offer as it was
     // judged: a customer reserving, or a concurrent reactivation putting it
     // back on sale (and a customer reserving that), would otherwise be wiped.
+    const reactivated = {
+      status: OfferStatus.ACTIVE,
+      availableFrom,
+      availableUntil,
+      pickupTimeSlots: cleanSlots,
+      totalQuantity,
+      reservedQuantity: 0,
+      soldQuantity: 0,
+      // Publishing: `publishedAt`, and visible (`isActive`).
+      ...this.statusWriteFields(from, OfferStatus.ACTIVE),
+      lastModifiedBy: new Types.ObjectId(userId),
+      isPickupToday: dto.isPickupToday ?? false,
+      isPickupTomorrow: dto.isPickupTomorrow ?? false,
+      // Clear expiration metadata
+      expiredAt: null,
+      // Clear auto-featuring (will be re-evaluated by cron)
+      isFeaturedAuto: false,
+      ...(pricing && { pricing }),
+    };
+    // A reactivation of an offer that ended by time or stock is a comeback,
+    // stamped in this same guarded write.
+    const now = new Date();
+    const comeback = comebackReasonOf(offer, afterWrite(offer, reactivated), now);
     // Guarded on the stored status: the expiry job marking it meanwhile is a
     // change, answered as one.
     const updated = await this.offerModel
       .findOneAndUpdate(
         { _id: new Types.ObjectId(offerId), status: offer.status, ...NO_RESERVATIONS },
-        {
-          $set: {
-            status: OfferStatus.ACTIVE,
-            availableFrom,
-            availableUntil,
-            pickupTimeSlots: cleanSlots,
-            totalQuantity,
-            reservedQuantity: 0,
-            soldQuantity: 0,
-            // Publishing: `publishedAt`, and visible (`isActive`).
-            ...this.statusWriteFields(from, OfferStatus.ACTIVE),
-            lastModifiedBy: new Types.ObjectId(userId),
-            isPickupToday: dto.isPickupToday ?? false,
-            isPickupTomorrow: dto.isPickupTomorrow ?? false,
-            // Clear expiration metadata
-            expiredAt: null,
-            // Clear auto-featuring (will be re-evaluated by cron)
-            isFeaturedAuto: false,
-            ...(pricing && { pricing }),
-          },
-        },
+        withComebackStamp(reactivated, comeback, now),
         { new: true },
       )
       .select('_id')
