@@ -67,6 +67,11 @@ MB) that never reaches a phone; the work targets what does.
   needing a device pass. Not strippable: play-services (905 classes, all used
   features), WorkManager + Room (231, reachable from react-native-maps'
   registered MapTileWorker), datastore (174, react-native-keychain).
+- 2026-10-29 Pushed to master with the Home / offer card / tab bar fixes, so the
+  owner can build the production AAB and test it from the Play internal track.
+  Status stays in-review: a dev release build on the OPPO covered sign-in, the
+  verify link, Home and the icons, but Arabic (subset font) and a Sentry event
+  from the inlined config are still unchecked on a device.
 
 ## Open questions
 
