@@ -4,13 +4,11 @@
  */
 
 import { haversineKm } from '@/utils/geo';
+import { TUNIS_TIME_ZONE } from '@/utils/pickupDay';
 
 import { isOfferActive, OfferStatus } from '../types/offer.types';
 
 import type { Offer } from '../types/offer.types';
-
-const TUNIS_TIME_ZONE = 'Africa/Tunis';
-const DAY_MS = 86_400_000;
 
 /**
  * What the footer offers: the stepper and the reserve button, an "Opens at"
@@ -59,17 +57,6 @@ function tunisTime(date: Date): string | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Whether the pickup falls tomorrow, Tunis time. Anything else reads as today,
- * as the screen did before: an offer is only listed for today or tomorrow.
- */
-export function isPickupTomorrow(availableFrom: string, now: Date = new Date()): boolean {
-  const from = new Date(availableFrom);
-  if (Number.isNaN(from.getTime())) return false;
-  const day = (d: Date): string => d.toLocaleDateString('en-US', { timeZone: TUNIS_TIME_ZONE });
-  return day(from) === day(new Date(now.getTime() + DAY_MS));
 }
 
 /**

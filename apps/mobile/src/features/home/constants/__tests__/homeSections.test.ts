@@ -77,17 +77,17 @@ describe('buildHomeSections', () => {
   });
 
   // ==========================================================================
-  // FlashList contract
+  // Section keys
   // ==========================================================================
 
-  describe('FlashList contract', () => {
-    it('gives every section a unique id, since id is the keyExtractor', () => {
+  describe('section keys', () => {
+    it('gives every section a unique id, since id is its React key', () => {
       const list = ids();
       expect(new Set(list).size).toBe(list.length);
     });
 
     it('keeps id and type in step', () => {
-      // `renderSection` switches on `type` while FlashList keys on `id`. If they
+      // `renderSection` switches on `type` while the screen keys on `id`. If they
       // diverge, a cell renders another section's content under its own key.
       for (const section of buildHomeSections()) {
         expect(section.id).toBe(section.type);

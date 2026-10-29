@@ -1369,6 +1369,29 @@ acceptable and often better.
   whole surface is the hit area.
 - **Offer cards** keep `aspect-[4/3]` media so a grid never ragged-bottoms, and
   must show price, original value, collection window, distance, quantity left.
+- **Offer cards in one carousel row are one height** (added 2026-10-29, slots
+  2026-10-29). Two rules, both in mobile `OfferCard`, so every row it is placed
+  in - Home, Search, Favorites - gets them without the caller doing anything:
+  - **Every line has a fixed slot**, so cards are one height before any layout
+    and a taller card mounting mid-swipe cannot grow the row. The title slot is
+    two lines whatever the title (a hidden two-line reserve in the title's own
+    type sets it, so it follows the user's font size); a shop with no name and a
+    card with no window or distance keep their line.
+  - **The card fills the height its row gives it**, and the price row pins to
+    the bottom so prices line up.
+- **The collection-window line** is one line, never wrapped, never cut:
+  `🕐 Today 10:47 - 16:30 • 8.8 km`. The day is the shared `pickupDay` rule
+  (today / tomorrow / a date, Tunis time - the same split as Home's Pickup Today
+  and Pickup Tomorrow), never a fixed "today". The copy is kept short (one word
+  for the day, no label) so it rarely shrinks; a large system font or a wide
+  window shrinks the time (`adjustsFontSizeToFit`) and the distance keeps its
+  size. There is no shrink floor: RN 0.87's Fabric text layout does not read
+  `minimumFontScale` (lint forbids it), so fit is a copy decision, not a prop.
+  The dot is its own element between window and distance, so the row's RTL
+  mirroring keeps it in the middle; the distance uses `location.distanceKm` /
+  `distanceMeters` ("8.8 كم" in Arabic). Guarded by `OfferCard.rowHeight`,
+  `OfferCard.pickupLine` and `offerCarouselCardHeights` tests (all three
+  carousels from one table) and `utils/__tests__/pickupDay.test.ts`.
 - **RTL:** media stays in flow order; badges pin with `start`/`end`, never
   `left`/`right`.
 

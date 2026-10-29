@@ -5,20 +5,35 @@
  * Structure:
  * - Data fetching lives in useHomeOffers; filter state in useHomeFilters;
  *   first-run location setup in useLocationSetup.
- * - The screen renders a FlashList of section descriptors (`SECTIONS`), with
- *   each section's content produced by the `renderSection` closure.
+ * - The screen renders the section descriptors (`SECTIONS`) in a ScrollView,
+ *   with each section's content produced by the `renderSection` closure.
  *
- * ⚠️ FlashList contract: `SECTIONS` describes only WHICH sections exist — the
- * offers live in the closure, not in `data`. FlashList wraps each cell in a
- * PureComponent, so `extraData` MUST be kept in sync with `renderSection` or
- * the sections freeze on their first render and never show fetched offers.
+ * ⚠️ A ScrollView, not a FlashList, on purpose. Home is seven fixed sections of
+ * different kinds, all mounted at once: there is nothing to virtualise or
+ * recycle. FlashList v1 sized the scroll area from its own JS copy of each
+ * cell's height, and that copy went stale while four carousels grew from
+ * skeleton to data at different moments: recyclerlistview ignores a cell's
+ * onLayout when its y differs from the cell's current JS y, which is the case
+ * when JS has already moved the cell since the commit that event measured, and
+ * nothing re-sends that size. On a real phone the content was 3607px, the list
+ * believed 2545px, and Pickup Tomorrow could not be scrolled to. A ScrollView's
+ * content height is the real layout, so there is no copy to go stale. Pinned
+ * by `__tests__/HomeScreen.sections.test.tsx`.
  */
 
+import { useScrollToTop } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useState, useMemo, useLayoutEffect, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, RefreshControl, Pressable, Image } from 'react-native';
-import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
+import {
+  View,
+  StyleSheet,
+  RefreshControl,
+  Pressable,
+  Image,
+  ScrollView,
+  type ScrollViewInstance,
+} from 'react-native';
 import { useSelector } from 'react-redux';
 
 import { LocationSelectionModal } from '@/design-system/components/organisms';
@@ -262,14 +277,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
 
   const [refreshing, setRefreshing] = useState(false);
   const [isFilterVisible, setIsFilterVisible] = useState(false);
-  const flatListRef = useRef<FlashList<Section>>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   /**
-   * Home tab re-tap: scroll to top + refetch all offers
-   * Uses 'tabPress' event — fires even when already focused on this tab
+   * Re-tapping the Home tab while Home is on screen scrolls to the top
+   * (React Navigation's own useScrollToTop) and refreshes the offers.
+   *
+   * `tabPress` also fires for the press that brings the user back from another
+   * tab. That press only switches tabs: Home keeps its scroll position and its
+   * cache, as every tab app does. It used to scroll to the top and refetch
+   * everything on every return.
    */
+  useScrollToTop(scrollRef);
   useEffect(() => {
-    // HomeScreen is now a grandchild of BottomTab (HomeStack > HomeScreen).
+    // HomeScreen is a grandchild of BottomTab (HomeStack > HomeScreen), and
     // tabPress only fires on direct BottomTab children, so we listen on the parent.
     const tabNavigator = navigation.getParent();
     if (!tabNavigator) return;
@@ -279,7 +300,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
         addListener: (event: string, callback: () => void) => () => void;
       }
     ).addListener('tabPress', () => {
-      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+      // tabPress fires before the tab switches, so focused here means Home was
+      // already the screen on show; a press arriving from another tab is not.
+      if (!navigation.isFocused()) return;
       refetch.all().catch(() => undefined);
       queryClient.invalidateQueries({ queryKey: ['donations', 'stats'] }).catch(() => undefined);
       queryClient
@@ -412,15 +435,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   // ============================================================================
 
   // ============================================================================
-  // FlatList Data - Section Structure
+  // Section Data
   // ============================================================================
 
   /**
    * The per-section query state, keyed the same way as HOME_OFFER_SECTIONS.
    *
    * Its identity changes whenever any offer data does, which is what makes
-   * renderSection's identity change — and that is the signal FlashList uses to
-   * repaint cells (see extraData below).
+   * renderSection's identity change — and that is the signal that rebuilds the
+   * section elements (see `sectionElements` below).
    */
   const offerSectionData = useMemo(
     () => ({
@@ -476,7 +499,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   const openFilters = useCallback(() => setIsFilterVisible(true), []);
 
   // ============================================================================
-  // FlatList Render Functions
+  // Section Rendering
   // ============================================================================
 
   /**
@@ -484,7 +507,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
    * Single switch statement handles all section types
    */
   const renderSection = useCallback(
-    ({ item }: ListRenderItemInfo<Section>) => {
+    (item: Section) => {
       switch (item.type) {
         case 'searchBar': {
           if (isInitialLoading) {
@@ -590,9 +613,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   );
 
   /**
-   * Extract key for FlatList optimization
+   * The sections as elements, rebuilt only when `renderSection` changes - the
+   * signal FlashList's `extraData` used. The section components are memoised
+   * themselves; this saves calling `renderSection` and allocating seven
+   * elements on renders that change nothing in them (a sheet opening, the
+   * refresh spinner).
    */
-  const keyExtractor = useCallback((item: Section) => item.id, []);
+  const sectionElements = useMemo(
+    () =>
+      SECTIONS.map(section => (
+        <React.Fragment key={section.id}>{renderSection(section)}</React.Fragment>
+      )),
+    [renderSection],
+  );
 
   // ============================================================================
   // Render
@@ -601,19 +634,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <FloatingVoteTab />
-      <FlashList<Section>
-        ref={flatListRef}
-        data={SECTIONS}
-        renderItem={renderSection}
-        keyExtractor={keyExtractor}
-        // `SECTIONS` only describes WHICH sections exist — the offers themselves
-        // live in the `renderSection` closure. FlashList wraps every cell in a
-        // PureComponent and only repaints when `data`/`extraData` change identity,
-        // so without this the sections stay frozen on their first render and
-        // offers arriving from the network are never painted.
-        // `renderSection` is the single source of truth for those dependencies
-        // (see its useCallback deps), so using it directly keeps the two in sync.
-        extraData={renderSection}
+      <ScrollView
+        ref={scrollRef}
         contentContainerStyle={tabBarInset}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -625,11 +647,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
             accessibilityHint={t('home.a11yPullRefreshHint')}
           />
         }
-        estimatedItemSize={200}
         accessibilityLabel={t('home.a11yHomeContent')}
         accessibilityHint={t('home.a11yHomeContentHint')}
-        testID='home-screen-flatlist'
-      />
+        testID='home-screen-scroll'
+      >
+        {sectionElements}
+      </ScrollView>
 
       {/* Location Selection Modal - First time setup */}
       <LocationSelectionModal

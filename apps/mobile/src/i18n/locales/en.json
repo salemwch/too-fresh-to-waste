@@ -554,7 +554,9 @@
     "a11yItemsLeft_one": ", {{count}} item left",
     "a11yItemsLeft_other": ", {{count}} items left",
     "a11ySoldOut": ", sold out",
-    "pickUpToday": "🕐 Pick up today : {{time}}",
+    "cardPickupToday": "🕐 Today {{time}}",
+    "cardPickupTomorrow": "🕐 Tomorrow {{time}}",
+    "cardPickupOn": "🕐 {{date}} {{time}}",
     "types": {
       "surprise_bag": "Surprise Bag",
       "specific_items": "Specific Items",
@@ -574,6 +576,7 @@
     "a11yUnknownEstablishment": "Unknown",
     "pickupDayToday": "Pickup today",
     "pickupDayTomorrow": "Pickup tomorrow",
+    "pickupDayOn": "Pickup {{date}}",
     "savePercent": "Save {{percent}}%",
     "reviewCount_one": "({{count}} review)",
     "reviewCount_other": "({{count}} reviews)",

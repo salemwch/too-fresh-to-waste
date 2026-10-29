@@ -59,40 +59,30 @@ describe('formatPickupTime', () => {
 // ---------------------------------------------------------------------------
 
 describe('formatDistance', () => {
-  it('returns null for undefined', () => {
-    expect(formatDistance(undefined)).toBeNull();
+  // The number and the unit; the card puts them in the reader's words
+  // (location.distanceKm / distanceMeters - "8.8 km", "8.8 كم").
+  it.each([
+    ['undefined', undefined],
+    ['null (runtime safety)', null as unknown as undefined],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['a negative distance', -5],
+  ])('returns null for %s', (_case, input) => {
+    expect(formatDistance(input)).toBeNull();
   });
 
-  it('returns null for null (runtime safety)', () => {
-    expect(formatDistance(null as unknown as undefined)).toBeNull();
-  });
-
-  it('formats zero meters', () => {
-    expect(formatDistance(0)).toBe('0m');
-  });
-
-  it('formats sub-kilometer distances in meters', () => {
-    expect(formatDistance(450)).toBe('450m');
-  });
-
-  it('rounds meters to nearest integer', () => {
-    expect(formatDistance(123.7)).toBe('124m');
-  });
-
-  it('formats exactly 1000m as km', () => {
-    expect(formatDistance(1000)).toBe('1.0km');
-  });
-
-  it('formats distances above 1km with one decimal', () => {
-    expect(formatDistance(2500)).toBe('2.5km');
-  });
-
-  it('formats 999m as meters, not km', () => {
-    expect(formatDistance(999)).toBe('999m');
-  });
-
-  it('boundary: 999.5 rounds to 1000m which is still < 1000', () => {
-    expect(formatDistance(999.5)).toBe('1000m');
+  it.each([
+    [0, { unit: 'm', value: '0' }],
+    [450, { unit: 'm', value: '450' }],
+    [123.7, { unit: 'm', value: '124' }],
+    [999, { unit: 'm', value: '999' }],
+    // Rounded before the unit is chosen: never "1000 m".
+    [999.5, { unit: 'km', value: '1.0' }],
+    [1000, { unit: 'km', value: '1.0' }],
+    [2500, { unit: 'km', value: '2.5' }],
+    [8800, { unit: 'km', value: '8.8' }],
+  ])('formats %p metres as %p', (input, expected) => {
+    expect(formatDistance(input)).toEqual(expected);
   });
 });
 

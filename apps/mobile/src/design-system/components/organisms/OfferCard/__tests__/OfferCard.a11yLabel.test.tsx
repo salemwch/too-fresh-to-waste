@@ -103,7 +103,9 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
     const expected =
       summary(t, SHOP) +
       fill(t.offers.a11yOfferCardDiscount, { percent: 67 }) +
-      fill(t.offers.a11yOfferCardDistance, { distance: '1.5km' }) +
+      fill(t.offers.a11yOfferCardDistance, {
+        distance: fill(t.location.distanceKm, { value: '1.5' }),
+      }) +
       pluralOf(t.offers, 'a11yItemsLeft', locale, 5);
 
     expect(labelOf(baseOffer)).toBe(expected);
@@ -113,7 +115,9 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
     const expected =
       summary(t, SHOP) +
       fill(t.offers.a11yOfferCardDiscount, { percent: 67 }) +
-      fill(t.offers.a11yOfferCardDistance, { distance: '1.5km' }) +
+      fill(t.offers.a11yOfferCardDistance, {
+        distance: fill(t.location.distanceKm, { value: '1.5' }),
+      }) +
       t.offers.a11ySoldOut;
 
     expect(labelOf({ ...baseOffer, availableQuantity: 0 })).toBe(expected);
@@ -125,7 +129,9 @@ describe.each(BUNDLES)('OfferCard accessibility label in %s', (locale, t) => {
     const expected =
       summary(t, SHOP) +
       fill(t.offers.a11yOfferCardDiscount, { percent: 67 }) +
-      fill(t.offers.a11yOfferCardDistance, { distance: '1.5km' }) +
+      fill(t.offers.a11yOfferCardDistance, {
+        distance: fill(t.location.distanceKm, { value: '1.5' }),
+      }) +
       fill(t.offers.a11yOfferCardStartsAt, { time });
 
     expect(

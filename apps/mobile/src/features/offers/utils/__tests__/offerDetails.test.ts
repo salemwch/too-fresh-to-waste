@@ -1,14 +1,15 @@
 /**
  * The offer details decisions (DESIGN.md §19-E43): which footer the offer
- * gets, the pickup day, the saving and the distance - every case each can
- * meet, not only the happy one.
+ * gets, the saving and the distance - every case each can meet, not only the
+ * happy one. The pickup day moved to utils/pickupDay (its own suite), shared
+ * with the offer card and checkout.
  */
 
 import { makeOffer } from '../../../../test-utils/fixtures/offer';
 import { Currency } from '@foodwaste/shared';
 
 import { OfferStatus } from '../../types/offer.types';
-import { distanceKm, isPickupTomorrow, reserveState, savePercent } from '../offerDetails';
+import { distanceKm, reserveState, savePercent } from '../offerDetails';
 
 import type { Offer } from '../../types/offer.types';
 
@@ -93,24 +94,6 @@ describe('reserveState', () => {
 
   it('reads an unreadable start as sold out, never "Opens at NaN"', () => {
     expect(reserveState(offer({ availableFrom: 'not a date' }), NOW)).toEqual({ kind: 'soldOut' });
-  });
-});
-
-describe('isPickupTomorrow', () => {
-  it('is false for a pickup later today', () => {
-    expect(isPickupTomorrow('2026-10-28T16:00:00.000Z', NOW)).toBe(false);
-  });
-
-  it('is true for a pickup tomorrow, Tunis time', () => {
-    expect(isPickupTomorrow('2026-10-29T16:00:00.000Z', NOW)).toBe(true);
-  });
-
-  it('uses the Tunis day, not UTC: 23:30 UTC is already tomorrow in Tunis', () => {
-    expect(isPickupTomorrow('2026-10-28T23:30:00.000Z', NOW)).toBe(true);
-  });
-
-  it('reads an unparseable date as today rather than throwing', () => {
-    expect(isPickupTomorrow('garbage', NOW)).toBe(false);
   });
 });
 

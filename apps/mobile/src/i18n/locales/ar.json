@@ -606,7 +606,9 @@
     "itemsLeft_few": "بقيت {{count}}",
     "itemsLeft_many": "بقيت {{count}}",
     "itemsLeft_other": "بقيت {{count}}",
-    "pickUpToday": "🕐 الاستلام اليوم : {{time}}",
+    "cardPickupToday": "🕐 اليوم {{time}}",
+    "cardPickupTomorrow": "🕐 غدًا {{time}}",
+    "cardPickupOn": "🕐 {{date}} {{time}}",
     "types": {
       "surprise_bag": "حقيبة المفاجأة",
       "specific_items": "أصناف محددة",
@@ -630,6 +632,7 @@
     "a11yUnknownEstablishment": "متجر غير معروف",
     "pickupDayToday": "الاستلام اليوم",
     "pickupDayTomorrow": "الاستلام غدًا",
+    "pickupDayOn": "الاستلام {{date}}",
     "savePercent": "وفّر {{percent}}%",
     "reviewCount_zero": "({{count}} تقييم)",
     "reviewCount_one": "(تقييم واحد)",

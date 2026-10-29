@@ -567,7 +567,9 @@
     "a11yItemsLeft_many": ", {{count}} articles restants",
     "a11yItemsLeft_other": ", {{count}} articles restants",
     "a11ySoldOut": ", épuisé",
-    "pickUpToday": "🕐 À retirer aujourd'hui : {{time}}",
+    "cardPickupToday": "🕐 Aujourd'hui {{time}}",
+    "cardPickupTomorrow": "🕐 Demain {{time}}",
+    "cardPickupOn": "🕐 {{date}} {{time}}",
     "types": {
       "surprise_bag": "Panier surprise",
       "specific_items": "Articles spécifiques",
@@ -588,6 +590,7 @@
     "a11yUnknownEstablishment": "un commerce inconnu",
     "pickupDayToday": "Retrait aujourd'hui",
     "pickupDayTomorrow": "Retrait demain",
+    "pickupDayOn": "Retrait le {{date}}",
     "savePercent": "-{{percent}} %",
     "reviewCount_one": "({{count}} avis)",
     "reviewCount_many": "({{count}} avis)",

@@ -14,7 +14,6 @@ import { selectAuthUser, selectIsPhoneVerified } from '@/features/auth/store/aut
 import { offerDetailQueryKey } from '@/features/offers/hooks/offerQueryRoots';
 import { useOffer } from '@/features/offers/hooks/useOffers';
 import { nearbyOffersService } from '@/features/offers/services/nearbyOffersService';
-import { isPickupTomorrow } from '@/features/offers/utils/offerDetails';
 import { isOfferGone } from '@/features/offers/utils/offerLoadError';
 import { useAppSelector } from '@/hooks';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
@@ -25,6 +24,7 @@ import { analytics } from '@/utils/analytics';
 import { haversineKm } from '@/utils/geo';
 import { haptic } from '@/utils/haptics';
 import { Logger } from '@/utils/logger';
+import { pickupDateLabel, pickupDay } from '@/utils/pickupDay';
 
 import { CHECKOUT_ART_TINT, CheckoutArt } from '../components/CheckoutArt';
 import { CheckoutChoiceTile } from '../components/CheckoutChoiceTile';
@@ -736,12 +736,14 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
   const { storeName: rawStoreName, addressLine, slotTimes } = checkoutSummary(offer);
   const storeName = rawStoreName ?? t('offers.establishmentFallback');
-  const pickupDay = t(
-    isPickupTomorrow(offer.availableFrom, serverNow())
-      ? 'offers.pickupDayTomorrow'
-      : 'offers.pickupDayToday',
-  );
-  const slotLine = slotTimes !== null ? `${pickupDay} · ${slotTimes}` : pickupDay;
+  const day = pickupDay(offer.availableFrom, offer.availableUntil, serverNow());
+  const dayLabel =
+    day.kind === 'today'
+      ? t('offers.pickupDayToday')
+      : day.kind === 'tomorrow'
+        ? t('offers.pickupDayTomorrow')
+        : t('offers.pickupDayOn', { date: pickupDateLabel(day.date, i18n.language) });
+  const slotLine = slotTimes !== null ? `${dayLabel} · ${slotTimes}` : dayLabel;
   const cashTitle =
     deliveryMode === 'delivery' ? 'checkout.cashOnDelivery' : 'checkout.cashAtPickup';
   const cashDetail =

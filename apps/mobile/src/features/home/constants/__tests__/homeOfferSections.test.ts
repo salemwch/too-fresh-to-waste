@@ -38,7 +38,7 @@ describe('HOME_OFFER_SECTIONS', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  // Every id is also a FlashList key, so a blank one would collide.
+  // Every id is also a React key on the home screen, so a blank one would collide.
   it('gives every section a non-empty id and testID prefix', () => {
     for (const section of HOME_OFFER_SECTIONS) {
       expect(section.id).toBeTruthy();

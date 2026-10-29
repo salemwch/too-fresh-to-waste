@@ -14,8 +14,10 @@ import { useFavoriteToggle } from '@/features/favorites/hooks';
 import { establishmentTypeLabelKey } from '@/features/search/utils/establishmentTypeLabel';
 import { useAppSelector } from '@/hooks/redux';
 import { isAppRTL } from '@/i18n/direction';
+import { serverNow } from '@/services/serverClock';
 import { analytics } from '@/utils/analytics';
 import { Logger } from '@/utils/logger';
+import { pickupDateLabel, pickupDay } from '@/utils/pickupDay';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 
 import {
@@ -32,7 +34,7 @@ import { ReviewSummarySection } from '../components/ReviewSummarySection';
 import { SkeletonOfferDetails } from '../components/SkeletonOfferDetails';
 import { useOffer } from '../hooks/useOffers';
 import { isOfferGone } from '../utils/offerLoadError';
-import { distanceKm, isPickupTomorrow, reserveState, savePercent } from '../utils/offerDetails';
+import { distanceKm, reserveState, savePercent } from '../utils/offerDetails';
 import { offerTypeKey } from '../utils/offerTypeLabel';
 
 import type { MainStackParamList } from '@/navigation/types';
@@ -173,6 +175,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
     pickupSlot?.startTime?.trim() && pickupSlot.endTime?.trim()
       ? `${pickupSlot.startTime} - ${pickupSlot.endTime}`
       : null;
+  const day = pickupDay(offer.availableFrom, offer.availableUntil, serverNow());
   const distance = distanceKm(userCoordinates, establishment?.address?.coordinates?.coordinates);
   const city = establishment?.address?.city?.trim() ?? '';
   const storeType = establishment?.type?.trim() ?? '';
@@ -403,9 +406,13 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
                 <View style={styles.fact} testID='offer-fact-pickup'>
                   <IoniconsIcon name='time-outline' color={PRIMARY} size={20} />
                   <Text variant='label.medium' style={styles.factTitle} numberOfLines={1}>
-                    {isPickupTomorrow(offer.availableFrom)
-                      ? t('offers.pickupDayTomorrow')
-                      : t('offers.pickupDayToday')}
+                    {day.kind === 'today'
+                      ? t('offers.pickupDayToday')
+                      : day.kind === 'tomorrow'
+                        ? t('offers.pickupDayTomorrow')
+                        : t('offers.pickupDayOn', {
+                            date: pickupDateLabel(day.date, i18n.language),
+                          })}
                   </Text>
                   <Text variant='body.small' style={styles.factLine} numberOfLines={1}>
                     {slotTimes}

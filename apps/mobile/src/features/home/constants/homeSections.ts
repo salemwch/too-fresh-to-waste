@@ -56,7 +56,7 @@ const ALWAYS_PRESENT: readonly HomeSectionType[] = Object.freeze([
 ]);
 
 /**
- * Build the FlashList section descriptors.
+ * Build the home screen's section descriptors.
  *
  * No location section. Home once had a location banner ("Enable location" /
  * "Not now") beside the first-run location modal. The modal is decided after

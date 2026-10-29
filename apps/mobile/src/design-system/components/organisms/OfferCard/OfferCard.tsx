@@ -13,14 +13,23 @@
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import React, { memo, useMemo, useCallback, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, Pressable, StyleSheet, type GestureResponderEvent } from 'react-native';
+import {
+  View,
+  Pressable,
+  StyleSheet,
+  type GestureResponderEvent,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native';
 import FastImage from 'react-native-fast-image';
 import Svg, { Circle, Ellipse, G, Path, Polygon, Rect } from 'react-native-svg';
 
 import { CtaState } from '@/features/offers/types';
+import { serverNow } from '@/services/serverClock';
 import { haptic } from '@/utils/haptics';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';
 import { Logger } from '@/utils/logger';
+import { pickupDateLabel, pickupDay } from '@/utils/pickupDay';
 
 import { useTheme } from '../../../providers';
 import { colorTokens } from '../../../tokens/colors';
@@ -32,6 +41,7 @@ import { useShimmerAnimation } from '../../atoms/ShimmerBlock/useShimmerAnimatio
 
 import { formatPickupTime, formatDistance, formatStartTime } from './OfferCard.types';
 
+import type { TypographyVariant } from '../../../types';
 import type { MascotVariant, OfferCardProps } from './OfferCard.types';
 
 /**
@@ -230,6 +240,33 @@ const HeartIcon: React.FC<{ filled: boolean; size?: number; color?: string }> = 
   />
 );
 /**
+ * Holds the height of text that is not there, in the type it would be set in,
+ * so the space follows the user's font size exactly. Every card in a row then
+ * has the same height before any layout (DESIGN.md §13.4): a one-line title,
+ * a shop with no name or a line with no window takes the room the longest
+ * version takes. Says nothing, so screen readers skip it.
+ */
+const LineReserve = ({
+  variant,
+  lines = 1,
+  style,
+}: {
+  variant: TypographyVariant;
+  lines?: 1 | 2;
+  style?: StyleProp<TextStyle>;
+}) => (
+  <Text
+    variant={variant}
+    style={style}
+    accessibilityElementsHidden
+    importantForAccessibility='no-hide-descendants'
+    testID='offer-card-line-reserve'
+  >
+    {lines === 2 ? '\u00A0\n\u00A0' : '\u00A0'}
+  </Text>
+);
+
+/**
  * OfferCard Component
  */
 const OfferCardComponent: React.FC<OfferCardProps> = ({
@@ -257,7 +294,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   mascotVariant,
   mascotCopy,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const styles = createStyles(theme, orientation, layout, imageAspectRatio);
 
@@ -279,11 +316,29 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   // ==================== Computed Values ====================
   // ✅ Backend provides availableQuantity (totalQuantity - sold - reserved)
   const itemsLeft = offer.availableQuantity;
-  const pickupTime = useMemo(
+  const pickupWindow = useMemo(
     () => formatPickupTime(offer.pickupTimeSlots, offer.availableUntil),
     [offer.pickupTimeSlots, offer.availableUntil],
   );
-  const distanceText = useMemo(() => formatDistance(offer.distance), [offer.distance]);
+  // The day comes from the one rule Home's sections and the details screen use,
+  // so a Pickup Tomorrow card says tomorrow.
+  const pickupLine = useMemo(() => {
+    if (pickupWindow === null || pickupWindow.length === 0) return null;
+    const day = pickupDay(offer.availableFrom, offer.availableUntil, serverNow());
+    if (day.kind === 'today') return t('offers.cardPickupToday', { time: pickupWindow });
+    if (day.kind === 'tomorrow') return t('offers.cardPickupTomorrow', { time: pickupWindow });
+    return t('offers.cardPickupOn', {
+      date: pickupDateLabel(day.date, i18n.language),
+      time: pickupWindow,
+    });
+  }, [pickupWindow, offer.availableFrom, offer.availableUntil, t, i18n.language]);
+  const distanceText = useMemo(() => {
+    const distance = formatDistance(offer.distance);
+    if (distance === null) return null;
+    return distance.unit === 'km'
+      ? t('location.distanceKm', { value: distance.value })
+      : t('location.distanceMeters', { value: distance.value });
+  }, [offer.distance, t]);
   const isOutOfStock = itemsLeft <= 0;
   const isNotStarted = offer.ctaState === CtaState.NOT_STARTED;
   const startTimeText = useMemo(
@@ -502,7 +557,14 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
    * Render establishment name with favorite button
    */
   const renderEstablishment = () => {
-    if (!showEstablishment || !offer.establishment?.name) return null;
+    if (!showEstablishment) return null;
+    if (!offer.establishment?.name) {
+      return (
+        <View style={styles.establishmentRow}>
+          <LineReserve variant='body.small' />
+        </View>
+      );
+    }
 
     return (
       <View style={styles.establishmentRow}>
@@ -558,14 +620,20 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
    */
   const renderTitle = () => (
     <View style={styles.titleRow}>
-      <Text
-        variant='cardTitle'
-        color={theme.colors.onSurface}
-        numberOfLines={2}
-        style={styles.title}
-      >
-        {offer.title}
-      </Text>
+      {/* The slot is two lines tall whatever the title, so a one-line title
+          does not make its card shorter than a two-line one (DESIGN.md §13.4).
+          The reserve sets the height; the title sits over it. */}
+      <View style={styles.titleSlot} testID={`${testID}-title-slot`}>
+        <LineReserve variant='cardTitle' lines={2} />
+        <Text
+          variant='cardTitle'
+          color={theme.colors.onSurface}
+          numberOfLines={2}
+          style={styles.title}
+        >
+          {offer.title}
+        </Text>
+      </View>
       {/* Favorite button moved to content section */}
       {showFavorite && (
         <Pressable
@@ -592,38 +660,55 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   const renderPickupTime = () => {
     if (!showPickupTime) return null;
 
-    const hasPickupTime = pickupTime !== null && pickupTime !== undefined && pickupTime.length > 0;
-    const hasDistance =
-      showDistance &&
-      distanceText !== null &&
-      distanceText !== undefined &&
-      distanceText.length > 0;
-
-    // Don't render if nothing to show
-    if (!hasPickupTime && !hasDistance) return null;
+    const hasPickupTime = pickupLine !== null;
+    const hasDistance = showDistance && distanceText !== null && distanceText.length > 0;
 
     return (
-      <View style={styles.pickupTimeRow}>
+      <View style={styles.pickupTimeRow} testID={`${testID}-pickup-row`}>
         {hasPickupTime && (
           <Text
             variant='body.small'
             color={theme.colors.onSurfaceVariant}
             numberOfLines={1}
+            // One line whatever the copy (DESIGN.md §13.4). The copy is short -
+            // one word for the day, no label ("Today 10:47 - 16:30") - so it
+            // rarely needs to shrink; a large system font or a wide window
+            // shrinks it rather than wrapping the distance onto a line of its
+            // own. Never cut: the window is required content. RN 0.87 sets no
+            // floor on the shrink - minimumFontScale is not read by its Fabric
+            // text layout.
+            adjustsFontSizeToFit
             style={styles.pickupTime}
           >
-            {t('offers.pickUpToday', { time: pickupTime })}
+            {pickupLine}
+          </Text>
+        )}
+        {/* Its own element, not a prefix of the distance: the row mirrors
+            under RTL, so the dot stays between the window and the distance. */}
+        {hasPickupTime && hasDistance && (
+          <Text
+            variant='body.small'
+            color={theme.colors.onSurfaceVariant}
+            style={styles.distanceText}
+            accessibilityElementsHidden
+            importantForAccessibility='no-hide-descendants'
+            testID={`${testID}-pickup-separator`}
+          >
+            •
           </Text>
         )}
         {hasDistance && (
           <Text
             variant='body.small'
             color={theme.colors.onSurfaceVariant}
+            numberOfLines={1}
             style={styles.distanceText}
           >
-            {hasPickupTime ? '• ' : ''}
             {distanceText}
           </Text>
         )}
+        {/* Nothing to show still takes the line, so the card keeps its height. */}
+        {!hasPickupTime && !hasDistance && <LineReserve variant='body.small' />}
       </View>
     );
   };
@@ -637,7 +722,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
       mascotVariant != null ? MASCOT_CONFIG[mascotVariant].color : theme.colors.primary;
 
     return (
-      <View style={styles.bottomRow}>
+      <View style={styles.bottomRow} testID={`${testID}-price-row`}>
         {/* Price */}
         <View style={styles.priceContainer}>
           {hasDiscount && (
@@ -721,6 +806,11 @@ const createStyles = (
 
   return StyleSheet.create({
     card: {
+      // Fills the height its parent gives it. A carousel row is as tall as its
+      // tallest card, so every card in the row ends up one height, wherever the
+      // row is (Home, Search, Favorites) - DESIGN.md §13.4. In a vertical list
+      // the cell is sized by the card itself, so there is nothing to fill.
+      flexGrow: 1,
       flexDirection: isHorizontal ? 'row' : 'column',
       minWidth: isHorizontal ? 160 : 170,
       maxWidth: isHorizontal ? 180 : 270,
@@ -887,17 +977,25 @@ const createStyles = (
       gap: 4,
       marginBottom: 2,
     },
-    // flexShrink lets a long title ellipsize (numberOfLines={1}) instead of
-    // pushing the badge past the card edge.
-    title: {
-      // Headline of the card (cardTitle), the line that carries the choice.
+    // flexShrink lets a long title ellipsize instead of pushing the favourite
+    // past the card edge.
+    titleSlot: {
       flex: 1,
       flexShrink: 1,
     },
+    // Headline of the card (cardTitle), the line that carries the choice. Laid
+    // over the two-line reserve, which gives the slot its height.
+    title: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+    },
+    // No flexWrap: the time shrinks to fit instead, so the row is always one
+    // line and every card in a carousel keeps one height (DESIGN.md §13.4).
     pickupTimeRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      flexWrap: 'wrap',
       gap: 4,
       marginBottom: 8,
     },
@@ -908,6 +1006,10 @@ const createStyles = (
       flexShrink: 0,
     },
     bottomRow: {
+      // Pins the price to the bottom when a carousel stretches the card to its
+      // row's height, so prices line up across cards. A card sized by its own
+      // content has no free space, and the auto margin is then 0.
+      marginTop: 'auto',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'flex-end',

@@ -243,16 +243,20 @@ export const formatPickupTime = (
 };
 
 /**
- * Helper function to format distance
+ * A distance as a number and its unit, for the card to put in its reader's
+ * words (`location.distanceKm` / `location.distanceMeters`: "8.8 km",
+ * "8.8 كم"). Metres are rounded first, so 999.5 m reads 1.0 km, not "1000 m".
  */
-export const formatDistance = (distanceInMeters?: number): string | null => {
-  if (distanceInMeters === undefined || distanceInMeters === null) return null;
-
-  if (distanceInMeters < 1000) {
-    return `${Math.round(distanceInMeters)}m`;
+export const formatDistance = (
+  distanceInMeters?: number,
+): { unit: 'km' | 'm'; value: string } | null => {
+  if (distanceInMeters == null || !Number.isFinite(distanceInMeters) || distanceInMeters < 0) {
+    return null;
   }
 
-  return `${(distanceInMeters / 1000).toFixed(1)}km`;
+  const meters = Math.round(distanceInMeters);
+  if (meters < 1000) return { unit: 'm', value: String(meters) };
+  return { unit: 'km', value: (meters / 1000).toFixed(1) };
 };
 
 /**

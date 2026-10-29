@@ -136,6 +136,10 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
   /*
    * Memoised: contentContainerStyle and item styles are compared by identity,
    * so a fresh object each render re-lays-out every card in the row.
+   *
+   * No height here: the list gives every cell the row's height (its tallest
+   * card's) and OfferCard fills it, so every card in the row is one height
+   * (DESIGN.md §13.4). Setting a height or flexGrow: 0 here would undo that.
    */
   const cardStyle = useMemo(
     // One merged object, not an array: OfferCard types `style` as a plain
