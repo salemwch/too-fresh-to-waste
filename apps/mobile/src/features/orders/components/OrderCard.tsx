@@ -27,7 +27,11 @@ import { Icon, Text } from '@/design-system/components/atoms';
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { usePressGuard } from '@/hooks/usePressGuard';
+import { useTunisToday } from '@/hooks/useTunisToday';
+import { serverNow } from '@/services/serverClock';
 import { Logger } from '@/utils/logger';
+import { pickupDateLabel, relativeDay } from '@/utils/pickupDay';
+import { DAY_MS, tunisDay, tunisMsIntoDay } from '@/utils/tunisCalendar';
 
 import {
   OrderStatus,
@@ -92,86 +96,63 @@ const SHADOW = '#000';
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Check if current time is within the pickup window */
-export function isWithinPickupWindow(order: Order): boolean {
-  try {
-    const timeSlot = order.pickupDetails?.timeSlot;
-    if (!timeSlot?.startTime || !timeSlot?.endTime || !order.pickupDetails?.scheduledDate) {
-      return false;
-    }
+const DAY_MINUTES = DAY_MS / 60_000;
 
-    const now = new Date();
-    const scheduledDate = new Date(order.pickupDetails.scheduledDate);
+/** The order DTO's slot pattern, as the backend reads it (`pickup-time.util.ts`). */
+const SLOT_TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/u;
 
-    // Only check if it's the same day
-    if (
-      now.getFullYear() !== scheduledDate.getFullYear() ||
-      now.getMonth() !== scheduledDate.getMonth() ||
-      now.getDate() !== scheduledDate.getDate()
-    ) {
-      return false;
-    }
+/** Minutes after midnight of an "HH:mm" slot time, or null when it is not one. */
+function slotMinutes(time: string): number | null {
+  const match = SLOT_TIME.exec(time);
+  return match === null ? null : Number(match[1]) * 60 + Number(match[2]);
+}
 
-    const startParts = timeSlot.startTime.split(':').map(Number);
-    const endParts = timeSlot.endTime.split(':').map(Number);
-    const startH = startParts[0];
-    const startM = startParts[1];
-    const endH = endParts[0];
-    const endM = endParts[1];
+/**
+ * Whether the order's slot is open now, by the server's clock on the Tunis
+ * calendar. The slot is a wall-clock time at the shop on the Tunis day of
+ * `scheduledDate`, which is how the backend reads it (`pickupSlotInstant`):
+ * `scheduledDate` is the slot's start for a new order, but a bare date after
+ * an approved pickup extension. Slots never cross midnight; an end of "00:00"
+ * is the end of the day (`offer.schema.ts`), so the window runs to midnight.
+ */
+export function isWithinPickupWindow(order: Order, now: Date = serverNow()): boolean {
+  const timeSlot = order.pickupDetails?.timeSlot;
+  const scheduledDate = order.pickupDetails?.scheduledDate;
+  if (!timeSlot?.startTime || !timeSlot?.endTime || !scheduledDate) return false;
 
-    if (startH == null || startM == null || endH == null || endM == null) {
-      return false;
-    }
+  const day = tunisDay(new Date(scheduledDate));
+  if (day === null || day !== tunisDay(now)) return false;
 
-    const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    const startMinutes = startH * 60 + startM;
-    const endMinutes = endH * 60 + endM;
+  const start = slotMinutes(timeSlot.startTime);
+  const end = timeSlot.endTime === '00:00' ? DAY_MINUTES : slotMinutes(timeSlot.endTime);
+  const msIntoDay = tunisMsIntoDay(now);
+  if (start === null || end === null || msIntoDay === null) return false;
 
-    return nowMinutes >= startMinutes && nowMinutes <= endMinutes;
-  } catch {
-    return false;
-  }
+  const nowMinutes = Math.floor(msIntoDay / 60_000);
+  return nowMinutes >= start && nowMinutes <= end;
 }
 
 /**
  * Pickup date label: "Today", "Tomorrow", or a short date in the viewer's
- * locale. Takes `t` and the locale rather than hardcoding English, so the
- * pickup row reads "Retrait Aujourd'hui" in French, not "Retrait Today".
+ * locale, on the Tunis calendar against today's key (`useTunisToday`), the
+ * rule the offer cards use. Takes `t` and the locale rather than hardcoding
+ * English, so the pickup row reads "Retrait Aujourd'hui" in French, not
+ * "Retrait Today".
  */
 export function formatPickupDate(
   scheduledDate: string | undefined,
   t: Translate,
   locale: string,
+  today: string,
 ): string {
   if (!scheduledDate) return '';
-  try {
-    const date = new Date(scheduledDate);
-    if (Number.isNaN(date.getTime())) return scheduledDate;
-    const now = new Date();
+  const date = new Date(scheduledDate);
+  if (Number.isNaN(date.getTime())) return scheduledDate;
 
-    const isToday =
-      date.getFullYear() === now.getFullYear() &&
-      date.getMonth() === now.getMonth() &&
-      date.getDate() === now.getDate();
-
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const isTomorrow =
-      date.getFullYear() === tomorrow.getFullYear() &&
-      date.getMonth() === tomorrow.getMonth() &&
-      date.getDate() === tomorrow.getDate();
-
-    if (isToday) return t('orders.pickupDayToday', {});
-    if (isTomorrow) return t('orders.pickupDayTomorrow', {});
-
-    return date.toLocaleDateString(locale, {
-      month: 'short',
-      day: 'numeric',
-      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-    });
-  } catch {
-    return scheduledDate;
-  }
+  const day = relativeDay(date, today);
+  if (day.kind === 'today') return t('orders.pickupDayToday', {});
+  if (day.kind === 'tomorrow') return t('orders.pickupDayTomorrow', {});
+  return pickupDateLabel(day.date, locale, today);
 }
 
 // ---------------------------------------------------------------------------
@@ -249,9 +230,10 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
   const endTime = timeSlot?.endTime;
 
   const withinPickupWindow = useMemo(() => isWithinPickupWindow(order), [order]);
-  const pickupDateLabel = useMemo(
-    () => formatPickupDate(pickupDetails?.scheduledDate, t, i18n.language),
-    [pickupDetails?.scheduledDate, t, i18n.language],
+  const today = useTunisToday();
+  const pickupDayLabel = useMemo(
+    () => formatPickupDate(pickupDetails?.scheduledDate, t, i18n.language, today),
+    [pickupDetails?.scheduledDate, t, i18n.language, today],
   );
 
   // Original price (before discount) for strikethrough
@@ -329,7 +311,7 @@ export const OrderCard: React.FC<OrderCardProps> = memo(({ order, onPress }) => 
           />
           <Text variant='body.small' style={styles.pickupText}>
             {t('orders.pickupWindow', {
-              date: pickupDateLabel,
+              date: pickupDayLabel,
               start: startTime,
               end: endTime,
             })}
