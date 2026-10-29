@@ -15,7 +15,6 @@
  * The capsule takes the owner-approved HTML concept's values (68 high, 14 from
  * each edge, 6 inside), which are not on the token scale and are recorded as
  * the exception in DESIGN.md §19-E38. The lift and the shadow room are `sm`.
- * The veil overhang is carried over from the previous bar.
  */
 
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -38,12 +37,6 @@ export const TAB_BAR_INNER_PAD = 6;
 /** The active pill: its corner radius, and how far it sits inside its tab. */
 export const TAB_PILL_RADIUS = 18;
 export const TAB_PILL_INSET = 2;
-
-/**
- * How far the veil reaches ABOVE the bar, so the fade has already begun by the
- * time it meets the bar's top edge rather than switching on there.
- */
-export const TAB_BAR_SCRIM_OVERHANG = 20;
 
 export interface FloatingTabBarLayoutInput {
   /** `useSafeAreaInsets().bottom`. */

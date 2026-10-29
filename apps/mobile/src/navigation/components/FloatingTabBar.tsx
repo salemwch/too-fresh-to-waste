@@ -5,15 +5,17 @@
  * WHY THIS IS NOT `tabBarStyle`
  * -----------------------------
  * react-navigation's own bar is an edge-to-edge strip that reserves layout
- * space. This one floats over the content with a cream veil fading the content
- * out beneath it, which `tabBarStyle` cannot express. Hence a custom `tabBar`.
+ * space. This one floats over the content with nothing behind it - no strip,
+ * no fade (the cream veil was removed on 2026-10-29, owner's request) - which
+ * `tabBarStyle` cannot express. Hence a custom `tabBar`.
  *
  * WHY THE BAR IS ABSOLUTELY POSITIONED
  * ------------------------------------
- * So content runs underneath and dissolves into the veil instead of stopping at
- * a hard edge. Every scroll container inside a tab stack pays for it with the
- * bottom inset from `useFloatingTabBarInset`, which reads the same geometry
- * (`floatingTabBarLayout.ts`) this bar draws from.
+ * So content runs underneath and stays visible around the capsule instead of
+ * stopping at a strip. Every scroll container inside a tab stack pays for it
+ * with the bottom inset from `useFloatingTabBarInset`, which reads the same
+ * geometry (`floatingTabBarLayout.ts`) this bar draws from, so the last item
+ * can always scroll clear of the capsule.
  *
  * WHAT CARRIES THE ACTIVE STATE
  * -----------------------------
@@ -38,7 +40,6 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
 
 import { Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
@@ -52,7 +53,6 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
   TAB_BAR_HEIGHT,
   TAB_BAR_INNER_PAD,
-  TAB_BAR_SCRIM_OVERHANG,
   TAB_BAR_SIDE_GAP,
   TAB_BAR_TOP_PAD,
   TAB_PILL_INSET,
@@ -76,41 +76,6 @@ const ICON_SIZE = 26;
 
 /** `motion.easing.standard` - cubic-bezier(0.4, 0, 0.2, 1). */
 const SLIDE_EASING = Easing.bezier(0.4, 0, 0.2, 1);
-
-/**
- * THE FADE. The veil opacity at the BAR TOP EDGE, as a fraction. Everything else
- * is a straight line through it: transparent at the veil top, this value at the
- * bar top, continuing at the same rate until fully opaque.
- *
- * Do not add gradient stops to "smooth" this. A gradient is linear between
- * stops, so every stop is a change of slope, and the eye reads a change in rate
- * as an edge. One straight ramp is the only shape with no visible seam.
- */
-const FADE_AT_BAR_TOP = 0.39;
-
-/**
- * The veil has to be the SAME colour as the ground it fades into, or the fade
- * lands on a slightly different cream and the mismatch reads as a tint. Taken
- * from the theme rather than written as a literal so the two cannot drift.
- */
-const hexToRgb = (hex: string): string => {
-  const clean = hex.replace('#', '');
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map(ch => ch + ch)
-          .join('')
-      : clean;
-  const channel = (at: number): number => Number.parseInt(full.slice(at, at + 2), 16);
-  const [r, g, b] = [channel(0), channel(2), channel(4)];
-  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
-    // Unparseable theme value: fall back to fully transparent rather than to a
-    // guessed colour, so a wrong veil colour can never be painted over content.
-    return '0, 0, 0';
-  }
-  return `${r}, ${g}, ${b}`;
-};
 
 /**
  * The tabs this navigator declares.
@@ -278,27 +243,6 @@ const FloatingTabBarComponent = ({
 
   const { barBottom, containerHeight } = getFloatingTabBarLayout({ bottomInset: insets.bottom });
 
-  /*
-   * Solved in PIXELS from the bar, then converted to a fraction. The veil grows
-   * with the safe-area inset, so a fixed fraction would mean a different fade
-   * per device.
-   */
-  const veilHeight = containerHeight + TAB_BAR_SCRIM_OVERHANG;
-  const scrimSolidAt = Math.min(1, TAB_BAR_SCRIM_OVERHANG / FADE_AT_BAR_TOP / veilHeight);
-
-  /*
-   * Memoised: a fresh array each render re-uploads the gradient every frame.
-   * Computed above the keyboard early-return because hooks cannot be
-   * conditional.
-   */
-  const scrimColors = useMemo(() => {
-    const rgb = hexToRgb(theme.colors.background);
-    // Two distinct values and nothing between them: one straight ramp. The
-    // third entry repeats the second so the veil stays solid to the screen
-    // edge - it is not a stop in the ramp, both sides of it are identical.
-    return [`rgba(${rgb}, 0)`, `rgba(${rgb}, 1)`, `rgba(${rgb}, 1)`];
-  }, [theme.colors.background]);
-
   const handlePress = useCallback(
     (routeKey: string, routeName: string, isFocused: boolean) => {
       /*
@@ -334,23 +278,11 @@ const FloatingTabBarComponent = ({
   return (
     <View
       style={[styles.container, { height: containerHeight, paddingBottom: barBottom }]}
+      // Nothing is drawn behind the capsule, so what shows around it is the
+      // screen itself and takes its own taps; only the capsule catches touches.
+      pointerEvents='box-none'
       testID='floating-tab-bar'
     >
-      {/*
-       * Covers the WHOLE bar and a strip above it; the bar has no background of
-       * its own outside the capsule. Content passing underneath dissolves as it
-       * approaches the capsule. The veil itself never intercepts a tap; the
-       * container below it does, across the capsule and its gaps, because
-       * whatever is under the solid part of the veil cannot be seen and must
-       * not be tappable through it.
-       */}
-      <LinearGradient
-        colors={scrimColors}
-        locations={[0, scrimSolidAt, 1]}
-        style={[styles.scrim, { top: -TAB_BAR_SCRIM_OVERHANG, height: veilHeight }]}
-        pointerEvents='none'
-      />
-
       {/*
        * Rounded view with a shadow and NO `overflow: 'hidden'` - rule 11 in
        * `.claude/rules/mobile.md`: the two together render a rectangular shadow
@@ -432,11 +364,6 @@ const styles = StyleSheet.create({
     paddingTop: TAB_BAR_TOP_PAD,
     justifyContent: 'flex-start',
     overflow: 'visible',
-  },
-  scrim: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
   },
   /**
    * `marginHorizontal`, symmetric, so it needs no mirroring. `flexDirection:

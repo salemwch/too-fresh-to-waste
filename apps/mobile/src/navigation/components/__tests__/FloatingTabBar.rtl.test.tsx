@@ -146,6 +146,24 @@ describe.each([
   });
 });
 
+describe('FloatingTabBar - nothing behind the capsule (owner request, 2026-10-29)', () => {
+  // The cream veil that faded content out under the bar is gone. What shows
+  // around the capsule is the screen, so it must take its own taps.
+  it('draws only the capsule: no veil, no strip', () => {
+    const bar = renderBar(0).getByTestId('floating-tab-bar');
+
+    expect(bar.children).toHaveLength(1);
+    expect((bar.children[0] as { props: { testID?: string } }).props.testID).toBe(
+      'floating-tab-bar-capsule',
+    );
+    expect(StyleSheet.flatten(bar.props['style'])?.backgroundColor).toBeUndefined();
+  });
+
+  it('lets touches around the capsule through to the screen', () => {
+    expect(renderBar(0).getByTestId('floating-tab-bar').props['pointerEvents']).toBe('box-none');
+  });
+});
+
 describe('FloatingTabBar - icon-only tabs (owner decision, DESIGN.md §19-E38)', () => {
   it('draws no visible text in the bar', () => {
     const { getByTestId } = renderBar(1);
@@ -505,11 +523,5 @@ describe('FloatingTabBar - the space it takes', () => {
     expect(
       (container.paddingTop ?? 0) + (capsule.height ?? 0) + (container.paddingBottom ?? 0),
     ).toBe(expected);
-  });
-
-  it('takes taps across its whole area, so nothing hidden under it can be pressed', () => {
-    const view = renderBar(0);
-
-    expect(view.getByTestId('floating-tab-bar').props['pointerEvents']).not.toBe('box-none');
   });
 });

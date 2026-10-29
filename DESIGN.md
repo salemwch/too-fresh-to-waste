@@ -3037,6 +3037,14 @@ Shape, Tabs and Labels bullets above:
 - Icon size: 26 (22 in the HTML concept, 24 in the labelled build).
 - The Arabic `tabs.profile` "حسابي" stays: it is still the spoken name.
 
+**Revised 2026-10-29, owner's request: nothing behind the bar.** The cream veil
+that faded content out under the capsule is removed. This supersedes "the cream
+veil above it is unchanged" in Shape and the whole Touch bullet: content stays
+visible around the capsule and under it to the screen edge, and takes its own
+taps there (`pointerEvents="box-none"` on the bar); only the capsule catches
+touches. Guarded by `FloatingTabBar.rtl.test.tsx` ("nothing behind the
+capsule").
+
 **E39. Home offer-card strip colours.** `OPEN 2026-10-17` The mascot strip on
 Home offer cards (`MASCOT_CONFIG` in `OfferCard.tsx`) has one colour per
 section, used for the strip and the price. They are literals, not tokens, and
