@@ -45,6 +45,7 @@ import { EstablishmentStatus } from './schemas/establishment.schema';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError, toHttpException } from '../common/errors';
+import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 @ApiTags('🏪 Establishments Management')
 @Controller('establishments')
@@ -161,12 +162,7 @@ export class EstablishmentsController {
           folder: 'establishments',
           makePublic: true,
           metadata: { uploadedBy: req.user.userId, category: 'establishment-image' },
-          imageProcessing: {
-            maxWidth: 1000,
-            maxHeight: 750,
-            quality: 85,
-            format: 'jpeg',
-          },
+          imageProcessing: IMAGE_PRESETS.establishment,
         });
 
         imageUrls = uploadResults.map(result => result.downloadURL);
@@ -350,12 +346,7 @@ export class EstablishmentsController {
           folder: 'establishments',
           makePublic: true,
           metadata: { uploadedBy: req.user.userId, category: 'establishment-image-update' },
-          imageProcessing: {
-            maxWidth: 1000,
-            maxHeight: 750,
-            quality: 85,
-            format: 'jpeg',
-          },
+          imageProcessing: IMAGE_PRESETS.establishment,
         });
 
         newImageUrls = uploadResults.map(result => result.downloadURL);

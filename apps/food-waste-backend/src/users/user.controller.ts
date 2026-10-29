@@ -45,6 +45,7 @@ import { UsersService } from './user.service';
 import { resolvePublicRegistrationRole } from './constants/public-registration-roles.constant';
 
 import { appError, toHttpException } from '../common/errors';
+import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam } from '../common/pipes/object-id.pipe';
 @ApiTags('👥 User Management')
 @Controller('users')
@@ -154,12 +155,7 @@ export class UsersController {
           folder: 'profile-images',
           makePublic: true,
           metadata: { category: 'profile-image' },
-          imageProcessing: {
-            maxWidth: 400,
-            maxHeight: 400,
-            quality: 85,
-            format: 'jpeg',
-          },
+          imageProcessing: IMAGE_PRESETS.profile,
         });
 
         profileImageUrl = uploadResult.downloadURL;
@@ -345,12 +341,7 @@ export class UsersController {
         folder: 'profile-images',
         makePublic: true,
         metadata: { uploadedBy: req.user.userId, category: 'profile-image-update' },
-        imageProcessing: {
-          maxWidth: 400,
-          maxHeight: 400,
-          quality: 85,
-          format: 'jpeg',
-        },
+        imageProcessing: IMAGE_PRESETS.profile,
       });
 
       // Update both profileImage and avatar for backward compatibility

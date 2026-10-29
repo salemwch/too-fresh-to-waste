@@ -39,6 +39,7 @@ import { OfferStatus } from './schemas/offer.schema';
 import { strictValidation } from '../common/pipes/validation-pipes';
 
 import { appError } from '../common/errors';
+import { IMAGE_PRESETS } from '../common/constants/image-presets.constant';
 import { ObjectIdParam, ObjectIdQuery } from '../common/pipes/object-id.pipe';
 @ApiTags('Offers Management')
 @Controller('offers')
@@ -105,12 +106,7 @@ export class OffersController {
           folder: 'offers',
           makePublic: true,
           metadata: { uploadedBy: req.user.userId, category: 'offer-image' },
-          imageProcessing: {
-            maxWidth: 800,
-            maxHeight: 600,
-            quality: 80,
-            format: 'jpeg',
-          },
+          imageProcessing: IMAGE_PRESETS.offer,
         });
 
         imageUrls = uploadResults.map(result => result.downloadURL);
@@ -782,12 +778,7 @@ export class OffersController {
           folder: 'offers',
           makePublic: true,
           metadata: { uploadedBy: req.user.userId, category: 'offer-image-update' },
-          imageProcessing: {
-            maxWidth: 800,
-            maxHeight: 600,
-            quality: 80,
-            format: 'jpeg',
-          },
+          imageProcessing: IMAGE_PRESETS.offer,
         });
 
         newImageUrls = uploadResults.map(result => result.downloadURL);
@@ -864,12 +855,7 @@ export class OffersController {
         folder: 'offers',
         makePublic: true,
         metadata: { uploadedBy: req.user.userId, category: 'offer-image-replace' },
-        imageProcessing: {
-          maxWidth: 800,
-          maxHeight: 600,
-          quality: 80,
-          format: 'jpeg',
-        },
+        imageProcessing: IMAGE_PRESETS.offer,
       });
 
       const newImageUrls = uploadResults.map(result => result.downloadURL);
