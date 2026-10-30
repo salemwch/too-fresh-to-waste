@@ -40,13 +40,13 @@
  * loop takes any job on its queue. So a queue runs the sum of its handlers'
  * values at once, and a handler declared without `concurrency` adds one:
  *
- * | Queue                      | Handlers                           | In flight |
- * | -------------------------- | ---------------------------------- | --------- |
- * | `notifications`            | send (20), 2 owed notices (1 each) | 22        |
- * | `pickup-reminders`         | send-2h-reminder (10)              | 10        |
- * | `search-indexing`          | 6 x SEARCH_INDEXING (1)            | 6         |
- * | `donations`                | post-donation (5)                  | 5         |
- * | `driver-delivery-timeouts` | delivery-timeout (5)               | 5         |
+ * | Queue                      | Handlers                                    | In flight |
+ * | -------------------------- | ------------------------------------------- | --------- |
+ * | `notifications`            | send (20), 2 owed notices + engine (1 each) | 23        |
+ * | `pickup-reminders`         | send-2h-reminder (10)                       | 10        |
+ * | `search-indexing`          | 6 x SEARCH_INDEXING (1)                     | 6         |
+ * | `donations`                | post-donation (5)                           | 5         |
+ * | `driver-delivery-timeouts` | delivery-timeout (5)                        | 5         |
  *
  * ## The constraint nobody notices until it bites
  *
@@ -54,7 +54,7 @@
  * comfortably below `MONGO_MAX_POOL_SIZE`, or queue jobs exhaust the pool and
  * HTTP requests start timing out in `waitQueueTimeoutMS`, presenting as a
  * mysterious API outage whose real cause is a queue burst. Counted per handler,
- * the defaults sum to 48, against a default pool of 100
+ * the defaults sum to 49, against a default pool of 100
  * (`__tests__/queue-concurrency.spec.ts` counts them from the handlers).
  */
 

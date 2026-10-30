@@ -55,6 +55,11 @@ export const CronSchedule = {
   VOTING_COMMUNITY_GOAL: '45 4-59/5 * * * *',
   /** Every 5 minutes from minute 4, at :55. */
   VOTING_SNAPSHOT_RETRY: '55 4-59/5 * * * *',
+  /**
+   * Every 5 minutes from minute 4, at :10 (5 s after VOTING_BALLOT_CLOSE's
+   * :05). The notification engine's catch-up: rows whose job was lost.
+   */
+  NOTIFICATION_ENGINE_SWEEP: '10 4-59/5 * * * *',
   /** Every 10 minutes from minute 7, at :50. */
   ORDER_EXPIRY: '50 7-59/10 * * * *',
   /** Hourly at :17:40. */

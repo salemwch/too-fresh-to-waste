@@ -16,6 +16,7 @@ import { EstablishmentReactivationTask } from '../../../admin/tasks/establishmen
 import { DeliveryTimeoutSweepTask } from '../../../drivers/tasks/delivery-timeout-sweep.task';
 import { OrderCompletionSweepTask } from '../../../loyalty/tasks/order-completion-sweep.task';
 import { OwedOrderPointsSweepTask } from '../../../loyalty/tasks/owed-order-points-sweep.task';
+import { NotificationEngineSweepTask } from '../../../notifications/engine/notification-engine-sweep.task';
 import { PickupReminderSweepTask } from '../../../orders/tasks/pickup-reminder-sweep.task';
 import { CronLockName, CronLockTtl } from '../../constants/cron-lock.constant';
 
@@ -93,6 +94,19 @@ const SWEEPS: Sweep[] = [
     ttl: CronLockTtl.STANDARD,
     build: (service, cronLock) => {
       const task = new OwedOrderPointsSweepTask(service as never, cronLock);
+      return {
+        run: async () => {
+          await task.handleSweep();
+        },
+      };
+    },
+  },
+  {
+    name: 'NotificationEngineSweepTask',
+    lock: CronLockName.NOTIFICATION_ENGINE_SWEEP,
+    method: 'sweep',
+    build: (service, cronLock) => {
+      const task = new NotificationEngineSweepTask(service as never, cronLock);
       return {
         run: async () => {
           await task.handleSweep();

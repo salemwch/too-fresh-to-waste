@@ -98,6 +98,7 @@ export const CronLockName = {
   SEASON_QUALIFY_REMINDER: 'voting.qualify-reminder',
   LOYALTY_ORDER_COMPLETION_SWEEP: 'loyalty.order-completion-sweep',
   LOYALTY_OWED_ORDER_SWEEP: 'loyalty.owed-order-points-sweep',
+  NOTIFICATION_ENGINE_SWEEP: 'notifications.engine-sweep',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

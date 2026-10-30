@@ -125,10 +125,11 @@ describe('queue concurrency defaults', () => {
   });
 
   it('count every handler a queue runs, not each queue once', () => {
-    // Three handlers share the notifications queue: send-notification, and
-    // the two owed notices (review owner, season winner) at 1 each.
-    expect(handlers.filter(h => h.queue === 'notifications')).toHaveLength(3);
-    expect(perQueue('notifications')).toBe(22);
+    // Four handlers share the notifications queue: send-notification, the two
+    // owed notices (review owner, season winner) and the engine send, the
+    // last three at 1 each.
+    expect(handlers.filter(h => h.queue === 'notifications')).toHaveLength(4);
+    expect(perQueue('notifications')).toBe(23);
     expect(perQueue('search-indexing')).toBe(6);
   });
 

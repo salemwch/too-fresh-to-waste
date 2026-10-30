@@ -14,6 +14,8 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 import { EngineSettingsService } from './engine/settings/engine-settings.service';
 import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
+import { NotificationEngineSweepTask } from './engine/notification-engine-sweep.task';
+import { NotificationEngineProcessor } from './engine/notification-engine.processor';
 import { NotificationEngine } from './engine/notification-engine.service';
 import { PromotionalCapService } from './engine/promotional-cap.service';
 
@@ -101,6 +103,8 @@ import { TemplateService } from './services/template.service';
     EngineSettingsService,
     PromotionalCapService,
     NotificationEngine,
+    NotificationEngineProcessor,
+    NotificationEngineSweepTask,
   ],
   exports: [
     NotificationService,
