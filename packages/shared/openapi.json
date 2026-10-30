@@ -2006,6 +2006,7 @@
                 "season_prize_won",
                 "season_qualify_reminder",
                 "social_post_decided",
+                "favorite_back",
                 "driver_new_order_nearby",
                 "order_driver_assigned",
                 "order_picked_up_by_driver",
@@ -2444,6 +2445,342 @@
         ],
         "summary": "Get notification statistics (Admin only)",
         "tags": ["Notifications"]
+      }
+    },
+    "/api/v1/notifications/consents": {
+      "get": {
+        "operationId": "NotificationConsentController_read_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The push consents, and whether the app may ask now",
+        "tags": ["Notifications"]
+      }
+    },
+    "/api/v1/notifications/consents/favorite-back": {
+      "put": {
+        "operationId": "NotificationConsentController_decideFavoriteBack_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFavoriteBackConsentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Answer the favourite-back consent (sheet or Settings)",
+        "tags": ["Notifications"]
+      }
+    },
+    "/api/v1/admin/notifications/engine/settings": {
+      "get": {
+        "operationId": "NotificationEngineAdminController_settings_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The engine settings in force",
+        "tags": ["Admin - Notifications"]
+      },
+      "put": {
+        "operationId": "NotificationEngineAdminController_saveSettings_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEngineSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the engine settings as a new version",
+        "tags": ["Admin - Notifications"]
+      }
+    },
+    "/api/v1/admin/notifications/engine/history": {
+      "get": {
+        "operationId": "NotificationEngineAdminController_history_api/v1",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Saved versions, newest first",
+        "tags": ["Admin - Notifications"]
+      }
+    },
+    "/api/v1/admin/notifications/engine/rollback/{version}": {
+      "post": {
+        "operationId": "NotificationEngineAdminController_rollback_api/v1",
+        "parameters": [
+          {
+            "name": "version",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackEngineSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save an older version (0 = the code defaults) as the newest",
+        "tags": ["Admin - Notifications"]
+      }
+    },
+    "/api/v1/admin/notifications/engine/copy/favorite-back": {
+      "get": {
+        "operationId": "NotificationEngineAdminController_copy_api/v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineCopyResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The favourite-back wording: code defaults, the admin override, the slot rules",
+        "tags": ["Admin - Notifications"]
+      },
+      "put": {
+        "operationId": "NotificationEngineAdminController_saveCopy_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEngineCopyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineCopyResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the favourite-back wording override as a new version",
+        "tags": ["Admin - Notifications"]
+      }
+    },
+    "/api/v1/admin/notifications/engine/copy/favorite-back/preview": {
+      "post": {
+        "operationId": "NotificationEngineAdminController_previewFixtures_api/v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewCopyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyPreviewResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Render the 72 worst cases of the stored wording, or of a draft",
+        "tags": ["Admin - Notifications"]
+      }
+    },
+    "/api/v1/admin/notifications/engine/copy/favorite-back/preview/{offerId}": {
+      "post": {
+        "operationId": "NotificationEngineAdminController_previewOffer_api/v1",
+        "parameters": [
+          {
+            "name": "offerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewCopyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferCopyPreviewResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Render one real offer in every language",
+        "tags": ["Admin - Notifications"]
       }
     },
     "/api/v1/orders/{orderId}/issues": {
@@ -19799,6 +20136,7 @@
               "season_prize_won",
               "season_qualify_reminder",
               "social_post_decided",
+              "favorite_back",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -19964,6 +20302,7 @@
               "season_prize_won",
               "season_qualify_reminder",
               "social_post_decided",
+              "favorite_back",
               "driver_new_order_nearby",
               "order_driver_assigned",
               "order_picked_up_by_driver",
@@ -20318,6 +20657,11 @@
           "deviceName": {
             "type": "string",
             "description": "Device name/identifier"
+          },
+          "osPermission": {
+            "type": "string",
+            "description": "The phone notification permission for this app: granted, denied, or unknown (an old app, or Android below 13)",
+            "enum": ["granted", "denied", "unknown"]
           }
         },
         "required": ["deviceToken"]
@@ -20436,6 +20780,405 @@
           "byChannel",
           "byTrigger"
         ]
+      },
+      "FavoriteBackConsentViewDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["unknown", "granted", "revoked"]
+          },
+          "promptEligible": {
+            "type": "boolean",
+            "description": "The app may show the first-save sheet now"
+          }
+        },
+        "required": ["status", "promptEligible"]
+      },
+      "ConsentsResponseDto": {
+        "type": "object",
+        "properties": {
+          "favoriteBack": {
+            "$ref": "#/components/schemas/FavoriteBackConsentViewDto"
+          }
+        },
+        "required": ["favoriteBack"]
+      },
+      "UpdateFavoriteBackConsentDto": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "The answer: yes, no, or not now (asks again in 30 days)",
+            "enum": ["granted", "revoked", "not_now"]
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the answer was given",
+            "enum": ["first_save_sheet", "settings"]
+          },
+          "textVersion": {
+            "type": "string",
+            "description": "The version of the consent text the app showed",
+            "maxLength": 32,
+            "example": "sheet-v1"
+          }
+        },
+        "required": ["decision", "source", "textVersion"]
+      },
+      "TypeSwitchDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": ["enabled"]
+      },
+      "EngineTypesDto": {
+        "type": "object",
+        "properties": {
+          "favorite_back": {
+            "$ref": "#/components/schemas/TypeSwitchDto"
+          }
+        },
+        "required": ["favorite_back"]
+      },
+      "EngineQuietHoursDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "22:00",
+            "description": "Start, Tunis time, 20:00-23:59"
+          },
+          "end": {
+            "type": "string",
+            "example": "08:00",
+            "description": "End, Tunis time, 06:00-10:00; at least 8 hours in all"
+          }
+        },
+        "required": ["start", "end"]
+      },
+      "EngineSettingsDto": {
+        "type": "object",
+        "properties": {
+          "types": {
+            "$ref": "#/components/schemas/EngineTypesDto"
+          },
+          "quietHours": {
+            "$ref": "#/components/schemas/EngineQuietHoursDto"
+          },
+          "maxPromotionalPerDay": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "peoplePerBag": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "waveIntervalMinutes": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "maxWaves": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "settleMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 15
+          },
+          "minMinutesBeforePickupEnds": {
+            "type": "number",
+            "minimum": 15,
+            "maximum": 120
+          },
+          "scarcityMaxLeft": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "types",
+          "quietHours",
+          "maxPromotionalPerDay",
+          "peoplePerBag",
+          "waveIntervalMinutes",
+          "maxWaves",
+          "settleMinutes",
+          "minMinutesBeforePickupEnds",
+          "scarcityMaxLeft"
+        ]
+      },
+      "EngineSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/EngineSettingsDto"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "restoredFrom": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": ["version", "settings", "createdBy", "reason", "createdAt", "restoredFrom"]
+      },
+      "UpdateEngineSettingsDto": {
+        "type": "object",
+        "properties": {
+          "baseVersion": {
+            "type": "number",
+            "description": "The version this change was made on; another save since is a 409"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "settings": {
+            "$ref": "#/components/schemas/EngineSettingsDto"
+          }
+        },
+        "required": ["baseVersion", "reason", "settings"]
+      },
+      "EngineHistoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineSettingsResponseDto"
+            }
+          }
+        },
+        "required": ["versions"]
+      },
+      "RollbackEngineSettingsDto": {
+        "type": "object",
+        "properties": {
+          "baseVersion": {
+            "type": "number",
+            "description": "The version this change was made on; another save since is a 409"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": ["baseVersion", "reason"]
+      },
+      "CopySlotRuleDto": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string"
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "urgency": {
+            "type": "boolean"
+          }
+        },
+        "required": ["slot", "allowed", "required", "urgency"]
+      },
+      "CopyLimitsDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "number"
+          },
+          "body": {
+            "type": "number"
+          },
+          "lead": {
+            "type": "number"
+          }
+        },
+        "required": ["title", "body", "lead"]
+      },
+      "EngineCopyResponseDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "defaults": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "override": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopySlotRuleDto"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/CopyLimitsDto"
+          }
+        },
+        "required": ["version", "defaults", "override", "slots", "limits"]
+      },
+      "UpdateEngineCopyDto": {
+        "type": "object",
+        "properties": {
+          "baseVersion": {
+            "type": "number",
+            "description": "The version this change was made on; another save since is a 409"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "copy": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The admin wording by locale: { en: { title, body, phrases: { stockPlenty } } }. A slot left out is the code default."
+          }
+        },
+        "required": ["baseVersion", "reason", "copy"]
+      },
+      "PreviewCopyDto": {
+        "type": "object",
+        "properties": {
+          "copy": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "A draft to render instead of the stored wording"
+          }
+        }
+      },
+      "PreviewFormDto": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "titleLength": {
+            "type": "number"
+          },
+          "bodyLength": {
+            "type": "number"
+          },
+          "failures": {
+            "description": "Guard rules this form breaks",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["locale", "slots", "title", "body", "titleLength", "bodyLength", "failures"]
+      },
+      "CopyViolationDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["field", "code", "params", "message"]
+      },
+      "CopyPreviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewFormDto"
+            }
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyViolationDto"
+            }
+          }
+        },
+        "required": ["forms", "violations"]
+      },
+      "OfferCopyPreviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewFormDto"
+            }
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyViolationDto"
+            }
+          },
+          "sendableNow": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why it could not be sent now"
+          }
+        },
+        "required": ["forms", "violations", "sendableNow", "reason"]
       },
       "OrderIssueResponseDto": {
         "type": "object",

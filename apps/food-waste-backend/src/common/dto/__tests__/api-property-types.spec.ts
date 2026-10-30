@@ -103,8 +103,16 @@ const isBareObject = (meta: PropertyMetadata): boolean => {
   return false;
 };
 
-const collectViolations = (): string[] => {
-  const seen = new Set<Ctor>();
+const propertyKeys = (proto: object): Set<string> =>
+  new Set((Reflect.getMetadata(PROPERTIES_ARRAY, proto) as string[]).map(k => k.slice(1)));
+
+/**
+ * Every decorated class Swagger can reach: each export of a file that uses
+ * `@ApiProperty`, then each class a property references (a non-exported
+ * nested class is reported under the file of the export that reached it).
+ */
+const collectClasses = (): Map<Ctor, string> => {
+  const found = new Map<Ctor, string>();
   const queue: Array<{ cls: Ctor; file: string }> = [];
   for (const file of sourceFiles(SRC)) {
     const exported = require(file) as Record<string, unknown>;
@@ -114,28 +122,55 @@ const collectViolations = (): string[] => {
       }
     }
   }
-
-  const violations: string[] = [];
   for (let next = queue.shift(); next; next = queue.shift()) {
     const { cls, file } = next;
-    if (seen.has(cls)) {
+    if (found.has(cls)) {
       continue;
     }
-    seen.add(cls);
+    found.set(cls, path.relative(SRC, file).split(path.sep).join('/'));
     const proto = cls.prototype as object;
-    const keys = (Reflect.getMetadata(PROPERTIES_ARRAY, proto) as string[]).map(k => k.slice(1));
-    for (const key of new Set(keys)) {
+    for (const key of propertyKeys(proto)) {
       const meta = (Reflect.getMetadata(PROPERTIES, proto, key) ?? {}) as PropertyMetadata;
-      if (isBareObject(meta)) {
-        violations.push(`${path.relative(SRC, file).split(path.sep).join('/')} ${cls.name}.${key}`);
-      }
       const nested = referencedClass(meta.type) ?? referencedClass(meta.items);
       if (nested) {
         queue.push({ cls: nested, file });
       }
     }
   }
+  return found;
+};
+
+const collectViolations = (): string[] => {
+  const violations: string[] = [];
+  for (const [cls, file] of collectClasses()) {
+    const proto = cls.prototype as object;
+    for (const key of propertyKeys(proto)) {
+      const meta = (Reflect.getMetadata(PROPERTIES, proto, key) ?? {}) as PropertyMetadata;
+      if (isBareObject(meta)) {
+        violations.push(`${file} ${cls.name}.${key}`);
+      }
+    }
+  }
   return violations.sort();
+};
+
+/**
+ * Swagger keys a schema by class name, so two distinct classes sharing one
+ * become a single schema and every `$ref` to either points at whichever was
+ * registered first. Two non-exported `QuietHoursDto` classes (notification
+ * preferences, engine settings) once typed the engine's `{ start, end }` as
+ * the preferences' `{ enabled, startTime, endTime, timezone }` in the
+ * generated client types.
+ */
+const collectNameCollisions = (): string[] => {
+  const byName = new Map<string, string[]>();
+  for (const [cls, file] of collectClasses()) {
+    byName.set(cls.name, [...(byName.get(cls.name) ?? []), file]);
+  }
+  return [...byName]
+    .filter(([, files]) => files.length > 1)
+    .map(([name, files]) => `${name}: ${files.sort().join(', ')}`)
+    .sort();
 };
 
 describe('@ApiProperty types (OpenAPI spec and generated client types)', () => {
@@ -145,5 +180,9 @@ describe('@ApiProperty types (OpenAPI spec and generated client types)', () => {
 
   it('documents no property as a bare object: every union, array or map declares its type', () => {
     expect(collectViolations()).toEqual([]);
+  });
+
+  it('gives every documented class its own name: Swagger merges two classes that share one', () => {
+    expect(collectNameCollisions()).toEqual([]);
   });
 });

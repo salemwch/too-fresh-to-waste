@@ -31,7 +31,7 @@ class EngineTypesDto {
   favorite_back!: TypeSwitchDto;
 }
 
-class QuietHoursDto {
+class EngineQuietHoursDto {
   @ApiProperty({ type: String, example: '22:00', description: 'Start, Tunis time, 20:00-23:59' })
   @Matches(HH_MM)
   start!: string;
@@ -51,10 +51,10 @@ class EngineSettingsDto {
   @Type(() => EngineTypesDto)
   types!: EngineTypesDto;
 
-  @ApiProperty({ type: () => QuietHoursDto })
+  @ApiProperty({ type: () => EngineQuietHoursDto })
   @ValidateNested()
-  @Type(() => QuietHoursDto)
-  quietHours!: QuietHoursDto;
+  @Type(() => EngineQuietHoursDto)
+  quietHours!: EngineQuietHoursDto;
 
   @ApiProperty({
     type: Number,

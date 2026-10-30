@@ -1188,6 +1188,144 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/notifications/consents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The push consents, and whether the app may ask now */
+    get: operations['NotificationConsentController_read_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notifications/consents/favorite-back': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Answer the favourite-back consent (sheet or Settings) */
+    put: operations['NotificationConsentController_decideFavoriteBack_api/v1'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/engine/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The engine settings in force */
+    get: operations['NotificationEngineAdminController_settings_api/v1'];
+    /** Save the engine settings as a new version */
+    put: operations['NotificationEngineAdminController_saveSettings_api/v1'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/engine/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Saved versions, newest first */
+    get: operations['NotificationEngineAdminController_history_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/engine/rollback/{version}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Save an older version (0 = the code defaults) as the newest */
+    post: operations['NotificationEngineAdminController_rollback_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/engine/copy/favorite-back': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The favourite-back wording: code defaults, the admin override, the slot rules */
+    get: operations['NotificationEngineAdminController_copy_api/v1'];
+    /** Save the favourite-back wording override as a new version */
+    put: operations['NotificationEngineAdminController_saveCopy_api/v1'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/engine/copy/favorite-back/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Render the 72 worst cases of the stored wording, or of a draft */
+    post: operations['NotificationEngineAdminController_previewFixtures_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/notifications/engine/copy/favorite-back/preview/{offerId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Render one real offer in every language */
+    post: operations['NotificationEngineAdminController_previewOffer_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/orders/{orderId}/issues': {
     parameters: {
       query?: never;
@@ -8160,6 +8298,7 @@ export interface components {
         | 'season_prize_won'
         | 'season_qualify_reminder'
         | 'social_post_decided'
+        | 'favorite_back'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8265,6 +8404,7 @@ export interface components {
         | 'season_prize_won'
         | 'season_qualify_reminder'
         | 'social_post_decided'
+        | 'favorite_back'
         | 'driver_new_order_nearby'
         | 'order_driver_assigned'
         | 'order_picked_up_by_driver'
@@ -8448,6 +8588,11 @@ export interface components {
       platform?: string;
       /** @description Device name/identifier */
       deviceName?: string;
+      /**
+       * @description The phone notification permission for this app: granted, denied, or unknown (an old app, or Android below 13)
+       * @enum {string}
+       */
+      osPermission?: 'granted' | 'denied' | 'unknown';
     };
     RemoveDeviceTokenDto: {
       /** @description FCM device token to remove */
@@ -8492,6 +8637,150 @@ export interface components {
         failed?: number;
         opened?: number;
       }[];
+    };
+    FavoriteBackConsentViewDto: {
+      /** @enum {string} */
+      status: 'unknown' | 'granted' | 'revoked';
+      /** @description The app may show the first-save sheet now */
+      promptEligible: boolean;
+    };
+    ConsentsResponseDto: {
+      favoriteBack: components['schemas']['FavoriteBackConsentViewDto'];
+    };
+    UpdateFavoriteBackConsentDto: {
+      /**
+       * @description The answer: yes, no, or not now (asks again in 30 days)
+       * @enum {string}
+       */
+      decision: 'granted' | 'revoked' | 'not_now';
+      /**
+       * @description Where the answer was given
+       * @enum {string}
+       */
+      source: 'first_save_sheet' | 'settings';
+      /**
+       * @description The version of the consent text the app showed
+       * @example sheet-v1
+       */
+      textVersion: string;
+    };
+    TypeSwitchDto: {
+      enabled: boolean;
+    };
+    EngineTypesDto: {
+      favorite_back: components['schemas']['TypeSwitchDto'];
+    };
+    EngineQuietHoursDto: {
+      /**
+       * @description Start, Tunis time, 20:00-23:59
+       * @example 22:00
+       */
+      start: string;
+      /**
+       * @description End, Tunis time, 06:00-10:00; at least 8 hours in all
+       * @example 08:00
+       */
+      end: string;
+    };
+    EngineSettingsDto: {
+      types: components['schemas']['EngineTypesDto'];
+      quietHours: components['schemas']['EngineQuietHoursDto'];
+      maxPromotionalPerDay: number;
+      peoplePerBag: number;
+      waveIntervalMinutes: number;
+      maxWaves: number;
+      settleMinutes: number;
+      minMinutesBeforePickupEnds: number;
+      scarcityMaxLeft: number;
+    };
+    EngineSettingsResponseDto: {
+      version: number;
+      settings: components['schemas']['EngineSettingsDto'];
+      createdBy: string | null;
+      reason: string | null;
+      /** Format: date-time */
+      createdAt: string | null;
+      restoredFrom: number | null;
+    };
+    UpdateEngineSettingsDto: {
+      /** @description The version this change was made on; another save since is a 409 */
+      baseVersion: number;
+      reason: string;
+      settings: components['schemas']['EngineSettingsDto'];
+    };
+    EngineHistoryResponseDto: {
+      versions: components['schemas']['EngineSettingsResponseDto'][];
+    };
+    RollbackEngineSettingsDto: {
+      /** @description The version this change was made on; another save since is a 409 */
+      baseVersion: number;
+      reason: string;
+    };
+    CopySlotRuleDto: {
+      slot: string;
+      allowed: string[];
+      required: string[];
+      urgency: boolean;
+    };
+    CopyLimitsDto: {
+      title: number;
+      body: number;
+      lead: number;
+    };
+    EngineCopyResponseDto: {
+      version: number;
+      defaults: {
+        [key: string]: unknown;
+      };
+      override: {
+        [key: string]: unknown;
+      };
+      slots: components['schemas']['CopySlotRuleDto'][];
+      limits: components['schemas']['CopyLimitsDto'];
+    };
+    UpdateEngineCopyDto: {
+      /** @description The version this change was made on; another save since is a 409 */
+      baseVersion: number;
+      reason: string;
+      /** @description The admin wording by locale: { en: { title, body, phrases: { stockPlenty } } }. A slot left out is the code default. */
+      copy: {
+        [key: string]: unknown;
+      };
+    };
+    PreviewCopyDto: {
+      /** @description A draft to render instead of the stored wording */
+      copy?: {
+        [key: string]: unknown;
+      };
+    };
+    PreviewFormDto: {
+      locale: string;
+      slots: string[];
+      title: string;
+      body: string;
+      titleLength: number;
+      bodyLength: number;
+      /** @description Guard rules this form breaks */
+      failures: string[];
+    };
+    CopyViolationDto: {
+      field: string;
+      code: string;
+      params: {
+        [key: string]: unknown;
+      };
+      message: string;
+    };
+    CopyPreviewResponseDto: {
+      forms: components['schemas']['PreviewFormDto'][];
+      violations: components['schemas']['CopyViolationDto'][];
+    };
+    OfferCopyPreviewResponseDto: {
+      forms: components['schemas']['PreviewFormDto'][];
+      violations: components['schemas']['CopyViolationDto'][];
+      sendableNow: boolean;
+      /** @description Why it could not be sent now */
+      reason: string | null;
     };
     OrderIssueResponseDto: {
       /** @description Report id */
@@ -13043,6 +13332,7 @@ export interface operations {
           | 'season_prize_won'
           | 'season_qualify_reminder'
           | 'social_post_decided'
+          | 'favorite_back'
           | 'driver_new_order_nearby'
           | 'order_driver_assigned'
           | 'order_picked_up_by_driver'
@@ -13309,6 +13599,226 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  'NotificationConsentController_read_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConsentsResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationConsentController_decideFavoriteBack_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateFavoriteBackConsentDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConsentsResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_settings_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EngineSettingsResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_saveSettings_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateEngineSettingsDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EngineSettingsResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_history_api/v1': {
+    parameters: {
+      query?: {
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EngineHistoryResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_rollback_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        version: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RollbackEngineSettingsDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EngineSettingsResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_copy_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EngineCopyResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_saveCopy_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateEngineCopyDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EngineCopyResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_previewFixtures_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PreviewCopyDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CopyPreviewResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationEngineAdminController_previewOffer_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        offerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PreviewCopyDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OfferCopyPreviewResponseDto'];
+        };
       };
     };
   };
