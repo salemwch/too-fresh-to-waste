@@ -516,4 +516,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Le texte {slot} en {locale} contient plus d’un point d’exclamation. Gardez-en un au plus.',
   NOTIFICATION_COPY_LINK:
     'Le texte {slot} en {locale} contient un lien. La notification ouvre déjà l’offre : retirez-le.',
+  NOTIFICATION_QUIET_HOURS_INVALID:
+    'Les heures calmes doivent commencer entre {startMin} et {startMax} et finir entre {endMin} et {endMax}.',
+  NOTIFICATION_QUIET_HOURS_TOO_SHORT: 'Les heures calmes doivent durer au moins {hours} heures.',
 };

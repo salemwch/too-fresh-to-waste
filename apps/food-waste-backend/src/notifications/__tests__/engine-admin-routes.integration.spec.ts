@@ -1,0 +1,523 @@
+/**
+ * The engine's admin routes over HTTP on a real replica set: versions,
+ * conflicts, clamps, rollback, the wording with its translated refusals, and
+ * the previews. Real: the controller, EngineSettingsService, the facts loader,
+ * AdminOnlyGuard, the pipe, the filter and the envelope. Stand-ins: the
+ * sign-in (a fixed caller whose role each case sets) and Sentry.
+ *
+ *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/engine-admin-routes
+ */
+import { EstablishmentStatus, OfferStatus, UserRole } from '@foodwaste/shared';
+import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { type Connection, Types } from 'mongoose';
+
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { createAppValidationPipe } from '../../common/errors/validation-pipe';
+import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
+import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { SentryService } from '../../common/services/sentry.service';
+import {
+  Establishment,
+  EstablishmentSchema,
+} from '../../establishments/schemas/establishment.schema';
+import { Offer, OfferSchema } from '../../offers/schemas/offer.schema';
+import { NotificationEngineAdminController } from '../controllers/notification-engine-admin.controller';
+import { FavoriteBackFactsLoader } from '../engine/messages/favorite-back/favorite-back-facts.loader';
+import { DEFAULT_ENGINE_SETTINGS } from '../engine/settings/engine-settings';
+import { EngineSettingsService } from '../engine/settings/engine-settings.service';
+import {
+  NotificationEngineSettings,
+  NotificationEngineSettingsSchema,
+} from '../schemas/notification-engine-settings.schema';
+
+const MONGO_URI = requireMongoTestUri();
+type Json = Record<string, unknown>;
+const BASE = '/admin/notifications/engine';
+
+describe('engine admin routes (HTTP, real MongoDB)', () => {
+  let app: INestApplication;
+  let base: string;
+  let connection: Connection;
+  let role: UserRole;
+  let service: EngineSettingsService;
+  const adminId = new Types.ObjectId();
+  const sentry = { captureMessage: jest.fn(), captureException: jest.fn() };
+
+  const signedIn: CanActivate = {
+    canActivate: (ctx: ExecutionContext) => {
+      const req = ctx.switchToHttp().getRequest<{ user?: unknown }>();
+      req.user = { userId: adminId.toHexString(), email: 'admin@test.tn', role };
+      return true;
+    },
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        MongooseModule.forRoot(MONGO_URI, { dbName: `engine_admin_${Date.now()}` }),
+        MongooseModule.forFeature([
+          { name: NotificationEngineSettings.name, schema: NotificationEngineSettingsSchema },
+          { name: Offer.name, schema: OfferSchema },
+          { name: Establishment.name, schema: EstablishmentSchema },
+        ]),
+      ],
+      controllers: [NotificationEngineAdminController],
+      providers: [
+        EngineSettingsService,
+        FavoriteBackFactsLoader,
+        { provide: SentryService, useValue: sentry },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(signedIn)
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.useGlobalFilters(new AllExceptionsFilter());
+    app.useGlobalInterceptors(new TransformInterceptor());
+    app.useGlobalPipes(createAppValidationPipe());
+    await app.listen(0, '127.0.0.1');
+    base = await app.getUrl();
+    connection = moduleRef.get<Connection>(getConnectionToken());
+    service = moduleRef.get(EngineSettingsService);
+    // The unique version index decides the save race below.
+    await connection.model(NotificationEngineSettings.name).init();
+  }, 60_000);
+
+  afterAll(async () => {
+    await connection.dropDatabase();
+    await app.close();
+  });
+
+  const rows = () => connection.collection('notification_engine_settings');
+
+  beforeEach(async () => {
+    role = UserRole.ADMIN;
+    sentry.captureMessage.mockClear();
+    await rows().deleteMany({});
+  });
+
+  const call = async (
+    method: 'GET' | 'PUT' | 'POST',
+    path: string,
+    body?: unknown,
+    lang = 'en',
+  ) => {
+    const res = await fetch(`${base}${BASE}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', 'accept-language': lang },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: res.status, json: (await res.json()) as Json };
+  };
+  const data = (reply: { json: Json }) => reply.json['data'] as Json;
+  const saveSettings = async (baseVersion: number, settings: Json = {}, reason = 'test') => {
+    const reply = await call('PUT', '/settings', {
+      baseVersion,
+      reason,
+      settings: { ...DEFAULT_ENGINE_SETTINGS, ...settings },
+    });
+    return reply;
+  };
+  const everyLocale = (local: Json) => ({ en: local, fr: local, ar: local });
+
+  describe('who may call', () => {
+    it.each([UserRole.MODERATOR, UserRole.MERCHANT, UserRole.CONSUMER])(
+      'refuses a %s',
+      async who => {
+        role = who;
+
+        const reply = await call('GET', '/settings');
+
+        expect(reply.status).toBe(403);
+        expect(reply.json['code']).toBe('ADMIN_REQUIRED');
+      },
+    );
+  });
+
+  describe('settings', () => {
+    it('answers the code defaults as version 0 before any save', async () => {
+      const reply = await call('GET', '/settings');
+
+      expect(reply.status).toBe(200);
+      expect(data(reply)).toMatchObject({ version: 0, settings: DEFAULT_ENGINE_SETTINGS });
+    });
+
+    it('each save is a new version, with who saved it and why', async () => {
+      const first = await saveSettings(0, { maxWaves: 2 });
+      const second = await saveSettings(1, { maxWaves: 3 });
+
+      expect(first.status).toBe(200);
+      expect(data(first)).toMatchObject({
+        version: 1,
+        createdBy: adminId.toHexString(),
+        reason: 'test',
+      });
+      expect(data(second)).toMatchObject({ version: 2, settings: { maxWaves: 3 } });
+      expect(await rows().countDocuments({})).toBe(2);
+    });
+
+    it('a save on a stale version is a conflict and writes nothing', async () => {
+      await saveSettings(0);
+
+      const reply = await saveSettings(0, { maxWaves: 1 });
+
+      expect(reply.status).toBe(409);
+      expect(reply.json['code']).toBe('CONFLICT');
+      expect(await rows().countDocuments({})).toBe(1);
+    });
+
+    it('two saves on the same version at once: one row, the other is told to refresh', async () => {
+      // The loser meets the baseVersion check or the unique index, whichever the
+      // timing gives; the next case pins the index path on its own.
+      const replies = await Promise.all([
+        saveSettings(0, { maxWaves: 1 }),
+        saveSettings(0, { maxWaves: 2 }),
+      ]);
+
+      expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+      expect(await rows().countDocuments({})).toBe(1);
+    });
+
+    it('a save that read the latest version before another landed meets the unique index: 409, not 500', async () => {
+      await saveSettings(0, { maxWaves: 1 });
+      // This save reads "nothing saved yet", as it would have just before the
+      // first save's insert, so it passes the baseVersion check and its insert
+      // of version 1 is the duplicate key.
+      const stale = jest
+        .spyOn(service as unknown as { latest(): Promise<unknown> }, 'latest')
+        .mockResolvedValueOnce(null);
+
+      const reply = await saveSettings(0, { maxWaves: 2 });
+
+      expect(stale).toHaveBeenCalledTimes(1);
+      expect(reply.status).toBe(409);
+      expect(reply.json['code']).toBe('CONFLICT');
+      expect(await rows().countDocuments({})).toBe(1);
+      stale.mockRestore();
+    });
+
+    it.each([
+      [{ maxWaves: 6 }, 'settings.maxWaves', 'VALIDATION_MAX'],
+      [{ scarcityMaxLeft: 0 }, 'settings.scarcityMaxLeft', 'VALIDATION_MIN'],
+      [{ peoplePerBag: 2.5 }, 'settings.peoplePerBag', 'VALIDATION_INTEGER'],
+      [
+        { quietHours: { start: '19:00', end: '08:00' } },
+        'settings.quietHours',
+        'NOTIFICATION_QUIET_HOURS_INVALID',
+      ],
+      [
+        { quietHours: { start: '23:30', end: '06:00' } },
+        'settings.quietHours',
+        'NOTIFICATION_QUIET_HOURS_TOO_SHORT',
+      ],
+      [{ consentRequired: false }, 'settings.consentRequired', 'VALIDATION_NOT_ALLOWED'],
+      // The A/B settings are not in 1B: a client that still sends them is refused.
+      [{ holdoutPercent: 10 }, 'settings.holdoutPercent', 'VALIDATION_NOT_ALLOWED'],
+      [
+        { quietHours: { start: '22:00', end: '08:00', extra: 1 } },
+        'settings.quietHours.extra',
+        'VALIDATION_NOT_ALLOWED',
+      ],
+    ])('refuses %j (%s: %s) and writes nothing', async (settings, field, code) => {
+      const reply = await saveSettings(0, settings);
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['errors']).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field, code })]),
+      );
+      expect(await rows().countDocuments({})).toBe(0);
+    });
+
+    it("says why in the caller's language", async () => {
+      const reply = await call(
+        'PUT',
+        '/settings',
+        {
+          baseVersion: 0,
+          reason: 'x',
+          settings: { ...DEFAULT_ENGINE_SETTINGS, quietHours: { start: '23:30', end: '06:00' } },
+        },
+        'fr',
+      );
+
+      expect(reply.json['message']).toBe('Les heures calmes doivent durer au moins 8 heures.');
+    });
+
+    it('never applies a stored value outside the bounds, and reports it once', async () => {
+      await rows().insertOne({
+        version: 1,
+        settings: { ...DEFAULT_ENGINE_SETTINGS, maxPromotionalPerDay: 50 },
+        copy: {},
+        createdBy: adminId,
+        reason: 'edited by hand',
+        createdAt: new Date(),
+      });
+
+      const reply = await call('GET', '/settings');
+      await call('GET', '/settings');
+
+      expect(data(reply)).toMatchObject({ version: 1, settings: { maxPromotionalPerDay: 5 } });
+      expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('lists the history, newest first, within the limit', async () => {
+      await saveSettings(0, { maxWaves: 1 });
+      await saveSettings(1, { maxWaves: 2 });
+      await saveSettings(2, { maxWaves: 3 });
+
+      const reply = await call('GET', '/history?limit=2');
+
+      expect((data(reply)['versions'] as Json[]).map(v => v['version'])).toEqual([3, 2]);
+      expect((await call('GET', '/history?limit=51')).status).toBe(400);
+    });
+  });
+
+  describe('rollback', () => {
+    it('appends an older version as a new one', async () => {
+      await saveSettings(0, { maxWaves: 1 });
+      await saveSettings(1, { maxWaves: 4 });
+
+      const reply = await call('POST', '/rollback/1', {
+        baseVersion: 2,
+        reason: 'back to one wave',
+      });
+
+      expect(reply.status).toBe(200);
+      expect(data(reply)).toMatchObject({ version: 3, restoredFrom: 1, settings: { maxWaves: 1 } });
+      expect(await rows().countDocuments({})).toBe(3);
+    });
+
+    it('rolls back to the code defaults (version 0)', async () => {
+      await saveSettings(0, { maxWaves: 1 });
+
+      const reply = await call('POST', '/rollback/0', { baseVersion: 1, reason: 'reset' });
+
+      expect(data(reply)).toMatchObject({
+        version: 2,
+        restoredFrom: 0,
+        settings: DEFAULT_ENGINE_SETTINGS,
+      });
+    });
+
+    it('refuses a version that does not exist', async () => {
+      const reply = await call('POST', '/rollback/9', { baseVersion: 0, reason: 'x' });
+
+      expect(reply.status).toBe(404);
+      expect(reply.json).toMatchObject({
+        code: 'CONFIG_VERSION_NOT_FOUND',
+        params: { version: 9 },
+      });
+    });
+  });
+
+  describe('wording', () => {
+    it('reads the code wording, the empty override and what each slot may hold', async () => {
+      const reply = await call('GET', '/copy/favorite-back');
+
+      expect(data(reply)).toMatchObject({
+        version: 0,
+        override: {},
+        limits: { title: 50, body: 120, lead: 60 },
+      });
+      expect((data(reply)['defaults'] as Json)['en']).toMatchObject({
+        title: 'Your saved bag is back {emoji}',
+      });
+      expect(data(reply)['slots']).toContainEqual({
+        slot: 'pickupTomorrow',
+        allowed: ['from', 'until'],
+        required: ['until'],
+        urgency: false,
+      });
+    });
+
+    it('saves an override written in every language, as a new version', async () => {
+      const copy = everyLocale({ title: 'Back in stock {emoji}' });
+
+      const reply = await call('PUT', '/copy/favorite-back', {
+        baseVersion: 0,
+        reason: 'shorter title',
+        copy,
+      });
+
+      expect(reply.status).toBe(200);
+      expect(data(reply)).toMatchObject({ version: 1, override: copy });
+    });
+
+    it('"reset to default" is an override without the slot', async () => {
+      await call('PUT', '/copy/favorite-back', {
+        baseVersion: 0,
+        reason: 'x',
+        copy: everyLocale({ title: 'Back in stock {emoji}' }),
+      });
+
+      const reply = await call('PUT', '/copy/favorite-back', {
+        baseVersion: 1,
+        reason: 'reset',
+        copy: {},
+      });
+
+      expect(data(reply)).toMatchObject({ version: 2, override: {} });
+    });
+
+    it('refuses urgency outside the stock phrase, per language, translated', async () => {
+      const reply = await call(
+        'PUT',
+        '/copy/favorite-back',
+        { baseVersion: 0, reason: 'x', copy: everyLocale({ title: 'Hurry {emoji}' }) },
+        'fr',
+      );
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['errors']).toEqual(
+        ['en', 'fr', 'ar'].map(locale =>
+          expect.objectContaining({
+            field: `copy.${locale}.title`,
+            code: 'NOTIFICATION_COPY_URGENCY_WORD',
+            params: { slot: 'title', locale, word: 'hurry' },
+          }),
+        ),
+      );
+      expect((reply.json['errors'] as Json[])[1]?.['message']).toBe(
+        'Le texte title en fr utilise « hurry ». Les mots d’urgence ne sont permis que dans le texte « peu de paniers restants ».',
+      );
+      expect(await rows().countDocuments({})).toBe(0);
+    });
+
+    it('refuses a slot written in one language only', async () => {
+      const reply = await call('PUT', '/copy/favorite-back', {
+        baseVersion: 0,
+        reason: 'x',
+        copy: { fr: { phrases: { stockPlenty: '{left} paniers' } } },
+      });
+
+      expect((reply.json['errors'] as Json[]).map(e => [e['field'], e['code']])).toEqual([
+        ['copy.en.phrases.stockPlenty', 'NOTIFICATION_COPY_LOCALE_MISSING'],
+        ['copy.ar.phrases.stockPlenty', 'NOTIFICATION_COPY_LOCALE_MISSING'],
+      ]);
+    });
+
+    it('refuses admin text with bidi isolates', async () => {
+      const reply = await call('PUT', '/copy/favorite-back', {
+        baseVersion: 0,
+        reason: 'x',
+        copy: everyLocale({ title: 'Back \u2066in stock\u2069 {emoji}' }),
+      });
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['errors']).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: 'copy.en.title',
+            code: 'NOTIFICATION_COPY_HIDDEN_CHARACTERS',
+          }),
+        ]),
+      );
+      expect(await rows().countDocuments({})).toBe(0);
+    });
+
+    it('refuses an unknown slot and a text that is not text', async () => {
+      const reply = await call('PUT', '/copy/favorite-back', {
+        baseVersion: 0,
+        reason: 'x',
+        copy: { en: { phrases: { priceFree: 'x', priceOnly: 3 } } },
+      });
+
+      expect(reply.json['errors']).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: 'copy.en.phrases.priceFree',
+            code: 'VALIDATION_NOT_ALLOWED',
+          }),
+          expect.objectContaining({ field: 'copy.en.phrases.priceOnly', code: 'VALIDATION_TEXT' }),
+        ]),
+      );
+    });
+
+    it('a wording save keeps the settings, a settings save keeps the wording', async () => {
+      const copy = everyLocale({ title: 'Back in stock {emoji}' });
+      await saveSettings(0, { maxWaves: 2 });
+      await call('PUT', '/copy/favorite-back', { baseVersion: 1, reason: 'x', copy });
+      await saveSettings(2, { maxWaves: 4 });
+
+      expect(data(await call('GET', '/copy/favorite-back'))['override']).toEqual(copy);
+      expect(data(await call('GET', '/settings'))['settings']).toMatchObject({ maxWaves: 4 });
+    });
+  });
+
+  describe('preview', () => {
+    it('renders the 72 worst cases of the stored wording, all inside the limits', async () => {
+      const reply = await call('POST', '/copy/favorite-back/preview', {});
+
+      const forms = data(reply)['forms'] as Json[];
+      expect(forms).toHaveLength(72);
+      expect(forms.filter(f => (f['failures'] as unknown[]).length > 0)).toEqual([]);
+      expect(data(reply)['violations']).toEqual([]);
+    });
+
+    it('renders a draft without saving it, with its refusals translated', async () => {
+      const draft = everyLocale({ body: `{shop} {price} {pickup} ${'x'.repeat(90)}` });
+
+      const reply = await call('POST', '/copy/favorite-back/preview', { copy: draft }, 'ar');
+
+      expect(data(reply)['violations']).toContainEqual(
+        expect.objectContaining({
+          code: 'NOTIFICATION_COPY_TOO_LONG',
+          field: 'copy.en.body',
+          message: expect.stringContaining('body'),
+        }),
+      );
+      expect(await rows().countDocuments({})).toBe(0);
+    });
+
+    it('renders a hidden offer in every language, and says it cannot be sent now', async () => {
+      const shopId = new Types.ObjectId();
+      const offerId = new Types.ObjectId();
+      await connection.collection('establishments').insertOne({
+        _id: shopId,
+        name: 'Chez Ali',
+        type: 'bakery',
+        ownerId: new Types.ObjectId(),
+        status: EstablishmentStatus.ACTIVE,
+        isActive: true,
+        isDeleted: false,
+      });
+      await connection.collection('offers').insertOne({
+        _id: offerId,
+        establishmentId: shopId,
+        merchantId: new Types.ObjectId(),
+        status: OfferStatus.ACTIVE,
+        isActive: false,
+        isDeleted: false,
+        totalQuantity: 3,
+        reservedQuantity: 0,
+        soldQuantity: 0,
+        availableFrom: new Date(Date.now() - 3_600_000),
+        availableUntil: new Date(Date.now() + 3_600_000),
+        pickupTimeSlots: [{}],
+        pricing: { originalPrice: 20, discountedPrice: 7, currency: 'TND' },
+      });
+
+      const reply = await call('POST', `/copy/favorite-back/preview/${offerId.toHexString()}`, {});
+
+      expect(data(reply)['sendableNow']).toBe(false);
+      expect(data(reply)['reason']).toBe('not_orderable');
+      const forms = data(reply)['forms'] as Json[];
+      expect(forms.map(f => f['locale'])).toEqual(['en', 'fr', 'ar']);
+      expect(forms[0]?.['body']).toContain('Only 3 left at');
+      expect(forms[0]?.['body']).toContain('7.00 TND instead of 20.00 TND');
+    });
+
+    it.each([
+      ['not-an-id', 400, 'INVALID_ID'],
+      [new Types.ObjectId().toHexString(), 404, 'OFFER_NOT_FOUND'],
+    ])('answers %s with %p %s', async (id, status, code) => {
+      const reply = await call('POST', `/copy/favorite-back/preview/${id}`, {});
+
+      expect(reply.status).toBe(status);
+      expect(reply.json['code']).toBe(code);
+    });
+  });
+});

@@ -491,6 +491,9 @@ export const EN = {
     'The {slot} wording in {locale} has more than one exclamation mark. Keep one at most.',
   NOTIFICATION_COPY_LINK:
     'The {slot} wording in {locale} contains a link. The push already opens the offer, so remove it.',
+  NOTIFICATION_QUIET_HOURS_INVALID:
+    'Quiet hours must start between {startMin} and {startMax} and end between {endMin} and {endMax}.',
+  NOTIFICATION_QUIET_HOURS_TOO_SHORT: 'Quiet hours must last at least {hours} hours.',
 } as const;
 
 export type ErrorCode = keyof typeof EN;

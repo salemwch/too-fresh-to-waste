@@ -457,4 +457,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   NOTIFICATION_COPY_EXCLAMATION:
     'يحتوي نص {slot} في {locale} على أكثر من علامة تعجب. أبقِ علامة واحدة على الأكثر.',
   NOTIFICATION_COPY_LINK: 'يحتوي نص {slot} في {locale} على رابط. الإشعار يفتح العرض بنفسه، فاحذفه.',
+  NOTIFICATION_QUIET_HOURS_INVALID:
+    'يجب أن تبدأ ساعات الهدوء بين {startMin} و{startMax} وأن تنتهي بين {endMin} و{endMax}.',
+  NOTIFICATION_QUIET_HOURS_TOO_SHORT: 'يجب أن تدوم ساعات الهدوء {hours} ساعات على الأقل.',
 };

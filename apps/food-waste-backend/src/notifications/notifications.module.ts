@@ -11,16 +11,22 @@ import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
+import { EngineSettingsService } from './engine/settings/engine-settings.service';
 import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
 
 import { NOTIFICATION_JOB_OPTIONS, NOTIFICATION_QUEUE } from './notifications.constants';
 import { NotificationProcessor } from './processors/notification.processor';
 
+import { NotificationEngineAdminController } from './controllers/notification-engine-admin.controller';
 import { NotificationConsentController } from './controllers/notification-consent.controller';
 import { NotificationsController } from './controllers/notifications.controller';
 import { AdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { TrialExpiryListener } from './listeners/trial-expiry.listener';
+import {
+  NotificationEngineSettings,
+  NotificationEngineSettingsSchema,
+} from './schemas/notification-engine-settings.schema';
 import {
   NotificationPreference,
   NotificationPreferenceSchema,
@@ -56,6 +62,7 @@ import { TemplateService } from './services/template.service';
       { name: Notification.name, schema: NotificationSchema },
       { name: NotificationPreference.name, schema: NotificationPreferenceSchema },
       { name: NotificationTemplate.name, schema: NotificationTemplateSchema },
+      { name: NotificationEngineSettings.name, schema: NotificationEngineSettingsSchema },
       { name: OptOutRecord.name, schema: OptOutRecordSchema },
       { name: OptOutAudit.name, schema: OptOutAuditSchema },
       { name: User.name, schema: UserSchema },
@@ -65,7 +72,11 @@ import { TemplateService } from './services/template.service';
       { name: Order.name, schema: OrderSchema },
     ]),
   ],
-  controllers: [NotificationsController, NotificationConsentController],
+  controllers: [
+    NotificationsController,
+    NotificationConsentController,
+    NotificationEngineAdminController,
+  ],
   providers: [
     NotificationService,
     NotificationPreferencesService,
@@ -83,6 +94,7 @@ import { TemplateService } from './services/template.service';
     // Read only by the engine (not exported).
     FavoriteBackFactsLoader,
     FavoriteBackRecipientCheck,
+    EngineSettingsService,
   ],
   exports: [
     NotificationService,
@@ -95,6 +107,8 @@ import { TemplateService } from './services/template.service';
     NotificationAnalyticsService,
     PhoneValidatorService,
     OptOutManagerService,
+    // The wave planner (plan 1C) reads the engine settings through it.
+    EngineSettingsService,
     MongooseModule,
     // The notifications queue, for the jobs other modules queue on it (the
     // owed new-review email, the season winner push): one queue, one set of
