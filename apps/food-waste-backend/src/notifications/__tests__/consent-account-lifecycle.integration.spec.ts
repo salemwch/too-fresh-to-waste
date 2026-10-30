@@ -19,6 +19,11 @@ import {
   type NotificationPreferenceDocument,
   NotificationPreferenceSchema,
 } from '../schemas/notification-preference.schema';
+import {
+  NotificationSend,
+  type NotificationSendDocument,
+  NotificationSendSchema,
+} from '../schemas/notification-send.schema';
 
 const MONGO_URI = requireMongoTestUri();
 type Json = Record<string, unknown>;
@@ -44,6 +49,7 @@ const HISTORY = [
 describe('consent across closure, restore and erasure', () => {
   let connection: Connection;
   let model: Model<NotificationPreferenceDocument>;
+  let sends: Model<NotificationSendDocument>;
   let listener: AdminUserEventsListener;
 
   beforeAll(async () => {
@@ -57,7 +63,11 @@ describe('consent across closure, restore and erasure', () => {
       NotificationPreferenceSchema,
     ) as unknown as Model<NotificationPreferenceDocument>;
     await model.init();
-    listener = new AdminUserEventsListener(model);
+    sends = connection.model(
+      NotificationSend.name,
+      NotificationSendSchema,
+    ) as unknown as Model<NotificationSendDocument>;
+    listener = new AdminUserEventsListener(model, sends);
   }, 60_000);
 
   afterAll(async () => {
@@ -67,6 +77,7 @@ describe('consent across closure, restore and erasure', () => {
 
   beforeEach(async () => {
     await model.collection.deleteMany({});
+    await sends.collection.deleteMany({});
   });
 
   const closed = async (userId: Types.ObjectId, hardDelete = false): Promise<void> => {
@@ -175,5 +186,29 @@ describe('consent across closure, restore and erasure', () => {
     await restored(userId);
 
     expect((await doc(userId))?.['consents']).toEqual(GRANTED);
+  });
+
+  it("an erasure removes the person's sends and nobody else's; a closure keeps them", async () => {
+    const closedOnly = await seed();
+    const erased = await seed();
+    const bystander = new Types.ObjectId();
+    const row = (userId: Types.ObjectId) => ({
+      type: 'favorite_back',
+      userId,
+      offerId: new Types.ObjectId(),
+      sendKey: `favorite_back:${userId.toHexString()}:x:2026-10-29`,
+      holdsKey: true,
+      status: 'sent',
+      dueAt: new Date(),
+      devices: [],
+    });
+    await sends.collection.insertMany([row(closedOnly), row(erased), row(bystander)]);
+
+    await closed(closedOnly);
+    await closed(erased, true);
+
+    expect(await sends.collection.countDocuments({ userId: closedOnly })).toBe(1);
+    expect(await sends.collection.countDocuments({ userId: erased })).toBe(0);
+    expect(await sends.collection.countDocuments({ userId: bystander })).toBe(1);
   });
 });

@@ -22,12 +22,14 @@ const restored = (id = USER_ID): AdminUserRestoredEvent =>
 describe('NotificationsAdminUserEventsListener', () => {
   let listener: AdminUserEventsListener;
   let mockPrefModel: { updateOne: jest.Mock };
+  let mockSendModel: { deleteMany: jest.Mock };
 
   beforeEach(() => {
     mockPrefModel = {
       updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
     };
-    listener = new AdminUserEventsListener(mockPrefModel as never);
+    mockSendModel = { deleteMany: jest.fn().mockResolvedValue({ deletedCount: 0 }) };
+    listener = new AdminUserEventsListener(mockPrefModel as never, mockSendModel as never);
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -85,12 +87,16 @@ describe('NotificationsAdminUserEventsListener', () => {
           },
         },
       );
+      expect(mockSendModel.deleteMany).toHaveBeenCalledWith({
+        userId: new Types.ObjectId(USER_ID),
+      });
     });
 
     it('a closure alone erases nothing', async () => {
       await listener.handleUserDeletedLegacy(deleted());
 
       expect(mockPrefModel.updateOne).toHaveBeenCalledTimes(1);
+      expect(mockSendModel.deleteMany).not.toHaveBeenCalled();
     });
 
     it('does not throw when the database fails', async () => {

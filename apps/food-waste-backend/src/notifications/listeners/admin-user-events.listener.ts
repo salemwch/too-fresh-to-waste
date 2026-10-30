@@ -11,6 +11,7 @@ import {
   NotificationPreference,
   NotificationPreferenceDocument,
 } from '../schemas/notification-preference.schema';
+import { NotificationSend, NotificationSendDocument } from '../schemas/notification-send.schema';
 
 @Injectable()
 export class AdminUserEventsListener {
@@ -19,6 +20,8 @@ export class AdminUserEventsListener {
   constructor(
     @InjectModel(NotificationPreference.name)
     private readonly prefModel: Model<NotificationPreferenceDocument>,
+    @InjectModel(NotificationSend.name)
+    private readonly sendModel: Model<NotificationSendDocument>,
   ) {}
 
   // ============================================
@@ -30,6 +33,7 @@ export class AdminUserEventsListener {
     await this.sanitizeUserPreferences(event.userId);
     if (event.hardDelete) {
       await this.eraseConsentRecords(event.userId);
+      await this.eraseSends(event.userId);
     }
   }
 
@@ -143,6 +147,15 @@ export class AdminUserEventsListener {
       );
     } catch (error) {
       this.logger.error(`Failed to erase notification consent for user ${userId}`, error);
+    }
+  }
+
+  /** Who was told what and when, by device hash: removed with the account. */
+  private async eraseSends(userId: string): Promise<void> {
+    try {
+      await this.sendModel.deleteMany({ userId: new Types.ObjectId(userId) });
+    } catch (error) {
+      this.logger.error(`Failed to erase notification sends for user ${userId}`, error);
     }
   }
 }

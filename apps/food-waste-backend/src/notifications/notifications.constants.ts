@@ -55,6 +55,28 @@ export const OWED_NOTICE_JOB_OPTIONS = {
   removeOnFail: true,
 };
 
+/** The job, on the notifications queue, that runs one `notification_sends` row (`NotificationEngine.process`). */
+export const ENGINE_SEND_JOB = 'engine-send';
+
+export interface EngineSendJob {
+  sendId: string;
+}
+
+/**
+ * One attempt, removed either way: the row, not the job, retries (with its
+ * own delays and its own record of which devices answered), and a kept job
+ * would hold its id against the sweep.
+ */
+export const ENGINE_SEND_JOB_OPTIONS = {
+  attempts: 1,
+  removeOnComplete: true,
+  removeOnFail: true,
+};
+
+/** One job per row and due time: the sweep re-queuing a row whose job still waits is a no-op. Hyphens only. */
+export const engineSendJobId = (sendId: string, dueAt: Date): string =>
+  `engine-send-${sendId}-${dueAt.getTime()}`;
+
 /**
  * Failures a retry cannot change. The processor completes these jobs instead
  * of throwing: retrying would reach the same answer four more times and save a

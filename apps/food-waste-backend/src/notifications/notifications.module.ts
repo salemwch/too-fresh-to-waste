@@ -14,6 +14,8 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 import { EngineSettingsService } from './engine/settings/engine-settings.service';
 import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
+import { NotificationEngine } from './engine/notification-engine.service';
+import { PromotionalCapService } from './engine/promotional-cap.service';
 
 import { NOTIFICATION_JOB_OPTIONS, NOTIFICATION_QUEUE } from './notifications.constants';
 import { NotificationProcessor } from './processors/notification.processor';
@@ -31,6 +33,7 @@ import {
   NotificationPreference,
   NotificationPreferenceSchema,
 } from './schemas/notification-preference.schema';
+import { NotificationSend, NotificationSendSchema } from './schemas/notification-send.schema';
 import {
   NotificationTemplate,
   NotificationTemplateSchema,
@@ -63,6 +66,7 @@ import { TemplateService } from './services/template.service';
       { name: NotificationPreference.name, schema: NotificationPreferenceSchema },
       { name: NotificationTemplate.name, schema: NotificationTemplateSchema },
       { name: NotificationEngineSettings.name, schema: NotificationEngineSettingsSchema },
+      { name: NotificationSend.name, schema: NotificationSendSchema },
       { name: OptOutRecord.name, schema: OptOutRecordSchema },
       { name: OptOutAudit.name, schema: OptOutAuditSchema },
       { name: User.name, schema: UserSchema },
@@ -95,6 +99,8 @@ import { TemplateService } from './services/template.service';
     FavoriteBackFactsLoader,
     FavoriteBackRecipientCheck,
     EngineSettingsService,
+    PromotionalCapService,
+    NotificationEngine,
   ],
   exports: [
     NotificationService,
@@ -109,6 +115,8 @@ import { TemplateService } from './services/template.service';
     OptOutManagerService,
     // The wave planner (plan 1C) reads the engine settings through it.
     EngineSettingsService,
+    // The wave planner (plan 1C) plans sends through it.
+    NotificationEngine,
     MongooseModule,
     // The notifications queue, for the jobs other modules queue on it (the
     // owed new-review email, the season winner push): one queue, one set of

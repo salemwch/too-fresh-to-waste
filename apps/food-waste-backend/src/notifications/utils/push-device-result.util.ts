@@ -4,7 +4,15 @@ import { NotificationFailure } from '../notifications.constants';
 
 import type { NotificationResult } from '../interfaces/notification.interfaces';
 
-export type DeviceResultKind = 'accepted' | 'invalid' | 'transient' | 'error' | 'ambiguous';
+/** One device's answer to one send: the list the ledger schema stores, and the type. */
+export const DEVICE_RESULT_KINDS = [
+  'accepted',
+  'invalid',
+  'transient',
+  'error',
+  'ambiguous',
+] as const;
+export type DeviceResultKind = (typeof DEVICE_RESULT_KINDS)[number];
 
 export interface DeviceDispatchResult {
   /** sha256 hex of the FCM token: the token itself is never stored or logged. */

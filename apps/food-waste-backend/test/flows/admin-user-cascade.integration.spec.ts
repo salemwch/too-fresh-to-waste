@@ -61,6 +61,10 @@ import {
   NotificationPreferenceSchema,
   type NotificationPreferenceDocument,
 } from '../../src/notifications/schemas/notification-preference.schema';
+import {
+  NotificationSend,
+  NotificationSendSchema,
+} from '../../src/notifications/schemas/notification-send.schema';
 import { AdminUserEventsListener as ReviewsListener } from '../../src/reviews/listeners/admin-user-events.listener';
 import {
   Establishment,
@@ -225,7 +229,10 @@ describe('Admin delete / restore cascade - string event ids against ObjectId-sto
         { emit: jest.fn().mockResolvedValue(undefined) } as never,
       ),
     );
-    notifications = new NotificationsListener(prefModel);
+    notifications = new NotificationsListener(
+      prefModel,
+      connection.model(NotificationSend.name, NotificationSendSchema) as never,
+    );
     reviews = new ReviewsListener(reviewModel, establishmentModel);
   });
 
