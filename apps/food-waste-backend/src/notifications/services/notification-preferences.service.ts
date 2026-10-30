@@ -12,6 +12,26 @@ import {
 } from '../schemas/notification-preference.schema';
 import { NotificationChannel } from '../types/notification.types';
 
+/** The fields a new preference document starts with: today's defaults, unchanged. */
+function defaultPreferenceFields() {
+  return {
+    channels: {
+      [NotificationChannel.ORDER_UPDATES]: { push: true, email: true, sms: false },
+      [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
+      [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
+      [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
+      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
+      [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
+    },
+    globalPushEnabled: true,
+    globalEmailEnabled: true,
+    globalSmsEnabled: false,
+    deviceTokens: [],
+    quietHours: { enabled: false, startTime: '22:00', endTime: '08:00', timezone: 'UTC' },
+    locationPreferences: { radius: 5, enableNearbyOffers: true, savedLocations: [] },
+  };
+}
+
 @Injectable()
 export class NotificationPreferencesService {
   private readonly logger = new Logger(NotificationPreferencesService.name);
@@ -21,22 +41,49 @@ export class NotificationPreferencesService {
     private readonly preferencesModel: Model<NotificationPreferenceDocument>,
   ) {}
 
-  async getPreferences(userId: string) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
+  /**
+   * The user's preference document, created with the defaults on first use in
+   * one upsert. Every first-time reader comes through here, so two at once (a
+   * phone and a tablet signing in together) cannot both insert: the unique
+   * userId index lets one in, and the other's E11000 re-reads the row it lost
+   * to. An existing document is never written: only $setOnInsert, and
+   * `timestamps: false`, because the schema's `timestamps: true` would
+   * otherwise add `$set: { updatedAt }` to every call, turning each read into
+   * a write. The timestamps a new document needs are inserted with it.
+   */
+  async ensurePreferences(userId: string): Promise<NotificationPreferenceDocument> {
+    const filter = { userId: new Types.ObjectId(userId) };
+    const now = new Date();
+    try {
+      const preferences = await this.preferencesModel
+        .findOneAndUpdate(
+          filter,
+          { $setOnInsert: { ...defaultPreferenceFields(), createdAt: now, updatedAt: now } },
+          { upsert: true, new: true, timestamps: false },
+        )
+        .orFail()
+        .exec();
+      return preferences;
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) {
+        throw error;
+      }
+      const existing = await this.preferencesModel.findOne(filter).exec();
+      if (existing === null) {
+        throw error;
+      }
+      return existing;
+    }
+  }
 
-    preferences ??= await this.createDefaultPreferences(userId);
+  async getPreferences(userId: string) {
+    const preferences = await this.ensurePreferences(userId);
 
     return preferences;
   }
 
   async updatePreferences(userId: string, updateDto: UpdateNotificationPreferencesDto) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
+    const preferences = await this.ensurePreferences(userId);
 
     // Update fields if provided
     if (updateDto.channels !== undefined) {
@@ -91,18 +138,7 @@ export class NotificationPreferencesService {
    */
   async addDeviceToken(userId: string, deviceToken: string) {
     const owner = new Types.ObjectId(userId);
-    if (!(await this.preferencesModel.exists({ userId: owner }))) {
-      try {
-        await this.createDefaultPreferences(userId);
-      } catch (error) {
-        // Two first registrations at once (a user's phone and tablet signing
-        // in together): the unique userId index lets one create the row and
-        // the other meets E11000. The row is there, so carry on to the update.
-        if (!isDuplicateKeyError(error)) {
-          throw error;
-        }
-      }
-    }
+    await this.ensurePreferences(userId);
     // A phone that signs in as another user can stay in the previous user's
     // list (their sign-out call is best effort), and that user's pushes would
     // then show on it: the token belongs to whoever registered it last. A plain
@@ -171,11 +207,7 @@ export class NotificationPreferencesService {
     channel: NotificationChannel,
     types: { push?: boolean; email?: boolean; sms?: boolean },
   ) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
+    const preferences = await this.ensurePreferences(userId);
 
     const currentChannelPrefs = preferences.channels.get(channel) ?? {
       push: true,
@@ -197,11 +229,7 @@ export class NotificationPreferencesService {
     channel: NotificationChannel,
     types: { push?: boolean; email?: boolean; sms?: boolean },
   ) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
+    const preferences = await this.ensurePreferences(userId);
 
     const currentChannelPrefs = preferences.channels.get(channel) ?? {
       push: true,
@@ -233,11 +261,7 @@ export class NotificationPreferencesService {
       throw new Error('Invalid quiet hours configuration provided');
     }
 
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
+    const preferences = await this.ensurePreferences(userId);
 
     preferences.quietHours = validatedQuietHours;
 
@@ -259,11 +283,7 @@ export class NotificationPreferencesService {
       radius: number;
     },
   ) {
-    let preferences = await this.preferencesModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
-
-    preferences ??= await this.createDefaultPreferences(userId);
+    const preferences = await this.ensurePreferences(userId);
 
     preferences.locationPreferences ??= {
       radius: 5,
@@ -281,7 +301,7 @@ export class NotificationPreferencesService {
       .exec();
 
     if (!preferences?.locationPreferences) {
-      return preferences ?? this.createDefaultPreferences(userId);
+      return preferences ?? this.ensurePreferences(userId);
     }
 
     preferences.locationPreferences.savedLocations =
@@ -628,41 +648,5 @@ export class NotificationPreferencesService {
       );
       return null;
     }
-  }
-
-  private async createDefaultPreferences(userId: string) {
-    const defaultChannels = new Map([
-      [NotificationChannel.ORDER_UPDATES, { push: true, email: true, sms: false }],
-      [NotificationChannel.PICKUP_REMINDERS, { push: true, email: true, sms: true }],
-      [NotificationChannel.OFFERS, { push: true, email: false, sms: false }],
-      [NotificationChannel.MARKETING, { push: false, email: true, sms: false }],
-      [NotificationChannel.SECURITY, { push: true, email: true, sms: true }],
-      [NotificationChannel.ADMIN, { push: true, email: true, sms: false }],
-    ]);
-
-    const preferences = new this.preferencesModel({
-      userId: new Types.ObjectId(userId),
-      channels: defaultChannels,
-      globalPushEnabled: true,
-      globalEmailEnabled: true,
-      globalSmsEnabled: false,
-      deviceTokens: [],
-      quietHours: {
-        enabled: false,
-        startTime: '22:00',
-        endTime: '08:00',
-        timezone: 'UTC',
-      },
-      locationPreferences: {
-        radius: 5,
-        enableNearbyOffers: true,
-        savedLocations: [],
-      },
-    });
-
-    await preferences.save();
-    this.logger.log(`Created default preferences for user ${userId}`);
-
-    return preferences;
   }
 }

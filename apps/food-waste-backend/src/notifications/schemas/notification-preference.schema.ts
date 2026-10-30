@@ -1,9 +1,81 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
+import {
+  CONSENT_CLIENT_SOURCES,
+  CONSENT_DECISIONS,
+  type ConsentClientSource,
+  type ConsentDecision,
+  PUSH_CONSENT_SOURCES,
+  PUSH_CONSENT_STATUSES,
+  type PushConsentSource,
+  type PushConsentStatus,
+} from '../consent/favorite-back-consent';
 import { NotificationChannel } from '../types/notification.types';
+import { DEVICE_OS_PERMISSIONS, type DeviceOsPermission } from '../utils/push-device-result.util';
 
 export type NotificationPreferenceDocument = NotificationPreference & Document;
+
+@Schema({ _id: false })
+export class FavoriteBackConsentRecord {
+  @Prop({ type: String, enum: PUSH_CONSENT_STATUSES, required: true })
+  status!: PushConsentStatus;
+
+  @Prop({ type: String, enum: PUSH_CONSENT_SOURCES })
+  source?: PushConsentSource;
+
+  @Prop({ type: String })
+  textVersion?: string;
+
+  @Prop({ type: Date })
+  updatedAt?: Date;
+
+  @Prop({ type: Date })
+  snoozedUntil?: Date;
+}
+const FavoriteBackConsentRecordSchema = SchemaFactory.createForClass(FavoriteBackConsentRecord);
+
+@Schema({ _id: false })
+export class NotificationConsents {
+  @Prop({ type: FavoriteBackConsentRecordSchema })
+  favoriteBack?: FavoriteBackConsentRecord;
+}
+const NotificationConsentsSchema = SchemaFactory.createForClass(NotificationConsents);
+
+@Schema({ _id: false })
+export class ConsentHistoryEntry {
+  @Prop({ type: String, enum: ['favoriteBack'], required: true })
+  consent!: 'favoriteBack';
+
+  @Prop({ type: String, enum: CONSENT_DECISIONS, required: true })
+  decision!: ConsentDecision;
+
+  @Prop({ type: String, enum: CONSENT_CLIENT_SOURCES, required: true })
+  source!: ConsentClientSource;
+
+  @Prop({ type: String, required: true })
+  textVersion!: string;
+
+  @Prop({ type: Date, required: true })
+  at!: Date;
+}
+const ConsentHistoryEntrySchema = SchemaFactory.createForClass(ConsentHistoryEntry);
+
+@Schema({ _id: false })
+export class DeviceStateEntry {
+  @Prop({ type: String, required: true })
+  tokenHash!: string;
+
+  @Prop({ type: String, enum: DEVICE_OS_PERMISSIONS, required: true })
+  osPermission!: DeviceOsPermission;
+
+  @Prop({ type: String })
+  platform?: string;
+
+  @Prop({ type: Date, required: true })
+  updatedAt!: Date;
+}
+const DeviceStateEntrySchema = SchemaFactory.createForClass(DeviceStateEntry);
 
 @Schema({
   timestamps: true,
@@ -71,6 +143,35 @@ export class NotificationPreference {
 
   @Prop({ type: [String], default: [] })
   deviceTokens!: string[];
+
+  /** Explicit promotional consent (Apple 4.5.4), read through favoriteBackConsentOf. */
+  @Prop({ type: NotificationConsentsSchema, default: undefined })
+  consents?: NotificationConsents | undefined;
+
+  /** Each consent decision with the text version shown, newest last (CONSENT_HISTORY_MAX). */
+  @Prop({ type: [ConsentHistoryEntrySchema], default: undefined })
+  consentHistory?: ConsentHistoryEntry[] | undefined;
+
+  /**
+   * The consents an account closure cleared, put back by a restore. Null when
+   * the account had none. Present only between a closure and its restore.
+   */
+  @Prop({ type: Object, default: undefined })
+  preDeletionConsents?: Record<string, unknown> | null | undefined;
+
+  /**
+   * What each device last reported, by token hash (never the token), the
+   * NOTIFICATION_DEVICE_TOKENS_MAX most recent, in registration order.
+   */
+  @Prop({ type: [DeviceStateEntrySchema], default: [] })
+  deviceState!: DeviceStateEntry[];
+
+  /** The Tunis day `promotionalCount` counts reserved promotional pushes for. */
+  @Prop({ type: String, default: undefined })
+  promotionalDay?: string | undefined;
+
+  @Prop({ type: Number, default: undefined })
+  promotionalCount?: number | undefined;
 
   @Prop()
   language?: string;

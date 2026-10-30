@@ -14,6 +14,7 @@ import {
   classifyFcmError,
   type DeviceDispatchResult,
   hashToken,
+  latestUnique,
   legacyResultOf,
   type PushDispatchOptions,
 } from '../utils/push-device-result.util';
@@ -27,11 +28,6 @@ import type {
   TokenMessage,
   TopicMessage,
 } from 'firebase-admin/messaging';
-
-/** The tokens once each, in the order of their last occurrence: the most recent registration is the one that counts. */
-function latestUnique(tokens: readonly string[]): string[] {
-  return [...new Set([...tokens].reverse())].reverse();
-}
 
 @Injectable()
 export class PushNotificationService implements INotificationProvider {

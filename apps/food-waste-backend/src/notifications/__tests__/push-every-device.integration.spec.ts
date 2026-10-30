@@ -400,11 +400,8 @@ describe('a push to every device', () => {
 
     it('a failure to create the row that is not a duplicate is not swallowed', async () => {
       const userId = new Types.ObjectId().toHexString();
-      const create = jest
-        .spyOn(
-          preferences as unknown as { createDefaultPreferences: () => Promise<unknown> },
-          'createDefaultPreferences',
-        )
+      const ensure = jest
+        .spyOn(preferences, 'ensurePreferences')
         .mockRejectedValueOnce(new Error('connection lost'));
 
       try {
@@ -413,7 +410,7 @@ describe('a push to every device', () => {
         );
         expect(await preferencesModel.countDocuments({})).toBe(0);
       } finally {
-        create.mockRestore();
+        ensure.mockRestore();
       }
     });
   });
@@ -517,6 +514,11 @@ describe('a push to every device', () => {
         ...args: Parameters<typeof update>
       ) => {
         const query = update(...args);
+        // ensurePreferences also upserts through findOneAndUpdate; only the registration's
+        // pipeline update (an array) is the write whose timing this case watches.
+        if (!Array.isArray(args[1])) {
+          return query;
+        }
         const exec = query.exec.bind(query);
         query.exec = (async () => {
           rowAtUpdate.push(await storedTokens(b));

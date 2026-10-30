@@ -1,0 +1,165 @@
+/**
+ * A user's preference document is created on first use by one upsert,
+ * whoever reads first: the settings screen, a channel switch or a device
+ * registration. Real: NotificationPreferencesService and its collection on a
+ * replica set (the unique userId index decides every race).
+ *
+ *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/ensure-preferences
+ */
+import mongoose, { type Connection, type Model, Types } from 'mongoose';
+
+import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import {
+  NotificationPreference,
+  type NotificationPreferenceDocument,
+  NotificationPreferenceSchema,
+} from '../schemas/notification-preference.schema';
+import { NotificationPreferencesService } from '../services/notification-preferences.service';
+import { NotificationChannel } from '../types/notification.types';
+
+const MONGO_URI = requireMongoTestUri();
+const quietLogger = () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() });
+const duplicateKey = () => Object.assign(new Error('E11000 duplicate key error'), { code: 11000 });
+
+describe('the preference document, created on first use', () => {
+  let connection: Connection;
+  let model: Model<NotificationPreferenceDocument>;
+  let preferences: NotificationPreferencesService;
+
+  beforeAll(async () => {
+    connection = mongoose.createConnection(MONGO_URI, {
+      dbName: `ensure_preferences_${Date.now()}`,
+      serverSelectionTimeoutMS: 8000,
+    });
+    await connection.asPromise();
+    model = connection.model(
+      NotificationPreference.name,
+      NotificationPreferenceSchema,
+    ) as unknown as Model<NotificationPreferenceDocument>;
+    await model.init();
+    preferences = new NotificationPreferencesService(model);
+    Object.assign(preferences, { logger: quietLogger() });
+  }, 60_000);
+
+  afterAll(async () => {
+    await connection.dropDatabase();
+    await connection.close();
+  });
+
+  beforeEach(async () => {
+    jest.restoreAllMocks();
+    await model.collection.deleteMany({});
+  });
+
+  const stored = async (userId: string) => {
+    const row = await model.collection.findOne({ userId: new Types.ObjectId(userId) } as never);
+    return row;
+  };
+
+  it('creates the defaults on the first read, once', async () => {
+    const userId = new Types.ObjectId().toHexString();
+
+    const first = await preferences.getPreferences(userId);
+    const second = await preferences.getPreferences(userId);
+
+    expect(String(second._id)).toBe(String(first._id));
+    expect(await model.countDocuments({})).toBe(1);
+    expect(first.createdAt).toBeInstanceOf(Date);
+    // The second read wrote nothing: an upsert with timestamps on would $set updatedAt every time.
+    expect(second.updatedAt?.getTime()).toBe(first.updatedAt?.getTime());
+    expect(first.globalPushEnabled).toBe(true);
+    expect(first.globalEmailEnabled).toBe(true);
+    expect(first.globalSmsEnabled).toBe(false);
+    expect(first.channels.get(NotificationChannel.OFFERS)).toMatchObject({
+      push: true,
+      email: false,
+      sms: false,
+    });
+    expect(first.quietHours).toEqual({
+      enabled: false,
+      startTime: '22:00',
+      endTime: '08:00',
+      timezone: 'UTC',
+    });
+    expect(first.deviceTokens).toEqual([]);
+  });
+
+  it('never writes a document that exists, not even its updatedAt', async () => {
+    const userId = new Types.ObjectId();
+    const written = new Date('2026-01-15T09:00:00.000Z');
+    await model.collection.insertOne({
+      userId,
+      globalPushEnabled: false,
+      channels: { offers: { push: false, email: false, sms: false } },
+      deviceTokens: ['kept'],
+      createdAt: written,
+      updatedAt: written,
+    } as never);
+
+    await preferences.ensurePreferences(userId.toHexString());
+    await preferences.ensurePreferences(userId.toHexString());
+
+    const doc = await stored(userId.toHexString());
+    expect(doc).toMatchObject({
+      globalPushEnabled: false,
+      channels: { offers: { push: false } },
+      deviceTokens: ['kept'],
+    });
+    // toMatchObject above cannot see an added $set; the timestamps can.
+    expect(doc?.['updatedAt']).toEqual(written);
+    expect(doc?.['createdAt']).toEqual(written);
+  });
+
+  it('leaves one document per user when first readers race, and none of them fails', async () => {
+    const userIds = Array.from({ length: 10 }, () => new Types.ObjectId().toHexString());
+
+    const answers = await Promise.allSettled(
+      userIds.flatMap((userId, i) => [
+        preferences.getPreferences(userId),
+        preferences.enableChannel(userId, NotificationChannel.OFFERS, { push: true }),
+        preferences.addDeviceToken(userId, `phone-${i}`),
+      ]),
+    );
+
+    expect(answers.filter(answer => answer.status === 'rejected')).toEqual([]);
+    expect(await model.countDocuments({})).toBe(userIds.length);
+    for (const [i, userId] of userIds.entries()) {
+      expect((await stored(userId))?.['deviceTokens']).toEqual([`phone-${i}`]);
+    }
+  });
+
+  it('re-reads the row a lost race left behind', async () => {
+    const userId = new Types.ObjectId();
+    const winner = new Types.ObjectId();
+    jest.spyOn(model, 'findOneAndUpdate').mockReturnValueOnce({
+      orFail: () => ({
+        exec: async () => {
+          await model.collection.insertOne({ _id: winner, userId, deviceTokens: [] } as never);
+          throw duplicateKey();
+        },
+      }),
+    } as never);
+
+    const preferencesDoc = await preferences.ensurePreferences(userId.toHexString());
+
+    expect(String(preferencesDoc._id)).toBe(String(winner));
+    expect(await model.countDocuments({})).toBe(1);
+  });
+
+  it('raises a failure that is not a duplicate, even when the row exists', async () => {
+    const userId = new Types.ObjectId();
+    await model.collection.insertOne({ userId, deviceTokens: [] } as never);
+    jest.spyOn(model, 'findOneAndUpdate').mockReturnValueOnce({
+      orFail: () => ({
+        exec: async () => {
+          await Promise.resolve();
+          throw new Error('connection lost');
+        },
+      }),
+    } as never);
+
+    await expect(preferences.ensurePreferences(userId.toHexString())).rejects.toThrow(
+      'connection lost',
+    );
+  });
+});

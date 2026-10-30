@@ -26,6 +26,9 @@ export const USER_CONSENT_RECORDS_MAX = 50;
 /** `NotificationPreference.deviceTokens` — the devices a push reaches: a user's most recent registrations. */
 export const NOTIFICATION_DEVICE_TOKENS_MAX = 10;
 
+/** `NotificationPreference.consentHistory`: the evidence of each consent decision, newest last. */
+export const CONSENT_HISTORY_MAX = 20;
+
 /**
  * `loyaltyAccount.reviewTracking.reviewedOrderIds` — the set of orders a user
  * has already earned review points for.
