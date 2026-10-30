@@ -51,7 +51,12 @@ describe('NotificationsAdminUserEventsListener', () => {
                   },
                 ],
               },
+              preDeletionConsents: {
+                $ifNull: ['$preDeletionConsents', { $ifNull: ['$consents', null] }],
+              },
+              consents: '$$REMOVE',
               deviceTokens: { $literal: [] },
+              deviceState: { $literal: [] },
               globalPushEnabled: false,
               globalEmailEnabled: false,
               globalSmsEnabled: false,
@@ -59,6 +64,33 @@ describe('NotificationsAdminUserEventsListener', () => {
           },
         ],
       );
+    });
+
+    it('an erasure removes the consent records after the closure write', async () => {
+      await listener.handleUserDeletedLegacy(
+        new AdminUserDeletedEvent(USER_ID, 'admin-1', 'admin@test.com', true, 'test'),
+      );
+
+      expect(mockPrefModel.updateOne).toHaveBeenCalledTimes(2);
+      expect(mockPrefModel.updateOne).toHaveBeenLastCalledWith(
+        { userId: new Types.ObjectId(USER_ID) },
+        {
+          $unset: {
+            consents: '',
+            consentHistory: '',
+            preDeletionConsents: '',
+            deviceState: '',
+            promotionalDay: '',
+            promotionalCount: '',
+          },
+        },
+      );
+    });
+
+    it('a closure alone erases nothing', async () => {
+      await listener.handleUserDeletedLegacy(deleted());
+
+      expect(mockPrefModel.updateOne).toHaveBeenCalledTimes(1);
     });
 
     it('does not throw when the database fails', async () => {
@@ -84,9 +116,10 @@ describe('NotificationsAdminUserEventsListener', () => {
               globalPushEnabled: { $ifNull: ['$preDeletionChannels.globalPushEnabled', false] },
               globalEmailEnabled: { $ifNull: ['$preDeletionChannels.globalEmailEnabled', true] },
               globalSmsEnabled: { $ifNull: ['$preDeletionChannels.globalSmsEnabled', false] },
+              consents: { $ifNull: ['$preDeletionConsents', '$$REMOVE'] },
             },
           },
-          { $unset: 'preDeletionChannels' },
+          { $unset: ['preDeletionChannels', 'preDeletionConsents'] },
         ],
       );
     });

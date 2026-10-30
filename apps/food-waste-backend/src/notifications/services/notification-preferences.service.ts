@@ -11,6 +11,7 @@ import {
   NotificationPreferenceDocument,
 } from '../schemas/notification-preference.schema';
 import { NotificationChannel } from '../types/notification.types';
+import { type DeviceReport, DEVICE_PLATFORMS, hashToken } from '../utils/push-device-result.util';
 
 /** The fields a new preference document starts with: today's defaults, unchanged. */
 function defaultPreferenceFields() {
@@ -130,49 +131,49 @@ export class NotificationPreferencesService {
   }
 
   /**
-   * Registers a device: the token is released from every other user, then
-   * moves to the end of this user's list (most recent) and only the
-   * NOTIFICATION_DEVICE_TOKENS_MAX most recent are kept, in one atomic update.
-   * The token is a $literal there, so a value starting with "$" is never read
-   * as a field.
+   * Registers a device: the token (and its reported state) is released from
+   * every other user, then moves to the end of this user's list (most recent)
+   * and only the NOTIFICATION_DEVICE_TOKENS_MAX most recent are kept, in one
+   * atomic update. `deviceState` follows the same order and cap, keyed by the
+   * token's hash: the token itself is stored once, in `deviceTokens`. Values
+   * are $literal in the pipeline, so one starting with "$" is never a field.
    */
-  async addDeviceToken(userId: string, deviceToken: string) {
+  async addDeviceToken(userId: string, deviceToken: string, device: DeviceReport = {}) {
     const owner = new Types.ObjectId(userId);
     await this.ensurePreferences(userId);
+    const tokenHash = hashToken(deviceToken);
     // A phone that signs in as another user can stay in the previous user's
-    // list (their sign-out call is best effort), and that user's pushes would
-    // then show on it: the token belongs to whoever registered it last. A plain
-    // string in a filter and in $pull is a value, never a field path or
-    // operator, so no $literal is needed here; the index on deviceTokens serves
-    // the filter, and the owner is skipped so their own token is never out of
-    // their row, not even between the two writes.
+    // list (their sign-out call is best effort): the token belongs to whoever
+    // registered it last. Plain values in a filter and in $pull are values,
+    // never paths; the owner is skipped so their own token never leaves their
+    // row, not even between the two writes.
     await this.preferencesModel.updateMany(
       { userId: { $ne: owner }, deviceTokens: deviceToken },
-      { $pull: { deviceTokens: deviceToken } },
+      { $pull: { deviceTokens: deviceToken, deviceState: { tokenHash } } },
     );
     const token = { $literal: deviceToken };
+    const hash = { $literal: tokenHash };
+    const platform = DEVICE_PLATFORMS.find(known => known === device.platform);
+    const state = {
+      tokenHash: hash,
+      osPermission: { $literal: device.osPermission ?? 'unknown' },
+      ...(platform !== undefined ? { platform: { $literal: platform } } : {}),
+      updatedAt: '$$NOW',
+    };
+    const latest = (field: string, cond: unknown, entry: unknown) => ({
+      $slice: [
+        { $concatArrays: [{ $filter: { input: { $ifNull: [field, []] }, cond } }, [entry]] },
+        -NOTIFICATION_DEVICE_TOKENS_MAX,
+      ],
+    });
     const preferences = await this.preferencesModel
       .findOneAndUpdate(
         { userId: owner },
         [
           {
             $set: {
-              deviceTokens: {
-                $slice: [
-                  {
-                    $concatArrays: [
-                      {
-                        $filter: {
-                          input: { $ifNull: ['$deviceTokens', []] },
-                          cond: { $ne: ['$$this', token] },
-                        },
-                      },
-                      [token],
-                    ],
-                  },
-                  -NOTIFICATION_DEVICE_TOKENS_MAX,
-                ],
-              },
+              deviceTokens: latest('$deviceTokens', { $ne: ['$$this', token] }, token),
+              deviceState: latest('$deviceState', { $ne: ['$$this.tokenHash', hash] }, state),
             },
           },
         ],
@@ -195,7 +196,9 @@ export class NotificationPreferencesService {
   async removeDeviceToken(userId: string, deviceToken: string): Promise<void> {
     const result = await this.preferencesModel.updateOne(
       { userId: new Types.ObjectId(userId), deviceTokens: deviceToken },
-      { $pull: { deviceTokens: deviceToken } },
+      {
+        $pull: { deviceTokens: deviceToken, deviceState: { tokenHash: hashToken(deviceToken) } },
+      },
     );
     if (result.modifiedCount > 0) {
       this.logger.log(`Removed device token for user ${userId}`);

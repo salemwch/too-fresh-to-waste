@@ -32,3 +32,14 @@ describe('AddDeviceTokenDto.deviceToken', () => {
     expect(await invalidProperties({ deviceToken })).toEqual(['deviceToken']);
   });
 });
+
+describe('AddDeviceTokenDto.osPermission', () => {
+  it.each(['granted', 'denied', 'unknown', undefined])('accepts %j', async osPermission => {
+    const body = { deviceToken: 'tok', ...(osPermission !== undefined ? { osPermission } : {}) };
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it.each(['maybe', 'GRANTED', 1])('refuses %j', async osPermission => {
+    expect(await invalidProperties({ deviceToken: 'tok', osPermission })).toEqual(['osPermission']);
+  });
+});

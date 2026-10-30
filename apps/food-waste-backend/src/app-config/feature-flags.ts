@@ -7,6 +7,11 @@ import type { ConfigService } from '@nestjs/config';
 export const FeatureFlag = {
   /** Customer online payment (Konnect). Off until set to the string "true". */
   ONLINE_PAYMENT: 'FEATURE_ONLINE_PAYMENT',
+  /**
+   * Favourite-back pushes: the deploy-level kill switch over the engine's
+   * sends and the app's consent prompt. Off until set to the string "true".
+   */
+  FAVORITE_BACK: 'FEATURE_FAVORITE_BACK',
 } as const;
 
 export type FeatureFlagKey = (typeof FeatureFlag)[keyof typeof FeatureFlag];

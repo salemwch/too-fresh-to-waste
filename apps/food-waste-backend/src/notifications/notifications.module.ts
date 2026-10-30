@@ -10,6 +10,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 import { NOTIFICATION_JOB_OPTIONS, NOTIFICATION_QUEUE } from './notifications.constants';
 import { NotificationProcessor } from './processors/notification.processor';
 
+import { NotificationConsentController } from './controllers/notification-consent.controller';
 import { NotificationsController } from './controllers/notifications.controller';
 import { AdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { TrialExpiryListener } from './listeners/trial-expiry.listener';
@@ -25,6 +26,7 @@ import { Notification, NotificationSchema } from './schemas/notification.schema'
 import { OptOutAudit, OptOutAuditSchema } from './schemas/opt-out-audit.schema';
 import { OptOutRecord, OptOutRecordSchema } from './schemas/opt-out-record.schema';
 import { EmailNotificationService } from './services/email-notification.service';
+import { NotificationConsentService } from './services/notification-consent.service';
 import { NotificationAnalyticsService } from './services/notification-analytics.service';
 import { NotificationPreferencesService } from './services/notification-preferences.service';
 import { NotificationService } from './services/notification.service';
@@ -52,10 +54,11 @@ import { TemplateService } from './services/template.service';
       { name: User.name, schema: UserSchema },
     ]),
   ],
-  controllers: [NotificationsController],
+  controllers: [NotificationsController, NotificationConsentController],
   providers: [
     NotificationService,
     NotificationPreferencesService,
+    NotificationConsentService,
     PushNotificationService,
     EmailNotificationService,
     SmsNotificationService,
@@ -70,6 +73,7 @@ import { TemplateService } from './services/template.service';
   exports: [
     NotificationService,
     NotificationPreferencesService,
+    NotificationConsentService,
     PushNotificationService,
     EmailNotificationService,
     SmsNotificationService,

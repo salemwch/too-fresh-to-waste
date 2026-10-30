@@ -2,6 +2,7 @@ import { ApiExtraModels, ApiProperty, ApiPropertyOptional } from '@nestjs/swagge
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -13,6 +14,7 @@ import {
   Min,
   Max,
 } from 'class-validator';
+import { DEVICE_OS_PERMISSIONS, type DeviceOsPermission } from '../utils/push-device-result.util';
 
 class ChannelPreferencesDto {
   @ApiProperty({ description: 'Enable push notifications for this channel' })
@@ -152,6 +154,16 @@ export class AddDeviceTokenDto {
   @IsOptional()
   @IsString()
   deviceName?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The phone notification permission for this app: granted, denied, or unknown (an old app, or Android below 13)',
+    enum: [...DEVICE_OS_PERMISSIONS],
+    type: String,
+  })
+  @IsOptional()
+  @IsIn(DEVICE_OS_PERMISSIONS)
+  osPermission?: DeviceOsPermission;
 }
 
 export class RemoveDeviceTokenDto {

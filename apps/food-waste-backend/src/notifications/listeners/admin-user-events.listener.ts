@@ -28,6 +28,9 @@ export class AdminUserEventsListener {
   @OnEvent('admin.user.deleted')
   async handleUserDeletedLegacy(event: AdminUserDeletedEvent): Promise<void> {
     await this.sanitizeUserPreferences(event.userId);
+    if (event.hardDelete) {
+      await this.eraseConsentRecords(event.userId);
+    }
   }
 
   // ============================================
@@ -66,7 +69,12 @@ export class AdminUserEventsListener {
                 },
               ],
             },
+            preDeletionConsents: {
+              $ifNull: ['$preDeletionConsents', { $ifNull: ['$consents', null] }],
+            },
+            consents: '$$REMOVE',
             deviceTokens: { $literal: [] },
+            deviceState: { $literal: [] },
             globalPushEnabled: false,
             globalEmailEnabled: false,
             globalSmsEnabled: false,
@@ -98,9 +106,10 @@ export class AdminUserEventsListener {
               globalPushEnabled: { $ifNull: ['$preDeletionChannels.globalPushEnabled', false] },
               globalEmailEnabled: { $ifNull: ['$preDeletionChannels.globalEmailEnabled', true] },
               globalSmsEnabled: { $ifNull: ['$preDeletionChannels.globalSmsEnabled', false] },
+              consents: { $ifNull: ['$preDeletionConsents', '$$REMOVE'] },
             },
           },
-          { $unset: 'preDeletionChannels' },
+          { $unset: ['preDeletionChannels', 'preDeletionConsents'] },
         ],
       );
 
@@ -109,6 +118,31 @@ export class AdminUserEventsListener {
       }
     } catch (error) {
       this.logger.error(`Failed to re-enable notifications for user ${userId}`, error);
+    }
+  }
+
+  /**
+   * An erasure (`hardDelete`: an admin hard delete, a privacy erasure, or the
+   * daily anonymisation of a closed account) removes the consent evidence and
+   * the device states with it. The switches stay as the closure left them.
+   */
+  private async eraseConsentRecords(userId: string): Promise<void> {
+    try {
+      await this.prefModel.updateOne(
+        { userId: new Types.ObjectId(userId) },
+        {
+          $unset: {
+            consents: '',
+            consentHistory: '',
+            preDeletionConsents: '',
+            deviceState: '',
+            promotionalDay: '',
+            promotionalCount: '',
+          },
+        },
+      );
+    } catch (error) {
+      this.logger.error(`Failed to erase notification consent for user ${userId}`, error);
     }
   }
 }

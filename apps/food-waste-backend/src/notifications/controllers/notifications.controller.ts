@@ -315,7 +315,10 @@ export class NotificationsController {
     @Body() addTokenDto: AddDeviceTokenDto,
   ): Promise<{ success: boolean }> {
     const userId = req.user.userId;
-    await this.preferencesService.addDeviceToken(userId, addTokenDto.deviceToken);
+    await this.preferencesService.addDeviceToken(userId, addTokenDto.deviceToken, {
+      ...(addTokenDto.platform !== undefined ? { platform: addTokenDto.platform } : {}),
+      ...(addTokenDto.osPermission !== undefined ? { osPermission: addTokenDto.osPermission } : {}),
+    });
     return { success: true };
   }
 
