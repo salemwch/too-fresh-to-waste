@@ -12,6 +12,7 @@ import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { EngineSettingsService } from './engine/settings/engine-settings.service';
+import { ComebackEpisodes } from './engine/messages/favorite-back/episodes/comeback-episodes';
 import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
 import { NotificationEngineSweepTask } from './engine/notification-engine-sweep.task';
@@ -35,7 +36,12 @@ import {
   NotificationPreference,
   NotificationPreferenceSchema,
 } from './schemas/notification-preference.schema';
+import {
+  NotificationEngineState,
+  NotificationEngineStateSchema,
+} from './schemas/notification-engine-state.schema';
 import { NotificationSend, NotificationSendSchema } from './schemas/notification-send.schema';
+import { ComebackEpisode, ComebackEpisodeSchema } from './schemas/offer-comeback.schema';
 import {
   NotificationTemplate,
   NotificationTemplateSchema,
@@ -69,6 +75,8 @@ import { TemplateService } from './services/template.service';
       { name: NotificationTemplate.name, schema: NotificationTemplateSchema },
       { name: NotificationEngineSettings.name, schema: NotificationEngineSettingsSchema },
       { name: NotificationSend.name, schema: NotificationSendSchema },
+      { name: ComebackEpisode.name, schema: ComebackEpisodeSchema },
+      { name: NotificationEngineState.name, schema: NotificationEngineStateSchema },
       { name: OptOutRecord.name, schema: OptOutRecordSchema },
       { name: OptOutAudit.name, schema: OptOutAuditSchema },
       { name: User.name, schema: UserSchema },
@@ -106,6 +114,8 @@ import { TemplateService } from './services/template.service';
     NotificationEngine,
     NotificationEngineProcessor,
     NotificationEngineSweepTask,
+    // Plan 1C: comeback stamps become episodes, and due episodes plan their waves.
+    ComebackEpisodes,
   ],
   exports: [
     NotificationService,

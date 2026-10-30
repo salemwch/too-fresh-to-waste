@@ -23,6 +23,7 @@ import {
   FavoriteSchema,
   FavoriteType,
 } from '../../src/favorites/schemas/favorite.schema';
+import { ComebackEpisodes } from '../../src/notifications/engine/messages/favorite-back/episodes/comeback-episodes';
 import { FavoriteBackFactsLoader } from '../../src/notifications/engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from '../../src/notifications/engine/messages/favorite-back/favorite-back-recipient.check';
 import { NotificationEngine } from '../../src/notifications/engine/notification-engine.service';
@@ -34,6 +35,10 @@ import {
   NotificationEngineSettingsSchema,
 } from '../../src/notifications/schemas/notification-engine-settings.schema';
 import {
+  NotificationEngineState,
+  NotificationEngineStateSchema,
+} from '../../src/notifications/schemas/notification-engine-state.schema';
+import {
   NotificationPreference,
   NotificationPreferenceSchema,
 } from '../../src/notifications/schemas/notification-preference.schema';
@@ -41,6 +46,10 @@ import {
   NotificationSend,
   NotificationSendSchema,
 } from '../../src/notifications/schemas/notification-send.schema';
+import {
+  ComebackEpisode,
+  ComebackEpisodeSchema,
+} from '../../src/notifications/schemas/offer-comeback.schema';
 import { PushNotificationService } from '../../src/notifications/services/push-notification.service';
 import { hashToken } from '../../src/notifications/utils/push-device-result.util';
 import { Offer, OfferSchema } from '../../src/offers/schemas/offer.schema';
@@ -94,6 +103,8 @@ export interface SendableOptions {
 
 export interface EngineHarness {
   engine: NotificationEngine;
+  /** Plan 1C: committed comeback stamps become episodes. */
+  episodes: ComebackEpisodes;
   factsLoader: FavoriteBackFactsLoader;
   /** The real settings service, for a spec that makes its store unreadable. */
   engineSettings: EngineSettingsService;
@@ -125,6 +136,8 @@ const COLLECTIONS = [
   'users',
   'favorites',
   'orders',
+  'offer_comebacks',
+  'notification_engine_state',
 ];
 
 export async function engineHarness(dbName: string): Promise<EngineHarness> {
@@ -144,10 +157,13 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
         { name: User.name, schema: UserSchema },
         { name: Favorite.name, schema: FavoriteSchema },
         { name: Order.name, schema: OrderSchema },
+        { name: ComebackEpisode.name, schema: ComebackEpisodeSchema },
+        { name: NotificationEngineState.name, schema: NotificationEngineStateSchema },
       ]),
     ],
     providers: [
       NotificationEngine,
+      ComebackEpisodes,
       FavoriteBackFactsLoader,
       FavoriteBackRecipientCheck,
       EngineSettingsService,
@@ -174,10 +190,15 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
   // The send key's partial unique index is what refuses a second plan.
   await connection.model(NotificationSend.name).init();
   await connection.model(NotificationEngineSettings.name).init();
+  // The episode key's unique index is what makes a second discovery change nothing.
+  await connection.model(ComebackEpisode.name).init();
+  // The comeback sweep's index, for the spec that reads its query plan.
+  await connection.model(Offer.name).init();
   const col = (name: string) => connection.collection(name);
 
   const harness: EngineHarness = {
     engine: moduleRef.get(NotificationEngine),
+    episodes: moduleRef.get(ComebackEpisodes),
     factsLoader: moduleRef.get(FavoriteBackFactsLoader),
     engineSettings: moduleRef.get(EngineSettingsService),
     queue,
