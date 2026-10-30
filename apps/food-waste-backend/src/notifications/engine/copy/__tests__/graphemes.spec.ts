@@ -36,3 +36,15 @@ describe('graphemes', () => {
     expect(truncateGraphemes('Chez Ali Baba', 6)).toBe('Chez…');
   });
 });
+
+describe('the bidi isolates (Unicode UAX #9)', () => {
+  it('are first-strong isolate U+2068 and pop directional isolate U+2069', () => {
+    expect(FSI).toBe('\u2068');
+    expect(PDI).toBe('\u2069');
+  });
+
+  it('wrap a value without changing how long it looks', () => {
+    expect(`${FSI}Ali${PDI}`).toHaveLength(5);
+    expect(visibleLength(`${FSI}Ali${PDI}`)).toBe(3);
+  });
+});

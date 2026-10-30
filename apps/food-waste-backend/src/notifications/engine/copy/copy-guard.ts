@@ -70,7 +70,9 @@ export const GUARD_ERROR_CODES: Readonly<Record<GuardRule, ErrorCode>> = {
 /**
  * Invisible and formatting characters (bidi overrides, zero-width spaces,
  * marks, private use, line separators), except the joiners emoji and Arabic
- * need (U+200C, U+200D) and the isolates the renderer adds (U+2066-U+2069).
+ * need (U+200C, U+200D) and the isolates (U+2066-U+2069). The isolates are
+ * allowed only in a rendered push (`checkNotification`), where the renderer
+ * adds them; admin text (`checkTemplate`) also refuses them through ISOLATE.
  */
 const HIDDEN = /(?![\u200C\u200D\u2066-\u2069])[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}]/u;
 /** Admin wording may not hold bidi isolates: the renderer adds them to values only, and in text they can reverse what a price says. */

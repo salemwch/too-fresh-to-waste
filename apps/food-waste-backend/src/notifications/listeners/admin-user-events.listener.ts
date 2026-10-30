@@ -141,7 +141,7 @@ export class AdminUserEventsListener {
             preDeletionConsents: '',
             deviceState: '',
             promotionalDay: '',
-            promotionalCount: '',
+            promotionalSends: '',
           },
         },
       );

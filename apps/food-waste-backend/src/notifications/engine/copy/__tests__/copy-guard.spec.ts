@@ -178,3 +178,120 @@ describe('checkNotification', () => {
     expect(checkNotification(rendered(name, 'body'))).toEqual([]);
   });
 });
+
+describe('checkTemplate: what exactly is refused, and named', () => {
+  it.each([
+    ['http without the s', 'See http://localhost', 'link'],
+    ['https without a known ending', 'See https://localhost', 'link'],
+  ])('refuses a link: %s', (_label, text, rule) => {
+    expect(rules(text)).toContain(rule);
+  });
+
+  it.each([
+    ['at the end', 'It is BACK', 'BACK'],
+    ['before a full stop', 'It is BACK.', 'BACK'],
+    ['before a comma', 'BACK, again', 'BACK'],
+    ['in the middle', 'It is BACK now', 'BACK'],
+    ['in French with an accent', 'ÉTÉ chaud', 'ÉTÉ'],
+  ])('names the capitals %s whole', (_label, text, word) => {
+    expect(checkTemplate(text, TITLE)).toContainEqual({ rule: 'capitals', word });
+  });
+
+  it.each([
+    ['a letter stuck to the capitals', 'BACKx now'],
+    ['a digit stuck to the capitals', 'BACK2 now'],
+    ['a digit in front of the capitals', '2BACK now'],
+    ['two capitals only', 'OK now'],
+  ])('does not call %s capitals', (_label, text) => {
+    expect(rules(text)).not.toContain('capitals');
+  });
+
+  it.each([
+    ['inside a longer Latin word', 'The blasting bag'],
+    ['inside "fastidious"', 'A fastidious baker'],
+  ])('reads Latin words whole, not as a substring: %s', (_label, text) => {
+    expect(rules(text)).toEqual([]);
+  });
+
+  it.each([
+    ['with a prefix (and)', 'اطلب وبسرعة', 'urgency_word'],
+    ['with the article', 'خبز الآخر', 'urgency_word'],
+    ['free with a prefix', 'أكل ومجانا', 'free_word'],
+  ])('reads Arabic words with their prefixes: %s', (_label, text, rule) => {
+    expect(rules(text)).toContain(rule);
+  });
+
+  it('sees through a tatweel stretching a forbidden Arabic word', () => {
+    expect(rules('أكل مجـــانا')).toContain('free_word');
+  });
+
+  it('sees through punctuation of any length between the words of a phrase', () => {
+    expect(rules('Il en reste plus - que deux')).toContain('urgency_word');
+    expect(rules('Il en reste plus ... que deux')).toContain('urgency_word');
+  });
+
+  it('keeps a value token from gluing the words around it into a forbidden word', () => {
+    expect(rules('fr{shop}ee food')).not.toContain('free_word');
+    expect(rules('BA{shop}CK again')).not.toContain('capitals');
+  });
+
+  it.each([
+    ['a stray closing brace', 'Back } now', [{ rule: 'token_not_allowed', token: '}' }]],
+    ['a stray opening brace', 'Back {at shop', [{ rule: 'token_not_allowed', token: '{' }]],
+    [
+      'a closing brace after a good token',
+      '{shop} back }',
+      [{ rule: 'token_not_allowed', token: '}' }],
+    ],
+  ])('names the stray brace: %s', (_label, text, failures) => {
+    expect(checkTemplate(text, { allowed: ['shop'], required: [], urgency: false })).toEqual(
+      failures,
+    );
+  });
+
+  it('names each unknown token once', () => {
+    expect(checkTemplate('{a} {b} {a}', { allowed: [], required: [], urgency: false })).toEqual([
+      { rule: 'token_not_allowed', token: '{a}' },
+      { rule: 'token_not_allowed', token: '{b}' },
+    ]);
+  });
+});
+
+describe('checkNotification: parts and hidden characters', () => {
+  it.each([
+    ['a bidi override in the title', rendered('Back \u202E', 'body'), 'title'],
+    ['a zero-width space in the body', rendered('Back', 'bo\u200Bdy'), 'body'],
+    ['a private-use character in the body', rendered('Back', 'body \uE000'), 'body'],
+  ])('refuses %s, naming its part', (_label, push, part) => {
+    expect(checkNotification(push)).toContainEqual({ rule: 'hidden_characters', part });
+  });
+
+  it('allows the joiners emoji and Arabic need in a rendered push', () => {
+    expect(checkNotification(rendered('Back \u{1F468}\u200D\u{1F469}', 'م\u200Cن at x'))).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    [
+      'two emoji in the title',
+      rendered('Back \u{1F950}\u{1F950}', 'body'),
+      { rule: 'emoji', part: 'title' },
+    ],
+    [
+      'two emoji in the body',
+      rendered('Back', 'body \u{1F950}\u{1F950}'),
+      { rule: 'emoji', part: 'body' },
+    ],
+    ['two "!" in the title', rendered('Back!!', 'body'), { rule: 'exclamation', part: 'title' }],
+    ['two "!" in the body', rendered('Back', 'body!!'), { rule: 'exclamation', part: 'body' }],
+  ])('names the part for %s', (_label, push, failure) => {
+    expect(checkNotification(push)).toEqual([failure]);
+  });
+
+  it('accepts one emoji and one "!" in all, in either part', () => {
+    expect(checkNotification(rendered('Back!', 'body'))).toEqual([]);
+    expect(checkNotification(rendered('Back', 'body!'))).toEqual([]);
+    expect(checkNotification(rendered('Back \u{1F950}', 'body'))).toEqual([]);
+  });
+});

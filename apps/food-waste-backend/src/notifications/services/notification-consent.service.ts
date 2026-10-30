@@ -1,12 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { UserRole } from '@foodwaste/shared';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { FeatureFlag, isFeatureEnabled } from '../../app-config/feature-flags';
 import { CONSENT_HISTORY_MAX } from '../../common/constants/document-limits.constant';
+import { appError } from '../../common/errors';
 import {
   CONSENT_SNOOZE_MS,
+  PUSH_CONSENT_STATUSES,
   type ConsentReadable,
   favoriteBackConsentOf,
   promptEligibleOf,
@@ -21,13 +24,16 @@ import { NotificationChannel } from '../types/notification.types';
 import { NotificationPreferencesService } from './notification-preferences.service';
 
 const OFFERS_PUSH = `channels.${NotificationChannel.OFFERS}.push`;
+const FAVORITE_BACK_STATUS = 'consents.favoriteBack.status';
 
 /**
  * The explicit consent to favourite-back pushes (Apple 4.5.4): what the app
  * reads before asking, and what each answer stores. A "yes" or "no" also sets
  * the offers category in the same write, so the Settings switch and the
  * category never disagree. Every decision is kept with the text version the
- * app showed (CONSENT_HISTORY_MAX, newest last).
+ * app showed (CONSENT_HISTORY_MAX, newest last). Only a customer is ever
+ * sent these (the recipient check ends any other role's send
+ * `user_ineligible`): no other role is invited, and its answer is refused.
  */
 @Injectable()
 export class NotificationConsentService {
@@ -39,7 +45,7 @@ export class NotificationConsentService {
   ) {}
 
   /** A read only: a user with no document gets the defaults and none is created. */
-  async read(userId: string, now: Date = new Date()): Promise<ConsentsResponseDto> {
+  async read(userId: string, role: string, now: Date = new Date()): Promise<ConsentsResponseDto> {
     const stored = await this.preferencesModel
       .findOne({ userId: new Types.ObjectId(userId) })
       .select('consents channels')
@@ -50,6 +56,7 @@ export class NotificationConsentService {
       favoriteBack: {
         status: consent.status,
         promptEligible:
+          role === UserRole.CONSUMER &&
           isFeatureEnabled(this.config, FeatureFlag.FAVORITE_BACK) &&
           promptEligibleOf(consent, now),
       },
@@ -59,15 +66,22 @@ export class NotificationConsentService {
 
   /**
    * "granted" / "revoked" replace the consent and set the offers category.
-   * "not_now" only applies while nothing was answered (no consent, or one still
-   * unknown, and the old offers switch not off): it never undoes a "yes" or a
-   * "no", and a filtered-out "not now" writes nothing, history included.
+   * "not_now" only applies while nothing was answered, exactly as
+   * `favoriteBackConsentOf` reads it: a stored "unknown", or anything that is
+   * not a known status (none, null, malformed) while the old offers switch is
+   * not off. It never undoes a "yes" or a "no", and a filtered-out "not now"
+   * writes nothing, history included. A role other than customer is refused
+   * (403) before anything is written.
    */
   async decideFavoriteBack(
     userId: string,
+    role: string,
     dto: UpdateFavoriteBackConsentDto,
     now: Date = new Date(),
   ): Promise<ConsentsResponseDto> {
+    if (role !== UserRole.CONSUMER) {
+      throw new ForbiddenException(appError('NOTIFICATION_CONSENT_CONSUMERS_ONLY'));
+    }
     await this.preferences.ensurePreferences(userId);
     const filter = { userId: new Types.ObjectId(userId) };
     const evidence = { source: dto.source, textVersion: dto.textVersion };
@@ -82,8 +96,11 @@ export class NotificationConsentService {
         {
           ...filter,
           $or: [
-            { 'consents.favoriteBack.status': 'unknown' },
-            { 'consents.favoriteBack': { $exists: false }, [OFFERS_PUSH]: { $ne: false } },
+            { [FAVORITE_BACK_STATUS]: 'unknown' },
+            {
+              [FAVORITE_BACK_STATUS]: { $nin: [...PUSH_CONSENT_STATUSES] },
+              [OFFERS_PUSH]: { $ne: false },
+            },
           ],
         },
         {
@@ -107,7 +124,7 @@ export class NotificationConsentService {
         $push: history,
       });
     }
-    const view = await this.read(userId, now);
+    const view = await this.read(userId, role, now);
     return view;
   }
 }

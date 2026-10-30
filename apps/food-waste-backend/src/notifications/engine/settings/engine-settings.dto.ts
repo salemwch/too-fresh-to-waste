@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDefined,
   IsInt,
   IsNotEmpty,
   IsObject,
@@ -26,6 +27,10 @@ class TypeSwitchDto {
 
 class EngineTypesDto {
   @ApiProperty({ type: () => TypeSwitchDto })
+  // Each nested object is @IsDefined + @IsObject: @ValidateNested alone lets a missing one
+  // through (400 field error, not a 500 from the service reading through undefined).
+  @IsDefined()
+  @IsObject()
   @ValidateNested()
   @Type(() => TypeSwitchDto)
   favorite_back!: TypeSwitchDto;
@@ -47,11 +52,15 @@ class EngineQuietHoursDto {
 
 class EngineSettingsDto {
   @ApiProperty({ type: () => EngineTypesDto })
+  @IsDefined()
+  @IsObject()
   @ValidateNested()
   @Type(() => EngineTypesDto)
   types!: EngineTypesDto;
 
   @ApiProperty({ type: () => EngineQuietHoursDto })
+  @IsDefined()
+  @IsObject()
   @ValidateNested()
   @Type(() => EngineQuietHoursDto)
   quietHours!: EngineQuietHoursDto;
@@ -129,6 +138,8 @@ class VersionedChangeDto {
 
 export class UpdateEngineSettingsDto extends VersionedChangeDto {
   @ApiProperty({ type: () => EngineSettingsDto })
+  @IsDefined()
+  @IsObject()
   @ValidateNested()
   @Type(() => EngineSettingsDto)
   settings!: EngineSettingsDto;

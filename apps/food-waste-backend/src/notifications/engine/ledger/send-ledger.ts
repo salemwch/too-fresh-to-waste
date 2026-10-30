@@ -61,13 +61,31 @@ export type SendReason = (typeof SEND_REASONS)[number];
 export const SEND_LEASE_MS = 60_000;
 /** A dispatch's lease: past it, a row still `dispatching` is `unknown`. */
 export const DISPATCH_LEASE_MS = 5 * 60_000;
+/**
+ * How long a dispatch waits for each device's FCM answer; a device still
+ * silent then counts as `ambiguous` (it may have shown it). With the claim's
+ * own lease before it, this leaves the result write minutes inside
+ * DISPATCH_LEASE_MS, so a slow FCM cannot make the sweep end a row whose
+ * worker is alive.
+ */
+export const DISPATCH_TIMEOUT_MS = 60_000;
 /** The wait after the first and the second all-transient dispatch. */
 export const RETRY_DELAYS_MS: readonly number[] = [60_000, 5 * 60_000];
 export const MAX_DISPATCHES = RETRY_DELAYS_MS.length + 1;
-/** A row that crashed its worker this many times in a row is given up. */
+/**
+ * A row claimed more than this many times in all is given up
+ * (`failed: claims_exhausted`). `attempt` counts every claim and is never
+ * reset: quiet-hours releases and retries count as well as crashed workers.
+ */
 export const MAX_CLAIMS = 10;
-/** Rows the sweep re-queues per tick; the next tick takes the rest. */
+/** Rows the sweep reads per page; a tick pages on until every due row is queued or SWEEP_BUDGET_MS is spent. */
 export const SWEEP_BATCH = 200;
+/**
+ * A tick's time for re-queuing, well inside its cron lock (CronLockTtl.QUICK,
+ * 2 minutes): past it the tick stops after the page in hand, and the next
+ * tick goes on from the oldest due row.
+ */
+export const SWEEP_BUDGET_MS = 60_000;
 /** FCM error text kept per device. */
 export const ERROR_TEXT_MAX = 500;
 

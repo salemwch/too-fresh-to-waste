@@ -519,4 +519,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   NOTIFICATION_QUIET_HOURS_INVALID:
     'Les heures calmes doivent commencer entre {startMin} et {startMax} et finir entre {endMin} et {endMax}.',
   NOTIFICATION_QUIET_HOURS_TOO_SHORT: 'Les heures calmes doivent durer au moins {hours} heures.',
+  NOTIFICATION_SETTINGS_UNAVAILABLE:
+    'Les réglages des notifications sont momentanément illisibles. Réessayez dans un instant.',
+  NOTIFICATION_CONSENT_CONSUMERS_ONLY: 'Seuls les comptes clients reçoivent ces notifications.',
 };

@@ -7,6 +7,7 @@
 import {
   type ConsentReadable,
   CONSENT_SNOOZE_MS,
+  CONSENT_TEXT_VERSION_PATTERN,
   favoriteBackConsentOf,
   offersPushOf,
   promptEligibleOf,
@@ -132,5 +133,31 @@ describe('promptEligibleOf', () => {
 
   it('snoozes for exactly 30 days', () => {
     expect(CONSENT_SNOOZE_MS).toBe(30 * DAY);
+  });
+});
+
+describe('CONSENT_TEXT_VERSION_PATTERN', () => {
+  it.each([
+    ['one letter', 'a'],
+    ['one digit', '7'],
+    ['two characters', 'v1'],
+    ['dots, dashes and underscores inside', 'V1.2_rc-3'],
+    ['exactly 32 characters', `a${'b'.repeat(31)}`],
+  ])('accepts %s', (_label, version) => {
+    expect(CONSENT_TEXT_VERSION_PATTERN.test(version)).toBe(true);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['33 characters', `a${'b'.repeat(32)}`],
+    ['a leading dash', '-v1'],
+    ['a leading dot', '.v1'],
+    ['junk before a valid version', '!v1'],
+    ['junk after a valid version', 'v1!'],
+    ['a space inside', 'v 1'],
+    ['markup', 'v1<b>'],
+    ['a line break after it', 'v1\n'],
+  ])('refuses %s', (_label, version) => {
+    expect(CONSENT_TEXT_VERSION_PATTERN.test(version)).toBe(false);
   });
 });

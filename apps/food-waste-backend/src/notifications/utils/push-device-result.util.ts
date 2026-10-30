@@ -28,8 +28,18 @@ export interface PushDispatchOptions {
   tag?: string;
   /** Android channel; the legacy one when absent. */
   channelId?: string;
-  /** Devices already answered for this send: a retry goes only to the others. */
-  skipTokenHashes?: ReadonlySet<string>;
+  /**
+   * The only devices to send to, by token hash: the caller's own choice (the
+   * engine's targets). Intersected with the user's devices as `dispatch` reads
+   * them, so a device registered since is not added and one removed since is
+   * not sent to. Absent: every device.
+   */
+  onlyTokenHashes?: ReadonlySet<string>;
+  /**
+   * Per device: a send FCM has not answered within this many ms is reported
+   * `ambiguous` (it may still reach the phone). Absent: no limit.
+   */
+  timeoutMs?: number;
 }
 
 /** Tokens FCM says are dead (https://firebase.google.com/docs/cloud-messaging/manage-tokens). */

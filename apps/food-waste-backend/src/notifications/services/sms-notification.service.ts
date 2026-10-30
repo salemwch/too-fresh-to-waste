@@ -8,6 +8,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Model } from 'mongoose';
 import { Twilio } from 'twilio';
 
+import { isObjectIdHex } from '../../common/utils/mongo.utils';
 import { TimezoneUtil } from '../../common/utils/timezone.util';
 import { RedisService } from '../../redis/redis.service';
 import { User, UserDocument } from '../../users/schemas/user.schema';
@@ -1713,7 +1714,7 @@ export class SmsNotificationService implements INotificationProvider {
       }
 
       // Validate userId format (MongoDB ObjectId)
-      if (!/^[0-9a-fA-F]{24}$/.test(target.userId)) {
+      if (!isObjectIdHex(target.userId)) {
         this.logger.warn('getPhoneNumber called with invalid userId format', {
           userId: target.userId,
           userIdLength: target.userId?.length,

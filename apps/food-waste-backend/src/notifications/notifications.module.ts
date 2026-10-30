@@ -97,7 +97,8 @@ import { TemplateService } from './services/template.service';
     TrialExpiryListener,
     AdminUserEventsListener,
     NotificationProcessor,
-    // Read only by the engine (not exported).
+    // The engine and its parts. The admin controller reads the facts loader and the
+    // settings; EngineSettingsService and NotificationEngine are exported (plan 1C).
     FavoriteBackFactsLoader,
     FavoriteBackRecipientCheck,
     EngineSettingsService,

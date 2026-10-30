@@ -5,8 +5,8 @@ type MessageCategory = 'promotional' | 'transactional';
 /**
  * One message type the engine sends. What it says lives in its copy and
  * renderer; what is true at dispatch, in its facts loader and recipient check.
- * This is the part every reader shares: what kind of message it is, which
- * consent it needs, and where a tap opens.
+ * The engine reads `type` and `deepLink` only; `category`, `consent` and
+ * `deliveryGuarantee` describe the type and no code reads them yet.
  */
 export interface MessageDefinition<F> {
   type: NotificationRouteTrigger;

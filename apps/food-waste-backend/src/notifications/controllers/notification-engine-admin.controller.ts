@@ -13,9 +13,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AdminOnlyGuard } from '../../admin/guards/admin-only.guard';
+import { FeatureFlag, isFeatureEnabled } from '../../app-config/feature-flags';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { GetUser } from '../../common/decorators/get-user.decorator';
 import { appError, localizeError, resolveErrorLocale } from '../../common/errors/app-error';
@@ -28,6 +30,7 @@ import {
   readFavoriteBackFacts,
 } from '../engine/messages/favorite-back/favorite-back.facts';
 import { FavoriteBackFactsLoader } from '../engine/messages/favorite-back/favorite-back-facts.loader';
+import { checkFavoriteBackOffer } from '../engine/messages/favorite-back/favorite-back.offer-check';
 import {
   previewOffer,
   previewWorstCases,
@@ -86,6 +89,7 @@ export class NotificationEngineAdminController {
   constructor(
     private readonly engineSettings: EngineSettingsService,
     private readonly facts: FavoriteBackFactsLoader,
+    private readonly config: ConfigService,
   ) {}
 
   @Get('settings')
@@ -179,8 +183,14 @@ export class NotificationEngineAdminController {
     if (!read.ok && read.reason === 'offer_gone') {
       throw new NotFoundException(appError('OFFER_NOT_FOUND'));
     }
-    const sendable = favoriteBackFactsOf(source, now);
     const { settings } = await this.engineSettings.current();
+    // The engine's own offer check, so "sendable now" is what a send would meet before the person's checks.
+    const sendable = await checkFavoriteBackOffer({
+      featureOn: isFeatureEnabled(this.config, FeatureFlag.FAVORITE_BACK),
+      settings,
+      now,
+      facts: () => favoriteBackFactsOf(source, now),
+    });
     return {
       forms: read.ok ? previewOffer(read.facts, override, now, settings.scarcityMaxLeft) : [],
       violations: this.violations(override, language),

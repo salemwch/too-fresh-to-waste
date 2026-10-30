@@ -1,3 +1,5 @@
+import { formatOfferPrice } from '@foodwaste/shared';
+
 import { APP_LOCALES } from '../../../../../common/i18n/request-locale';
 import { checkTemplate } from '../../../copy/copy-guard';
 import { graphemesOf, visibleLength } from '../../../copy/graphemes';
@@ -19,6 +21,40 @@ describe('the worst cases', () => {
 
   it('covers 3 locales x 2 shops x 2 price forms x 2 stock levels x 3 pickup days', () => {
     expect(worstCaseCases()).toHaveLength(72);
+  });
+
+  it('prints prices as long as a real offer plausibly does: 99999.99 old, 9999.99 new with it, 99999.99 alone', () => {
+    // The offer DTO has no maximum price: a fixture with short prices lets a wording pass the save and fail at send.
+    const cases = worstCaseCases();
+    const widest = (pick: (facts: (typeof cases)[number]['facts']) => number | null) =>
+      Math.max(
+        ...cases.map(c => {
+          const price = pick(c.facts);
+          return price === null ? 0 : visibleLength(formatOfferPrice(price, c.facts.currency));
+        }),
+      );
+
+    expect(widest(f => f.oldPrice)).toBe(visibleLength('99999.99 TND'));
+    expect(widest(f => (f.oldPrice === null ? null : f.newPrice))).toBe(
+      visibleLength('9999.99 TND'),
+    );
+    expect(widest(f => (f.oldPrice === null ? f.newPrice : null))).toBe(
+      visibleLength('99999.99 TND'),
+    );
+  });
+
+  it('prints the year on the far pickup date, its longest label', () => {
+    const dated = worstCaseCases().filter(c => c.facts.pickupFrom.getUTCFullYear() === 2027);
+
+    expect(dated).toHaveLength(24);
+    for (const c of dated) {
+      const push = renderFavoriteBack(
+        FAVORITE_BACK_DEFAULT_COPY[c.choice.locale],
+        c.facts,
+        c.choice,
+      );
+      expect(push.body).toContain('2027');
+    }
   });
 
   it.each(APP_LOCALES)('every default %s slot passes the template check', locale => {
@@ -162,5 +198,61 @@ describe('validateFavoriteBackCopy', () => {
     const keys = violations.map(v => `${v.field}|${v.code}`);
 
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe('validateFavoriteBackCopy: the exact violations, nothing more', () => {
+  const everyLocale = (slot: object) => Object.fromEntries(APP_LOCALES.map(l => [l, slot]));
+  const violation = (locale: string, slot: string, code: string, extra: object = {}) => ({
+    field:
+      slot.startsWith('title') || slot === 'body'
+        ? `copy.${locale}.${slot}`
+        : `copy.${locale}.phrases.${slot}`,
+    code,
+    params: { slot, locale, ...extra },
+  });
+
+  it('carries only the params a failure has: no token, word or max key when there is none', () => {
+    expect(validateFavoriteBackCopy(everyLocale({ title: 'Back! Now!' }))).toStrictEqual(
+      APP_LOCALES.map(locale => violation(locale, 'title', 'NOTIFICATION_COPY_EXCLAMATION')),
+    );
+    expect(validateFavoriteBackCopy(everyLocale({ title: 'Free bag' }))).toStrictEqual(
+      APP_LOCALES.map(locale =>
+        violation(locale, 'title', 'NOTIFICATION_COPY_FREE_WORD', { word: 'free' }),
+      ),
+    );
+    expect(validateFavoriteBackCopy(everyLocale({ title: 'Back {store}' }))).toStrictEqual(
+      APP_LOCALES.map(locale =>
+        violation(locale, 'title', 'NOTIFICATION_COPY_TOKEN_NOT_ALLOWED', { token: '{store}' }),
+      ),
+    );
+  });
+
+  it('reports a rule once per slot and locale, with its first token', () => {
+    expect(validateFavoriteBackCopy(everyLocale({ title: 'Back {a} {b}' }))).toStrictEqual(
+      APP_LOCALES.map(locale =>
+        violation(locale, 'title', 'NOTIFICATION_COPY_TOKEN_NOT_ALLOWED', { token: '{a}' }),
+      ),
+    );
+  });
+
+  it('stops at the template check: a slot refused there is not also rendered', () => {
+    // Rendered, a body with no {shop} or {price} would also fail the lead position.
+    const result = validateFavoriteBackCopy(everyLocale({ body: 'Back' }));
+
+    expect(result.map(v => v.code)).not.toContain('NOTIFICATION_COPY_LEAD_POSITION');
+    expect(result).toHaveLength(APP_LOCALES.length);
+    expect(new Set(result.map(v => v.code))).toEqual(new Set(['NOTIFICATION_COPY_TOKEN_REQUIRED']));
+  });
+
+  it('names a wording that passes the template check but renders too long, with its limit', () => {
+    const long = `{shop} {price} {pickup} ${'word '.repeat(30)}`.trim();
+    const result = validateFavoriteBackCopy(everyLocale({ body: long }));
+
+    expect(result.length).toBeGreaterThan(0);
+    for (const found of result) {
+      expect(found.code).toBe('NOTIFICATION_COPY_TOO_LONG');
+      expect(found.params).toMatchObject({ slot: 'body', max: 120 });
+    }
   });
 });

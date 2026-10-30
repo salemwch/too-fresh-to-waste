@@ -95,6 +95,8 @@ export interface SendableOptions {
 export interface EngineHarness {
   engine: NotificationEngine;
   factsLoader: FavoriteBackFactsLoader;
+  /** The real settings service, for a spec that makes its store unreadable. */
+  engineSettings: EngineSettingsService;
   queue: { add: jest.Mock };
   sentry: { captureMessage: jest.Mock; captureException: jest.Mock };
   /** What `ConfigService.get` answers (FEATURE_FAVORITE_BACK is "true" after each reset). */
@@ -106,6 +108,7 @@ export interface EngineHarness {
   /** Plans the send for `dueAt`; fails the spec when the key refuses it. */
   planned(s: Sendable, dueAt: Date): Promise<string>;
   row(sendId: string): Promise<Json>;
+  /** The cap counter: its day and how many sends hold a place in it. */
   promotional(userId: string): Promise<{ day: unknown; count: unknown }>;
   /** Stores a settings version as the admin routes would (Task 6). `object`: an `EngineSettings` interface has no index signature. */
   settingsVersion(version: number, settings: object, copy?: object): Promise<void>;
@@ -176,6 +179,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
   const harness: EngineHarness = {
     engine: moduleRef.get(NotificationEngine),
     factsLoader: moduleRef.get(FavoriteBackFactsLoader),
+    engineSettings: moduleRef.get(EngineSettingsService),
     queue,
     sentry,
     env,
@@ -288,7 +292,11 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
 
     async promotional(userId) {
       const doc = await col('notification_preferences').findOne({ userId: oid(userId) });
-      return { day: doc?.['promotionalDay'], count: doc?.['promotionalCount'] };
+      const sends: unknown = doc?.['promotionalSends'];
+      return {
+        day: doc?.['promotionalDay'],
+        count: Array.isArray(sends) ? sends.length : undefined,
+      };
     },
 
     async settingsVersion(version, settings, copy = {}) {

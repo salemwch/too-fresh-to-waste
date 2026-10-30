@@ -40,11 +40,12 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
   let connection: Connection;
   let caller: Types.ObjectId;
   let flag: string | undefined;
+  let role: UserRole;
 
   const signedIn: CanActivate = {
     canActivate: (ctx: ExecutionContext) => {
       const req = ctx.switchToHttp().getRequest<{ user?: unknown }>();
-      req.user = { userId: caller.toHexString(), email: 'caller@test.tn', role: UserRole.CONSUMER };
+      req.user = { userId: caller.toHexString(), email: 'caller@test.tn', role };
       return true;
     },
   };
@@ -94,13 +95,14 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
   beforeEach(async () => {
     caller = new Types.ObjectId();
     flag = 'true';
+    role = UserRole.CONSUMER;
     await prefs().deleteMany({});
   });
 
-  const call = async (method: 'GET' | 'PUT', path: string, body?: unknown) => {
+  const call = async (method: 'GET' | 'PUT', path: string, body?: unknown, lang = 'en') => {
     const res = await fetch(`${base}${path}`, {
       method,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'accept-language': lang },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     return { status: res.status, json: (await res.json()) as Json };
@@ -132,6 +134,17 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
       'never invites while FEATURE_FAVORITE_BACK is %j',
       async value => {
         flag = value;
+
+        expect(await view()).toEqual({
+          favoriteBack: { status: 'unknown', promptEligible: false },
+        });
+      },
+    );
+
+    it.each([UserRole.MERCHANT, UserRole.ADMIN, UserRole.MODERATOR])(
+      'never invites the %s role: only customers are sent these',
+      async who => {
+        role = who;
 
         expect(await view()).toEqual({
           favoriteBack: { status: 'unknown', promptEligible: false },
@@ -215,6 +228,85 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
       expect(until).toBeGreaterThanOrEqual(before + CONSENT_SNOOZE_MS);
       expect(until).toBeLessThanOrEqual(Date.now() + CONSENT_SNOOZE_MS);
     });
+
+    it('a second "not now", once the first snooze is over, holds the sheet back again', async () => {
+      const ended = new Date(Date.now() - 1000);
+      await prefs().insertOne({
+        userId: caller,
+        channels: { offers: { push: true } },
+        consents: { favoriteBack: { status: 'unknown', snoozedUntil: ended } },
+        consentHistory: [],
+      });
+      expect(await view()).toEqual({ favoriteBack: { status: 'unknown', promptEligible: true } });
+      const before = Date.now();
+
+      await decide({ decision: 'not_now', source: 'first_save_sheet', textVersion: 'sheet-v2' });
+
+      expect(await view()).toEqual({ favoriteBack: { status: 'unknown', promptEligible: false } });
+      const consent = await storedConsent();
+      expect((consent?.['snoozedUntil'] as Date).getTime()).toBeGreaterThanOrEqual(
+        before + CONSENT_SNOOZE_MS,
+      );
+      expect(consent?.['textVersion']).toBe('sheet-v2');
+      expect(((await stored())?.['consentHistory'] as unknown[]).length).toBe(1);
+    });
+
+    it.each([
+      ['null', null],
+      ['a status it does not know', { status: 'maybe', snoozedUntil: new Date(0) }],
+      ['not an object', 'granted'],
+    ])(
+      '"not now" on a stored consent that is %s (read as unknown) holds the sheet back',
+      async (_label, favoriteBack) => {
+        await prefs().insertOne({
+          userId: caller,
+          channels: { offers: { push: true } },
+          consents: { favoriteBack },
+        });
+        expect(await view()).toEqual({ favoriteBack: { status: 'unknown', promptEligible: true } });
+
+        await decide({ decision: 'not_now', source: 'first_save_sheet', textVersion: 'sheet-v1' });
+
+        expect(await view()).toEqual({
+          favoriteBack: { status: 'unknown', promptEligible: false },
+        });
+        expect(await storedConsent()).toMatchObject({ status: 'unknown' });
+      },
+    );
+
+    it('"not now" on a stored consent that is null, with the old switch off, leaves the refusal standing', async () => {
+      await prefs().insertOne({
+        userId: caller,
+        channels: { offers: { push: false } },
+        consents: { favoriteBack: null },
+      });
+
+      await decide({ decision: 'not_now', source: 'first_save_sheet', textVersion: 'sheet-v1' });
+
+      expect(await view()).toEqual({ favoriteBack: { status: 'revoked', promptEligible: false } });
+      expect(await storedConsent()).toBeNull();
+    });
+
+    it.each([UserRole.MERCHANT, UserRole.ADMIN, UserRole.MODERATOR])(
+      'refuses an answer from the %s role, translated, and stores nothing',
+      async who => {
+        role = who;
+
+        const reply = await call(
+          'PUT',
+          '/notifications/consents/favorite-back',
+          { decision: 'granted', source: 'settings', textVersion: 'settings-v1' },
+          'fr',
+        );
+
+        expect(reply.status).toBe(403);
+        expect(reply.json['code']).toBe('NOTIFICATION_CONSENT_CONSUMERS_ONLY');
+        expect(reply.json['message']).toBe(
+          'Seuls les comptes clients reçoivent ces notifications.',
+        );
+        expect(await prefs().countDocuments({})).toBe(0);
+      },
+    );
 
     it('"not now" never undoes an answer already given', async () => {
       await decide({ decision: 'granted', source: 'first_save_sheet', textVersion: 'sheet-v1' });

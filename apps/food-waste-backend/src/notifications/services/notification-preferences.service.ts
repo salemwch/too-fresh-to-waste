@@ -154,11 +154,29 @@ export class NotificationPreferencesService {
     const token = { $literal: deviceToken };
     const hash = { $literal: tokenHash };
     const platform = DEVICE_PLATFORMS.find(known => known === device.platform);
+    // What the call does not report is kept from this device's earlier state
+    // (`$$prev`; today's app sends only the token, and an erased `denied`
+    // would make the engine target a phone that refuses). A device new to
+    // this user starts `unknown`, with no platform (a missing value is left out).
     const state = {
       tokenHash: hash,
-      osPermission: { $literal: device.osPermission ?? 'unknown' },
-      ...(platform !== undefined ? { platform: { $literal: platform } } : {}),
+      osPermission:
+        device.osPermission !== undefined
+          ? { $literal: device.osPermission }
+          : { $ifNull: ['$$prev.osPermission', 'unknown'] },
+      platform: platform !== undefined ? { $literal: platform } : '$$prev.platform',
       updatedAt: '$$NOW',
+    };
+    const previousState = {
+      $arrayElemAt: [
+        {
+          $filter: {
+            input: { $ifNull: ['$deviceState', []] },
+            cond: { $eq: ['$$this.tokenHash', hash] },
+          },
+        },
+        0,
+      ],
     };
     const latest = (field: string, cond: unknown, entry: unknown) => ({
       $slice: [
@@ -173,7 +191,12 @@ export class NotificationPreferencesService {
           {
             $set: {
               deviceTokens: latest('$deviceTokens', { $ne: ['$$this', token] }, token),
-              deviceState: latest('$deviceState', { $ne: ['$$this.tokenHash', hash] }, state),
+              deviceState: {
+                $let: {
+                  vars: { prev: previousState },
+                  in: latest('$deviceState', { $ne: ['$$this.tokenHash', hash] }, state),
+                },
+              },
             },
           },
         ],
@@ -402,9 +425,13 @@ export class NotificationPreferencesService {
       return;
     }
 
+    // Each token's state leaves with it, in the same write: an orphan state would hold one of the NOTIFICATION_DEVICE_TOKENS_MAX places.
     await this.preferencesModel.updateMany(
       { deviceTokens: { $in: invalidTokens } },
-      { $pullAll: { deviceTokens: invalidTokens } },
+      {
+        $pullAll: { deviceTokens: invalidTokens },
+        $pull: { deviceState: { tokenHash: { $in: invalidTokens.map(hashToken) } } },
+      },
     );
 
     this.logger.log(`Cleaned up ${invalidTokens.length} invalid device tokens`);

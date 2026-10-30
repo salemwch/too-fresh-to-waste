@@ -96,6 +96,24 @@ describe('favoriteBackFactsOf', () => {
       source({ pricing: { originalPrice: 20, discountedPrice: 7, currency: 'dinars' } }),
       'invalid_facts',
     ],
+    ['the shop name is joiners only', source({}, { name: '\u200C\u200D\u200C' }), 'invalid_facts'],
+    [
+      'the shop name is Hangul fillers',
+      source({}, { name: '\u3164\u115F\u1160\uFFA0' }),
+      'invalid_facts',
+    ],
+    ['the shop name is a Braille blank', source({}, { name: '\u2800\u2800' }), 'invalid_facts'],
+    [
+      'the shop name is fillers between spaces and joiners',
+      source({}, { name: ' \u3164 \u200D \u2800 ' }),
+      'invalid_facts',
+    ],
+    ['the shop name is a combining mark alone', source({}, { name: '\u0301' }), 'invalid_facts'],
+    [
+      'the shop name is variation selectors alone',
+      source({}, { name: '\uFE0F\uFE0E' }),
+      'invalid_facts',
+    ],
     ['the window is unreadable', source({ availableFrom: 'soon' }), 'invalid_facts'],
     [
       'the window ends before it starts',
@@ -121,10 +139,16 @@ describe('favoriteBackFactsOf', () => {
     expect(favoriteBackFactsOf(input, NOW)).toEqual({ ok: false, reason });
   });
 
-  it('a missing old price, or one equal to the new, prints no old price', () => {
-    for (const originalPrice of [undefined, 7, 7.001]) {
+  it('a missing old price, or one printed the same as the new, prints no old price', () => {
+    // 1.115 and 1.11 both print "1.11 TND" (formatOfferPrice, toFixed): no discount to show.
+    for (const [originalPrice, discountedPrice] of [
+      [undefined, 7],
+      [7, 7],
+      [7.001, 7],
+      [1.115, 1.11],
+    ]) {
       const result = favoriteBackFactsOf(
-        source({ pricing: { originalPrice, discountedPrice: 7, currency: 'TND' } }),
+        source({ pricing: { originalPrice, discountedPrice, currency: 'TND' } }),
         NOW,
       );
       expect(result.ok && result.facts.oldPrice).toBeNull();
@@ -142,6 +166,11 @@ describe('favoriteBackFactsOf', () => {
   it('lists the owner once when the merchant is the owner', () => {
     const result = favoriteBackFactsOf(source({ merchantId: OWNER }), NOW);
     expect(result.ok && result.facts.ownerIds).toEqual([OWNER.toHexString()]);
+  });
+
+  it('keeps a name with one visible letter among fillers', () => {
+    const result = favoriteBackFactsOf(source({}, { name: '\u3164A\u2800' }), NOW);
+    expect(result.ok && result.facts.shopName).toBe('\u3164A\u2800');
   });
 });
 
@@ -190,5 +219,74 @@ describe('bagsLeft that cannot be printed', () => {
     ['a fractional count', { totalQuantity: 5.5 }],
   ])('%s is invalid facts, never a push', (_label, over) => {
     expect(favoriteBackFactsOf(source(over), NOW)).toEqual({ ok: false, reason: 'invalid_facts' });
+  });
+});
+
+describe('facts that are malformed or missing, never a throw', () => {
+  const invalid = { ok: false, reason: 'invalid_facts' };
+
+  it.each([
+    ['no pricing at all', undefined],
+    ['a null pricing', null],
+    ['a text pricing', 'cheap'],
+    ['a numeric pricing', 7],
+  ])('%s is invalid facts', (_label, pricing) => {
+    expect(favoriteBackFactsOf(source({ pricing }), NOW)).toEqual(invalid);
+  });
+
+  it.each([
+    ['text', 'abc'],
+    ['numeric text', '20'],
+    ['null', null],
+    ['not a number', NaN],
+    ['infinite', Infinity],
+  ])('an old price that is %s is invalid facts', (_label, originalPrice) => {
+    expect(
+      favoriteBackFactsOf(
+        source({ pricing: { originalPrice, discountedPrice: 7, currency: 'TND' } }),
+        NOW,
+      ),
+    ).toEqual(invalid);
+  });
+
+  it.each([
+    ['one letter over', 'TNDX'],
+    ['one character in front', 'xTND'],
+    ['lower case', 'tnd'],
+    ['too short', 'TN'],
+    ['empty', ''],
+    ['not text', 788],
+  ])('a currency that is %s is invalid facts', (_label, currency) => {
+    expect(
+      favoriteBackFactsOf(
+        source({ pricing: { originalPrice: 20, discountedPrice: 7, currency } }),
+        NOW,
+      ),
+    ).toEqual(invalid);
+  });
+
+  it('a pickup window that opens and closes at the same instant is invalid facts', () => {
+    const instant = new Date('2026-10-29T12:00:00.000Z');
+    expect(
+      favoriteBackFactsOf(source({ availableFrom: instant, availableUntil: instant }), NOW),
+    ).toEqual(invalid);
+  });
+
+  it('names the shop type "other" when it is missing or not text', () => {
+    for (const type of [undefined, null, 5]) {
+      const read = favoriteBackFactsOf(source({}, { type }), NOW);
+      expect(read).toMatchObject({ ok: true, facts: { establishmentType: 'other' } });
+    }
+  });
+
+  it('lists only the owners that exist, each once', () => {
+    const noOwner = favoriteBackFactsOf(source({}, { ownerId: undefined }), NOW);
+    expect(noOwner).toMatchObject({ ok: true, facts: { ownerIds: [MERCHANT.toHexString()] } });
+    const noMerchant = favoriteBackFactsOf(source({ merchantId: null }), NOW);
+    expect(noMerchant).toMatchObject({ ok: true, facts: { ownerIds: [OWNER.toHexString()] } });
+    const same = favoriteBackFactsOf(source({ merchantId: OWNER }), NOW);
+    expect(same).toMatchObject({ ok: true, facts: { ownerIds: [OWNER.toHexString()] } });
+    const none = favoriteBackFactsOf(source({ merchantId: null }, { ownerId: null }), NOW);
+    expect(none).toMatchObject({ ok: true, facts: { ownerIds: [] } });
   });
 });

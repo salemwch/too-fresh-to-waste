@@ -298,6 +298,34 @@ describe('favourite-back checks at dispatch (real MongoDB)', () => {
       });
     });
 
+    it('knows the owner by an id written in capitals', async () => {
+      const offerId = await seedOffer();
+      await col('users').deleteMany({ _id: ownerId });
+      await col('users').insertOne({
+        _id: ownerId,
+        email: 'owner@test.tn',
+        role: UserRole.CONSUMER,
+        status: UserStatus.ACTIVE,
+      });
+      await saveOffer(ownerId, offerId);
+
+      await expect(
+        recipients.check(ownerId.toHexString().toUpperCase(), facts(offerId)),
+      ).resolves.toEqual({ ok: false, reason: 'owner' });
+    });
+
+    it.each(['twelve-bytes', 'not-an-id', ''])(
+      'reads %j, which is not a 24-character hex id, as no eligible person',
+      async userId => {
+        const offerId = await seedOffer();
+
+        await expect(recipients.check(userId, facts(offerId))).resolves.toEqual({
+          ok: false,
+          reason: 'user_ineligible',
+        });
+      },
+    );
+
     it.each([
       OrderStatus.PENDING,
       OrderStatus.PENDING_PAYMENT,

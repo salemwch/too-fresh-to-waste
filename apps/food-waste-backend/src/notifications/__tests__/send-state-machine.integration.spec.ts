@@ -23,6 +23,8 @@ import {
 } from '../notifications.constants';
 import { hashToken } from '../utils/push-device-result.util';
 
+import { Types } from 'mongoose';
+
 import type { TokenMessage } from 'firebase-admin/messaging';
 
 const mockFcmSend = jest.fn<Promise<string>, [TokenMessage]>();
@@ -132,12 +134,18 @@ describe('the send state machine (real MongoDB)', () => {
         return sent;
       });
 
+      const started = Date.now();
       await expect(h.engine.process(id, NOON)).resolves.toEqual({ status: 'sent' });
+      const took = Date.now() - started;
 
       expect(seen).toEqual([
         { status: 'processing', nextAttemptAt: plus(NOON, MINUTE) },
-        { status: 'dispatching', nextAttemptAt: plus(NOON, 5 * MINUTE) },
+        { status: 'dispatching', nextAttemptAt: expect.any(Date) },
       ]);
+      // Five minutes from the move to dispatching, which came `took` or less after the claim.
+      const dispatchLease = (seen[1]?.['nextAttemptAt'] as Date).getTime() - NOON.getTime();
+      expect(dispatchLease).toBeGreaterThanOrEqual(5 * MINUTE);
+      expect(dispatchLease).toBeLessThanOrEqual(5 * MINUTE + took);
       spy.mockRestore();
     });
 
@@ -196,7 +204,7 @@ describe('the send state machine (real MongoDB)', () => {
       expect(mockFcmSend).not.toHaveBeenCalled();
     });
 
-    it('a worker that lost its lease during the checks sends nothing and gives its cap place back', async () => {
+    it('a worker that lost its lease during the checks sends nothing and takes no cap place', async () => {
       const s = await h.sendable(NOON);
       const id = await h.planned(s, NOON);
       const load = h.factsLoader.load.bind(h.factsLoader);
@@ -212,8 +220,8 @@ describe('the send state machine (real MongoDB)', () => {
       await expect(h.engine.process(id, NOON)).resolves.toEqual({ status: 'lease_lost' });
       expect(mockFcmSend).not.toHaveBeenCalled();
       expect(await h.row(id)).toMatchObject({ status: 'processing', leaseOwner: 'worker-b' });
-      // The place is reserved before the move to dispatching and released when the move fails.
-      expect(await h.promotional(s.userId)).toEqual({ day: '2026-10-29', count: 0 });
+      // The day is marked on the row under the lease before any place is taken: this worker took none.
+      expect(await h.promotional(s.userId)).toEqual({ day: undefined, count: undefined });
       spy.mockRestore();
     });
 
@@ -568,8 +576,9 @@ describe('the send state machine (real MongoDB)', () => {
     });
 
     it('a cap skip gives the key back, and a later comeback that day reaches the person', async () => {
+      const others = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()];
       const s = await h.sendable(NOON, {
-        preference: { promotionalDay: '2026-10-29', promotionalCount: 3 },
+        preference: { promotionalDay: '2026-10-29', promotionalSends: others },
       });
       const first = await h.planned(s, NOON);
 
@@ -582,7 +591,7 @@ describe('the send state machine (real MongoDB)', () => {
       // Another push of the day ended unsent and gave its place back.
       await h
         .col('notification_preferences')
-        .updateOne({ userId: oid(s.userId) }, { $set: { promotionalCount: 2 } });
+        .updateOne({ userId: oid(s.userId) }, { $set: { promotionalSends: others.slice(1) } });
       const later = plus(NOON, 30 * MINUTE);
       const second = await h.planned(s, later);
 
@@ -592,7 +601,10 @@ describe('the send state machine (real MongoDB)', () => {
 
     it("yesterday's count does not hold today back", async () => {
       const s = await h.sendable(NOON, {
-        preference: { promotionalDay: '2026-10-28', promotionalCount: 3 },
+        preference: {
+          promotionalDay: '2026-10-28',
+          promotionalSends: [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()],
+        },
       });
 
       await expect(h.engine.process(await h.planned(s, NOON), NOON)).resolves.toEqual({
@@ -747,6 +759,46 @@ describe('the send state machine (real MongoDB)', () => {
         }),
         ['notification-engine-admin-copy', '3'],
       );
+    });
+
+    it('settings that cannot be read: nothing sent under the defaults, the row left for the sweep, Sentry told', async () => {
+      // The admin turned the type off; a send that fell back to the defaults would go out.
+      await h.settingsVersion(1, {
+        ...DEFAULT_ENGINE_SETTINGS,
+        types: { favorite_back: { enabled: false } },
+      });
+      const id = await h.planned(await h.sendable(NOON), NOON);
+      const down = jest
+        .spyOn(h.engineSettings as unknown as { latest(): Promise<unknown> }, 'latest')
+        .mockRejectedValueOnce(new Error('store down'));
+
+      const first = await h.engine.process(id, NOON);
+      down.mockRestore();
+
+      expect(first).toEqual({ status: 'check_failed' });
+      expect(mockFcmSend).not.toHaveBeenCalled();
+      expect(await h.row(id)).toMatchObject({
+        status: 'processing',
+        holdsKey: true,
+        nextAttemptAt: plus(NOON, MINUTE),
+      });
+      expect(h.sentry.captureException).toHaveBeenCalledTimes(1);
+      // Claimed again once the lease ends, under the settings now readable.
+      await expect(h.engine.process(id, plus(NOON, MINUTE))).resolves.toEqual({
+        status: 'skipped',
+        reason: 'type_disabled',
+      });
+      expect(mockFcmSend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('retention', () => {
+    it('send rows are deleted 90 days after they were created (send_ttl)', async () => {
+      const indexes = await h.col('notification_sends').indexes();
+
+      const ttl = indexes.find(index => index.name === 'send_ttl');
+      expect(ttl?.key).toEqual({ createdAt: 1 });
+      expect(ttl?.expireAfterSeconds).toBe(7_776_000);
     });
   });
 

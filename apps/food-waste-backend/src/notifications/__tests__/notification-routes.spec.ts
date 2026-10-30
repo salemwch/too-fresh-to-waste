@@ -26,6 +26,13 @@ describe('notification routes', () => {
     expect(NotificationTrigger.FAVORITE_BACK).toBe(NotificationTriggerName.FAVORITE_BACK);
   });
 
+  it('favorite_back opens the offer it names', () => {
+    expect(NOTIFICATION_ROUTES.favorite_back).toEqual({
+      screen: 'OfferDetails',
+      params: ['offerId'],
+    });
+  });
+
   /** A typed sample per route: a trigger added to the registry without one fails to compile. */
   const SAMPLE_FACTS: Record<NotificationRouteTrigger, unknown> = {
     favorite_back: { ...worstCaseCases()[0]?.facts, offerId: '64b7f0c2a1b2c3d4e5f60718' },

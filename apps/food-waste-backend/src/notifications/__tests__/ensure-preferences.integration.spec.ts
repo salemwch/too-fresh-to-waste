@@ -84,6 +84,32 @@ describe('the preference document, created on first use', () => {
     expect(first.deviceTokens).toEqual([]);
   });
 
+  it("stores today's defaults for every channel and the location, as written in MongoDB", async () => {
+    const userId = new Types.ObjectId();
+
+    await preferences.getPreferences(userId.toHexString());
+
+    const stored = await model.collection.findOne({ userId } as never);
+    // Each channel is a subdocument (Mongoose adds its _id); the switches are what matter.
+    const channels = stored?.['channels'] as Record<string, Record<string, unknown>>;
+    const switches = Object.fromEntries(
+      Object.entries(channels).map(([name, { push, email, sms }]) => [name, { push, email, sms }]),
+    );
+    expect(switches).toEqual({
+      [NotificationChannel.ORDER_UPDATES]: { push: true, email: true, sms: false },
+      [NotificationChannel.PICKUP_REMINDERS]: { push: true, email: true, sms: true },
+      [NotificationChannel.OFFERS]: { push: true, email: false, sms: false },
+      [NotificationChannel.MARKETING]: { push: false, email: true, sms: false },
+      [NotificationChannel.SECURITY]: { push: true, email: true, sms: true },
+      [NotificationChannel.ADMIN]: { push: true, email: true, sms: false },
+    });
+    expect(stored?.['locationPreferences']).toEqual({
+      radius: 5,
+      enableNearbyOffers: true,
+      savedLocations: [],
+    });
+  });
+
   it('never writes a document that exists, not even its updatedAt', async () => {
     const userId = new Types.ObjectId();
     const written = new Date('2026-01-15T09:00:00.000Z');

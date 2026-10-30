@@ -166,12 +166,17 @@ export class NotificationPreference {
   @Prop({ type: [DeviceStateEntrySchema], default: [] })
   deviceState!: DeviceStateEntry[];
 
-  /** The Tunis day `promotionalCount` counts reserved promotional pushes for. */
+  /** The Tunis day `promotionalSends` holds places of the daily promotional cap for. */
   @Prop({ type: String, default: undefined })
   promotionalDay?: string | undefined;
 
-  @Prop({ type: Number, default: undefined })
-  promotionalCount?: number | undefined;
+  /**
+   * The sends (`notification_sends` ids) holding a place of that day's cap;
+   * its length is the count (`PromotionalCapService`). Keyed by send so a
+   * place is taken and given back once per send, whichever worker runs it.
+   */
+  @Prop({ type: [Types.ObjectId], default: undefined })
+  promotionalSends?: Types.ObjectId[] | undefined;
 
   @Prop()
   language?: string;

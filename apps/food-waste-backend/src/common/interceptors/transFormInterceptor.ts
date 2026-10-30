@@ -5,6 +5,8 @@ import { map } from 'rxjs/operators';
 
 import type { Response } from 'express';
 
+import { isRecord } from '../utils/is-record.util';
+
 /**
  * Standardized API response format
  * ✅ CANONICAL: Matches BackendApiResponse in frontend
@@ -22,12 +24,6 @@ interface WrappedResponseCandidate {
   data?: unknown;
   meta?: unknown;
   statusCode?: number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return (
-    value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value)
-  );
 }
 
 function toWrappedResponseCandidate(value: unknown): WrappedResponseCandidate | null {

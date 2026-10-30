@@ -460,4 +460,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   NOTIFICATION_QUIET_HOURS_INVALID:
     'يجب أن تبدأ ساعات الهدوء بين {startMin} و{startMax} وأن تنتهي بين {endMin} و{endMax}.',
   NOTIFICATION_QUIET_HOURS_TOO_SHORT: 'يجب أن تدوم ساعات الهدوء {hours} ساعات على الأقل.',
+  NOTIFICATION_SETTINGS_UNAVAILABLE:
+    'تعذّرت قراءة إعدادات الإشعارات حاليًا. حاول مرة أخرى بعد قليل.',
+  NOTIFICATION_CONSENT_CONSUMERS_ONLY: 'تصل هذه الإشعارات إلى حسابات الزبائن فقط.',
 };

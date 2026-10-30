@@ -494,6 +494,9 @@ export const EN = {
   NOTIFICATION_QUIET_HOURS_INVALID:
     'Quiet hours must start between {startMin} and {startMax} and end between {endMin} and {endMax}.',
   NOTIFICATION_QUIET_HOURS_TOO_SHORT: 'Quiet hours must last at least {hours} hours.',
+  NOTIFICATION_SETTINGS_UNAVAILABLE:
+    'The notification settings cannot be read right now. Try again in a moment.',
+  NOTIFICATION_CONSENT_CONSUMERS_ONLY: 'Only customer accounts receive these notifications.',
 } as const;
 
 export type ErrorCode = keyof typeof EN;

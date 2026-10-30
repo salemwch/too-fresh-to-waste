@@ -67,7 +67,7 @@ export function renderFavoriteBack(
   const local = (value: string) => (choice.locale === 'ar' ? isolate(value) : value);
   const shop = isolate(truncateGraphemes(facts.shopName, SHOP_NAME_MAX));
   const newPrice = local(formatOfferPrice(facts.newPrice, facts.currency));
-  // A discount only when the old price is strictly above the new one, in cents (the facts loader compares the same way).
+  // A discount only when the old price prints strictly above the new one (cents as printed; the facts loader compares the same way).
   const hasDiscount = facts.oldPrice !== null && centsOf(facts.oldPrice) > centsOf(facts.newPrice);
   const oldPrice =
     facts.oldPrice === null || !hasDiscount
@@ -81,7 +81,7 @@ export function renderFavoriteBack(
     until: local(clockOf(pickup.until)),
     ...(pickup.slot === 'pickupTomorrow' ? { from: local(clockOf(pickup.from)) } : {}),
     ...(pickup.slot === 'pickupDate'
-      ? { date: local(dayLabelOf(pickup.date, choice.locale)) }
+      ? { date: local(dayLabelOf(pickup.date, choice.locale, choice.now)) }
       : {}),
   };
   const emoji = establishmentEmojiOf(facts.establishmentType);

@@ -1,3 +1,5 @@
+import { isRecord } from '../../common/utils/is-record.util';
+
 /**
  * Explicit consent to promotional pushes about saved offers (Apple 4.5.4).
  *
@@ -51,7 +53,7 @@ const isOneOf = <T extends string>(values: readonly T[], value: unknown): value 
   typeof value === 'string' && (values as readonly string[]).includes(value);
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
+  isRecord(value) ? value : undefined;
 
 const asDate = (value: unknown): Date | undefined =>
   value instanceof Date && !Number.isNaN(value.getTime()) ? value : undefined;

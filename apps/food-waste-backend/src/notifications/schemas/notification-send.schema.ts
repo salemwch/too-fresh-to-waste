@@ -113,7 +113,14 @@ export class NotificationSend {
   @Prop({ type: String, enum: [...APP_LOCALES] })
   locale?: AppLocale;
 
-  /** The Tunis day whose promotional cap this send holds a place in. */
+  /**
+   * The Tunis day this send held a promotional cap place in: written with the
+   * move to `dispatching`, after the place was taken for that day, and dropped
+   * when a `skipped` or `failed` end gives the place back. A `cap_reached` row
+   * never has one. The place itself is the send's id in that person's
+   * `promotionalSends`; a crash between the take and the move leaves a place
+   * with no `capDay` yet, which the row's next claim settles.
+   */
   @Prop({ type: String })
   capDay?: string;
 
@@ -145,9 +152,9 @@ NotificationSendSchema.index(
   { sendKey: 1 },
   { unique: true, partialFilterExpression: { holdsKey: true }, name: 'send_key_held' },
 );
-/** The claim and the sweep: every row with a deadline, by deadline. */
+/** The sweep's pages: every row with a deadline, by deadline then id (its page cursor). */
 NotificationSendSchema.index(
-  { nextAttemptAt: 1 },
+  { nextAttemptAt: 1, _id: 1 },
   { partialFilterExpression: { nextAttemptAt: { $exists: true } }, name: 'send_due' },
 );
 /** Attribution (plan 1C) and the erasure, by person. */

@@ -83,7 +83,7 @@ describe('NotificationsAdminUserEventsListener', () => {
             preDeletionConsents: '',
             deviceState: '',
             promotionalDay: '',
-            promotionalCount: '',
+            promotionalSends: '',
           },
         },
       );

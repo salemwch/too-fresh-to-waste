@@ -66,6 +66,19 @@ describe('renderFavoriteBack', () => {
     expect(push.body).toBe(`Only 3 left at ${I('Chez Ali')}: 7.00 TND. Pickup today until 19:00.`);
   });
 
+  it.each([
+    [1.115, 1.11],
+    [2.675, 2.67],
+  ])('an old price %p printed the same as the new %p is not a discount', (oldPrice, newPrice) => {
+    const push = render({ oldPrice, newPrice });
+    const printed = `${newPrice.toFixed(2)} TND`;
+
+    expect(push.slots).toContain('priceOnly');
+    expect(push.body).toBe(
+      `Only 3 left at ${I('Chez Ali')}: ${printed}. Pickup today until 19:00.`,
+    );
+  });
+
   it('an old price one cent above the new price is a discount', () => {
     expect(render({ oldPrice: 7.01 }).slots).toContain('priceDiscount');
   });
@@ -208,5 +221,40 @@ describe('composeFavoriteBack', () => {
       ok: false,
       failures: [{ rule: 'too_long', part: 'title', max: 50 }],
     });
+  });
+});
+
+describe('renderFavoriteBack: the measuring marks never reach the push', () => {
+  // The private-use marks that sit after {shop} and the new price while measuring.
+  const MARKS = /[\uE000\uE001]/;
+  const copy = {
+    ...FAVORITE_BACK_DEFAULT_COPY['en'],
+    title: '{shop} {price}',
+    body: '{shop} {price} {pickup}',
+  };
+
+  it('strips them from the title, the body and both masked copies', () => {
+    const push = renderFavoriteBack(copy, facts(), choice());
+    for (const text of [push.title, push.body, push.masked.title, push.masked.body]) {
+      expect(text).not.toMatch(MARKS);
+    }
+    expect(push.title).toBe(`${I('Chez Ali')} 7.00 TND instead of 20.00 TND`);
+    expect(push.masked.title).toBe('x x instead of x');
+  });
+});
+
+describe('renderFavoriteBack: lead positions for a body without the shop or the price', () => {
+  it.each([
+    ['no {shop}', '{price} {pickup}', { shop: false, price: true }],
+    ['no {price}', '{shop} {pickup}', { shop: true, price: false }],
+    ['neither', '{pickup}', { shop: false, price: false }],
+  ])('%s: that end is null, never a position', (_label, body, expected) => {
+    const push = renderFavoriteBack(
+      { ...FAVORITE_BACK_DEFAULT_COPY['en'], body },
+      facts(),
+      choice(),
+    );
+    expect(push.leadEnds.shop === null).toBe(!expected.shop);
+    expect(push.leadEnds.price === null).toBe(!expected.price);
   });
 });

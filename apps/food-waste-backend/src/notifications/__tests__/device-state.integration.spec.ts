@@ -132,6 +132,93 @@ describe('device state, reported at registration', () => {
     expect((await states(userId)).map(s => s['tokenHash'])).toEqual([hashToken('tok-b')]);
   });
 
+  it('a re-registration that reports nothing keeps what the device reported before', async () => {
+    const userId = user();
+    await preferences.addDeviceToken(userId, 'tok-a', {
+      platform: 'android',
+      osPermission: 'denied',
+    });
+    await preferences.addDeviceToken(userId, 'tok-b', { osPermission: 'granted' });
+
+    // Today's app sends only the token (and sometimes the platform) on every start.
+    await preferences.addDeviceToken(userId, 'tok-a');
+    await preferences.addDeviceToken(userId, 'tok-b', { platform: 'ios' });
+
+    expect(await states(userId)).toEqual([
+      {
+        tokenHash: hashToken('tok-a'),
+        osPermission: 'denied',
+        platform: 'android',
+        updatedAt: expect.any(Date),
+      },
+      {
+        tokenHash: hashToken('tok-b'),
+        osPermission: 'granted',
+        platform: 'ios',
+        updatedAt: expect.any(Date),
+      },
+    ]);
+  });
+
+  it("keeps the re-registered device's own report, not another device's", async () => {
+    const userId = user();
+    await preferences.addDeviceToken(userId, 'tok-a', {
+      platform: 'android',
+      osPermission: 'denied',
+    });
+    await preferences.addDeviceToken(userId, 'tok-b', { platform: 'ios', osPermission: 'granted' });
+
+    await preferences.addDeviceToken(userId, 'tok-b');
+
+    expect(
+      (await states(userId)).map(s => [s['tokenHash'], s['osPermission'], s['platform']]),
+    ).toEqual([
+      [hashToken('tok-a'), 'denied', 'android'],
+      [hashToken('tok-b'), 'granted', 'ios'],
+    ]);
+  });
+
+  it('a re-registration replaces only what it reports', async () => {
+    const userId = user();
+    await preferences.addDeviceToken(userId, 'tok-a', {
+      platform: 'android',
+      osPermission: 'denied',
+    });
+
+    await preferences.addDeviceToken(userId, 'tok-a', { osPermission: 'granted' });
+
+    expect((await states(userId))[0]).toMatchObject({
+      osPermission: 'granted',
+      platform: 'android',
+    });
+  });
+
+  it('a token that moves from another account starts "unknown", not with that account\'s report', async () => {
+    const first = user();
+    const second = user();
+    await preferences.addDeviceToken(first, 'shared', { platform: 'ios', osPermission: 'denied' });
+
+    await preferences.addDeviceToken(second, 'shared');
+
+    expect(await states(second)).toEqual([
+      { tokenHash: hashToken('shared'), osPermission: 'unknown', updatedAt: expect.any(Date) },
+    ]);
+  });
+
+  it('the invalid-token clean-up drops the state with each token', async () => {
+    const first = user();
+    const second = user();
+    await preferences.addDeviceToken(first, 'dead-1', { osPermission: 'denied' });
+    await preferences.addDeviceToken(first, 'live', { osPermission: 'granted' });
+    await preferences.addDeviceToken(second, 'dead-2', { osPermission: 'granted' });
+
+    await preferences.cleanupInvalidTokens(['dead-1', 'dead-2']);
+
+    expect((await doc(first))?.['deviceTokens']).toEqual(['live']);
+    expect((await states(first)).map(s => s['tokenHash'])).toEqual([hashToken('live')]);
+    expect(await states(second)).toEqual([]);
+  });
+
   it('moves the state with the token when another account registers it', async () => {
     const first = user();
     const second = user();

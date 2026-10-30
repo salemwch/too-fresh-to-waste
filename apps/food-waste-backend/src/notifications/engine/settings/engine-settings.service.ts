@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
@@ -11,6 +16,7 @@ import {
   NotificationEngineSettingsDocument,
 } from '../../schemas/notification-engine-settings.schema';
 import {
+  type CopyOverride,
   type CopyOverrides,
   parseCopyOverride,
 } from '../messages/favorite-back/favorite-back.slots';
@@ -58,18 +64,57 @@ const DEFAULTS_VIEW: EngineSettingsView = Object.freeze({
   restoredFrom: null,
 });
 
+/** The stored favourite-back wording as written, before any parsing; undefined when there is none. */
+const storedFavoriteBack = (raw: unknown): unknown =>
+  typeof raw === 'object' && raw !== null
+    ? (raw as Record<string, unknown>)['favorite_back']
+    : undefined;
+
 const copyOf = (raw: unknown): CopyOverrides => {
-  const stored =
-    typeof raw === 'object' && raw !== null
-      ? (raw as Record<string, unknown>)['favorite_back']
-      : undefined;
+  const stored = storedFavoriteBack(raw);
   return stored === undefined ? {} : { favorite_back: parseCopyOverride(stored).override };
 };
 
 /**
+ * The save-time check on a favourite-back wording, shared by a wording save
+ * and a rollback: a malformed slot, then the guard over the slots and the
+ * worst cases. Throws the 400 field list; returns the parsed override.
+ */
+function checkedFavoriteBackCopy(raw: unknown): CopyOverride {
+  const { override, errors } = parseCopyOverride(raw);
+  if (errors.length > 0) {
+    throw fieldErrorsException(errors);
+  }
+  const violations = validateFavoriteBackCopy(override);
+  if (violations.length > 0) {
+    throw fieldErrorsException(violations);
+  }
+  return override;
+}
+
+/**
+ * A read of the settings store, or NOTIFICATION_SETTINGS_UNAVAILABLE (503)
+ * when the store cannot be read: every route that reads it (the reads, the
+ * saves, the rollback, the history) answers the same translated error, and
+ * the engine's check fails closed on it.
+ */
+async function readable<T>(read: Promise<T>): Promise<T> {
+  try {
+    const result = await read;
+    return result;
+  } catch (error) {
+    throw new ServiceUnavailableException(appError('NOTIFICATION_SETTINGS_UNAVAILABLE'), {
+      cause: error,
+    });
+  }
+}
+
+/**
  * The engine's settings and the admin's wording, one appended version per
- * save. `current()` is what every send reads: it never throws, and answers
- * the code defaults when the store is empty or cannot be read.
+ * save. `current()` is what every send and the admin pages read: the code
+ * defaults (version 0) when nothing was ever saved. A store that cannot be
+ * read is not "nothing saved": it fails closed (owner, 2026-10-30), so no
+ * send goes out under defaults the admin may have changed.
  */
 @Injectable()
 export class EngineSettingsService {
@@ -82,25 +127,20 @@ export class EngineSettingsService {
     private readonly sentry: SentryService,
   ) {}
 
+  /**
+   * Throws NOTIFICATION_SETTINGS_UNAVAILABLE (503) when the store cannot be
+   * read: the engine's check catches it (nothing sent, the row left for the
+   * sweep, Sentry told), and an admin route answers it translated.
+   */
   async current(): Promise<EngineSettingsView> {
-    try {
-      const view = this.viewOf(await this.latest(), true);
-      return view;
-    } catch (error) {
-      this.sentry.captureException(error instanceof Error ? error : new Error(String(error)), {
-        notificationEngine: { settings: 'unreadable; code defaults applied' },
-      });
-      return DEFAULTS_VIEW;
-    }
+    const row = await readable(this.latest());
+    return this.viewOf(row, true);
   }
 
   async history(limit: number): Promise<EngineSettingsView[]> {
-    const rows = await this.model
-      .find()
-      .sort({ version: -1 })
-      .limit(limit)
-      .lean<StoredRow[]>()
-      .exec();
+    const rows = await readable(
+      this.model.find().sort({ version: -1 }).limit(limit).lean<StoredRow[]>().exec(),
+    );
     return rows.map(row => this.viewOf(row, false));
   }
 
@@ -110,7 +150,7 @@ export class EngineSettingsService {
       const problem: FieldError = { field: 'settings.quietHours', ...quiet };
       throw fieldErrorsException([problem]);
     }
-    const latest = this.viewOf(await this.latest(), false);
+    const latest = this.viewOf(await readable(this.latest()), false);
     const settings: EngineSettings = {
       types: { favorite_back: { enabled: dto.settings.types.favorite_back.enabled } },
       quietHours: { start: dto.settings.quietHours.start, end: dto.settings.quietHours.end },
@@ -127,15 +167,8 @@ export class EngineSettingsService {
   }
 
   async saveCopy(dto: UpdateEngineCopyDto, adminId: string): Promise<EngineSettingsView> {
-    const { override, errors } = parseCopyOverride(dto.copy);
-    if (errors.length > 0) {
-      throw fieldErrorsException(errors);
-    }
-    const violations = validateFavoriteBackCopy(override);
-    if (violations.length > 0) {
-      throw fieldErrorsException(violations);
-    }
-    const latest = this.viewOf(await this.latest(), false);
+    const override = checkedFavoriteBackCopy(dto.copy);
+    const latest = this.viewOf(await readable(this.latest()), false);
     const copy: CopyOverrides =
       Object.keys(override).length === 0 ? {} : { favorite_back: override };
     const view = await this.append(latest, { settings: latest.settings, copy }, dto, adminId);
@@ -147,14 +180,20 @@ export class EngineSettingsService {
     dto: RollbackEngineSettingsDto,
     adminId: string,
   ): Promise<EngineSettingsView> {
-    const target =
+    const row =
       version === 0
-        ? DEFAULTS_VIEW
-        : this.viewOfNullable(await this.model.findOne({ version }).lean<StoredRow>().exec());
-    if (target === null) {
+        ? null
+        : await readable(this.model.findOne({ version }).lean<StoredRow>().exec());
+    if (version !== 0 && row === null) {
       throw new NotFoundException(appError('CONFIG_VERSION_NOT_FOUND', { version }));
     }
-    const latest = this.viewOf(await this.latest(), false);
+    const target = this.viewOf(row, false);
+    // The old wording goes live again: it passes today's save check, or nothing is written.
+    const stored = storedFavoriteBack(row?.copy);
+    if (stored !== undefined) {
+      checkedFavoriteBackCopy(stored);
+    }
+    const latest = this.viewOf(await readable(this.latest()), false);
     const view = await this.append(
       latest,
       { settings: target.settings, copy: target.copy },
@@ -165,6 +204,7 @@ export class EngineSettingsService {
     return view;
   }
 
+  /** The newest stored version; callers read it through `readable`. */
   private async latest(): Promise<StoredRow | null> {
     const row = await this.model.findOne().sort({ version: -1 }).lean<StoredRow>().exec();
     return row;
@@ -197,10 +237,6 @@ export class EngineSettingsService {
       }
       throw error;
     }
-  }
-
-  private viewOfNullable(row: StoredRow | null): EngineSettingsView | null {
-    return row === null ? null : this.viewOf(row, false);
   }
 
   private viewOf(row: StoredRow | null, report: boolean): EngineSettingsView {

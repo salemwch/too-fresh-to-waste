@@ -1,9 +1,7 @@
 import { BadRequestException, Param, type PipeTransform, Query } from '@nestjs/common';
 
 import { appError } from '../errors/app-error';
-
-/** A MongoDB ObjectId in its only URL form: 24 hexadecimal characters. */
-const OBJECT_ID_HEX = /^[0-9a-f]{24}$/i;
+import { isObjectIdHex } from '../utils/mongo.utils';
 
 export interface ObjectIdPipeOptions {
   /**
@@ -33,7 +31,7 @@ class ObjectIdPipe implements PipeTransform<unknown, string | undefined> {
     if (this.options.optional === true && (value === undefined || value === '')) {
       return undefined;
     }
-    if (typeof value !== 'string' || !OBJECT_ID_HEX.test(value)) {
+    if (typeof value !== 'string' || !isObjectIdHex(value)) {
       throw new BadRequestException(appError('INVALID_ID'));
     }
     return value;

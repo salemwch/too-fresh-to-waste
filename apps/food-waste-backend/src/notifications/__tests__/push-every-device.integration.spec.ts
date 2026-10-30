@@ -168,6 +168,32 @@ describe('a push to every device', () => {
     expect(await tokensOnceChanged(userId, ['dead', 'live'])).toEqual(['live']);
   });
 
+  it("prunes a dead token's device state in the same write, so it cannot outlive the token", async () => {
+    const userId = new Types.ObjectId();
+    await preferencesModel.collection.insertOne({
+      userId,
+      deviceTokens: ['dead', 'live'],
+      deviceState: ['dead', 'live'].map(token => ({
+        tokenHash: hashToken(token),
+        osPermission: 'granted',
+        updatedAt: new Date(),
+      })),
+    } as never);
+    mockFcmSend.mockImplementation(
+      answering(token =>
+        token === 'dead' ? fcm('messaging/registration-token-not-registered') : 'msg-live',
+      ),
+    );
+
+    await push.dispatch({ userId: userId.toHexString() }, PAYLOAD);
+
+    expect(await tokensOnceChanged(userId.toHexString(), ['dead', 'live'])).toEqual(['live']);
+    const states = ((await rowOf(userId.toHexString()))?.['deviceState'] ?? []) as {
+      tokenHash: string;
+    }[];
+    expect(states.map(state => state.tokenHash)).toEqual([hashToken('live')]);
+  });
+
   it('a transient or ambiguous device is reported, and its token kept', async () => {
     const userId = await userWith(['busy', 'lost']);
     mockFcmSend.mockImplementation(
@@ -197,13 +223,64 @@ describe('a push to every device', () => {
     expect(sentTo()).toEqual(tokens.slice(2));
   });
 
-  it('skips devices already answered', async () => {
-    const userId = await userWith(['t1', 't2']);
+  it('sends only to the devices it is given, a device registered since included', async () => {
+    const userId = await userWith(['t1', 't2', 't3']);
     mockFcmSend.mockResolvedValue('m');
 
-    await push.dispatch({ userId }, PAYLOAD, { skipTokenHashes: new Set([hashToken('t1')]) });
+    // t3 stands for a device registered after the caller chose its devices.
+    await push.dispatch({ userId }, PAYLOAD, {
+      onlyTokenHashes: new Set([hashToken('t2'), hashToken('t1')]),
+    });
 
-    expect(sentTo()).toEqual(['t2']);
+    expect(sentTo()).toEqual(['t1', 't2']);
+  });
+
+  it('an allow-list never adds a device the user no longer has', async () => {
+    const userId = await userWith(['t1']);
+    mockFcmSend.mockResolvedValue('m');
+
+    const devices = await push.dispatch({ userId }, PAYLOAD, {
+      onlyTokenHashes: new Set([hashToken('t1'), hashToken('gone')]),
+    });
+
+    expect(sentTo()).toEqual(['t1']);
+    expect(devices.map(device => device.tokenHash)).toEqual([hashToken('t1')]);
+  });
+
+  it('a device FCM does not answer within the timeout may have shown it; the others keep their answer', async () => {
+    const userId = await userWith(['slow', 'fast']);
+    mockFcmSend.mockImplementation(async message => {
+      await Promise.resolve();
+      if (message.token === 'slow') {
+        return new Promise<string>(() => undefined);
+      }
+      return 'msg-fast';
+    });
+
+    const devices = await push.dispatch({ userId }, PAYLOAD, { timeoutMs: 20 });
+
+    expect(devices).toEqual([
+      {
+        tokenHash: hashToken('slow'),
+        result: 'ambiguous',
+        errorMessage: 'No answer from FCM within 20 ms',
+      },
+      { tokenHash: hashToken('fast'), result: 'accepted', fcmMessageId: 'msg-fast' },
+    ]);
+  });
+
+  it('without a timeout, an answer that takes a while is still waited for', async () => {
+    const userId = await userWith(['t1']);
+    mockFcmSend.mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 40));
+      return 'msg-late';
+    });
+
+    const devices = await push.dispatch({ userId }, PAYLOAD);
+
+    expect(devices).toEqual([
+      { tokenHash: hashToken('t1'), result: 'accepted', fcmMessageId: 'msg-late' },
+    ]);
   });
 
   /**

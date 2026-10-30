@@ -29,6 +29,25 @@ import type {
   TopicMessage,
 } from 'firebase-admin/messaging';
 
+/**
+ * `sending`, or a rejection once `ms` pass without an answer. The rejection
+ * carries no `messaging/` code, so `classifyFcmError` reads it as ambiguous:
+ * FCM may still deliver what it has not answered. The send itself is not
+ * cancelled (the SDK cannot), only no longer waited for.
+ */
+async function answeredWithin(sending: Promise<string>, ms: number): Promise<string> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`No answer from FCM within ${ms} ms`)), ms);
+  });
+  try {
+    const messageId = await Promise.race([sending, timeout]);
+    return messageId;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 @Injectable()
 export class PushNotificationService implements INotificationProvider {
   private readonly logger = new Logger(PushNotificationService.name);
@@ -85,7 +104,8 @@ export class PushNotificationService implements INotificationProvider {
    * `getMessaging().send` valid. Dead tokens are pruned without touching the
    * results of the devices that accepted. Rejects only before anything is
    * sent (Firebase not set up, the tokens unreadable), so a rejection always
-   * means "not sent".
+   * means "not sent". `onlyTokenHashes` narrows the devices to the caller's
+   * choice; `timeoutMs` bounds each device's wait (see PushDispatchOptions).
    */
   async dispatch(
     target: NotificationTarget,
@@ -93,16 +113,20 @@ export class PushNotificationService implements INotificationProvider {
     options: PushDispatchOptions = {},
   ): Promise<DeviceDispatchResult[]> {
     this.ensureFirebaseInitialized();
+    const { onlyTokenHashes, timeoutMs } = options;
     const tokens = latestUnique(await this.getDeviceTokens(target))
       .slice(-NOTIFICATION_DEVICE_TOKENS_MAX)
-      .filter(token => !options.skipTokenHashes?.has(hashToken(token)));
+      .filter(token => onlyTokenHashes?.has(hashToken(token)) ?? true);
     const answers = await Promise.allSettled(
       tokens.map(async token => {
         // async so that nothing thrown while building one device's message can
         // escape the map after other devices' sends are already in flight.
-        const messageId = await this.sendFirebaseMessage(
+        const sending = this.sendFirebaseMessage(
           this.buildFirebaseMessage(payload, token, options),
         );
+        const messageId = await (timeoutMs === undefined
+          ? sending
+          : answeredWithin(sending, timeoutMs));
         return messageId;
       }),
     );
@@ -356,9 +380,15 @@ export class PushNotificationService implements INotificationProvider {
    */
   private async removeStaleTokens(staleTokens: string[]): Promise<void> {
     try {
+      // Each token's state leaves with it, in the same write: an orphan state would hold one of the NOTIFICATION_DEVICE_TOKENS_MAX places.
       const result = await this.preferencesModel.updateMany(
         { deviceTokens: { $in: staleTokens } },
-        { $pull: { deviceTokens: { $in: staleTokens } } },
+        {
+          $pull: {
+            deviceTokens: { $in: staleTokens },
+            deviceState: { tokenHash: { $in: staleTokens.map(hashToken) } },
+          },
+        },
       );
       this.logger.log(
         `Cleaned ${staleTokens.length} stale FCM token(s) from ${result.modifiedCount} preference doc(s)`,

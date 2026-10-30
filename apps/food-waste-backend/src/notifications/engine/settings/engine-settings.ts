@@ -1,4 +1,5 @@
 import type { ErrorCode } from '../../../common/errors/catalog/en';
+import { isRecord } from '../../../common/utils/is-record.util';
 
 export interface QuietHours {
   /** "HH:mm", Tunis. */
@@ -98,9 +99,6 @@ export function quietHoursProblem(quiet: QuietHours): SettingProblem | null {
   }
   return null;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * A stored row as it may apply: every number inside its bounds (an integer

@@ -1,11 +1,14 @@
+import { checkTemplate } from '../../../copy/copy-guard';
 import { FAVORITE_BACK_DEFAULT_COPY } from '../favorite-back.copy';
 import {
   COPY_SLOTS,
   COPY_TEXT_MAX,
+  type CopySlot,
   mergeCopy,
   overrideText,
   parseCopyOverride,
   slotPath,
+  SLOT_RULES,
   slotText,
 } from '../favorite-back.slots';
 
@@ -77,6 +80,58 @@ describe('favourite-back slots', () => {
     expect(parseCopyOverride(value)).toEqual({
       override: {},
       errors: [{ field: 'copy', code: 'VALIDATION_INVALID' }],
+    });
+  });
+});
+
+describe('SLOT_RULES: what each slot may and must hold', () => {
+  const FRAME = ['shop', 'price', 'stock', 'pickup', 'emoji'];
+  const table: [CopySlot, string[], string[], boolean][] = [
+    ['title', FRAME, [], false],
+    ['body', FRAME, ['shop', 'price', 'pickup'], false],
+    ['priceDiscount', ['newPrice', 'oldPrice'], ['newPrice', 'oldPrice'], false],
+    ['priceOnly', ['newPrice'], ['newPrice'], false],
+    ['stockScarce', ['left'], ['left'], true],
+    ['stockPlenty', ['left'], ['left'], false],
+    ['pickupToday', ['until'], ['until'], false],
+    ['pickupTomorrow', ['from', 'until'], ['until'], false],
+    ['pickupDate', ['date', 'until'], ['date', 'until'], false],
+  ];
+
+  it('has a rule for every slot, and no other', () => {
+    expect(table.map(([slot]) => slot).sort()).toEqual([...COPY_SLOTS].sort());
+  });
+
+  it.each(table)('%s', (slot, allowed, required, urgency) => {
+    const rule = SLOT_RULES[slot];
+    expect(rule.urgency).toBe(urgency);
+    // Every allowed token is accepted; none other is.
+    expect(checkTemplate(allowed.map(t => `{${t}}`).join(' '), rule)).toEqual([]);
+    expect(checkTemplate('{zzz}', { ...rule, required: [] })).toEqual([
+      { rule: 'token_not_allowed', token: '{zzz}' },
+    ]);
+    // Plain words hold none of the required tokens: each is asked for, in order.
+    expect(checkTemplate('plain words', rule)).toEqual(
+      required.map(token => ({ rule: 'token_required', token: `{${token}}` })),
+    );
+  });
+});
+
+describe('parseCopyOverride: limits and shapes', () => {
+  it('accepts a text of exactly COPY_TEXT_MAX and refuses one more', () => {
+    const at = (length: number) => parseCopyOverride({ en: { title: 'a'.repeat(length) } });
+
+    expect(at(COPY_TEXT_MAX).errors).toEqual([]);
+    expect(at(COPY_TEXT_MAX).override).toEqual({ en: { title: 'a'.repeat(COPY_TEXT_MAX) } });
+    expect(at(COPY_TEXT_MAX + 1).errors).toEqual([
+      { field: 'copy.en.title', code: 'VALIDATION_MAX_LENGTH', params: { max: COPY_TEXT_MAX } },
+    ]);
+  });
+
+  it.each([null, 'x', 3, ['a'], true])('refuses phrases that are %p, naming the field', value => {
+    expect(parseCopyOverride({ en: { phrases: value } })).toEqual({
+      override: { en: {} },
+      errors: [{ field: 'copy.en.phrases', code: 'VALIDATION_INVALID' }],
     });
   });
 });

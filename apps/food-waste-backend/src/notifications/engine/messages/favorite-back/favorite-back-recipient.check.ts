@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../../../../common/i18n/request-locale';
+import { objectIdHexOf } from '../../../../common/utils/mongo.utils';
 import {
   Favorite,
   FavoriteDocument,
@@ -40,10 +41,12 @@ export class FavoriteBackRecipientCheck {
   ) {}
 
   async check(userId: string, facts: FavoriteBackFacts): Promise<RecipientResult> {
-    if (!Types.ObjectId.isValid(userId)) {
+    // One spelling for the id, so the owner rule below compares like with like.
+    const hex = objectIdHexOf(userId);
+    if (hex === null) {
       return { ok: false, reason: 'user_ineligible' };
     }
-    const person = new Types.ObjectId(userId);
+    const person = new Types.ObjectId(hex);
     const offer = new Types.ObjectId(facts.offerId);
     const [user, favourite, openOrder] = await Promise.all([
       this.userModel
@@ -70,7 +73,7 @@ export class FavoriteBackRecipientCheck {
     if (favourite === null) {
       return { ok: false, reason: 'not_favourite' };
     }
-    if (facts.ownerIds.includes(userId)) {
+    if (facts.ownerIds.includes(hex)) {
       return { ok: false, reason: 'owner' };
     }
     if (openOrder !== null) {

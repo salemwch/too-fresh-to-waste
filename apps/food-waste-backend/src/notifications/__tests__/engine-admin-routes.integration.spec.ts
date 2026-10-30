@@ -3,15 +3,17 @@
  * conflicts, clamps, rollback, the wording with its translated refusals, and
  * the previews. Real: the controller, EngineSettingsService, the facts loader,
  * AdminOnlyGuard, the pipe, the filter and the envelope. Stand-ins: the
- * sign-in (a fixed caller whose role each case sets) and Sentry.
+ * sign-in (a fixed caller whose role each case sets), the feature flag
+ * (ConfigService) and Sentry.
  *
  *   MONGO_TEST_URI="..." pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/engine-admin-routes
  */
 import { EstablishmentStatus, OfferStatus, UserRole } from '@foodwaste/shared';
 import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
-import { type Connection, Types } from 'mongoose';
+import mongoose, { type Connection, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -43,6 +45,7 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
   let connection: Connection;
   let role: UserRole;
   let service: EngineSettingsService;
+  let flag: string | undefined;
   const adminId = new Types.ObjectId();
   const sentry = { captureMessage: jest.fn(), captureException: jest.fn() };
 
@@ -69,6 +72,13 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
         EngineSettingsService,
         FavoriteBackFactsLoader,
         { provide: SentryService, useValue: sentry },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string, fallback?: unknown) =>
+              key === 'FEATURE_FAVORITE_BACK' ? (flag ?? fallback) : fallback,
+          },
+        },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -95,7 +105,9 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
 
   beforeEach(async () => {
     role = UserRole.ADMIN;
+    flag = 'true';
     sentry.captureMessage.mockClear();
+    sentry.captureException.mockClear();
     await rows().deleteMany({});
   });
 
@@ -231,6 +243,95 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
       expect(await rows().countDocuments({})).toBe(0);
     });
 
+    it.each([
+      ['settings', (body: Json) => ({ ...body, settings: undefined }), 'settings'],
+      [
+        'settings.types',
+        (body: Json) => ({
+          ...body,
+          settings: { ...(body['settings'] as Json), types: undefined },
+        }),
+        'settings.types',
+      ],
+      [
+        'settings.quietHours',
+        (body: Json) => ({
+          ...body,
+          settings: { ...(body['settings'] as Json), quietHours: undefined },
+        }),
+        'settings.quietHours',
+      ],
+      [
+        'settings.types.favorite_back',
+        (body: Json) => ({ ...body, settings: { ...(body['settings'] as Json), types: {} } }),
+        'settings.types.favorite_back',
+      ],
+    ])('a body without %s is a 400 field error, not a 500', async (_missing, strip, field) => {
+      const body = strip({ baseVersion: 0, reason: 'x', settings: { ...DEFAULT_ENGINE_SETTINGS } });
+
+      const reply = await call('PUT', '/settings', body);
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['errors']).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field, code: 'VALIDATION_REQUIRED' })]),
+      );
+      expect(await rows().countDocuments({})).toBe(0);
+    });
+
+    it('a store that cannot be read is an error in the caller\'s language, not "version 0, defaults"', async () => {
+      const down = jest
+        .spyOn(service as unknown as { latest(): Promise<unknown> }, 'latest')
+        .mockRejectedValue(new Error('store down'));
+
+      const settings = await call('GET', '/settings', undefined, 'fr');
+      const copy = await call('GET', '/copy/favorite-back');
+
+      down.mockRestore();
+      expect(settings.status).toBe(503);
+      expect(settings.json['code']).toBe('NOTIFICATION_SETTINGS_UNAVAILABLE');
+      expect(settings.json['message']).toBe(
+        'Les réglages des notifications sont momentanément illisibles. Réessayez dans un instant.',
+      );
+      expect(copy.status).toBe(503);
+      expect(copy.json['code']).toBe('NOTIFICATION_SETTINGS_UNAVAILABLE');
+    });
+
+    it.each([
+      [
+        'PUT /settings',
+        'PUT' as const,
+        '/settings',
+        { baseVersion: 0, reason: 'x', settings: { ...DEFAULT_ENGINE_SETTINGS } },
+      ],
+      [
+        'PUT /copy/favorite-back',
+        'PUT' as const,
+        '/copy/favorite-back',
+        { baseVersion: 0, reason: 'x', copy: {} },
+      ],
+      ['POST /rollback/1', 'POST' as const, '/rollback/1', { baseVersion: 0, reason: 'x' }],
+      ['POST /rollback/0', 'POST' as const, '/rollback/0', { baseVersion: 0, reason: 'x' }],
+      ['GET /history', 'GET' as const, '/history', undefined],
+    ])(
+      '%s on a store that cannot be read: the same translated 503, nothing written',
+      async (_route, method, path, body) => {
+        // Every read of the store fails; a write would still reach the collection.
+        const down = jest
+          .spyOn(mongoose.Query.prototype, 'exec')
+          .mockRejectedValue(new Error('store down'));
+
+        const reply = await call(method, path, body, 'fr');
+
+        down.mockRestore();
+        expect(reply.status).toBe(503);
+        expect(reply.json['code']).toBe('NOTIFICATION_SETTINGS_UNAVAILABLE');
+        expect(reply.json['message']).toBe(
+          'Les réglages des notifications sont momentanément illisibles. Réessayez dans un instant.',
+        );
+        expect(await rows().countDocuments({})).toBe(0);
+      },
+    );
+
     it("says why in the caller's language", async () => {
       const reply = await call(
         'PUT',
@@ -300,6 +401,68 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
         restoredFrom: 0,
         settings: DEFAULT_ENGINE_SETTINGS,
       });
+    });
+
+    it("restores the version's wording, not only its settings", async () => {
+      const first = everyLocale({ title: 'Back in stock {emoji}' });
+      await call('PUT', '/copy/favorite-back', { baseVersion: 0, reason: 'x', copy: first });
+      await call('PUT', '/copy/favorite-back', {
+        baseVersion: 1,
+        reason: 'y',
+        copy: everyLocale({ title: 'Your bag is back {emoji}' }),
+      });
+
+      const reply = await call('POST', '/rollback/1', { baseVersion: 2, reason: 'first wording' });
+
+      expect(reply.status).toBe(200);
+      expect(data(await call('GET', '/copy/favorite-back'))['override']).toEqual(first);
+    });
+
+    it('refuses a version whose wording no longer passes the save check, with the same list as a save', async () => {
+      // Saved before a guard rule existed: the row holds what a save would now refuse.
+      await rows().insertOne({
+        version: 1,
+        settings: DEFAULT_ENGINE_SETTINGS,
+        copy: { favorite_back: everyLocale({ title: 'Hurry {emoji}' }) },
+        createdBy: adminId,
+        reason: 'old',
+        createdAt: new Date(),
+      });
+      await saveSettings(1, { maxWaves: 2 });
+
+      const reply = await call('POST', '/rollback/1', { baseVersion: 2, reason: 'back' }, 'fr');
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['errors']).toEqual(
+        ['en', 'fr', 'ar'].map(locale =>
+          expect.objectContaining({
+            field: `copy.${locale}.title`,
+            code: 'NOTIFICATION_COPY_URGENCY_WORD',
+          }),
+        ),
+      );
+      expect(await rows().countDocuments({})).toBe(2);
+    });
+
+    it('refuses a version whose stored wording is malformed, instead of dropping the bad slot', async () => {
+      await rows().insertOne({
+        version: 1,
+        settings: DEFAULT_ENGINE_SETTINGS,
+        copy: { favorite_back: { en: { title: 3 } } },
+        createdBy: adminId,
+        reason: 'edited by hand',
+        createdAt: new Date(),
+      });
+
+      const reply = await call('POST', '/rollback/1', { baseVersion: 1, reason: 'back' });
+
+      expect(reply.status).toBe(400);
+      expect(reply.json['errors']).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: 'copy.en.title', code: 'VALIDATION_TEXT' }),
+        ]),
+      );
+      expect(await rows().countDocuments({})).toBe(1);
     });
 
     it('refuses a version that does not exist', async () => {
@@ -508,6 +671,90 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
       expect(forms.map(f => f['locale'])).toEqual(['en', 'fr', 'ar']);
       expect(forms[0]?.['body']).toContain('Only 3 left at');
       expect(forms[0]?.['body']).toContain('7.00 TND instead of 20.00 TND');
+    });
+
+    it('renders the stored wording when no draft is sent', async () => {
+      await call('PUT', '/copy/favorite-back', {
+        baseVersion: 0,
+        reason: 'x',
+        copy: everyLocale({ title: 'Back in stock {emoji}' }),
+      });
+
+      const reply = await call('POST', '/copy/favorite-back/preview', {});
+
+      const titles = (data(reply)['forms'] as Json[]).map(f => f['title'] as string);
+      expect(titles.every(title => title.startsWith('Back in stock '))).toBe(true);
+    });
+
+    describe('"sendable now" says what the send check would', () => {
+      const HOUR = 3_600_000;
+      const orderableOffer = async (until: Date) => {
+        const shopId = new Types.ObjectId();
+        const offerId = new Types.ObjectId();
+        await connection.collection('establishments').insertOne({
+          _id: shopId,
+          name: 'Chez Ali',
+          type: 'bakery',
+          ownerId: new Types.ObjectId(),
+          status: EstablishmentStatus.ACTIVE,
+          isActive: true,
+          isDeleted: false,
+        });
+        await connection.collection('offers').insertOne({
+          _id: offerId,
+          establishmentId: shopId,
+          merchantId: new Types.ObjectId(),
+          status: OfferStatus.ACTIVE,
+          isActive: true,
+          isDeleted: false,
+          totalQuantity: 3,
+          reservedQuantity: 0,
+          soldQuantity: 0,
+          availableFrom: new Date(Date.now() - HOUR),
+          availableUntil: until,
+          pickupTimeSlots: [{}],
+          pricing: { originalPrice: 20, discountedPrice: 7, currency: 'TND' },
+        });
+        return offerId.toHexString();
+      };
+      const sendable = async (offerId: string) => {
+        const reply = await call('POST', `/copy/favorite-back/preview/${offerId}`, {});
+        const { sendableNow, reason } = data(reply);
+        return { sendableNow, reason };
+      };
+
+      it('an orderable offer, everything on: sendable', async () => {
+        const offerId = await orderableOffer(new Date(Date.now() + 3 * HOUR));
+
+        expect(await sendable(offerId)).toEqual({ sendableNow: true, reason: null });
+      });
+
+      it('pickup ends inside the cutoff: pickup_ending', async () => {
+        const offerId = await orderableOffer(new Date(Date.now() + 20 * 60_000));
+
+        expect(await sendable(offerId)).toEqual({ sendableNow: false, reason: 'pickup_ending' });
+      });
+
+      it('the cutoff the admin saved is the one applied', async () => {
+        await saveSettings(0, { minMinutesBeforePickupEnds: 120 });
+        const offerId = await orderableOffer(new Date(Date.now() + 90 * 60_000));
+
+        expect(await sendable(offerId)).toEqual({ sendableNow: false, reason: 'pickup_ending' });
+      });
+
+      it('the feature flag off: type_disabled', async () => {
+        flag = 'false';
+        const offerId = await orderableOffer(new Date(Date.now() + 3 * HOUR));
+
+        expect(await sendable(offerId)).toEqual({ sendableNow: false, reason: 'type_disabled' });
+      });
+
+      it('the admin switched the type off: type_disabled', async () => {
+        await saveSettings(0, { types: { favorite_back: { enabled: false } } });
+        const offerId = await orderableOffer(new Date(Date.now() + 3 * HOUR));
+
+        expect(await sendable(offerId)).toEqual({ sendableNow: false, reason: 'type_disabled' });
+      });
     });
 
     it.each([

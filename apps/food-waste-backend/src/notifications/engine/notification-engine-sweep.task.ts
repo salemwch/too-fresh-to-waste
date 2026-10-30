@@ -11,8 +11,8 @@ import { NotificationEngine } from './notification-engine.service';
  * The engine's catch-up, every five minutes: a `dispatching` row whose lease
  * ran out is marked `unknown` (FCM may have shown it; it is never sent again),
  * and every due row (planned, held, waiting to retry, or a `processing` row
- * whose worker died) is queued again under its due-time job id, at most
- * SWEEP_BATCH a tick. While Redis is unreachable the tick is skipped (the lock
+ * whose worker died) is queued again under its due-time job id, oldest
+ * first, page by page until none is left or SWEEP_BUDGET_MS is spent. While Redis is unreachable the tick is skipped (the lock
  * fails closed); the rows stay due and go out when it returns, each still
  * checked against its pickup cutoff.
  */

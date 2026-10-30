@@ -23,17 +23,28 @@ export const FIXTURE_SHOP_NAMES = {
   arabic: ofGraphemes('مخبزة وحلويّات النجمة \u{1F956} الذهبية للعائلة ', 40),
 } as const;
 
-/** The two price phrases: with the old price (the longest) and without. */
-const OLD_PRICES: readonly (number | null)[] = [999.99, null];
+/**
+ * The two price phrases at the longest a real offer plausibly prints
+ * (`PriceInfoDto` has no maximum): with the old price, and the new price alone.
+ * "99999.99 TND" is 12 graphemes; a longer price can still pass the save and
+ * fail at send, where the per-slot fallback to the default catches it.
+ */
+const PRICE_FORMS: readonly { newPrice: number; oldPrice: number | null }[] = [
+  { newPrice: 9999.99, oldPrice: 99999.99 },
+  { newPrice: 99999.99, oldPrice: null },
+];
 
-/** Today until 23:59, tomorrow 23:58-23:59, and the date whose label is longest in this locale. */
+/** Today until 23:59, tomorrow 23:58-23:59, and the date whose label is longest in this locale (next year: printed with its year). */
 function pickups(locale: AppLocale): readonly { from: Date; until: Date }[] {
   const dates = Array.from(
     { length: 12 },
     (_, month) => new Date(Date.UTC(2027, month, 28, 22, 58)),
   );
   const longest = dates.reduce((a, b) =>
-    visibleLength(dayLabelOf(b, locale)) > visibleLength(dayLabelOf(a, locale)) ? b : a,
+    visibleLength(dayLabelOf(b, locale, FIXTURE_NOW)) >
+    visibleLength(dayLabelOf(a, locale, FIXTURE_NOW))
+      ? b
+      : a,
   );
   return [
     { from: FIXTURE_NOW, until: new Date('2026-10-29T22:59:00.000Z') },
@@ -51,14 +62,14 @@ export interface WorstCase {
 export function worstCaseCases(): WorstCase[] {
   return APP_LOCALES.flatMap(locale =>
     Object.values(FIXTURE_SHOP_NAMES).flatMap(shopName =>
-      OLD_PRICES.flatMap(oldPrice =>
+      PRICE_FORMS.flatMap(({ newPrice, oldPrice }) =>
         [FIXTURE_SCARCE_LEFT, FIXTURE_PLENTY_LEFT].flatMap(bagsLeft =>
           pickups(locale).map(pickup => ({
             facts: {
               offerId: '000000000000000000000000',
               shopName,
               establishmentType: 'restaurant',
-              newPrice: 100,
+              newPrice,
               oldPrice,
               currency: 'TND',
               bagsLeft,

@@ -16,8 +16,11 @@ export class NotificationConsentController {
   @Get()
   @ApiOperation({ summary: 'The push consents, and whether the app may ask now' })
   @ApiOkResponse({ type: ConsentsResponseDto })
-  async read(@GetUser('userId') userId: string): Promise<ConsentsResponseDto> {
-    const view = await this.consents.read(userId);
+  async read(
+    @GetUser('userId') userId: string,
+    @GetUser('role') role: string,
+  ): Promise<ConsentsResponseDto> {
+    const view = await this.consents.read(userId, role);
     return view;
   }
 
@@ -27,9 +30,10 @@ export class NotificationConsentController {
   @ApiOkResponse({ type: ConsentsResponseDto })
   async decideFavoriteBack(
     @GetUser('userId') userId: string,
+    @GetUser('role') role: string,
     @Body() dto: UpdateFavoriteBackConsentDto,
   ): Promise<ConsentsResponseDto> {
-    const view = await this.consents.decideFavoriteBack(userId, dto);
+    const view = await this.consents.decideFavoriteBack(userId, role, dto);
     return view;
   }
 }

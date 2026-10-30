@@ -6,9 +6,10 @@ import axios, { AxiosInstance } from 'axios';
 import { isEmail } from 'class-validator';
 
 import { INotificationProvider, NotificationResult } from '../interfaces/notification.interfaces';
-import { NotificationFailure, OBJECT_ID_PATTERN } from '../notifications.constants';
+import { NotificationFailure } from '../notifications.constants';
 import { noticeLocale, noticeWrapperCopy } from '../i18n/notification-copy';
 import type { AppLocale } from '../../common/i18n/request-locale';
+import { isObjectIdHex } from '../../common/utils/mongo.utils';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTarget, NotificationPayload } from '../types/notification.types';
 import { User, UserDocument, UserStatus } from '../../users/schemas/user.schema';
@@ -336,7 +337,7 @@ export class EmailNotificationService implements INotificationProvider {
       }
       return null;
     }
-    if (!OBJECT_ID_PATTERN.test(target.userId)) {
+    if (!isObjectIdHex(target.userId)) {
       return null;
     }
 

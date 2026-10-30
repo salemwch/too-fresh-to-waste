@@ -1,4 +1,5 @@
 import { APP_LOCALES, type AppLocale } from '../../../../common/i18n/request-locale';
+import { isRecord } from '../../../../common/utils/is-record.util';
 import type { SlotRule } from '../../copy/copy-guard';
 
 /** One wording per locale (owner, 2026-10-29); the A/B PR adds variants and reads these as A. */
@@ -101,9 +102,6 @@ interface CopyInputError {
     'VALIDATION_INVALID' | 'VALIDATION_NOT_ALLOWED' | 'VALIDATION_TEXT' | 'VALIDATION_MAX_LENGTH';
   params?: { max: number };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * An override from a request body or a stored row, keeping only known

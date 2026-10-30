@@ -39,6 +39,7 @@ import {
 } from '../services/admin-audit.service';
 
 import { appError } from '../../common/errors';
+import { isObjectIdHex } from '../../common/utils/mongo.utils';
 @ApiTags('Admin Analytics')
 @Controller('admin/analytics')
 @UseGuards(JwtAuthGuard, AdminOnlyGuard)
@@ -688,7 +689,6 @@ export class AdminAnalyticsController {
   }
 
   private isValidObjectId(id: string): boolean {
-    // MongoDB ObjectId validation pattern
-    return /^[0-9a-fA-F]{24}$/.test(id);
+    return isObjectIdHex(id);
   }
 }

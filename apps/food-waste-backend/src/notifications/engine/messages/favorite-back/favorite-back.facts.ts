@@ -6,6 +6,7 @@ import {
   isOrderableNow,
   type OrderableOffer,
 } from '../../../../offers/utils/orderable.util';
+import { isRecord } from '../../../../common/utils/is-record.util';
 import { centsOf } from '../../copy/copy-format';
 
 /**
@@ -22,7 +23,11 @@ export interface FavoriteBackFacts {
   /** The original price, only when it is above the new one. */
   oldPrice: number | null;
   currency: string;
-  /** Bags orderable now (`availableBags`), at least 1. */
+  /**
+   * Bags orderable now (`availableBags`): at least 1 on the send path
+   * (`favoriteBackFactsOf` requires an orderable offer); the admin preview
+   * reads `readFavoriteBackFacts`, where a sold-out offer gives 0 or less.
+   */
   bagsLeft: number;
   pickupFrom: Date;
   pickupUntil: Date;
@@ -36,7 +41,7 @@ export const FACTS_REASONS = [
   'invalid_facts',
   'not_orderable',
 ] as const;
-type FactsReason = (typeof FACTS_REASONS)[number];
+export type FactsReason = (typeof FACTS_REASONS)[number];
 
 /** The two lean reads the loader makes; anything in them may be missing or malformed. */
 export interface FactsSource {
@@ -50,6 +55,14 @@ export type FactsResult =
 /** Control, formatting, private-use and separator characters, except the joiners emoji and Arabic need. */
 const UNPRINTABLE = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}]/gu;
 const CURRENCY = /^[A-Z]{3}$/;
+/** Letters and symbols that render as blank space: Hangul fillers, Khmer inherent vowels, the Braille blank. */
+const BLANK_CHARACTERS = /[\u115F\u1160\u17B4\u17B5\u2800\u3164\uFFA0]/gu;
+/** A character that shows something. Marks, joiners and variation selectors alone show nothing. */
+const VISIBLE = /[\p{L}\p{N}\p{S}\p{P}]/u;
+
+/** At least one character a person would see: a name of joiners or fillers prints an invisible shop. */
+const hasVisibleCharacter = (name: string): boolean =>
+  VISIBLE.test(name.replace(BLANK_CHARACTERS, ''));
 
 /** A shop name as a push may print it: nothing invisible, whitespace collapsed. */
 export function sanitizeShopName(value: unknown): string {
@@ -63,8 +76,7 @@ export function sanitizeShopName(value: unknown): string {
     .trim();
 }
 
-const asRecord = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+const asRecord = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 const asDate = (value: unknown): Date | null =>
   value instanceof Date && !Number.isNaN(value.getTime()) ? value : null;
 const idOf = (value: unknown): string | null =>
@@ -73,7 +85,8 @@ const idOf = (value: unknown): string | null =>
 /**
  * Everything the push may say, from the offer and its shop as they are now,
  * whether or not it can be ordered (the admin preview reads this). Prices are
- * compared in cents, so 7 and 7.001 are the same price and print no old price.
+ * compared in cents as they print, so 7 and 7.001, or 1.11 and 1.115, are the
+ * same price and print no old price.
  */
 export function readFavoriteBackFacts(source: FactsSource): FactsResult {
   const { offer, establishment } = source;
@@ -99,7 +112,7 @@ export function readFavoriteBackFacts(source: FactsSource): FactsResult {
   if (
     offerId === null ||
     !Number.isInteger(bagsLeft) ||
-    shopName === '' ||
+    !hasVisibleCharacter(shopName) ||
     typeof newPrice !== 'number' ||
     !Number.isFinite(newPrice) ||
     centsOf(newPrice) <= 0 ||

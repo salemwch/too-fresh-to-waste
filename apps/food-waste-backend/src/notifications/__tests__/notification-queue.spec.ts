@@ -252,3 +252,17 @@ describe('NotificationProcessor', () => {
     });
   });
 });
+
+describe('ENGINE_SEND_JOB_OPTIONS', () => {
+  it('one attempt, removed whether it completes or fails, so no kept job holds its id against the sweep', () => {
+    // Literal values: an expectation built from the constant would follow any edit to it.
+    const { ENGINE_SEND_JOB_OPTIONS } =
+      require('../notifications.constants') as typeof import('../notifications.constants');
+
+    expect(ENGINE_SEND_JOB_OPTIONS).toEqual({
+      attempts: 1,
+      removeOnComplete: true,
+      removeOnFail: true,
+    });
+  });
+});

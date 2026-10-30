@@ -1,12 +1,19 @@
+import { CronLockTtl } from '../../../../common/constants/cron-lock.constant';
 import {
   CLAIMABLE_STATUSES,
+  DISPATCH_LEASE_MS,
+  DISPATCH_TIMEOUT_MS,
   dispatchVerdictOf,
   KEY_RELEASING_STATUSES,
+  MAX_CLAIMS,
   MAX_DISPATCHES,
   mayHaveShownBy,
   RETRY_DELAYS_MS,
+  SEND_LEASE_MS,
   SEND_STATUSES,
   sendKeyOf,
+  SWEEP_BATCH,
+  SWEEP_BUDGET_MS,
   TERMINAL_SEND_STATUSES,
   tunisDayOf,
 } from '../send-ledger';
@@ -29,6 +36,21 @@ describe('send ledger', () => {
   it('retries after 1 and then 5 minutes, three dispatches in all', () => {
     expect(RETRY_DELAYS_MS).toEqual([60_000, 300_000]);
     expect(MAX_DISPATCHES).toBe(3);
+  });
+
+  it('gives a row up after ten claims in all', () => {
+    expect(MAX_CLAIMS).toBe(10);
+  });
+
+  it("waits a minute for each device's answer: with the claim's lease before it, the result lands inside the dispatch lease", () => {
+    expect(DISPATCH_TIMEOUT_MS).toBe(60_000);
+    expect(SEND_LEASE_MS + DISPATCH_TIMEOUT_MS).toBeLessThan(DISPATCH_LEASE_MS);
+  });
+
+  it('the sweep reads 200 rows a page and stops paging after a minute, inside its lock', () => {
+    expect(SWEEP_BATCH).toBe(200);
+    expect(SWEEP_BUDGET_MS).toBe(60_000);
+    expect(SWEEP_BUDGET_MS).toBeLessThan(CronLockTtl.QUICK);
   });
 
   it.each([

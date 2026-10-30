@@ -99,9 +99,6 @@ export const NotificationFailure = {
   INVALID_TARGET: 'Invalid notification target',
 } as const;
 
-/** A 24-character hex ObjectId, as user ids travel in notification targets. */
-export const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
-
 export const PERMANENT_NOTIFICATION_FAILURES: ReadonlySet<string> = new Set(
   Object.values(NotificationFailure),
 );

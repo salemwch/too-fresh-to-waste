@@ -71,3 +71,38 @@ describe('pickupPhraseOf', () => {
     expect(pickupPhraseOf(from, until, at('2026-10-29T23:00:00Z')).slot).toBe('pickupToday');
   });
 });
+
+describe('pickupPhraseOf: the Tunis calendar, whatever the server clock says', () => {
+  const originalTz = process.env['TZ'];
+  afterEach(() => {
+    if (originalTz === undefined) {
+      delete process.env['TZ'];
+    } else {
+      process.env['TZ'] = originalTz;
+    }
+  });
+
+  it.each(['UTC', 'America/Los_Angeles', 'Pacific/Kiritimati'])(
+    'names tomorrow by the Tunis day with the server in %s',
+    zone => {
+      process.env['TZ'] = zone;
+      // 00:30 on 30 Oct in Tunis; 23:30 on 29 Oct in UTC.
+      const now = at('2026-10-29T23:30:00Z');
+      expect(pickupPhraseOf(at('2026-10-31T07:00:00Z'), at('2026-10-31T10:00:00Z'), now).slot).toBe(
+        'pickupTomorrow',
+      );
+      expect(pickupPhraseOf(at('2026-10-30T07:00:00Z'), at('2026-10-30T10:00:00Z'), now).slot).toBe(
+        'pickupToday',
+      );
+    },
+  );
+});
+
+describe('pickupPhraseOf: an unreadable start', () => {
+  it('is read as already started (today), never as a far-off day', () => {
+    expect(pickupPhraseOf(new Date(NaN), at('2026-10-29T17:00:00Z'), NOW)).toEqual({
+      slot: 'pickupToday',
+      until: at('2026-10-29T17:00:00Z'),
+    });
+  });
+});

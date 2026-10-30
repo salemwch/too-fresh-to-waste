@@ -3,6 +3,28 @@ import { Types } from 'mongoose';
 
 export const toObjectId = (id?: string) => (id ? new Types.ObjectId(id) : undefined);
 
+const OBJECT_ID_HEX = /^[0-9a-f]{24}$/i;
+
+/**
+ * Whether a value is an ObjectId in its only text form: 24 hexadecimal
+ * characters, either case. Not `Types.ObjectId.isValid`, which also accepts
+ * any 12-character string as raw bytes. The one copy of this pattern: route
+ * pipes, notification targets and ids joined into keys all read ids through it.
+ */
+export function isObjectIdHex(value: unknown): boolean {
+  return typeof value === 'string' && OBJECT_ID_HEX.test(value);
+}
+
+/**
+ * An id string as one spelling: the lowercase hex an ObjectId prints, so
+ * "ABC..." and "abc..." are one id wherever ids are compared or joined into a
+ * key. Null for anything that is not 24 hex characters, including the
+ * 12-character strings `Types.ObjectId.isValid` also accepts as raw bytes.
+ */
+export function objectIdHexOf(id: string): string | null {
+  return isObjectIdHex(id) ? id.toLowerCase() : null;
+}
+
 /**
  * True when MongoDB rejected a write because a unique index already held the
  * key (E11000).

@@ -5,6 +5,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Queue } from 'bull';
 import { Model, Types, FilterQuery, UpdateQuery } from 'mongoose';
 
+import { isObjectIdHex } from '../../common/utils/mongo.utils';
 import { SanitizationUtil } from '../../common/utils/sanitization.util';
 import {
   ISendNotificationRequest,
@@ -17,7 +18,6 @@ import {
   NOTIFICATION_JOB_OPTIONS,
   NOTIFICATION_QUEUE,
   NotificationFailure,
-  OBJECT_ID_PATTERN,
 } from '../notifications.constants';
 import { NotificationPreference } from '../schemas/notification-preference.schema';
 import { NotificationTemplate } from '../schemas/notification-template.schema';
@@ -148,7 +148,7 @@ export class NotificationService {
   async sendNotification(request: ISendNotificationRequest): Promise<NotificationResult> {
     // Checked before any read: a malformed id used to throw inside the
     // preference lookup, which a queued job then retried five times.
-    if (request.target.userId !== undefined && !OBJECT_ID_PATTERN.test(request.target.userId)) {
+    if (request.target.userId !== undefined && !isObjectIdHex(request.target.userId)) {
       return { success: false, error: NotificationFailure.INVALID_TARGET };
     }
     try {

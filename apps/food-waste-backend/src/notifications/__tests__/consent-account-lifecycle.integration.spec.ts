@@ -161,7 +161,7 @@ describe('consent across closure, restore and erasure', () => {
       consents: GRANTED,
       consentHistory: HISTORY,
       promotionalDay: '2026-10-29',
-      promotionalCount: 2,
+      promotionalSends: [new Types.ObjectId(), new Types.ObjectId()],
     });
 
     await closed(userId, true);
@@ -173,7 +173,7 @@ describe('consent across closure, restore and erasure', () => {
       'preDeletionConsents',
       'deviceState',
       'promotionalDay',
-      'promotionalCount',
+      'promotionalSends',
     ]) {
       expect(after).not.toHaveProperty(field);
     }
