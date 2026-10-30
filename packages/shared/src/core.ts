@@ -21,6 +21,7 @@ export * from './constants/app-link.constants';
 export * from './constants/websocket.constants';
 export * from './constants/http.constants';
 export * from './constants/notification-routes.constants';
+export * from './constants/notification-channels.constants';
 
 // Utils — pure domain utilities shared across apps
 export * from './utils/deliveryFee';

@@ -1,4 +1,4 @@
-import { formatCurrency } from '../format.utils';
+import { formatCurrency, formatOfferPrice } from '../format.utils';
 
 /**
  * Intl output is ICU-versioned: separators are non-breaking or narrow
@@ -112,5 +112,18 @@ describe('formatCurrency', () => {
       expect(fmt(Number.NaN, 'TND', 'en')).toContain('NaN');
       expect(fmt(Number.POSITIVE_INFINITY, 'TND', 'en')).toContain('∞');
     });
+  });
+});
+
+describe('formatOfferPrice', () => {
+  it.each([
+    [7, 'TND', '7.00 TND'],
+    [7.5, 'TND', '7.50 TND'],
+    [12.25, 'TND', '12.25 TND'],
+    [0.9, 'TND', '0.90 TND'],
+    [1000, 'TND', '1000.00 TND'],
+    [3.1, 'EUR', '3.10 EUR'],
+  ])('prints %p %s as OfferDetails does: %s', (amount, currency, printed) => {
+    expect(formatOfferPrice(amount, currency)).toBe(printed);
   });
 });

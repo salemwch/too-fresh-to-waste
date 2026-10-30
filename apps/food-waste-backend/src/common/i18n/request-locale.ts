@@ -6,7 +6,7 @@
  * sends its current language as `Accept-Language` on every request; the web
  * app sends its route locale.
  */
-const APP_LOCALES = ['en', 'fr', 'ar'] as const;
+export const APP_LOCALES = ['en', 'fr', 'ar'] as const;
 
 export type AppLocale = (typeof APP_LOCALES)[number];
 

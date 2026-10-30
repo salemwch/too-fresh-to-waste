@@ -27,7 +27,7 @@ export function noticeLocale(value: unknown): AppLocale {
   return isAppLocale(value) ? value : DEFAULT_APP_LOCALE;
 }
 
-const DATE_LOCALES: Readonly<Record<AppLocale, string>> = {
+export const DATE_LOCALES: Readonly<Record<AppLocale, string>> = {
   // en-GB is what the English copy already used ("14 October 2026").
   en: 'en-GB',
   fr: 'fr-FR',
