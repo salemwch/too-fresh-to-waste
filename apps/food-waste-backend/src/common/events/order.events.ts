@@ -38,16 +38,22 @@ export class OrderCompletedEvent {
   ) {}
 }
 
+export const ORDER_CREATED_EVENT = 'order.created';
+
 /**
- * Emitted when an order is created
- * Listeners: Inventory (reserve items), Notifications (confirmation)
+ * Emitted by `OrderService.create` once its transaction has committed, never
+ * inside it, so an order that aborted announces nothing; an idempotent replay
+ * returns the first order and emits nothing either. Listener: the push
+ * outcomes (`notifications/outcomes`), which attribute the purchase to the
+ * favourite-back push before it. In process: a lost event costs a statistic,
+ * never money.
  */
 export class OrderCreatedEvent {
   constructor(
     public readonly orderId: string,
     public readonly userId: string,
-    public readonly merchantId: string,
-    public readonly offerId: string,
+    /** Every offer the order holds, once each. */
+    public readonly offerIds: readonly string[],
     public readonly createdAt: Date,
   ) {}
 }

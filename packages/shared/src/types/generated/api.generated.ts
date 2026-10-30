@@ -1274,6 +1274,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/notifications/engine/stats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Daily push outcomes and their rates over sent, Tunis days, at most 92 at once */
+    get: operations['NotificationEngineAdminController_stats_api/v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/notifications/engine/copy/favorite-back': {
     parameters: {
       query?: never;
@@ -1320,6 +1337,23 @@ export interface paths {
     put?: never;
     /** Render one real offer in every language */
     post: operations['NotificationEngineAdminController_previewOffer_api/v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notifications/sends/{sendId}/open': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record that a push was opened (once) */
+    post: operations['NotificationOpenController_open_api/v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -8716,6 +8750,68 @@ export interface components {
       baseVersion: number;
       reason: string;
     };
+    EngineStatCountsDto: {
+      /** @description Pushes sent: every rate is over this */
+      sent: number;
+      opened: number;
+      purchasedAfterOpen: number;
+      purchasedWithoutOpen: number;
+      optOutConsentRevoked: number;
+      optOutPushDisabled: number;
+      osPermissionRevoked: number;
+      /** @description Never an opt-out */
+      favoriteRemoved: number;
+      /** @description Ended skipped, by reason */
+      skipped: {
+        [key: string]: number;
+      };
+      /** @description Ended failed, by reason */
+      failed: {
+        [key: string]: number;
+      };
+      /** @description Ended unknown (may have shown), by reason */
+      unknown: {
+        [key: string]: number;
+      };
+    };
+    EngineStatRatesDto: {
+      open: number;
+      purchaseAfterOpen: number;
+      purchaseWithoutOpen: number;
+      /** @description After an open and without one */
+      purchase: number;
+      /** @description Consent revoked and push switched off */
+      optOut: number;
+      optOutConsentRevoked: number;
+      optOutPushDisabled: number;
+      osPermissionRevoked: number;
+      favoriteRemoved: number;
+    };
+    EngineStatTotalDto: {
+      counts: components['schemas']['EngineStatCountsDto'];
+      rates: components['schemas']['EngineStatRatesDto'];
+    };
+    EngineStatRowDto: {
+      counts: components['schemas']['EngineStatCountsDto'];
+      rates: components['schemas']['EngineStatRatesDto'];
+      /**
+       * @description The Tunis day
+       * @example 2026-10-30
+       */
+      day: string;
+      /** @example favorite_back */
+      messageType: string;
+      /** @description Null for a push ended before it went */
+      copyVersion: number | null;
+      /** @enum {string|null} */
+      locale: 'en' | 'fr' | 'ar' | null;
+    };
+    EngineStatsResponseDto: {
+      from: string;
+      to: string;
+      total: components['schemas']['EngineStatTotalDto'];
+      rows: components['schemas']['EngineStatRowDto'][];
+    };
     CopySlotRuleDto: {
       slot: string;
       allowed: string[];
@@ -8781,6 +8877,15 @@ export interface components {
       sendableNow: boolean;
       /** @description Why it could not be sent now */
       reason: string | null;
+    };
+    SendOpenedResponseDto: {
+      /** @description The push that was opened */
+      sendId: string;
+      /**
+       * Format: date-time
+       * @description When it was first opened; a repeat changes nothing
+       */
+      openedAt: string;
     };
     OrderIssueResponseDto: {
       /** @description Report id */
@@ -13732,6 +13837,30 @@ export interface operations {
       };
     };
   };
+  'NotificationEngineAdminController_stats_api/v1': {
+    parameters: {
+      query: {
+        /** @description First Tunis day (YYYY-MM-DD) */
+        from: string;
+        /** @description Last Tunis day (YYYY-MM-DD) */
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EngineStatsResponseDto'];
+        };
+      };
+    };
+  };
   'NotificationEngineAdminController_copy_api/v1': {
     parameters: {
       query?: never;
@@ -13818,6 +13947,27 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['OfferCopyPreviewResponseDto'];
+        };
+      };
+    };
+  };
+  'NotificationOpenController_open_api/v1': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        sendId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SendOpenedResponseDto'];
         };
       };
     };

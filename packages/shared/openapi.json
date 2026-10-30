@@ -2646,6 +2646,52 @@
         "tags": ["Admin - Notifications"]
       }
     },
+    "/api/v1/admin/notifications/engine/stats": {
+      "get": {
+        "operationId": "NotificationEngineAdminController_stats_api/v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "First Tunis day (YYYY-MM-DD)",
+            "schema": {
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Last Tunis day (YYYY-MM-DD)",
+            "schema": {
+              "example": "2026-10-30",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineStatsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Daily push outcomes and their rates over sent, Tunis days, at most 92 at once",
+        "tags": ["Admin - Notifications"]
+      }
+    },
     "/api/v1/admin/notifications/engine/copy/favorite-back": {
       "get": {
         "operationId": "NotificationEngineAdminController_copy_api/v1",
@@ -2781,6 +2827,40 @@
         ],
         "summary": "Render one real offer in every language",
         "tags": ["Admin - Notifications"]
+      }
+    },
+    "/api/v1/notifications/sends/{sendId}/open": {
+      "post": {
+        "operationId": "NotificationOpenController_open_api/v1",
+        "parameters": [
+          {
+            "name": "sendId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendOpenedResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record that a push was opened (once)",
+        "tags": ["Notifications"]
       }
     },
     "/api/v1/orders/{orderId}/issues": {
@@ -20989,6 +21069,180 @@
         },
         "required": ["baseVersion", "reason"]
       },
+      "EngineStatCountsDto": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "number",
+            "description": "Pushes sent: every rate is over this"
+          },
+          "opened": {
+            "type": "number"
+          },
+          "purchasedAfterOpen": {
+            "type": "number"
+          },
+          "purchasedWithoutOpen": {
+            "type": "number"
+          },
+          "optOutConsentRevoked": {
+            "type": "number"
+          },
+          "optOutPushDisabled": {
+            "type": "number"
+          },
+          "osPermissionRevoked": {
+            "type": "number"
+          },
+          "favoriteRemoved": {
+            "type": "number",
+            "description": "Never an opt-out"
+          },
+          "skipped": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Ended skipped, by reason"
+          },
+          "failed": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Ended failed, by reason"
+          },
+          "unknown": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Ended unknown (may have shown), by reason"
+          }
+        },
+        "required": [
+          "sent",
+          "opened",
+          "purchasedAfterOpen",
+          "purchasedWithoutOpen",
+          "optOutConsentRevoked",
+          "optOutPushDisabled",
+          "osPermissionRevoked",
+          "favoriteRemoved",
+          "skipped",
+          "failed",
+          "unknown"
+        ]
+      },
+      "EngineStatRatesDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "number"
+          },
+          "purchaseAfterOpen": {
+            "type": "number"
+          },
+          "purchaseWithoutOpen": {
+            "type": "number"
+          },
+          "purchase": {
+            "type": "number",
+            "description": "After an open and without one"
+          },
+          "optOut": {
+            "type": "number",
+            "description": "Consent revoked and push switched off"
+          },
+          "optOutConsentRevoked": {
+            "type": "number"
+          },
+          "optOutPushDisabled": {
+            "type": "number"
+          },
+          "osPermissionRevoked": {
+            "type": "number"
+          },
+          "favoriteRemoved": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "open",
+          "purchaseAfterOpen",
+          "purchaseWithoutOpen",
+          "purchase",
+          "optOut",
+          "optOutConsentRevoked",
+          "optOutPushDisabled",
+          "osPermissionRevoked",
+          "favoriteRemoved"
+        ]
+      },
+      "EngineStatTotalDto": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/EngineStatCountsDto"
+          },
+          "rates": {
+            "$ref": "#/components/schemas/EngineStatRatesDto"
+          }
+        },
+        "required": ["counts", "rates"]
+      },
+      "EngineStatRowDto": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/EngineStatCountsDto"
+          },
+          "rates": {
+            "$ref": "#/components/schemas/EngineStatRatesDto"
+          },
+          "day": {
+            "type": "string",
+            "example": "2026-10-30",
+            "description": "The Tunis day"
+          },
+          "messageType": {
+            "type": "string",
+            "example": "favorite_back"
+          },
+          "copyVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null for a push ended before it went"
+          },
+          "locale": {
+            "type": "string",
+            "enum": ["en", "fr", "ar"],
+            "nullable": true
+          }
+        },
+        "required": ["counts", "rates", "day", "messageType", "copyVersion", "locale"]
+      },
+      "EngineStatsResponseDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/EngineStatTotalDto"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineStatRowDto"
+            }
+          }
+        },
+        "required": ["from", "to", "total", "rows"]
+      },
       "CopySlotRuleDto": {
         "type": "object",
         "properties": {
@@ -21179,6 +21433,21 @@
           }
         },
         "required": ["forms", "violations", "sendableNow", "reason"]
+      },
+      "SendOpenedResponseDto": {
+        "type": "object",
+        "properties": {
+          "sendId": {
+            "type": "string",
+            "description": "The push that was opened"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first opened; a repeat changes nothing"
+          }
+        },
+        "required": ["sendId", "openedAt"]
       },
       "OrderIssueResponseDto": {
         "type": "object",

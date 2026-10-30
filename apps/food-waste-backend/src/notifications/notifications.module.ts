@@ -13,6 +13,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { EngineSettingsService } from './engine/settings/engine-settings.service';
 import { ComebackEpisodes } from './engine/messages/favorite-back/episodes/comeback-episodes';
+import { FavoriteBackComebackTask } from './engine/messages/favorite-back/episodes/favorite-back-comeback.task';
 import { WavePlanner } from './engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
@@ -22,10 +23,14 @@ import { NotificationEngine } from './engine/notification-engine.service';
 import { PromotionalCapService } from './engine/promotional-cap.service';
 
 import { NOTIFICATION_JOB_OPTIONS, NOTIFICATION_QUEUE } from './notifications.constants';
+import { NotificationStatsService } from './outcomes/notification-stats.service';
+import { OutcomeRecorder } from './outcomes/outcome-recorder';
+import { OutcomeListener } from './outcomes/outcome.listener';
 import { NotificationProcessor } from './processors/notification.processor';
 
 import { NotificationEngineAdminController } from './controllers/notification-engine-admin.controller';
 import { NotificationConsentController } from './controllers/notification-consent.controller';
+import { NotificationOpenController } from './controllers/notification-open.controller';
 import { NotificationsController } from './controllers/notifications.controller';
 import { AdminUserEventsListener } from './listeners/admin-user-events.listener';
 import { TrialExpiryListener } from './listeners/trial-expiry.listener';
@@ -42,6 +47,7 @@ import {
   NotificationEngineStateSchema,
 } from './schemas/notification-engine-state.schema';
 import { NotificationSend, NotificationSendSchema } from './schemas/notification-send.schema';
+import { NotificationStat, NotificationStatSchema } from './schemas/notification-stat.schema';
 import { ComebackEpisode, ComebackEpisodeSchema } from './schemas/offer-comeback.schema';
 import {
   NotificationTemplate,
@@ -78,6 +84,7 @@ import { TemplateService } from './services/template.service';
       { name: NotificationSend.name, schema: NotificationSendSchema },
       { name: ComebackEpisode.name, schema: ComebackEpisodeSchema },
       { name: NotificationEngineState.name, schema: NotificationEngineStateSchema },
+      { name: NotificationStat.name, schema: NotificationStatSchema },
       { name: OptOutRecord.name, schema: OptOutRecordSchema },
       { name: OptOutAudit.name, schema: OptOutAuditSchema },
       { name: User.name, schema: UserSchema },
@@ -91,6 +98,7 @@ import { TemplateService } from './services/template.service';
     NotificationsController,
     NotificationConsentController,
     NotificationEngineAdminController,
+    NotificationOpenController,
   ],
   providers: [
     NotificationService,
@@ -118,6 +126,11 @@ import { TemplateService } from './services/template.service';
     // Plan 1C: comeback stamps become episodes, and due episodes plan their waves.
     ComebackEpisodes,
     WavePlanner,
+    FavoriteBackComebackTask,
+    // Plan 1C: what each sent push led to, and the daily counters.
+    OutcomeRecorder,
+    OutcomeListener,
+    NotificationStatsService,
   ],
   exports: [
     NotificationService,

@@ -8,12 +8,17 @@
  */
 import { BULL_MODULE_QUEUE, BULL_MODULE_QUEUE_PROCESS } from '@nestjs/bull/dist/bull.constants';
 import { MODULE_METADATA } from '@nestjs/common/constants';
+import { EVENT_LISTENER_METADATA } from '@nestjs/event-emitter/dist/constants';
 import { SCHEDULE_CRON_OPTIONS } from '@nestjs/schedule/dist/schedule.constants';
 
 import { CronSchedule } from '../../common/constants/cron-schedule.constant';
+import { FAVORITE_REMOVED_EVENT } from '../../common/events/favorite.events';
+import { ORDER_CREATED_EVENT } from '../../common/events/order.events';
 import { NotificationConsentController } from '../controllers/notification-consent.controller';
 import { NotificationEngineAdminController } from '../controllers/notification-engine-admin.controller';
+import { NotificationOpenController } from '../controllers/notification-open.controller';
 import { ComebackEpisodes } from '../engine/messages/favorite-back/episodes/comeback-episodes';
+import { FavoriteBackComebackTask } from '../engine/messages/favorite-back/episodes/favorite-back-comeback.task';
 import { WavePlanner } from '../engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from '../engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from '../engine/messages/favorite-back/favorite-back-recipient.check';
@@ -28,6 +33,14 @@ import {
   NOTIFICATION_QUEUE,
 } from '../notifications.constants';
 import { NotificationsModule } from '../notifications.module';
+import { NotificationStatsService } from '../outcomes/notification-stats.service';
+import {
+  CONSENT_REVOKED_EVENT,
+  OS_DENIED_EVENT,
+  PUSH_DISABLED_EVENT,
+} from '../outcomes/outcome-events';
+import { OutcomeRecorder } from '../outcomes/outcome-recorder';
+import { OutcomeListener } from '../outcomes/outcome.listener';
 import { NotificationConsentService } from '../services/notification-consent.service';
 
 import type { Job } from 'bull';
@@ -47,6 +60,10 @@ describe('notification engine registration', () => {
     ['the catch-up sweep', NotificationEngineSweepTask],
     ['the comeback episodes (plan 1C)', ComebackEpisodes],
     ['the wave planner (plan 1C)', WavePlanner],
+    ['the one-minute comeback task (plan 1C)', FavoriteBackComebackTask],
+    ['the outcome recorder (plan 1C)', OutcomeRecorder],
+    ['the outcome listener (plan 1C)', OutcomeListener],
+    ['the daily outcome stats (plan 1C)', NotificationStatsService],
   ])('NotificationsModule provides %s', (_label, provider) => {
     expect(metadata(MODULE_METADATA.PROVIDERS, NotificationsModule)).toContain(provider);
   });
@@ -61,7 +78,11 @@ describe('notification engine registration', () => {
 
   it('serves the consent routes and the admin engine routes', () => {
     expect(metadata(MODULE_METADATA.CONTROLLERS, NotificationsModule)).toEqual(
-      expect.arrayContaining([NotificationConsentController, NotificationEngineAdminController]),
+      expect.arrayContaining([
+        NotificationConsentController,
+        NotificationEngineAdminController,
+        NotificationOpenController,
+      ]),
     );
   });
 
@@ -78,6 +99,24 @@ describe('notification engine registration', () => {
     expect(
       Reflect.getMetadata(SCHEDULE_CRON_OPTIONS, NotificationEngineSweepTask.prototype.handleSweep),
     ).toMatchObject({ cronTime: CronSchedule.NOTIFICATION_ENGINE_SWEEP });
+  });
+
+  it('runs the comeback task on its own cron slot', () => {
+    expect(
+      Reflect.getMetadata(SCHEDULE_CRON_OPTIONS, FavoriteBackComebackTask.prototype.handleTick),
+    ).toMatchObject({ cronTime: CronSchedule.FAVORITE_BACK_COMEBACKS });
+  });
+
+  it.each([
+    [ORDER_CREATED_EVENT, 'onOrderCreated'],
+    [FAVORITE_REMOVED_EVENT, 'onFavoriteRemoved'],
+    [CONSENT_REVOKED_EVENT, 'onConsentRevoked'],
+    [PUSH_DISABLED_EVENT, 'onPushDisabled'],
+    [OS_DENIED_EVENT, 'onOsDenied'],
+  ] as const)('the outcome listener hears %s', (event, method) => {
+    expect(Reflect.getMetadata(EVENT_LISTENER_METADATA, OutcomeListener.prototype[method])).toEqual(
+      [expect.objectContaining({ event })],
+    );
   });
 });
 

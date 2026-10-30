@@ -11,6 +11,12 @@ import {
   type SendReason,
   type SendStatus,
 } from '../engine/ledger/send-ledger';
+import {
+  OPT_OUT_KINDS,
+  type OptOutKind,
+  PURCHASE_KINDS,
+  type PurchaseKind,
+} from '../outcomes/outcome-events';
 import { DEVICE_RESULT_KINDS, type DeviceResultKind } from '../utils/push-device-result.util';
 
 export type NotificationSendDocument = NotificationSend & Document;
@@ -140,6 +146,40 @@ export class NotificationSend {
 
   @Prop({ type: Number })
   wave?: number;
+
+  // What happened after a `sent` push (plan 1C, `notifications/outcomes`).
+  // Each is written once (`OutcomeRecorder`): a replayed event or a second
+  // tap changes nothing.
+
+  /** The first tap that opened it (`POST /notifications/sends/:sendId/open`). */
+  @Prop({ type: Date })
+  openedAt?: Date;
+
+  /** When an order of this offer followed within PURCHASE_WINDOW_MS of `sentAt`. */
+  @Prop({ type: Date })
+  purchasedAt?: Date;
+
+  /** `after_open` when it was opened at or before the order, else `without_open`. */
+  @Prop({ type: String, enum: [...PURCHASE_KINDS] })
+  purchaseKind?: PurchaseKind;
+
+  @Prop({ type: Types.ObjectId, ref: 'Order' })
+  orderId?: Types.ObjectId;
+
+  /** The person turned these pushes off within OUTCOME_WINDOW_MS of `sentAt`. */
+  @Prop({ type: Date })
+  optOutAt?: Date;
+
+  @Prop({ type: String, enum: [...OPT_OUT_KINDS] })
+  optOutKind?: OptOutKind;
+
+  /** A device of theirs reported the OS permission going from granted to denied. */
+  @Prop({ type: Date })
+  osPermissionRevokedAt?: Date;
+
+  /** They removed this offer from their favourites: never an opt-out. */
+  @Prop({ type: Date })
+  favoriteRemovedAt?: Date;
 
   createdAt?: Date;
   updatedAt?: Date;

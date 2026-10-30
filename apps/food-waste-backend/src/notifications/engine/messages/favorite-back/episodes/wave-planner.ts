@@ -39,6 +39,7 @@ import { isShopActive, ownerIdsOf } from '../favorite-back.facts';
 import { favoriteBackMessage } from '../favorite-back.message';
 import { pickupEndsTooSoon } from '../favorite-back.offer-check';
 
+import { type TickSettings, tickSettings } from './tick-settings';
 import { orderCandidates, type WaveCandidate, waveSize } from './wave-order';
 
 /** How long a claimed episode is this planner's. */
@@ -99,9 +100,13 @@ export class WavePlanner {
    * Throws when the settings cannot be read: nothing is claimed or planned
    * that tick (fail closed). A failure inside one episode is reported and
    * leaves it leased; the lease runs out and a later tick takes it again.
+   * `settings` is the tick's one read (`tickSettings`); alone, a call reads its own.
    */
-  async runDue(now: Date): Promise<RunDueResult> {
-    const { settings } = await this.engineSettings.current();
+  async runDue(
+    now: Date,
+    read: TickSettings = tickSettings(this.engineSettings),
+  ): Promise<RunDueResult> {
+    const settings = await read();
     const featureOn = isFeatureEnabled(this.config, FeatureFlag.FAVORITE_BACK);
     const result: RunDueResult = { claimed: 0, planned: 0, stopped: 0 };
     while (result.claimed < WAVE_EPISODES_PER_TICK) {

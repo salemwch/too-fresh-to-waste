@@ -30,6 +30,12 @@ import {
   NotificationPreferenceDocument,
 } from '../schemas/notification-preference.schema';
 import { NotificationSend, NotificationSendDocument } from '../schemas/notification-send.schema';
+import {
+  NotificationStatsService,
+  type StatField,
+  type StatsKeyFields,
+  statsKeyOf,
+} from '../outcomes/notification-stats.service';
 import { PushNotificationService } from '../services/push-notification.service';
 import type { NotificationPayload } from '../types/notification.types';
 import {
@@ -211,6 +217,20 @@ function targetsOf(prefs: PreferenceRead, retrying: readonly string[] | undefine
   return { kind: 'ok', send: new Set(targets) };
 }
 
+/** The counter an end moves: `sent`, or its status and reason. */
+function statFieldOf(outcome: EndOutcome): StatField {
+  switch (outcome.status) {
+    case 'sent':
+      return 'sent';
+    case 'skipped':
+      return `skipped.${outcome.reason}`;
+    case 'failed':
+      return `failed.${outcome.reason}`;
+    case 'unknown':
+      return `unknown.${outcome.reason}`;
+  }
+}
+
 function endOf(verdict: Exclude<DispatchVerdict, 'transient'>): EndOutcome {
   switch (verdict) {
     case 'sent':
@@ -248,6 +268,7 @@ export class NotificationEngine {
     private readonly push: PushNotificationService,
     private readonly config: ConfigService,
     private readonly sentry: SentryService,
+    private readonly stats: NotificationStatsService,
   ) {}
 
   /** One planned send. A second for the same person, offer and Tunis day is refused by the key. */
@@ -294,10 +315,13 @@ export class NotificationEngine {
       return { status: 'not_claimed' };
     }
     if (row.attempt > MAX_CLAIMS) {
-      const outcome = await this.end(row, owner, 'processing', {
-        status: 'failed',
-        reason: 'claims_exhausted',
-      });
+      const outcome = await this.end(
+        row,
+        owner,
+        'processing',
+        { status: 'failed', reason: 'claims_exhausted' },
+        now,
+      );
       return outcome;
     }
     let verdict: Verdict;
@@ -316,7 +340,7 @@ export class NotificationEngine {
       return outcome;
     }
     if (verdict.kind === 'end') {
-      const outcome = await this.end(row, owner, 'processing', verdict.outcome);
+      const outcome = await this.end(row, owner, 'processing', verdict.outcome, now);
       return outcome;
     }
     const outcome = await this.dispatch(row, owner, verdict.send, now, clock);
@@ -338,15 +362,7 @@ export class NotificationEngine {
     budgetMs: number = SWEEP_BUDGET_MS,
   ): Promise<{ unknown: number; queued: number }> {
     const started = Date.now();
-    const lapsed = await this.sendModel
-      .updateMany(
-        { status: 'dispatching', nextAttemptAt: { $lte: now } },
-        {
-          $set: { status: 'unknown', reason: 'lease_expired' },
-          $unset: { nextAttemptAt: '', leaseOwner: '' },
-        },
-      )
-      .exec();
+    const unknown = await this.endLapsed(now);
     let queued = 0;
     let after: { _id: Types.ObjectId; nextAttemptAt: Date } | undefined;
     do {
@@ -358,7 +374,41 @@ export class NotificationEngine {
       }
       after = page.length === SWEEP_BATCH ? page[page.length - 1] : undefined;
     } while (after !== undefined && Date.now() - started < budgetMs);
-    return { unknown: lapsed.modifiedCount, queued };
+    return { unknown, queued };
+  }
+
+  /**
+   * Every `dispatching` row whose lease ran out ends `unknown: lease_expired`,
+   * one conditional write each (a worker finishing it meanwhile wins), each
+   * end counted once on the Tunis day of `now`. A crash leaves only a few.
+   */
+  private async endLapsed(now: Date): Promise<number> {
+    const lapsedFilter = { status: 'dispatching', nextAttemptAt: { $lte: now } };
+    const lapsed = await this.sendModel
+      .find(lapsedFilter)
+      .select('_id')
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    let ended = 0;
+    for (const { _id } of lapsed) {
+      const row = await this.sendModel
+        .findOneAndUpdate(
+          { _id, ...lapsedFilter },
+          {
+            $set: { status: 'unknown', reason: 'lease_expired' },
+            $unset: { nextAttemptAt: '', leaseOwner: '' },
+          },
+          { new: true },
+        )
+        .select('type copyVersion locale')
+        .lean<StatsKeyFields>()
+        .exec();
+      if (row !== null) {
+        ended += 1;
+        await this.stats.increment(statsKeyOf(row, now), 'unknown.lease_expired');
+      }
+    }
+    return ended;
   }
 
   /** One page of due rows, by (nextAttemptAt, _id), strictly after `after`: rows due at the same instant are neither skipped nor read twice. */
@@ -567,10 +617,13 @@ export class NotificationEngine {
     }
     const capDay = tunisDayOf(clock());
     if (!(await this.cap.reserve(row.userId, row._id, capDay, ready.maxPerDay))) {
-      const outcome = await this.end(row, owner, 'processing', {
-        status: 'skipped',
-        reason: 'cap_reached',
-      });
+      const outcome = await this.end(
+        row,
+        owner,
+        'processing',
+        { status: 'skipped', reason: 'cap_reached' },
+        now,
+      );
       return outcome;
     }
     const dispatchCount = row.dispatchCount + 1;
@@ -640,7 +693,7 @@ export class NotificationEngine {
       const outcome = await this.retryOrFail(row, owner, dispatchCount, now, records, retrying);
       return outcome;
     }
-    const outcome = await this.end(row, owner, 'dispatching', endOf(verdict), {
+    const outcome = await this.end(row, owner, 'dispatching', endOf(verdict), now, {
       devices: records,
       record: verdict === 'sent' ? { sentAt: now } : {},
     });
@@ -661,6 +714,7 @@ export class NotificationEngine {
         owner,
         'dispatching',
         { status: 'failed', reason: 'transient_exhausted' },
+        now,
         {
           devices,
           ...(retrying !== undefined ? { record: { retryTokenHashes: [...retrying] } } : {}),
@@ -699,12 +753,15 @@ export class NotificationEngine {
    * `unknown: ambiguous`, which keeps both, so that day never tells the device
    * again. The row has no field for the reason it would have ended with; it is
    * logged. (A lapsed dispatch is ended by `sweep`, as `unknown: lease_expired`.)
+   * The end is counted once, after the write that made it, on the Tunis day of
+   * `now` (a sent row's `sentAt`): `sent`, or its reason (plan 1C stats).
    */
   private async end(
     row: SendRow,
     owner: string,
     from: 'processing' | 'dispatching',
     reached: EndOutcome,
+    now: Date,
     write: EndWrite = {},
   ): Promise<ProcessOutcome> {
     const devices = write.devices ?? [];
@@ -719,8 +776,8 @@ export class NotificationEngine {
       );
     }
     const releases = KEY_RELEASING_STATUSES.includes(outcome.status);
-    const result = await this.sendModel
-      .updateOne(
+    const ended = await this.sendModel
+      .findOneAndUpdate(
         { _id: row._id, status: from, leaseOwner: owner },
         {
           $set: {
@@ -733,11 +790,15 @@ export class NotificationEngine {
           $unset: { nextAttemptAt: '', leaseOwner: '', ...(releases ? { capDay: '' } : {}) },
           ...(devices.length > 0 ? { $push: { devices: { $each: [...devices] } } } : {}),
         },
+        { new: true },
       )
+      .select('type copyVersion locale')
+      .lean<StatsKeyFields>()
       .exec();
-    if (result.modifiedCount !== 1) {
+    if (ended === null) {
       return { status: 'lease_lost' };
     }
+    await this.stats.increment(statsKeyOf(ended, now), statFieldOf(outcome));
     // Whatever place this send holds goes back: none, if it never took one (a
     // crash between the take and the move leaves one with no `capDay` yet).
     if (releases) {

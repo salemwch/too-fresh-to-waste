@@ -46,6 +46,7 @@ describe('Account closure and favoriteCount (real MongoDB replica set)', () => {
   let offerModel: Model<never>;
   let establishmentModel: Model<never>;
   let listener: AdminUserEventsListener;
+  const bus = { emit: jest.fn().mockResolvedValue(undefined) };
 
   const deleted = (id: Types.ObjectId): AdminUserDeletedEvent =>
     new AdminUserDeletedEvent(String(id), 'admin-1', 'admin@test.tn', false, 'test');
@@ -75,7 +76,7 @@ describe('Account closure and favoriteCount (real MongoDB replica set)', () => {
       listModel as never,
       offerModel as never,
       establishmentModel as never,
-      { emit: jest.fn().mockResolvedValue(undefined) } as never,
+      bus as never,
     );
     listener = new AdminUserEventsListener(favorites);
   }, 60_000);
@@ -163,6 +164,17 @@ describe('Account closure and favoriteCount (real MongoDB replica set)', () => {
         ],
       }),
     ).toBe(0);
+  });
+
+  it('closing and reopening an account announce no favourite removal or addition (plan 1C outcomes)', async () => {
+    const user = new Types.ObjectId();
+    await favourite(user, await offer());
+    bus.emit.mockClear();
+
+    await listener.handleUserDeletedLegacy(deleted(user));
+    await listener.handleUserRestoredLegacy(restored(user));
+
+    expect(bus.emit).not.toHaveBeenCalled();
   });
 
   it('counts two people favouriting the same offer separately when both close', async () => {

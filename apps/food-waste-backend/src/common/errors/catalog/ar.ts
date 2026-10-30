@@ -463,4 +463,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   NOTIFICATION_SETTINGS_UNAVAILABLE:
     'تعذّرت قراءة إعدادات الإشعارات حاليًا. حاول مرة أخرى بعد قليل.',
   NOTIFICATION_CONSENT_CONSUMERS_ONLY: 'تصل هذه الإشعارات إلى حسابات الزبائن فقط.',
+  NOTIFICATION_SEND_NOT_FOUND: 'لم يتم العثور على هذا الإشعار.',
+  NOTIFICATION_STATS_RANGE_INVALID:
+    'اختر يوم بداية لا يتجاوز يوم النهاية، وبفارق {maxDays} يومًا على الأكثر.',
 };

@@ -22,6 +22,7 @@ import { CONSENT_HISTORY_MAX } from '../../common/constants/document-limits.cons
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { CONSENT_SNOOZE_MS } from '../consent/favorite-back-consent';
 import { NotificationConsentController } from '../controllers/notification-consent.controller';
 import {
@@ -62,6 +63,7 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
       providers: [
         NotificationConsentService,
         NotificationPreferencesService,
+        { provide: EventBusService, useValue: { emit: jest.fn().mockResolvedValue(undefined) } },
         {
           provide: ConfigService,
           useValue: {

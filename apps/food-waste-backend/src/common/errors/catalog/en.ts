@@ -497,6 +497,9 @@ export const EN = {
   NOTIFICATION_SETTINGS_UNAVAILABLE:
     'The notification settings cannot be read right now. Try again in a moment.',
   NOTIFICATION_CONSENT_CONSUMERS_ONLY: 'Only customer accounts receive these notifications.',
+  NOTIFICATION_SEND_NOT_FOUND: 'This notification was not found.',
+  NOTIFICATION_STATS_RANGE_INVALID:
+    'Choose a start day on or before the end day, at most {maxDays} days apart.',
 } as const;
 
 export type ErrorCode = keyof typeof EN;

@@ -4,14 +4,33 @@ import { DateTime } from 'luxon';
 import { Model, Types, FilterQuery } from 'mongoose';
 
 import { NOTIFICATION_DEVICE_TOKENS_MAX } from '../../common/constants/document-limits.constant';
+import { EventBusService } from '../../common/services/event-bus/event-bus.service';
+import { isRecord } from '../../common/utils/is-record.util';
 import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
 import { UpdateNotificationPreferencesDto } from '../dto/notification-preference.dto';
+import {
+  announceTurnedOff,
+  OS_DENIED_EVENT,
+  PUSH_DISABLED_EVENT,
+} from '../outcomes/outcome-events';
 import {
   NotificationPreference,
   NotificationPreferenceDocument,
 } from '../schemas/notification-preference.schema';
 import { NotificationChannel } from '../types/notification.types';
 import { type DeviceReport, DEVICE_PLATFORMS, hashToken } from '../utils/push-device-result.util';
+
+/** The OS permission a device state recorded for this token hash, as the document stood. */
+function osPermissionOf(doc: { deviceState?: unknown } | null, tokenHash: string): unknown {
+  const states: unknown = doc?.deviceState;
+  if (!Array.isArray(states)) {
+    return undefined;
+  }
+  const mine: unknown = states.find(
+    (state: unknown) => isRecord(state) && state['tokenHash'] === tokenHash,
+  );
+  return isRecord(mine) ? mine['osPermission'] : undefined;
+}
 
 /** The fields a new preference document starts with: today's defaults, unchanged. */
 function defaultPreferenceFields() {
@@ -40,6 +59,7 @@ export class NotificationPreferencesService {
   constructor(
     @InjectModel(NotificationPreference.name)
     private readonly preferencesModel: Model<NotificationPreferenceDocument>,
+    private readonly eventBus: EventBusService,
   ) {}
 
   /**
@@ -85,6 +105,7 @@ export class NotificationPreferencesService {
 
   async updatePreferences(userId: string, updateDto: UpdateNotificationPreferencesDto) {
     const preferences = await this.ensurePreferences(userId);
+    const pushWasOn = preferences.globalPushEnabled === true;
 
     // Update fields if provided
     if (updateDto.channels !== undefined) {
@@ -127,7 +148,15 @@ export class NotificationPreferencesService {
       preferences.locationPreferences = updateDto.locationPreferences;
     }
 
-    return preferences.save();
+    const saved = await preferences.save();
+    // The master switch going off is an opt-out of every push (plan 1C outcomes).
+    if (pushWasOn && updateDto.globalPushEnabled === false) {
+      await announceTurnedOff(this.eventBus, this.logger, PUSH_DISABLED_EVENT, {
+        userId,
+        at: new Date(),
+      });
+    }
+    return saved;
   }
 
   /**
@@ -137,8 +166,14 @@ export class NotificationPreferencesService {
    * atomic update. `deviceState` follows the same order and cap, keyed by the
    * token's hash: the token itself is stored once, in `deviceTokens`. Values
    * are $literal in the pipeline, so one starting with "$" is never a field.
+   * A report of `denied` for a device that was `granted` emits
+   * `notification.device.os_denied` (plan 1C outcomes), after the write.
    */
-  async addDeviceToken(userId: string, deviceToken: string, device: DeviceReport = {}) {
+  async addDeviceToken(
+    userId: string,
+    deviceToken: string,
+    device: DeviceReport = {},
+  ): Promise<void> {
     const owner = new Types.ObjectId(userId);
     await this.ensurePreferences(userId);
     const tokenHash = hashToken(deviceToken);
@@ -184,7 +219,8 @@ export class NotificationPreferencesService {
         -NOTIFICATION_DEVICE_TOKENS_MAX,
       ],
     });
-    const preferences = await this.preferencesModel
+    // The document as it was: a denial is an OS revoke only when this device was granted.
+    const before = await this.preferencesModel
       .findOneAndUpdate(
         { userId: owner },
         [
@@ -200,11 +236,17 @@ export class NotificationPreferencesService {
             },
           },
         ],
-        { new: true },
+        { new: false, projection: { deviceState: 1 } },
       )
+      .lean<{ deviceState?: unknown }>()
       .exec();
     this.logger.log(`Added device token for user ${userId}`);
-    return preferences;
+    if (device.osPermission === 'denied' && osPermissionOf(before, tokenHash) === 'granted') {
+      await announceTurnedOff(this.eventBus, this.logger, OS_DENIED_EVENT, {
+        userId,
+        at: new Date(),
+      });
+    }
   }
 
   /**

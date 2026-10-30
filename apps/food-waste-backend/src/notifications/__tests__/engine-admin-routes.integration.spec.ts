@@ -30,10 +30,12 @@ import { NotificationEngineAdminController } from '../controllers/notification-e
 import { FavoriteBackFactsLoader } from '../engine/messages/favorite-back/favorite-back-facts.loader';
 import { DEFAULT_ENGINE_SETTINGS } from '../engine/settings/engine-settings';
 import { EngineSettingsService } from '../engine/settings/engine-settings.service';
+import { NotificationStatsService } from '../outcomes/notification-stats.service';
 import {
   NotificationEngineSettings,
   NotificationEngineSettingsSchema,
 } from '../schemas/notification-engine-settings.schema';
+import { NotificationStat, NotificationStatSchema } from '../schemas/notification-stat.schema';
 
 const MONGO_URI = requireMongoTestUri();
 type Json = Record<string, unknown>;
@@ -65,12 +67,14 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
           { name: NotificationEngineSettings.name, schema: NotificationEngineSettingsSchema },
           { name: Offer.name, schema: OfferSchema },
           { name: Establishment.name, schema: EstablishmentSchema },
+          { name: NotificationStat.name, schema: NotificationStatSchema },
         ]),
       ],
       controllers: [NotificationEngineAdminController],
       providers: [
         EngineSettingsService,
         FavoriteBackFactsLoader,
+        NotificationStatsService,
         { provide: SentryService, useValue: sentry },
         {
           provide: ConfigService,
@@ -142,9 +146,12 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
         role = who;
 
         const reply = await call('GET', '/settings');
+        const stats = await call('GET', '/stats?from=2026-10-01&to=2026-10-02');
 
         expect(reply.status).toBe(403);
         expect(reply.json['code']).toBe('ADMIN_REQUIRED');
+        expect(stats.status).toBe(403);
+        expect(stats.json['code']).toBe('ADMIN_REQUIRED');
       },
     );
   });
@@ -766,5 +773,88 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
       expect(reply.status).toBe(status);
       expect(reply.json['code']).toBe(code);
     });
+  });
+
+  describe('outcome stats', () => {
+    const stats = () => connection.collection('notification_stats');
+
+    beforeEach(async () => {
+      await stats().deleteMany({});
+    });
+
+    it('answers each day bucket with its counts and its rates over sent, and the totals', async () => {
+      await stats().insertMany([
+        {
+          day: new Date('2026-10-01T00:00:00Z'),
+          messageType: 'favorite_back',
+          copyVersion: 0,
+          locale: 'en',
+          sent: 4,
+          opened: 2,
+          skipped: { cap_reached: 3 },
+        },
+        {
+          day: new Date('2026-10-02T00:00:00Z'),
+          messageType: 'favorite_back',
+          copyVersion: 0,
+          locale: 'ar',
+          sent: 1,
+          purchasedAfterOpen: 1,
+        },
+      ]);
+
+      const reply = await call('GET', '/stats?from=2026-10-01&to=2026-10-02');
+
+      expect(reply.status).toBe(200);
+      const body = data(reply);
+      expect(body['rows']).toEqual([
+        expect.objectContaining({
+          day: '2026-10-01',
+          locale: 'en',
+          rates: expect.objectContaining({ open: 0.5 }),
+        }),
+        expect.objectContaining({
+          day: '2026-10-02',
+          locale: 'ar',
+          rates: expect.objectContaining({ purchase: 1 }),
+        }),
+      ]);
+      expect(body['total']).toMatchObject({
+        counts: { sent: 5, opened: 2, purchasedAfterOpen: 1, skipped: { cap_reached: 3 } },
+        rates: { open: 0.4, purchaseAfterOpen: 0.2, purchase: 0.2 },
+      });
+    });
+
+    it('92 days is the longest range: answered, with zeros when nothing was counted', async () => {
+      const reply = await call('GET', '/stats?from=2026-01-01&to=2026-04-02');
+
+      expect(reply.status).toBe(200);
+      expect(data(reply)['rows']).toEqual([]);
+      expect((data(reply)['total'] as Json)['rates']).toMatchObject({ open: 0, optOut: 0 });
+    });
+
+    it.each([
+      ['93 days', 'from=2026-01-01&to=2026-04-03'],
+      ['an end before the start', 'from=2026-10-02&to=2026-10-01'],
+      ['a day no calendar has', 'from=2026-02-30&to=2026-03-01'],
+    ])('%s: 400, translated', async (_label, range) => {
+      const reply = await call('GET', `/stats?${range}`, undefined, 'fr');
+
+      expect(reply.status).toBe(400);
+      expect(reply.json).toMatchObject({
+        code: 'NOTIFICATION_STATS_RANGE_INVALID',
+        message:
+          'Choisissez un jour de début au plus tard le jour de fin, sur 92 jours au maximum.',
+      });
+    });
+
+    it.each([['from=2026-10-01'], ['from=1.10.2026&to=2026-10-02'], ['']])(
+      'a missing or malformed day (%s): 400',
+      async range => {
+        const reply = await call('GET', `/stats?${range}`);
+
+        expect(reply.status).toBe(400);
+      },
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { UserRole } from '@foodwaste/shared';
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -7,6 +7,7 @@ import { Model, Types } from 'mongoose';
 import { FeatureFlag, isFeatureEnabled } from '../../app-config/feature-flags';
 import { CONSENT_HISTORY_MAX } from '../../common/constants/document-limits.constant';
 import { appError } from '../../common/errors';
+import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import {
   CONSENT_SNOOZE_MS,
   PUSH_CONSENT_STATUSES,
@@ -15,6 +16,7 @@ import {
   promptEligibleOf,
 } from '../consent/favorite-back-consent';
 import type { ConsentsResponseDto, UpdateFavoriteBackConsentDto } from '../dto/consent.dto';
+import { announceTurnedOff, CONSENT_REVOKED_EVENT } from '../outcomes/outcome-events';
 import {
   NotificationPreference,
   NotificationPreferenceDocument,
@@ -37,11 +39,14 @@ const FAVORITE_BACK_STATUS = 'consents.favoriteBack.status';
  */
 @Injectable()
 export class NotificationConsentService {
+  private readonly logger = new Logger(NotificationConsentService.name);
+
   constructor(
     @InjectModel(NotificationPreference.name)
     private readonly preferencesModel: Model<NotificationPreferenceDocument>,
     private readonly preferences: NotificationPreferencesService,
     private readonly config: ConfigService,
+    private readonly eventBus: EventBusService,
   ) {}
 
   /** A read only: a user with no document gets the defaults and none is created. */
@@ -116,15 +121,30 @@ export class NotificationConsentService {
         },
       );
     } else {
-      await this.preferencesModel.updateOne(filter, {
-        $set: {
-          'consents.favoriteBack': { status: dto.decision, ...evidence, updatedAt: now },
-          [OFFERS_PUSH]: dto.decision === 'granted',
-        },
-        $push: history,
-      });
+      // The document as it was, so a revoke is told apart from a repeat.
+      const before = await this.preferencesModel
+        .findOneAndUpdate(
+          filter,
+          {
+            $set: {
+              'consents.favoriteBack': { status: dto.decision, ...evidence, updatedAt: now },
+              [OFFERS_PUSH]: dto.decision === 'granted',
+            },
+            $push: history,
+          },
+          { new: false, projection: { consents: 1, channels: 1 } },
+        )
+        .lean<ConsentReadable>()
+        .exec();
+      if (dto.decision === 'revoked' && favoriteBackConsentOf(before).status === 'granted') {
+        await this.announceRevoked(userId, now);
+      }
     }
     const view = await this.read(userId, role, now);
     return view;
+  }
+
+  private async announceRevoked(userId: string, at: Date): Promise<void> {
+    await announceTurnedOff(this.eventBus, this.logger, CONSENT_REVOKED_EVENT, { userId, at });
   }
 }

@@ -19,6 +19,8 @@ import {
 import { EngineSettingsService } from '../../../settings/engine-settings.service';
 import { favoriteBackMessage } from '../favorite-back.message';
 
+import { type TickSettings, tickSettings } from './tick-settings';
+
 /** How far back a committed stamp is still recovered (spec "Comeback definition", "Recovery"). */
 export const COMEBACK_LOOKBACK_MS = 24 * 3_600_000;
 
@@ -79,8 +81,15 @@ export class ComebackEpisodes {
     private readonly config: ConfigService,
   ) {}
 
-  /** Throws when the settings or a read fail: nothing is created, the next tick tries again. */
-  async discover(now: Date): Promise<{ created: number; superseded: number }> {
+  /**
+   * Throws when the settings or a read fail: nothing is created, the next
+   * tick tries again. `settings` is the tick's one read (`tickSettings`),
+   * asked for only with the flag on; alone, a call reads its own.
+   */
+  async discover(
+    now: Date,
+    settings: TickSettings = tickSettings(this.engineSettings),
+  ): Promise<{ created: number; superseded: number }> {
     const type = favoriteBackMessage.type;
     if (!isFeatureEnabled(this.config, FeatureFlag.FAVORITE_BACK)) {
       await this.stateModel
@@ -88,7 +97,7 @@ export class ComebackEpisodes {
         .exec();
       return { created: 0, superseded: 0 };
     }
-    const { settings } = await this.engineSettings.current();
+    const { settleMinutes } = await settings();
     const state = await this.stateModel
       .findById(type)
       .select('flagOffSeenAt')
@@ -118,7 +127,7 @@ export class ComebackEpisodes {
     for (const stamp of stamps) {
       const mine = existing.filter(episode => episode.offerId.equals(stamp.offerId));
       if (!mine.some(episode => episode.seq === stamp.seq)) {
-        created += await this.open(stamp, settings.settleMinutes);
+        created += await this.open(stamp, settleMinutes);
       }
       // Also after a crash between the open and this close: the next tick still closes it.
       if (mine.some(episode => episode.status === 'open' && episode.seq < stamp.seq)) {

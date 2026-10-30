@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { TransformInterceptor } from '../../common/interceptors/transFormInterceptor';
+import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { NotificationsController } from '../controllers/notifications.controller';
 import {
   NotificationPreference,
@@ -54,7 +55,11 @@ describe('POST /notifications/device-token (HTTP, real MongoDB)', () => {
         ]),
       ],
       controllers: [NotificationsController],
-      providers: [NotificationPreferencesService, { provide: NotificationService, useValue: {} }],
+      providers: [
+        NotificationPreferencesService,
+        { provide: NotificationService, useValue: {} },
+        { provide: EventBusService, useValue: { emit: jest.fn().mockResolvedValue(undefined) } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue(signedIn)

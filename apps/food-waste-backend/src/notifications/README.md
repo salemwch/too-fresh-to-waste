@@ -20,7 +20,8 @@ Controller `notifications/consents`
 (`controllers/notification-consent.controller.ts`, signed in) and controller
 `admin/notifications/engine`
 (`controllers/notification-engine-admin.controller.ts`, `JwtAuthGuard` and
-`AdminOnlyGuard` on the whole controller).
+`AdminOnlyGuard` on the whole controller), and controller `notifications/sends`
+(`controllers/notification-open.controller.ts`, signed in).
 
 | Route                                                                      | Guard            | Service method                                                        | Notes                                                                         |
 | -------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -41,6 +42,8 @@ Controller `notifications/consents`
 | `POST admin/notifications/engine/rollback/:version`                        | admin            | `EngineSettingsService.rollback`                                      | appends a version with the old content                                        |
 | `GET` / `PUT admin/notifications/engine/copy/favorite-back`                | admin            | `EngineSettingsService.current` / `saveCopy`                          | the admin's wording per locale; refused with a code per slot, locale and rule |
 | `POST admin/notifications/engine/copy/favorite-back/preview` (`/:offerId`) | admin            | `engine/messages/favorite-back/favorite-back.preview.ts`              | the worst cases, or one real offer                                            |
+| `GET admin/notifications/engine/stats?from&to`                             | admin            | `NotificationStatsService.read`                                       | daily outcome counts and rates over sent; Tunis days, at most 92              |
+| `POST notifications/sends/:sendId/open`                                    | signed in        | `OutcomeRecorder.open`                                                | the caller's own sent push only (else 404); the first open counts             |
 
 ## Delivery
 
@@ -58,19 +61,23 @@ Controller `notifications/consents`
 | Consent            | `consent/favorite-back-consent.ts`, `services/notification-consent.service.ts`                                                        | the favourite-back consent (granted / revoked / not now, a 30-day snooze), read the same way by every reader; the history capped at `CONSENT_HISTORY_MAX`                                                                                                                                                                                                                                                                                                                                                                                              |
 | Engine             | `engine/notification-engine.service.ts`, `engine/ledger/send-ledger.ts`, `engine/promotional-cap.service.ts`, `engine/quiet-hours.ts` | one `notification_sends` row per planned promotional push: a claim with a lease, the checks at dispatch (type switch, offer facts, pickup cutoff, recipient, consent, push switch, category, quiet hours, devices), the wording and its guard, the daily cap, one dispatch to every device, retries at 1 and 5 minutes to the devices that answered "not now" (at most MAX_DISPATCHES dispatches to such a device); never again to a device that may have shown it; a row that may already have been shown ends `unknown` rather than being sent again |
 | Copy               | `engine/copy/`, `engine/messages/favorite-back/`                                                                                      | the slots, the one guard (save time and send time), the default wording in en, fr and ar, the renderer, the worst cases                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Comebacks          | `engine/messages/favorite-back/episodes/`                                                                                             | every minute (`FavoriteBackComebackTask`): committed comeback stamps become `offer_comebacks` episodes, then due episodes plan their next wave (fair order, sized to the bags left, stop rules) through `NotificationEngine.plan`; one settings read per tick, none planned when it fails                                                                                                                                                                                                                                                              |
+| Outcomes           | `outcomes/`                                                                                                                           | what a sent push led to, written once onto its row (`OutcomeRecorder`): the open, a purchase within 3 hours (`after_open` / `without_open`), an opt-out (consent revoked, push switched off), an OS revoke or a favourite removal within 24 hours; each counted once in `notification_stats`                                                                                                                                                                                                                                                           |
 | Settings           | `engine/settings/`, `controllers/notification-engine-admin.controller.ts`                                                             | bounds and clamp, append-only versions, the admin's one wording (A/B and the holdout are a later PR)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## Data
 
-| Collection (schema)                                           | Key fields and indexes                                                                                                                                                                                                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `notifications` (`Notification`)                              | `userId`, `type`, `channel`, `trigger`, `status`, `isRead`; indexes `(userId, createdAt)`, `(userId, isRead, createdAt)`; TTL on `expiresAt` (0 s) **and** a blanket 30 day TTL on `createdAt`                                                   |
-| `notification_preferences`                                    | per user switches, quiet hours, `deviceTokens` (indexed), `consents` and `consentHistory`, `deviceState` (platform and OS permission per device), the promotional cap (`promotionalDay`, `promotionalSends`: the sends holding a place that day) |
-| `notification_sends` (`NotificationSend`)                     | `sendKey` unique while `holdsKey` (`send_key_held`), `(nextAttemptAt, _id)` (`send_due`, the sweep's page order), `(userId, offerId)` (`send_user_offer`), TTL 90 days (`send_ttl`)                                                              |
-| `notification_engine_settings` (`NotificationEngineSettings`) | append-only, one row per save; `version` unique; settings, the admin's wording                                                                                                                                                                   |
-| `notification_templates`                                      | `(trigger, type)`, `isActive`                                                                                                                                                                                                                    |
-| `sms_opt_out_records`                                         | per phone number opt-out state; TTL on `expiresAt`                                                                                                                                                                                               |
-| `sms_opt_out_audit`                                           | opt-out audit trail, TTL 2 years on `timestamp`                                                                                                                                                                                                  |
+| Collection (schema)                                                | Key fields and indexes                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notifications` (`Notification`)                                   | `userId`, `type`, `channel`, `trigger`, `status`, `isRead`; indexes `(userId, createdAt)`, `(userId, isRead, createdAt)`; TTL on `expiresAt` (0 s) **and** a blanket 30 day TTL on `createdAt`                                                                      |
+| `notification_preferences`                                         | per user switches, quiet hours, `deviceTokens` (indexed), `consents` and `consentHistory`, `deviceState` (platform and OS permission per device), the promotional cap (`promotionalDay`, `promotionalSends`: the sends holding a place that day)                    |
+| `notification_sends` (`NotificationSend`)                          | `sendKey` unique while `holdsKey` (`send_key_held`), `(nextAttemptAt, _id)` (`send_due`, the sweep's page order), `(userId, offerId)` (`send_user_offer`), `(userId, type, sentAt)` (`send_user_sent`), TTL 90 days (`send_ttl`); the outcome fields, each set once |
+| `notification_stats` (`NotificationStat`)                          | one document per Tunis day, message type, wording version and locale (`stat_key`, unique), no user id; TTL 24 months on `day` (`stat_ttl`)                                                                                                                          |
+| `offer_comebacks` (`ComebackEpisode`), `notification_engine_state` | one episode per offer comeback (`episode_key`), its waves and why it stopped; the last tick that saw the favourite-back flag off                                                                                                                                    |
+| `notification_engine_settings` (`NotificationEngineSettings`)      | append-only, one row per save; `version` unique; settings, the admin's wording                                                                                                                                                                                      |
+| `notification_templates`                                           | `(trigger, type)`, `isActive`                                                                                                                                                                                                                                       |
+| `sms_opt_out_records`                                              | per phone number opt-out state; TTL on `expiresAt`                                                                                                                                                                                                                  |
+| `sms_opt_out_audit`                                                | opt-out audit trail, TTL 2 years on `timestamp`                                                                                                                                                                                                                     |
 
 ## Jobs and events
 
@@ -84,6 +91,14 @@ Controller `notifications/consents`
   (`CronSchedule.NOTIFICATION_ENGINE_SWEEP`, every 5 minutes; lock
   `notifications.engine-sweep`): marks a row whose worker died while dispatching
   `unknown` (never resent) and queues every due row again.
+- `@Cron` `FavoriteBackComebackTask` (`CronSchedule.FAVORITE_BACK_COMEBACKS`,
+  every minute; lock `notifications.favorite-back-comebacks`): comeback
+  discovery, then the due waves.
+- Consumed by `outcomes/outcome.listener.ts`: `order.created`,
+  `favorite.removed`, `notification.consent.revoked`,
+  `notification.push.disabled`, `notification.device.os_denied`. The last three
+  are emitted here, each on a transition only (granted to revoked, the master
+  push switch true to false, a device's OS permission granted to denied).
 - Consumed: `admin.user.deleted` and `admin.user.restored`
   (`listeners/admin-user-events.listener.ts`; the deletion saves then turns off
   the person's switches, once; an erasure also deletes the person's
@@ -144,6 +159,10 @@ device, the 10 most recent tokens, one account per token);
 `utils/__tests__/push-device-result.util.spec.ts`. The engine's real-MongoDB
 specs: `consent-routes`, `device-state`, `consent-account-lifecycle`,
 `ensure-preferences`, `engine-admin-routes`, `promotional-cap`,
-`send-state-machine` and `favorite-back-react` (`*.integration.spec.ts`);
+`send-state-machine`, `favorite-back-react`, and for plan 1C
+`favorite-back-outcomes`, `outcome-emitters`, `send-open-route`,
+`notification-stats` and, under
+`engine/messages/favorite-back/episodes/__tests__/`, the episodes, the waves and
+the one-minute task (`*.integration.spec.ts`);
 `notification-engine-registration.spec.ts`, and the unit specs under
 `consent/__tests__/` and `engine/**/__tests__/`.

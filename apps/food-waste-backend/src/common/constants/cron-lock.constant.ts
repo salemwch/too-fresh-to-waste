@@ -99,6 +99,7 @@ export const CronLockName = {
   LOYALTY_ORDER_COMPLETION_SWEEP: 'loyalty.order-completion-sweep',
   LOYALTY_OWED_ORDER_SWEEP: 'loyalty.owed-order-points-sweep',
   NOTIFICATION_ENGINE_SWEEP: 'notifications.engine-sweep',
+  FAVORITE_BACK_COMEBACKS: 'notifications.favorite-back-comebacks',
 } as const;
 
 export type CronLockNameValue = (typeof CronLockName)[keyof typeof CronLockName];

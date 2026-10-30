@@ -522,4 +522,7 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   NOTIFICATION_SETTINGS_UNAVAILABLE:
     'Les réglages des notifications sont momentanément illisibles. Réessayez dans un instant.',
   NOTIFICATION_CONSENT_CONSUMERS_ONLY: 'Seuls les comptes clients reçoivent ces notifications.',
+  NOTIFICATION_SEND_NOT_FOUND: 'Cette notification est introuvable.',
+  NOTIFICATION_STATS_RANGE_INVALID:
+    'Choisissez un jour de début au plus tard le jour de fin, sur {maxDays} jours au maximum.',
 };

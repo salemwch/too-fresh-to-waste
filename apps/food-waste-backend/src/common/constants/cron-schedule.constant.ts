@@ -60,6 +60,12 @@ export const CronSchedule = {
    * :05). The notification engine's catch-up: rows whose job was lost.
    */
   NOTIFICATION_ENGINE_SWEEP: '10 4-59/5 * * * *',
+  /**
+   * Every minute at :30, the only second no job uses (5 s from :25 and :35).
+   * Favourite-back comebacks: committed stamps become episodes, then due
+   * episodes plan their next wave (plan 1C).
+   */
+  FAVORITE_BACK_COMEBACKS: '30 * * * * *',
   /** Every 10 minutes from minute 7, at :50. */
   ORDER_EXPIRY: '50 7-59/10 * * * *',
   /** Hourly at :17:40. */

@@ -26,6 +26,8 @@ export class FavoriteAddedEvent {
   ) {}
 }
 
+export const FAVORITE_REMOVED_EVENT = 'favorite.removed';
+
 /** A user removed an item from their favourites. */
 export class FavoriteRemovedEvent {
   constructor(

@@ -8,6 +8,7 @@
 import mongoose, { type Connection, type Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import type { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { NOTIFICATION_DEVICE_TOKENS_MAX } from '../../common/constants/document-limits.constant';
 import {
   NotificationPreference,
@@ -37,7 +38,9 @@ describe('device state, reported at registration', () => {
       NotificationPreferenceSchema,
     ) as unknown as Model<NotificationPreferenceDocument>;
     await model.init();
-    preferences = new NotificationPreferencesService(model);
+    preferences = new NotificationPreferencesService(model, {
+      emit: jest.fn().mockResolvedValue(undefined),
+    } as unknown as EventBusService);
     Object.assign(preferences, { logger: quietLogger() });
   }, 60_000);
 

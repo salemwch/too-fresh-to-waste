@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -23,6 +24,7 @@ import { GetUser } from '../../common/decorators/get-user.decorator';
 import { appError, localizeError, resolveErrorLocale } from '../../common/errors/app-error';
 import { fieldErrorsException } from '../../common/errors/validation-errors';
 import { ObjectIdParam } from '../../common/pipes/object-id.pipe';
+import { EngineStatsQueryDto, EngineStatsResponseDto } from '../dto/engine-stats.dto';
 import { BODY_MAX, LEAD_MAX, TITLE_MAX } from '../engine/copy/copy-guard';
 import { FAVORITE_BACK_DEFAULT_COPY } from '../engine/messages/favorite-back/favorite-back.copy';
 import {
@@ -58,6 +60,11 @@ import {
   EngineSettingsService,
   type EngineSettingsView,
 } from '../engine/settings/engine-settings.service';
+import {
+  dayLabelOf,
+  NotificationStatsService,
+  STATS_MAX_RANGE_DAYS,
+} from '../outcomes/notification-stats.service';
 
 const settingsOf = (view: EngineSettingsView): EngineSettingsResponseDto => {
   const { copy: _ignoredCopy, ...rest } = view;
@@ -90,6 +97,7 @@ export class NotificationEngineAdminController {
     private readonly engineSettings: EngineSettingsService,
     private readonly facts: FavoriteBackFactsLoader,
     private readonly config: ConfigService,
+    private readonly outcomeStats: NotificationStatsService,
   ) {}
 
   @Get('settings')
@@ -131,6 +139,25 @@ export class NotificationEngineAdminController {
   ): Promise<EngineSettingsResponseDto> {
     const view = await this.engineSettings.rollback(version, dto, adminId);
     return settingsOf(view);
+  }
+
+  @Get('stats')
+  @ApiOperation({
+    summary: 'Daily push outcomes and their rates over sent, Tunis days, at most 92 at once',
+  })
+  @ApiOkResponse({ type: EngineStatsResponseDto })
+  async stats(@Query() query: EngineStatsQueryDto): Promise<EngineStatsResponseDto> {
+    const from = dayLabelOf(query.from);
+    const to = dayLabelOf(query.to);
+    const days =
+      from === null || to === null ? NaN : (to.getTime() - from.getTime()) / 86_400_000 + 1;
+    if (!(days >= 1 && days <= STATS_MAX_RANGE_DAYS)) {
+      throw new BadRequestException(
+        appError('NOTIFICATION_STATS_RANGE_INVALID', { maxDays: STATS_MAX_RANGE_DAYS }),
+      );
+    }
+    const read = await this.outcomeStats.read(query.from, query.to);
+    return read;
   }
 
   @Get('copy/favorite-back')

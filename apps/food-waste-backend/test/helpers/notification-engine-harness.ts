@@ -31,6 +31,8 @@ import { NotificationEngine } from '../../src/notifications/engine/notification-
 import { PromotionalCapService } from '../../src/notifications/engine/promotional-cap.service';
 import { EngineSettingsService } from '../../src/notifications/engine/settings/engine-settings.service';
 import { NOTIFICATION_QUEUE } from '../../src/notifications/notifications.constants';
+import { NotificationStatsService } from '../../src/notifications/outcomes/notification-stats.service';
+import { OutcomeRecorder } from '../../src/notifications/outcomes/outcome-recorder';
 import {
   NotificationEngineSettings,
   NotificationEngineSettingsSchema,
@@ -47,6 +49,10 @@ import {
   NotificationSend,
   NotificationSendSchema,
 } from '../../src/notifications/schemas/notification-send.schema';
+import {
+  NotificationStat,
+  NotificationStatSchema,
+} from '../../src/notifications/schemas/notification-stat.schema';
 import {
   ComebackEpisode,
   ComebackEpisodeSchema,
@@ -108,6 +114,10 @@ export interface EngineHarness {
   episodes: ComebackEpisodes;
   /** Plan 1C: due episodes plan their next wave. */
   waves: WavePlanner;
+  /** Plan 1C: what a sent push led to, once per row. */
+  recorder: OutcomeRecorder;
+  /** Plan 1C: the daily outcome counters. */
+  stats: NotificationStatsService;
   factsLoader: FavoriteBackFactsLoader;
   /** The real settings service, for a spec that makes its store unreadable. */
   engineSettings: EngineSettingsService;
@@ -147,6 +157,7 @@ const COLLECTIONS = [
   'orders',
   'offer_comebacks',
   'notification_engine_state',
+  'notification_stats',
 ];
 
 export async function engineHarness(dbName: string): Promise<EngineHarness> {
@@ -168,12 +179,15 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
         { name: Order.name, schema: OrderSchema },
         { name: ComebackEpisode.name, schema: ComebackEpisodeSchema },
         { name: NotificationEngineState.name, schema: NotificationEngineStateSchema },
+        { name: NotificationStat.name, schema: NotificationStatSchema },
       ]),
     ],
     providers: [
       NotificationEngine,
       ComebackEpisodes,
       WavePlanner,
+      OutcomeRecorder,
+      NotificationStatsService,
       FavoriteBackFactsLoader,
       FavoriteBackRecipientCheck,
       EngineSettingsService,
@@ -204,12 +218,16 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
   await connection.model(ComebackEpisode.name).init();
   // The comeback sweep's index, for the spec that reads its query plan.
   await connection.model(Offer.name).init();
+  // One counter document per day, type, wording and locale.
+  await connection.model(NotificationStat.name).init();
   const col = (name: string) => connection.collection(name);
 
   const harness: EngineHarness = {
     engine: moduleRef.get(NotificationEngine),
     episodes: moduleRef.get(ComebackEpisodes),
     waves: moduleRef.get(WavePlanner),
+    recorder: moduleRef.get(OutcomeRecorder),
+    stats: moduleRef.get(NotificationStatsService),
     factsLoader: moduleRef.get(FavoriteBackFactsLoader),
     engineSettings: moduleRef.get(EngineSettingsService),
     queue,
