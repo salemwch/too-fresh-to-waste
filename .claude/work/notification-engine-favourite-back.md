@@ -681,18 +681,22 @@ In build order; each lists what it depends on.
       results stay; an 11th registration evicts the oldest; a legacy push with
       one dead and one live token succeeds without a Bull retry; all dead -> the
       legacy retry still runs.
-- [ ] **4. Consent and preferences** (2). `consents.favoriteBack`, the read-time
+- [x] **4. Consent and preferences** (2). Done in plan 1B: `ff3b86f7`,
+      `c98daa33`, fixes `39166aea`. `consents.favoriteBack`, the read-time
       mapping, snooze, `deviceState`, `GET` / `PUT` consents, the switch's
       combined write, closure / restore / erasure. Acceptance: tables over no
       document, no `consents`, `channels.offers.push` false / true / missing
       key, `globalPushEnabled` false, each consent status; snooze at 29 / 31
       days; closure then restore keeps `granted`; erasure deletes rows.
-- [ ] **5. Engine core and copy** (2). Message definition, catalogue (exactly
+- [x] **5. Engine core and copy** (2). Done in plan 1B: `a2d0e7d6`, `106a67bd`,
+      `eab8fd4a`, fixes `39166aea`; the mobile side of the shared formatter is
+      plan 2 (open question 19). Message definition, catalogue (exactly
       `['favorite_back']`), composer, formatter, truncation, isolates, emoji
       map, runtime guard. Acceptance: the REACT table's E / A / lexical rows;
       the formatter fixture shared with mobile; each guard rule mutated breaks a
       test.
-- [ ] **6. Send ledger and state machine** (3, 4, 5). `notification_sends`, the
+- [x] **6. Send ledger and state machine** (3, 4, 5). Done in plan 1B:
+      `d370b7ff`, `7e2d753b`, fixes `39166aea`. `notification_sends`, the
       partial unique key, claims and leases, `dispatching` / `unknown`,
       `retry_wait`, `held`, caps, quiet hours, its sweep and cron slot.
       Acceptance: two workers claiming one row -> one dispatch; a crash in
@@ -701,20 +705,24 @@ In build order; each lists what it depends on.
       `failed` with the key released; a cap skip releases the key and a later
       comeback reaches the user; 21:59 / 22:00 / 07:59 / 08:00 Tunis; held and
       released into a closed window -> `skipped`.
-- [ ] **7. Settings and experiments** (6). Engine settings with bounds and read
-      clamps, the invariants spec, `experimentVersion`, assignment, holdout.
-      Acceptance: an out-of-bounds stored value is clamped; no setting reaches
-      an invariant; holdout 10 / A 50 / B 50 over 10,000 ids lands within 1
-      point of 10 / 45 / 45; a weights change starts a new version and
-      assignment is stable inside one.
+- [x] **7. Settings and experiments** (6). Settings done in plan 1B: `ae45e214`,
+      fixes `39166aea`; experiments and holdout moved to a later PR (owner,
+      2026-10-29). Engine settings with bounds and read clamps, the invariants
+      spec, `experimentVersion`, assignment, holdout. Acceptance: an
+      out-of-bounds stored value is clamped; no setting reaches an invariant;
+      holdout 10 / A 50 / B 50 over 10,000 ids lands within 1 point of 10 / 45 /
+      45; a weights change starts a new version and assignment is stable inside
+      one.
 - [ ] **8. Episodes and waves** (1, 6, 7). `offer_comebacks`, the event handler,
       the sweep and cron slot, settle, planner, order, size, stops, wave lease.
       Acceptance: the event twice, plus the sweep -> one episode; a lost event
       -> the sweep creates it; a superseded `seq` closes; `ceil(bags x 3)` rows
       in wave 1 in fairness order; a crashed wave resumes without a second row
       per user; every stop rule.
-- [ ] **9. `favorite_back` message** (1, 5). Facts loader, variants A and B in
-      en / fr / ar. Acceptance: the REACT table's R and T rows end to end.
+- [x] **9. `favorite_back` message** (1, 5). Done in plan 1B (one wording,
+      variant B with the A/B PR): `106a67bd`, `eab8fd4a`, types `b9ba566c`,
+      fixes `39166aea`. Facts loader, variants A and B in en / fr / ar.
+      Acceptance: the REACT table's R and T rows end to end.
 - [ ] **10. Outcomes** (6). Open endpoint, `order.created` after commit,
       attribution, opt-out kinds, favourite removal, stats. Acceptance: another
       user's open refused; a second tap not counted; purchase at 2 h 59 counted,
@@ -977,6 +985,100 @@ In build order; each lists what it depends on.
     timebox.
   - Spec tasks 1 and 3 are done. Task 2's consent and open DTOs come with their
     endpoints in 1B and 1C.
+  - Committed as `e576242a` on the owner's go-ahead.
+- 2026-10-29, owner: **A/B testing and the holdout move to a later PR.** This PR
+  ships one wording, which the admin can edit. Gone from this PR: variant B, the
+  variant weights, `holdoutPercent`, `experimentVersion`, the arm assignment and
+  the `holdout` send status. The send row keeps `copyVersion` and `copySource`,
+  so the later PR and the stats know which wording was sent. Reason: a
+  comparison needs a few hundred `sent` rows per arm before it says anything, so
+  it adds work now and gives nothing until well after launch. Rejected: keeping
+  it in 1B. This supersedes the A/B, holdout and variant-weight lines above;
+  spec task 7 is now "Settings".
+- 2026-10-29, owner: each plan 1B task is committed as soon as its review passes
+  (author salem, no co-author trailer, no push).
+- 2026-10-29, plan 1B pre-flight: `apps/food-waste-backend/.env.example` is a
+  tracked template with no secrets. Plan 1B Task 8 changes its one stated queue
+  total (48 -> 49) by a blind substitution, proven by
+  `queue-concurrency.spec.ts`. The gitignored `.env` and `.env.local` stay
+  unread.
+- 2026-10-30, plan 1B design decisions, each with the alternative it rejected:
+  - Settings and the admin's wording live in an append-only
+    `notification_engine_settings` collection, one row per save (`version`
+    unique), so rollback and history are a read. Rejected: `SystemConfig`, a
+    single mutable document with no history.
+  - One stored wording per locale. The later A/B PR reads the stored `title` /
+    `body` as variant A, and each send row keeps `copyVersion` and `copySource`.
+    Rejected: storing variants now (owner, 2026-10-29).
+  - Each send row's device record keeps the device platform, so the outcome
+    stats can split by platform without joining preferences that may have
+    changed since.
+  - The ledger has one deadline field, `nextAttemptAt`, for every waiting state
+    (lease end, held, retry). One `send_due` index and one sweep query serve all
+    of them. Rejected: a separate time field per state.
+  - Retries go to explicit targets (`retryTokenHashes`): only the devices whose
+    last answer was "not now". Rejected: resending to every device, which could
+    show the push twice.
+  - A Bull delayed job makes each due time punctual, and a five-minute sweep
+    re-queues what a lost job missed and closes rows a crash left in
+    `dispatching`. Rejected: the sweep alone (up to 5 minutes late) or the job
+    alone (a lost Redis job is never sent).
+- 2026-10-30, owner, plan 1B Task 4: the save-time guard refuses bidi isolates
+  (U+2066-2069) in admin text. The send-time check still allows the renderer's
+  own isolates around the shop name.
+- 2026-10-30, owner, plan 1B Task 4: the renderer claims a discount only when
+  the old price is above the new one. This is a second guard behind the facts
+  loader. Later (final review, F6), it compares the prices as they print, so
+  1.115 vs 1.11 prints no old price.
+- 2026-10-30, owner, plan 1B Task 7: a send row on which any device may have
+  shown the push ("may have shown": an ambiguous answer, or a dispatch timeout)
+  ends `unknown: ambiguous` for every outcome other than `sent`. It keeps its
+  send key and its cap place. Reason: a second push for the same comeback, or a
+  push over the daily cap, is worse than one missed. Rejected: releasing on
+  `skipped` / `failed`.
+- 2026-10-30, owner, plan 1B final review: a settings read failure fails closed.
+  No send goes out under defaults; the row is left for the sweep, and Sentry is
+  told. The admin GET routes and the settings writes answer 503
+  `NOTIFICATION_SETTINGS_UNAVAILABLE`. An empty store (nothing ever saved) still
+  reads as version 0 defaults. Rejected: sending under the code defaults.
+- 2026-10-30, plan 1B final review fixes:
+  - A cap place belongs to a send, not to a worker: `promotionalCount` is
+    replaced by `promotionalSends`, the send ids holding a place that Tunis day.
+    Taking it again is a no-op, and giving it back removes only that send.
+    Rejected: a counter, which a stale worker could raise and a crash could
+    leak.
+  - The engine hands `dispatch` its own target list, so a token registered
+    between the check and the dispatch gets nothing from that send.
+  - `send_due` becomes `{ nextAttemptAt: 1, _id: 1 }`, so the sweep pages
+    through every due row in order.
+  - `consumer` is the only role that is prompt-eligible. PUT consent from any
+    other role answers 403 `NOTIFICATION_CONSENT_CONSUMERS_ONLY`.
+  - Owner, 2026-10-30: from plan 1C on, the work runs lean. Plans are short
+    (decisions, acceptance, cases), there is no per-task reviewer, the four
+    lenses run once per plan, and the slow gates run once, with a timeout and an
+    exit check. Reason: 1B spent two days, mostly on a 10,000-line plan, review
+    loops, and a test run that hung for 5h40m. The final lenses found the real
+    bugs.
+- 2026-10-30: plan 1B's commit messages say "48 to 49" for the queue total. That
+  is the sum over every queue; the notifications queue went from 3 to 4. Commit
+  d370b7ff says "once per device", which means never again to a device that may
+  have shown it: transient answers are retried, up to `MAX_DISPATCHES`. History
+  is not rewritten.
+- 2026-10-30, plan 1B gate passed after the final review fixes (`39166aea`):
+  - check:ts, lint, format, docs and the backend unit suite (4,763 passed) exit
+    0; mobile release bundle and knip passed in the first gate run.
+  - `test:db:local`: 131 of 134 suites; the other 3 are the Redis suites, which
+    fail on the local password-less Redis and pass 50/50 on a throwaway Redis
+    at 6380. Jest does not exit by itself after the full run (open handles); the
+    run is stopped once its summary is printed.
+  - Indexes on a scratch database: `verify:indexes:strict` reports 0 missing, 0
+    mismatched, 0 extra. `send_due` is now `{ nextAttemptAt: 1, _id: 1 }`; the
+    release step adds it on deploy, and the old `send_due` never shipped.
+  - Stryker, unit run: 96 survivors in `src/notifications`; 81 killed by new
+    tests, 3 already covered, 12 equivalent (each reason in the plan's survivor
+    report). The real-MongoDB Stryker run does not finish within a timebox (as
+    in 1A); the fix waves proved each new line by hand-mutation.
+  - Spec tasks 4, 5, 6, 7 (settings) and 9 are done.
 
 ## Open questions
 
@@ -1031,3 +1133,21 @@ In build order; each lists what it depends on.
     `admin/services/order-management.service.ts:414` hand-lists the terminal
     order statuses; it could derive them from the one list plan 1B adds
     (`OPEN_ORDER_STATUSES` and its complement).
+18. Plan 1C (non-blocking): `MESSAGE_CATALOGUE` is read only by the routes spec;
+    the engine imports `favoriteBackMessage` and its loader, check and composer
+    directly. A second message type needs engine wiring (dispatch by catalogue
+    entry) as well as its catalogue entry.
+19. Plan 2 (mobile): the push prints prices with `formatOfferPrice`, while the
+    mobile offer screen builds prices inline. Mobile adopts `formatOfferPrice`
+    so the push and the screen cannot disagree.
+20. Owner, non-blocking: merchant shop names carrying links, "FREE", capitals or
+    emoji reach the push unguarded (they are shown everywhere in the app
+    already). Guard them in the push, or not?
+21. Plan 2 (consent sheet UX): PATCH `channels.offers.push` and the stored
+    consent can disagree; the prompt stays eligible while global push is off;
+    `first_save_sheet` is accepted when the user is not prompt-eligible.
+22. Plan 1C stats: a row's `capDay` means "held a place that day" only for rows
+    that sent or kept a place; read `promotionalSends` / the status, not
+    `capDay` alone.
+23. Plan 1C: no stats reader of `favoriteBackConsentOf` exists yet; the stats
+    must use it rather than a second mapping.
