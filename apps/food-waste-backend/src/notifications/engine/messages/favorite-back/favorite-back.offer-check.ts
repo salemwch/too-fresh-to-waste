@@ -32,11 +32,21 @@ export async function checkFavoriteBackOffer(input: OfferCheckInput): Promise<Of
   if (!read.ok) {
     return read;
   }
-  if (
-    read.facts.pickupUntil.getTime() - now.getTime() <
-    settings.minMinutesBeforePickupEnds * 60_000
-  ) {
+  if (pickupEndsTooSoon(read.facts.pickupUntil, now, settings)) {
     return { ok: false, reason: 'pickup_ending' };
   }
   return read;
+}
+
+/**
+ * The send cutoff: the pickup window ends less than
+ * `minMinutesBeforePickupEnds` from now. Dispatch (above) and wave planning
+ * both stop on it.
+ */
+export function pickupEndsTooSoon(
+  pickupUntil: Date,
+  now: Date,
+  settings: Pick<EngineSettings, 'minMinutesBeforePickupEnds'>,
+): boolean {
+  return pickupUntil.getTime() - now.getTime() < settings.minMinutesBeforePickupEnds * 60_000;
 }

@@ -82,6 +82,27 @@ const asDate = (value: unknown): Date | null =>
 const idOf = (value: unknown): string | null =>
   value instanceof Types.ObjectId ? value.toHexString() : null;
 
+/** Whether the shop may be advertised: active, switched on and not deleted. Dispatch and wave planning both read it. */
+export function isShopActive(
+  establishment: Record<string, unknown> | null,
+): establishment is Record<string, unknown> {
+  return (
+    establishment?.['status'] === EstablishmentStatus.ACTIVE &&
+    establishment['isActive'] === true &&
+    establishment['isDeleted'] !== true
+  );
+}
+
+/** The shop's owner and the offer's merchant, once each: never told about their own offer. */
+export function ownerIdsOf(
+  offer: Record<string, unknown>,
+  establishment: Record<string, unknown>,
+): string[] {
+  return [idOf(establishment['ownerId']), idOf(offer['merchantId'])].filter(
+    (id, index, all): id is string => id !== null && all.indexOf(id) === index,
+  );
+}
+
 /**
  * Everything the push may say, from the offer and its shop as they are now,
  * whether or not it can be ordered (the admin preview reads this). Prices are
@@ -93,11 +114,7 @@ export function readFavoriteBackFacts(source: FactsSource): FactsResult {
   if (offer === null || offer['isDeleted'] === true) {
     return { ok: false, reason: 'offer_gone' };
   }
-  if (
-    establishment?.['status'] !== EstablishmentStatus.ACTIVE ||
-    establishment['isActive'] !== true ||
-    establishment['isDeleted'] === true
-  ) {
+  if (!isShopActive(establishment)) {
     return { ok: false, reason: 'shop_inactive' };
   }
   const pricing = asRecord(offer['pricing']);
@@ -126,9 +143,7 @@ export function readFavoriteBackFacts(source: FactsSource): FactsResult {
   ) {
     return { ok: false, reason: 'invalid_facts' };
   }
-  const ownerIds = [idOf(establishment['ownerId']), idOf(offer['merchantId'])].filter(
-    (id, index, all): id is string => id !== null && all.indexOf(id) === index,
-  );
+  const ownerIds = ownerIdsOf(offer, establishment);
   return {
     ok: true,
     facts: {

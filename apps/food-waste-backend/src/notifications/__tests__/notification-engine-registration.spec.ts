@@ -14,6 +14,7 @@ import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { NotificationConsentController } from '../controllers/notification-consent.controller';
 import { NotificationEngineAdminController } from '../controllers/notification-engine-admin.controller';
 import { ComebackEpisodes } from '../engine/messages/favorite-back/episodes/comeback-episodes';
+import { WavePlanner } from '../engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from '../engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from '../engine/messages/favorite-back/favorite-back-recipient.check';
 import { NotificationEngineSweepTask } from '../engine/notification-engine-sweep.task';
@@ -45,6 +46,7 @@ describe('notification engine registration', () => {
     ['the send job processor', NotificationEngineProcessor],
     ['the catch-up sweep', NotificationEngineSweepTask],
     ['the comeback episodes (plan 1C)', ComebackEpisodes],
+    ['the wave planner (plan 1C)', WavePlanner],
   ])('NotificationsModule provides %s', (_label, provider) => {
     expect(metadata(MODULE_METADATA.PROVIDERS, NotificationsModule)).toContain(provider);
   });

@@ -13,6 +13,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 
 import { EngineSettingsService } from './engine/settings/engine-settings.service';
 import { ComebackEpisodes } from './engine/messages/favorite-back/episodes/comeback-episodes';
+import { WavePlanner } from './engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
 import { NotificationEngineSweepTask } from './engine/notification-engine-sweep.task';
@@ -116,6 +117,7 @@ import { TemplateService } from './services/template.service';
     NotificationEngineSweepTask,
     // Plan 1C: comeback stamps become episodes, and due episodes plan their waves.
     ComebackEpisodes,
+    WavePlanner,
   ],
   exports: [
     NotificationService,

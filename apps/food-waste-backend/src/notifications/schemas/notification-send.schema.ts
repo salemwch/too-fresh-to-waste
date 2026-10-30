@@ -163,3 +163,12 @@ NotificationSendSchema.index(
   { createdAt: 1 },
   { expireAfterSeconds: 90 * 86_400, name: 'send_ttl' },
 );
+/**
+ * "Last told" for a wave's order (plan 1C): a person's latest favourite-back
+ * `sentAt`, read for a wave's candidates at once. Partial: only sent rows
+ * have one.
+ */
+NotificationSendSchema.index(
+  { userId: 1, type: 1, sentAt: -1 },
+  { partialFilterExpression: { sentAt: { $exists: true } }, name: 'send_user_sent' },
+);

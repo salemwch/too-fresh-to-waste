@@ -24,6 +24,7 @@ import {
   FavoriteType,
 } from '../../src/favorites/schemas/favorite.schema';
 import { ComebackEpisodes } from '../../src/notifications/engine/messages/favorite-back/episodes/comeback-episodes';
+import { WavePlanner } from '../../src/notifications/engine/messages/favorite-back/episodes/wave-planner';
 import { FavoriteBackFactsLoader } from '../../src/notifications/engine/messages/favorite-back/favorite-back-facts.loader';
 import { FavoriteBackRecipientCheck } from '../../src/notifications/engine/messages/favorite-back/favorite-back-recipient.check';
 import { NotificationEngine } from '../../src/notifications/engine/notification-engine.service';
@@ -105,6 +106,8 @@ export interface EngineHarness {
   engine: NotificationEngine;
   /** Plan 1C: committed comeback stamps become episodes. */
   episodes: ComebackEpisodes;
+  /** Plan 1C: due episodes plan their next wave. */
+  waves: WavePlanner;
   factsLoader: FavoriteBackFactsLoader;
   /** The real settings service, for a spec that makes its store unreadable. */
   engineSettings: EngineSettingsService;
@@ -116,6 +119,12 @@ export interface EngineHarness {
   col(name: string): Collection;
   /** A shop, an orderable offer (3 of 5 bags left, 7.00 instead of 12.00 TND, open from an hour ago to 3 hours on), a consumer who saved it, granted consent, one device. */
   sendable(now: Date, options?: SendableOptions): Promise<Sendable>;
+  /** Another consumer who saved an existing offer (user, favourite, granted consent, one device); the options as for `sendable`. Returns the user id. */
+  saver(
+    offerId: string,
+    now: Date,
+    options?: Omit<SendableOptions, 'offer' | 'shop'>,
+  ): Promise<string>;
   /** Plans the send for `dueAt`; fails the spec when the key refuses it. */
   planned(s: Sendable, dueAt: Date): Promise<string>;
   row(sendId: string): Promise<Json>;
@@ -164,6 +173,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
     providers: [
       NotificationEngine,
       ComebackEpisodes,
+      WavePlanner,
       FavoriteBackFactsLoader,
       FavoriteBackRecipientCheck,
       EngineSettingsService,
@@ -199,6 +209,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
   const harness: EngineHarness = {
     engine: moduleRef.get(NotificationEngine),
     episodes: moduleRef.get(ComebackEpisodes),
+    waves: moduleRef.get(WavePlanner),
     factsLoader: moduleRef.get(FavoriteBackFactsLoader),
     engineSettings: moduleRef.get(EngineSettingsService),
     queue,
@@ -240,6 +251,19 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
         pricing: { originalPrice: 12, discountedPrice: 7, discountPercentage: 42, currency: 'TND' },
         ...options.offer,
       });
+      await harness.saver(offerId.toHexString(), now, { ...options, userId: userId.toHexString() });
+      return {
+        userId: userId.toHexString(),
+        offerId: offerId.toHexString(),
+        shopId: shopId.toHexString(),
+        ownerId: ownerId.toHexString(),
+        tokens,
+      };
+    },
+
+    async saver(offerId, now, options = {}) {
+      const userId = options.userId !== undefined ? oid(options.userId) : new Types.ObjectId();
+      const tokens = options.tokens ?? ['tok-a'];
       await col('users').insertOne({
         _id: userId,
         email: `${userId.toHexString()}@test.tn`,
@@ -252,7 +276,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
         await col('favorites').insertOne({
           userId,
           type: FavoriteType.OFFER,
-          itemId: offerId,
+          itemId: oid(offerId),
           isActive: true,
           preferences: { pushNotifications: true },
           ...options.favourite,
@@ -283,13 +307,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
           ...options.preference,
         });
       }
-      return {
-        userId: userId.toHexString(),
-        offerId: offerId.toHexString(),
-        shopId: shopId.toHexString(),
-        ownerId: ownerId.toHexString(),
-        tokens,
-      };
+      return userId.toHexString();
     },
 
     async planned(s, dueAt) {
