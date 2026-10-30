@@ -5,7 +5,14 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { CommonModule } from '../common/common.module';
+import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
+import { Favorite, FavoriteSchema } from '../favorites/schemas/favorite.schema';
+import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
+import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
+
+import { FavoriteBackFactsLoader } from './engine/messages/favorite-back/favorite-back-facts.loader';
+import { FavoriteBackRecipientCheck } from './engine/messages/favorite-back/favorite-back-recipient.check';
 
 import { NOTIFICATION_JOB_OPTIONS, NOTIFICATION_QUEUE } from './notifications.constants';
 import { NotificationProcessor } from './processors/notification.processor';
@@ -52,6 +59,10 @@ import { TemplateService } from './services/template.service';
       { name: OptOutRecord.name, schema: OptOutRecordSchema },
       { name: OptOutAudit.name, schema: OptOutAuditSchema },
       { name: User.name, schema: UserSchema },
+      { name: Offer.name, schema: OfferSchema },
+      { name: Establishment.name, schema: EstablishmentSchema },
+      { name: Favorite.name, schema: FavoriteSchema },
+      { name: Order.name, schema: OrderSchema },
     ]),
   ],
   controllers: [NotificationsController, NotificationConsentController],
@@ -69,6 +80,9 @@ import { TemplateService } from './services/template.service';
     TrialExpiryListener,
     AdminUserEventsListener,
     NotificationProcessor,
+    // Read only by the engine (not exported).
+    FavoriteBackFactsLoader,
+    FavoriteBackRecipientCheck,
   ],
   exports: [
     NotificationService,
