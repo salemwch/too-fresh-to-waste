@@ -493,4 +493,27 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
     'Une photo ne peut pas être approuvée comme vidéo. Approuvez-la comme photo.',
   SOCIAL_POST_USER_INACTIVE:
     'Le compte de ce client n’est pas actif, sa publication ne peut donc pas rapporter de points pour le moment.',
+  NOTIFICATION_COPY_LOCALE_MISSING:
+    'Le texte {slot} est modifié dans certaines langues mais manque en {locale}. Écrivez-le dans chaque langue.',
+  NOTIFICATION_COPY_EMPTY: 'Le texte {slot} en {locale} est vide.',
+  NOTIFICATION_COPY_TOO_LONG:
+    'Le texte {slot} en {locale} peut dépasser {max} caractères avec un nom de commerce long. Raccourcissez-le.',
+  NOTIFICATION_COPY_LEAD_POSITION:
+    'Dans le texte {slot} en {locale}, le commerce et le prix doivent figurer dans les {max} premiers caractères. Placez-les plus tôt.',
+  NOTIFICATION_COPY_HIDDEN_CHARACTERS:
+    'Le texte {slot} en {locale} contient des caractères invisibles. Saisissez-le à nouveau.',
+  NOTIFICATION_COPY_TOKEN_NOT_ALLOWED: 'Le texte {slot} en {locale} ne peut pas utiliser {token}.',
+  NOTIFICATION_COPY_TOKEN_REQUIRED: 'Le texte {slot} en {locale} doit contenir {token}.',
+  NOTIFICATION_COPY_URGENCY_WORD:
+    'Le texte {slot} en {locale} utilise « {word} ». Les mots d’urgence ne sont permis que dans le texte « peu de paniers restants ».',
+  NOTIFICATION_COPY_FREE_WORD:
+    'Le texte {slot} en {locale} utilise « {word} ». Les paniers sont vendus : ne laissez pas entendre qu’ils ne coûtent rien.',
+  NOTIFICATION_COPY_CAPITALS:
+    'Le texte {slot} en {locale} écrit « {word} » en majuscules. Écrivez-le en lettres normales.',
+  NOTIFICATION_COPY_EMOJI:
+    'Le texte {slot} en {locale} contient plus d’un emoji. Gardez-en un au plus.',
+  NOTIFICATION_COPY_EXCLAMATION:
+    'Le texte {slot} en {locale} contient plus d’un point d’exclamation. Gardez-en un au plus.',
+  NOTIFICATION_COPY_LINK:
+    'Le texte {slot} en {locale} contient un lien. La notification ouvre déjà l’offre : retirez-le.',
 };

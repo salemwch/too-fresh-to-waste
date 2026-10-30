@@ -436,4 +436,25 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   SOCIAL_POST_OWN_CLAIM: 'لا يمكنك التحقق من منشورك أنت. سيتحقق منه مشرف آخر.',
   SOCIAL_POST_KIND_NOT_ALLOWED: 'لا يمكن قبول صورة على أنها فيديو. اقبلها على أنها صورة.',
   SOCIAL_POST_USER_INACTIVE: 'حساب هذا العميل غير نشط، لذلك لا يمكن لمنشوره أن يمنح نقاطًا الآن.',
+  NOTIFICATION_COPY_LOCALE_MISSING:
+    'تم تعديل نص {slot} في بعض اللغات لكنه ناقص في {locale}. اكتبه بكل اللغات.',
+  NOTIFICATION_COPY_EMPTY: 'نص {slot} في {locale} فارغ.',
+  NOTIFICATION_COPY_TOO_LONG:
+    'قد يتجاوز نص {slot} في {locale} عدد {max} حرفًا مع اسم محل طويل. اختصره.',
+  NOTIFICATION_COPY_LEAD_POSITION:
+    'في نص {slot} في {locale}، يجب أن يظهر المحل والسعر ضمن أول {max} حرفًا. قدّمهما.',
+  NOTIFICATION_COPY_HIDDEN_CHARACTERS:
+    'يحتوي نص {slot} في {locale} على أحرف غير مرئية. أعد كتابته.',
+  NOTIFICATION_COPY_TOKEN_NOT_ALLOWED: 'لا يمكن لنص {slot} في {locale} استخدام {token}.',
+  NOTIFICATION_COPY_TOKEN_REQUIRED: 'يجب أن يحتوي نص {slot} في {locale} على {token}.',
+  NOTIFICATION_COPY_URGENCY_WORD:
+    'يستخدم نص {slot} في {locale} كلمة «{word}». كلمات الاستعجال مسموحة فقط في نص «بقيت سلال قليلة».',
+  NOTIFICATION_COPY_FREE_WORD:
+    'يستخدم نص {slot} في {locale} كلمة «{word}». السلال تُباع، فلا توحِ بأنها بلا ثمن.',
+  NOTIFICATION_COPY_CAPITALS: 'يكتب نص {slot} في {locale} «{word}» بأحرف كبيرة. اكتبه بأحرف عادية.',
+  NOTIFICATION_COPY_EMOJI:
+    'يحتوي نص {slot} في {locale} على أكثر من رمز تعبيري. أبقِ رمزًا واحدًا على الأكثر.',
+  NOTIFICATION_COPY_EXCLAMATION:
+    'يحتوي نص {slot} في {locale} على أكثر من علامة تعجب. أبقِ علامة واحدة على الأكثر.',
+  NOTIFICATION_COPY_LINK: 'يحتوي نص {slot} في {locale} على رابط. الإشعار يفتح العرض بنفسه، فاحذفه.',
 };

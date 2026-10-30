@@ -114,6 +114,22 @@ export function toFieldErrors(errors: readonly ValidationError[], parent = ''): 
 }
 
 /**
+ * A 400 in the validation pipe's shape for field errors a service finds
+ * itself (rules class-validator cannot express): `VALIDATION_FAILED` with the
+ * field list the filter translates.
+ */
+export function fieldErrorsException(
+  fields: readonly FieldError[],
+  detail: string = fields.map(field => `${field.field}: ${field.code}`).join('; '),
+): BadRequestException {
+  return new BadRequestException({
+    code: 'VALIDATION_FAILED',
+    message: `Validation failed: ${detail}`,
+    errors: fields,
+  });
+}
+
+/**
  * The ValidationPipe `exceptionFactory`. Keeps the English detail in `message`
  * for logs and for code that reads it, and hands the filter a field list it
  * can translate.
@@ -125,9 +141,5 @@ export function validationException(errors: readonly ValidationError[]): BadRequ
       return [...Object.values(e.constraints ?? {}), ...(e.children ?? []).flatMap(messages)];
     })
     .join('; ');
-  return new BadRequestException({
-    code: 'VALIDATION_FAILED',
-    message: `Validation failed: ${detail}`,
-    errors: fields,
-  });
+  return fieldErrorsException(fields, detail);
 }

@@ -468,6 +468,29 @@ export const EN = {
   SOCIAL_POST_KIND_NOT_ALLOWED: 'A photo cannot be approved as a video. Approve it as a photo.',
   SOCIAL_POST_USER_INACTIVE:
     'This customer’s account is not active, so their post cannot earn points right now.',
+  NOTIFICATION_COPY_LOCALE_MISSING:
+    'The {slot} wording is changed in some languages but missing in {locale}. Write it in every language.',
+  NOTIFICATION_COPY_EMPTY: 'The {slot} wording in {locale} is empty.',
+  NOTIFICATION_COPY_TOO_LONG:
+    'The {slot} wording in {locale} can reach more than {max} characters with a long shop name. Shorten it.',
+  NOTIFICATION_COPY_LEAD_POSITION:
+    'In the {slot} wording in {locale}, the shop and the price must appear within the first {max} characters. Move them earlier.',
+  NOTIFICATION_COPY_HIDDEN_CHARACTERS:
+    'The {slot} wording in {locale} contains invisible characters. Type it again.',
+  NOTIFICATION_COPY_TOKEN_NOT_ALLOWED: 'The {slot} wording in {locale} cannot use {token}.',
+  NOTIFICATION_COPY_TOKEN_REQUIRED: 'The {slot} wording in {locale} must include {token}.',
+  NOTIFICATION_COPY_URGENCY_WORD:
+    'The {slot} wording in {locale} uses "{word}". Urgency words are only allowed in the few-bags-left wording.',
+  NOTIFICATION_COPY_FREE_WORD:
+    'The {slot} wording in {locale} uses "{word}". The bags are sold, so do not say they cost nothing.',
+  NOTIFICATION_COPY_CAPITALS:
+    'The {slot} wording in {locale} writes "{word}" in capitals. Write it in normal letters.',
+  NOTIFICATION_COPY_EMOJI:
+    'The {slot} wording in {locale} has more than one emoji. Keep one at most.',
+  NOTIFICATION_COPY_EXCLAMATION:
+    'The {slot} wording in {locale} has more than one exclamation mark. Keep one at most.',
+  NOTIFICATION_COPY_LINK:
+    'The {slot} wording in {locale} contains a link. The push already opens the offer, so remove it.',
 } as const;
 
 export type ErrorCode = keyof typeof EN;
