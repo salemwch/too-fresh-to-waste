@@ -1256,6 +1256,34 @@ In build order; each lists what it depends on.
   `favoriteId` and `pushNotifications` (additive). Rejected: the mute on the
   Favorites list cards (the shared OfferCard would carry a control only one list
   uses); the app paging through `GET /favorites` to find the id.
+- 2026-10-31, open question 34 (senior engineer's brief, owner: best practice
+  always): per-device Offers-channel awareness on Android. A native read of
+  `tftw_offers` (app-wide, channel `IMPORTANCE_NONE`, blocked group on API 28+;
+  LOW/MIN count as on; a missing channel is `unknown`, never `enabled`; API < 26
+  `unsupported`) rides the existing device registration as `offersChannel`,
+  checked at server time, accepted only from Android. A device whose Offers
+  channel is `disabled` within 30 days is not targeted and takes no wave place;
+  `unknown`, `unsupported`, missing and older reports stay eligible; order
+  pushes never read it. New skip reason `channel_off`; `os_denied` keeps its
+  meaning. Settings keeps the in-app switch and shows the phone state with "Open
+  phone settings". Rejected: permanent exclusion (a re-enabled phone the app
+  never reopened would be dropped forever); the phone's clock for the check
+  time; folding it into `os_denied` (changes a metric). Design:
+  `.superpowers/sdd/2026-10-31-notification-engine-2-mobile/CHANNEL-AWARENESS.md`.
+- 2026-10-31, reversal of the line above's design note "app-wide off reported as
+  channel `disabled` (reason `app`)": the review found that with a stale
+  `granted` on the server it turned an app-wide block into `channel_off`, and a
+  cached reading could show the channel notice for an app that is off entirely.
+  The report now carries the channel's own state, and the native read returns
+  `appEnabled` beside it; the app-wide block stays osPermission's fact. Fix
+  wave: `channel-fix-wave.md` in the same folder.
+- 2026-10-31, release order (hard): the API with
+  `AddDeviceTokenDto.offersChannel` is deployed BEFORE any app build that sends
+  it. The global ValidationPipe has `forbidNonWhitelisted: true`, so an older
+  API answers 400 to the whole registration and that phone gets no push at all,
+  orders included. The same holds for an API rollback after the app is out.
+  Rejected: the app retrying without the field on a 400 (a workaround that hides
+  a broken rollout).
 
 ## Open questions
 
@@ -1369,12 +1397,12 @@ In build order; each lists what it depends on.
     sign-in ask, or move it to the moment it is useful (the first order: "we'll
     tell you when it's ready")? Until answered, the sign-in ask stays and the
     sheet handles every state it leaves (granted, askable, blocked).
-34. Plan 2 lens 1 (non-blocking): a user who mutes only the "Offers" channel in
-    Android settings still reads as `granted` (react-native-permissions checks
-    the app-level permission, not a channel), so the engine counts those pushes
-    as delivered and Settings shows no notice. Seeing it needs a small native
-    read of
-    `NotificationManager.getNotificationChannel("tftw_offers").importance`.
+34. Being answered 2026-10-31 (see Decisions, Offers-channel awareness). Plan 2
+    lens 1 (non-blocking): a user who mutes only the "Offers" channel in Android
+    settings still reads as `granted` (react-native-permissions checks the
+    app-level permission, not a channel), so the engine counts those pushes as
+    delivered and Settings shows no notice. Seeing it needs a small native read
+    of `NotificationManager.getNotificationChannel("tftw_offers").importance`.
 35. Answered 2026-10-31 (owner: "do the best practice always"): 33. Android's
     notification permission is no longer asked at sign-in. It is asked only
     after an action that needs it: the sheet's "Yes" (saved offers) or the first
