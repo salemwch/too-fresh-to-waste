@@ -3383,6 +3383,24 @@ maps to an existing one except the drag handle.
   `primary[500]` track with a `neutral[0]` thumb; the row is at least 56 tall
   (`touchTarget.large`), `md` gap and top margin.
 
+**E47. The notification ask in context.** `OPEN 2026-10-31` Mobile only. Owner
+decision (spec open question 35): the phone's notification permission is never
+asked at sign-in, only from a user's tap on a card that says what the alerts are
+for. One component, `NotificationAccessCard`, recorded under §20 against
+existing tokens:
+
+- `primaryContainer` ground (the `OsOffNotice` look), `radius.lg`, `md` padding,
+  `3` gap; a 20 `notifications-outline` icon (`sizing.icon.md`) in `primary`;
+  title `body.medium` medium, body `body.small` secondary; one full-width `lg`
+  outline Button: "Allow notifications" while Android can still ask, "Open
+  settings" once only the phone's settings can change it. Nothing is drawn when
+  notifications are allowed, unsupported or unreadable.
+- **Where**: the order success modal (pickup and delivery alike), under the
+  pickup section; the driver's jobs screen, under the status bar, until allowed.
+  The modal's content now scrolls when it outgrows the screen so the footer
+  button stays visible.
+- After a refusal in Android's dialog the card stays as it was and adds no text.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -3567,3 +3585,4 @@ deliberate decision from a drift.
 | 2026-10-28 | §19-E44: the delivery point's location states read each platform as it is. Approximate (Android coarse only, iOS Precise off) moves the map near the user without setting the point, with "Use precise location" or "Open settings"; restricted says location is not available on this phone and offers nothing. Android asks for precise and approximate together.                                                                                                                                                                                                                                                                                                                                        |
 | 2026-10-28 | §3.1, §3.4, §3.5: mobile type system (owner decision). Inter, Comfortaa (titles 20px and up) and Noto Sans Arabic bundled, one file per weight; every text by role through the `Text` atom (new roles screenTitle, sectionTitle, cardTitle, button, price, priceLarge, priceOriginal, number, stat), numbers tabular. Fraunces and Bebas Neue retired (§19-E40, E43, E44 typography superseded).                                                                                                                                                                                                                                                                                                           |
 | 2026-10-31 | §19-E46 opened: the "saved offer is back" consent sheet, the "It went fast" notice and the per-offer alerts row (mobile), recorded under §20 against existing tokens: promise circle 40 = `sizing.avatar.md`, check circle 48 = `sizing.avatar.lg`, row height 56 = `touchTarget.large`. The sheet's 32 x 4 drag handle (Material 3) is the one exception; six older sheets keep 40 x 4.                                                                                                                                                                                                                                                                                                                   |
+| 2026-10-31 | §19-E47 opened: `NotificationAccessCard`, the notification permission asked from a tap only (order success modal, driver's jobs), never at sign-in. Existing tokens only: `primaryContainer`, `radius.lg`, `md` padding, `sizing.icon.md`, `lg` outline Button.                                                                                                                                                                                                                                                                                                                                                                                                                                            |

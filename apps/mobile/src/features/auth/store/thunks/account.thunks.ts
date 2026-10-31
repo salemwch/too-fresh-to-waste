@@ -8,7 +8,10 @@
 
 import { createAsyncThunk } from '@reduxjs/toolkit';
 
+import { unlinkDeviceForSignOut } from '@/features/notifications/services/deviceSignOut';
 import { queryClient } from '@/lib/react-query/queryClient';
+// Static, as session.thunks has it: a leaf, and Jest cannot run an `import()`.
+import { cancelInflightRequests } from '@/services/requestCancellation';
 import { SecureStorage } from '@/services/SecureStorage';
 import { backgroundStorage } from '@/utils/backgroundStorage';
 import { Logger } from '@/utils/logger';
@@ -32,7 +35,6 @@ export const deleteAccountAsync = createAsyncThunk(
       Logger.info('[AUTH] Account deletion started');
 
       // Cancel all inflight requests before deletion
-      const { cancelInflightRequests } = await import('@/services/requestCancellation');
       cancelInflightRequests();
 
       // Clear TanStack Query cache. Was a dynamic import to defer module
@@ -42,6 +44,12 @@ export const deleteAccountAsync = createAsyncThunk(
 
       // Call backend DELETE /auth/me
       await authService.deleteAccount(accessToken);
+
+      // Signed out from here on, as a logout is: unlink this phone and delete
+      // its FCM token before the credentials go. After the deletion, not
+      // before: a deletion that fails leaves the user signed in with pushes.
+      // Bounded, never throws.
+      await unlinkDeviceForSignOut();
 
       // Clear all local storage (same as logout)
       await SecureStorage.clearAll();

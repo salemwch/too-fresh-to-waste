@@ -13,7 +13,9 @@ import { configureStore } from '@reduxjs/toolkit';
 
 import authReducer, { refreshTokenAsync } from '@/features/auth/store/authSlice';
 import { AuthFlowState } from '@/features/auth/types';
+import { SIGN_OUT_UNLINK_BUDGET_MS } from '@/features/notifications/services/deviceSignOut';
 import { SecureStorage } from '@/services/SecureStorage';
+import { givenUnlink, signOutSteps } from '@/test-utils/signOutOrder';
 
 import { authSessionMiddleware } from '../authSessionMiddleware';
 
@@ -23,8 +25,16 @@ import type { Middleware } from '@reduxjs/toolkit';
 jest.mock('@/utils/logger', () => ({
   Logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
+jest.mock(
+  '@/services/NotificationService',
+  () => jest.requireActual('@/test-utils/signOutOrder').notificationServiceModule,
+);
 jest.mock('@/services/SecureStorage', () => ({
-  SecureStorage: { clearAll: jest.fn(async () => undefined) },
+  SecureStorage: {
+    clearAll: jest.fn(async () => {
+      jest.requireActual('@/test-utils/signOutOrder').signOutSteps.push('clear');
+    }),
+  },
   KeychainLockedError: class extends Error {},
 }));
 jest.mock('@/lib/react-query/queryClient', () => ({ queryClient: { clear: jest.fn() } }));
@@ -74,17 +84,41 @@ describe('authSessionMiddleware when a refresh fails', () => {
     expect(s.getState().auth.isAuthenticated).toBe(false);
   });
 
+  describe('the phone is unlinked from the account before the Keychain is cleared', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it.each(['ok', 'fail'] as const)('unlink answers %s: unlink, then clear', async behaviour => {
+      givenUnlink(behaviour);
+      store().dispatch(refused({ isTokenRejected: true }));
+      await flush();
+      await flush();
+      expect(signOutSteps).toEqual(['device-unlink', 'clear']);
+    });
+
+    it('a hung unlink delays the clear by the budget, no more', async () => {
+      jest.useFakeTimers();
+      givenUnlink('hang');
+      store().dispatch(refused({ isTokenRejected: true }));
+      await jest.advanceTimersByTimeAsync(SIGN_OUT_UNLINK_BUDGET_MS - 1);
+      expect(signOutSteps).toEqual(['device-unlink']);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(signOutSteps).toEqual(['device-unlink', 'clear']);
+    });
+  });
+
   it.each([
     ['the device is offline', { isNetworkError: true }],
     // e.g. the cold-start Keychain race ("No refresh token available").
     ['the refresh could not be tried', {}],
     // The suspended screen stays; a local logout would replace it.
     ['the account is suspended', { isTokenRejected: true, isAccountSuspended: true }],
-  ])('keeps the stored tokens when %s', async (_case, failure) => {
+  ])('keeps the stored tokens and the device link when %s', async (_case, failure) => {
+    givenUnlink('ok');
     const s = store();
     s.dispatch(refused(failure));
     await flush();
 
     expect(clearAll).not.toHaveBeenCalled();
+    expect(signOutSteps).toEqual([]);
   });
 });

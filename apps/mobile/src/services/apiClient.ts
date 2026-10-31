@@ -19,6 +19,7 @@
 import axios, { type AxiosInstance, type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 import { environment } from '@/config/environment';
+import { unlinkDeviceForSignOut } from '@/features/notifications/services/deviceSignOut';
 import { getCurrentLanguage } from '@/i18n';
 import { getInFlightRefresh, refreshTokenSafe } from '@/services/authRefresh';
 import {
@@ -396,8 +397,19 @@ const createApiClient = (): AxiosInstance => {
           new Error(refreshResult.error ?? 'Token refresh failed'),
         );
 
-        const { forceLocalLogout } = await import('@/features/auth/store/authSlice');
-        const { queryClient } = await import('@/lib/react-query/queryClient');
+        // Unlink this phone from the account while the access token is still
+        // in the Keychain, then delete its FCM token. Bounded, never throws.
+        await unlinkDeviceForSignOut();
+
+        // Required here rather than imported: authSlice reaches this file
+        // through authService. A `require`, not `import()`, which Jest
+        // cannot run (no --experimental-vm-modules).
+        /* eslint-disable @typescript-eslint/no-require-imports -- lazy, see above */
+        const { forceLocalLogout } =
+          require('@/features/auth/store/authSlice') as typeof import('@/features/auth/store/authSlice');
+        const { queryClient } =
+          require('@/lib/react-query/queryClient') as typeof import('@/lib/react-query/queryClient');
+        /* eslint-enable @typescript-eslint/no-require-imports */
         queryClient.clear();
         dispatch(forceLocalLogout());
 

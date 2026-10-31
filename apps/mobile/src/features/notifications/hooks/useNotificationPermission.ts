@@ -7,16 +7,20 @@ import {
   type NotificationPermission,
 } from '../services/notificationPermission';
 
-/**
- * The phone's notification permission for a screen that shows it, read when
- * the screen gains focus and when the app comes back (the user changes it in
- * the phone's settings, outside the app), and when the caller asks (after
- * Android's dialog). `permission` is null while disabled, before the first
- * read lands, or when the read fails: callers then show nothing.
- */
-export function useNotificationPermission(enabled: boolean): {
+interface NotificationPermissionView {
+  /** null while disabled, before the first read lands, or when the read fails: show nothing. */
   permission: NotificationPermission | null;
+  /** Read again now (after Android's dialog). */
   refresh: () => void;
+}
+
+/**
+ * What both hooks below share: the state, a re-read each time the app comes
+ * back (the user changes the permission in the phone's settings, outside the
+ * app), and the two re-reads: read (cancellable) and refresh (guarded by mount).
+ */
+function usePermissionReads(enabled: boolean): NotificationPermissionView & {
+  read: () => () => void;
 } {
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
   const mountedRef = useRef(true);
@@ -27,7 +31,7 @@ export function useNotificationPermission(enabled: boolean): {
     [],
   );
 
-  const refresh = useCallback(() => {
+  const read = useCallback(() => {
     let live = true;
     void readNotificationPermission().then(next => {
       if (live) setPermission(next);
@@ -37,27 +41,47 @@ export function useNotificationPermission(enabled: boolean): {
     };
   }, []);
 
-  useFocusEffect(useCallback(() => (enabled ? refresh() : undefined), [enabled, refresh]));
-
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelLast: (() => void) | undefined;
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
       cancelLast?.();
-      cancelLast = refresh();
+      cancelLast = read();
     });
     return () => {
       cancelLast?.();
       subscription.remove();
     };
-  }, [enabled, refresh]);
+  }, [enabled, read]);
 
-  const reread = useCallback(() => {
+  const refresh = useCallback(() => {
     void readNotificationPermission().then(next => {
       if (mountedRef.current) setPermission(next);
     });
   }, []);
 
-  return { permission: enabled ? permission : null, refresh: reread };
+  return { permission: enabled ? permission : null, read, refresh };
+}
+
+/**
+ * The phone's notification permission for a screen that shows it, read when
+ * the screen gains focus, when the app comes back, and when the caller asks
+ * (after Android's dialog).
+ */
+export function useNotificationPermission(enabled: boolean): NotificationPermissionView {
+  const { permission, read, refresh } = usePermissionReads(enabled);
+  useFocusEffect(useCallback(() => (enabled ? read() : undefined), [enabled, read]));
+  return { permission, refresh };
+}
+
+/**
+ * The same for a view that may render outside a screen's navigation context
+ * (a modal's content): read when it mounts instead of on focus, then on each
+ * return to the app and when the caller asks.
+ */
+export function useNotificationPermissionOnMount(enabled: boolean): NotificationPermissionView {
+  const { permission, read, refresh } = usePermissionReads(enabled);
+  useEffect(() => (enabled ? read() : undefined), [enabled, read]);
+  return { permission, refresh };
 }

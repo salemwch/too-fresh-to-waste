@@ -17,6 +17,7 @@ import Geolocation from '@react-native-community/geolocation';
 import { openSettings } from 'react-native-permissions';
 
 import { Text } from '@/design-system/components/atoms';
+import { NotificationAccessCard } from '@/features/notifications/components/NotificationAccessCard';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { isLocationEnabled } from '@/native/LastKnownLocation';
@@ -737,6 +738,13 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
         </TouchableOpacity>
       </View>
       {notice !== null && <LocationNotice message={notice.message} action={notice.action} />}
+      {/* New-delivery pushes need the permission: asked only from this card's tap, until allowed. */}
+      <NotificationAccessCard
+        testID='driver-notification-access'
+        title={t('notificationAccess.driver.title')}
+        body={t('notificationAccess.driver.body')}
+        style={styles.notificationAccess}
+      />
     </>
   );
 
@@ -950,6 +958,12 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
       borderColor: c.primary,
     },
     earningsButtonText: { color: c.primary },
+
+    // ── Notification access card (DESIGN.md §19-E47) ──
+    notificationAccess: {
+      marginHorizontal: sp.md,
+      marginTop: sp.sm,
+    },
 
     // ── Location notice ──
     locationNotice: {

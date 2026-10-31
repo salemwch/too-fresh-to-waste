@@ -1,9 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
 import { AuthFlowState } from '@/features/auth/types';
-import { Logger } from '@/utils/logger';
-
-import { reportOsPermissionIfChanged } from '../services/osPermissionReport';
 
 import { useReportOsPermissionOnResume } from './useReportOsPermissionOnResume';
 
@@ -18,39 +15,28 @@ function loadService(): (typeof import('@/services/NotificationService'))['notif
 /**
  * The device's push registration follows the sign-in:
  *
- * - Signed in: register this device with the phone's permission, then ask for
- *   the permission once per launch (only when Android can still show its
- *   dialog) and report the answer. The report queues behind the registration,
- *   so the server ends with the answer, not the value read while the dialog
- *   was up. Each return to the app reports again when the permission changed.
- * - Signed out or session expired: unregister, after any write in flight.
+ * - Signed in: register this device with the phone's permission as it is.
+ *   Each return to the app reports again when the permission changed.
+ * - Signed out or session expired: unlink the device and delete its FCM token,
+ *   when this launch signed in and no sign-out path has done it already (each
+ *   one does, before it clears the credentials: unlinkDeviceForSignOut). This
+ *   covers a session that ended another way.
  *
- * The ask waits for sign-in on purpose: a fresh install used to show the
- * dialog before the user had seen what the app does, and Android 13+ gives
- * that dialog at most twice. Notifications here are order updates and pickup
- * reminders, which only exist for an account. The once-per-launch guard
- * matters because flowState reaches AUTHENTICATED again on token refresh and
- * rehydration.
+ * The permission is never asked here (owner decision, spec open question 35):
+ * Android's dialog only follows a user's action on a screen that says why
+ * (NotificationAccessCard after an order or on the driver's jobs, the
+ * saved-offer sheet and Settings row). A dialog at sign-in came before the
+ * user had a reason to accept, and Android 13+ gives it at most twice.
  */
 export function useNotificationSession(flowState: AuthFlowState): void {
-  const askedRef = useRef(false);
-
   useEffect(() => {
     if (flowState === AuthFlowState.AUTHENTICATED) {
-      const service = loadService();
-      void service.registerDevice();
-
-      if (askedRef.current) return;
-      askedRef.current = true;
-      void service.ensurePermission().then(granted => {
-        Logger.info('[notifications] Permission resolved after sign-in', { granted });
-        return reportOsPermissionIfChanged();
-      });
+      void loadService().registerDevice();
     } else if (
       flowState === AuthFlowState.UNAUTHENTICATED ||
       flowState === AuthFlowState.SESSION_EXPIRED
     ) {
-      void loadService().unregisterDevice();
+      void loadService().unregisterIfSignedIn();
     }
   }, [flowState]);
 

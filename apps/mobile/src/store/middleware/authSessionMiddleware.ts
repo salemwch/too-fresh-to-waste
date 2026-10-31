@@ -50,6 +50,7 @@ import {
   syncCurrentUserAsync,
 } from '@/features/auth/store/authSlice';
 import { AuthFlowState } from '@/features/auth/types';
+import { unlinkDeviceForSignOut } from '@/features/notifications/services/deviceSignOut';
 import { refreshTokenSafe } from '@/services/authRefresh';
 import { KeychainLockedError, SecureStorage } from '@/services/SecureStorage';
 import { readAppState } from '@/utils/appState';
@@ -511,6 +512,11 @@ const performLocalLogout = async (
 
       // Stop session manager BEFORE clearing state
       stopSessionManager();
+
+      // Unlink this phone from the account while the access token is still in
+      // the Keychain (the DELETE needs it), then delete its FCM token.
+      // Bounded, never throws: the logout goes on whatever it answers.
+      await unlinkDeviceForSignOut();
 
       // Clear secure storage. SecureStorage is imported statically at the top of
       // this file and used further down, so the dynamic import previously here

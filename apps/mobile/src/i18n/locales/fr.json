@@ -2202,5 +2202,17 @@
       "allow": "Autoriser les notifications"
     },
     "answerFailed": "Impossible d’enregistrer votre choix. Réessayez."
+  },
+  "notificationAccess": {
+    "allow": "Autoriser les notifications",
+    "openSettings": "Ouvrir les réglages",
+    "order": {
+      "title": "Recevez une alerte quand votre commande est prête",
+      "body": "Nous vous prévenons dès qu’elle est confirmée et prête."
+    },
+    "driver": {
+      "title": "Soyez alerté des nouvelles livraisons près de vous",
+      "body": "Nous vous prévenons dès qu’une livraison près de vous attend un livreur, tant que vous êtes en ligne."
+    }
   }
 }

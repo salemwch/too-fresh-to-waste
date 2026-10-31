@@ -15,11 +15,22 @@ import React from 'react';
 import { ThemeProvider } from '@/design-system/providers';
 import en from '@/i18n/locales/en.json';
 import { recordServerTime, resetServerClock } from '@/services/serverClock';
+import { givenPhone, type PhoneOptions } from '@/test-utils/fakeNotificationPhone';
 
 import { orderDetailQueryKey } from '../../utils/orderQueryKeys';
 import { OrderSuccessModal } from '../OrderSuccessModal';
 
 import type { Order } from '../../types/order.types';
+
+jest.mock(
+  'react-native-permissions',
+  () => jest.requireActual('@/test-utils/fakeNotificationPhone').permissionsModule,
+);
+
+const mockReport = jest.fn(() => Promise.resolve());
+jest.mock('@/features/notifications/services/osPermissionReport', () => ({
+  reportOsPermissionIfChanged: () => mockReport(),
+}));
 
 const mockConfirmPickup = jest.fn();
 jest.mock('../../services/ordersService', () => ({
@@ -60,6 +71,8 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
   });
   mockConfirmPickup.mockReset();
+  mockReport.mockClear();
+  givenPhone({ state: 'granted' });
 });
 
 afterEach(() => {
@@ -145,5 +158,67 @@ describe("the pickup window, by the server's clock", () => {
 
     expect(screen.queryByText(en.orders.orderExpired) !== null).toBe(expired);
     expect(screen.queryByPlaceholderText(en.orders.codePlaceholderDashes) !== null).toBe(!expired);
+  });
+});
+
+describe('asking for notifications after the order, from a tap only', () => {
+  const DELIVERY = { ...ORDER, deliveryMode: 'delivery' } as Order;
+
+  const renderOrder = async (order: Order | null, loading = false) => {
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <OrderSuccessModal visible loading={loading} order={order} onDismiss={jest.fn()} />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 0));
+    });
+  };
+
+  describe.each([
+    ['pickup', ORDER],
+    ['delivery', DELIVERY],
+  ])('a %s order', (_mode, order) => {
+    it('askable: the order card; the tap asks Android once and reports the answer', async () => {
+      const phone = givenPhone({ state: 'notAsked', answer: 'allow' });
+      await renderOrder(order);
+      expect(screen.getByText(en.notificationAccess.order.title)).toBeTruthy();
+      expect(screen.getByText(en.notificationAccess.order.body)).toBeTruthy();
+      expect(phone.dialogs).toBe(0);
+
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('order-notification-access-allow'));
+      });
+      await waitFor(() => expect(mockReport).toHaveBeenCalledTimes(1));
+      expect(phone.dialogs).toBe(1);
+      await waitFor(() =>
+        expect(screen.queryByTestId('order-notification-access')).not.toBeOnTheScreen(),
+      );
+    });
+
+    it('blocked: "Open settings", no dialog', async () => {
+      const phone = givenPhone({ api: 31, state: 'refusedForGood' });
+      await renderOrder(order);
+      expect(screen.getByTestId('order-notification-access-open-settings')).toBeTruthy();
+      expect(phone.dialogs).toBe(0);
+    });
+
+    it.each<[string, PhoneOptions]>([
+      ['allowed', { state: 'granted' }],
+      ['unsupported', { state: 'notAsked', unsupported: true }],
+    ])('%s: no card', async (_l, options) => {
+      givenPhone(options);
+      await renderOrder(order);
+      expect(screen.queryByTestId('order-notification-access')).toBeNull();
+    });
+  });
+
+  it('never asks while the order is still being placed', async () => {
+    const phone = givenPhone({ state: 'notAsked' });
+    await renderOrder(null, true);
+    expect(screen.queryByTestId('order-notification-access')).toBeNull();
+    expect(phone.dialogs).toBe(0);
   });
 });

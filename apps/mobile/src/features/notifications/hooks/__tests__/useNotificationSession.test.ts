@@ -1,7 +1,10 @@
 /**
  * The device's push registration follows the sign-in (App.tsx only calls this
  * hook). The real NotificationService runs; the seams are HTTP (axios), the
- * phone (`fakeNotificationPhone`) and AppState.
+ * phone (`fakeNotificationPhone`), Firebase messaging and AppState.
+ *
+ * Signing in never shows Android's notification dialog, for any role (owner
+ * decision, spec open question 35): only a screen the user acted on asks.
  */
 
 import { act, renderHook } from '@testing-library/react-native';
@@ -18,6 +21,7 @@ jest.mock('@/utils/logger', () => ({
   Logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
 }));
 
+const mockDeleteToken = jest.fn(() => Promise.resolve());
 jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging: jest.fn(),
   getToken: jest.fn(() => Promise.resolve('fcm-token')),
@@ -27,6 +31,7 @@ jest.mock('@react-native-firebase/messaging', () => ({
   isDeviceRegisteredForRemoteMessages: jest.fn(() => true),
   registerDeviceForRemoteMessages: jest.fn(),
   onTokenRefresh: jest.fn(() => jest.fn()),
+  deleteToken: () => mockDeleteToken(),
 }));
 
 jest.mock('@/features/notifications/services/notificationTap', () => ({
@@ -46,6 +51,8 @@ jest.mock('axios', () => ({
     delete: (...a: unknown[]) => mockDelete(...a),
   },
 }));
+
+import { getToken } from '@react-native-firebase/messaging';
 
 import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
 import { mmkvStorage } from '@/storage/mmkv';
@@ -92,41 +99,40 @@ function renderSession(initial: AuthFlowState) {
 }
 
 describe('signing in', () => {
-  it('registers while the dialog is up, then reports the answer when the user taps Allow', async () => {
-    const phone = givenPhone({ state: 'notAsked', answer: 'allow' });
-    phone.holdDialog = true;
-    renderSession(AuthFlowState.AUTHENTICATED);
-    await settle();
-    expect(sent()).toEqual(['denied']);
-    expect(mockPost.mock.calls[0]?.[1]).toEqual(
-      expect.objectContaining({ deviceToken: 'fcm-token' }),
-    );
+  it.each([
+    ['never asked', { state: 'notAsked' }, 'denied'],
+    ['refused once', { state: 'refusedOnce' }, 'denied'],
+    ['refused for good', { state: 'refusedForGood' }, 'denied'],
+    ['allowed', { state: 'granted' }, 'granted'],
+    ['Android 12, notifications off', { api: 31, state: 'refusedForGood' }, 'denied'],
+    ['iOS, never asked', { os: 'ios', state: 'notAsked' }, 'denied'],
+    ['no notification permission', { state: 'notAsked', unsupported: true }, 'unknown'],
+  ] as const)(
+    'registers with the current permission and shows no dialog (%s)',
+    async (_label, options, reported) => {
+      const phone = givenPhone(options);
+      renderSession(AuthFlowState.AUTHENTICATED);
+      await settle();
+      expect(phone.dialogs).toBe(0);
+      expect(phone.rationales).toBe(0);
+      expect(sent()).toEqual([reported]);
+      expect(mockPost.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ deviceToken: 'fcm-token' }),
+      );
+    },
+  );
 
-    // No resume event is needed: the answer itself is reported.
-    phone.closeDialog();
-    await settle();
-    expect(phone.dialogs).toBe(1);
-    expect(sent()).toEqual(['denied', 'granted']);
-  });
-
-  it('a refusal is reported too: nothing more after the registration said denied', async () => {
-    givenPhone({ state: 'notAsked', answer: 'deny' });
-    renderSession(AuthFlowState.AUTHENTICATED);
-    await settle();
-    expect(sent()).toEqual(['denied']);
-  });
-
-  it('asks once per launch, however often the sign-in state comes back', async () => {
-    const phone = givenPhone({ state: 'notAsked', answer: 'deny' });
+  it('shows no dialog however often the sign-in state comes back (refresh, rehydration)', async () => {
+    const phone = givenPhone({ state: 'notAsked' });
     const { rerender } = renderSession(AuthFlowState.AUTHENTICATED);
     await settle();
     rerender({ flow: AuthFlowState.SESSION_EXPIRED });
     rerender({ flow: AuthFlowState.AUTHENTICATED });
     await settle();
-    expect(phone.dialogs).toBe(1);
+    expect(phone.dialogs).toBe(0);
   });
 
-  it('does not ask while signed out', async () => {
+  it('does nothing while signed out', async () => {
     const phone = givenPhone({ state: 'notAsked' });
     renderSession(AuthFlowState.UNAUTHENTICATED);
     await settle();
@@ -159,15 +165,34 @@ describe('returning to the app', () => {
 
 describe('signing out', () => {
   it.each([AuthFlowState.UNAUTHENTICATED, AuthFlowState.SESSION_EXPIRED])(
-    'unregisters the device (%s)',
+    'unlinks the device and deletes its FCM token (%s)',
     async flow => {
       const { rerender } = renderSession(AuthFlowState.AUTHENTICATED);
       await settle();
       rerender({ flow });
       await settle();
       expect(mockDelete).toHaveBeenCalledTimes(1);
+      expect(mockDeleteToken).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('does not unlink again after a sign-out path already did', async () => {
+    const { rerender } = renderSession(AuthFlowState.AUTHENTICATED);
+    await settle();
+    await act(() => notificationService.unregisterDevice());
+    jest.clearAllMocks();
+    rerender({ flow: AuthFlowState.UNAUTHENTICATED });
+    await settle();
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockDeleteToken).not.toHaveBeenCalled();
+  });
+
+  it('a launch that starts signed out asks Firebase for nothing', async () => {
+    renderSession(AuthFlowState.UNAUTHENTICATED);
+    await settle();
+    expect(getToken).not.toHaveBeenCalled();
+    expect(mockDeleteToken).not.toHaveBeenCalled();
+  });
 
   it('does nothing on the states in between (verification, MFA)', async () => {
     renderSession(AuthFlowState.MFA_REQUIRED);

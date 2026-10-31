@@ -188,8 +188,9 @@ function AppContent(): React.JSX.Element {
   // Real-time socket only while signed in (useRealtimeSocket).
   useRealtimeSocket(flowState);
 
-  // Push: register / unregister this device with the sign-in, ask for the
-  // permission once after sign-in, report it when it changes.
+  // Push: register / unregister this device with the sign-in and report the
+  // permission when it changes. Never asks for it (NotificationAccessCard does,
+  // from a tap).
   useNotificationSession(flowState);
 
   // ✅ Sync analytics user identity with auth state
@@ -319,8 +320,9 @@ function App(): React.JSX.Element {
       const { showForegroundNotification } =
         require('@/features/notifications/services/foregroundNotification') as typeof import('@/features/notifications/services/foregroundNotification');
       notificationService.initialize(showForegroundNotification);
-      // Listeners are wired up here, but the permission prompt is NOT. It is
-      // deferred until the user is authenticated (useNotificationSession).
+      // Listeners are wired up here, but the permission prompt is NOT, here or
+      // at sign-in: only a user's tap on a screen that says why shows it
+      // (NotificationAccessCard, the saved-offer sheet and Settings row).
       deferredCleanups.current.push(() => notificationService.cleanup());
 
       // --- Native module debugging (dev only) ---

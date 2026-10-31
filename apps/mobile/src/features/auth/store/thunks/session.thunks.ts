@@ -8,6 +8,12 @@
 
 import { createAsyncThunk } from '@reduxjs/toolkit';
 
+import { unlinkDeviceForSignOut } from '@/features/notifications/services/deviceSignOut';
+// Static, as account.thunks imports queryClient: both are leaves App loads at
+// startup, and Jest cannot run an `import()` (no --experimental-vm-modules),
+// so a dynamic one sent every test of this logout through its catch.
+import { queryClient } from '@/lib/react-query/queryClient';
+import { cancelInflightRequests } from '@/services/requestCancellation';
 import { KeychainLockedError, SecureStorage } from '@/services/SecureStorage';
 import { backgroundStorage } from '@/utils/backgroundStorage';
 import { ErrorHandler } from '@/utils/errorHandler';
@@ -121,13 +127,16 @@ export const logoutAsync = createAsyncThunk(
       try {
         Logger.info('[AUTH] Logout started', { userId, reason });
 
-        // ✅ CRITICAL: Cancel all inflight requests FIRST
+        // Unlink this phone from the account first: the DELETE needs the
+        // access token, which the logout call may revoke and the Keychain
+        // clear below removes. Bounded, never throws.
+        await unlinkDeviceForSignOut();
+
+        // ✅ CRITICAL: Cancel all inflight requests
         // Prevents orphaned requests from re-triggering auth flows
-        const { cancelInflightRequests } = await import('@/services/requestCancellation');
         cancelInflightRequests();
 
         // ✅ CRITICAL: Clear TanStack Query cache to prevent stale data on account switch
-        const { queryClient } = await import('@/lib/react-query/queryClient');
         queryClient.clear();
 
         // ✅ BEST PRACTICE: Only call logout API for explicit user action with valid token

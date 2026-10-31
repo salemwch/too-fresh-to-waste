@@ -2122,5 +2122,17 @@
       "allow": "Allow notifications"
     },
     "answerFailed": "Could not save your choice. Try again."
+  },
+  "notificationAccess": {
+    "allow": "Allow notifications",
+    "openSettings": "Open settings",
+    "order": {
+      "title": "Get told when your order is ready",
+      "body": "We'll tell you as soon as it's confirmed and ready."
+    },
+    "driver": {
+      "title": "Hear about new deliveries near you",
+      "body": "We'll tell you as soon as a delivery near you needs a driver, while you're online."
+    }
   }
 }

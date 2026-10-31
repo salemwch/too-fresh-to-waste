@@ -8,12 +8,18 @@
  *   @notifee/react-native — NOT used here (MVP uses FCM auto-display for bg)
  *
  * Integration points:
- *   1. App.tsx - initialize() on mount; useNotificationSession - registerDevice() /
- *      unregisterDevice() with the sign-in, the sign-in ask, reports on resume
- *   2. RootNavigator — getInitialNotification() for killed-state taps
+ *   1. App.tsx - initialize() on mount; useNotificationSession - registerDevice()
+ *      at sign-in, unregisterIfSignedIn() when the session ends, reports on resume
+ *   2. Every sign-out path - unregisterDevice() through unlinkDeviceForSignOut
+ *      (features/notifications/services/deviceSignOut), before the credentials go
+ *   3. RootNavigator — getInitialNotification() for killed-state taps
+ *
+ * The permission itself is never asked here: only a screen the user acted on
+ * asks (NotificationAccessCard, the saved-offer sheet and Settings row).
  */
 
 import {
+  deleteToken,
   getMessaging,
   getToken,
   onMessage,
@@ -27,8 +33,8 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 
 import { environment } from '@/config/environment';
+import { SIGN_OUT_UNLINK_BUDGET_MS } from '@/features/notifications/services/deviceSignOut';
 import {
-  askNotificationPermission,
   readNotificationPermission,
   type OsPermission,
 } from '@/features/notifications/services/notificationPermission';
@@ -48,6 +54,8 @@ class NotificationService {
   private _signedIn = false;
   /** Bumped at each sign-in and sign-out: work queued for an earlier one is dropped. */
   private _session = 0;
+  /** The sign-out under way, shared by every path that ends the same session. */
+  private _signingOut: Promise<void> | null = null;
   /**
    * Every device-token write runs after the one before it, and each reads the
    * permission when its turn comes: the last write sent carries the newest
@@ -60,37 +68,6 @@ class NotificationService {
       Logger.warn('[NotificationService] Device write failed', {}, error as Error);
     });
     return this._queue;
-  }
-
-  // ── Permission ─────────────────────────────────────────────────────────────
-  /**
-   * Prompt for notification permission only if the phone can still ask.
-   *
-   * Android 13+ shows the POST_NOTIFICATIONS dialog at most twice; after the
-   * second "Don't allow" only the phone's settings can change it, so the
-   * prompt must be spent at a moment the user can see a reason to accept.
-   * Below 13 there is no dialog at all. `readNotificationPermission` knows
-   * which case this phone is in; the request records its answer.
-   *
-   * @returns whether notifications are permitted now.
-   */
-  async ensurePermission(): Promise<boolean> {
-    const permission = await readNotificationPermission();
-    if (permission === null) return false;
-    if (permission.access === 'allowed') return true;
-    if (permission.access !== 'askable') {
-      Logger.debug('[NotificationService] Permission already decided, not prompting', {
-        access: permission.access,
-      });
-      return false;
-    }
-
-    const outcome = await askNotificationPermission();
-    Logger.info('[NotificationService] Notification permission result', {
-      outcome,
-      platform: Platform.OS,
-    });
-    return outcome === 'allowed';
   }
 
   // ── Token ──────────────────────────────────────────────────────────────────
@@ -171,6 +148,8 @@ class NotificationService {
   registerDevice(): Promise<void> {
     this._session += 1;
     this._signedIn = true;
+    // A sign-out still running belongs to the last session: the next one unlinks again.
+    this._signingOut = null;
     const session = this._session;
     return this._enqueue(async () => {
       const token = await this.getToken();
@@ -204,28 +183,60 @@ class NotificationService {
   }
 
   /**
-   * Signed out: forget what was reported, drop queued reports, and unregister
-   * once the write in flight (if any) has landed, so it cannot land after.
+   * Signed out: forget what was reported, drop queued reports, unlink this
+   * phone from the account once the write in flight (if any) has landed, so
+   * it cannot land after, then delete the FCM token on the phone, so nothing
+   * the server still holds can reach it. The next sign-in gets a new token.
+   *
+   * The access token is read now, when the sign-out path calls (before it
+   * clears the credentials), and the DELETE uses it whenever its turn comes.
+   * Two paths ending the same session at once (a refused refresh reaches both
+   * the API client and the session middleware) share one sign-out.
+   * Never rejects: each step logs its own failure.
    */
   unregisterDevice(): Promise<void> {
+    if (this._signingOut !== null) return this._signingOut;
+
     this._session += 1;
     this._signedIn = false;
     this._lastReportedOsPermission = null;
-    return this._enqueue(() => this.unregisterTokenFromBackend());
+    const accessToken = SecureStorage.getAccessToken().catch((error: unknown) => {
+      Logger.warn('[NotificationService] Access token unreadable at sign-out', {}, error as Error);
+      return null;
+    });
+
+    const signingOut = this._enqueue(async () => {
+      await this.unregisterTokenFromBackend(await accessToken);
+      await this.deleteLocalToken();
+    }).finally(() => {
+      if (this._signingOut === signingOut) this._signingOut = null;
+    });
+    this._signingOut = signingOut;
+    return signingOut;
   }
 
   /**
-   * Unregister the FCM token from the backend on logout.
-   * Prevents push notifications being sent to logged-out devices.
-   * Endpoint: DELETE /notifications/device-token
+   * The session hook's sign-out, for a session that ended without a sign-out
+   * path (a role the app no longer allows, an expired session): the same as
+   * `unregisterDevice` when this launch signed in and no path has signed out
+   * since, nothing otherwise (a fresh launch signed out has nothing to unlink,
+   * and asking Firebase for a token would make one).
    */
-  async unregisterTokenFromBackend(): Promise<void> {
+  unregisterIfSignedIn(): Promise<void> {
+    if (!this._signedIn) return Promise.resolve();
+    return this.unregisterDevice();
+  }
+
+  /**
+   * DELETE /notifications/device-token with the access token the sign-out
+   * read. Without one (the session was already cleared) nothing is sent, and
+   * no FCM token is asked for. Not queued itself: `unregisterDevice` runs it.
+   */
+  private async unregisterTokenFromBackend(accessToken: string | null): Promise<void> {
+    if (!accessToken) return;
     try {
       const token = await this.getToken();
       if (!token) return;
-
-      const accessToken = await SecureStorage.getAccessToken();
-      if (!accessToken) return;
 
       await axios.delete(`${environment.api.baseUrl}/notifications/device-token`, {
         headers: {
@@ -234,12 +245,22 @@ class NotificationService {
           'X-App-Version': environment.app.version,
         },
         data: { deviceToken: token },
-        timeout: 10_000,
+        timeout: SIGN_OUT_UNLINK_BUDGET_MS,
       });
 
       Logger.info('[NotificationService] FCM token unregistered from backend');
     } catch (error) {
       Logger.warn('[NotificationService] Failed to unregister token', {}, error as Error);
+    }
+  }
+
+  /** Deletes this phone's FCM token: a push sent to it from now on fails at Firebase. */
+  private async deleteLocalToken(): Promise<void> {
+    try {
+      await deleteToken(getMessaging());
+      Logger.info('[NotificationService] FCM token deleted on the phone');
+    } catch (error) {
+      Logger.warn('[NotificationService] Failed to delete the FCM token', {}, error as Error);
     }
   }
 

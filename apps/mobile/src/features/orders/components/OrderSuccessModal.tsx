@@ -19,6 +19,7 @@ import {
   TextInput,
   Platform,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
@@ -26,6 +27,7 @@ import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { typographyTokens } from '@/design-system/tokens/typography';
+import { NotificationAccessCard } from '@/features/notifications/components/NotificationAccessCard';
 import { serverNowMs } from '@/services/serverClock';
 import { haptic } from '@/utils/haptics';
 
@@ -189,7 +191,15 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
             ) : (
               /* ── Order content: morphs in once data arrives ── */
               <>
-                <View style={styles.content}>
+                {/* Scrolls only when it outgrows the screen (a long order, the
+                    notification card, a large font): the footer CTA stays put. */}
+                <ScrollView
+                  style={styles.scroll}
+                  contentContainerStyle={styles.content}
+                  bounces={false}
+                  keyboardShouldPersistTaps='handled'
+                  showsVerticalScrollIndicator={false}
+                >
                   {/* Order Number */}
                   <View style={styles.orderNumberRow}>
                     <Icon name='receipt-outline' family='Ionicons' size={18} color={PRIMARY} />
@@ -384,7 +394,15 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                       </Pressable>
                     </View>
                   )}
-                </View>
+
+                  {/* Notification permission, asked only from this tap (pickup and delivery alike) */}
+                  <NotificationAccessCard
+                    testID='order-notification-access'
+                    title={t('notificationAccess.order.title')}
+                    body={t('notificationAccess.order.body')}
+                    style={styles.notificationAccess}
+                  />
+                </ScrollView>
 
                 {/* Footer CTA */}
                 <View style={styles.footer}>
@@ -425,8 +443,10 @@ const styles = StyleSheet.create({
   modalContainer: {
     width: '100%',
     maxWidth: 440,
+    maxHeight: '100%',
   },
   card: {
+    maxHeight: '100%',
     backgroundColor: SURFACE,
     borderRadius: 24,
     ...Platform.select({
@@ -454,9 +474,16 @@ const styles = StyleSheet.create({
     color: TEXT_MUTED,
   },
 
-  // Content
+  // Content: shrinks and scrolls rather than push the footer off screen
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   content: {
     padding: sp[5],
+  },
+  notificationAccess: {
+    marginTop: sp[3],
   },
 
   // Order Number — compact inline row
