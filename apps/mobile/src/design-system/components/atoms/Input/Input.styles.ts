@@ -5,6 +5,7 @@
 import { Platform, StyleSheet } from 'react-native';
 
 import type { InputVariant, InputSize, InputState } from './Input.types';
+import { TEXT_INPUT_RESET } from './textInputReset';
 import type { ThemeContextValue } from '../../../types';
 
 export const createInputStyles = (
@@ -144,8 +145,8 @@ export const createInputStyles = (
     ...inputTextRole,
     color: state === 'disabled' ? colors.onSurfaceVariant : colors.base.neutral[900], // Darker color for better visibility
     flex: 1,
-    textAlignVertical: 'center' as const,
-    includeFontPadding: false,
+    textAlignVertical: TEXT_INPUT_RESET.textAlignVertical,
+    includeFontPadding: TEXT_INPUT_RESET.includeFontPadding,
   };
 
   // Label styles: the type is the label.medium role, set by the Text atom.
@@ -205,7 +206,7 @@ export const createInputStyles = (
     input: {
       ...textStyle,
       paddingHorizontal: 0,
-      paddingVertical: 0, // Remove vertical padding - let textAlignVertical center the text
+      paddingVertical: TEXT_INPUT_RESET.paddingVertical, // let textAlignVertical center the text
       margin: 0,
       height: '100%', // Take full height of container
       minWidth: 0, // Allow input to shrink below content width

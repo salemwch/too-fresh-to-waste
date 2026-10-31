@@ -15,6 +15,7 @@ import React from 'react';
 import { ThemeProvider } from '@/design-system/providers';
 import en from '@/i18n/locales/en.json';
 import { recordServerTime, resetServerClock } from '@/services/serverClock';
+import { expectUnclippedCodeField } from '@/test-utils/codeField';
 import { givenPhone, type PhoneOptions } from '@/test-utils/fakeNotificationPhone';
 
 import { orderDetailQueryKey } from '../../utils/orderQueryKeys';
@@ -94,6 +95,15 @@ const confirmWithCode = async (code: string) => {
     fireEvent.press(screen.getByRole('button', { name: en.orders.confirmPickupButton }));
   });
 };
+
+describe('the pickup code field', () => {
+  it('shows the whole code: no Android padding clips it, and the box grows with the font', () => {
+    renderModal();
+    expectUnclippedCodeField(screen.getByPlaceholderText(en.orders.codePlaceholderDashes), {
+      growsWithFont: true,
+    });
+  });
+});
 
 describe('confirming the pickup from the success modal', () => {
   it('marks the cached OrderDetails entry for this order stale', async () => {

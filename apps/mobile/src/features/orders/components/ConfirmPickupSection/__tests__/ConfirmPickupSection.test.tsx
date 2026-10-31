@@ -10,6 +10,8 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
+import { expectUnclippedCodeField } from '@/test-utils/codeField';
+
 jest.mock('@/design-system/providers', () => ({
   useTheme: () => ({ colors: { base: {}, onBackground: '#000' } }),
 }));
@@ -218,5 +220,9 @@ describe('ConfirmPickupSection', () => {
 
   it('is memoised', () => {
     expect(ConfirmPickupSection.displayName).toBe('ConfirmPickupSection');
+  });
+
+  it('shows the whole code: no Android padding clips it, and the box grows with the font', () => {
+    expectUnclippedCodeField(inputOf(setup()), { growsWithFont: true });
   });
 });

@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 
 import { Button, Text, Card, Icon } from '@/design-system/components/atoms';
+import { TEXT_INPUT_RESET } from '@/design-system/components/atoms/Input/textInputReset';
 import { useTheme } from '@/design-system/providers';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { showAlert, showSuccessAlert, showErrorAlert } from '@/utils/alert';
@@ -384,6 +385,7 @@ const styles = StyleSheet.create({
     // One code digit: the stat role, spread because a TextInput cannot take
     // the Text atom.
     ...typographyTokens.styles.role.stat,
+    ...TEXT_INPUT_RESET,
     textAlign: 'center',
   },
   codeInputFocused: {

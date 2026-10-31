@@ -17,6 +17,8 @@ import {
 } from 'react-native';
 
 import { useTheme } from '@/design-system/providers';
+
+import { TEXT_INPUT_RESET } from '../../atoms/Input/textInputReset';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { typographyTokens } from '@/design-system/tokens/typography';
 
@@ -227,6 +229,7 @@ const styles = StyleSheet.create({
   // a code is a headline figure (DESIGN.md §3.5), tabular like every number.
   input: {
     ...typographyTokens.styles.role.stat,
+    ...TEXT_INPUT_RESET,
     textAlign: 'center',
     width: '100%',
     height: '100%',

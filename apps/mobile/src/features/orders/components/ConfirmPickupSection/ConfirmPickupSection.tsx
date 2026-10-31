@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Button, Card, Icon, Text } from '@/design-system/components/atoms';
+import { TEXT_INPUT_RESET } from '@/design-system/components/atoms/Input/textInputReset';
 import { useTheme } from '@/design-system/providers';
 
 import { cardStyles } from '../OrderDetailCards/cardStyles';
@@ -35,9 +36,9 @@ const PICKUP_CODE_LENGTH = 6;
 const FALLBACK_SUCCESS = colorTokens.base.success[500];
 const FALLBACK_ERROR = colorTokens.base.error[500];
 const FALLBACK_BORDER = colorTokens.base.neutral[300];
-const FALLBACK_TEXT = '#000';
-const PLACEHOLDER_COLOR = '#aaa';
-const CODE_INPUT_BACKGROUND = '#fafafa';
+const FALLBACK_TEXT = colorTokens.base.neutral[1000];
+const FALLBACK_PLACEHOLDER = colorTokens.light.onSurfaceVariant;
+const CODE_INPUT_BACKGROUND = colorTokens.base.neutral[50];
 
 const styles = StyleSheet.create({
   successRow: {
@@ -67,7 +68,9 @@ const styles = StyleSheet.create({
   // keeps the digits apart for reading aloud at the counter.
   codeInput: {
     ...typographyTokens.styles.role.stat,
-    height: 56,
+    ...TEXT_INPUT_RESET,
+    // min, not fixed: the figure grows with the phone's font size.
+    minHeight: 56,
     borderWidth: 1.5,
     borderRadius: 12,
     letterSpacing: 8,
@@ -184,7 +187,7 @@ const ConfirmPickupSectionComponent: React.FC<ConfirmPickupSectionProps> = ({
         keyboardType='numeric'
         maxLength={PICKUP_CODE_LENGTH}
         placeholder={t('orders.pickupCodePlaceholder')}
-        placeholderTextColor={PLACEHOLDER_COLOR}
+        placeholderTextColor={theme.colors.onSurfaceVariant ?? FALLBACK_PLACEHOLDER}
         autoFocus={false}
         editable={!isLoading}
         textAlign='center'

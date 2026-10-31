@@ -24,6 +24,7 @@ import {
 import LinearGradient from 'react-native-linear-gradient';
 
 import { Text, Icon } from '@/design-system/components/atoms';
+import { TEXT_INPUT_RESET } from '@/design-system/components/atoms/Input/textInputReset';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { typographyTokens } from '@/design-system/tokens/typography';
@@ -60,7 +61,7 @@ const TEXT_TERTIARY = colorTokens.light.onSurfaceVariant;
 const BORDER = colorTokens.base.neutral[200];
 const SURFACE_MUTED = colorTokens.base.neutral[100];
 const SURFACE_SUBTLE = colorTokens.base.neutral[50];
-const INPUT_SURFACE = '#FAFAFA';
+const INPUT_SURFACE = colorTokens.base.neutral[50];
 const PRIMARY = colorTokens.base.primary[500];
 const SUCCESS = colorTokens.base.success[500];
 const SUCCESS_SURFACE = '#F0FDF4';
@@ -350,7 +351,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
                         keyboardType='numeric'
                         maxLength={6}
                         placeholder={t('orders.codePlaceholderDashes')}
-                        placeholderTextColor='#ccc'
+                        placeholderTextColor={TEXT_TERTIARY}
                         autoFocus={false}
                         editable={!confirmMutation.isPending}
                         textAlign='center'
@@ -582,7 +583,9 @@ const styles = StyleSheet.create({
   // A TextInput, so the role is spread here rather than taken through the atom.
   codeInput: {
     ...typographyTokens.styles.role.stat,
-    height: 48,
+    ...TEXT_INPUT_RESET,
+    // min, not fixed: the figure grows with the phone's font size.
+    minHeight: 48,
     borderWidth: 1.5,
     borderColor: BORDER,
     borderRadius: 12,

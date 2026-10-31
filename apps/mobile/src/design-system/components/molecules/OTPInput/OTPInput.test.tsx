@@ -11,6 +11,8 @@ import { render, fireEvent, screen } from '@testing-library/react-native';
 import React from 'react';
 import { Animated } from 'react-native';
 
+import { expectUnclippedCodeField } from '@/test-utils/codeField';
+
 import { ThemeProvider } from '../../../providers';
 
 import { OTPInput } from './OTPInput';
@@ -35,6 +37,15 @@ const renderOTP = (props: Partial<React.ComponentProps<typeof OTPInput>> = {}) =
 };
 
 const digitInputs = () => screen.getAllByLabelText(/^Digit \d+ of \d+$/);
+
+describe('OTPInput digits', () => {
+  it('shows each whole digit: no Android padding clips it in its fixed box', () => {
+    renderOTP();
+    for (const input of digitInputs()) {
+      expectUnclippedCodeField(input, { growsWithFont: false });
+    }
+  });
+});
 
 describe('OTPInput', () => {
   beforeEach(() => {
