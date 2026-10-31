@@ -94,13 +94,17 @@ All endpoints require JWT authentication (`@UseGuards(JwtAuthGuard)`).
 | -------- | ---------------------- | ---------------------------------- | ------------ |
 | `POST`   | `/`                    | Add item to favorites              | 201, 409     |
 | `GET`    | `/`                    | Get user favorites (paginated)     | 200          |
-| `PUT`    | `/:id`                 | Update favorite preferences        | 200, 404     |
+| `PUT`    | `/:id`                 | Update favorite preferences (1)    | 200, 404     |
 | `DELETE` | `/:id`                 | Remove favorite by ID              | 204, 404     |
 | `DELETE` | `/item/:type/:itemId`  | Remove favorite by item            | 204, 404     |
 | `GET`    | `/check/:type/:itemId` | Check if item is favorited         | 200          |
 | `GET`    | `/stats`               | Get favorites statistics           | 200          |
 | `POST`   | `/bulk/add`            | Bulk add favorites (array, max 50) | 201, 400     |
 | `GET`    | `/export`              | Export all favorites data          | 200          |
+
+(1) Only the fields and preferences sent change.
+`{ "preferences": { "pushNotifications": false } }` mutes that one favourite and
+keeps its other preferences; a list preference is replaced as a whole.
 
 #### Favorite Lists
 

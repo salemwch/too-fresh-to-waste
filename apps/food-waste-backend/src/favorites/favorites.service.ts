@@ -92,6 +92,22 @@ function countsWhenTurnedOn(
   return !(row?.deactivationReason === ACCOUNT_CLOSURE_REASON && row.cascadeCountReleased !== true);
 }
 
+/**
+ * The `$set` of the preferences a PUT sends, one path each. Setting the whole
+ * `preferences` object replaced it, and Mongoose filled every preference left
+ * out with its default: muting an offer (`{ pushNotifications: false }`) reset
+ * its email alerts, days and distance. A list is still replaced as a whole.
+ * The keys are safe as paths: the global pipe refuses any the DTO does not
+ * declare (`forbidNonWhitelisted`).
+ */
+function preferencePaths(preferences: UpdateFavoriteDto['preferences']): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(preferences ?? {})
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [`preferences.${key}`, value]),
+  );
+}
+
 @Injectable()
 export class FavoritesService {
   private readonly logger = new Logger(FavoritesService.name);
@@ -250,6 +266,8 @@ export class FavoritesService {
    * Updates a favourite's settings. An `isActive` that changes the state is an
    * add or a removal like any other: refused, when it turns the favourite on,
    * for an item no consumer could have seen, and counted once either way.
+   * Only the preferences sent change (`preferencePaths`), so muting one offer
+   * keeps its other settings.
    */
   async updateFavorite(
     userId: string,
@@ -257,7 +275,7 @@ export class FavoritesService {
     updateDto: UpdateFavoriteDto,
   ): Promise<FavoriteDocument> {
     try {
-      const { isActive, ...settings } = updateDto;
+      const { isActive, preferences, ...settings } = updateDto;
       const filter = { _id: new Types.ObjectId(favoriteId), userId: new Types.ObjectId(userId) };
 
       const { favorite, turnedTo } = await this.inTransaction(async session => {
@@ -284,6 +302,7 @@ export class FavoritesService {
           {
             $set: {
               ...settings,
+              ...preferencePaths(preferences),
               ...(isActive !== undefined ? { isActive } : {}),
               ...(turnsOn ? { addedAt: now } : {}),
               lastInteraction: now,

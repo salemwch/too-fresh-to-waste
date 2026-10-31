@@ -17962,6 +17962,7 @@
         "tags": ["Favorites"]
       },
       "put": {
+        "description": "Only the fields and preferences sent change: { preferences: { pushNotifications: false } } mutes this favourite and keeps its other preferences. A list preference is replaced whole.",
         "operationId": "FavoritesController_updateFavorite_api/v1",
         "parameters": [
           {

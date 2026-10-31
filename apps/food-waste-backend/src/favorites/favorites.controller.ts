@@ -102,7 +102,12 @@ export class FavoritesController {
   }
 
   @Put(':id')
-  @ApiOperation({ summary: 'Update favorite settings' })
+  @ApiOperation({
+    summary: 'Update favorite settings',
+    description:
+      'Only the fields and preferences sent change: { preferences: { pushNotifications: false } } ' +
+      'mutes this favourite and keeps its other preferences. A list preference is replaced whole.',
+  })
   @ApiResponse({ status: 200, description: 'Favorite updated successfully' })
   @ApiResponse({ status: 404, description: 'Favorite not found' })
   async updateFavorite(

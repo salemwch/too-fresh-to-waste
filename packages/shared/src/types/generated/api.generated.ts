@@ -7336,7 +7336,10 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Update favorite settings */
+    /**
+     * Update favorite settings
+     * @description Only the fields and preferences sent change: { preferences: { pushNotifications: false } } mutes this favourite and keeps its other preferences. A list preference is replaced whole.
+     */
     put: operations['FavoritesController_updateFavorite_api/v1'];
     post?: never;
     /** Remove favorite by ID */

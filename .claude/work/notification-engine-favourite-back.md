@@ -1219,6 +1219,20 @@ In build order; each lists what it depends on.
     - `verify:indexes:strict` on a scratch database: 362 declared (adds
       `send_order`), 0 / 0 / 0.
 
+- **2026-10-31, before plan 2 (owner: "fix the route first"):
+  `PUT /favorites/:id` changes only the preferences it is sent** (open question
+  29). Each preference is `$set` by its own path (`preferencePaths` in
+  `favorites.service.ts`); a list (`preferredDays`, `preferredTimes`) is still
+  replaced as a whole, and `{}` changes nothing. The keys are safe as paths
+  because the global pipe refuses any the DTO does not declare. Red first: 5 of
+  6 new cases in `favorite-write-guards.integration.spec.ts` failed on the old
+  code (muting reset emailAlerts, days, times and distance to their defaults).
+  Rejected: the mobile app sending the full preferences object (two concurrent
+  saves would overwrite each other, and every future client must remember it); a
+  separate mute route (a second write path for one field, when the PUT already
+  exists and nothing calls it today). `addFavorite` still sets the full object
+  on an add or re-add: that is a new favourite's starting settings, not an edit.
+
 ## Open questions
 
 1. Non-blocking: should a merchant undoing a cancel, reactivating a cancelled
@@ -1322,3 +1336,6 @@ In build order; each lists what it depends on.
 31. Non-blocking: the `'order.completed'` and `'order.refunded'` event names are
     string literals in the emitters and in the donation and loyalty listeners.
     Move them to shared constants, as `FAVORITE_REMOVED_EVENT` was.
+32. Answered 2026-10-31: 29 (the route now changes only the preferences it is
+    sent; see Decisions). The mobile mute control sends
+    `{ preferences: { pushNotifications } }` alone.

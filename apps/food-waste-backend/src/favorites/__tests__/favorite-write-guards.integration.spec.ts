@@ -8,6 +8,10 @@
  *   for a favourite it had never counted. A null `tags` broke the trends
  *   aggregation, a null `preferences` wiped them. Null is refused like any
  *   other wrong type.
+ * - `PUT /favorites/:id` with some preferences. It set the whole object, and
+ *   Mongoose filled every one left out with its default, so muting an offer
+ *   (`{ pushNotifications: false }`) reset its email alerts, days and distance.
+ *   Only the preferences sent change now.
  * - Adding an item no consumer could ever have seen: an offer still in draft,
  *   an establishment never approved (pending, rejected). Refused with the same
  *   404 an unknown id gets, so nothing is leaked; an offer counted nothing for
@@ -284,6 +288,103 @@ describe('Favourite writes - what they refuse (real MongoDB, HTTP)', () => {
       expect((await send('PUT', `/${id.toHexString()}`, { isActive: true })).status).toBe(200);
       expect(await count(item)).toBe(1);
       expect(await row(id)).toMatchObject({ isActive: true });
+    });
+  });
+
+  // ── PUT /favorites/:id - only the preferences it is sent ────────────────
+
+  describe('PUT /favorites/:id changes only the preferences it is sent', () => {
+    /** Every preference away from its default, so a reset to one shows. */
+    const chosen = {
+      notifications: false,
+      emailAlerts: false,
+      pushNotifications: true,
+      preferredTimes: ['evening'],
+      preferredDays: [6],
+      maxDistance: 12,
+    };
+
+    it('mutes one offer: push off, every other preference and setting kept', async () => {
+      const item = await offer();
+      const id = await favourite(userId, item, { preferences: chosen });
+
+      const { status, json } = await send('PUT', `/${id.toHexString()}`, {
+        preferences: { pushNotifications: false },
+      });
+
+      expect(status).toBe(200);
+      const stored = await row(id);
+      expect(stored?.['preferences']).toEqual({ ...chosen, pushNotifications: false });
+      expect(stored).toMatchObject({ isActive: true, tags: ['pain'], notes: 'Le samedi' });
+      expect((json['data'] as Json)['preferences']).toEqual({
+        ...chosen,
+        pushNotifications: false,
+      });
+      expect(await count(item)).toBe(1);
+    });
+
+    it('unmutes it again, the others still kept', async () => {
+      const item = await offer();
+      const id = await favourite(userId, item, {
+        preferences: { ...chosen, pushNotifications: false },
+      });
+
+      await send('PUT', `/${id.toHexString()}`, { preferences: { pushNotifications: true } });
+
+      expect((await row(id))?.['preferences']).toEqual(chosen);
+    });
+
+    it('replaces a list preference as a whole, never merging its items', async () => {
+      const item = await offer();
+      const id = await favourite(userId, item, { preferences: chosen });
+
+      await send('PUT', `/${id.toHexString()}`, { preferences: { preferredDays: [1, 2] } });
+
+      expect((await row(id))?.['preferences']).toEqual({ ...chosen, preferredDays: [1, 2] });
+    });
+
+    it('an empty preferences object changes none of them', async () => {
+      const item = await offer();
+      const id = await favourite(userId, item, { preferences: chosen });
+
+      const { status } = await send('PUT', `/${id.toHexString()}`, { preferences: {} });
+
+      expect(status).toBe(200);
+      expect((await row(id))?.['preferences']).toEqual(chosen);
+    });
+
+    it('a stored row with no preferences gets the one sent, the rest read as defaults', async () => {
+      const item = await offer();
+      const id = await favourite(userId, item);
+      await favoriteModel.collection.updateOne({ _id: id }, { $unset: { preferences: '' } });
+
+      const { status, json } = await send('PUT', `/${id.toHexString()}`, {
+        preferences: { pushNotifications: false },
+      });
+
+      expect(status).toBe(200);
+      expect((await row(id))?.['preferences']).toEqual({ pushNotifications: false });
+      expect((json['data'] as Json)['preferences']).toEqual({
+        notifications: true,
+        emailAlerts: true,
+        pushNotifications: false,
+        preferredTimes: [],
+        preferredDays: [],
+        maxDistance: 5,
+      });
+    });
+
+    it('refuses a preference the DTO does not declare, writing nothing', async () => {
+      const item = await offer();
+      const id = await favourite(userId, item, { preferences: chosen });
+      const before = await row(id);
+
+      const { status } = await send('PUT', `/${id.toHexString()}`, {
+        preferences: { $where: 'sleep(1)', 'a.b': 1 },
+      });
+
+      expect(status).toBe(400);
+      expect(await row(id)).toEqual(before);
     });
   });
 
