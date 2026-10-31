@@ -727,12 +727,13 @@ In build order; each lists what it depends on.
       fixes `39166aea`. Facts loader, variants A and B in en / fr / ar.
       Acceptance: the REACT table's R and T rows end to end.
 - [x] **10. Outcomes** (6). Done in plan 1C: `8920d207`, fixes `03150c4a`; the
-      purchase event became `order.purchased` (owner 2026-10-31). Open endpoint,
-      `order.created` after commit, attribution, opt-out kinds, favourite
-      removal, stats. Acceptance: another user's open refused; a second tap not
-      counted; purchase at 2 h 59 counted, 3 h 01 not; a favourite removal never
-      counted as an opt-out; a consent revoke at 23 h counted, at 25 h not; held
-      / skipped / failed / unknown / holdout outside every rate.
+      purchase is two metrics, attributed and successful (owner 2026-10-31, see
+      Decisions). Open endpoint, `order.created` after commit, attribution,
+      opt-out kinds, favourite removal, stats. Acceptance: another user's open
+      refused; a second tap not counted; purchase at 2 h 59 counted, 3 h 01 not;
+      a favourite removal never counted as an opt-out; a consent revoke at 23 h
+      counted, at 25 h not; held / skipped / failed / unknown / holdout outside
+      every rate.
 - [ ] **11. Mobile, Android** (2, 4, 10; the sheet's build waits for the owner's
       concept pick). Consent client, sheet, permission flow, `osPermission`
       reporting, Settings switch and OS-off notice, registry tap routing, open
@@ -1178,6 +1179,45 @@ In build order; each lists what it depends on.
     verification 10. All were fixed in one wave (`03150c4a`) or recorded below
     as open questions 24-27.
   - Spec tasks 2, 8 and 10 are done.
+- 2026-10-31, owner rulings after the 1C gate. These supersede decision 7 above
+  and answer open questions 24, 25 and 26:
+  - **Pickup purchase.** It counts when the customer pays and confirms with the
+    merchant's code, not at placement.
+  - **Two metrics.**
+    - Attributed orders: an order created within 3 h after a push.
+      `order.created` is emitted after commit for every order, including
+      PENDING_PAYMENT. It credits the latest push for its offers in that window,
+      once (unique partial index `send_order`), as after_open or without_open.
+    - Successful purchases: an attributed order that is completed and paid.
+      `order.completed` checks this through `PaidCompletionCheck`:
+      - pickup: confirmed with the code (PICKED_UP / COMPLETED) and PAID;
+      - delivery: DELIVERED, plus PAID for online, or a door record collected in
+        full for cash.
+
+    `order.refunded` (the Konnect admin refund, the cash in-person refund)
+    records `purchaseReversedAt` and the `purchaseReversed` counter once, never
+    as a decrement, so the purchase rate is net. No path cancels an order after
+    completion. `order.purchased` is retired.
+
+  - **Muting one offer** (the favourite's `preferences.pushNotifications`
+    false). Pushes about that offer stop: dispatch skips it as `offer_muted`,
+    and planning leaves the person out, through one shared rule. The favourite
+    stays saved. Muting is never an opt-out or a removal, and the stats do not
+    move.
+  - **Unpaid online orders.** `PATCH /orders/:id/status`, for a merchant or an
+    admin, refuses an online order in PENDING_PAYMENT unless its payment is
+    verified (PAID): `ORDER_PAYMENT_NOT_VERIFIED`, in en / fr / ar. A
+    conditional write closes the race between the check and the update. Payment
+    status and order status stay separate fields. Cash orders are unaffected. A
+    PENDING_PAYMENT order that is already PAID can still be confirmed by hand.
+  - The gate after these rulings (`a2a20681`):
+    - build:deps, check:ts, lint, format, docs, knip and the mobile release
+      bundle all exit 0.
+    - Unit: 5,017 passed; `minPassedTests` raised to 5,017.
+    - `test:db:local`: 143 of 146 suites. The other 3 are the Redis suites,
+      which pass 50/50 on the throwaway Redis.
+    - `verify:indexes:strict` on a scratch database: 362 declared (adds
+      `send_order`), 0 / 0 / 0.
 
 ## Open questions
 
@@ -1270,3 +1310,15 @@ In build order; each lists what it depends on.
     outcome fields, never `capDay`) and 23 (the stats key on the send rows,
     which dispatch writes only after `favoriteBackConsentOf`; there is no second
     mapping).
+29. Plan 2 (mobile): `PUT /favorites/:id` replaces the whole `preferences`
+    object, so a body carrying only `pushNotifications` resets the others to
+    their defaults (seen in a probe: maxDistance 12 -> 5, emailAlerts false ->
+    true). The mute control must send the full preferences, or the route moves
+    to a dotted `$set`. Fixing the route is the better choice.
+30. Owner, non-blocking: a cash delivery collected short, and legacy pickups
+    whose `paymentStatus` is HELD, are not counted as successful purchases.
+    Konnect has no refund webhook; refunds come from the admin and in-person
+    paths only.
+31. Non-blocking: the `'order.completed'` and `'order.refunded'` event names are
+    string literals in the emitters and in the donation and loyalty listeners.
+    Move them to shared constants, as `FAVORITE_REMOVED_EVENT` was.
