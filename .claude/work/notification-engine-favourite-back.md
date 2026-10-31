@@ -1232,6 +1232,23 @@ In build order; each lists what it depends on.
   separate mute route (a second write path for one field, when the PUT already
   exists and nothing calls it today). `addFavorite` still sets the full object
   on an add or re-add: that is a new favourite's starting settings, not an edit.
+- 2026-10-31, owner: the consent sheet is concept B (three promises), with five
+  fixes from a best-practice check (Android permission guidance, Apple 4.5.4):
+  the title names every saved offer, not "it"; "Not now" is a full-size outlined
+  button; "Next, your phone will ask you to allow notifications" only when
+  Android's dialog will appear; a "Don't allow" in that dialog just closes the
+  sheet (the "Open settings" state only when the phone was blocking before
+  "Yes"); closing the sheet counts as "Not now". Rejected: A (shows an example
+  push; tallest, scrolls at the largest text in fr and ar, and the example can
+  differ from the real push); C (shortest; one-line promise, the side-by-side
+  buttons wrap in fr at the largest text). Plan:
+  `.superpowers/sdd/2026-10-31-notification-engine-2-mobile/PLAN.md`.
+- 2026-10-31, plan 2: the per-offer mute sits on OfferDetails (where the push
+  lands), shown when the offer is saved and consent is granted. It needs the
+  favourite's id, so `GET /favorites/check/:type/:itemId` also returns
+  `favoriteId` and `pushNotifications` (additive). Rejected: the mute on the
+  Favorites list cards (the shared OfferCard would carry a control only one list
+  uses); the app paging through `GET /favorites` to find the id.
 
 ## Open questions
 
@@ -1339,3 +1356,9 @@ In build order; each lists what it depends on.
 32. Answered 2026-10-31: 29 (the route now changes only the preferences it is
     sent; see Decisions). The mobile mute control sends
     `{ preferences: { pushNotifications } }` alone.
+33. Plan 2, owner (non-blocking for the build): the app still asks Android's
+    notification permission right after sign-in (`App.tsx`, for order updates).
+    The spec says the permission is asked only after the sheet's "Yes". Keep the
+    sign-in ask, or move it to the moment it is useful (the first order: "we'll
+    tell you when it's ready")? Until answered, the sign-in ask stays and the
+    sheet handles every state it leaves (granted, askable, blocked).
