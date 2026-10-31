@@ -740,7 +740,14 @@ In build order; each lists what it depends on.
       report, "It went fast", the Offers channel, en / fr / ar keys. Acceptance:
       sheet shown / not shown per `promptEligible`; offline read -> no sheet;
       "Yes" with permission denied keeps `granted` and shows the notice; tap
-      tests from the REACT table's C row; locale parity.
+      tests from the REACT table's C row; locale parity. Code done 2026-10-31
+      (plan 2): `6d4e4fa3`, review fixes `dee83fb8`, contextual permission ask +
+      sign-out unlink `d574d659`, sign-out fix `f52fde8d`; backend check
+      `c5e61bab`. Gate: mobile 335 suites / 6534 tests / 454 snapshots, lint,
+      release bundle, knip, backend favourites + notifications unit and
+      real-MongoDB specs, shared tests. Left: the owner's Android device pass
+      (en / fr / ar, largest text) and `check:fresh-install`; the box stays open
+      until then.
 - [ ] **12. Web admin** (7, 10). Rules and Performance tabs, empty / loading /
       error states, bound validation, en / fr / ar keys. Acceptance: an
       out-of-bounds value refused with a translated message; "not enough data
@@ -1374,3 +1381,8 @@ In build order; each lists what it depends on.
     order ("we'll tell you when it's ready"). Follows Android's guidance (ask in
     context, from a user action). A user who never orders or saves is never
     asked and has nothing to be notified about.
+36. Plan 2 (non-blocking): phones upgrading from a build without the device
+    registration marker get the signed-out cleanup only after they register
+    once; a legacy logout (token without a session id) revokes the token before
+    the device DELETE, so the server prunes that device on its next send
+    instead. Both are covered by the local FCM `deleteToken`.
