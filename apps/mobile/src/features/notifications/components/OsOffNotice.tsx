@@ -18,15 +18,30 @@ const { base: sp, radius } = spacingTokens;
 
 const ICON_SIZE = 20;
 
+/** What the phone blocks: every notification of the app, or only the Offers channel (Android). */
+type BlockedScope = 'app' | 'offersChannel';
+
+/** Property names end in `Key` so usedKeys.test.ts finds these keys. */
+const COPY = {
+  app: { bodyKey: 'favoriteBack.osOff.body', hintKey: 'favoriteBack.osOff.hint' },
+  offersChannel: {
+    bodyKey: 'favoriteBack.channelOff.body',
+    hintKey: 'favoriteBack.channelOff.hint',
+  },
+} as const satisfies Record<BlockedScope, { bodyKey: string; hintKey: string }>;
+
 interface OsOffNoticeProps {
-  /** The hint line ("Turn them on to get the heads-up."); Settings leaves it out. */
+  /** The hint line ("Turn them on to get the heads-up."); Settings leaves it out of the app notice. */
   withHint?: boolean;
+  /** Default `app`. */
+  scope?: BlockedScope;
   testID?: string;
 }
 
-export const OsOffNotice = memo<OsOffNoticeProps>(({ withHint = true, testID }) => {
+export const OsOffNotice = memo<OsOffNoticeProps>(({ withHint = true, scope = 'app', testID }) => {
   const { t } = useTranslation();
   const theme = useTheme();
+  const copy = COPY[scope];
 
   return (
     <View
@@ -43,11 +58,11 @@ export const OsOffNotice = memo<OsOffNoticeProps>(({ withHint = true, testID }) 
       />
       <View style={styles.text}>
         <Text variant='body.medium' weight='medium'>
-          {t('favoriteBack.osOff.body')}
+          {t(copy.bodyKey)}
         </Text>
         {withHint && (
           <Text variant='body.medium' color='secondary'>
-            {t('favoriteBack.osOff.hint')}
+            {t(copy.hintKey)}
           </Text>
         )}
       </View>

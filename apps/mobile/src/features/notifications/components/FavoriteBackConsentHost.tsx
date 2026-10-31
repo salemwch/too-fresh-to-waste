@@ -15,7 +15,10 @@
  * "Don't allow"); already blocking -> the blocked face with "Open settings".
  * "Already blocking" is known before asking (a refusal recorded earlier,
  * Android below 13), or from a request that answered without showing a
- * dialog. Then the permission is reported. A failed PUT (offline too: it
+ * dialog. Allowed, but the Offers channel off on the phone (Android): the
+ * channel face with "Open phone settings" (the channel's page), so the sheet
+ * never promises alerts the phone hides. Then the permission is reported. A
+ * failed PUT (offline too: it
  * fails at once) keeps the sheet open with a toast and the buttons usable.
  *
  * "Not now", the scrim, Android Back and a swipe down: PUT `not_now` once and
@@ -41,6 +44,11 @@ import {
   askNotificationPermission,
   readNotificationPermission,
 } from '../services/notificationPermission';
+import {
+  isOffersChannelOff,
+  openOffersChannelSettings,
+  readOffersChannel,
+} from '../services/offersChannel';
 import { reportOsPermissionIfChanged } from '../services/osPermissionReport';
 
 import { FavoriteBackSheet } from './FavoriteBackSheet';
@@ -48,8 +56,11 @@ import { FavoriteBackSheet } from './FavoriteBackSheet';
 /** A save older than this when the reads land does not open the sheet. */
 const PROMPT_MAX_DELAY_MS = 5000;
 
-/** idle: closed; checking: reading the consent after a save; ask / blocked: the sheet's faces. */
-type Phase = 'idle' | 'checking' | 'ask' | 'blocked';
+/** idle: closed; checking: reading the consent after a save; ask / blocked / channelOff: the sheet's faces. */
+type Phase = 'idle' | 'checking' | 'ask' | 'blocked' | 'channelOff';
+
+const isVisible = (phase: Phase): phase is 'ask' | 'blocked' | 'channelOff' =>
+  phase === 'ask' || phase === 'blocked' || phase === 'channelOff';
 
 export function FavoriteBackConsentHost(): React.JSX.Element {
   const { t } = useTranslation();
@@ -122,7 +133,7 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
   // Closed after being shown: focus back to the heart.
   const wasShownRef = useRef(false);
   useEffect(() => {
-    const visible = phase === 'ask' || phase === 'blocked';
+    const visible = isVisible(phase);
     if (wasShownRef.current && !visible) {
       const target = returnFocusRef.current?.current;
       if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
@@ -156,13 +167,17 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
       // without a dialog was already blocking.
       blocked = (await askNotificationPermission()) === 'blocked';
     }
-    // Allowed, unsupported or unreadable: nothing more to ask for.
+    // Allowed, unsupported or unreadable: nothing more to ask for. Allowed
+    // with the Offers channel off: say so (the reading's own appEnabled, so a
+    // "Don't allow" in the dialog, iOS or an unreadable channel show nothing).
+    const channelOff = !blocked && isOffersChannelOff(await readOffersChannel());
 
     answeringRef.current = false;
     void reportOsPermissionIfChanged();
     if (!mountedRef.current) return;
     setPending(false);
     if (blocked) setPhase('blocked');
+    else if (channelOff) setPhase('channelOff');
     else close();
   }, [decide, close, t]);
 
@@ -180,17 +195,21 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
   }, [decide, close]);
 
   const handleDismiss = useCallback(() => {
-    // Closing the question is "Not now"; closing the blocked face is "Done".
+    // Closing the question is "Not now"; closing a signed-up face is "Done".
     if (phase === 'ask') handleNotNow();
     else close();
   }, [phase, handleNotNow, close]);
 
   const handleOpenSettings = useCallback(() => {
     close();
+    if (phase === 'channelOff') {
+      void openOffersChannelSettings();
+      return;
+    }
     Linking.openSettings().catch((error: unknown) => {
       Logger.warn('[FavoriteBackConsent] Could not open the phone settings', {}, error as Error);
     });
-  }, [close]);
+  }, [phase, close]);
 
   const handleYesPress = useCallback(() => {
     void handleYes();
@@ -198,8 +217,8 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
 
   return (
     <FavoriteBackSheet
-      visible={phase === 'ask' || phase === 'blocked'}
-      face={phase === 'blocked' ? 'blocked' : 'ask'}
+      visible={isVisible(phase)}
+      face={isVisible(phase) ? phase : 'ask'}
       canAsk={canAsk}
       pending={pending}
       onYes={handleYesPress}

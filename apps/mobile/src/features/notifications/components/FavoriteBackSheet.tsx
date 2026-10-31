@@ -9,6 +9,9 @@
  * - `blocked`: after "Yes" when the phone was already blocking the app's
  *   notifications, so Android cannot ask: "You're signed up", the notice, and
  *   "Open settings" / "Done".
+ * - `channelOff` (Android): after "Yes" with the app's notifications allowed
+ *   but the Offers channel off on the phone: "You're signed up", the channel
+ *   notice, and "Open phone settings" / "Done".
  *
  * DESIGN.md §13.5: a bottom sheet, `xl` top corners, black/50 scrim,
  * `accessibilityViewIsModal`, focus moved to the title. The scrim, Android
@@ -63,7 +66,16 @@ const PROMISES = [
   { icon: 'moon-outline', key: 'favoriteBack.sheet.promiseNight' },
 ] as const;
 
-type FavoriteBackSheetFace = 'ask' | 'blocked';
+type FavoriteBackSheetFace = 'ask' | 'blocked' | 'channelOff';
+
+/** The faces after "Yes" that say what still stops the alerts, and where to fix it. */
+const SIGNED_UP_FACES = {
+  blocked: { scope: 'app', openSettingsKey: 'favoriteBack.osOff.openSettings' },
+  channelOff: { scope: 'offersChannel', openSettingsKey: 'favoriteBack.channelOff.openSettings' },
+} as const satisfies Record<
+  Exclude<FavoriteBackSheetFace, 'ask'>,
+  { scope: 'app' | 'offersChannel'; openSettingsKey: string }
+>;
 
 export interface FavoriteBackSheetProps {
   visible: boolean;
@@ -76,6 +88,7 @@ export interface FavoriteBackSheetProps {
   onNotNow: () => void;
   /** Scrim, Android Back, swipe down. */
   onDismiss: () => void;
+  /** The phone's settings page for what the face says is off. */
   onOpenSettings: () => void;
   onDone: () => void;
 }
@@ -235,7 +248,10 @@ export const FavoriteBackSheet = memo<FavoriteBackSheetProps>(
                   </Text>
 
                   <View style={styles.notice}>
-                    <OsOffNotice testID='favorite-back-os-off' />
+                    <OsOffNotice
+                      testID='favorite-back-os-off'
+                      scope={SIGNED_UP_FACES[face].scope}
+                    />
                   </View>
 
                   <View style={styles.actions}>
@@ -246,7 +262,7 @@ export const FavoriteBackSheet = memo<FavoriteBackSheetProps>(
                       fullWidth
                       onPress={onOpenSettings}
                     >
-                      {t('favoriteBack.osOff.openSettings')}
+                      {t(SIGNED_UP_FACES[face].openSettingsKey)}
                     </Button>
                     <Button
                       testID='favorite-back-done'

@@ -1,7 +1,8 @@
 /**
  * Style matrix for the first-save consent sheet (owner pick: concept B): the
  * question with and without the "Next, your phone will ask" line, the saving
- * state, and the blocked face. Not a screenshot: see test-utils/visualMatrix.
+ * state, the blocked face and the Offers-channel face. Not a screenshot: see
+ * test-utils/visualMatrix.
  */
 
 import React from 'react';
@@ -45,4 +46,5 @@ describe('FavoriteBackSheet', () => {
   matrixSnapshot('ask, phone already decided', sheet({ canAsk: false }), CASES);
   matrixSnapshot('ask, saving', sheet({ pending: true }), CASES);
   matrixSnapshot('blocked', sheet({ face: 'blocked' }), CASES);
+  matrixSnapshot('Offers channel off', sheet({ face: 'channelOff' }), CASES);
 });

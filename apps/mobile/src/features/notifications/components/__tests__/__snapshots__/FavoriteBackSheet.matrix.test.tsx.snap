@@ -1,5 +1,493 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
+exports[`FavoriteBackSheet Offers channel off small-light-fr 1`] = `
+{
+  "Modal[0]/View[0]": {
+    "backgroundColor": "rgba(0, 0, 0, 0.5)",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/Text[1]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 9999,
+    "height": 48,
+    "marginBottom": 16,
+    "width": 48,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#1E4448",
+    "height": 24,
+    "textAlign": "center",
+    "width": 24,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]": {
+    "marginBottom": 24,
+    "marginTop": 16,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/Icon[0]": {
+    "@color": "#1E4448",
+    "height": 20,
+    "marginTop": 2,
+    "textAlign": "center",
+    "width": 20,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/View[0]/View[0]": {
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 9999,
+    "height": 4,
+    "width": 32,
+  },
+  "favorite-back-done": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-handle": {
+    "minHeight": 44,
+  },
+  "favorite-back-open-settings": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-os-off": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 12,
+    "flexDirection": "row",
+    "padding": 16,
+  },
+  "favorite-back-sheet": {
+    "backgroundColor": "#FAFAFA",
+    "paddingBottom": 48,
+    "paddingHorizontal": 24,
+  },
+}
+`;
+
+exports[`FavoriteBackSheet Offers channel off standard-dark-en 1`] = `
+{
+  "Modal[0]/View[0]": {
+    "backgroundColor": "rgba(0, 0, 0, 0.5)",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/Text[1]": {
+    "color": "#EEEEEE",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 9999,
+    "height": 48,
+    "marginBottom": 16,
+    "width": 48,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#54ACB5",
+    "height": 24,
+    "textAlign": "center",
+    "width": 24,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]": {
+    "marginBottom": 24,
+    "marginTop": 16,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/Icon[0]": {
+    "@color": "#54ACB5",
+    "height": 20,
+    "marginTop": 2,
+    "textAlign": "center",
+    "width": 20,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[0]": {
+    "color": "#EEEEEE",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[1]": {
+    "color": "#BDBDBD",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#212121",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]/Text[0]": {
+    "color": "#54ACB5",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/View[0]/View[0]": {
+    "backgroundColor": "#616161",
+    "borderRadius": 9999,
+    "height": 4,
+    "width": 32,
+  },
+  "favorite-back-done": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-handle": {
+    "minHeight": 44,
+  },
+  "favorite-back-open-settings": {
+    "backgroundColor": "#54ACB5",
+    "borderColor": "#54ACB5",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-os-off": {
+    "backgroundColor": "#0B1819",
+    "borderRadius": 12,
+    "flexDirection": "row",
+    "padding": 16,
+  },
+  "favorite-back-sheet": {
+    "backgroundColor": "#1E1E1E",
+    "paddingBottom": 48,
+    "paddingHorizontal": 24,
+  },
+}
+`;
+
+exports[`FavoriteBackSheet Offers channel off standard-light-ar 1`] = `
+{
+  "Modal[0]/View[0]": {
+    "backgroundColor": "rgba(0, 0, 0, 0.5)",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/Text[1]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 9999,
+    "height": 48,
+    "marginBottom": 16,
+    "width": 48,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#1E4448",
+    "height": 24,
+    "textAlign": "center",
+    "width": 24,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]": {
+    "marginBottom": 24,
+    "marginTop": 16,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/Icon[0]": {
+    "@color": "#1E4448",
+    "height": 20,
+    "marginTop": 2,
+    "textAlign": "center",
+    "width": 20,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/View[0]/View[0]": {
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 9999,
+    "height": 4,
+    "width": 32,
+  },
+  "favorite-back-done": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-handle": {
+    "minHeight": 44,
+  },
+  "favorite-back-open-settings": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-os-off": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 12,
+    "flexDirection": "row",
+    "padding": 16,
+  },
+  "favorite-back-sheet": {
+    "backgroundColor": "#FAFAFA",
+    "paddingBottom": 48,
+    "paddingHorizontal": 24,
+  },
+}
+`;
+
+exports[`FavoriteBackSheet Offers channel off standard-light-en 1`] = `
+{
+  "Modal[0]/View[0]": {
+    "backgroundColor": "rgba(0, 0, 0, 0.5)",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/Text[1]": {
+    "color": "#424242",
+    "fontSize": 20,
+    "fontWeight": "700",
+    "letterSpacing": 0,
+    "lineHeight": 28,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 9999,
+    "height": 48,
+    "marginBottom": 16,
+    "width": 48,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[0]/View[0]/Icon[0]": {
+    "@color": "#1E4448",
+    "height": 24,
+    "textAlign": "center",
+    "width": 24,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]": {
+    "marginBottom": 24,
+    "marginTop": 16,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[0]/Icon[0]": {
+    "@color": "#1E4448",
+    "height": 20,
+    "marginTop": 2,
+    "textAlign": "center",
+    "width": 20,
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[0]": {
+    "color": "#424242",
+    "fontSize": 14,
+    "fontWeight": "500",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[2]/View[0]/View[1]/Text[1]": {
+    "color": "#616161",
+    "fontSize": 14,
+    "fontWeight": "400",
+    "letterSpacing": 0,
+    "lineHeight": 21,
+    "textAlign": "left",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[0]/View[0]/View[0]/Text[0]": {
+    "color": "#FFFFFF",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]": {
+    "flexDirection": "row",
+  },
+  "Modal[0]/View[0]/View[1]/RCTScrollView[1]/View[0]/View[3]/View[1]/View[0]/View[0]/Text[0]": {
+    "color": "#1E4448",
+    "fontSize": 14,
+    "fontWeight": "600",
+    "letterSpacing": 0.25,
+    "lineHeight": 20,
+    "textAlign": "center",
+  },
+  "Modal[0]/View[0]/View[1]/View[0]/View[0]": {
+    "backgroundColor": "#E0E0E0",
+    "borderRadius": 9999,
+    "height": 4,
+    "width": 32,
+  },
+  "favorite-back-done": {
+    "backgroundColor": "transparent",
+    "borderColor": "transparent",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-handle": {
+    "minHeight": 44,
+  },
+  "favorite-back-open-settings": {
+    "backgroundColor": "#1E4448",
+    "borderColor": "#1E4448",
+    "borderRadius": 8,
+    "borderWidth": 1,
+    "flexDirection": "row",
+    "minHeight": 48,
+    "opacity": 1,
+    "paddingHorizontal": 24,
+    "paddingVertical": 8,
+    "width": "100%",
+  },
+  "favorite-back-os-off": {
+    "backgroundColor": "#C2DDE0",
+    "borderRadius": 12,
+    "flexDirection": "row",
+    "padding": 16,
+  },
+  "favorite-back-sheet": {
+    "backgroundColor": "#FAFAFA",
+    "paddingBottom": 48,
+    "paddingHorizontal": 24,
+  },
+}
+`;
+
 exports[`FavoriteBackSheet ask, Android will ask next small-light-fr 1`] = `
 {
   "Modal[0]/View[0]": {

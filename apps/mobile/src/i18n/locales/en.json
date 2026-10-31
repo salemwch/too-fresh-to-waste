@@ -2121,6 +2121,11 @@
       "openSettings": "Open settings",
       "allow": "Allow notifications"
     },
+    "channelOff": {
+      "body": "Offers notifications are off on this phone.",
+      "hint": "Your phone hides offer alerts, so the heads-up cannot reach you.",
+      "openSettings": "Open phone settings"
+    },
     "answerFailed": "Could not save your choice. Try again."
   },
   "notificationAccess": {

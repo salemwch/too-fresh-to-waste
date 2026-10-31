@@ -18,6 +18,14 @@
  * "Open settings" when only the phone's settings can change it. Re-checked on
  * focus, on resume and after each ask. A device without notification
  * permission shows no notice.
+ *
+ * Android, notifications allowed for the app (both the permission read and
+ * the channel reading's own `appEnabled` say so: the two reads are separate
+ * and either can be the stale one), the switch on, and the Offers channel
+ * turned off on the phone: a notice saying so, with "Open phone settings"
+ * (the channel's page; never a permission prompt). The switch shows the
+ * server's preference whatever the channel says. Re-read on focus and on
+ * resume; a failed read shows nothing (never claims "off"). Nothing on iOS.
  */
 
 import React, { memo, useCallback, useState } from 'react';
@@ -35,10 +43,12 @@ import { showErrorToast } from '@/utils/toast';
 
 import { useDecideFavoriteBack, useFavoriteBackConsent } from '../hooks/useFavoriteBackConsent';
 import { useNotificationPermission } from '../hooks/useNotificationPermission';
+import { useOffersChannelState } from '../hooks/useOffersChannelState';
 import {
   askNotificationPermission,
   readNotificationPermission,
 } from '../services/notificationPermission';
+import { isOffersChannelOff, openOffersChannelSettings } from '../services/offersChannel';
 import { reportOsPermissionIfChanged } from '../services/osPermissionReport';
 
 import { OsOffNotice } from './OsOffNotice';
@@ -71,6 +81,9 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
 
     /** The value the user just chose, shown until the server answers. */
     const [chosen, setChosen] = useState<boolean | null>(null);
+    const isOn = chosen ?? (granted && offersPush !== false);
+    const appAllowed = permission?.access === 'allowed';
+    const offersChannel = useOffersChannelState(isConsumer && granted && appAllowed);
 
     /** Android's dialog, then the answer to the server and on screen. */
     const askAndReport = useCallback(async () => {
@@ -108,6 +121,10 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
       });
     }, []);
 
+    const handleOpenChannelSettings = useCallback(() => {
+      void openOffersChannelSettings();
+    }, []);
+
     const { refetch } = consent;
     const handleRetry = useCallback(() => {
       void refetch();
@@ -115,12 +132,14 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
 
     if (!isConsumer) return null;
 
-    const isOn = chosen ?? (granted && offersPush !== false);
     // The permission is read only while the consent is granted (null otherwise).
     const osOff =
       permission?.access === 'askable' || permission?.access === 'blocked'
         ? permission.access
         : null;
+    // Read only while the permission says allowed (app-wide off is the notice
+    // above); the reading's own appEnabled guards a permission read that lags.
+    const channelOff = appAllowed && isOn && pushEnabled && isOffersChannelOff(offersChannel);
 
     let control: React.ReactNode;
     if (consent.data !== undefined) {
@@ -197,6 +216,21 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
                 {t('favoriteBack.osOff.openSettings')}
               </Button>
             )}
+          </View>
+        )}
+
+        {channelOff && (
+          <View style={styles.osOff}>
+            <OsOffNotice testID='favorite-back-channel-off' scope='offersChannel' />
+            <Button
+              testID='favorite-back-channel-open'
+              variant='outline'
+              size='lg'
+              fullWidth
+              onPress={handleOpenChannelSettings}
+            >
+              {t('favoriteBack.channelOff.openSettings')}
+            </Button>
           </View>
         )}
       </View>

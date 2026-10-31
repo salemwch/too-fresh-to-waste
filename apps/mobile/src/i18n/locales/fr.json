@@ -2201,6 +2201,11 @@
       "openSettings": "Ouvrir les réglages",
       "allow": "Autoriser les notifications"
     },
+    "channelOff": {
+      "body": "Les notifications d’offres sont désactivées sur ce téléphone.",
+      "hint": "Votre téléphone masque les alertes d’offres, l’alerte ne peut donc pas vous parvenir.",
+      "openSettings": "Ouvrir les réglages du téléphone"
+    },
     "answerFailed": "Impossible d’enregistrer votre choix. Réessayez."
   },
   "notificationAccess": {

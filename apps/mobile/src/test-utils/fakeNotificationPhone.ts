@@ -27,9 +27,23 @@
  *       jest.requireActual('@/test-utils/fakeNotificationPhone').permissionsModule);
  *
  * and picks a phone with `givenPhone` in each test.
+ *
+ * The phone's notification channels are the app's NotificationChannels
+ * module (NotificationChannelsModule.kt, read, not run). The state is the
+ * channel's own: below API 26 `unsupported`; no channel `unknown`/`missing`;
+ * importance NONE `disabled`/`channel` (MIN and LOW still show: `enabled`);
+ * API 28+ a blocked group `disabled`/`group`; else `enabled`. Beside it,
+ * `appEnabled`: the app-wide switch (on this fake, the permission granted).
+ * A suite that reads them
+ * loads the real wrapper over this module:
+ *
+ *     jest.mock('@/native/NotificationChannels', () =>
+ *       jest.requireActual('@/test-utils/fakeNotificationPhone').channelsWrapper());
  */
 
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
+
+import { NotificationAndroidChannel } from '@foodwaste/shared';
 
 import type { NotificationsResponse, PermissionStatus, Rationale } from 'react-native-permissions';
 
@@ -45,6 +59,12 @@ const { RESULTS } = jest.requireActual<{ RESULTS: Readonly<Record<ResultName, Pe
  */
 type PhoneState = 'granted' | 'notAsked' | 'refusedOnce' | 'refusedForGood';
 
+/** A channel's importance as the user left it in the phone's settings. */
+type Importance = 'none' | 'min' | 'low' | 'default' | 'high';
+
+/** The Offers channel on the phone; `missing` when the app never created it. */
+type FakeChannel = { importance: Importance; groupBlocked?: boolean } | 'missing';
+
 export interface PhoneOptions {
   os?: 'android' | 'ios';
   /** Android API level; 33 is Android 13. */
@@ -54,6 +74,8 @@ export interface PhoneOptions {
   answer?: 'allow' | 'deny';
   /** A device without notification support (`unavailable`). */
   unsupported?: boolean;
+  /** The Offers channel (default: as the app creates it, importance default). */
+  offersChannel?: FakeChannel;
 }
 
 export interface FakePhone {
@@ -67,6 +89,8 @@ export interface FakePhone {
   holdDialog: boolean;
   /** The user answers the dialog held open (`answer` decides how). */
   closeDialog: () => void;
+  /** The Offers channel; the user changes it in the phone's settings. */
+  offersChannel: FakeChannel;
 }
 
 interface Phone extends FakePhone {
@@ -159,8 +183,53 @@ export function givenPhone(options: PhoneOptions): FakePhone {
     rationales: 0,
     holdDialog: false,
     closeDialog: () => undefined,
+    offersChannel: options.offersChannel ?? { importance: 'default' },
   };
   jest.replaceProperty(Platform, 'OS', os);
   Object.defineProperty(Platform, 'Version', { configurable: true, get: () => api });
   return phone;
+}
+
+/** What NotificationChannelsModule.getChannelState answers on this phone. */
+function channelState(
+  p: Phone,
+  channelId: string,
+): { state: string; reason?: string; appEnabled: boolean } {
+  return { ...ownState(p, channelId), appEnabled: p.state === 'granted' };
+}
+
+/** The channel's own state, whatever the app-wide switch says. */
+function ownState(p: Phone, channelId: string): { state: string; reason?: string } {
+  if (p.api < 26) return { state: 'unsupported' };
+  const channel: FakeChannel =
+    channelId === NotificationAndroidChannel.OFFERS
+      ? p.offersChannel
+      : channelId === NotificationAndroidChannel.DEFAULT
+        ? { importance: 'high' }
+        : 'missing';
+  if (channel === 'missing') return { state: 'unknown', reason: 'missing' };
+  if (channel.importance === 'none') return { state: 'disabled', reason: 'channel' };
+  if (p.api >= 28 && channel.groupBlocked === true) return { state: 'disabled', reason: 'group' };
+  return { state: 'enabled' };
+}
+
+/**
+ * The app's NotificationChannels module on this phone; each call can still be
+ * overridden with `mockRejectedValueOnce`.
+ * @public read through `jest.requireActual`, which knip cannot follow.
+ */
+export const channelsModule = {
+  getChannelState: jest.fn(async (channelId: string) => channelState(current(), channelId)),
+  openChannelSettings: jest.fn(async (_channelId: string) => true),
+};
+
+/**
+ * The real JS wrapper (`@/native/NotificationChannels`) over `channelsModule`.
+ * @public read through `jest.requireActual`, which knip cannot follow.
+ */
+export function channelsWrapper(): typeof import('@/native/NotificationChannels') {
+  (NativeModules as Record<string, unknown>)['NotificationChannels'] = channelsModule;
+  return jest.requireActual<typeof import('@/native/NotificationChannels')>(
+    '@/native/NotificationChannels',
+  );
 }

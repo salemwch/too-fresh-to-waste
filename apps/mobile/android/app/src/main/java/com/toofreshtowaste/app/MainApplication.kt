@@ -23,6 +23,7 @@ class MainApplication : Application(), ReactApplication {
               add(NitroModulesPackage())
               add(ScreenCapturePackage())
               add(LastKnownLocationPackage())
+              add(NotificationChannelsPackage())
             },
     )
   }

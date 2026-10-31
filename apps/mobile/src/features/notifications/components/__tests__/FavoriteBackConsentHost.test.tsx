@@ -34,6 +34,10 @@ jest.mock(
   () => jest.requireActual('@/test-utils/fakeNotificationPhone').permissionsModule,
 );
 
+jest.mock('@/native/NotificationChannels', () =>
+  jest.requireActual('@/test-utils/fakeNotificationPhone').channelsWrapper(),
+);
+
 let mockRole: string | undefined = 'consumer';
 jest.mock('@/hooks/redux', () => ({
   useAppSelector: (fn: (s: unknown) => unknown) => fn({ auth: { user: { role: mockRole } } }),
@@ -63,7 +67,14 @@ import { checkNotifications, requestNotifications } from 'react-native-permissio
 
 import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
 import { mmkvStorage } from '@/storage/mmkv';
-import { givenPhone, type FakePhone, type PhoneOptions } from '@/test-utils/fakeNotificationPhone';
+import { NotificationAndroidChannel } from '@foodwaste/shared';
+
+import {
+  channelsModule,
+  givenPhone,
+  type FakePhone,
+  type PhoneOptions,
+} from '@/test-utils/fakeNotificationPhone';
 
 import { favoriteBackPrompt, type FocusReturn } from '../../services/favoriteBackPrompt';
 import { FavoriteBackConsentHost } from '../FavoriteBackConsentHost';
@@ -71,6 +82,8 @@ import { FavoriteBackSheet, isSwipeDismiss } from '../FavoriteBackSheet';
 
 const mockCheck = checkNotifications as jest.Mock;
 const mockRequest = requestNotifications as jest.Mock;
+const mockGetChannelState = channelsModule.getChannelState as jest.Mock;
+const mockOpenChannelSettings = channelsModule.openChannelSettings as jest.Mock;
 
 const copy = en.favoriteBack;
 const consentReply = (status: string, promptEligible: boolean) => ({
@@ -367,6 +380,117 @@ describe('"Yes, tell me"', () => {
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
     expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull();
     expect(screen.queryByText(copy.osOff.body)).toBeNull();
+  });
+
+  describe('allowed, but the Offers channel is off on the phone (Android)', () => {
+    async function expectChannelFace(): Promise<void> {
+      await screen.findByText(copy.sheet.blockedTitle);
+      expect(screen.getByText(copy.channelOff.body)).toBeTruthy();
+      expect(screen.getByText(copy.channelOff.hint)).toBeTruthy();
+      // The app-wide notice and its "Open settings" would say the wrong thing.
+      expect(screen.queryByText(copy.osOff.body)).toBeNull();
+      expect(screen.queryByText(copy.osOff.openSettings)).toBeNull();
+      expect(screen.getByText(copy.channelOff.openSettings)).toBeTruthy();
+    }
+
+    it.each<[string, PhoneOptions]>([
+      [
+        'already allowed, the channel turned off',
+        { state: 'granted', offersChannel: { importance: 'none' } },
+      ],
+      [
+        'already allowed, its group blocked (API 28+)',
+        { state: 'granted', offersChannel: { importance: 'default', groupBlocked: true } },
+      ],
+      [
+        "allowed in Android's dialog, the channel turned off",
+        { state: 'notAsked', answer: 'allow', offersChannel: { importance: 'none' } },
+      ],
+    ])(
+      '%s: the channel notice and "Open phone settings" (the channel page)',
+      async (_l, options) => {
+        await openSheet(options);
+        fireEvent.press(screen.getByTestId('favorite-back-yes'));
+        await expectChannelFace();
+        expect(putBodies().map(b => b['decision'])).toEqual(['granted']);
+
+        fireEvent.press(screen.getByTestId('favorite-back-open-settings'));
+        await settle(() =>
+          expect(mockOpenChannelSettings).toHaveBeenCalledWith(NotificationAndroidChannel.OFFERS),
+        );
+        expect(Linking.openSettings).not.toHaveBeenCalled();
+        await settle(() => expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull());
+      },
+    );
+
+    it.each([
+      ['answers false', () => mockOpenChannelSettings.mockResolvedValueOnce(false)],
+      [
+        'throws',
+        () => mockOpenChannelSettings.mockRejectedValueOnce(new Error('SecurityException')),
+      ],
+    ])("falls back to the app's settings when the channel page %s", async (_l, given) => {
+      given();
+      await openSheet({ state: 'granted', offersChannel: { importance: 'none' } });
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+      await expectChannelFace();
+
+      fireEvent.press(screen.getByTestId('favorite-back-open-settings'));
+      await settle(() => expect(Linking.openSettings).toHaveBeenCalledTimes(1));
+    });
+
+    it('"Done" closes it without a "not now"', async () => {
+      await openSheet({ state: 'granted', offersChannel: { importance: 'none' } });
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+      await expectChannelFace();
+
+      fireEvent.press(screen.getByTestId('favorite-back-done'));
+      await settle(() => expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull());
+      expect(putBodies().map(b => b['decision'])).toEqual(['granted']);
+    });
+
+    it.each<[string, PhoneOptions, (() => void) | undefined]>([
+      ['the channel as the app made it', { state: 'granted' }, undefined],
+      [
+        'the channel importance LOW (still shown)',
+        { state: 'granted', offersChannel: { importance: 'low' } },
+        undefined,
+      ],
+      [
+        'the channel missing (cannot tell)',
+        { state: 'granted', offersChannel: 'missing' },
+        undefined,
+      ],
+      [
+        'the channel read fails',
+        { state: 'granted', offersChannel: { importance: 'none' } },
+        () => mockGetChannelState.mockRejectedValueOnce(new Error('native')),
+      ],
+      [
+        "Don't allow in Android's dialog (the whole app is off: nothing more to show)",
+        { state: 'notAsked', answer: 'deny', offersChannel: { importance: 'none' } },
+        undefined,
+      ],
+      ['iOS', { os: 'ios', state: 'granted' }, undefined],
+    ])('just closes when %s', async (_l, options, given) => {
+      await openSheet(options);
+      given?.();
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+      await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+      });
+      expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull();
+      expect(screen.queryByText(copy.channelOff.body)).toBeNull();
+    });
+
+    it('the app-wide block wins: a phone already blocking shows the app notice, not the channel one', async () => {
+      await openSheet({ api: 31, state: 'refusedForGood', offersChannel: { importance: 'none' } });
+      fireEvent.press(screen.getByTestId('favorite-back-yes'));
+      await screen.findByText(copy.sheet.blockedTitle);
+      expect(screen.getByText(copy.osOff.body)).toBeTruthy();
+      expect(screen.queryByText(copy.channelOff.body)).toBeNull();
+    });
   });
 
   it('"Done" and a dismissal of the blocked face close it without a "not now"', async () => {

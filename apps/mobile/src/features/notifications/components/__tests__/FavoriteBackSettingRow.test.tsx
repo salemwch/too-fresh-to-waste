@@ -2,11 +2,16 @@
  * Settings: "Saved offers back in stock". The consent read and answer run
  * over the HTTP client (real service, query, mutation); the phone is
  * `fakeNotificationPhone` (only what react-native-permissions 5.6.2 answers:
- * on Android a check never says `blocked`); focus and resume are driven by
- * hand.
+ * on Android a check never says `blocked`), with the app's NotificationChannels
+ * module behind the real wrapper; focus and resume are driven by hand.
  */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+  notifyManager,
+} from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { AppState, Linking, type AppStateStatus } from 'react-native';
@@ -29,6 +34,14 @@ jest.mock(
   () => jest.requireActual('@/test-utils/fakeNotificationPhone').permissionsModule,
 );
 
+jest.mock('@/native/NotificationChannels', () =>
+  jest.requireActual('@/test-utils/fakeNotificationPhone').channelsWrapper(),
+);
+
+jest.mock('@react-native-community/netinfo', () => ({
+  addEventListener: jest.fn(() => jest.fn()),
+}));
+
 const mockReport = jest.fn(() => Promise.resolve());
 jest.mock('../../services/osPermissionReport', () => ({
   reportOsPermissionIfChanged: () => mockReport(),
@@ -39,17 +52,19 @@ jest.mock('@/hooks/redux', () => ({
   useAppSelector: (fn: (s: unknown) => unknown) => fn({ auth: { user: { role: mockRole } } }),
 }));
 
-/** Screen focus, driven by the test: each `focus()` runs the registered effect again. */
-let mockFocusEffect: (() => void | (() => void)) | null = null;
+/** Screen focus, driven by the test: each `focus()` runs every registered effect again. */
+const mockFocusEffects = new Map<object, () => void | (() => void)>();
 jest.mock('@react-navigation/native', () => {
-  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  const { useEffect, useRef } = jest.requireActual<typeof import('react')>('react');
   return {
     useFocusEffect: (effect: () => void | (() => void)) => {
-      mockFocusEffect = effect;
+      const site = useRef({}).current;
+      mockFocusEffects.set(site, effect);
       useEffect(() => effect(), [effect]);
     },
   };
 });
+const focus = () => mockFocusEffects.forEach(effect => effect());
 
 const mockErrorToast = jest.fn();
 jest.mock('@/utils/toast', () => ({
@@ -62,13 +77,31 @@ jest.mock('@/utils/logger', () => ({
 
 import { checkNotifications } from 'react-native-permissions';
 
+import { NotificationAndroidChannel } from '@foodwaste/shared';
+
 import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
+import { Freshness } from '@/lib/react-query/freshness';
+import { initializePlatformManagers } from '@/lib/react-query/platformSetup';
 import { mmkvStorage } from '@/storage/mmkv';
-import { givenPhone, type FakePhone, type PhoneOptions } from '@/test-utils/fakeNotificationPhone';
+import {
+  channelsModule,
+  givenPhone,
+  type FakePhone,
+  type PhoneOptions,
+} from '@/test-utils/fakeNotificationPhone';
 
 import { FavoriteBackSettingRow } from '../FavoriteBackSettingRow';
 
+/*
+ * Query results reach the row at once instead of on TanStack's setTimeout(0)
+ * batch, so a read that lands just after a test's last act (the channel read
+ * follows the permission read) renders inside it, not after it.
+ */
+notifyManager.setScheduler(callback => callback());
+
 const mockCheck = checkNotifications as jest.Mock;
+const mockGetChannelState = channelsModule.getChannelState as jest.Mock;
+const mockOpenChannelSettings = channelsModule.openChannelSettings as jest.Mock;
 let phone: FakePhone;
 const reply = (status: string) => ({
   data: { data: { favoriteBack: { status, promptEligible: false } } },
@@ -81,7 +114,7 @@ const onOffersPushChange = jest.fn();
 beforeEach(() => {
   jest.clearAllMocks();
   mockRole = 'consumer';
-  mockFocusEffect = null;
+  mockFocusEffects.clear();
   appStateListeners = [];
   mockGet.mockResolvedValue(reply('granted'));
   mmkvStorage.remove(PERMISSION_REQUEST_RECORD_KEY);
@@ -448,9 +481,222 @@ describe('notifications off for the app while the consent is granted', () => {
     expect(osOffNotice()).toBeNull();
 
     phone.state = 'refusedOnce';
-    act(() => {
-      mockFocusEffect?.();
-    });
+    act(() => focus());
     await settle(() => expect(osOffNotice()).toBeTruthy());
+  });
+});
+
+describe('the Offers channel turned off on the phone (Android, notifications allowed)', () => {
+  const channelNotice = () => screen.queryByText(en.favoriteBack.channelOff.body);
+  const channelReads = () => mockGetChannelState.mock.calls.length;
+  /** Lets the row's reads settle when nothing on screen is expected to change. */
+  const quiet = async () => {
+    await settle(() => expect(mockCheck).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+  };
+
+  it.each([
+    ['turned off', { importance: 'none' }],
+    ['its group blocked (API 28+)', { importance: 'default', groupBlocked: true }],
+  ] as const)(
+    '%s: the notice, its reason and "Open phone settings"; the switch stays on',
+    async (_l, channel) => {
+      phone = givenPhone({ state: 'granted', offersChannel: channel });
+      renderRow();
+      await settle(() => expect(channelNotice()).toBeTruthy());
+      expect(screen.getByText(en.favoriteBack.channelOff.hint)).toBeTruthy();
+      expect(screen.getByText(en.favoriteBack.channelOff.openSettings)).toBeTruthy();
+      expect(osOffNotice()).toBeNull();
+      expect(switchProps().value).toBe(true);
+      expect(mockPut).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['as the app made it', { state: 'granted' }],
+    ['importance LOW (still shown)', { state: 'granted', offersChannel: { importance: 'low' } }],
+    ['importance MIN (still shown)', { state: 'granted', offersChannel: { importance: 'min' } }],
+    ['missing (cannot tell)', { state: 'granted', offersChannel: 'missing' }],
+    ['Android 7.1, no channels', { api: 25, state: 'granted' }],
+  ] as [string, PhoneOptions][])('%s: no notice', async (_l, options) => {
+    phone = givenPhone(options);
+    renderRow();
+    await settle(() => expect(channelReads()).toBeGreaterThan(0));
+    await quiet();
+    expect(channelNotice()).toBeNull();
+  });
+
+  it('opens the channel page, asks no permission and changes nothing', async () => {
+    phone = givenPhone({ state: 'granted', offersChannel: { importance: 'none' } });
+    renderRow();
+    await settle(() => expect(channelNotice()).toBeTruthy());
+
+    fireEvent.press(screen.getByTestId('favorite-back-channel-open'));
+    await settle(() =>
+      expect(channelsModule.openChannelSettings).toHaveBeenCalledWith(
+        NotificationAndroidChannel.OFFERS,
+      ),
+    );
+    expect(Linking.openSettings).not.toHaveBeenCalled();
+    expect(phone.dialogs).toBe(0);
+    expect(mockPut).not.toHaveBeenCalled();
+  });
+
+  it('leaves after the user turns the channel back on and returns: one read per resume', async () => {
+    phone = givenPhone({ state: 'granted', offersChannel: { importance: 'none' } });
+    renderRow();
+    await settle(() => expect(channelNotice()).toBeTruthy());
+    const before = channelReads();
+
+    phone.offersChannel = { importance: 'default' };
+    act(() => appStateListeners.forEach(l => l('active')));
+    await settle(() => expect(channelNotice()).toBeNull());
+    expect(channelReads()).toBe(before + 1);
+  });
+
+  it('a resume while a read is still running joins it instead of reading again', async () => {
+    renderRow();
+    await quiet();
+    const before = channelReads();
+    let answer!: (reading: { state: string }) => void;
+    mockGetChannelState.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+
+    act(() => appStateListeners.forEach(l => l('active')));
+    act(() => appStateListeners.forEach(l => l('active')));
+    await act(async () => answer({ state: 'enabled' }));
+    await quiet();
+    expect(channelReads()).toBe(before + 1);
+  });
+
+  it('does not re-read the channel on leaving the app', async () => {
+    renderRow();
+    await settle(() => expect(channelReads()).toBeGreaterThan(0));
+    const before = channelReads();
+    act(() => appStateListeners.forEach(l => l('background')));
+    await act(async () => undefined);
+    expect(channelReads()).toBe(before);
+  });
+
+  it('appears when the channel was turned off while away, on screen focus', async () => {
+    renderRow();
+    await settle(() => expect(channelReads()).toBeGreaterThan(0));
+    await quiet();
+    expect(channelNotice()).toBeNull();
+
+    phone.offersChannel = { importance: 'none' };
+    act(() => focus());
+    await settle(() => expect(channelNotice()).toBeTruthy());
+  });
+
+  it('reads once when the screen opens (the first focus is the mount)', async () => {
+    renderRow();
+    await quiet();
+    expect(channelReads()).toBe(1);
+  });
+
+  it('a reading that says the whole app is off never shows it (the permission read can lag behind it on resume)', async () => {
+    // The permission read still says allowed; the channel read already sees the app-wide block.
+    phone = givenPhone({ state: 'granted', offersChannel: { importance: 'none' } });
+    mockGetChannelState.mockResolvedValueOnce({
+      state: 'disabled',
+      reason: 'channel',
+      appEnabled: false,
+    });
+    renderRow();
+    await settle(() => expect(channelReads()).toBeGreaterThan(0));
+    await quiet();
+    expect(channelNotice()).toBeNull();
+    expect(osOffNotice()).toBeNull();
+  });
+
+  it.each([
+    ['answers false', () => mockOpenChannelSettings.mockResolvedValueOnce(false)],
+    [
+      'throws (an OEM page refused the caller)',
+      () => mockOpenChannelSettings.mockRejectedValueOnce(new Error('SecurityException')),
+    ],
+  ])("falls back to the app's settings when the module %s", async (_l, given) => {
+    phone = givenPhone({ state: 'granted', offersChannel: { importance: 'none' } });
+    given();
+    renderRow();
+    await settle(() => expect(channelNotice()).toBeTruthy());
+
+    fireEvent.press(screen.getByTestId('favorite-back-channel-open'));
+    await settle(() => expect(Linking.openSettings).toHaveBeenCalledTimes(1));
+  });
+
+  describe('with TanStack focus wired to AppState, as the app does (platformSetup.ts)', () => {
+    let cleanupManagers: () => void;
+    let clock: jest.SpyInstance<number, []> | undefined;
+    beforeEach(() => {
+      cleanupManagers = initializePlatformManagers();
+    });
+    afterEach(() => {
+      clock?.mockRestore();
+      clock = undefined;
+      cleanupManagers();
+      focusManager.setFocused(undefined);
+    });
+
+    it('one native read per resume, also when the last reading has gone stale', async () => {
+      phone = givenPhone({ state: 'granted', offersChannel: { importance: 'none' } });
+      renderRow();
+      await settle(() => expect(channelNotice()).toBeTruthy());
+      await quiet();
+      const before = channelReads();
+
+      act(() => appStateListeners.forEach(l => l('background')));
+      const later = Date.now() + Freshness.SHORT + 1;
+      clock = jest.spyOn(Date, 'now').mockReturnValue(later);
+      phone.offersChannel = { importance: 'default' };
+      act(() => appStateListeners.forEach(l => l('active')));
+      await settle(() => expect(channelNotice()).toBeNull());
+      await quiet();
+      expect(channelReads()).toBe(before + 1);
+    });
+  });
+
+  it('a failed read shows no notice', async () => {
+    phone = givenPhone({ state: 'granted', offersChannel: { importance: 'none' } });
+    mockGetChannelState.mockRejectedValueOnce(new Error('native'));
+    renderRow();
+    await settle(() => expect(channelReads()).toBe(1));
+    await quiet();
+    expect(channelNotice()).toBeNull();
+  });
+
+  it('notifications off for the whole app: the app notice only, the channel unread', async () => {
+    phone = givenPhone({ api: 31, state: 'refusedForGood', offersChannel: { importance: 'none' } });
+    renderRow();
+    await settle(() => expect(osOffNotice()).toBeTruthy());
+    await quiet();
+    expect(channelNotice()).toBeNull();
+    expect(channelReads()).toBe(0);
+  });
+
+  it('iOS: nothing read, nothing shown', async () => {
+    phone = givenPhone({ os: 'ios', state: 'granted' });
+    renderRow();
+    await quiet();
+    expect(channelReads()).toBe(0);
+    expect(channelNotice()).toBeNull();
+  });
+
+  it.each([
+    ['the consent is revoked', reply('revoked'), { pushEnabled: true, offersPush: true }],
+    ['the offers category is off', reply('granted'), { pushEnabled: true, offersPush: false }],
+    ['the master switch is off', reply('granted'), { pushEnabled: false, offersPush: true }],
+  ] as const)('no notice when %s (the switch is off)', async (_l, consent, props) => {
+    phone = givenPhone({ state: 'granted', offersChannel: { importance: 'none' } });
+    mockGet.mockResolvedValue(consent);
+    renderRow(props);
+    await settle(() => expect(theSwitch()).toBeTruthy());
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    expect(switchProps().value).toBe(false);
+    expect(channelNotice()).toBeNull();
   });
 });

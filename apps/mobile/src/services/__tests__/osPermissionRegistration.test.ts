@@ -5,12 +5,18 @@
  * equal value skipped, nothing while signed out, and the sign-out's DELETE
  * after any write in flight. The seam is the HTTP call (axios): the real
  * service, permission mapping and bookkeeping run; the phone is
- * `fakeNotificationPhone` (only what react-native-permissions 5.6.2 answers).
+ * `fakeNotificationPhone` (only what react-native-permissions 5.6.2 answers,
+ * and what the app's NotificationChannels module answers, behind the real
+ * JS wrapper).
  */
 
 jest.mock(
   'react-native-permissions',
   () => jest.requireActual('@/test-utils/fakeNotificationPhone').permissionsModule,
+);
+
+jest.mock('@/native/NotificationChannels', () =>
+  jest.requireActual('@/test-utils/fakeNotificationPhone').channelsWrapper(),
 );
 
 jest.mock('@/utils/logger', () => ({
@@ -53,6 +59,8 @@ jest.mock('axios', () => ({
 import { getToken } from '@react-native-firebase/messaging';
 import { checkNotifications } from 'react-native-permissions';
 
+import { OFFERS_CHANNEL_REPORT_INTERVAL_MS } from '@foodwaste/shared';
+
 import {
   clearDeviceRegistered,
   isDeviceRegistered,
@@ -60,7 +68,12 @@ import {
 } from '@/features/notifications/services/deviceRegistrationMarker';
 import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
 import { mmkvStorage } from '@/storage/mmkv';
-import { givenPhone, type FakePhone } from '@/test-utils/fakeNotificationPhone';
+import {
+  channelsModule,
+  givenPhone,
+  type FakePhone,
+  type PhoneOptions,
+} from '@/test-utils/fakeNotificationPhone';
 
 import {
   DEVICE_CALL_TIMEOUT_MS,
@@ -110,6 +123,11 @@ const sentTokens = () =>
 
 const sentPermissions = () =>
   mockPost.mock.calls.map(call => (call[1] as Record<string, unknown>)['osPermission']);
+
+const sentChannels = () =>
+  mockPost.mock.calls.map(call => (call[1] as Record<string, unknown>)['offersChannel']);
+
+const mockGetChannelState = channelsModule.getChannelState as jest.Mock;
 
 describe('registerTokenWithBackend', () => {
   it('sends the value it is given', async () => {
@@ -192,6 +210,223 @@ describe('reportOsPermissionIfChanged', () => {
     phone.state = 'refusedOnce';
     await service.reportOsPermissionIfChanged();
     expect(mockPost).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Offers channel (Android only)', () => {
+  describe('the sign-in registration sends what the phone does with it', () => {
+    it.each([
+      ['Android 7.1 (API 25, no channels)', { api: 25, state: 'granted' }, 'unsupported'],
+      ['the channel as the app made it', { state: 'granted' }, 'enabled'],
+      ['importance HIGH', { state: 'granted', offersChannel: { importance: 'high' } }, 'enabled'],
+      [
+        'importance LOW (still shown, quietly)',
+        { state: 'granted', offersChannel: { importance: 'low' } },
+        'enabled',
+      ],
+      [
+        'importance MIN (still shown, quietly)',
+        { state: 'granted', offersChannel: { importance: 'min' } },
+        'enabled',
+      ],
+      [
+        'the channel turned off',
+        { state: 'granted', offersChannel: { importance: 'none' } },
+        'disabled',
+      ],
+      [
+        'its group blocked (API 28+)',
+        { api: 28, state: 'granted', offersChannel: { importance: 'default', groupBlocked: true } },
+        'disabled',
+      ],
+      [
+        'a blocked group below API 28 (no group blocking there)',
+        { api: 27, state: 'granted', offersChannel: { importance: 'default', groupBlocked: true } },
+        'enabled',
+      ],
+      ['the channel missing', { state: 'granted', offersChannel: 'missing' }, 'unknown'],
+      // The channel's own state: the app-wide block is osPermission's to say.
+      [
+        'notifications off for the whole app, the channel as the app made it (Android 12)',
+        { api: 31, state: 'refusedForGood' },
+        'enabled',
+      ],
+      [
+        'notifications off for the whole app and the channel turned off (Android 12)',
+        { api: 31, state: 'refusedForGood', offersChannel: { importance: 'none' } },
+        'disabled',
+      ],
+    ] as [string, PhoneOptions, string][])('%s -> %s', async (_l, options, sent) => {
+      givenPhone(options);
+      await service.registerDevice();
+      expect(sentChannels()).toEqual([sent]);
+    });
+
+    it("Android 13+ never asked: still registered, permission denied, the channel's own state", async () => {
+      givenPhone({ state: 'notAsked' });
+      await service.registerDevice();
+      expect(mockPost.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ osPermission: 'denied', offersChannel: 'enabled' }),
+      );
+    });
+
+    it('an app-wide block with the permission unreadable never reads as the channel being off', async () => {
+      // The server keeps its earlier osPermission (say granted): a channel
+      // `disabled` here would turn an app-wide block into channel_off.
+      givenPhone({ api: 31, state: 'refusedForGood' });
+      mockCheck.mockRejectedValueOnce(new Error('native'));
+      await service.registerTokenWithBackend('tok');
+      expect(mockPost.mock.calls[0]?.[1]).not.toHaveProperty('osPermission');
+      expect(sentChannels()).toEqual(['enabled']);
+    });
+
+    it('iOS sends no offersChannel and asks no channel module', async () => {
+      givenPhone({ os: 'ios', state: 'granted' });
+      await service.registerDevice();
+      expect(mockPost.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ platform: 'ios', osPermission: 'granted' }),
+      );
+      expect(mockPost.mock.calls[0]?.[1]).not.toHaveProperty('offersChannel');
+      expect(mockGetChannelState).not.toHaveBeenCalled();
+    });
+
+    it('a channel that cannot be read is left out, never guessed', async () => {
+      mockGetChannelState.mockRejectedValueOnce(new Error('native'));
+      await service.registerDevice();
+      expect(mockPost.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ osPermission: 'granted' }),
+      );
+      expect(mockPost.mock.calls[0]?.[1]).not.toHaveProperty('offersChannel');
+    });
+  });
+
+  describe('reports', () => {
+    let now: number;
+    let clock: jest.SpyInstance<number, []>;
+    beforeEach(() => {
+      now = 1_800_000_000_000;
+      clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    });
+    afterEach(() => clock.mockRestore());
+
+    it('turned off in the phone settings, then back on: one report each', async () => {
+      await service.registerDevice();
+      mockPost.mockClear();
+
+      phone.offersChannel = { importance: 'none' };
+      await service.reportOsPermissionIfChanged();
+      await service.reportOsPermissionIfChanged();
+      phone.offersChannel = { importance: 'default' };
+      await service.reportOsPermissionIfChanged();
+
+      expect(sentChannels()).toEqual(['disabled', 'enabled']);
+      expect(sentPermissions()).toEqual(['granted', 'granted']);
+    });
+
+    it('unchanged and recent: nothing is sent', async () => {
+      await service.registerDevice();
+      mockPost.mockClear();
+      now += OFFERS_CHANNEL_REPORT_INTERVAL_MS - 1;
+      await service.reportOsPermissionIfChanged();
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it('unchanged for a day: sent again once, then not until the next day', async () => {
+      phone.offersChannel = { importance: 'none' };
+      await service.registerDevice();
+      mockPost.mockClear();
+
+      now += OFFERS_CHANNEL_REPORT_INTERVAL_MS;
+      await service.reportOsPermissionIfChanged();
+      await service.reportOsPermissionIfChanged();
+      expect(sentChannels()).toEqual(['disabled']);
+    });
+
+    it('the day counts from the last report the server took, not from a refused one', async () => {
+      await service.registerDevice();
+      mockPost.mockClear();
+      now += OFFERS_CHANNEL_REPORT_INTERVAL_MS;
+      mockPost.mockRejectedValueOnce(new Error('offline'));
+      await service.reportOsPermissionIfChanged();
+      await service.reportOsPermissionIfChanged();
+      expect(sentChannels()).toEqual(['enabled', 'enabled']);
+    });
+
+    it('a channel that cannot be read is no change: nothing is sent', async () => {
+      await service.registerDevice();
+      mockPost.mockClear();
+      phone.offersChannel = { importance: 'none' };
+      mockGetChannelState.mockRejectedValueOnce(new Error('native'));
+      await service.reportOsPermissionIfChanged();
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it('a registration that could not read the channel keeps what the server last took', async () => {
+      await service.registerDevice(); // enabled
+      await service.registerTokenWithBackend('fcm-token', 'granted', null); // e.g. a token refresh
+      mockPost.mockClear();
+      await service.reportOsPermissionIfChanged();
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it('a permission change with the channel unreadable sends the permission alone', async () => {
+      await service.registerDevice();
+      mockPost.mockClear();
+      phone.state = 'refusedOnce';
+      mockGetChannelState.mockRejectedValueOnce(new Error('native'));
+      await service.reportOsPermissionIfChanged();
+      expect(sentPermissions()).toEqual(['denied']);
+      expect(mockPost.mock.calls[0]?.[1]).not.toHaveProperty('offersChannel');
+    });
+
+    it("Android 13+ permission withdrawn: reported denied, with the channel's own state", async () => {
+      await service.registerDevice();
+      mockPost.mockClear();
+      phone.state = 'refusedOnce';
+      await service.reportOsPermissionIfChanged();
+      expect(mockPost.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ osPermission: 'denied', offersChannel: 'enabled' }),
+      );
+    });
+
+    it('iOS: no daily report and never an offersChannel', async () => {
+      givenPhone({ os: 'ios', state: 'granted' });
+      await service.registerDevice();
+      mockPost.mockClear();
+      now += OFFERS_CHANNEL_REPORT_INTERVAL_MS * 2;
+      await service.reportOsPermissionIfChanged();
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it('sign-out forgets it: the next account reports even the same state', async () => {
+      await service.registerDevice(); // account A: enabled
+      await signOut();
+      mockPost.mockClear();
+
+      // Account B's registration cannot read the channel.
+      mockGetChannelState.mockRejectedValueOnce(new Error('native'));
+      await service.registerDevice();
+      await service.reportOsPermissionIfChanged();
+      expect(sentChannels()).toEqual([undefined, 'enabled']);
+    });
+
+    it('a channel report landing after a sign-out does not count for the next account', async () => {
+      await service.registerDevice();
+      mockPost.mockClear();
+      phone.offersChannel = { importance: 'none' };
+      const release = heldPost();
+      void service.reportOsPermissionIfChanged(); // in flight: disabled
+      await flush();
+      const signedOut = signOut();
+      release();
+      await signedOut;
+
+      mockPost.mockClear();
+      mockGetChannelState.mockRejectedValueOnce(new Error('native'));
+      await service.registerDevice();
+      await service.reportOsPermissionIfChanged();
+      expect(sentChannels()).toEqual([undefined, 'disabled']);
+    });
   });
 });
 
@@ -582,14 +817,20 @@ describe('a refreshed FCM token', () => {
   });
   afterEach(() => service.cleanup());
 
-  it('is registered while signed in', async () => {
+  it('is registered while signed in, with the permission and the Offers channel read now', async () => {
     await service.registerDevice();
     mockPost.mockClear();
+    // The new token's hash is new to the server: it has no channel state for it yet.
+    phone.offersChannel = { importance: 'none' };
     refresh('new-token');
     await flush();
     await service.reportOsPermissionIfChanged();
     expect(mockPost.mock.calls[0]?.[1]).toEqual(
-      expect.objectContaining({ deviceToken: 'new-token' }),
+      expect.objectContaining({
+        deviceToken: 'new-token',
+        osPermission: 'granted',
+        offersChannel: 'disabled',
+      }),
     );
   });
 

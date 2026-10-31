@@ -34,6 +34,8 @@ import {
 import axios from 'axios';
 import { Platform } from 'react-native';
 
+import { OFFERS_CHANNEL_REPORT_INTERVAL_MS } from '@foodwaste/shared';
+
 import { environment } from '@/config/environment';
 import {
   clearDeviceRegistered,
@@ -45,6 +47,8 @@ import {
   type OsPermission,
 } from '@/features/notifications/services/notificationPermission';
 import { openFromNotification } from '@/features/notifications/services/notificationTap';
+import { readOffersChannel } from '@/features/notifications/services/offersChannel';
+import type { ChannelState } from '@/native/NotificationChannels';
 import type { NotificationNavData } from '@/navigation/navigationRef';
 import { SecureStorage } from '@/services/SecureStorage';
 import { Logger } from '@/utils/logger';
@@ -66,6 +70,17 @@ export const DEVICE_CALL_TIMEOUT_MS = 10_000;
  */
 export const SIGN_OUT_START_TIMEOUT_MS = 30_000;
 
+/**
+ * The Offers channel's own state now (Android); null on iOS or when it cannot
+ * be read: the field is then left out. An app-wide block is not sent here:
+ * it is `osPermission`'s to report, so a stale `granted` on the server never
+ * turns it into the channel being off.
+ */
+async function readOffersChannelState(): Promise<ChannelState | null> {
+  const reading = await readOffersChannel();
+  return reading?.state ?? null;
+}
+
 /** No caller cancels these calls: their time limit alone ends them. */
 const NEVER_CANCELLED = new AbortController().signal;
 
@@ -81,6 +96,8 @@ class NotificationService {
   private _tokenRefreshUnsubscribe: (() => void) | null = null;
   /** The osPermission the server last took in this sign-in; null until one is. */
   private _lastReportedOsPermission: OsPermission | null = null;
+  /** The Offers-channel state the server last took in this sign-in (Android), and when; null until one is. */
+  private _lastOffersChannelReport: { state: ChannelState; at: number } | null = null;
   /** Signed in (registerDevice) and not signed out since. */
   private _signedIn = false;
   /** Bumped at each sign-in and sign-out: work queued for an earlier one is dropped. */
@@ -138,7 +155,10 @@ class NotificationService {
 
   /**
    * Register the FCM token with the backend, with the phone's notification
-   * permission (`osPermission`; read now when the caller does not pass it).
+   * permission (`osPermission`) and, on Android, the Offers channel's state
+   * (`offersChannel`), each read now when the caller does not pass it
+   * (`undefined`). A value that cannot be read (`null` for the channel) is
+   * left out of the body, never guessed; iOS never sends `offersChannel`.
    * Backend stores it in NotificationPreference.deviceTokens / deviceState.
    * Endpoint: POST /notifications/device-token
    *
@@ -147,7 +167,11 @@ class NotificationService {
    *
    * @returns whether the server took it.
    */
-  async registerTokenWithBackend(token: string, osPermission?: OsPermission): Promise<boolean> {
+  async registerTokenWithBackend(
+    token: string,
+    osPermission?: OsPermission,
+    offersChannel?: ChannelState | null,
+  ): Promise<boolean> {
     const session = this._session;
     try {
       const accessToken = await SecureStorage.getAccessToken();
@@ -158,6 +182,7 @@ class NotificationService {
 
       // A failed read sends no osPermission rather than a guess.
       const permission = osPermission ?? (await readNotificationPermission())?.osPermission;
+      const channel = offersChannel === undefined ? await readOffersChannelState() : offersChannel;
 
       await axios.post(
         `${environment.api.baseUrl}/notifications/device-token`,
@@ -165,6 +190,7 @@ class NotificationService {
           deviceToken: token,
           platform: Platform.OS,
           ...(permission !== undefined && { osPermission: permission }),
+          ...(channel !== null && { offersChannel: channel }),
         },
         {
           headers: {
@@ -180,8 +206,11 @@ class NotificationService {
       this._fcmToken = token;
       markDeviceRegistered();
       // A sign-out meanwhile reset the bookkeeping: this answer belongs to the old sign-in.
-      if (permission !== undefined && session === this._session) {
-        this._lastReportedOsPermission = permission;
+      if (session === this._session) {
+        if (permission !== undefined) this._lastReportedOsPermission = permission;
+        if (channel !== null) {
+          this._lastOffersChannelReport = { state: channel, at: Date.now() };
+        }
       }
       Logger.info('[NotificationService] FCM token registered with backend');
       return true;
@@ -214,12 +243,15 @@ class NotificationService {
   }
 
   /**
-   * Re-register this device when the phone's permission differs from the last
-   * value the server took in this sign-in (the user changed it in the phone's
-   * settings, or answered Android's dialog). One write at a time, each reading
-   * the permission at its turn, so the newest read is sent last and a value
-   * already sent is skipped. Signed out, same
-   * value, unreadable permission or no token: nothing is sent.
+   * Re-register this device when the phone's permission, or on Android the
+   * Offers channel's state, differs from the last value the server took in
+   * this sign-in (the user changed it in the phone's settings, or answered
+   * Android's dialog), or when the channel state the server took is
+   * OFFERS_CHANNEL_REPORT_INTERVAL_MS old. One write at a time, each reading at its
+   * turn, so the newest read is sent last and a value already sent is
+   * skipped. Signed out, same values, unreadable permission or no token:
+   * nothing is sent. An unreadable channel is left out and never counts as a
+   * change.
    */
   reportOsPermissionIfChanged(): Promise<void> {
     if (!this._signedIn) return Promise.resolve();
@@ -228,13 +260,24 @@ class NotificationService {
     return this._enqueue(async () => {
       const permission = await readNotificationPermission();
       if (permission === null) return;
-      if (permission.osPermission === this._lastReportedOsPermission) return;
+      const channel = await readOffersChannelState();
+      if (!this._deviceStateChanged(permission.osPermission, channel)) return;
 
       const token = await this.getToken();
       // Signed out (or in again) since it was asked: it belongs to that sign-in.
       if (!token || session !== this._session) return;
-      await this.registerTokenWithBackend(token, permission.osPermission);
+      await this.registerTokenWithBackend(token, permission.osPermission, channel);
     });
+  }
+
+  /** Whether a report tells the server something it lacks, or refreshes a channel state grown old. */
+  private _deviceStateChanged(osPermission: OsPermission, channel: ChannelState | null): boolean {
+    if (osPermission !== this._lastReportedOsPermission) return true;
+    // iOS, or a failed read: nothing to compare and nothing to refresh.
+    if (channel === null) return false;
+    const last = this._lastOffersChannelReport;
+    if (last === null || channel !== last.state) return true;
+    return Date.now() - last.at >= OFFERS_CHANNEL_REPORT_INTERVAL_MS;
   }
 
   /**
@@ -275,6 +318,7 @@ class NotificationService {
     this._session += 1;
     this._signedIn = false;
     this._lastReportedOsPermission = null;
+    this._lastOffersChannelReport = null;
     const signingOut: SignOutInProgress = { accessToken, done: Promise.resolve() };
 
     signingOut.done = this._enqueue(async () => {
