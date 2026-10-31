@@ -28,6 +28,7 @@ import {
   View,
 } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as yup from 'yup';
 
 import { setFlowState } from '@/features/auth/store/authSlice';
@@ -39,8 +40,11 @@ import { backgroundStorage } from '@/utils/backgroundStorage';
 import { Logger } from '@/utils/logger';
 import { passwordRule } from '@/utils/validation/schemas';
 import { Text } from '@/design-system/components/atoms';
+import { StatusBarProtection } from '@/design-system/components/atoms/StatusBarProtection';
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
+import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
+import { spacingTokens } from '@/design-system/tokens/spacing';
 import { typographyTokens } from '@/design-system/tokens/typography';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -64,7 +68,15 @@ interface ForcePasswordChangeResponseData {
 
 export default function ForceChangePasswordScreen() {
   const styles = useStyles();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  // No header: the form starts below the status bar, and the opaque band over
+  // the bar (§19-E48) covers what scrolls up under it.
+  const contentStyle = useMemo(
+    () => [styles.container, { paddingTop: insets.top + spacingTokens.base.lg }],
+    [styles.container, insets.top],
+  );
   const dispatch = useAppDispatch();
 
   // The shared policy, as on register, reset and change password. This screen
@@ -123,8 +135,13 @@ export default function ForceChangePasswordScreen() {
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      testID='force-change-password'
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps='handled'>
+      <ScrollView
+        contentContainerStyle={contentStyle}
+        keyboardShouldPersistTaps='handled'
+        testID='force-change-password-scroll'
+      >
         <View style={styles.header}>
           <Text variant='screenTitle' style={styles.title}>
             {t('auth.forceChangeTitle')}
@@ -181,6 +198,7 @@ export default function ForceChangePasswordScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      <StatusBarProtection color={theme.colors.surface} />
     </KeyboardAvoidingView>
   );
 }
@@ -191,7 +209,8 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
   StyleSheet.create({
     flex: {
       flex: 1,
-      backgroundColor: '#fff',
+      // The theme's surface, so the band over the status bar matches it.
+      backgroundColor: c.surface,
     },
     container: {
       flexGrow: 1,

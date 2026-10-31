@@ -56,6 +56,7 @@ const navigation = {
   navigate: jest.fn(),
   goBack: jest.fn(),
   dispatch: jest.fn(),
+  setOptions: jest.fn(),
 } as unknown as React.ComponentProps<typeof OfferDetailsScreen>['navigation'];
 type Params = React.ComponentProps<typeof OfferDetailsScreen>['route']['params'];
 

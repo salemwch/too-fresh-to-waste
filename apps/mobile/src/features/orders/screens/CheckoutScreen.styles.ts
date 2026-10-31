@@ -21,6 +21,11 @@ const { base } = colorTokens;
 export const HERO_HEIGHT = 170;
 /** How far the sheet rises over the hero. */
 const SHEET_OVERLAP = 32;
+/**
+ * Where the white sheet starts, below the top inset (the screen adds it): what
+ * the status-bar protection waits for (§19-E48).
+ */
+export const SHEET_TOP = HERO_HEIGHT - SHEET_OVERLAP;
 const ROUND_BUTTON = 44;
 const SLOT_ART_TILE = 32;
 const MAP_HEIGHT = 200;
@@ -42,7 +47,7 @@ const PIN_TIP_Y = 41 / 48;
 const BRAND_GREEN = base.brandGreen[500];
 const CREAM = colorTokens.light.background;
 const HAIRLINE = base.neutral[300];
-const SURFACE = base.neutral[0];
+export const SURFACE = base.neutral[0];
 const WAITING_FILL = base.neutral[200];
 
 export const styles = StyleSheet.create({

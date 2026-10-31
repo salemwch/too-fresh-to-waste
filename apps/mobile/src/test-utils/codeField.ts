@@ -12,7 +12,8 @@ export function expectUnclippedCodeField(
   input: ReactTestInstance,
   { growsWithFont }: { growsWithFont: boolean },
 ): void {
-  const style = StyleSheet.flatten(input.props['style'] as TextStyle | TextStyle[]);
+  const style: TextStyle =
+    StyleSheet.flatten(input.props['style'] as TextStyle | TextStyle[]) ?? {};
   expect(style).toMatchObject({
     paddingVertical: 0,
     includeFontPadding: false,

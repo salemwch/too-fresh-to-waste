@@ -18,6 +18,8 @@ const { base } = colorTokens;
 const HERO_HEIGHT = 290;
 /** How far the sheet rises over the photo. */
 const SHEET_OVERLAP = 42;
+/** Where the white sheet starts: what the status-bar protection waits for (§19-E48). */
+export const SHEET_TOP = HERO_HEIGHT - SHEET_OVERLAP;
 const LOGO_SIZE = 56;
 const ROUND_BUTTON = 44;
 const PIN_SIZE = 32;
@@ -33,7 +35,7 @@ export const STAR = colorTokens.harmonious.amber;
 const BRAND_GREEN = base.brandGreen[500];
 const CREAM = colorTokens.light.background;
 const HAIRLINE = base.neutral[300];
-const SURFACE = base.neutral[0];
+export const SURFACE = base.neutral[0];
 const SOLD_OUT_FILL = base.neutral[200];
 
 export const styles = StyleSheet.create({

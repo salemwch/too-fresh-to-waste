@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { Platform, TouchableOpacity, View } from 'react-native';
 
 import { Icon, Text } from '@/design-system/components/atoms';
+import { iconStyleForGround } from '@/design-system/components/atoms/StatusBarProtection';
 import i18n from '@/i18n';
 
 import { AppHeader } from './components/AppHeader';
@@ -129,7 +130,7 @@ export const makeHeaderBackButton = (navigation: { goBack: () => void }, default
  * *both* themes, so their icons must stay light either way.
  */
 const statusBarStyleFor = (theme: ThemeContextValue): 'light' | 'dark' =>
-  theme.colorScheme === 'dark' ? 'light' : 'dark';
+  iconStyleForGround(theme.colorScheme);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Screen option factories

@@ -1773,6 +1773,11 @@ exports[`CheckoutScreen no stored user location no-user-location large-light-en 
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -2220,6 +2225,11 @@ exports[`CheckoutScreen no stored user location no-user-location small-dark-en 1
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -2669,6 +2679,11 @@ exports[`CheckoutScreen no stored user location no-user-location small-light-en 
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -3116,6 +3131,11 @@ exports[`CheckoutScreen no stored user location no-user-location standard-dark-a
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -3565,6 +3585,11 @@ exports[`CheckoutScreen no stored user location no-user-location standard-dark-e
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -4012,6 +4037,11 @@ exports[`CheckoutScreen no stored user location no-user-location standard-light-
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -4461,6 +4491,11 @@ exports[`CheckoutScreen no stored user location no-user-location standard-light-
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -4908,6 +4943,11 @@ exports[`CheckoutScreen no stored user location no-user-location standard-light-
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -6353,6 +6393,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -6756,6 +6801,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -7161,6 +7211,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -7564,6 +7619,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -7969,6 +8029,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -8372,6 +8437,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -8777,6 +8847,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -9180,6 +9255,11 @@ exports[`CheckoutScreen online payment disabled by the server flag online-paymen
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -9629,6 +9709,11 @@ exports[`CheckoutScreen phone not verified phone-unverified large-light-en 1`] =
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -10076,6 +10161,11 @@ exports[`CheckoutScreen phone not verified phone-unverified small-dark-en 1`] = 
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -10525,6 +10615,11 @@ exports[`CheckoutScreen phone not verified phone-unverified small-light-en 1`] =
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -10972,6 +11067,11 @@ exports[`CheckoutScreen phone not verified phone-unverified standard-dark-ar 1`]
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -11421,6 +11521,11 @@ exports[`CheckoutScreen phone not verified phone-unverified standard-dark-en 1`]
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -11868,6 +11973,11 @@ exports[`CheckoutScreen phone not verified phone-unverified standard-light-ar 1`
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -12317,6 +12427,11 @@ exports[`CheckoutScreen phone not verified phone-unverified standard-light-en 1`
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -12764,6 +12879,11 @@ exports[`CheckoutScreen phone not verified phone-unverified standard-light-fr 1`
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -13213,6 +13333,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -13660,6 +13785,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -14109,6 +14239,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -14556,6 +14691,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -15005,6 +15145,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -15452,6 +15597,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;
@@ -15901,6 +16051,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "marginTop": 4,
     "paddingTop": 8,
   },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
+  },
 }
 `;
 
@@ -16348,6 +16503,11 @@ exports[`CheckoutScreen pickup, cash, online payment available default-pickup-ca
     "flexDirection": "row",
     "marginTop": 4,
     "paddingTop": 8,
+  },
+  "status-bar-protection": {
+    "backgroundColor": "#FFFFFF",
+    "height": 0,
+    "opacity": 0,
   },
 }
 `;

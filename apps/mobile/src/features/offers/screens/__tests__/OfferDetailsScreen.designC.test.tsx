@@ -79,7 +79,8 @@ jest.mock('@/design-system/tokens/typography', () => {
 const navigate = jest.fn();
 const goBack = jest.fn();
 const dispatch = jest.fn();
-const navigation = { navigate, goBack, dispatch } as unknown as React.ComponentProps<
+const setOptions = jest.fn();
+const navigation = { navigate, goBack, dispatch, setOptions } as unknown as React.ComponentProps<
   typeof OfferDetailsScreen
 >['navigation'];
 const route = {
@@ -587,6 +588,58 @@ describe('OfferDetailsScreen - an offer the API no longer has', () => {
 
     expect(screen.getByText(ctaText('9.90 TND'))).toBeTruthy();
     expect(screen.queryByText(en.checkout.offerGoneTitle)).toBeNull();
+  });
+});
+
+describe('OfferDetailsScreen - the status bar (DESIGN.md §19-E48)', () => {
+  const band = () =>
+    StyleSheet.flatten(
+      screen.getByTestId('status-bar-protection', { includeHiddenElements: true }).props['style'],
+    ) as Record<string, unknown>;
+  // No inset in this suite: the sheet (290 - 42) reaches the bar at 248.
+  const scrollTo = (y: number) =>
+    fireEvent.scroll(screen.getByTestId('offer-details-scroll'), {
+      nativeEvent: {
+        contentOffset: { x: 0, y },
+        contentSize: { width: 390, height: 2000 },
+        layoutMeasurement: { width: 390, height: 800 },
+      },
+    });
+
+  it('draws the band over the bar in the sheet white, clear over the photo', () => {
+    renderScreen();
+    expect(band()).toMatchObject({ backgroundColor: '#FFFFFF', opacity: 0 });
+  });
+
+  it('keeps light icons over the photo and turns them dark once, when the sheet reaches the bar', () => {
+    renderScreen();
+    expect(setOptions.mock.calls).toEqual([[{ statusBarStyle: 'light' }]]);
+    setOptions.mockClear();
+
+    [100, 247].forEach(scrollTo);
+    expect(setOptions).not.toHaveBeenCalled();
+    [248, 400, 800].forEach(scrollTo);
+    expect(setOptions.mock.calls).toEqual([[{ statusBarStyle: 'dark' }]]);
+
+    setOptions.mockClear();
+    [200, 0].forEach(scrollTo);
+    expect(setOptions.mock.calls).toEqual([[{ statusBarStyle: 'light' }]]);
+  });
+
+  it('keeps the round back and favourite buttons over the photo', () => {
+    renderScreen();
+    expect(screen.getByLabelText(en.offers.a11yBackButton)).toBeTruthy();
+    expect(screen.getByLabelText(en.offers.addToFavorites)).toBeTruthy();
+  });
+
+  it.each([
+    ['the offer is gone', () => Object.assign(new Error('Gone'), { httpStatus: 410 })],
+    ['the offer failed to load', () => new Error('network')],
+  ])('sets dark icons on the white view when %s', (_label, makeError) => {
+    mockOfferState.data = undefined;
+    mockOfferState.error = makeError();
+    renderScreen();
+    expect(setOptions.mock.calls).toEqual([[{ statusBarStyle: 'dark' }]]);
   });
 });
 

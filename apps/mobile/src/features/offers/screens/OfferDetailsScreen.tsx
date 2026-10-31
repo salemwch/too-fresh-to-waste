@@ -3,13 +3,18 @@ import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import { StackActions } from '@react-navigation/native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, ScrollView, Pressable, Linking, Alert } from 'react-native';
+import { View, Pressable, Linking, Alert, Animated } from 'react-native';
 import FastImage from 'react-native-fast-image';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Button } from '@/design-system/components/atoms';
 import { mirrorIconName } from '@/design-system/components/atoms/Icon/rtlMirror';
+import {
+  StatusBarProtection,
+  iconStyleForGround,
+  useStatusBarProtection,
+} from '@/design-system/components/atoms/StatusBarProtection';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useFavoriteToggle } from '@/features/favorites/hooks';
 import { establishmentTypeLabelKey } from '@/features/search/utils/establishmentTypeLabel';
@@ -26,7 +31,9 @@ import {
   DISABLED_ICON,
   ON_PRIMARY,
   PRIMARY,
+  SHEET_TOP,
   STAR,
+  SURFACE,
   TEXT_MUTED,
   TEXT_STRONG,
 } from './OfferDetailsScreen.styles';
@@ -58,6 +65,13 @@ interface OfferDetailsScreenProps {
 // Black at 35% fading out: enough for the status bar and the round buttons.
 const HERO_SCRIM = ['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)'];
 
+/*
+ * Status-bar icons (§19-E48): light over the photo and its dark scrim, dark once
+ * the white sheet is under the bar. The screen is light-only (§19-E43), so the
+ * sheet side is the light ground whatever the theme.
+ */
+const STATUS_BAR_ICONS = { hero: 'light', content: iconStyleForGround('light') } as const;
+
 // ─────────────────────────────────────────────────────────────────────────
 // Design C (DESIGN.md §19-E43)
 // ─────────────────────────────────────────────────────────────────────────
@@ -67,6 +81,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   const today = useTunisToday();
   const { offerId, from } = route.params;
   const { data: offer, error, isLoading, refetch } = useOffer(offerId);
+  const offerGone = error != null && isOfferGone(error);
   const userCoordinates = useAppSelector(state => state.location.coordinates);
   const establishment =
     typeof offer?.establishmentId === 'object' && offer.establishmentId !== null
@@ -96,6 +111,14 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   const [quantity, setQuantity] = useState(1);
   const reserve = offer !== undefined ? reserveState(offer) : null;
   const maxQuantity = reserve?.kind === 'reserve' ? reserve.maxQuantity : 1;
+  // The photo is under the bar while loading (the skeleton's) and on the
+  // offer itself; the gone and error views are plain white from the top.
+  const heroShown = isLoading || (!offerGone && offer !== undefined && reserve !== null);
+  const protection = useStatusBarProtection({
+    contentTop: heroShown ? SHEET_TOP : 0,
+    icons: STATUS_BAR_ICONS,
+    navigation,
+  });
 
   // A refetch can leave fewer bags than the chosen quantity. Keep the state at
   // the bound too, not only the display, so a later restock does not bring
@@ -126,7 +149,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   // The API no longer has it (404 / 410): that is the answer, even over the
   // copy this screen already had, whose "Reserve" would lead to an offer that
   // is not there. Same words as checkout's (§19-E43, §19-E44).
-  if (error != null && isOfferGone(error)) {
+  if (offerGone) {
     return (
       <View style={styles.centerContainer} testID='offer-details-gone'>
         <IoniconsIcon name='storefront-outline' color={PRIMARY} size={64} />
@@ -269,7 +292,11 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
 
   return (
     <View style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView
+        testID='offer-details-scroll'
+        showsVerticalScrollIndicator={false}
+        {...protection.scrollHandlers}
+      >
         {/* --- Hero --- */}
         <View style={styles.hero}>
           <FastImage
@@ -607,7 +634,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
             )}
           </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* --- Footer --- */}
       <View
@@ -714,6 +741,9 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
           </View>
         )}
       </View>
+
+      {/* Last, so it sits over everything that scrolls under the bar (§19-E48). */}
+      <StatusBarProtection color={SURFACE} opacity={protection.opacity} />
     </View>
   );
 };

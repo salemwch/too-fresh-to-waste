@@ -3,12 +3,17 @@ import { CommonActions, StackActions, usePreventRemove } from '@react-navigation
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import MapView from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Button, Icon } from '@/design-system/components/atoms';
+import {
+  StatusBarProtection,
+  iconStyleForGround,
+  useStatusBarProtection,
+} from '@/design-system/components/atoms/StatusBarProtection';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { serverNow } from '@/services/serverClock';
 import { selectAuthUser, selectIsPhoneVerified } from '@/features/auth/store/authSlice';
@@ -52,7 +57,9 @@ import {
   MAP_PIN_SIZE,
   ON_PRIMARY,
   PRIMARY,
+  SHEET_TOP,
   SLOT_ART_SIZE,
+  SURFACE,
   TEXT_STRONG,
   styles,
 } from './CheckoutScreen.styles';
@@ -131,9 +138,24 @@ const locateActionKey = (action: NonNullable<LocateAction>, status: LocateStatus
 
 const selectStoredCoordinates = (state: RootState) => state.location.coordinates;
 
+/*
+ * Status-bar icons (§19-E48): the hero's top is the pale teal `primary[200]` and
+ * the sheet is white, both light grounds, so dark icons on either side. The
+ * screen is light-only (§19-E44).
+ */
+const STATUS_BAR_ICONS = {
+  hero: iconStyleForGround('light'),
+  content: iconStyleForGround('light'),
+} as const;
+
 export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, route }) => {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const protection = useStatusBarProtection({
+    contentTop: SHEET_TOP + insets.top,
+    icons: STATUS_BAR_ICONS,
+    navigation,
+  });
   const reduceMotion = useReducedMotion();
   const today = useTunisToday();
   const isRTL = isAppRTL();
@@ -778,10 +800,12 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
 
   return (
     <View style={styles.container}>
-      <ScrollView
+      <Animated.ScrollView
+        testID='checkout-scroll'
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps='handled'
         contentContainerStyle={styles.scroll}
+        {...protection.scrollHandlers}
       >
         {/* Hero: the bag drops in once when the screen opens */}
         <LinearGradient
@@ -1126,7 +1150,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
             </View>
           </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* Footer: always visible, the error right above the button */}
       <View
@@ -1227,6 +1251,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
           onResult={handlePaymentResult}
         />
       ) : null}
+
+      {/* Last, so it sits over everything that scrolls under the bar (§19-E48). */}
+      <StatusBarProtection color={SURFACE} opacity={protection.opacity} />
     </View>
   );
 };

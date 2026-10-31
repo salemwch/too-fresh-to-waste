@@ -3401,6 +3401,46 @@ existing tokens:
   button stays visible.
 - After a refusal in Android's dialog the card stays as it was and adds no text.
 
+**E48. Status-bar protection on headerless screens.** `OPEN 2026-10-31` Mobile
+only; not yet seen on a device. Owner finding on the OPPO CPH1937 (Android 11):
+under edge-to-edge the status bar is transparent, and on a screen with no header
+the content scrolled under the clock, wifi and battery icons (checkout; offer
+details, light icons over "SURPRISE BAG" on the white sheet). A screen with a
+header was fine: `AppHeader` paints the inset. Recorded under §20 as a system
+decision, Android's "system bar protection"
+(developer.android.com/develop/ui/views/layout/edge-to-edge): one atom,
+`design-system/components/atoms/StatusBarProtection`, every value an existing
+token or the geometry itself.
+
+- **The band**: an absolute view over `useSafeAreaInsets().top`, full width
+  (start 0, end 0, so RTL is unchanged), painted with the screen's own ground
+  token: offer details and checkout their fixed `neutral[0]` sheet (light only,
+  §19-E43, §19-E44), force change password the theme's `surface`. No touches, no
+  screen reader focus. Rendered as the screen root's last child.
+- **Over a hero** (offer details, checkout): clear at rest, so the photo and the
+  teal hero still run under the bar with their round back, favourite and close
+  buttons. It fades in, driven by the scroll offset on the native driver, over
+  one bar height and is opaque exactly when the sheet reaches the bar's lower
+  edge (sheet top - inset). No duration token: it follows the finger, it is not
+  timed, and it is an opacity change only (§8.3 rules 1 and 3).
+- **Icons**: switched at that same offset, through the screen's own
+  react-native-screens `statusBarStyle`, once per crossing and never per frame.
+  Offer details: light over the photo and its scrim, dark over the sheet.
+  Checkout: dark on both sides (the hero's top is the pale `primary[200]`). Dark
+  icons on a light ground, light on a dark one (`iconStyleForGround`, which
+  `headerConfig` also uses).
+- **No hero** (force change password): the band is opaque at every offset and
+  the form starts below the inset. Its ground moved from a raw `#fff` to the
+  theme's `surface` so the band and the screen are one colour in both themes.
+- **Not needed** (each with its reason in the coverage test): the tab navigator,
+  whose stacks all show `AppHeader`; onboarding (a horizontal pager); sign-in
+  and sign-up (`AuthHeroLayout`: the brand hero is fixed under the bar, only the
+  sheet below it scrolls). Full-screen modals pad by the inset outside their
+  scroll.
+- **Enforced**: `navigation/__tests__/statusBarProtection.coverage.test.tsx`
+  records every stack screen's options and fails on a headerless screen that is
+  neither protected nor exempt with a reason.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does

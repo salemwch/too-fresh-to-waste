@@ -898,6 +898,42 @@ describe('checkout design C - type and motion', () => {
   });
 });
 
+describe('checkout design C - the status bar (DESIGN.md §19-E48)', () => {
+  const setOptions = navigation.setOptions as jest.Mock;
+  const band = () =>
+    StyleSheet.flatten(
+      screen.getByTestId('status-bar-protection', { includeHiddenElements: true }).props['style'],
+    ) as Record<string, unknown>;
+  const scrollTo = (y: number) =>
+    fireEvent.scroll(screen.getByTestId('checkout-scroll'), {
+      nativeEvent: {
+        contentOffset: { x: 0, y },
+        contentSize: { width: 390, height: 2000 },
+        layoutMeasurement: { width: 390, height: 800 },
+      },
+    });
+
+  it('draws the band over the bar in the sheet white, clear over the hero', async () => {
+    await openCheckout();
+    expect(band()).toMatchObject({ backgroundColor: '#FFFFFF', opacity: 0 });
+  });
+
+  it('sets dark icons once - both the pale hero and the sheet are light - and not per frame', async () => {
+    await openCheckout();
+    expect(setOptions.mock.calls).toEqual([[{ statusBarStyle: 'dark' }]]);
+    setOptions.mockClear();
+
+    // No inset in this suite: the sheet (170 - 32) reaches the bar at 138.
+    [40, 137, 138, 600, 0].forEach(scrollTo);
+    expect(setOptions).not.toHaveBeenCalled();
+  });
+
+  it('keeps the round close button on the hero', async () => {
+    await openCheckout();
+    expect(screen.getByTestId('checkout-close')).toBeTruthy();
+  });
+});
+
 describe('checkout design C - the rest of each state', () => {
   it('keeps a way out while the offer loads, with no navigator header', () => {
     mockOffer.current = new Promise(() => undefined);
