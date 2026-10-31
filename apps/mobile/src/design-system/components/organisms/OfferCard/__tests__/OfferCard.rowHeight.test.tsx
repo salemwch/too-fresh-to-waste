@@ -5,13 +5,18 @@
  * establishment rows) gives each cell the row's height, its tallest card's.
  * Two rules make that hold (DESIGN.md §13.4):
  *
- * 1. Every card has the same height before any layout: each line of text has
- *    a fixed slot. The title slot is two lines whatever the title, a shop with
- *    no name and a line with no window still take their line, and the
- *    collection-window line never wraps. So a taller card mounting mid-swipe
- *    cannot grow the row: there is no taller card.
+ * 1. Every card has the same height before any layout: the text block (title,
+ *    shop, pickup line) is held at the height of its longest version by one
+ *    hidden reserve - two title lines, the shop line, the pickup line - and
+ *    the collection-window line never wraps. So a taller card mounting
+ *    mid-swipe cannot grow the row: there is no taller card. The real lines
+ *    sit together over it from the top; unused room is left once, below them.
  * 2. The card fills the height its row gives it, with the price row pinned to
  *    the bottom, so the guarantee holds wherever the card is placed.
+ *
+ * The reserve used to sit inside the title slot, so on the same OPPO
+ * (2026-10-31) a one-line "Panier surprise gourmand" had an empty line between
+ * it and the shop name. The block reserve leaves no room between lines.
  *
  * On an OPPO CPH1937 (2026-10-29) two Home cards sat side by side, one a line
  * taller: "🕐 Pick up today : 10:47 - 00:00" and "• 8.8km" did not fit on one
@@ -87,57 +92,175 @@ describe('OfferCard height in a row', () => {
   });
 });
 
-describe('OfferCard fixed line slots', () => {
+/**
+ * The type a rendered line is set in: what decides its height. The host Text
+ * carries the resolved style, not the variant name.
+ */
+const typeOf = (line: { props: Record<string, unknown> }) => {
+  const style = flat(line.props['style']);
+  return {
+    fontFamily: style['fontFamily'],
+    fontSize: style['fontSize'],
+    fontWeight: style['fontWeight'],
+    lineHeight: style['lineHeight'],
+  };
+};
+
+/** The reserve block: what it holds, line by line, and the row each sits in. */
+const reserveOf = (view: ReturnType<typeof renderCard>) =>
+  view.getByTestId('offer-card-text-reserve', HIDDEN);
+const reserveShape = (view: ReturnType<typeof renderCard>) => {
+  const reserve = reserveOf(view);
+  const rows = (reserve.props['children'] as Array<React.ReactElement | false>).filter(
+    (row): row is React.ReactElement => row !== false,
+  );
+  return {
+    lines: within(reserve)
+      .getAllByTestId('offer-card-line-reserve', HIDDEN)
+      .map(line => ({ type: typeOf(line), text: line.props['children'] as unknown })),
+    rows: rows.map(row => flat((row.props as { style: unknown }).style)),
+  };
+};
+/** The real lines, in the order they stack (title row, shop row, pickup row). */
+const shownRows = (view: ReturnType<typeof renderCard>) =>
+  (view.getByTestId('offer-card-text').props['children'] as Array<React.ReactElement | null>).map(
+    row => (row === null ? null : flat((row.props as { style: unknown }).style)),
+  );
+
+/** What a reserve says: non-breaking spaces, one line or two. */
+const ONE_LINE = String.fromCharCode(0xa0);
+const TWO_LINES = [ONE_LINE, ONE_LINE].join('\n');
+
+describe('OfferCard text block', () => {
+  it('reserves the longest block: two title lines, the shop line, the pickup line', () => {
+    const view = renderCard();
+    const shape = reserveShape(view);
+    const shown = view.getByTestId('offer-card-text');
+
+    // Each line in the type its real line is set in, so the room follows the
+    // user's font size; each in the same row style as its real line, so the
+    // gaps between them match too.
+    expect(shape.lines).toEqual([
+      { type: typeOf(within(shown).getByText('Delicious Surprise Bag')), text: TWO_LINES },
+      {
+        type: typeOf(within(shown).getByText('Mövenpick Resort & Marine Spa Sousse')),
+        text: ONE_LINE,
+      },
+      { type: typeOf(within(shown).getByText(TIME)), text: ONE_LINE },
+    ]);
+    expect(shape.lines[0]?.type['lineHeight']).toBeGreaterThan(0);
+    expect(shape.rows).toEqual(shownRows(view));
+  });
+
+  // Every case a card in a row can be: the reserve, and so the height, is the
+  // same one.
   it.each([
-    ['a one-line title', 'Bag'],
+    ['a one-line title', {}, { title: 'Panier surprise gourmand' }],
     [
       'a title longer than two lines',
-      'Grand panier du boulanger avec viennoiseries du matin et pain',
+      {},
+      { title: 'Grand panier du boulanger avec viennoiseries du matin et pain' },
     ],
-  ])('holds two title lines for %s, the title laid over them', (_case, title) => {
+    ['a shop with no name', {}, { establishment: { name: '' } }],
+    ['no window', {}, { pickupTimeSlots: [], availableUntil: undefined }],
+    [
+      'neither a window nor a distance',
+      {},
+      { pickupTimeSlots: [], availableUntil: undefined, distance: undefined },
+    ],
+    [
+      'no name, no window, no distance',
+      {},
+      {
+        establishment: { name: '' },
+        pickupTimeSlots: [],
+        availableUntil: undefined,
+        distance: undefined,
+      },
+    ],
+    ...(['nearby', 'featured', 'surprise', 'default'] as const).map(
+      variant => [`the ${variant} variant`, { variant }, {}] as const,
+    ),
+    ...(['compact', 'standard', 'detailed'] as const).map(
+      layout => [`the ${layout} layout`, { layout }, {}] as const,
+    ),
+    ['the horizontal orientation', { orientation: 'horizontal' }, {}],
+    ['a mascot strip', { mascotVariant: 'today', mascotCopy: 'Pick it up today' }, {}],
+  ] as const)('keeps the full reserve for %s', (_case, props, overrides) => {
+    const full = reserveShape(renderCard());
+
+    expect(reserveShape(renderCard(props, overrides))).toEqual(full);
+  });
+
+  it('reserves only the lines the card is set to show', () => {
+    const view = renderCard({ showEstablishment: false, showPickupTime: false });
+
+    const { lines } = reserveShape(view);
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.text).toBe(TWO_LINES);
+  });
+
+  it('lays the real lines over the reserve from the top, at their own height', () => {
+    const style = flat(renderCard().getByTestId('offer-card-text').props['style']);
+
+    expect(style['position']).toBe('absolute');
+    expect(style['top']).toBe(0);
+    // A bottom anchor would stretch the lines over the reserve and could
+    // spread them apart; they size themselves and the room stays below.
+    expect(style['bottom']).toBeUndefined();
+    expect(style['insetInlineStart']).toBe(0);
+    expect(style['insetInlineEnd']).toBe(0);
+  });
+
+  it('puts the shop name right under a one-line title, with no reserved line between', () => {
+    const title = 'Panier surprise gourmand';
     const view = renderCard({}, { title });
+    const shown = view.getByTestId('offer-card-text');
     const slot = view.getByTestId('offer-card-title-slot');
-    const [reserve] = reservesIn(slot);
-    const shown = within(slot).getByText(title);
 
-    // Two lines of the title's own type, so the slot follows the font size.
-    expect(reserve?.props['children']).toBe('\u00A0\n\u00A0');
-    expect(reserve?.props['variant']).toBe(shown.props['variant']);
-    // The title takes no height of its own and is cut at two lines.
-    expect(flat(shown.props['style'])['position']).toBe('absolute');
-    expect(shown.props['numberOfLines']).toBe(2);
+    // The device bug: a two-line reserve inside the title slot sat as an empty
+    // line under a one-line title.
+    expect(reservesIn(shown)).toHaveLength(0);
+    expect(reservesIn(slot)).toHaveLength(0);
+    // In flow, at its own height, still cut at two lines.
+    expect(flat(within(slot).getByText(title).props['style'])['position']).toBeUndefined();
+    expect(within(slot).getByText(title).props['numberOfLines']).toBe(2);
+    // Title row, then the shop row, then the pickup row: nothing between.
+    const rows = shown.props['children'] as Array<React.ReactElement | null>;
+    expect(rows).toHaveLength(3);
+    expect(rows.every(row => row !== null)).toBe(true);
+    expect(within(shown).getByText('Mövenpick Resort & Marine Spa Sousse')).toBeTruthy();
   });
 
-  it('keeps the shop line when the shop has no name', () => {
+  it('moves the pickup line up under the title when the shop has no name', () => {
     const view = renderCard({}, { establishment: { name: '' } });
+    const [titleRow, shopRow, pickupRow] = shownRows(view);
 
-    expect(reservesIn(view.getByTestId('offer-card-title-slot'))).toHaveLength(1);
-    // The title's reserve plus the shop line's.
-    expect(view.getAllByTestId('offer-card-line-reserve', HIDDEN)).toHaveLength(2);
+    expect(titleRow).not.toBeNull();
+    expect(shopRow).toBeNull();
+    expect(pickupRow).toEqual(flat(view.getByTestId('offer-card-pickup-row').props['style']));
   });
 
-  it('keeps the window line when there is neither a window nor a distance', () => {
+  it('shows no empty pickup line when there is neither a window nor a distance', () => {
     const view = renderCard(
       {},
       { pickupTimeSlots: [], availableUntil: undefined, distance: undefined },
     );
 
-    expect(reservesIn(view.getByTestId('offer-card-pickup-row'))).toHaveLength(1);
+    expect(view.queryByTestId('offer-card-pickup-row')).toBeNull();
+    expect(shownRows(view)[2]).toBeNull();
   });
 
-  it('reserves nothing extra on a card with every line filled', () => {
-    const view = renderCard();
-
-    expect(view.getAllByTestId('offer-card-line-reserve', HIDDEN)).toHaveLength(1);
-    expect(reservesIn(view.getByTestId('offer-card-pickup-row'))).toHaveLength(0);
-  });
-
-  it('hides the reserves from screen readers', () => {
+  it('hides the reserve from screen readers', () => {
     const view = renderCard({}, { establishment: { name: '' } });
+    const reserve = reserveOf(view);
 
-    for (const reserve of view.getAllByTestId('offer-card-line-reserve', HIDDEN)) {
-      expect(reserve.props['importantForAccessibility']).toBe('no-hide-descendants');
-      expect(reserve.props['accessibilityElementsHidden']).toBe(true);
+    expect(reserve.props['importantForAccessibility']).toBe('no-hide-descendants');
+    expect(reserve.props['accessibilityElementsHidden']).toBe(true);
+    for (const line of view.getAllByTestId('offer-card-line-reserve', HIDDEN)) {
+      expect(line.props['importantForAccessibility']).toBe('no-hide-descendants');
+      expect(line.props['accessibilityElementsHidden']).toBe(true);
     }
   });
 });

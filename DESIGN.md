@@ -1370,13 +1370,20 @@ acceptable and often better.
 - **Offer cards** keep `aspect-[4/3]` media so a grid never ragged-bottoms, and
   must show price, original value, collection window, distance, quantity left.
 - **Offer cards in one carousel row are one height** (added 2026-10-29, slots
-  2026-10-29). Two rules, both in mobile `OfferCard`, so every row it is placed
-  in - Home, Search, Favorites - gets them without the caller doing anything:
-  - **Every line has a fixed slot**, so cards are one height before any layout
-    and a taller card mounting mid-swipe cannot grow the row. The title slot is
-    two lines whatever the title (a hidden two-line reserve in the title's own
-    type sets it, so it follows the user's font size); a shop with no name and a
-    card with no window or distance keep their line.
+  2026-10-29, block reserve 2026-10-31). Two rules, both in mobile `OfferCard`,
+  so every row it is placed in - Home, Search, Favorites - gets them without the
+  caller doing anything:
+  - **The text block has a fixed height**, so cards are one height before any
+    layout and a taller card mounting mid-swipe cannot grow the row. One hidden
+    reserve holds the block at its longest version - two title lines, the shop
+    line, the pickup line, each in its real line's type and row style - so it
+    follows the user's font size with no measuring. The real title, shop name
+    and pickup line sit over it, together, from the top at their natural
+    heights; a one-line title, a shop with no name or a card with no window or
+    distance leaves its unused room once, below the pickup line and above the
+    price row, never between two lines of text. (Until 2026-10-31 each line had
+    its own reserve, which put an empty line between a one-line title and the
+    shop name.)
   - **The card fills the height its row gives it**, and the price row pins to
     the bottom so prices line up.
 - **The collection-window line** is one line, never wrapped, never cut:

@@ -241,11 +241,10 @@ const HeartIcon: React.FC<{ filled: boolean; size?: number; color?: string }> = 
   />
 );
 /**
- * Holds the height of text that is not there, in the type it would be set in,
- * so the space follows the user's font size exactly. Every card in a row then
- * has the same height before any layout (DESIGN.md §13.4): a one-line title,
- * a shop with no name or a line with no window takes the room the longest
- * version takes. Says nothing, so screen readers skip it.
+ * One line (or two) of nothing, in the type the real line is set in, so the
+ * room it holds follows the user's font size exactly. The card's text reserve
+ * is built from these (DESIGN.md §13.4). Says nothing, so screen readers skip
+ * it.
  */
 const LineReserve = ({
   variant,
@@ -576,14 +575,8 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
    * Render establishment name with favorite button
    */
   const renderEstablishment = () => {
-    if (!showEstablishment) return null;
-    if (!offer.establishment?.name) {
-      return (
-        <View style={styles.establishmentRow}>
-          <LineReserve variant='body.small' />
-        </View>
-      );
-    }
+    // No name, no line: the text reserve keeps its room, below the text.
+    if (!showEstablishment || !offer.establishment?.name) return null;
 
     return (
       <View style={styles.establishmentRow}>
@@ -639,17 +632,11 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
    */
   const renderTitle = () => (
     <View style={styles.titleRow}>
-      {/* The slot is two lines tall whatever the title, so a one-line title
-          does not make its card shorter than a two-line one (DESIGN.md §13.4).
-          The reserve sets the height; the title sits over it. */}
+      {/* Its natural height: a one-line title has the shop name right under
+          it. The room a second line would take is held by the text reserve,
+          below the pickup line (DESIGN.md §13.4). */}
       <View style={styles.titleSlot} testID={`${testID}-title-slot`}>
-        <LineReserve variant='cardTitle' lines={2} />
-        <Text
-          variant='cardTitle'
-          color={theme.colors.onSurface}
-          numberOfLines={2}
-          style={styles.title}
-        >
+        <Text variant='cardTitle' color={theme.colors.onSurface} numberOfLines={2}>
           {offer.title}
         </Text>
       </View>
@@ -682,6 +669,8 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
 
     const hasPickupTime = pickup !== null;
     const hasDistance = showDistance && distanceText !== null && distanceText.length > 0;
+    // Nothing to show, no line: the text reserve keeps its room.
+    if (!hasPickupTime && !hasDistance) return null;
 
     return (
       <View style={styles.pickupTimeRow} testID={`${testID}-pickup-row`}>
@@ -727,11 +716,55 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
             {distanceText}
           </Text>
         )}
-        {/* Nothing to show still takes the line, so the card keeps its height. */}
-        {!hasPickupTime && !hasDistance && <LineReserve variant='body.small' />}
       </View>
     );
   };
+
+  /**
+   * Title, shop name and pickup line, kept together, in a block whose height
+   * does not depend on what they say (DESIGN.md §13.4).
+   *
+   * The reserve is an invisible copy of the block's longest version - two
+   * title lines, the shop line, the pickup line, each in its own type and in
+   * the same row style as the real line - and sets the block's height, so it
+   * follows the user's font size with no measuring. The real lines are laid
+   * over it from the top at their natural heights. A one-line title, a shop
+   * with no name or a card with no window leaves its unused room once, under
+   * the pickup line and above the price row, never between two lines of text.
+   * So every card in a row is one height before any layout.
+   *
+   * The two title lines (44 at font scale 1) are taller than the favourite
+   * button beside the title (28, less its -4 top margin), so the reserve's
+   * title row is never shorter than the real one.
+   */
+  const renderTextBlock = () => (
+    <View>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility='no-hide-descendants'
+        testID={`${testID}-text-reserve`}
+      >
+        <View style={styles.titleRow}>
+          <LineReserve variant='cardTitle' lines={2} />
+        </View>
+        {showEstablishment && (
+          <View style={styles.establishmentRow}>
+            <LineReserve variant='body.small' />
+          </View>
+        )}
+        {showPickupTime && (
+          <View style={styles.pickupTimeRow}>
+            <LineReserve variant='body.small' />
+          </View>
+        )}
+      </View>
+      <View style={styles.textOverlay} testID={`${testID}-text`}>
+        {renderTitle()}
+        {renderEstablishment()}
+        {renderPickupTime()}
+      </View>
+    </View>
+  );
 
   /**
    * Render bottom row with price only
@@ -800,9 +833,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
       {renderMascotStrip()}
 
       <View style={[styles.content, contentStyle]}>
-        {renderTitle()}
-        {renderEstablishment()}
-        {renderPickupTime()}
+        {renderTextBlock()}
         {renderBottomRow()}
       </View>
     </Card>
@@ -975,7 +1006,7 @@ const createStyles = (
       flexDirection: 'row',
       alignItems: 'flex-start',
       justifyContent: 'space-between',
-      marginBottom: 2,
+      marginBottom: theme.spacing.base.xxs,
       gap: theme.spacing.base.xs,
     },
     establishmentNameContainer: {
@@ -993,7 +1024,7 @@ const createStyles = (
       alignItems: 'flex-start',
       justifyContent: 'space-between',
       gap: 4,
-      marginBottom: 2,
+      marginBottom: theme.spacing.base.xxs,
     },
     // flexShrink lets a long title ellipsize instead of pushing the favourite
     // past the card edge.
@@ -1001,13 +1032,15 @@ const createStyles = (
       flex: 1,
       flexShrink: 1,
     },
-    // Headline of the card (cardTitle), the line that carries the choice. Laid
-    // over the two-line reserve, which gives the slot its height.
-    title: {
+    // The real title, shop and pickup lines, over the text reserve that gives
+    // the block its height. Anchored to the top only, so they keep their own
+    // heights, stay together and leave the unused room below them; start and
+    // end span the full width, so RTL needs nothing more.
+    textOverlay: {
       position: 'absolute',
       top: 0,
-      left: 0,
-      right: 0,
+      insetInlineStart: 0,
+      insetInlineEnd: 0,
     },
     // No flexWrap: the time shrinks to fit instead, so the row is always one
     // line and every card in a carousel keeps one height (DESIGN.md §13.4).
@@ -1015,7 +1048,7 @@ const createStyles = (
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      marginBottom: 8,
+      marginBottom: theme.spacing.base.sm,
     },
     pickupTime: {
       flexShrink: 1,
