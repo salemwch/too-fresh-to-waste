@@ -38,6 +38,7 @@ import {
   NEARBY_OFFERS_QUERY_ROOT,
   OFFERS_QUERY_ROOT,
 } from '@/features/offers/hooks/offerQueryRoots';
+import { favoriteBackPrompt } from '@/features/notifications/services/favoriteBackPrompt';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { apiErrorCodeOf, httpStatusOf } from '@/utils/errorChain';
 import { ERROR_TOAST_STAYS, SUCCESS_TOAST_MS } from '@/utils/toastTiming';
@@ -236,7 +237,10 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
         if (!isOffline) {
           // Online: send it now. A failure leaves it queued for the next flush.
           void offlineWriteQueue.flush();
-          if (isFavoriteNext) showSaved();
+          if (isFavoriteNext) {
+            showSaved();
+            favoriteBackPrompt.request();
+          }
           return;
         }
 
@@ -262,7 +266,11 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
         return;
       }
 
-      if (isFavoriteNext) showSaved();
+      if (isFavoriteNext) {
+        showSaved();
+        // Saved online: the first-save consent sheet may ask (it decides).
+        favoriteBackPrompt.request();
+      }
     },
     [isPending, mutateAsync, queryClient, navigation, offerId, offerName, offerImage, t],
   );

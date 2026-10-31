@@ -1054,8 +1054,8 @@
     "notifications": "Notifications",
     "pushNotifications": "Push Notifications",
     "pushDescription": "Enable or disable all push notifications",
-    "favoriteStoreOffers": "Favorite Store Offers",
-    "favoriteStoreDescription": "Get notified when your favorite stores post new offers",
+    "favoriteBackTitle": "Saved offers back in stock",
+    "favoriteBackDescription": "A heads-up when an offer you saved is on sale again",
     "language": "Language",
     "languageDescription": "Choose your preferred language",
     "currentLanguage": "Current: {{language}}",
@@ -2091,5 +2091,34 @@
     "a11yDismiss": "Hide the locked data message",
     "unlocked": "Saved data unlocked",
     "resetDone": "Saved data reset"
+  },
+  "favoriteBack": {
+    "wentFast": {
+      "title": "It went fast",
+      "body": "Every bag was taken before you got here.",
+      "stillSaved": "It stays in your saved offers."
+    },
+    "offerAlerts": {
+      "title": "Alerts for this offer",
+      "body": "Tell me when this offer is back"
+    },
+    "sheet": {
+      "title": "Want a heads-up when saved offers are back?",
+      "promisePrice": "The real price and how many bags are left",
+      "promiseFew": "A few notifications a day at most",
+      "promiseNight": "Never at night",
+      "yes": "Yes, tell me",
+      "notNow": "Not now",
+      "nextStep": "Next, your phone will ask you to allow notifications.",
+      "settingsNote": "Change it any time in Settings.",
+      "blockedTitle": "You're signed up",
+      "done": "Done"
+    },
+    "osOff": {
+      "body": "Notifications are off for this app in your phone settings.",
+      "hint": "Turn them on to get the heads-up.",
+      "openSettings": "Open settings"
+    },
+    "answerFailed": "Could not save your choice. Try again."
   }
 }

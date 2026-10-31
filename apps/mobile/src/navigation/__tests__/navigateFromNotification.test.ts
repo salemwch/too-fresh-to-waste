@@ -75,12 +75,33 @@ describe('the shared notification route registry', () => {
       navigateFromNotification({ trigger, offerId: OFFER_ID });
 
       expect(landing()).toEqual(['MainStack', 'MainTabs', route.screen]);
-      const params = lastReset().payload.routes[0]?.state?.routes.at(-1)?.params;
-      expect(params).toEqual({ offerId: OFFER_ID });
-      // The registry names the params the screen takes: one that names others fails here.
-      expect(Object.keys(params ?? {}).sort()).toEqual([...route.params].sort());
+      const { from, ...pushParams } = (lastReset().payload.routes[0]?.state?.routes.at(-1)
+        ?.params ?? {}) as Record<string, unknown>;
+      expect(pushParams).toEqual({ offerId: OFFER_ID });
+      // The registry names the params the push sends: one that names others fails here.
+      expect(Object.keys(pushParams).sort()).toEqual([...route.params].sort());
+      // The app adds which push opened the screen; the push itself never sends it.
+      expect(from).toBe(trigger);
     },
   );
+
+  it('favorite_back opens OfferDetails marked as opened from that push', () => {
+    navigateFromNotification({
+      trigger: 'favorite_back',
+      offerId: OFFER_ID,
+      sendId: '0123456789abcdef01234568',
+    });
+
+    const params = lastReset().payload.routes[0]?.state?.routes.at(-1)?.params;
+    expect(params).toEqual({ offerId: OFFER_ID, from: 'favorite_back' });
+  });
+
+  it('new_offer_nearby opens OfferDetails without the favorite_back marker', () => {
+    navigateFromNotification({ trigger: 'new_offer_nearby', offerId: OFFER_ID });
+
+    const params = lastReset().payload.routes[0]?.state?.routes.at(-1)?.params;
+    expect(params).toEqual({ offerId: OFFER_ID });
+  });
 
   it.each([
     ['missing', undefined],

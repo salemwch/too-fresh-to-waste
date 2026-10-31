@@ -38,6 +38,11 @@ jest.mock('../../services/notificationPreferencesService', () => ({
 
 jest.mock('react-native-restart', () => ({ restart: jest.fn() }));
 
+// The saved-offer alerts row reads the store and React Query; it has its own suite.
+jest.mock('@/features/notifications/components/FavoriteBackSettingRow', () => ({
+  FavoriteBackSettingRow: () => null,
+}));
+
 const SchemeProbe: React.FC = () => {
   const { colorScheme, mode } = useTheme();
   return (

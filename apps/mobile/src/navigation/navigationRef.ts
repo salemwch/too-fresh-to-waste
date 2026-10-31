@@ -7,13 +7,11 @@ import { NotificationTriggerName } from '@foodwaste/shared';
 import { createNavigationContainerRef, CommonActions } from '@react-navigation/native';
 
 import { Logger } from '@/utils/logger';
+import { isObjectId } from '@/utils/objectId';
 
 import type { RootNavigatorParamList } from './types';
 
 export const navigationRef = createNavigationContainerRef<RootNavigatorParamList>();
-
-// A MongoDB ObjectId: 24 hex digits, nothing before or after.
-const OBJECT_ID = /^[a-f\d]{24}$/iu;
 
 // ─── Notification payload from FCM data field ──────────────────────────────
 export interface NotificationNavData {
@@ -21,6 +19,8 @@ export interface NotificationNavData {
   orderId?: string;
   offerId?: string;
   establishmentId?: string;
+  /** An engine send (ObjectId); its open is reported by `openFromNotification`. */
+  sendId?: string;
 }
 
 /**
@@ -123,11 +123,20 @@ export function navigateFromNotification(data: NotificationNavData): void {
   // NOTIFICATION_ROUTES here at run time: navigateFromNotification.test.ts keeps
   // this branch and NOTIFICATION_ROUTES.favorite_back in step. An id that is not
   // an ObjectId never reaches OfferDetails and lands on the default route below.
-  if (trigger === NotificationTriggerName.FAVORITE_BACK && offerId && OBJECT_ID.test(offerId)) {
+  // `from` tells OfferDetails it was opened by this push ("It went fast").
+  if (trigger === NotificationTriggerName.FAVORITE_BACK && isObjectId(offerId)) {
     resetTo([
       {
         name: 'MainStack',
-        state: { routes: [{ name: 'MainTabs' }, { name: 'OfferDetails', params: { offerId } }] },
+        state: {
+          routes: [
+            { name: 'MainTabs' },
+            {
+              name: 'OfferDetails',
+              params: { offerId, from: NotificationTriggerName.FAVORITE_BACK },
+            },
+          ],
+        },
       },
     ]);
     return;

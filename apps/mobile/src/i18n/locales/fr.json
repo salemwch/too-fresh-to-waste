@@ -1078,8 +1078,8 @@
     "notifications": "Notifications",
     "pushNotifications": "Notifications push",
     "pushDescription": "Activer ou désactiver toutes les notifications push",
-    "favoriteStoreOffers": "Offres des magasins favoris",
-    "favoriteStoreDescription": "Être notifié quand vos magasins favoris publient de nouvelles offres",
+    "favoriteBackTitle": "Offres enregistrées de retour",
+    "favoriteBackDescription": "Une alerte quand une offre enregistrée est de nouveau en vente",
     "language": "Langue",
     "languageDescription": "Choisissez votre langue préférée",
     "currentLanguage": "Actuelle : {{language}}",
@@ -2171,5 +2171,34 @@
     "a11yDismiss": "Masquer le message sur les données verrouillées",
     "unlocked": "Données enregistrées déverrouillées",
     "resetDone": "Données enregistrées réinitialisées"
+  },
+  "favoriteBack": {
+    "wentFast": {
+      "title": "Parti très vite",
+      "body": "Tous les paniers ont été pris avant votre arrivée.",
+      "stillSaved": "L’offre reste dans vos favoris."
+    },
+    "offerAlerts": {
+      "title": "Alertes pour cette offre",
+      "body": "Me prévenir quand cette offre revient"
+    },
+    "sheet": {
+      "title": "On vous prévient quand vos offres enregistrées reviennent ?",
+      "promisePrice": "Le vrai prix et le nombre de paniers restants",
+      "promiseFew": "Quelques notifications par jour au plus",
+      "promiseNight": "Jamais la nuit",
+      "yes": "Oui, prévenez-moi",
+      "notNow": "Plus tard",
+      "nextStep": "Votre téléphone vous demandera ensuite d’autoriser les notifications.",
+      "settingsNote": "Modifiable à tout moment dans Paramètres.",
+      "blockedTitle": "C’est noté",
+      "done": "Terminé"
+    },
+    "osOff": {
+      "body": "Les notifications sont désactivées pour cette application dans les réglages de votre téléphone.",
+      "hint": "Activez-les pour recevoir l’alerte.",
+      "openSettings": "Ouvrir les réglages"
+    },
+    "answerFailed": "Impossible d’enregistrer votre choix. Réessayez."
   }
 }

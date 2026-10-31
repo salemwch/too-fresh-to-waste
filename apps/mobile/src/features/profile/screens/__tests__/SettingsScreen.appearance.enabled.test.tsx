@@ -47,6 +47,11 @@ jest.mock('../../services/notificationPreferencesService', () => ({
 
 jest.mock('react-native-restart', () => ({ restart: jest.fn() }));
 
+// The saved-offer alerts row reads the store and React Query; it has its own suite.
+jest.mock('@/features/notifications/components/FavoriteBackSettingRow', () => ({
+  FavoriteBackSettingRow: () => null,
+}));
+
 /**
  * Reports the resolved theme, so a tap is checked against what the provider
  * actually produced rather than against the button's own selected state.

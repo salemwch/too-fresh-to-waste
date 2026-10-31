@@ -26,4 +26,10 @@ export const favoriteKeys = {
 
   /** Paginated favorites list, per filter combination. */
   infinite: (filters: unknown) => [...favoriteKeys.all, 'infinite', filters] as const,
+
+  /**
+   * One item's own favourite: saved or not, its id and push alerts. Under `all`,
+   * so every favourite write that invalidates `all` refreshes it.
+   */
+  check: (type: string, itemId: string) => [...favoriteKeys.all, 'check', type, itemId] as const,
 } as const;

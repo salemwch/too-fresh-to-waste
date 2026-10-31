@@ -1,3 +1,4 @@
+import { formatOfferPrice } from '@foodwaste/shared';
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import { StackActions } from '@react-navigation/native';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -30,8 +31,10 @@ import {
   TEXT_STRONG,
 } from './OfferDetailsScreen.styles';
 
+import { OfferAlertsRow } from '../components/OfferAlertsRow';
 import { ReviewSummarySection } from '../components/ReviewSummarySection';
 import { SkeletonOfferDetails } from '../components/SkeletonOfferDetails';
+import { WentFastNotice } from '../components/WentFastNotice';
 import { useOffer } from '../hooks/useOffers';
 import { isOfferGone } from '../utils/offerLoadError';
 import { distanceKm, reserveState, savePercent } from '../utils/offerDetails';
@@ -62,7 +65,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const today = useTunisToday();
-  const { offerId } = route.params;
+  const { offerId, from } = route.params;
   const { data: offer, error, isLoading, refetch } = useOffer(offerId);
   const userCoordinates = useAppSelector(state => state.location.coordinates);
   const establishment =
@@ -165,7 +168,8 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
   const discountedPrice = offer.pricing?.discountedPrice ?? 0;
   // Clamped here as well for the one render before the effect above runs.
   const chosenQuantity = Math.min(Math.max(1, quantity), maxQuantity);
-  const total = `${(discountedPrice * chosenQuantity).toFixed(2)} ${currency}`;
+  // Every price as the push prints it (formatOfferPrice), so the two agree.
+  const total = formatOfferPrice(discountedPrice * chosenQuantity, currency);
   const saving = savePercent(offer.pricing);
   const rating = establishment?.averageRating;
   const hasRating = rating != null && rating > 0;
@@ -318,6 +322,9 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
 
         {/* --- Sheet --- */}
         <View style={styles.sheet}>
+          {from === 'favorite_back' && reserve.kind === 'soldOut' && (
+            <WentFastNotice isSaved={isFavorite} />
+          )}
           <View style={styles.between}>
             <Text
               variant='label.medium'
@@ -451,12 +458,12 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
           {/* --- Price --- */}
           {saving !== null && (
             <Text variant='priceOriginal' style={styles.strike}>
-              {`${(offer.pricing?.originalPrice ?? 0).toFixed(2)} ${currency}`}
+              {formatOfferPrice(offer.pricing?.originalPrice ?? 0, currency)}
             </Text>
           )}
           <View style={styles.priceRow}>
             <Text variant='priceLarge' style={styles.price}>
-              {`${discountedPrice.toFixed(2)} ${currency}`}
+              {formatOfferPrice(discountedPrice, currency)}
             </Text>
             {saving !== null && (
               <View style={styles.savePill}>
@@ -466,6 +473,9 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               </View>
             )}
           </View>
+
+          {/* Mounted only while saved: its read is for a saved offer. */}
+          {isFavorite && <OfferAlertsRow offerId={offerId} />}
 
           {/* --- More --- */}
           <View style={styles.more}>

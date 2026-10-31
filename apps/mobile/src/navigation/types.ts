@@ -57,7 +57,8 @@ export interface MainStackParamList extends Record<string, object | undefined> {
   MainTabs: undefined;
 
   // Offer Modals
-  OfferDetails: { offerId: string };
+  /** `from`: opened by a tapped "saved offer is back" push (shows "It went fast" when sold out). */
+  OfferDetails: { offerId: string; from?: 'favorite_back' };
 
   // Order Modals (OrderDetails moved to OrdersStack)
   OrderHistory: undefined;

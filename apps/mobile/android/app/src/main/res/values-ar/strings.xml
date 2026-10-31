@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android "Offers" notification channel (MainActivity.createNotificationChannel) -->
+    <string name="notification_channel_offers_name">العروض</string>
+    <string name="notification_channel_offers_description">عودة العروض المحفوظة</string>
+</resources>

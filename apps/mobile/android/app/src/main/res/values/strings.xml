@@ -1,4 +1,7 @@
 <resources>
     <!-- app_name is set per product flavor via resValue in app/build.gradle -->
     <!-- GOOGLE_MAPS_API_KEY is injected from .env via react-native-config -->
+    <!-- Android "Offers" notification channel (MainActivity.createNotificationChannel) -->
+    <string name="notification_channel_offers_name">Offers</string>
+    <string name="notification_channel_offers_description">Saved offers back in stock</string>
 </resources>

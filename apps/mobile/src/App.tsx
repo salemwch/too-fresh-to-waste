@@ -21,6 +21,7 @@ import { typographyTokens } from '@/design-system/tokens/typography';
 import { AuthFlowState } from '@/features/auth/types';
 import { authKeys } from '@/features/auth/queryKeys';
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
+import { useReportOsPermissionOnResume } from '@/features/notifications/hooks/useReportOsPermissionOnResume';
 import { QueryProvider } from '@/lib/react-query';
 import { RootNavigator } from '@/navigation';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
@@ -241,7 +242,9 @@ function AppContent(): React.JSX.Element {
     if (owner !== undefined) offlineWriteQueue.setOwner(owner);
   }, [flowState, userId]);
 
-  // ✅ Register / unregister FCM token based on auth state
+  // ✅ Register / unregister FCM token based on auth state. The registration
+  // carries the phone's notification permission as it is now; a later change
+  // is reported on resume, below.
   useEffect(() => {
     if (flowState === AuthFlowState.AUTHENTICATED) {
       const registerNotificationToken = async (): Promise<void> => {
@@ -268,6 +271,9 @@ function AppContent(): React.JSX.Element {
       });
     }
   }, [flowState]);
+
+  // The phone's notification permission, re-reported on resume when it changed.
+  useReportOsPermissionOnResume(flowState === AuthFlowState.AUTHENTICATED);
 
   // ✅ Sync favorites when user is fully authenticated
   // IMPORTANT: Use flowState instead of isAuthenticated to avoid race condition
@@ -381,9 +387,11 @@ function App(): React.JSX.Element {
           ...(body ? { text2: body } : {}),
           visibilityTime: 5000,
           onPress: () => {
+            // The same path as a background or cold-start tap: report the open, then navigate.
             const navigateFromForegroundNotification = async (): Promise<void> => {
-              const { navigateFromNotification } = await import('@/navigation/navigationRef');
-              navigateFromNotification(data);
+              const { openFromNotification } =
+                await import('@/features/notifications/services/notificationTap');
+              openFromNotification(data);
             };
             navigateFromForegroundNotification().catch(error => {
               Logger.error(

@@ -56,6 +56,12 @@ jest.mock('@/utils/logger', () => ({
   Logger: { error: jest.fn(), warn: jest.fn(), debug: jest.fn(), info: jest.fn() },
 }));
 
+// The consent sheet's host sits beside the navigator; it reads React Query and
+// is covered by its own suite.
+jest.mock('@/features/notifications/components/FavoriteBackConsentHost', () => ({
+  FavoriteBackConsentHost: () => null,
+}));
+
 /*
  * Every screen MainStack imports is stubbed, read from the file itself, so a
  * screen added later is stubbed too: they are only ever passed as `component`.

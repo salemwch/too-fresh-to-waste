@@ -27,7 +27,12 @@ import { Platform } from 'react-native';
 import { RESULTS, checkNotifications, requestNotifications } from 'react-native-permissions';
 
 import { environment } from '@/config/environment';
-import { navigateFromNotification, type NotificationNavData } from '@/navigation/navigationRef';
+import {
+  readNotificationPermission,
+  type OsPermission,
+} from '@/features/notifications/services/notificationPermission';
+import { openFromNotification } from '@/features/notifications/services/notificationTap';
+import type { NotificationNavData } from '@/navigation/navigationRef';
 import { SecureStorage } from '@/services/SecureStorage';
 import { Logger } from '@/utils/logger';
 
@@ -36,6 +41,8 @@ type ForegroundMessageHandler = (data: NotificationNavData, title: string, body:
 class NotificationService {
   private _foregroundUnsubscribe: (() => void) | null = null;
   private _tokenRefreshUnsubscribe: (() => void) | null = null;
+  /** The osPermission the server last took from this process; null until one is. */
+  private _lastReportedOsPermission: OsPermission | null = null;
 
   // ── Permission ─────────────────────────────────────────────────────────────
   /**
@@ -119,21 +126,31 @@ class NotificationService {
   }
 
   /**
-   * Register the FCM token with the backend.
-   * Backend stores it in NotificationPreference.deviceTokens.
+   * Register the FCM token with the backend, with the phone's notification
+   * permission (`osPermission`; read now when the caller does not pass it).
+   * Backend stores it in NotificationPreference.deviceTokens / deviceState.
    * Endpoint: POST /notifications/device-token
+   *
+   * @returns whether the server took it.
    */
-  async registerTokenWithBackend(token: string): Promise<void> {
+  async registerTokenWithBackend(token: string, osPermission?: OsPermission): Promise<boolean> {
     try {
       const accessToken = await SecureStorage.getAccessToken();
       if (!accessToken) {
         Logger.warn('[NotificationService] No access token — skipping token registration');
-        return;
+        return false;
       }
+
+      // A failed read sends no osPermission rather than a guess.
+      const permission = osPermission ?? (await readNotificationPermission())?.osPermission;
 
       await axios.post(
         `${environment.api.baseUrl}/notifications/device-token`,
-        { deviceToken: token, platform: Platform.OS },
+        {
+          deviceToken: token,
+          platform: Platform.OS,
+          ...(permission !== undefined && { osPermission: permission }),
+        },
         {
           headers: {
             Authorization: `Bearer ${accessToken}`,
@@ -145,11 +162,30 @@ class NotificationService {
         },
       );
 
+      if (permission !== undefined) this._lastReportedOsPermission = permission;
       Logger.info('[NotificationService] FCM token registered with backend');
+      return true;
     } catch (error) {
       // Non-fatal: user still receives notifications until next token refresh
       Logger.warn('[NotificationService] Failed to register token', {}, error as Error);
+      return false;
     }
+  }
+
+  /**
+   * Re-register this device when the phone's permission differs from the last
+   * value the server took in this process (the user changed it in the phone's
+   * settings, or answered Android's dialog). Same value, unreadable permission
+   * or no token: nothing is sent.
+   */
+  async reportOsPermissionIfChanged(): Promise<void> {
+    const permission = await readNotificationPermission();
+    if (permission === null) return;
+    if (permission.osPermission === this._lastReportedOsPermission) return;
+
+    const token = await this.getToken();
+    if (!token) return;
+    await this.registerTokenWithBackend(token, permission.osPermission);
   }
 
   /**
@@ -204,7 +240,7 @@ class NotificationService {
     // Background tap: app in bg, user taps notification → app becomes active
     onNotificationOpenedApp(m, remoteMessage => {
       Logger.debug('[NotificationService] Background notification tapped');
-      navigateFromNotification((remoteMessage.data ?? {}) as NotificationNavData);
+      openFromNotification((remoteMessage.data ?? {}) as NotificationNavData);
     });
 
     // Token refresh: re-register whenever FCM rotates the token
@@ -225,7 +261,7 @@ class NotificationService {
       const remoteMessage = await getInitialNotification(getMessaging());
       if (remoteMessage) {
         Logger.info('[NotificationService] App opened from killed state via notification');
-        navigateFromNotification((remoteMessage.data ?? {}) as NotificationNavData);
+        openFromNotification((remoteMessage.data ?? {}) as NotificationNavData);
       }
     } catch (error) {
       Logger.warn('[NotificationService] getInitialNotification failed', {}, error as Error);

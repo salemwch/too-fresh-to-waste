@@ -63,6 +63,12 @@ jest.mock('@/utils/logger', () => ({
   Logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 
+// The first-save consent sheet's signal (FavoriteBackConsentHost decides whether to ask).
+const mockConsentRequest = jest.fn();
+jest.mock('@/features/notifications/services/favoriteBackPrompt', () => ({
+  favoriteBackPrompt: { request: () => mockConsentRequest() },
+}));
+
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ dispatch: jest.fn() }) }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn(), hide: jest.fn() }));
 
@@ -376,6 +382,57 @@ describe('useFavoriteToggle', () => {
       );
       expect(Toast.show).not.toHaveBeenCalledWith(saved);
     });
+  });
+
+  describe('the consent sheet signal (an offer saved online)', () => {
+    const toggleWith = async (seed: string[]) => {
+      const { result } = setup(seed);
+      await act(async () => {
+        await result.current.toggle();
+      });
+    };
+
+    it('is raised once after an online save lands', async () => {
+      await toggleWith([]);
+      expect(mockConsentRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('is raised once after an online save that goes through the queue', async () => {
+      mockMustQueue.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+      await toggleWith([]);
+      expect(mockFlush).toHaveBeenCalled();
+      expect(mockConsentRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not raised for a removal, online or queued', async () => {
+      await toggleWith([OFFER]);
+      mockMustQueue.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+      await toggleWith([OFFER]);
+      expect(mockConsentRequest).not.toHaveBeenCalled();
+    });
+
+    it('is not raised for an offline save', async () => {
+      mockIsOffline.mockReturnValue(true);
+      await toggleWith([]);
+      expect(mockEnqueue).toHaveBeenCalled();
+      expect(mockConsentRequest).not.toHaveBeenCalled();
+    });
+
+    it('is not raised when the save fails', async () => {
+      mockSetFavorite.mockRejectedValue(new Error('500'));
+      await toggleWith([]);
+      expect(mockConsentRequest).not.toHaveBeenCalled();
+    });
+
+    it.each(['full', 'not-saved'])(
+      'is not raised when the queue refuses an online save (%s)',
+      async refusal => {
+        mockMustQueue.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
+        mockEnqueue.mockReturnValueOnce(refusal);
+        await toggleWith([]);
+        expect(mockConsentRequest).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('remove (the Favorites list card of a deleted offer)', () => {

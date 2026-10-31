@@ -48,6 +48,8 @@ jest.mock('@/hooks/redux', () => ({
 jest.mock('../../components/ReviewSummarySection', () => ({
   ReviewSummarySection: () => null,
 }));
+// Same (OfferAlertsRow.test); loading it would also load the app's i18n, with every locale.
+jest.mock('../../components/OfferAlertsRow', () => ({ OfferAlertsRow: () => null }));
 jest.mock('@/utils/analytics', () => ({ analytics: { trackOfferViewed: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

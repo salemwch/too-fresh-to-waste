@@ -73,6 +73,9 @@ class MainActivity : ReactActivity() {
     createNotificationChannel()
   }
 
+  // Ids from NotificationAndroidChannel (packages/shared); every one is created
+  // here (androidNotificationChannels.test.ts). Creating an existing channel
+  // again only updates its name and description, never the user's settings.
   private fun createNotificationChannel() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel = NotificationChannel(
@@ -84,8 +87,17 @@ class MainActivity : ReactActivity() {
         enableVibration(true)
         enableLights(true)
       }
+      // Promotional ("a saved offer is back"): default importance, so no
+      // heads-up, and its own channel so offers can be muted without orders.
+      val offers = NotificationChannel(
+        "tftw_offers",
+        getString(R.string.notification_channel_offers_name),
+        NotificationManager.IMPORTANCE_DEFAULT
+      ).apply {
+        description = getString(R.string.notification_channel_offers_description)
+      }
       val manager = getSystemService(NotificationManager::class.java)
-      manager.createNotificationChannel(channel)
+      manager.createNotificationChannels(listOf(channel, offers))
     }
   }
 }

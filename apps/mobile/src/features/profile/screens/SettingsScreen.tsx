@@ -22,6 +22,7 @@ import { Text, Card } from '@/design-system/components/atoms';
 import { SUPPORTED_LANGUAGES, setStoredLanguage, getCurrentLanguage } from '@/i18n';
 import type { AppLanguage } from '@/i18n';
 import { DARK_MODE_ENABLED, useTheme } from '@/design-system/providers';
+import { FavoriteBackSettingRow } from '@/features/notifications/components/FavoriteBackSettingRow';
 import { Logger } from '@/utils/logger';
 import { runWhenIdle } from '@/utils/runWhenIdle';
 
@@ -193,52 +194,30 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
     [preferences],
   );
 
-  const handleToggleFavoriteOffers = useCallback(
-    async (value: boolean) => {
-      if (!preferences) return;
-      setUpdatingKey('favoriteOffers');
-      const optimistic: NotificationPreferences = {
-        ...preferences,
-        channels: {
-          ...preferences.channels,
-          offers: {
-            push: value,
-            email: preferences.channels.offers?.email ?? false,
-            sms: preferences.channels.offers?.sms ?? false,
-          },
-        },
-      };
-      setPreferences(optimistic);
-      try {
-        const updated = await notificationPreferencesService.updatePreferences({
-          channels: {
-            offers: {
-              push: value,
-              email: preferences.channels.offers?.email ?? false,
-              sms: preferences.channels.offers?.sms ?? false,
+  /**
+   * The saved-offer alerts switch writes the consent, and the server sets the
+   * offers category with it: mirror that here so the row reads the new value.
+   */
+  const handleOffersPushChange = useCallback((push: boolean) => {
+    setPreferences(current =>
+      current
+        ? {
+            ...current,
+            channels: {
+              ...current.channels,
+              offers: {
+                push,
+                email: current.channels.offers?.email ?? false,
+                sms: current.channels.offers?.sms ?? false,
+              },
             },
-          },
-        });
-        setPreferences(updated);
-      } catch (err) {
-        setPreferences(preferences); // rollback
-        Logger.error(
-          'Failed to update offers toggle',
-          undefined,
-          err instanceof Error ? err : undefined,
-        );
-      } finally {
-        setUpdatingKey(null);
-      }
-    },
-    [preferences],
-  );
+          }
+        : current,
+    );
+  }, []);
 
   // ── Derived values ──────────────────────────────────────────────────────────
   const pushEnabled = preferences?.globalPushEnabled ?? false;
-  const favoriteOffersEnabled = preferences?.channels?.offers?.push ?? false;
-  // Favorite offers toggle is disabled when master push is off
-  const favoriteOffersDisabled = !pushEnabled || updatingKey !== null;
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
@@ -276,36 +255,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
                 />
               </View>
 
-              {/* Favorite store offers toggle */}
-              {/* The colour is required. `styles.row` sets borderBottomWidth
-                  but no borderBottomColor, and React Native's default border
-                  colour is black - so this row rendered a full-strength black
-                  rule (20.12 contrast) directly below its sibling's #E0E0E0
-                  one. Device-verified on 2026-08-30. */}
-              <View style={[styles.row, { borderBottomColor: theme.colors.outlineVariant }]}>
-                <View style={styles.rowText}>
-                  <Text
-                    variant='body.medium'
-                    weight='medium'
-                    style={!pushEnabled ? styles.disabledText : undefined}
-                  >
-                    {t('settings.favoriteStoreOffers')}
-                  </Text>
-                  <Text variant='body.small' color='secondary' style={styles.rowSubtitle}>
-                    {t('settings.favoriteStoreDescription')}
-                  </Text>
-                </View>
-                <Switch
-                  value={favoriteOffersEnabled && pushEnabled}
-                  onValueChange={value => {
-                    void handleToggleFavoriteOffers(value);
-                  }}
-                  disabled={favoriteOffersDisabled}
-                  trackColor={{ false: theme.colors.outlineVariant, true: theme.colors.primary }}
-                  thumbColor={theme.colors.surface}
-                  ios_backgroundColor={theme.colors.outlineVariant}
-                />
-              </View>
+              {/* Saved offers back in stock (consumers only): the consent switch. */}
+              <FavoriteBackSettingRow
+                pushEnabled={pushEnabled}
+                offersPush={preferences?.channels?.offers?.push}
+                busy={updatingKey !== null}
+                onOffersPushChange={handleOffersPushChange}
+              />
             </>
           )}
         </Card>
@@ -471,9 +427,6 @@ const styles = StyleSheet.create({
   },
   rowSubtitle: {
     marginTop: 2,
-  },
-  disabledText: {
-    opacity: 0.4,
   },
   languageCard: {
     marginTop: 16,

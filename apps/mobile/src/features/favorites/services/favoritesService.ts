@@ -198,9 +198,20 @@ export const favoritesService = {
   },
 
   async checkIsFavorite(type: FavoriteType, itemId: string): Promise<boolean> {
-    const response = await apiClient.get(`${FAVORITES_BASE_URL}/check/${type}/${itemId}`);
-    const data = unwrapBackendResponse<CheckFavoriteResponse>(response, 'checkIsFavorite');
+    const data = await favoritesService.getFavoriteCheck(type, itemId);
     return data.isFavorite;
+  },
+
+  /** The caller's own favourite of one item: saved or not, and when saved its id and push alerts. */
+  async getFavoriteCheck(
+    type: FavoriteType,
+    itemId: string,
+    signal?: AbortSignal,
+  ): Promise<CheckFavoriteResponse> {
+    const response = await apiClient.get(`${FAVORITES_BASE_URL}/check/${type}/${itemId}`, {
+      ...(signal !== undefined && { signal }),
+    });
+    return unwrapBackendResponse<CheckFavoriteResponse>(response, 'checkIsFavorite');
   },
 
   async getFavoriteStats(): Promise<FavoriteStats> {
