@@ -29,6 +29,7 @@ import { PlatformTransaction } from '../schemas/platform-transaction.schema';
 import { RefundRequest } from '../schemas/refund-request.schema';
 import { WalletTransaction } from '../schemas/wallet-transaction.schema';
 import { KonnectOrderService } from '../services/konnect-order.service';
+import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { KonnectService } from '../../subscription/services/konnect.service';
 
 import type { OrderDocument } from '../../orders/schemas/order.schema';
@@ -112,6 +113,7 @@ describe('Settlement splits food, not total', () => {
         { provide: getModelToken(PlatformTransaction.name), useValue: createMockModel() },
         { provide: getModelToken(Establishment.name), useValue: establishmentModel },
         { provide: getModelToken(RefundRequest.name), useValue: createMockModel() },
+        { provide: EventBusService, useValue: { emit: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

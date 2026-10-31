@@ -73,6 +73,7 @@ describe('the push open route (HTTP, real MongoDB)', () => {
   beforeEach(async () => {
     caller = new Types.ObjectId();
     await connection.collection('notification_sends').deleteMany({});
+    await connection.collection('notification_stats').deleteMany({});
   });
 
   const row = async (userId: Types.ObjectId, status = 'sent'): Promise<string> => {
@@ -136,6 +137,58 @@ describe('the push open route (HTTP, real MongoDB)', () => {
       code: 'NOTIFICATION_SEND_NOT_FOUND',
       message: 'Cette notification est introuvable.',
     });
+    expect(await openedAt(id)).toBeUndefined();
+  });
+
+  /** Every `opened` counted, over all buckets. */
+  const openedCount = async (): Promise<number> => {
+    const docs = await connection.collection('notification_stats').find({}).toArray();
+    return docs.reduce(
+      (sum, doc) => sum + (typeof doc['opened'] === 'number' ? doc['opened'] : 0),
+      0,
+    );
+  };
+
+  it('a sent push: the open is counted once, a second tap counts nothing', async () => {
+    const id = await row(caller);
+
+    await open(id);
+    await open(id);
+
+    expect(await openedCount()).toBe(1);
+  });
+
+  // A tap proves the push was shown: FCM can deliver before the engine has
+  // written `sent`, and an `unknown` row may have been shown (lens 1 #10).
+  it.each(['dispatching', 'retry_wait', 'unknown'])(
+    'a push still %s: 200, the open is kept, but only a sent push counts it',
+    async status => {
+      const id = await row(caller, status);
+
+      const reply = await open(id);
+
+      expect(reply.status).toBe(200);
+      expect(await openedAt(id)).toBeInstanceOf(Date);
+      expect(await openedCount()).toBe(0);
+    },
+  );
+
+  it.each(['planned', 'held', 'processing', 'failed'])(
+    'a push that is %s: 404, nothing written',
+    async status => {
+      const id = await row(caller, status);
+
+      const reply = await open(id);
+
+      expect(reply.status).toBe(404);
+      expect(await openedAt(id)).toBeUndefined();
+    },
+  );
+
+  it("another person's push in dispatching: 404, nothing written", async () => {
+    const id = await row(new Types.ObjectId(), 'dispatching');
+
+    expect((await open(id)).status).toBe(404);
     expect(await openedAt(id)).toBeUndefined();
   });
 

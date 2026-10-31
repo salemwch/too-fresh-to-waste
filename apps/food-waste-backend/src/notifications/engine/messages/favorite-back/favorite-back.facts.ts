@@ -83,7 +83,7 @@ const idOf = (value: unknown): string | null =>
   value instanceof Types.ObjectId ? value.toHexString() : null;
 
 /** Whether the shop may be advertised: active, switched on and not deleted. Dispatch and wave planning both read it. */
-export function isShopActive(
+function isShopActive(
   establishment: Record<string, unknown> | null,
 ): establishment is Record<string, unknown> {
   return (
@@ -94,7 +94,7 @@ export function isShopActive(
 }
 
 /** The shop's owner and the offer's merchant, once each: never told about their own offer. */
-export function ownerIdsOf(
+function ownerIdsOf(
   offer: Record<string, unknown>,
   establishment: Record<string, unknown>,
 ): string[] {

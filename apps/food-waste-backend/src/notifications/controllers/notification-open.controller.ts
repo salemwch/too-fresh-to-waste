@@ -17,10 +17,11 @@ import { OutcomeRecorder } from '../outcomes/outcome-recorder';
 
 /**
  * The app reports that a push was opened (plan 1C outcomes). Only the
- * person's own `sent` push answers: another person's, one that never went
- * and an unknown id all answer the same 404, so a row's existence never
- * leaks. The first open is counted; a second tap answers 200 and changes
- * nothing.
+ * person's own push that FCM may have shown answers (dispatching, retry_wait,
+ * sent or unknown: a tap proves it was shown); another person's, one never
+ * dispatched, one skipped or failed, and an unknown id all answer the same
+ * 404, so a row's existence never leaks. The first open is kept and counted
+ * once the row is sent; a second tap answers 200 and changes nothing.
  */
 @ApiTags('Notifications')
 @Controller('notifications/sends')

@@ -9,6 +9,8 @@ export type EpisodeStatus = (typeof EPISODE_STATUSES)[number];
 /**
  * Why an episode ended, the first rule that applied (plan 1C, Task 2), or
  * `superseded` when a later comeback of the same offer opened its own.
+ * `invalid_facts`: dispatch would refuse every push about the offer as it
+ * stands. `wave_failed`: its wave threw on MAX_WAVE_RUNS claims in a row.
  */
 export const EPISODE_STOP_REASONS = [
   'superseded',
@@ -17,10 +19,15 @@ export const EPISODE_STOP_REASONS = [
   'not_orderable',
   'pickup_ending',
   'shop_inactive',
+  'invalid_facts',
   'max_waves',
   'nobody_left',
+  'wave_failed',
 ] as const;
 export type EpisodeStopReason = (typeof EPISODE_STOP_REASONS)[number];
+
+/** Claims of one wave that may throw in a row before the episode ends `wave_failed`. */
+export const MAX_WAVE_RUNS = 5;
 
 /** Episodes are kept this long after they end. */
 export const EPISODE_RETENTION_DAYS = 30;
@@ -65,6 +72,10 @@ export class ComebackEpisode {
   @Prop({ type: Date })
   leaseUntil?: Date;
 
+  /** Claims of the current wave that threw, in a row; dropped once a wave is planned or deferred. */
+  @Prop({ type: Number, min: 0 })
+  failedRuns?: number;
+
   @Prop({ type: String, enum: [...EPISODE_STOP_REASONS] })
   stopReason?: EpisodeStopReason;
 
@@ -97,6 +108,7 @@ export interface EpisodeDoc {
   wave: number;
   nextWaveAt: Date;
   leaseUntil?: Date;
+  failedRuns?: number;
   stopReason?: EpisodeStopReason;
   doneAt?: Date;
 }

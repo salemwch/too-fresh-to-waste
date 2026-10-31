@@ -9,15 +9,9 @@ import { Queue } from 'bull';
 import { Model, Types } from 'mongoose';
 
 import { FeatureFlag, isFeatureEnabled } from '../../app-config/feature-flags';
-import { NOTIFICATION_DEVICE_TOKENS_MAX } from '../../common/constants/document-limits.constant';
 import type { AppLocale } from '../../common/i18n/request-locale';
 import { SentryService } from '../../common/services/sentry.service';
 import { isDuplicateKeyError, objectIdHexOf } from '../../common/utils/mongo.utils';
-import {
-  type ConsentReadable,
-  favoriteBackConsentOf,
-  offersPushOf,
-} from '../consent/favorite-back-consent';
 import {
   ENGINE_SEND_JOB,
   ENGINE_SEND_JOB_OPTIONS,
@@ -38,12 +32,7 @@ import {
 } from '../outcomes/notification-stats.service';
 import { PushNotificationService } from '../services/push-notification.service';
 import type { NotificationPayload } from '../types/notification.types';
-import {
-  DEVICE_PLATFORMS,
-  type DeviceDispatchResult,
-  hashToken,
-  latestUnique,
-} from '../utils/push-device-result.util';
+import { DEVICE_PLATFORMS, type DeviceDispatchResult } from '../utils/push-device-result.util';
 
 import {
   CLAIMABLE_STATUSES,
@@ -73,7 +62,13 @@ import { FavoriteBackFactsLoader } from './messages/favorite-back/favorite-back-
 import type { FavoriteBackFacts } from './messages/favorite-back/favorite-back.facts';
 import { favoriteBackMessage } from './messages/favorite-back/favorite-back.message';
 import { checkFavoriteBackOffer } from './messages/favorite-back/favorite-back.offer-check';
-import { FavoriteBackRecipientCheck } from './messages/favorite-back/favorite-back-recipient.check';
+import {
+  FavoriteBackRecipientCheck,
+  preferenceBlockOf,
+  PUSH_PREFERENCE_FIELDS,
+  type PushPreferences,
+  targetsOf,
+} from './messages/favorite-back/favorite-back-recipient.check';
 import {
   composeFavoriteBack,
   type RenderedNotification,
@@ -121,13 +116,6 @@ interface SendRow {
   mayHaveShown?: boolean;
 }
 
-/** The preference document fields a send reads, lean; anything may be missing or malformed. */
-interface PreferenceRead extends ConsentReadable {
-  globalPushEnabled?: unknown;
-  deviceTokens?: unknown;
-  deviceState?: unknown;
-}
-
 /** Everything a dispatch needs, decided by reads before anything is written. */
 interface ReadySend {
   facts: FavoriteBackFacts;
@@ -158,19 +146,9 @@ const skipped = (reason: SkipReason): Verdict => ({
 });
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
-
-/** A device state's hash when its OS refuses notifications. A non-null object read field by field is safe as a record of unknowns. */
-const deniedHashOf = (state: unknown): string[] => {
-  if (typeof state !== 'object' || state === null) {
-    return [];
-  }
-  const { tokenHash, osPermission } = state as Record<string, unknown>;
-  return osPermission === 'denied' && typeof tokenHash === 'string' ? [tokenHash] : [];
-};
 
 /** Each device state's platform by token hash; a value outside DEVICE_PLATFORMS is not trusted. */
-function platformsOf(prefs: PreferenceRead): Map<string, SendDevicePlatform> {
+function platformsOf(prefs: PushPreferences): Map<string, SendDevicePlatform> {
   const platforms = new Map<string, SendDevicePlatform>();
   for (const state of Array.isArray(prefs.deviceState) ? prefs.deviceState : []) {
     if (typeof state === 'object' && state !== null) {
@@ -182,39 +160,6 @@ function platformsOf(prefs: PreferenceRead): Map<string, SendDevicePlatform> {
     }
   }
   return platforms;
-}
-
-type Targets = { kind: 'ok'; send: ReadonlySet<string> } | { kind: 'none' } | { kind: 'denied' };
-
-/**
- * The devices this send goes to: the person's devices as `dispatch` selects
- * them (the latest NOTIFICATION_DEVICE_TOKENS_MAX, once each), minus those
- * whose OS refuses notifications, and on a retry only those whose last
- * answer was "not now". The engine tells the cases apart before dispatch:
- * `none`, nothing to try (`failed: no_device`); `denied`, devices that all
- * refuse (`skipped: os_denied`, a choice, not a fault). `send` is handed to
- * `dispatch` as `onlyTokenHashes`, so a device registered after this read
- * is not sent to.
- */
-function targetsOf(prefs: PreferenceRead, retrying: readonly string[] | undefined): Targets {
-  const tokens = Array.isArray(prefs.deviceTokens) ? prefs.deviceTokens.filter(isText) : [];
-  const hashes = latestUnique(tokens).slice(-NOTIFICATION_DEVICE_TOKENS_MAX).map(hashToken);
-  if (hashes.length === 0) {
-    return { kind: 'none' };
-  }
-  const denied = new Set(
-    Array.isArray(prefs.deviceState) ? prefs.deviceState.flatMap(deniedHashOf) : [],
-  );
-  const allowed = hashes.filter(hash => !denied.has(hash));
-  if (allowed.length === 0) {
-    return { kind: 'denied' };
-  }
-  const targets =
-    retrying === undefined ? allowed : allowed.filter(hash => retrying.includes(hash));
-  if (targets.length === 0) {
-    return { kind: 'none' };
-  }
-  return { kind: 'ok', send: new Set(targets) };
 }
 
 /** The counter an end moves: `sent`, or its status and reason. */
@@ -352,17 +297,17 @@ export class NotificationEngine {
    * `dispatching` past its lease ends `unknown: lease_expired` (FCM may have
    * shown it; never re-sent), keeping the key and the cap place whether or not
    * `mayHaveShown` was set; every other due row is queued again under its
-   * due-time job id, so a job still waiting is not doubled. Due rows are read
-   * oldest first, SWEEP_BATCH a page, until none is left or `budgetMs` is
-   * spent (checked between pages, so at least one page always goes); what a
-   * spent budget leaves is the next tick's oldest.
+   * due-time job id, so a job still waiting is not doubled. Lapsed rows, then
+   * due rows, are read oldest first, SWEEP_BATCH a page, until none is left
+   * or `budgetMs` is spent (checked between pages, so at least one page of
+   * each always goes); what a spent budget leaves is the next tick's oldest.
    */
   async sweep(
     now: Date = new Date(),
     budgetMs: number = SWEEP_BUDGET_MS,
   ): Promise<{ unknown: number; queued: number }> {
     const started = Date.now();
-    const unknown = await this.endLapsed(now);
+    const unknown = await this.endLapsed(now, started, budgetMs);
     let queued = 0;
     let after: { _id: Types.ObjectId; nextAttemptAt: Date } | undefined;
     do {
@@ -380,17 +325,37 @@ export class NotificationEngine {
   /**
    * Every `dispatching` row whose lease ran out ends `unknown: lease_expired`,
    * one conditional write each (a worker finishing it meanwhile wins), each
-   * end counted once on the Tunis day of `now`. A crash leaves only a few.
+   * end counted once on the Tunis day of `now`. SWEEP_BATCH a page, oldest
+   * first; a row this pass ends (or a worker does) leaves the filter, so the
+   * next page reads the next ones. Pages stop when one is short or the
+   * sweep's budget is spent: a crash during a large wave cannot hold the
+   * sweep past it.
    */
-  private async endLapsed(now: Date): Promise<number> {
+  private async endLapsed(now: Date, started: number, budgetMs: number): Promise<number> {
     const lapsedFilter = { status: 'dispatching', nextAttemptAt: { $lte: now } };
-    const lapsed = await this.sendModel
-      .find(lapsedFilter)
-      .select('_id')
-      .lean<{ _id: Types.ObjectId }[]>()
-      .exec();
     let ended = 0;
-    for (const { _id } of lapsed) {
+    let page: { _id: Types.ObjectId }[];
+    do {
+      page = await this.sendModel
+        .find(lapsedFilter)
+        .sort({ nextAttemptAt: 1, _id: 1 })
+        .limit(SWEEP_BATCH)
+        .select('_id')
+        .lean<{ _id: Types.ObjectId }[]>()
+        .exec();
+      ended += await this.endLapsedPage(page, lapsedFilter, now);
+    } while (page.length === SWEEP_BATCH && Date.now() - started < budgetMs);
+    return ended;
+  }
+
+  /** Ends each row of one lapsed page that still is lapsed; how many it ended. */
+  private async endLapsedPage(
+    page: readonly { _id: Types.ObjectId }[],
+    lapsedFilter: { status: string; nextAttemptAt: { $lte: Date } },
+    now: Date,
+  ): Promise<number> {
+    let ended = 0;
+    for (const { _id } of page) {
       const row = await this.sendModel
         .findOneAndUpdate(
           { _id, ...lapsedFilter },
@@ -492,17 +457,13 @@ export class NotificationEngine {
     }
     const prefs = await this.preferencesModel
       .findOne({ userId: row.userId })
-      .select('consents channels globalPushEnabled deviceTokens deviceState')
-      .lean<PreferenceRead>()
+      .select(PUSH_PREFERENCE_FIELDS)
+      .lean<PushPreferences>()
       .exec();
-    if (favoriteBackConsentOf(prefs).status !== 'granted') {
-      return skipped('no_consent');
-    }
-    if (prefs?.globalPushEnabled !== true) {
-      return skipped('push_disabled');
-    }
-    if (offersPushOf(prefs.channels) === false) {
-      return skipped('category_off');
+    // The person's switches and devices: the rules wave planning also filters by.
+    const blocked = preferenceBlockOf(prefs);
+    if (blocked !== null || prefs === null) {
+      return skipped(blocked ?? 'no_consent');
     }
     const until = quietHoursRelease(now, settings.quietHours);
     if (until !== null) {
@@ -792,13 +753,20 @@ export class NotificationEngine {
         },
         { new: true },
       )
-      .select('type copyVersion locale')
-      .lean<StatsKeyFields>()
+      .select('type copyVersion locale openedAt')
+      .lean<StatsKeyFields & { openedAt?: unknown }>()
       .exec();
     if (ended === null) {
       return { status: 'lease_lost' };
     }
-    await this.stats.increment(statsKeyOf(ended, now), statFieldOf(outcome));
+    const bucket = statsKeyOf(ended, now);
+    await this.stats.increment(bucket, statFieldOf(outcome));
+    // A tap that came before this write (FCM showed it first) was kept on the
+    // row and not counted: the open counts now that the row is sent. A tap
+    // after this write is counted by the recorder, which then sees `sent`.
+    if (outcome.status === 'sent' && ended.openedAt instanceof Date) {
+      await this.stats.increment(bucket, 'opened');
+    }
     // Whatever place this send holds goes back: none, if it never took one (a
     // crash between the take and the move leaves one with no `capDay` yet).
     if (releases) {

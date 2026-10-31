@@ -24,7 +24,8 @@ export function orderCandidates<T extends WaveCandidate>(
     (a, b) =>
       timeOr(lastToldAt.get(a.userId), never) - timeOr(lastToldAt.get(b.userId), never) ||
       timeOr(a.addedAt, Number.MAX_SAFE_INTEGER) - timeOr(b.addedAt, Number.MAX_SAFE_INTEGER) ||
-      (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0),
+      // A wave's candidates are distinct people, so two ids are never equal.
+      (a.userId < b.userId ? -1 : 1),
   );
 }
 

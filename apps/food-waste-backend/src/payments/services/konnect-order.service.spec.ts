@@ -19,6 +19,7 @@ import { WalletTransaction } from '../schemas/wallet-transaction.schema';
 import { RefundRequest } from '../schemas/refund-request.schema';
 
 import { KonnectOrderService } from './konnect-order.service';
+import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 
 import type { TestingModule } from '@nestjs/testing';
 
@@ -157,6 +158,7 @@ describe('KonnectOrderService', () => {
         { provide: getModelToken(PlatformTransaction.name), useValue: platformTxModel },
         { provide: getModelToken(Establishment.name), useValue: establishmentModel },
         { provide: getModelToken(RefundRequest.name), useValue: refundRequestModel },
+        { provide: EventBusService, useValue: { emit: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

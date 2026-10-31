@@ -14,10 +14,11 @@ import {
   type EngineHarness,
   engineHarness,
   fcmAnswers,
+  fcmError,
   oid,
   type Sendable,
 } from '../../../test/helpers/notification-engine-harness';
-import { OrderCreatedEvent } from '../../common/events/order.events';
+import { OrderPurchasedEvent } from '../../common/events/order.events';
 import { FavoriteRemovedEvent } from '../../common/events/favorite.events';
 import type { SentryService } from '../../common/services/sentry.service';
 import { OutcomeListener } from '../outcomes/outcome.listener';
@@ -83,7 +84,7 @@ describe('favourite-back outcomes (real MongoDB)', () => {
     createdAt: Date,
     offerIds = [s.offerId],
     orderId = new Types.ObjectId(),
-  ) => new OrderCreatedEvent(orderId.toHexString(), s.userId, offerIds, createdAt);
+  ) => new OrderPurchasedEvent(orderId.toHexString(), s.userId, offerIds, createdAt);
   const outcomeOf = async (id: string): Promise<Json> => {
     const row = await h.row(id);
     const fields = [
@@ -133,6 +134,42 @@ describe('favourite-back outcomes (real MongoDB)', () => {
 
       expect(await outcomeOf(id)).toEqual({});
       expect(await outcomeOf(skippedId)).toEqual({});
+    });
+  });
+
+  describe('an open before the engine wrote sent (lens 1 #10)', () => {
+    const openedOn = async (day: string): Promise<number> =>
+      (await h.stats.read(day, day)).total.counts.opened;
+
+    it('a tap while FCM is still answering is kept, and counted once when the push ends sent', async () => {
+      const s = await h.sendable(NOON);
+      const id = await h.planned(s, NOON);
+      mockFcmSend.mockImplementation(async message => {
+        expect((await h.row(id))['status']).toBe('dispatching');
+        await h.recorder.open(s.userId, id, plus(NOON, 1000));
+        return `msg-${message.token}`;
+      });
+
+      await expect(h.engine.process(id, NOON)).resolves.toEqual({ status: 'sent' });
+      await h.recorder.open(s.userId, id, plus(NOON, MINUTE));
+
+      expect(await outcomeOf(id)).toEqual({ openedAt: plus(NOON, 1000) });
+      expect(await openedOn('2026-10-29')).toBe(1);
+    });
+
+    it('a tap on a push that then ends unknown is kept and never counted', async () => {
+      const s = await h.sendable(NOON);
+      const id = await h.planned(s, NOON);
+      mockFcmSend.mockImplementation(async () => {
+        await h.recorder.open(s.userId, id, plus(NOON, 1000));
+        throw fcmError();
+      });
+
+      await h.engine.process(id, NOON);
+
+      expect((await h.row(id))['status']).toBe('unknown');
+      expect(await outcomeOf(id)).toEqual({ openedAt: plus(NOON, 1000) });
+      expect(await openedOn('2026-10-29')).toBe(0);
     });
   });
 
@@ -342,7 +379,7 @@ describe('favourite-back outcomes (real MongoDB)', () => {
       const id = await sent(s);
       const at = plus(NOON, HOUR);
 
-      await listener.onOrderCreated(order(s, at));
+      await listener.onOrderPurchased(order(s, at));
       await listener.onConsentRevoked({ userId: s.userId, at });
       await listener.onOsDenied({ userId: s.userId, at });
       await listener.onFavoriteRemoved(

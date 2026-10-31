@@ -16,6 +16,18 @@ const heldOn = (day: string) => ({
   ],
 });
 
+/** Whether `held` (an expression giving a day's places) has no place left under `max`. */
+const isFull = (held: unknown, max: number) => ({ $gte: [{ $size: held }, max] });
+
+/**
+ * The preference documents whose `day` has no place left: what `reserve`
+ * refuses, as a query filter. Wave planning reads it to leave out people a
+ * send would end `cap_reached` for.
+ */
+export const capFullOn = (day: string, max: number): Record<string, unknown> => ({
+  $expr: isFull(heldOn(day), max),
+});
+
 /**
  * At most `maxPromotionalPerDay` promotional pushes per person per Tunis day,
  * counted on the preference document as the ids of the sends that hold a
@@ -56,9 +68,7 @@ export class PromotionalCapService {
                   vars: { held: heldOn(day) },
                   in: {
                     $cond: [
-                      {
-                        $or: [{ $in: [sendId, '$$held'] }, { $gte: [{ $size: '$$held' }, max] }],
-                      },
+                      { $or: [{ $in: [sendId, '$$held'] }, isFull('$$held', max)] },
                       '$$held',
                       { $concatArrays: ['$$held', [sendId]] },
                     ],

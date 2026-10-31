@@ -13,6 +13,7 @@ import {
   statsKeyOf,
 } from './notification-stats.service';
 import {
+  OPENABLE_SEND_STATUSES,
   OUTCOME_WINDOW_MS,
   type OptOutKind,
   PURCHASE_WINDOW_MS,
@@ -50,7 +51,8 @@ const idOf = (id: string): Types.ObjectId | null => {
  * "Outcomes and metrics"). Every write carries `<field>: { $exists: false }`
  * in its filter: a replayed event or a second tap matches nothing, and the
  * day's counter (`NotificationStatsService`) moves only when the write
- * matched. Only `sent` rows have outcomes.
+ * matched. Only `sent` rows have outcomes, except the open (any row FCM may
+ * have shown keeps it; only a `sent` one counts it).
  */
 @Injectable()
 export class OutcomeRecorder {
@@ -62,8 +64,11 @@ export class OutcomeRecorder {
 
   /**
    * The person opened their push. The first open sets `openedAt`; a repeat
-   * changes nothing and answers the first. Null when the row is not this
-   * person's `sent` push, so a row's existence never leaks.
+   * changes nothing and answers the first. A row FCM may have shown
+   * (OPENABLE_SEND_STATUSES) keeps the open; the counter moves here only when
+   * the row is already `sent`, else when the engine writes `sent` (never for
+   * one that ends `unknown`). Null when the row is not this person's, or was
+   * never dispatched, so a row's existence never leaks.
    */
   async open(userId: string, sendId: string, now: Date): Promise<{ openedAt: Date } | null> {
     const user = idOf(userId);
@@ -71,18 +76,20 @@ export class OutcomeRecorder {
     if (user === null || send === null) {
       return null;
     }
-    const mine = { _id: send, userId: user, status: 'sent' };
+    const mine = { _id: send, userId: user, status: { $in: [...OPENABLE_SEND_STATUSES] } };
     const first = await this.sendModel
       .findOneAndUpdate(
         { ...mine, openedAt: { $exists: false } },
         { $set: { openedAt: now } },
         { new: true },
       )
-      .select(SENT_ROW_FIELDS)
-      .lean<SentRow>()
+      .select(`${SENT_ROW_FIELDS} status`)
+      .lean<Omit<SentRow, 'sentAt'> & { sentAt?: Date; status: string }>()
       .exec();
     if (first !== null) {
-      await this.stats.increment(statsKeyOf(first, first.sentAt), 'opened');
+      if (first.status === 'sent' && first.sentAt instanceof Date) {
+        await this.stats.increment(statsKeyOf(first, first.sentAt), 'opened');
+      }
       return { openedAt: now };
     }
     const seen = await this.sendModel

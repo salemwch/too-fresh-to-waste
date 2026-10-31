@@ -17,9 +17,11 @@ const errorOf = (error: unknown): Error =>
 /**
  * Favourite-back comebacks, every minute (plan 1C), on one replica at a time:
  * committed comeback stamps become episodes (`ComebackEpisodes.discover`),
- * then due episodes plan their next wave (`WavePlanner.runDue`). Both read
- * the tick's one settings read; when it fails, neither step does anything
- * (fail closed) and Sentry is told. A step that fails for another reason is
+ * then due episodes plan their next wave (`WavePlanner.runDue`). With the
+ * flag on, both read the tick's one settings read; when it fails, neither
+ * step does anything (fail closed) and Sentry is told. With the flag off,
+ * neither reads the settings: discovery records the off and the due
+ * episodes end `flag_off`. A step that fails for another reason is
  * reported and does not stop the other: the next tick tries again from
  * MongoDB. While Redis is unreachable the tick is skipped (the lock fails
  * closed).

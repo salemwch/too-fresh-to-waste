@@ -3,12 +3,15 @@
  * that report it, their payloads, and the values a send row records. Every
  * event is emitted on a transition only, after the write that made it, by:
  *
- * - `order.created`: `OrderService.create`, after its transaction committed;
+ * - `order.purchased`: a cash order placed (`OrdersService.create`) or an
+ *   online order's payment confirmed (`KonnectOrderService.handleOrderWebhook`),
+ *   after the commit (owner ruling 2026-10-31 a);
  * - `favorite.removed`: every removal path of `FavoritesService` (the
  *   account-closure cascade is not a removal);
  * - `notification.consent.revoked`: `NotificationConsentService`, granted to revoked;
  * - `notification.push.disabled`: `NotificationPreferencesService`, the master
- *   push switch true to false;
+ *   push switch true to false or the offers channel's push on to off (owner
+ *   ruling 2026-10-31 b), read back from the same atomic write;
  * - `notification.device.os_denied`: `NotificationPreferencesService`, a
  *   device's OS permission granted to denied.
  *
@@ -30,6 +33,13 @@ export type PurchaseKind = (typeof PURCHASE_KINDS)[number];
 
 export const OPT_OUT_KINDS = ['consent_revoked', 'push_disabled'] as const;
 export type OptOutKind = (typeof OPT_OUT_KINDS)[number];
+
+/**
+ * A push the person may tap: one FCM may already have shown (a tap proves it
+ * was). Its open is kept; it is counted only on a row that is or becomes
+ * `sent` (the engine counts an open it finds when it writes `sent`).
+ */
+export const OPENABLE_SEND_STATUSES = ['dispatching', 'retry_wait', 'sent', 'unknown'] as const;
 
 /** An order counts as the push's purchase when it comes at most this long after `sentAt`. */
 export const PURCHASE_WINDOW_MS = 3 * 3_600_000;

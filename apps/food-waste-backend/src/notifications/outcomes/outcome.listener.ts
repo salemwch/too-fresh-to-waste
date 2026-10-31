@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { ORDER_CREATED_EVENT, type OrderCreatedEvent } from '../../common/events/order.events';
+import { ORDER_PURCHASED_EVENT, type OrderPurchasedEvent } from '../../common/events/order.events';
 import {
   FAVORITE_REMOVED_EVENT,
   type FavoriteRemovedEvent,
@@ -32,9 +32,9 @@ export class OutcomeListener {
     private readonly sentry: SentryService,
   ) {}
 
-  @OnEvent(ORDER_CREATED_EVENT)
-  async onOrderCreated(event: OrderCreatedEvent): Promise<void> {
-    await this.safely(ORDER_CREATED_EVENT, async () => {
+  @OnEvent(ORDER_PURCHASED_EVENT)
+  async onOrderPurchased(event: OrderPurchasedEvent): Promise<void> {
+    await this.safely(ORDER_PURCHASED_EVENT, async () => {
       await this.recorder.purchase(event);
     });
   }

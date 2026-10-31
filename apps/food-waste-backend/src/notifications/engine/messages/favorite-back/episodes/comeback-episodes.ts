@@ -22,7 +22,24 @@ import { favoriteBackMessage } from '../favorite-back.message';
 import { type TickSettings, tickSettings } from './tick-settings';
 
 /** How far back a committed stamp is still recovered (spec "Comeback definition", "Recovery"). */
-export const COMEBACK_LOOKBACK_MS = 24 * 3_600_000;
+const COMEBACK_LOOKBACK_MS = 24 * 3_600_000;
+
+/**
+ * The last tick that saw the favourite-back flag off, or null if none has.
+ * Discovery recovers nothing stamped before it, so an episode whose comeback
+ * is older than it was open while the flag was off: the planner ends it.
+ */
+export async function flagOffSeenAtOf(
+  stateModel: Model<NotificationEngineStateDocument>,
+): Promise<Date | null> {
+  const state = await stateModel
+    .findById(favoriteBackMessage.type)
+    .select('flagOffSeenAt')
+    .lean<{ flagOffSeenAt?: unknown }>()
+    .exec();
+  const seen = state?.flagOffSeenAt;
+  return seen instanceof Date && !Number.isNaN(seen.getTime()) ? seen : null;
+}
 
 /** The offers whose last comeback was stamped at or after `floor`; served by `offers_comeback_at`. */
 export const recentComebacksFilter = (floor: Date): Record<string, unknown> => ({
@@ -98,12 +115,7 @@ export class ComebackEpisodes {
       return { created: 0, superseded: 0 };
     }
     const { settleMinutes } = await settings();
-    const state = await this.stateModel
-      .findById(type)
-      .select('flagOffSeenAt')
-      .lean<{ flagOffSeenAt?: unknown }>()
-      .exec();
-    const offSeen = state?.flagOffSeenAt instanceof Date ? state.flagOffSeenAt.getTime() : 0;
+    const offSeen = (await flagOffSeenAtOf(this.stateModel))?.getTime() ?? 0;
     const floor = new Date(Math.max(now.getTime() - COMEBACK_LOOKBACK_MS, offSeen));
 
     const offers = await this.offerModel

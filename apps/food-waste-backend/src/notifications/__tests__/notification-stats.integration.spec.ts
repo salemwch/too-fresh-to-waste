@@ -7,7 +7,7 @@
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/notification-stats
  */
-import { Types } from 'mongoose';
+import { type Model, Types } from 'mongoose';
 
 import {
   type EngineHarness,
@@ -17,7 +17,8 @@ import {
   oid,
   type Sendable,
 } from '../../../test/helpers/notification-engine-harness';
-import { OrderCreatedEvent } from '../../common/events/order.events';
+import { OrderPurchasedEvent } from '../../common/events/order.events';
+import { SWEEP_BATCH } from '../engine/ledger/send-ledger';
 import { statsKeyOf } from '../outcomes/notification-stats.service';
 
 import type { TokenMessage } from 'firebase-admin/messaging';
@@ -70,7 +71,7 @@ describe('notification stats (real MongoDB)', () => {
     it('a sent push, opened, bought after the open, then the person opted out: each counter once, replays included', async () => {
       const s = await h.sendable(NOON);
       const id = await sent(s);
-      const order = new OrderCreatedEvent(
+      const order = new OrderPurchasedEvent(
         new Types.ObjectId().toHexString(),
         s.userId,
         [s.offerId],
@@ -108,7 +109,7 @@ describe('notification stats (real MongoDB)', () => {
       await sent(s);
 
       await h.recorder.purchase(
-        new OrderCreatedEvent(
+        new OrderPurchasedEvent(
           new Types.ObjectId().toHexString(),
           s.userId,
           [s.offerId],
@@ -241,6 +242,196 @@ describe('notification stats (real MongoDB)', () => {
 
       expect(await buckets()).toEqual([
         expect.objectContaining({ copyVersion: 0, locale: 'en', unknown: { lease_expired: 1 } }),
+      ]);
+    });
+  });
+
+  describe('races and ends (lens 4 #2 #3 #4 #7, lens 1 #9)', () => {
+    type SendModel = Model<Record<string, unknown>>;
+    const engineSends = () => (h.engine as unknown as { sendModel: SendModel }).sendModel;
+    const recorderSends = () => (h.recorder as unknown as { sendModel: SendModel }).sendModel;
+    const lapsed = async (count: number): Promise<Types.ObjectId[]> => {
+      const rows = Array.from({ length: count }, () => {
+        const id = new Types.ObjectId();
+        return {
+          _id: id,
+          type: 'favorite_back',
+          userId: new Types.ObjectId(),
+          offerId: new Types.ObjectId(),
+          sendKey: `k:${id.toHexString()}`,
+          holdsKey: true,
+          status: 'dispatching',
+          dueAt: NOON,
+          nextAttemptAt: NOON,
+          leaseOwner: 'gone',
+          copyVersion: 0,
+          locale: 'en',
+        };
+      });
+      await h.col('notification_sends').insertMany(rows);
+      return rows.map(row => row._id);
+    };
+
+    it('a worker that ends a lapsed row sent between the sweep read and its write: kept sent, not counted unknown', async () => {
+      const id = (await lapsed(1))[0] as Types.ObjectId;
+      const model = engineSends();
+      const find = model.find.bind(model);
+      jest.spyOn(model, 'find').mockImplementationOnce(((...args: unknown[]) => {
+        const query = (find as (...a: unknown[]) => { exec: () => Promise<unknown> })(...args);
+        const exec = query.exec.bind(query);
+        query.exec = async () => {
+          const read = await exec();
+          // The worker's own end lands after the sweep read the row.
+          await h.col('notification_sends').updateOne(
+            { _id: id },
+            {
+              $set: { status: 'sent', sentAt: NOON },
+              $unset: { nextAttemptAt: '', leaseOwner: '' },
+            },
+          );
+          return read;
+        };
+        return query;
+      }) as never);
+
+      await expect(h.engine.sweep(plus(NOON, MINUTE))).resolves.toMatchObject({ unknown: 0 });
+
+      expect(await h.row(String(id))).toMatchObject({ status: 'sent' });
+      expect((await h.row(String(id)))['reason']).toBeUndefined();
+      expect(await buckets()).toEqual([]);
+    });
+
+    it('more lapsed rows than a page: one page when the budget is spent, the rest on the next sweep, each counted once', async () => {
+      await lapsed(SWEEP_BATCH + 1);
+
+      await expect(h.engine.sweep(plus(NOON, MINUTE), 0)).resolves.toMatchObject({
+        unknown: SWEEP_BATCH,
+      });
+      expect(await h.col('notification_sends').countDocuments({ status: 'dispatching' })).toBe(1);
+      await expect(h.engine.sweep(plus(NOON, 2 * MINUTE), 0)).resolves.toMatchObject({
+        unknown: 1,
+      });
+
+      expect((await buckets()).map(b => b['unknown'])).toEqual([
+        { lease_expired: SWEEP_BATCH + 1 },
+      ]);
+    });
+
+    it('a worker that lost its lease before its end: lease_lost, and nothing counted', async () => {
+      const s = await h.sendable(NOON);
+      const id = await h.planned(s, NOON);
+      mockFcmSend.mockImplementation(async message => {
+        // Another worker took the row over while FCM was answering.
+        await h
+          .col('notification_sends')
+          .updateOne({ _id: oid(id) }, { $set: { leaseOwner: 'another-worker' } });
+        return `msg-${message.token}`;
+      });
+
+      await expect(h.engine.process(id, NOON)).resolves.toEqual({ status: 'lease_lost' });
+
+      expect(await buckets()).toEqual([]);
+    });
+
+    it('a failed end is counted in failed.<reason>, out of every rate', async () => {
+      const s = await h.sendable(NOON, { tokens: [] });
+
+      await h.engine.process(await h.planned(s, NOON), NOON);
+
+      const read = await h.stats.read(DAY, DAY);
+      expect(read.total.counts).toMatchObject({ sent: 0, failed: { no_device: 1 }, unknown: {} });
+      expect(Object.values(read.total.rates).every(rate => rate === 0)).toBe(true);
+    });
+
+    it('two opt-outs at once (a consent revoke and the push switch off): one opt-out, counted once', async () => {
+      const s = await h.sendable(NOON);
+      const id = await sent(s);
+      // Both read the row before either writes it.
+      const model = recorderSends();
+      const write = model.updateOne.bind(model);
+      let arrived = 0;
+      let release: () => void = () => undefined;
+      const bothRead = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      jest.spyOn(model, 'updateOne').mockImplementation(((...args: unknown[]) => {
+        arrived += 1;
+        if (arrived === 2) {
+          release();
+        }
+        const pending = bothRead.then(async () => {
+          const query = (write as (...a: unknown[]) => { exec: () => Promise<unknown> })(...args);
+          const result = await query.exec();
+          return result;
+        });
+        return {
+          exec: async () => {
+            const result = await pending;
+            return result;
+          },
+        };
+      }) as never);
+
+      const counted = await Promise.all([
+        h.recorder.optOut(s.userId, 'consent_revoked', plus(NOON, HOUR)),
+        h.recorder.optOut(s.userId, 'push_disabled', plus(NOON, HOUR)),
+      ]);
+
+      expect(arrived).toBe(2);
+      expect(counted[0] + counted[1]).toBe(1);
+      const total = (await h.stats.read(DAY, DAY)).total.counts;
+      expect(total.optOutConsentRevoked + total.optOutPushDisabled).toBe(1);
+      expect((await h.row(id))['optOutKind']).toEqual(expect.any(String));
+    });
+  });
+
+  describe("every outcome on the push's Tunis day, across midnight (lens 4 #6)", () => {
+    /** 23:30 in Tunis on 29 October: every outcome below comes after midnight. */
+    const LATE = new Date('2026-10-29T22:30:00.000Z');
+    const sentLate = async () => {
+      const id = new Types.ObjectId();
+      const userId = new Types.ObjectId();
+      const offerId = new Types.ObjectId();
+      await h.col('notification_sends').insertOne({
+        _id: id,
+        type: 'favorite_back',
+        userId,
+        offerId,
+        sendKey: `k:${id.toHexString()}`,
+        holdsKey: true,
+        status: 'sent',
+        dueAt: LATE,
+        sentAt: LATE,
+        copyVersion: 0,
+        locale: 'en',
+      });
+      return { id: id.toHexString(), userId: userId.toHexString(), offerId: offerId.toHexString() };
+    };
+    const order = (p: { userId: string; offerId: string }, at: Date) =>
+      new OrderPurchasedEvent(new Types.ObjectId().toHexString(), p.userId, [p.offerId], at);
+
+    it('the open, both purchases, both opt-outs, the OS revoke and the favourite removal', async () => {
+      const a = await sentLate();
+      const b = await sentLate();
+      await h.recorder.open(a.userId, a.id, plus(LATE, 40 * MINUTE));
+      await h.recorder.purchase(order(a, plus(LATE, HOUR)));
+      await h.recorder.purchase(order(b, plus(LATE, HOUR)));
+      await h.recorder.optOut(a.userId, 'consent_revoked', plus(LATE, 2 * HOUR));
+      await h.recorder.optOut(b.userId, 'push_disabled', plus(LATE, 2 * HOUR));
+      await h.recorder.osPermissionRevoked(a.userId, plus(LATE, 2 * HOUR));
+      await h.recorder.favoriteRemoved(b.userId, b.offerId, plus(LATE, 2 * HOUR));
+
+      expect(await buckets()).toEqual([
+        expect.objectContaining({
+          day: dayOf('2026-10-29'),
+          opened: 1,
+          purchasedAfterOpen: 1,
+          purchasedWithoutOpen: 1,
+          optOutConsentRevoked: 1,
+          optOutPushDisabled: 1,
+          osPermissionRevoked: 1,
+          favoriteRemoved: 1,
+        }),
       ]);
     });
   });

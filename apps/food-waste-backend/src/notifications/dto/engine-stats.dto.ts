@@ -5,7 +5,7 @@ import { APP_LOCALES, type AppLocale } from '../../common/i18n/request-locale';
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-/** `GET /admin/notifications/engine/stats`: Tunis days, both included, at most 92 apart. */
+/** `GET /admin/notifications/engine/stats`: Tunis days, both included, at most 92 days (so at most 91 apart). */
 export class EngineStatsQueryDto {
   @ApiProperty({ type: String, example: '2026-10-01', description: 'First Tunis day (YYYY-MM-DD)' })
   @Matches(DAY_PATTERN)

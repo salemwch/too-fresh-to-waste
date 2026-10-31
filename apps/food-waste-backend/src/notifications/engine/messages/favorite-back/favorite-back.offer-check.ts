@@ -2,7 +2,7 @@ import type { EngineSettings } from '../../settings/engine-settings';
 
 import type { FactsReason, FactsResult, FavoriteBackFacts } from './favorite-back.facts';
 
-export type OfferCheckReason = 'type_disabled' | FactsReason | 'pickup_ending';
+type OfferCheckReason = 'type_disabled' | FactsReason | 'pickup_ending';
 
 export type OfferCheck =
   { ok: true; facts: FavoriteBackFacts } | { ok: false; reason: OfferCheckReason };

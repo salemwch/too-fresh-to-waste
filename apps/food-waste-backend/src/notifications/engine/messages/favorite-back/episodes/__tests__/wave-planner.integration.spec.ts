@@ -177,9 +177,10 @@ describe('favourite-back waves (real MongoDB)', () => {
     });
 
     it('wave 2 re-reads the bags and skips everyone already planned, even on a new Tunis day', async () => {
-      // 23:55 in Tunis: wave 2 at 00:05 is a new day, so the send key would let a repeat through.
-      const late = new Date('2026-10-29T22:55:00.000Z');
-      const s = await offerWith(late, 1);
+      // 21:55 in Tunis: wave 2 waits out quiet hours to 08:00, a new day, so the send key would let a repeat through.
+      const late = new Date('2026-10-29T20:55:00.000Z');
+      const morning = new Date('2026-10-30T07:00:00.000Z');
+      const s = await offerWith(late, 1, { offer: { availableUntil: plus(morning, 3 * HOUR) } });
       await savers(s.offerId, late, 10);
       const id = await episode(s.offerId, { nextWaveAt: late });
 
@@ -187,9 +188,9 @@ describe('favourite-back waves (real MongoDB)', () => {
       const wave1 = usersOf(await rowsOf(id));
       expect(wave1).toHaveLength(3);
       await h.col('offers').updateOne({ _id: oid(s.offerId) }, { $set: { soldQuantity: 3 } });
-      const next = plus(late, 10 * MINUTE);
 
-      await expect(h.waves.runDue(next)).resolves.toMatchObject({ planned: 6 });
+      await expect(h.waves.runDue(plus(late, 10 * MINUTE))).resolves.toMatchObject({ planned: 0 });
+      await expect(h.waves.runDue(morning)).resolves.toMatchObject({ planned: 6 });
 
       const rows = await rowsOf(id);
       const wave2 = rows.filter(row => row['wave'] === 2);
@@ -234,19 +235,74 @@ describe('favourite-back waves (real MongoDB)', () => {
       expect(usersOf(await rowsOf(id))).toEqual([good]);
     });
 
-    it('quiet hours do not stop planning: the engine holds the row', async () => {
-      // 23:00 in Tunis.
+    it('never plans inside quiet hours: the wave waits for their end, and the next one keeps its spacing', async () => {
+      // 23:00 in Tunis; quiet hours end at 08:00 (07:00Z).
       const night = new Date('2026-10-29T22:00:00.000Z');
-      const s = await offerWith(night, 1);
-      await savers(s.offerId, night, 1);
+      const morning = new Date('2026-10-30T07:00:00.000Z');
+      const s = await offerWith(night, 1, { offer: { availableUntil: plus(morning, 3 * HOUR) } });
+      await savers(s.offerId, night, 6);
       const id = await episode(s.offerId, { nextWaveAt: night });
 
-      await expect(h.waves.runDue(night)).resolves.toMatchObject({ planned: 1 });
+      await expect(h.waves.runDue(night)).resolves.toEqual({ claimed: 1, planned: 0, stopped: 0 });
 
-      const row = nth(await rowsOf(id), 0);
-      const outcome = await h.engine.process(String(row['_id']), night);
-      expect(outcome).toMatchObject({ status: 'held' });
-      expect(mockFcmSend).not.toHaveBeenCalled();
+      expect(await rowsOf(id)).toHaveLength(0);
+      const waiting = await episodeDoc(id);
+      expect(waiting).toMatchObject({ status: 'open', wave: 0, nextWaveAt: morning });
+      expect(waiting).not.toHaveProperty('leaseUntil');
+      // A minute before the end: nothing is due.
+      await expect(h.waves.runDue(plus(morning, -MINUTE))).resolves.toMatchObject({ claimed: 0 });
+
+      await expect(h.waves.runDue(morning)).resolves.toMatchObject({ planned: 3 });
+
+      expect(await episodeDoc(id)).toMatchObject({
+        wave: 1,
+        nextWaveAt: plus(morning, DEFAULT_ENGINE_SETTINGS.waveIntervalMinutes * MINUTE),
+      });
+    });
+
+    it('a person whose last push ended unknown (it may have shown) counts as told, at its dispatch', async () => {
+      const s = await offerWith(NOON, 1);
+      const people = await savers(s.offerId, NOON, 3);
+      const [never, unknown, longAgo] = [nth(people, 0), nth(people, 1), nth(people, 2)];
+      await told(unknown, plus(NOON, -HOUR), {
+        status: 'unknown',
+        reason: 'ambiguous',
+        sentAt: undefined,
+        dispatchedAt: plus(NOON, -HOUR),
+      });
+      await told(longAgo, plus(NOON, -10 * DAY));
+      const id = await episode(s.offerId);
+
+      await h.waves.runDue(NOON);
+
+      expect(usersOf(await rowsOf(id))).toEqual([never, longAgo, unknown]);
+    });
+
+    it('flag seen off after the comeback, then on again: the episode ends flag_off at its next wave', async () => {
+      const s = await offerWith(NOON, 1);
+      await savers(s.offerId, NOON, 2);
+      const before = await episode(s.offerId);
+      await h
+        .col('notification_engine_state')
+        .insertOne({ _id: 'favorite_back' as never, flagOffSeenAt: plus(NOON, -MINUTE) });
+
+      await expect(h.waves.runDue(NOON)).resolves.toEqual({ claimed: 1, planned: 0, stopped: 1 });
+
+      expect(await episodeDoc(before)).toMatchObject({ status: 'done', stopReason: 'flag_off' });
+      expect(await rowsOf(before)).toHaveLength(0);
+    });
+
+    it('a comeback stamped after the last time the flag was seen off plans as usual', async () => {
+      const s = await offerWith(NOON, 1);
+      await savers(s.offerId, NOON, 2);
+      const after = await episode(s.offerId, { comebackAt: plus(NOON, -MINUTE) });
+      await h
+        .col('notification_engine_state')
+        .insertOne({ _id: 'favorite_back' as never, flagOffSeenAt: plus(NOON, -MINUTE) });
+
+      await expect(h.waves.runDue(NOON)).resolves.toMatchObject({ planned: 2, stopped: 0 });
+
+      expect(await episodeDoc(after)).toMatchObject({ status: 'open', wave: 1 });
     });
 
     it('reads "last told" through send_user_sent', async () => {
@@ -258,9 +314,9 @@ describe('favourite-back waves (real MongoDB)', () => {
         .find(lastToldMatch([userId]))
         .explain('queryPlanner')) as { queryPlanner: { winningPlan: unknown } };
 
-      expect(JSON.stringify(explained.queryPlanner.winningPlan)).toContain(
-        '"indexName":"send_user_sent"',
-      );
+      const plan = JSON.stringify(explained.queryPlanner.winningPlan);
+      expect(plan).toContain('"indexName":"send_user_sent"');
+      expect(plan).not.toContain('COLLSCAN');
     });
   });
 
@@ -294,6 +350,7 @@ describe('favourite-back waves (real MongoDB)', () => {
     };
     const soldOut = offerSet({ soldQuantity: 5 });
     const ending = offerSet({ availableUntil: plus(NOON, 29 * MINUTE) });
+    const noPrice = offerSet({ pricing: {} });
     const both =
       (...setups: Setup[]): Setup =>
       async s => {
@@ -311,6 +368,7 @@ describe('favourite-back waves (real MongoDB)', () => {
       ['the offer was hidden', offerSet({ isActive: false }), {}, 1, 'not_orderable'],
       ['the pickup ends in 29 minutes', ending, {}, 1, 'pickup_ending'],
       ['the shop is switched off', shopOff, {}, 1, 'shop_inactive'],
+      ['the offer has no price, so dispatch refuses its facts', noPrice, {}, 1, 'invalid_facts'],
       [
         'the shop is suspended',
         async s => {
@@ -330,6 +388,8 @@ describe('favourite-back waves (real MongoDB)', () => {
       ['sold out and shop off', both(soldOut, shopOff), {}, 1, 'not_orderable'],
       ['pickup ending and shop off', both(ending, shopOff), {}, 1, 'pickup_ending'],
       ['shop off and three waves', shopOff, { wave: 3 }, 1, 'shop_inactive'],
+      ['shop off and no price', both(shopOff, noPrice), {}, 1, 'shop_inactive'],
+      ['no price and three waves', noPrice, { wave: 3 }, 1, 'invalid_facts'],
       ['three waves and nobody', noop, { wave: 3 }, 0, 'max_waves'],
     ])(
       '%s: the episode ends, nothing planned',
@@ -434,7 +494,7 @@ describe('favourite-back waves (real MongoDB)', () => {
       expect(await episodeDoc(id)).toMatchObject({ wave: 1 });
     });
 
-    it('a worker that lost its lease mid-wave writes nothing to the episode', async () => {
+    it('a worker that lost its lease mid-wave plans no one more and writes nothing to the episode', async () => {
       const s = await offerWith(NOON, 1);
       await savers(s.offerId, NOON, 3);
       const id = await episode(s.offerId);
@@ -447,9 +507,92 @@ describe('favourite-back waves (real MongoDB)', () => {
         return result;
       });
 
-      await h.waves.runDue(NOON);
+      await expect(h.waves.runDue(NOON)).resolves.toEqual({ claimed: 1, planned: 1, stopped: 0 });
 
+      expect(await rowsOf(id)).toHaveLength(1);
       expect(await episodeDoc(id)).toMatchObject({ status: 'open', wave: 0, leaseUntil: taken });
+    });
+
+    it('a wave that outlives its lease stops when the next tick takes it: the two never exceed one wave', async () => {
+      const s = await offerWith(NOON, 1);
+      await savers(s.offerId, NOON, 8);
+      const id = await episode(s.offerId);
+      const plan = h.engine.plan.bind(h.engine);
+      let second: unknown;
+      jest.spyOn(h.engine, 'plan').mockImplementationOnce(async (input, now) => {
+        const result = await plan(input, now);
+        // This planner stalls past its lease; the tick three minutes on claims the episode.
+        second = await h.waves.runDue(plus(NOON, 3 * MINUTE));
+        return result;
+      });
+
+      await expect(h.waves.runDue(NOON)).resolves.toMatchObject({ claimed: 1, planned: 1 });
+
+      expect(second).toEqual({ claimed: 1, planned: 2, stopped: 0 });
+      const rows = await rowsOf(id);
+      expect(rows).toHaveLength(3);
+      expect(new Set(usersOf(rows)).size).toBe(3);
+      expect(await episodeDoc(id)).toMatchObject({
+        wave: 1,
+        nextWaveAt: plus(NOON, 3 * MINUTE + DEFAULT_ENGINE_SETTINGS.waveIntervalMinutes * MINUTE),
+      });
+    });
+
+    it('a slow wave renews its lease from the time it has taken, so the next tick leaves it alone', async () => {
+      const s = await offerWith(NOON, 1);
+      await savers(s.offerId, NOON, 8);
+      const id = await episode(s.offerId);
+      const plan = h.engine.plan.bind(h.engine);
+      const realNow = Date.now.bind(Date);
+      let second: unknown;
+      let calls = 0;
+      jest.spyOn(h.engine, 'plan').mockImplementation(async (input, now) => {
+        calls += 1;
+        if (calls === 1) {
+          // The first plan takes three minutes: past the claim's own lease.
+          jest.spyOn(Date, 'now').mockImplementation(() => realNow() + 3 * MINUTE);
+        } else if (calls === 2) {
+          // Renewed before this plan, from NOON + 3 min: a tick at NOON + 4 min finds it held.
+          second = await h.waves.runDue(plus(NOON, 4 * MINUTE));
+        }
+        const result = await plan(input, now);
+        return result;
+      });
+
+      await expect(h.waves.runDue(NOON)).resolves.toMatchObject({ claimed: 1, planned: 3 });
+
+      expect(second).toEqual({ claimed: 0, planned: 0, stopped: 0 });
+      expect(await rowsOf(id)).toHaveLength(3);
+      expect(await episodeDoc(id)).toMatchObject({ wave: 1 });
+    });
+
+    it('a resumed wave counts every row its crashed run planned, whoever has since left the candidates', async () => {
+      const s = await offerWith(NOON, 1);
+      const people = await savers(s.offerId, NOON, 6);
+      const id = await episode(s.offerId, { leaseUntil: plus(NOON, -MINUTE) });
+      // The crashed worker planned two of the wave's three; both then left the candidates.
+      for (const userId of people.slice(0, 2)) {
+        await h.engine.plan({
+          userId,
+          offerId: s.offerId,
+          dueAt: plus(NOON, -3 * MINUTE),
+          episodeId: id.toHexString(),
+          wave: 1,
+        });
+      }
+      await h
+        .col('favorites')
+        .updateOne({ userId: oid(nth(people, 0)) }, { $set: { isActive: false } });
+      await h
+        .col('favorites')
+        .updateOne(
+          { userId: oid(nth(people, 1)) },
+          { $set: { 'preferences.pushNotifications': false } },
+        );
+
+      await expect(h.waves.runDue(NOON)).resolves.toMatchObject({ planned: 1 });
+
+      expect(usersOf(await rowsOf(id))).toEqual(people.slice(0, 3));
     });
 
     it('a worker that lost its lease before a stop does not end the episode', async () => {
@@ -528,6 +671,50 @@ describe('favourite-back waves (real MongoDB)', () => {
       expect(await rowsOf(first)).toHaveLength(0);
       expect(await episodeDoc(second)).toMatchObject({ wave: 1 });
       expect(h.sentry.captureException).toHaveBeenCalledTimes(1);
+    });
+
+    it('an episode that fails on every claim is tried five times, then ends wave_failed', async () => {
+      const s = await offerWith(NOON, 1);
+      await savers(s.offerId, NOON, 1);
+      const id = await episode(s.offerId);
+      jest.spyOn(h.factsLoader, 'source').mockRejectedValue(new Error('read failed'));
+      // Each try waits for the last one's lease to run out.
+      const tryAt = (i: number) => plus(NOON, i * 3 * MINUTE);
+
+      for (let i = 0; i < 4; i += 1) {
+        await expect(h.waves.runDue(tryAt(i))).resolves.toEqual({
+          claimed: 1,
+          planned: 0,
+          stopped: 0,
+        });
+      }
+      expect(await episodeDoc(id)).toMatchObject({ status: 'open', wave: 0 });
+
+      await expect(h.waves.runDue(tryAt(4))).resolves.toEqual({
+        claimed: 1,
+        planned: 0,
+        stopped: 1,
+      });
+
+      const after = await episodeDoc(id);
+      expect(after).toMatchObject({ status: 'done', stopReason: 'wave_failed', doneAt: tryAt(4) });
+      expect(after).not.toHaveProperty('leaseUntil');
+      expect(h.sentry.captureException).toHaveBeenCalledTimes(5);
+      await expect(h.waves.runDue(tryAt(5))).resolves.toMatchObject({ claimed: 0 });
+    });
+
+    it('a wave that succeeds after a failure starts the count again', async () => {
+      const s = await offerWith(NOON, 1);
+      await savers(s.offerId, NOON, 9);
+      const id = await episode(s.offerId);
+      const source = jest.spyOn(h.factsLoader, 'source');
+      source.mockRejectedValueOnce(new Error('read failed'));
+      await h.waves.runDue(NOON);
+      await h.waves.runDue(plus(NOON, 3 * MINUTE));
+
+      const after = await episodeDoc(id);
+      expect(after).toMatchObject({ status: 'open', wave: 1 });
+      expect(after).not.toHaveProperty('failedRuns');
     });
   });
 });

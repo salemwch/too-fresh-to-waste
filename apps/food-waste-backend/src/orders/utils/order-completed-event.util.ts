@@ -12,7 +12,8 @@ export interface CompletableOrder {
   paymentDetails?: { method?: string } | null;
 }
 
-const idOf = (ref: unknown): string | undefined => {
+/** A stored id, or a populated reference's `_id`, as a string; undefined when absent. */
+export const idOf = (ref: unknown): string | undefined => {
   if (ref === null || ref === undefined) {
     return undefined;
   }

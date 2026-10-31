@@ -25,8 +25,8 @@ import { Queue } from 'bull';
 import { Model, Types, ClientSession, FlattenMaps, PipelineStage } from 'mongoose';
 
 import { buildOrderCompletedEvent } from './utils/order-completed-event.util';
+import { announceOrderPurchased } from './utils/order-purchased-event.util';
 import { pickupReminderAt } from './services/pickup-reminder.service';
-import { ORDER_CREATED_EVENT, OrderCreatedEvent } from '../common/events/order.events';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { AppLoggerService } from '../common/services/logger.service';
 import { CacheService } from '../common/services/cache.service';
@@ -695,8 +695,17 @@ export class OrdersService {
         } satisfies DeliveryOrderCreatedEvent);
       }
 
-      // After the commit: the order stands whether or not a listener hears of it.
-      await this.announceCreated(createdOrder, customerId);
+      // A cash order is a purchase once placed: it is created confirmed. An
+      // online one becomes a purchase when its payment is confirmed
+      // (KonnectOrderService.handleOrderWebhook). After the commit: the order
+      // stands whether or not a listener hears of it.
+      if (createdOrder.status !== OrderStatus.PENDING_PAYMENT) {
+        await announceOrderPurchased(
+          this.eventBus,
+          message => this.appLogger.error(message, 'OrderService.create'),
+          createdOrder,
+        );
+      }
 
       return createdOrder;
     } catch (error) {
@@ -719,31 +728,6 @@ export class OrdersService {
       throw new InternalServerErrorException(appError('ORDER_CREATE_FAILED'));
     } finally {
       await session.endSession();
-    }
-  }
-
-  /**
-   * `order.created`, after the commit (`OrderCreatedEvent`). A failure is
-   * logged, never thrown: the order is committed, and a lost event costs the
-   * push outcomes one statistic.
-   */
-  private async announceCreated(order: OrderDocument, customerId: string): Promise<void> {
-    try {
-      const offerIds = [...new Set(order.items.map(item => String(item.offerId)))];
-      await this.eventBus.emit(
-        ORDER_CREATED_EVENT,
-        new OrderCreatedEvent(
-          String(order._id),
-          customerId,
-          offerIds,
-          order.createdAt ?? new Date(),
-        ),
-      );
-    } catch (error) {
-      this.appLogger.error(
-        `order.created not announced for order ${order.orderNumber}: ${(error as Error).message}`,
-        'OrderService.announceCreated',
-      );
     }
   }
 

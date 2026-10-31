@@ -157,10 +157,21 @@ describe('FavoriteBackComebackTask (real MongoDB)', () => {
     expect(h.sentry.captureException).toHaveBeenCalledTimes(1);
   });
 
-  it('with the flag off: the off is remembered, nothing is discovered, and the settings are not needed', async () => {
-    await cameBack();
+  it('with the flag off: the off is remembered, nothing is discovered, a due episode ends flag_off, and the settings are not needed', async () => {
+    const offerId = await cameBack();
+    const open = new Types.ObjectId();
+    await h.col('offer_comebacks').insertOne({
+      _id: open,
+      offerId: new Types.ObjectId(offerId),
+      seq: 1,
+      reason: 'stock',
+      comebackAt: NOON,
+      status: 'open',
+      wave: 1,
+      nextWaveAt: NOON,
+    });
     h.env['FEATURE_FAVORITE_BACK'] = 'false';
-    jest
+    const read = jest
       .spyOn(h.engineSettings as unknown as { latest(): Promise<unknown> }, 'latest')
       .mockRejectedValue(new Error('store down'));
 
@@ -169,6 +180,14 @@ describe('FavoriteBackComebackTask (real MongoDB)', () => {
     expect(await h.col('notification_engine_state').findOne({})).toMatchObject({
       flagOffSeenAt: plus(NOON, 3 * MINUTE),
     });
-    expect(await h.col('offer_comebacks').countDocuments()).toBe(0);
+    expect(await h.col('offer_comebacks').countDocuments()).toBe(1);
+    expect(await h.col('offer_comebacks').findOne({ _id: open })).toMatchObject({
+      status: 'done',
+      stopReason: 'flag_off',
+      doneAt: TICK,
+    });
+    expect(await h.col('notification_sends').countDocuments()).toBe(0);
+    expect(read).not.toHaveBeenCalled();
+    expect(h.sentry.captureException).not.toHaveBeenCalled();
   });
 });

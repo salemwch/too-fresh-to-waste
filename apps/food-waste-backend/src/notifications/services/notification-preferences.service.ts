@@ -7,6 +7,7 @@ import { NOTIFICATION_DEVICE_TOKENS_MAX } from '../../common/constants/document-
 import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { isRecord } from '../../common/utils/is-record.util';
 import { isDuplicateKeyError } from '../../common/utils/mongo.utils';
+import { offersPushOf } from '../consent/favorite-back-consent';
 import { UpdateNotificationPreferencesDto } from '../dto/notification-preference.dto';
 import {
   announceTurnedOff,
@@ -31,6 +32,38 @@ function osPermissionOf(doc: { deviceState?: unknown } | null, tokenHash: string
   );
   return isRecord(mine) ? mine['osPermission'] : undefined;
 }
+
+/** The push switches as a document stood, read back from the write that changed them. */
+interface PushSwitches {
+  globalPushEnabled?: unknown;
+  channels?: unknown;
+}
+const PUSH_SWITCHES = { globalPushEnabled: 1, channels: 1 } as const;
+const OFFERS_CHANNEL = `channels.${NotificationChannel.OFFERS}`;
+
+/**
+ * Whether one write turned the person's pushes off (plan 1C outcomes, owner
+ * ruling 2026-10-31 b): the master switch true to false, or the offers
+ * channel's push on to off (dispatch reads anything but `false` as on).
+ * `before` is the document as that same atomic write found it, so of two
+ * writes at once only the first sees the switch on.
+ */
+function turnedPushOff(
+  before: PushSwitches | null,
+  set: Readonly<Record<string, unknown>>,
+): boolean {
+  if (before === null) {
+    return false;
+  }
+  const masterOff = before.globalPushEnabled === true && set['globalPushEnabled'] === false;
+  const offers = set[OFFERS_CHANNEL];
+  const offersOff =
+    isRecord(offers) && offers['push'] === false && offersPushOf(before.channels) !== false;
+  return masterOff || offersOff;
+}
+
+const isNotificationChannel = (key: string): key is NotificationChannel =>
+  (Object.values(NotificationChannel) as string[]).includes(key);
 
 /** The fields a new preference document starts with: today's defaults, unchanged. */
 function defaultPreferenceFields() {
@@ -103,60 +136,97 @@ export class NotificationPreferencesService {
     return preferences;
   }
 
-  async updatePreferences(userId: string, updateDto: UpdateNotificationPreferencesDto) {
+  /**
+   * One atomic write of every field the update carries, channels merged into
+   * the map (an untouched channel is kept; keys are lower-cased and only the
+   * known channels are written). The write reads the switches as it found
+   * them, so turning pushes off (the master switch or the offers channel) is
+   * announced once, after the write, by the update that made the change.
+   * A write that fails changes nothing and announces nothing.
+   */
+  async updatePreferences(
+    userId: string,
+    updateDto: UpdateNotificationPreferencesDto,
+  ): Promise<NotificationPreferenceDocument> {
     const preferences = await this.ensurePreferences(userId);
-    const pushWasOn = preferences.globalPushEnabled === true;
-
-    // Update fields if provided
-    if (updateDto.channels !== undefined) {
-      // Merge into the existing Map (not replace) so untouched channels are preserved.
-      // Normalize incoming keys to lowercase to match the NotificationChannel enum values.
-      Object.entries(updateDto.channels).forEach(([key, value]) => {
-        const normalizedKey = key.toLowerCase() as NotificationChannel;
-        if (Object.values(NotificationChannel).includes(normalizedKey)) {
-          preferences.channels.set(normalizedKey, value);
-        }
-      });
-      preferences.markModified('channels');
+    const set: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(updateDto.channels ?? {})) {
+      const channel = key.toLowerCase();
+      if (isNotificationChannel(channel)) {
+        set[`channels.${channel}`] = value;
+      }
     }
-
-    if (updateDto.globalPushEnabled !== undefined) {
-      preferences.globalPushEnabled = updateDto.globalPushEnabled;
+    const fields = [
+      'globalPushEnabled',
+      'globalEmailEnabled',
+      'globalSmsEnabled',
+      'quietHours',
+      'language',
+      'timezone',
+      'locationPreferences',
+    ] as const;
+    for (const field of fields) {
+      if (updateDto[field] !== undefined) {
+        set[field] = updateDto[field];
+      }
     }
-
-    if (updateDto.globalEmailEnabled !== undefined) {
-      preferences.globalEmailEnabled = updateDto.globalEmailEnabled;
+    if (Object.keys(set).length === 0) {
+      return preferences;
     }
+    const updated = await this.writeSwitches(userId, set);
+    return updated;
+  }
 
-    if (updateDto.globalSmsEnabled !== undefined) {
-      preferences.globalSmsEnabled = updateDto.globalSmsEnabled;
-    }
+  /** Turns the channel's given kinds off (`true` means off), one atomic write. */
+  async disableChannel(
+    userId: string,
+    channel: NotificationChannel,
+    types: { push?: boolean; email?: boolean; sms?: boolean },
+  ): Promise<NotificationPreferenceDocument> {
+    const preferences = await this.ensurePreferences(userId);
 
-    if (updateDto.quietHours !== undefined) {
-      preferences.quietHours = updateDto.quietHours;
-    }
+    const currentChannelPrefs = preferences.channels.get(channel) ?? {
+      push: true,
+      email: true,
+      sms: false,
+    };
 
-    if (updateDto.language !== undefined) {
-      preferences.language = updateDto.language;
-    }
+    const updated = await this.writeSwitches(userId, {
+      [`channels.${channel}`]: {
+        push: types.push !== undefined ? !types.push : currentChannelPrefs.push,
+        email: types.email !== undefined ? !types.email : currentChannelPrefs.email,
+        sms: types.sms !== undefined ? !types.sms : currentChannelPrefs.sms,
+      },
+    });
+    return updated;
+  }
 
-    if (updateDto.timezone !== undefined) {
-      preferences.timezone = updateDto.timezone;
-    }
-
-    if (updateDto.locationPreferences !== undefined) {
-      preferences.locationPreferences = updateDto.locationPreferences;
-    }
-
-    const saved = await preferences.save();
-    // The master switch going off is an opt-out of every push (plan 1C outcomes).
-    if (pushWasOn && updateDto.globalPushEnabled === false) {
+  /**
+   * `$set` in one atomic write that returns the switches as it found them;
+   * `notification.push.disabled` when that write turned pushes off, after it.
+   * Returns the document as written.
+   */
+  private async writeSwitches(
+    userId: string,
+    set: Record<string, unknown>,
+  ): Promise<NotificationPreferenceDocument> {
+    const filter = { userId: new Types.ObjectId(userId) };
+    const before = await this.preferencesModel
+      .findOneAndUpdate(
+        filter,
+        { $set: set },
+        { new: false, runValidators: true, projection: PUSH_SWITCHES },
+      )
+      .lean<PushSwitches>()
+      .exec();
+    if (turnedPushOff(before, set)) {
       await announceTurnedOff(this.eventBus, this.logger, PUSH_DISABLED_EVENT, {
         userId,
         at: new Date(),
       });
     }
-    return saved;
+    const written = await this.preferencesModel.findOne(filter).orFail().exec();
+    return written;
   }
 
   /**
@@ -287,28 +357,6 @@ export class NotificationPreferencesService {
       push: types.push ?? currentChannelPrefs.push,
       email: types.email ?? currentChannelPrefs.email,
       sms: types.sms ?? currentChannelPrefs.sms,
-    });
-
-    return preferences.save();
-  }
-
-  async disableChannel(
-    userId: string,
-    channel: NotificationChannel,
-    types: { push?: boolean; email?: boolean; sms?: boolean },
-  ) {
-    const preferences = await this.ensurePreferences(userId);
-
-    const currentChannelPrefs = preferences.channels.get(channel) ?? {
-      push: true,
-      email: true,
-      sms: false,
-    };
-
-    preferences.channels.set(channel, {
-      push: types.push !== undefined ? !types.push : currentChannelPrefs.push,
-      email: types.email !== undefined ? !types.email : currentChannelPrefs.email,
-      sms: types.sms !== undefined ? !types.sms : currentChannelPrefs.sms,
     });
 
     return preferences.save();

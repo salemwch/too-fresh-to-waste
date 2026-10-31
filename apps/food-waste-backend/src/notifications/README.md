@@ -94,11 +94,13 @@ Controller `notifications/consents`
 - `@Cron` `FavoriteBackComebackTask` (`CronSchedule.FAVORITE_BACK_COMEBACKS`,
   every minute; lock `notifications.favorite-back-comebacks`): comeback
   discovery, then the due waves.
-- Consumed by `outcomes/outcome.listener.ts`: `order.created`,
-  `favorite.removed`, `notification.consent.revoked`,
-  `notification.push.disabled`, `notification.device.os_denied`. The last three
-  are emitted here, each on a transition only (granted to revoked, the master
-  push switch true to false, a device's OS permission granted to denied).
+- Consumed by `outcomes/outcome.listener.ts`: `order.purchased` (a cash order
+  placed, or an online order's payment confirmed), `favorite.removed`,
+  `notification.consent.revoked`, `notification.push.disabled`,
+  `notification.device.os_denied`. The last three are emitted here, each on a
+  transition only, read back from the atomic write that made it (granted to
+  revoked; the master push switch true to false or the offers channel's push on
+  to off; a device's OS permission granted to denied).
 - Consumed: `admin.user.deleted` and `admin.user.restored`
   (`listeners/admin-user-events.listener.ts`; the deletion saves then turns off
   the person's switches, once; an erasure also deletes the person's

@@ -35,6 +35,7 @@ import { HttpException } from '@nestjs/common';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
+import { FAVORITE_REMOVED_EVENT } from '../../common/events/favorite.events';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema } from '../../offers/schemas/offer.schema';
 import { FavoritesService } from '../favorites.service';
@@ -476,10 +477,10 @@ describe('Favourite writes - against a real MongoDB replica set', () => {
       expect(emitted).toEqual([
         ['favorite.added', expect.objectContaining({ ...item, userId: a })],
         ['favorite.added', expect.objectContaining({ ...item, userId: b })],
-        ['favorite.removed', expect.objectContaining({ ...item, userId: b })],
-        ['favorite.removed', expect.objectContaining({ ...item, userId: a })],
+        [FAVORITE_REMOVED_EVENT, expect.objectContaining({ ...item, userId: b })],
+        [FAVORITE_REMOVED_EVENT, expect.objectContaining({ ...item, userId: a })],
         ['favorite.added', expect.objectContaining({ ...item, userId: a })],
-        ['favorite.removed', expect.objectContaining({ ...item, userId: a })],
+        [FAVORITE_REMOVED_EVENT, expect.objectContaining({ ...item, userId: a })],
       ]);
       for (const [, payload] of emitted) {
         expect(payload['favoriteId']).toEqual(expect.any(String));

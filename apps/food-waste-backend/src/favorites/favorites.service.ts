@@ -8,7 +8,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, FilterQuery, Model, Types, PipelineStage, FlattenMaps } from 'mongoose';
 
-import { FavoriteAddedEvent, FavoriteRemovedEvent } from '../common/events';
+import { FAVORITE_REMOVED_EVENT, FavoriteAddedEvent, FavoriteRemovedEvent } from '../common/events';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
 import { TimezoneUtil } from '../common/utils/timezone.util';
@@ -567,7 +567,7 @@ export class FavoritesService {
 
   private async publishRemoved(favorite: FavoriteDocument, userId: string): Promise<void> {
     await this.publish(
-      'favorite.removed',
+      FAVORITE_REMOVED_EVENT,
       new FavoriteRemovedEvent(
         favorite._id.toString(),
         userId,
@@ -580,7 +580,7 @@ export class FavoritesService {
 
   /** After the commit: the change stands whether or not a listener hears of it. */
   private async publish(
-    name: 'favorite.added' | 'favorite.removed',
+    name: 'favorite.added' | typeof FAVORITE_REMOVED_EVENT,
     event: FavoriteAddedEvent | FavoriteRemovedEvent,
   ): Promise<void> {
     try {

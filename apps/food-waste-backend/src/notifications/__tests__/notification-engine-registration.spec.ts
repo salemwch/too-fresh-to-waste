@@ -13,7 +13,7 @@ import { SCHEDULE_CRON_OPTIONS } from '@nestjs/schedule/dist/schedule.constants'
 
 import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { FAVORITE_REMOVED_EVENT } from '../../common/events/favorite.events';
-import { ORDER_CREATED_EVENT } from '../../common/events/order.events';
+import { ORDER_PURCHASED_EVENT } from '../../common/events/order.events';
 import { NotificationConsentController } from '../controllers/notification-consent.controller';
 import { NotificationEngineAdminController } from '../controllers/notification-engine-admin.controller';
 import { NotificationOpenController } from '../controllers/notification-open.controller';
@@ -108,7 +108,7 @@ describe('notification engine registration', () => {
   });
 
   it.each([
-    [ORDER_CREATED_EVENT, 'onOrderCreated'],
+    [ORDER_PURCHASED_EVENT, 'onOrderPurchased'],
     [FAVORITE_REMOVED_EVENT, 'onFavoriteRemoved'],
     [CONSENT_REVOKED_EVENT, 'onConsentRevoked'],
     [PUSH_DISABLED_EVENT, 'onPushDisabled'],
