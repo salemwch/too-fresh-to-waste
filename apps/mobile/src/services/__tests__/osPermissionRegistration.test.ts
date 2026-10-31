@@ -53,11 +53,20 @@ jest.mock('axios', () => ({
 import { getToken } from '@react-native-firebase/messaging';
 import { checkNotifications } from 'react-native-permissions';
 
+import {
+  clearDeviceRegistered,
+  isDeviceRegistered,
+  markDeviceRegistered,
+} from '@/features/notifications/services/deviceRegistrationMarker';
 import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
 import { mmkvStorage } from '@/storage/mmkv';
 import { givenPhone, type FakePhone } from '@/test-utils/fakeNotificationPhone';
 
-import { notificationService as service } from '../NotificationService';
+import {
+  DEVICE_CALL_TIMEOUT_MS,
+  notificationService as service,
+  SIGN_OUT_START_TIMEOUT_MS,
+} from '../NotificationService';
 
 const mockCheck = checkNotifications as jest.Mock;
 const mockGetToken = getToken as jest.MockedFunction<typeof getToken>;
@@ -86,10 +95,18 @@ beforeEach(async () => {
   mockDelete.mockResolvedValue({ data: {} });
   mockGetToken.mockResolvedValue('fcm-token');
   phone = givenPhone({ state: 'granted' });
-  // Each test starts signed out, as a fresh launch does.
-  await service.unregisterDevice();
+  // Each test starts signed out, as a fresh launch does, on a phone never registered.
+  await signOut(null);
+  clearDeviceRegistered();
   jest.clearAllMocks();
 });
+
+/** A sign-out path hands over the token it holds and, here, has already cleared the session. */
+const signOut = (accessToken: string | null = 'jwt', ready: Promise<void> = Promise.resolve()) =>
+  service.signOutDevice(accessToken, ready);
+
+const sentTokens = () =>
+  mockPost.mock.calls.map(call => (call[1] as { deviceToken: string }).deviceToken);
 
 const sentPermissions = () =>
   mockPost.mock.calls.map(call => (call[1] as Record<string, unknown>)['osPermission']);
@@ -227,24 +244,38 @@ describe('one write at a time, the newest read last', () => {
 });
 
 describe('sign-out', () => {
-  const deleteAuth = () =>
-    (mockDelete.mock.calls[0]?.[1] as { headers: Record<string, string> } | undefined)?.headers[
-      'Authorization'
-    ];
+  const deleteCall = () =>
+    mockDelete.mock.calls[0]?.[1] as
+      { headers: Record<string, string>; data: { deviceToken: string } } | undefined;
 
-  it('takes the access token when called: the DELETE still carries it once the credentials are gone', async () => {
+  it('sends the DELETE with the access token the path handed it, never reading the Keychain', async () => {
     await service.registerDevice();
-    phone.state = 'refusedOnce';
-    const release = heldPost();
-    void service.reportOsPermissionIfChanged(); // in flight: the DELETE waits for it
-    await flush();
+    mockAccessToken.mockClear();
+    await signOut('jwt-at-sign-out');
+    expect(deleteCall()?.headers['Authorization']).toBe('Bearer jwt-at-sign-out');
+    expect(mockAccessToken).not.toHaveBeenCalled();
+  });
 
-    const signedOut = service.unregisterDevice();
-    mockAccessToken.mockResolvedValue(null); // the sign-out path cleared the Keychain
+  it('sends the FCM token the registration got, without asking Firebase again', async () => {
+    await service.registerDevice();
+    mockGetToken.mockClear();
+    await signOut();
+    expect(deleteCall()?.data.deviceToken).toBe('fcm-token');
+    expect(mockGetToken).not.toHaveBeenCalled();
+  });
+
+  it('does no work until the path has cleared the session', async () => {
+    await service.registerDevice();
+    let release!: () => void;
+    const signedOut = signOut('jwt', new Promise<void>(resolve => (release = resolve)));
+    await flush();
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockDeleteToken).not.toHaveBeenCalled();
+
     release();
     await signedOut;
     expect(mockDelete).toHaveBeenCalledTimes(1);
-    expect(deleteAuth()).toBe('Bearer jwt');
+    expect(mockDeleteToken).toHaveBeenCalledTimes(1);
   });
 
   it('deletes the FCM token after the DELETE, so nothing the server holds can reach the phone', async () => {
@@ -257,86 +288,100 @@ describe('sign-out', () => {
       order.push('deleteToken');
     });
     await service.registerDevice();
-    await service.unregisterDevice();
+    await signOut();
     expect(order).toEqual(['device-unlink', 'deleteToken']);
   });
 
   it.each([
-    ['the DELETE fails', () => mockDelete.mockRejectedValueOnce(new Error('offline'))],
-    ['there is no access token', () => mockAccessToken.mockResolvedValue(null)],
-    ['there is no FCM token', () => mockGetToken.mockRejectedValueOnce(new Error('no token'))],
-  ])('still deletes the FCM token when %s', async (_case, arrange) => {
+    [
+      'the DELETE fails',
+      (): void => {
+        mockDelete.mockRejectedValueOnce(new Error('offline'));
+      },
+      'jwt',
+    ],
+    ['the path handed no access token (refused or revoked)', (): void => undefined, null],
+  ] as const)('still deletes the FCM token when %s', async (_case, arrange, token) => {
     await service.registerDevice();
     arrange();
-    await service.unregisterDevice();
+    await signOut(token);
     expect(mockDeleteToken).toHaveBeenCalledTimes(1);
   });
 
-  it('without an access token sends no DELETE and does not ask for an FCM token', async () => {
-    mockAccessToken.mockResolvedValue(null);
-    await service.unregisterDevice();
+  it('without an access token sends no DELETE', async () => {
+    await service.registerDevice();
+    await signOut(null);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('with no FCM token known in this launch sends no DELETE and asks Firebase for none', async () => {
+    await signOut('jwt');
     expect(mockDelete).not.toHaveBeenCalled();
     expect(mockGetToken).not.toHaveBeenCalled();
+    expect(mockDeleteToken).toHaveBeenCalledTimes(1);
   });
 
   it('a failed token delete is logged, never thrown', async () => {
     mockDeleteToken.mockRejectedValueOnce(new Error('native'));
     await service.registerDevice();
-    await expect(service.unregisterDevice()).resolves.toBeUndefined();
+    await expect(signOut()).resolves.toBeUndefined();
   });
 
-  it('two paths ending the same session share one unlink', async () => {
+  it('two paths ending the same session share one unlink, with the token one of them had', async () => {
     await service.registerDevice();
-    await Promise.all([service.unregisterDevice(), service.unregisterDevice()]);
+    await Promise.all([signOut(null), signOut('jwt')]);
     expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(deleteCall()?.headers['Authorization']).toBe('Bearer jwt');
     expect(mockDeleteToken).toHaveBeenCalledTimes(1);
   });
 
   it('a later sign-in and sign-out unlink again', async () => {
     await service.registerDevice();
-    await service.unregisterDevice();
+    await signOut();
     await service.registerDevice();
-    await service.unregisterDevice();
+    await signOut();
     expect(mockDelete).toHaveBeenCalledTimes(2);
     expect(mockDeleteToken).toHaveBeenCalledTimes(2);
   });
 
-  describe('unregisterIfSignedIn (the session hook, after the credentials are gone)', () => {
-    it('does nothing when no sign-in happened in this launch', async () => {
-      await service.unregisterIfSignedIn();
-      expect(mockGetToken).not.toHaveBeenCalled();
-      expect(mockDeleteToken).not.toHaveBeenCalled();
-    });
+  it('a sign-in while the unlink runs registers after it, with a new FCM token, and is left alone', async () => {
+    await service.registerDevice();
+    mockPost.mockClear();
+    let releaseDelete!: () => void;
+    mockDelete.mockImplementationOnce(
+      () => new Promise(resolve => (releaseDelete = () => resolve({ data: {} }))),
+    );
+    const signedOut = signOut();
+    await flush();
 
-    it('does nothing after a sign-out path already unlinked', async () => {
-      await service.registerDevice();
-      await service.unregisterDevice();
-      jest.clearAllMocks();
-      await service.unregisterIfSignedIn();
-      expect(mockDelete).not.toHaveBeenCalled();
-      expect(mockDeleteToken).not.toHaveBeenCalled();
-    });
+    // The user signs in again before the DELETE answers.
+    mockGetToken.mockResolvedValue('fcm-new');
+    const signedIn = service.registerDevice();
+    await flush();
+    expect(mockPost).not.toHaveBeenCalled();
 
-    it('signs the device out when the session ended without a sign-out path', async () => {
-      await service.registerDevice();
-      await service.unregisterIfSignedIn();
-      expect(mockDelete).toHaveBeenCalledTimes(1);
-      expect(mockDeleteToken).toHaveBeenCalledTimes(1);
-    });
+    releaseDelete();
+    await Promise.all([signedOut, signedIn]);
+    expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+    expect(sentTokens()).toEqual(['fcm-new']);
+    expect(mockDeleteToken.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPost.mock.invocationCallOrder[0]!,
+    );
+    expect(isDeviceRegistered()).toBe(true);
   });
 
   it('right after sign-in drops the registration not yet sent', async () => {
     void service.registerDevice();
-    await service.unregisterDevice();
+    await signOut();
     expect(mockPost).not.toHaveBeenCalled();
-    expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(mockDeleteToken).toHaveBeenCalledTimes(1);
   });
 
-  it("a write that lands after it does not count for the next account's reports", async () => {
+  it('a write that lands after it does not count for the next account reports', async () => {
     const release = heldPost();
     void service.registerDevice(); // account A: "granted", in flight
     await flush();
-    const signedOut = service.unregisterDevice();
+    const signedOut = signOut();
     release();
     await signedOut;
 
@@ -355,7 +400,7 @@ describe('sign-out', () => {
     void service.reportOsPermissionIfChanged();
     await flush();
 
-    const signedOut = service.unregisterDevice();
+    const signedOut = signOut();
     await flush();
     expect(mockDelete).not.toHaveBeenCalled();
 
@@ -373,7 +418,7 @@ describe('sign-out', () => {
     await flush();
     phone.state = 'granted';
     void service.reportOsPermissionIfChanged(); // queued
-    const signedOut = service.unregisterDevice();
+    const signedOut = signOut();
     release();
     await signedOut;
     expect(sentPermissions()).toEqual(['denied']);
@@ -381,7 +426,7 @@ describe('sign-out', () => {
 
   it('forgets what was reported: the next account reports even the same value', async () => {
     await service.registerDevice(); // account A: granted
-    await service.unregisterDevice();
+    await signOut();
     mockPost.mockClear();
 
     // Account B's registration cannot read the permission.
@@ -391,6 +436,141 @@ describe('sign-out', () => {
 
     await service.reportOsPermissionIfChanged();
     expect(sentPermissions()).toEqual([undefined, 'granted']);
+  });
+});
+
+describe('the "registered" marker (an unfinished sign-out is finished at the next launch)', () => {
+  it('is set when the server takes a registration, not when it refuses it', async () => {
+    mockPost.mockRejectedValueOnce(new Error('offline'));
+    await service.registerDevice();
+    expect(isDeviceRegistered()).toBe(false);
+    await service.registerDevice();
+    expect(isDeviceRegistered()).toBe(true);
+  });
+
+  it('is cleared when the FCM token is deleted on the phone, and kept when that fails', async () => {
+    await service.registerDevice();
+    mockDeleteToken.mockRejectedValueOnce(new Error('offline'));
+    await signOut();
+    expect(isDeviceRegistered()).toBe(true);
+
+    // The next launch finds the app signed out.
+    await service.cleanUpSignedOutDevice();
+    expect(mockDeleteToken).toHaveBeenCalledTimes(2);
+    expect(isDeviceRegistered()).toBe(false);
+  });
+
+  describe('cleanUpSignedOutDevice (the app is signed out, whatever the source)', () => {
+    it('set by an earlier launch: deletes the FCM token, with no DELETE and no getToken', async () => {
+      markDeviceRegistered();
+      await service.cleanUpSignedOutDevice();
+      expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+      expect(mockDelete).not.toHaveBeenCalled();
+      expect(mockGetToken).not.toHaveBeenCalled();
+      expect(isDeviceRegistered()).toBe(false);
+    });
+
+    it('not set (never registered, or already deleted): asks Firebase for nothing', async () => {
+      await service.cleanUpSignedOutDevice();
+      expect(mockGetToken).not.toHaveBeenCalled();
+      expect(mockDeleteToken).not.toHaveBeenCalled();
+    });
+
+    it('signed in during this launch with no sign-out path since: signs the device out, with no DELETE', async () => {
+      await service.registerDevice();
+      await service.cleanUpSignedOutDevice();
+      expect(mockDelete).not.toHaveBeenCalled();
+      expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+      // Signed out: a report now sends nothing.
+      phone.state = 'refusedOnce';
+      mockPost.mockClear();
+      await service.reportOsPermissionIfChanged();
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it('while a sign-out path is unlinking: adds nothing', async () => {
+      await service.registerDevice();
+      await Promise.all([signOut(), service.cleanUpSignedOutDevice()]);
+      expect(mockDelete).toHaveBeenCalledTimes(1);
+      expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('called twice at once deletes once', async () => {
+      markDeviceRegistered();
+      await Promise.all([service.cleanUpSignedOutDevice(), service.cleanUpSignedOutDevice()]);
+      expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe('a Firebase call or the DELETE that never answers does not hold the writes behind it', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const never = <T>() => new Promise<T>(() => undefined);
+
+  it('a hung getToken: the next registration goes out once its time is up', async () => {
+    mockGetToken.mockImplementationOnce(never);
+    void service.registerDevice();
+    const next = service.registerDevice();
+    await jest.advanceTimersByTimeAsync(DEVICE_CALL_TIMEOUT_MS - 1);
+    expect(mockPost).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    await next;
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hung DELETE: the token is still deleted, and a sign-in registers after', async () => {
+    await service.registerDevice();
+    mockPost.mockClear();
+    mockDelete.mockImplementationOnce(never);
+    void signOut();
+    const signedIn = service.registerDevice();
+    await jest.advanceTimersByTimeAsync(DEVICE_CALL_TIMEOUT_MS);
+    await signedIn;
+    expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('a hung deleteToken: a sign-in registers once its time is up; the marker stays', async () => {
+    await service.registerDevice();
+    mockPost.mockClear();
+    mockDeleteToken.mockImplementationOnce(never);
+    void signOut();
+    await jest.advanceTimersByTimeAsync(DEVICE_CALL_TIMEOUT_MS);
+    expect(isDeviceRegistered()).toBe(true);
+
+    await service.registerDevice();
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('a deleteToken that lands after its time, once signed in again: the new sign-in registers again', async () => {
+    await service.registerDevice();
+    let landDelete!: () => void;
+    mockDeleteToken.mockImplementationOnce(
+      () => new Promise<void>(resolve => (landDelete = resolve)),
+    );
+    void signOut();
+    await jest.advanceTimersByTimeAsync(DEVICE_CALL_TIMEOUT_MS);
+    await service.registerDevice(); // may have got the very token being deleted
+    mockPost.mockClear();
+
+    mockGetToken.mockResolvedValue('fcm-after-delete');
+    landDelete();
+    await jest.advanceTimersByTimeAsync(0);
+    await flush();
+    expect(sentTokens()).toEqual(['fcm-after-delete']);
+  });
+
+  it('a path that never releases its sign-out: the work runs once its time is up', async () => {
+    await service.registerDevice();
+    void service.signOutDevice('jwt', never<void>());
+    await jest.advanceTimersByTimeAsync(SIGN_OUT_START_TIMEOUT_MS - 1);
+    expect(mockDeleteToken).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    await flush();
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(mockDeleteToken).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -422,7 +602,7 @@ describe('a refreshed FCM token', () => {
     mockPost.mockClear();
 
     refresh('new-token'); // queued behind it
-    const signedOut = service.unregisterDevice();
+    const signedOut = signOut();
     release();
     await signedOut;
     expect(mockPost).not.toHaveBeenCalled();

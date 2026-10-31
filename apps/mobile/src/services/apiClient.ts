@@ -19,7 +19,7 @@
 import axios, { type AxiosInstance, type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 import { environment } from '@/config/environment';
-import { unlinkDeviceForSignOut } from '@/features/notifications/services/deviceSignOut';
+import { beginDeviceSignOut } from '@/features/notifications/services/deviceSignOut';
 import { getCurrentLanguage } from '@/i18n';
 import { getInFlightRefresh, refreshTokenSafe } from '@/services/authRefresh';
 import {
@@ -397,9 +397,10 @@ const createApiClient = (): AxiosInstance => {
           new Error(refreshResult.error ?? 'Token refresh failed'),
         );
 
-        // Unlink this phone from the account while the access token is still
-        // in the Keychain, then delete its FCM token. Bounded, never throws.
-        await unlinkDeviceForSignOut();
+        // The phone's unlink works in the background once the Keychain is
+        // cleared, never waited for. No access token: the server has just
+        // refused this session, so a DELETE with its token would be refused.
+        const startDeviceUnlink = beginDeviceSignOut(null);
 
         // Required here rather than imported: authSlice reaches this file
         // through authService. A `require`, not `import()`, which Jest
@@ -416,9 +417,11 @@ const createApiClient = (): AxiosInstance => {
         // SecureStorage is already imported statically at the top of this file
         // (and used in the request interceptor), so the dynamic import that used
         // to be here loaded nothing new — it only shadowed the real binding.
-        SecureStorage.clearAll().catch(err => {
-          Logger.error('[API-CLIENT] Failed to clear secure storage', {}, err as Error);
-        });
+        SecureStorage.clearAll()
+          .catch(err => {
+            Logger.error('[API-CLIENT] Failed to clear secure storage', {}, err as Error);
+          })
+          .finally(startDeviceUnlink);
 
         return Promise.reject(error);
       }

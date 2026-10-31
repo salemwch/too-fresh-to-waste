@@ -9,9 +9,11 @@
  *
  * Integration points:
  *   1. App.tsx - initialize() on mount; useNotificationSession - registerDevice()
- *      at sign-in, unregisterIfSignedIn() when the session ends, reports on resume
- *   2. Every sign-out path - unregisterDevice() through unlinkDeviceForSignOut
- *      (features/notifications/services/deviceSignOut), before the credentials go
+ *      at sign-in, cleanUpSignedOutDevice() whenever the app is signed out,
+ *      reports on resume
+ *   2. Every sign-out path - signOutDevice() through beginDeviceSignOut
+ *      (features/notifications/services/deviceSignOut): it takes what it needs
+ *      when the path starts and works in the background after the path ends
  *   3. RootNavigator — getInitialNotification() for killed-state taps
  *
  * The permission itself is never asked here: only a screen the user acted on
@@ -33,7 +35,11 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 
 import { environment } from '@/config/environment';
-import { SIGN_OUT_UNLINK_BUDGET_MS } from '@/features/notifications/services/deviceSignOut';
+import {
+  clearDeviceRegistered,
+  isDeviceRegistered,
+  markDeviceRegistered,
+} from '@/features/notifications/services/deviceRegistrationMarker';
 import {
   readNotificationPermission,
   type OsPermission,
@@ -42,20 +48,49 @@ import { openFromNotification } from '@/features/notifications/services/notifica
 import type { NotificationNavData } from '@/navigation/navigationRef';
 import { SecureStorage } from '@/services/SecureStorage';
 import { Logger } from '@/utils/logger';
+import { TimeoutError, withTimeout } from '@/utils/withTimeout';
 
 type ForegroundMessageHandler = (data: NotificationNavData, title: string, body: string) => void;
+
+/**
+ * The time limit of each Firebase call (getToken, deleteToken) and of the
+ * DELETE run in the device-token queue: one that never answers ends there, so
+ * the writes queued behind it (a sign-in's registration) still run.
+ */
+export const DEVICE_CALL_TIMEOUT_MS = 10_000;
+
+/**
+ * How long a sign-out's queued work waits for its path to say the session is
+ * cleared. Every path says so in a `finally`; this only stops a path that
+ * never does from holding the queue.
+ */
+export const SIGN_OUT_START_TIMEOUT_MS = 30_000;
+
+/** No caller cancels these calls: their time limit alone ends them. */
+const NEVER_CANCELLED = new AbortController().signal;
+
+/** What a sign-out took when its path began. Memory only; the Keychain is never read for it. */
+interface SignOutInProgress {
+  /** The access token the path handed over; null when the path held none it could trust. */
+  accessToken: string | null;
+  done: Promise<void>;
+}
 
 class NotificationService {
   private _foregroundUnsubscribe: (() => void) | null = null;
   private _tokenRefreshUnsubscribe: (() => void) | null = null;
   /** The osPermission the server last took in this sign-in; null until one is. */
   private _lastReportedOsPermission: OsPermission | null = null;
-  /** Signed in (registerDevice) and not signed out since (unregisterDevice). */
+  /** Signed in (registerDevice) and not signed out since. */
   private _signedIn = false;
   /** Bumped at each sign-in and sign-out: work queued for an earlier one is dropped. */
   private _session = 0;
+  /** The FCM token this launch last got from Firebase or registered; null once deleted. */
+  private _fcmToken: string | null = null;
   /** The sign-out under way, shared by every path that ends the same session. */
-  private _signingOut: Promise<void> | null = null;
+  private _signingOut: SignOutInProgress | null = null;
+  /** The signed-out cleanup under way (cleanUpSignedOutDevice), shared by its callers. */
+  private _cleaningUp: Promise<void> | null = null;
   /**
    * Every device-token write runs after the one before it, and each reads the
    * permission when its turn comes: the last write sent carries the newest
@@ -70,22 +105,35 @@ class NotificationService {
     return this._queue;
   }
 
+  private _bounded<T>(
+    operation: Promise<T>,
+    what: string,
+    ms = DEVICE_CALL_TIMEOUT_MS,
+  ): Promise<T> {
+    return withTimeout(operation, ms, NEVER_CANCELLED, what);
+  }
+
   // ── Token ──────────────────────────────────────────────────────────────────
-  /** Returns the current FCM token, or null on failure. */
+  /** Returns the current FCM token, or null on failure or when Firebase does not answer in time. */
   async getToken(): Promise<string | null> {
     try {
-      const m = getMessaging();
-      // iOS requires explicit registration before token retrieval
-      if (Platform.OS === 'ios' && !isDeviceRegisteredForRemoteMessages(m)) {
-        await registerDeviceForRemoteMessages(m);
-      }
-      const token = await getToken(m);
+      const token = await this._bounded(this._readToken(), 'FCM getToken');
+      this._fcmToken = token;
       Logger.debug('[NotificationService] FCM token obtained');
       return token;
     } catch (error) {
       Logger.warn('[NotificationService] Failed to get FCM token', {}, error as Error);
       return null;
     }
+  }
+
+  private async _readToken(): Promise<string> {
+    const m = getMessaging();
+    // iOS requires explicit registration before token retrieval
+    if (Platform.OS === 'ios' && !isDeviceRegisteredForRemoteMessages(m)) {
+      await registerDeviceForRemoteMessages(m);
+    }
+    return getToken(m);
   }
 
   /**
@@ -95,6 +143,7 @@ class NotificationService {
    * Endpoint: POST /notifications/device-token
    *
    * Not queued itself: the callers in this class run it through `_enqueue`.
+   * A registration the server took sets the "registered" marker.
    *
    * @returns whether the server took it.
    */
@@ -128,6 +177,8 @@ class NotificationService {
         },
       );
 
+      this._fcmToken = token;
+      markDeviceRegistered();
       // A sign-out meanwhile reset the bookkeeping: this answer belongs to the old sign-in.
       if (permission !== undefined && session === this._session) {
         this._lastReportedOsPermission = permission;
@@ -141,21 +192,25 @@ class NotificationService {
     }
   }
 
+  /** The queued registration of a sign-in: dropped when that sign-in has ended by its turn. */
+  private _registerFor(session: number): Promise<void> {
+    return this._enqueue(async () => {
+      const token = await this.getToken();
+      if (!token || session !== this._session) return;
+      await this.registerTokenWithBackend(token);
+    });
+  }
+
   /**
    * Signed in: register this device with the permission as it is when the
-   * write runs (after any write already in flight).
+   * write runs (after any write already in flight, a sign-out's included).
    */
   registerDevice(): Promise<void> {
     this._session += 1;
     this._signedIn = true;
     // A sign-out still running belongs to the last session: the next one unlinks again.
     this._signingOut = null;
-    const session = this._session;
-    return this._enqueue(async () => {
-      const token = await this.getToken();
-      if (!token || session !== this._session) return;
-      await this.registerTokenWithBackend(token);
-    });
+    return this._registerFor(this._session);
   }
 
   /**
@@ -183,70 +238,115 @@ class NotificationService {
   }
 
   /**
-   * Signed out: forget what was reported, drop queued reports, unlink this
-   * phone from the account once the write in flight (if any) has landed, so
-   * it cannot land after, then delete the FCM token on the phone, so nothing
-   * the server still holds can reach it. The next sign-in gets a new token.
+   * A sign-out path ends the session. Called first, before the path clears
+   * anything; never waited for (beginDeviceSignOut).
    *
-   * The access token is read now, when the sign-out path calls (before it
-   * clears the credentials), and the DELETE uses it whenever its turn comes.
-   * Two paths ending the same session at once (a refused refresh reaches both
-   * the API client and the session middleware) share one sign-out.
-   * Never rejects: each step logs its own failure.
+   * Now, synchronously: forget the sign-in (queued reports and registrations
+   * are dropped), keep the access token the path handed over, and take the
+   * next place in the queue, so a sign-in that follows registers only after
+   * this work, with a new FCM token, and nothing here can reach it.
+   *
+   * Then, in the queue: wait for `ready` (the path has cleared the
+   * credentials and cancelled its requests; bounded by
+   * SIGN_OUT_START_TIMEOUT_MS), send DELETE /notifications/device-token when
+   * the path handed a token and this launch knows the FCM token, then delete
+   * the FCM token on the phone.
+   *
+   * The local delete is the guarantee, not the DELETE: a path whose token the
+   * server already refused (a refused refresh, a deleted or suspended
+   * account) hands none, and an offline DELETE fails. The server's next send
+   * to a deleted token fails at FCM as `registration-token-not-registered`,
+   * and the backend prunes it (push-notification.service, `removeStaleTokens`).
+   * A local delete that never succeeds keeps the "registered" marker, and the
+   * next launch that finds the app signed out deletes the token
+   * (cleanUpSignedOutDevice).
+   *
+   * Two paths ending the same session (a refused refresh reaches both the API
+   * client and the session middleware) share one sign-out; the first token
+   * either hands over is used. Never rejects.
    */
-  unregisterDevice(): Promise<void> {
-    if (this._signingOut !== null) return this._signingOut;
+  signOutDevice(accessToken: string | null, ready: Promise<void>): Promise<void> {
+    const current = this._signingOut;
+    if (current !== null) {
+      current.accessToken ??= accessToken;
+      return current.done;
+    }
 
     this._session += 1;
     this._signedIn = false;
     this._lastReportedOsPermission = null;
-    const accessToken = SecureStorage.getAccessToken().catch((error: unknown) => {
-      Logger.warn('[NotificationService] Access token unreadable at sign-out', {}, error as Error);
-      return null;
-    });
+    const signingOut: SignOutInProgress = { accessToken, done: Promise.resolve() };
 
-    const signingOut = this._enqueue(async () => {
-      await this.unregisterTokenFromBackend(await accessToken);
+    signingOut.done = this._enqueue(async () => {
+      await this._bounded(ready, 'Sign-out start', SIGN_OUT_START_TIMEOUT_MS).catch(
+        (error: unknown) => {
+          Logger.warn(
+            '[NotificationService] Sign-out path never released the unlink',
+            {},
+            error as Error,
+          );
+        },
+      );
+      await this.unregisterTokenFromBackend(signingOut.accessToken, this._fcmToken);
       await this.deleteLocalToken();
     }).finally(() => {
       if (this._signingOut === signingOut) this._signingOut = null;
     });
     this._signingOut = signingOut;
-    return signingOut;
+    return signingOut.done;
   }
 
   /**
-   * The session hook's sign-out, for a session that ended without a sign-out
-   * path (a role the app no longer allows, an expired session): the same as
-   * `unregisterDevice` when this launch signed in and no path has signed out
-   * since, nothing otherwise (a fresh launch signed out has nothing to unlink,
-   * and asking Firebase for a token would make one).
+   * The app is signed out, whatever ended the session (a sign-out path, a
+   * cold start that dropped the stored session, a suspended account, an
+   * expired session). Makes sure this phone keeps no token an account's
+   * pushes reach:
+   * - this launch signed in and no sign-out path has run since: signs the
+   *   device out, with no DELETE (no token it could trust is in memory, and
+   *   the Keychain is not read);
+   * - a sign-out is under way: nothing more, it does this;
+   * - the "registered" marker is set (a sign-out whose local delete never
+   *   succeeded, offline or killed first; or a session dropped at cold
+   *   start): deletes the FCM token on the phone.
+   * Otherwise nothing: a phone never registered asks Firebase for nothing (a
+   * getToken would make a token). Never rejects.
    */
-  unregisterIfSignedIn(): Promise<void> {
-    if (!this._signedIn) return Promise.resolve();
-    return this.unregisterDevice();
+  cleanUpSignedOutDevice(): Promise<void> {
+    if (this._signedIn) return this.signOutDevice(null, Promise.resolve());
+    if (this._signingOut !== null) return this._signingOut.done;
+    if (this._cleaningUp !== null) return this._cleaningUp;
+    if (!isDeviceRegistered()) return Promise.resolve();
+
+    const cleaningUp = this._enqueue(() => this.deleteLocalToken()).finally(() => {
+      if (this._cleaningUp === cleaningUp) this._cleaningUp = null;
+    });
+    this._cleaningUp = cleaningUp;
+    return cleaningUp;
   }
 
   /**
-   * DELETE /notifications/device-token with the access token the sign-out
-   * read. Without one (the session was already cleared) nothing is sent, and
-   * no FCM token is asked for. Not queued itself: `unregisterDevice` runs it.
+   * DELETE /notifications/device-token with the access token and FCM token
+   * the sign-out holds. Missing either, nothing is sent and no FCM token is
+   * asked for. Not queued itself: `signOutDevice` runs it.
    */
-  private async unregisterTokenFromBackend(accessToken: string | null): Promise<void> {
-    if (!accessToken) return;
+  private async unregisterTokenFromBackend(
+    accessToken: string | null,
+    fcmToken: string | null,
+  ): Promise<void> {
+    if (!accessToken || !fcmToken) return;
     try {
-      const token = await this.getToken();
-      if (!token) return;
-
-      await axios.delete(`${environment.api.baseUrl}/notifications/device-token`, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'X-Platform': 'mobile',
-          'X-App-Version': environment.app.version,
-        },
-        data: { deviceToken: token },
-        timeout: SIGN_OUT_UNLINK_BUDGET_MS,
-      });
+      await this._bounded(
+        axios.delete(`${environment.api.baseUrl}/notifications/device-token`, {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'X-Platform': 'mobile',
+            'X-App-Version': environment.app.version,
+          },
+          data: { deviceToken: fcmToken },
+          timeout: DEVICE_CALL_TIMEOUT_MS,
+        }),
+        'Device token DELETE',
+      );
 
       Logger.info('[NotificationService] FCM token unregistered from backend');
     } catch (error) {
@@ -254,14 +354,47 @@ class NotificationService {
     }
   }
 
-  /** Deletes this phone's FCM token: a push sent to it from now on fails at Firebase. */
+  /**
+   * Deletes this phone's FCM token: a push sent to it from now on fails at
+   * Firebase. Clears the "registered" marker only when it succeeded in time.
+   */
   private async deleteLocalToken(): Promise<void> {
+    let deleting: Promise<void>;
     try {
-      await deleteToken(getMessaging());
+      deleting = deleteToken(getMessaging());
+    } catch (error) {
+      Logger.warn('[NotificationService] Failed to delete the FCM token', {}, error as Error);
+      return;
+    }
+    try {
+      await this._bounded(deleting, 'FCM deleteToken');
+      this._fcmToken = null;
+      clearDeviceRegistered();
       Logger.info('[NotificationService] FCM token deleted on the phone');
     } catch (error) {
       Logger.warn('[NotificationService] Failed to delete the FCM token', {}, error as Error);
+      if (error instanceof TimeoutError) this._afterLateDelete(deleting);
     }
+  }
+
+  /**
+   * A delete that outlived its time limit can still land, after the queue
+   * moved on: by then a sign-in may have registered the very token it
+   * deletes. Signed in when it lands: register again (Firebase makes a new
+   * token). Signed out: the token is gone, so the marker goes too.
+   */
+  private _afterLateDelete(deleting: Promise<void>): void {
+    deleting.then(
+      () => {
+        this._fcmToken = null;
+        if (this._signedIn) {
+          void this._registerFor(this._session);
+        } else {
+          clearDeviceRegistered();
+        }
+      },
+      () => undefined,
+    );
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────

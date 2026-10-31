@@ -21,7 +21,7 @@ jest.mock('@/utils/logger', () => ({
   Logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
 }));
 
-const mockDeleteToken = jest.fn(() => Promise.resolve());
+const mockDeleteToken = jest.fn<Promise<void>, []>(() => Promise.resolve());
 jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging: jest.fn(),
   getToken: jest.fn(() => Promise.resolve('fcm-token')),
@@ -55,6 +55,11 @@ jest.mock('axios', () => ({
 import { getToken } from '@react-native-firebase/messaging';
 
 import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
+import {
+  clearDeviceRegistered,
+  isDeviceRegistered,
+  markDeviceRegistered,
+} from '@/features/notifications/services/deviceRegistrationMarker';
 import { mmkvStorage } from '@/storage/mmkv';
 import { notificationService } from '@/services/NotificationService';
 import { givenPhone } from '@/test-utils/fakeNotificationPhone';
@@ -78,7 +83,9 @@ beforeEach(async () => {
     } as ReturnType<typeof AppState.addEventListener>;
   });
   givenPhone({ state: 'granted' });
-  await notificationService.unregisterDevice();
+  // Each test starts signed out, as a fresh launch does, on a phone never registered.
+  await notificationService.signOutDevice(null, Promise.resolve());
+  clearDeviceRegistered();
   jest.clearAllMocks();
 });
 
@@ -164,22 +171,28 @@ describe('returning to the app', () => {
 });
 
 describe('signing out', () => {
-  it.each([AuthFlowState.UNAUTHENTICATED, AuthFlowState.SESSION_EXPIRED])(
-    'unlinks the device and deletes its FCM token (%s)',
+  it.each([
+    AuthFlowState.UNAUTHENTICATED,
+    AuthFlowState.SESSION_EXPIRED,
+    AuthFlowState.ACCOUNT_SUSPENDED,
+  ])(
+    'a session that ended with no sign-out path (%s): the FCM token is deleted, with no DELETE (no token is held)',
     async flow => {
       const { rerender } = renderSession(AuthFlowState.AUTHENTICATED);
       await settle();
+      expect(isDeviceRegistered()).toBe(true);
       rerender({ flow });
       await settle();
-      expect(mockDelete).toHaveBeenCalledTimes(1);
+      expect(mockDelete).not.toHaveBeenCalled();
       expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+      expect(isDeviceRegistered()).toBe(false);
     },
   );
 
   it('does not unlink again after a sign-out path already did', async () => {
     const { rerender } = renderSession(AuthFlowState.AUTHENTICATED);
     await settle();
-    await act(() => notificationService.unregisterDevice());
+    await act(() => notificationService.signOutDevice('jwt', Promise.resolve()));
     jest.clearAllMocks();
     rerender({ flow: AuthFlowState.UNAUTHENTICATED });
     await settle();
@@ -187,17 +200,54 @@ describe('signing out', () => {
     expect(mockDeleteToken).not.toHaveBeenCalled();
   });
 
-  it('a launch that starts signed out asks Firebase for nothing', async () => {
+  it.each([
+    AuthFlowState.UNAUTHENTICATED,
+    AuthFlowState.SESSION_EXPIRED,
+    AuthFlowState.ACCOUNT_SUSPENDED,
+  ])(
+    'a launch that starts signed out (%s) with the phone still registered by an earlier one deletes its FCM token',
+    async flow => {
+      // An earlier launch registered, and its sign-out never deleted the token
+      // (offline, or the app was killed first), or it dropped a stored session.
+      markDeviceRegistered();
+      renderSession(flow);
+      await settle();
+      expect(mockDeleteToken).toHaveBeenCalledTimes(1);
+      expect(mockDelete).not.toHaveBeenCalled();
+      expect(getToken).not.toHaveBeenCalled();
+      expect(isDeviceRegistered()).toBe(false);
+    },
+  );
+
+  it('a failed delete is tried again at the next signed-out state', async () => {
+    markDeviceRegistered();
+    mockDeleteToken.mockRejectedValueOnce(new Error('offline'));
+    const { rerender } = renderSession(AuthFlowState.UNAUTHENTICATED);
+    await settle();
+    expect(isDeviceRegistered()).toBe(true);
+
+    rerender({ flow: AuthFlowState.SESSION_EXPIRED });
+    await settle();
+    expect(mockDeleteToken).toHaveBeenCalledTimes(2);
+    expect(isDeviceRegistered()).toBe(false);
+  });
+
+  it('a launch that starts signed out on a phone never registered asks Firebase for nothing', async () => {
     renderSession(AuthFlowState.UNAUTHENTICATED);
     await settle();
     expect(getToken).not.toHaveBeenCalled();
     expect(mockDeleteToken).not.toHaveBeenCalled();
   });
 
-  it('does nothing on the states in between (verification, MFA)', async () => {
-    renderSession(AuthFlowState.MFA_REQUIRED);
-    await settle();
-    expect(mockPost).not.toHaveBeenCalled();
-    expect(mockDelete).not.toHaveBeenCalled();
-  });
+  it.each([AuthFlowState.INITIALIZING, AuthFlowState.MFA_REQUIRED])(
+    'does nothing on %s, even with the phone registered',
+    async flow => {
+      markDeviceRegistered();
+      renderSession(flow);
+      await settle();
+      expect(mockPost).not.toHaveBeenCalled();
+      expect(mockDelete).not.toHaveBeenCalled();
+      expect(mockDeleteToken).not.toHaveBeenCalled();
+    },
+  );
 });

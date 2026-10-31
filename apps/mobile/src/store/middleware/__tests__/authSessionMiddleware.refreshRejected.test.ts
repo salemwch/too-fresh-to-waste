@@ -11,11 +11,15 @@
  */
 import { configureStore } from '@reduxjs/toolkit';
 
-import authReducer, { refreshTokenAsync } from '@/features/auth/store/authSlice';
+import authReducer, { refreshTokenAsync, setFlowState } from '@/features/auth/store/authSlice';
 import { AuthFlowState } from '@/features/auth/types';
-import { SIGN_OUT_UNLINK_BUDGET_MS } from '@/features/notifications/services/deviceSignOut';
 import { SecureStorage } from '@/services/SecureStorage';
-import { givenUnlink, signOutSteps } from '@/test-utils/signOutOrder';
+import {
+  capturedAccessTokens,
+  finishHungUnlink,
+  givenUnlink,
+  signOutSteps,
+} from '@/test-utils/signOutOrder';
 
 import { authSessionMiddleware } from '../authSessionMiddleware';
 
@@ -31,7 +35,9 @@ jest.mock(
 );
 jest.mock('@/services/SecureStorage', () => ({
   SecureStorage: {
+    // A Keychain write takes a few turns: the unlink must wait for it to land.
     clearAll: jest.fn(async () => {
+      for (let i = 0; i < 3; i += 1) await Promise.resolve();
       jest.requireActual('@/test-utils/signOutOrder').signOutSteps.push('clear');
     }),
   },
@@ -84,25 +90,37 @@ describe('authSessionMiddleware when a refresh fails', () => {
     expect(s.getState().auth.isAuthenticated).toBe(false);
   });
 
-  describe('the phone is unlinked from the account before the Keychain is cleared', () => {
-    afterEach(() => jest.useRealTimers());
+  describe('the session ends first; the phone is unlinked after, in the background', () => {
+    it.each(['ok', 'fail'] as const)(
+      'unlink answers %s: clear, then unlink, with no token (the server refused it)',
+      async behaviour => {
+        givenUnlink(behaviour);
+        const s = store();
+        s.dispatch(refused({ isTokenRejected: true }));
+        await flush();
+        await flush();
+        expect(signOutSteps).toEqual(['clear', 'device-unlink']);
+        expect(capturedAccessTokens).toEqual([null]);
+        expect(s.getState().auth.flowState).toBe(AuthFlowState.SESSION_EXPIRED);
+      },
+    );
 
-    it.each(['ok', 'fail'] as const)('unlink answers %s: unlink, then clear', async behaviour => {
-      givenUnlink(behaviour);
-      store().dispatch(refused({ isTokenRejected: true }));
-      await flush();
-      await flush();
-      expect(signOutSteps).toEqual(['device-unlink', 'clear']);
-    });
-
-    it('a hung unlink delays the clear by the budget, no more', async () => {
-      jest.useFakeTimers();
+    it('never waits for a hung unlink, and a sign-in while it runs keeps its session', async () => {
       givenUnlink('hang');
-      store().dispatch(refused({ isTokenRejected: true }));
-      await jest.advanceTimersByTimeAsync(SIGN_OUT_UNLINK_BUDGET_MS - 1);
-      expect(signOutSteps).toEqual(['device-unlink']);
-      await jest.advanceTimersByTimeAsync(1);
-      expect(signOutSteps).toEqual(['device-unlink', 'clear']);
+      const s = store();
+      s.dispatch(refused({ isTokenRejected: true }));
+      await flush();
+      await flush();
+      expect(signOutSteps).toEqual(['clear', 'device-unlink']);
+
+      // Login shows at once (SESSION_EXPIRED); the user signs in again.
+      s.dispatch(setFlowState(AuthFlowState.AUTHENTICATED));
+      finishHungUnlink();
+      await flush();
+      await flush();
+
+      expect(clearAll).toHaveBeenCalledTimes(1);
+      expect(s.getState().auth.flowState).toBe(AuthFlowState.AUTHENTICATED);
     });
   });
 
@@ -120,5 +138,6 @@ describe('authSessionMiddleware when a refresh fails', () => {
 
     expect(clearAll).not.toHaveBeenCalled();
     expect(signOutSteps).toEqual([]);
+    expect(capturedAccessTokens).toEqual([]);
   });
 });

@@ -1,14 +1,21 @@
 /**
  * The API client's own sign-out: a 401 whose refresh the server refused ends
- * the session here. The phone is unlinked from the account before the
- * session is cleared (the DELETE needs the access token), and the unlink is
- * bounded so a hung network never keeps the dead session around.
+ * the session here, at once and in the order it always had (cache, Redux,
+ * Keychain). The phone's unlink starts only after that, in the background,
+ * with no access token (the server has just refused this session's tokens):
+ * a hung unlink never keeps the dead session around, and a sign-in that
+ * completes while it runs is never touched.
  */
 
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 
-import { SIGN_OUT_UNLINK_BUDGET_MS } from '@/features/notifications/services/deviceSignOut';
-import { givenUnlink, signOutSteps } from '@/test-utils/signOutOrder';
+import { SecureStorage } from '@/services/SecureStorage';
+import {
+  capturedAccessTokens,
+  finishHungUnlink,
+  givenUnlink,
+  signOutSteps,
+} from '@/test-utils/signOutOrder';
 
 import { apiClient } from '../apiClient';
 
@@ -23,7 +30,9 @@ jest.mock('@/utils/logger', () => {
 jest.mock('@/services/SecureStorage', () => ({
   SecureStorage: {
     getAccessToken: jest.fn(async () => 'jwt'),
+    // A Keychain write takes a few turns: the unlink must wait for it to land.
     clearAll: jest.fn(async () => {
+      for (let i = 0; i < 3; i += 1) await Promise.resolve();
       jest.requireActual('@/test-utils/signOutOrder').signOutSteps.push('clear');
     }),
   },
@@ -51,12 +60,15 @@ const unauthorized = async (config: InternalAxiosRequestConfig): Promise<AxiosRe
 
 const request = () => apiClient.get('/orders', { adapter: unauthorized }).catch(() => 'rejected');
 
-afterEach(() => {
-  jest.useRealTimers();
-});
+const flush = async () => {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+};
+
+const clearAll = SecureStorage.clearAll as jest.Mock;
 
 describe('apiClient when the server refuses the refresh', () => {
   beforeEach(() => {
+    clearAll.mockClear();
     mockRefresh.mockResolvedValue({
       success: false,
       isTokenRejected: true,
@@ -66,30 +78,43 @@ describe('apiClient when the server refuses the refresh', () => {
   });
 
   it.each(['ok', 'fail'] as const)(
-    'unlinks the phone before ending the session (unlink answers %s)',
+    'ends the session before any unlink work, handing it no token (unlink answers %s)',
     async behaviour => {
       givenUnlink(behaviour);
       await expect(request()).resolves.toBe('rejected');
-      await Promise.resolve();
-      expect(signOutSteps).toEqual(['device-unlink', 'forceLocalLogout', 'clear']);
+      await flush();
+      expect(signOutSteps).toEqual(['forceLocalLogout', 'clear', 'device-unlink']);
+      expect(capturedAccessTokens).toEqual([null]);
     },
   );
 
-  it('ends the session once the budget runs out when the unlink hangs', async () => {
-    jest.useFakeTimers();
+  it('never waits for a hung unlink, and a sign-in while it runs keeps its tokens', async () => {
     givenUnlink('hang');
-    const pending = request();
-    await jest.advanceTimersByTimeAsync(SIGN_OUT_UNLINK_BUDGET_MS - 1);
-    expect(signOutSteps).toEqual(['device-unlink']);
-    await jest.advanceTimersByTimeAsync(1);
-    await expect(pending).resolves.toBe('rejected');
-    expect(signOutSteps).toEqual(['device-unlink', 'forceLocalLogout', 'clear']);
+    await expect(request()).resolves.toBe('rejected');
+    await flush();
+    expect(signOutSteps).toEqual(['forceLocalLogout', 'clear', 'device-unlink']);
+
+    // The user signs in again (new tokens written), then the unlink ends.
+    signOutSteps.push('sign-in');
+    finishHungUnlink();
+    await flush();
+
+    expect(signOutSteps).toEqual([
+      'forceLocalLogout',
+      'clear',
+      'device-unlink',
+      'sign-in',
+      'device-unlink-done',
+    ]);
+    expect(clearAll).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the session and the device link when the refresh only failed to run', async () => {
     mockRefresh.mockResolvedValue({ success: false, isTokenRejected: false, isNetworkError: true });
     givenUnlink('ok');
     await expect(request()).resolves.toBe('rejected');
+    await flush();
     expect(signOutSteps).toEqual([]);
+    expect(capturedAccessTokens).toEqual([]);
   });
 });

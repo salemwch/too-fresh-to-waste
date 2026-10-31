@@ -8,7 +8,7 @@
 
 import { createAsyncThunk } from '@reduxjs/toolkit';
 
-import { unlinkDeviceForSignOut } from '@/features/notifications/services/deviceSignOut';
+import { beginDeviceSignOut } from '@/features/notifications/services/deviceSignOut';
 // Static, as account.thunks imports queryClient: both are leaves App loads at
 // startup, and Jest cannot run an `import()` (no --experimental-vm-modules),
 // so a dynamic one sent every test of this logout through its catch.
@@ -122,33 +122,30 @@ export const logoutAsync = createAsyncThunk(
     const accessToken = await SecureStorage.getAccessToken();
     const reason = params.reason ?? 'user_action';
 
+    // ✅ BEST PRACTICE: Only call logout API for explicit user action with valid token
+    // Don't call API if:
+    // - Session expired (token already invalid → would get 401)
+    // - Token missing (no session to invalidate)
+    // - Not authenticated (no active session)
+    const logoutToken =
+      accessToken !== null && accessToken !== undefined && accessToken !== '' ? accessToken : null;
+    const shouldCallApi = reason === 'user_action' && isAuthenticated && logoutToken !== null;
+
     // Create logout promise and store as lock
     logoutLock.current = (async () => {
+      // The phone's unlink takes the token now and works only after this
+      // logout, in the background: never waited for. The same token the
+      // logout call trusts; none on the other reasons (already dead).
+      const startDeviceUnlink = beginDeviceSignOut(shouldCallApi ? logoutToken : null);
       try {
         Logger.info('[AUTH] Logout started', { userId, reason });
 
-        // Unlink this phone from the account first: the DELETE needs the
-        // access token, which the logout call may revoke and the Keychain
-        // clear below removes. Bounded, never throws.
-        await unlinkDeviceForSignOut();
-
-        // ✅ CRITICAL: Cancel all inflight requests
+        // ✅ CRITICAL: Cancel all inflight requests FIRST
         // Prevents orphaned requests from re-triggering auth flows
         cancelInflightRequests();
 
         // ✅ CRITICAL: Clear TanStack Query cache to prevent stale data on account switch
         queryClient.clear();
-
-        // ✅ BEST PRACTICE: Only call logout API for explicit user action with valid token
-        // Don't call API if:
-        // - Session expired (token already invalid → would get 401)
-        // - Token missing (no session to invalidate)
-        // - Not authenticated (no active session)
-        const logoutToken =
-          accessToken !== null && accessToken !== undefined && accessToken !== ''
-            ? accessToken
-            : null;
-        const shouldCallApi = reason === 'user_action' && isAuthenticated && logoutToken !== null;
 
         if (shouldCallApi) {
           try {
@@ -185,6 +182,7 @@ export const logoutAsync = createAsyncThunk(
       } finally {
         // Clear lock
         logoutLock.current = null;
+        startDeviceUnlink();
       }
     })();
 

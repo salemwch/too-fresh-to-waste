@@ -12,15 +12,26 @@ function loadService(): (typeof import('@/services/NotificationService'))['notif
   return notificationService;
 }
 
+/** No session: the phone must hold no token an account's pushes reach. */
+const SIGNED_OUT: ReadonlySet<AuthFlowState> = new Set([
+  AuthFlowState.UNAUTHENTICATED,
+  AuthFlowState.SESSION_EXPIRED,
+  AuthFlowState.ACCOUNT_SUSPENDED,
+]);
+
 /**
  * The device's push registration follows the sign-in:
  *
  * - Signed in: register this device with the phone's permission as it is.
  *   Each return to the app reports again when the permission changed.
- * - Signed out or session expired: unlink the device and delete its FCM token,
- *   when this launch signed in and no sign-out path has done it already (each
- *   one does, before it clears the credentials: unlinkDeviceForSignOut). This
- *   covers a session that ended another way.
+ * - Signed out (logged out, session expired, account suspended), whatever
+ *   ended the session and in whichever launch: make sure the phone holds no
+ *   registered FCM token (cleanUpSignedOutDevice). That covers a session
+ *   ended with no sign-out path (a suspension, a role the app no longer
+ *   allows), a cold start that dropped the stored session, and a sign-out
+ *   whose local token delete never succeeded (offline, or the app killed).
+ * - Starting up or part-way through a sign-in (verification, MFA, password
+ *   steps): nothing.
  *
  * The permission is never asked here (owner decision, spec open question 35):
  * Android's dialog only follows a user's action on a screen that says why
@@ -32,11 +43,8 @@ export function useNotificationSession(flowState: AuthFlowState): void {
   useEffect(() => {
     if (flowState === AuthFlowState.AUTHENTICATED) {
       void loadService().registerDevice();
-    } else if (
-      flowState === AuthFlowState.UNAUTHENTICATED ||
-      flowState === AuthFlowState.SESSION_EXPIRED
-    ) {
-      void loadService().unregisterIfSignedIn();
+    } else if (SIGNED_OUT.has(flowState)) {
+      void loadService().cleanUpSignedOutDevice();
     }
   }, [flowState]);
 

@@ -1,5 +1,5 @@
-import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { NavigationContext, useFocusEffect } from '@react-navigation/native';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import {
@@ -77,11 +77,26 @@ export function useNotificationPermission(enabled: boolean): NotificationPermiss
 
 /**
  * The same for a view that may render outside a screen's navigation context
- * (a modal's content): read when it mounts instead of on focus, then on each
- * return to the app and when the caller asks.
+ * (a modal's content): read when it mounts, again each time the screen it
+ * sits on gains focus (when there is one: a tab kept mounted while the user
+ * changed the permission on another screen), on each return to the app and
+ * when the caller asks.
  */
 export function useNotificationPermissionOnMount(enabled: boolean): NotificationPermissionView {
   const { permission, read, refresh } = usePermissionReads(enabled);
-  useEffect(() => (enabled ? read() : undefined), [enabled, read]);
+  // The context, not useNavigation: that one throws outside a navigator.
+  const navigation = useContext(NavigationContext);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let cancelLast = read();
+    const unsubscribe = navigation?.addListener('focus', () => {
+      cancelLast();
+      cancelLast = read();
+    });
+    return () => {
+      cancelLast();
+      unsubscribe?.();
+    };
+  }, [enabled, navigation, read]);
   return { permission, refresh };
 }

@@ -5,6 +5,7 @@
  * resume are the seams.
  */
 
+import { NavigationContext } from '@react-navigation/native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { AppState, Linking, type AppStateStatus } from 'react-native';
@@ -72,6 +73,35 @@ async function renderCard(): Promise<void> {
     </ThemeProvider>,
   );
   await settle();
+}
+
+/**
+ * The screen the card sits on, as React Navigation hands it down: only
+ * `addListener('focus')` is read. The cast is safe for that reason alone.
+ */
+function renderCardOnScreen(): { focus: () => Promise<void> } {
+  let focusListeners: (() => void)[] = [];
+  const navigation = {
+    addListener: (event: string, listener: () => void) => {
+      if (event === 'focus') focusListeners.push(listener);
+      return () => {
+        focusListeners = focusListeners.filter(l => l !== listener);
+      };
+    },
+  } as unknown as React.ContextType<typeof NavigationContext>;
+  render(
+    <NavigationContext.Provider value={navigation}>
+      <ThemeProvider>
+        <NotificationAccessCard testID='access' title={TITLE} body={BODY} />
+      </ThemeProvider>
+    </NavigationContext.Provider>,
+  );
+  return {
+    focus: async () => {
+      act(() => focusListeners.forEach(l => l()));
+      await settle();
+    },
+  };
 }
 
 async function resume(): Promise<void> {
@@ -196,6 +226,29 @@ describe('NotificationAccessCard', () => {
     phone.state = 'granted';
     await resume();
     expect(screen.queryByTestId('access')).toBeNull();
+  });
+
+  it('allowed from another screen (Settings): gone when its screen is back in focus', async () => {
+    const phone = givenPhone({ state: 'notAsked' });
+    const { focus } = renderCardOnScreen();
+    await settle();
+    expect(screen.getByText(ALLOW)).toBeTruthy();
+
+    // The driver allows notifications from the Settings row, then comes back to the jobs tab.
+    phone.state = 'granted';
+    await focus();
+    expect(screen.queryByTestId('access')).toBeNull();
+  });
+
+  it('blocked from another screen: "Open settings" when its screen is back in focus', async () => {
+    const phone = givenPhone({ api: 31, state: 'granted' });
+    const { focus } = renderCardOnScreen();
+    await settle();
+    expect(screen.queryByTestId('access')).toBeNull();
+
+    phone.state = 'refusedForGood';
+    await focus();
+    expect(screen.getByText(OPEN_SETTINGS)).toBeTruthy();
   });
 
   it.each<[string, PhoneOptions]>([

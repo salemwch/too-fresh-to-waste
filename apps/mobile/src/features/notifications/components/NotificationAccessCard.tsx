@@ -14,7 +14,8 @@
  * After a "Don't allow" in the dialog the card stays as it was and adds
  * nothing (no nagging): a first refusal leaves Android able to ask again, on
  * the next tap; a second one turns the button into "Open settings". Read
- * again on mount, on each return to the app and after each dialog.
+ * again on mount, on its screen's focus, on each return to the app and after
+ * each dialog.
  *
  * DESIGN.md §19-E47: the `primaryContainer` notice of OsOffNotice with a `lg`
  * outline Button.

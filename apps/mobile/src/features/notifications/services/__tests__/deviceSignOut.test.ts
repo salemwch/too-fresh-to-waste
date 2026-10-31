@@ -1,11 +1,15 @@
 /**
- * The sign-out's device unlink is bounded and never throws: a sign-out must
- * not hang on the network, and must not fail because the unlink did.
+ * The sign-out's device unlink is never waited for and never throws: the path
+ * hands over its token at once, and the unlink's work waits for the path's
+ * `start`. A failure to start or a rejected unlink is logged, never thrown and
+ * never left unhandled.
  */
 
-const mockUnregister = jest.fn<Promise<void>, []>();
+const mockSignOutDevice = jest.fn<Promise<void>, [string | null, Promise<void>]>();
 jest.mock('@/services/NotificationService', () => ({
-  notificationService: { unregisterDevice: () => mockUnregister() },
+  notificationService: {
+    signOutDevice: (token: string | null, ready: Promise<void>) => mockSignOutDevice(token, ready),
+  },
 }));
 
 jest.mock('@/utils/logger', () => ({
@@ -14,56 +18,58 @@ jest.mock('@/utils/logger', () => ({
 
 import { Logger } from '@/utils/logger';
 
-import { SIGN_OUT_UNLINK_BUDGET_MS, unlinkDeviceForSignOut } from '../deviceSignOut';
+import { beginDeviceSignOut } from '../deviceSignOut';
+
+const flush = async () => {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSignOutDevice.mockResolvedValue(undefined);
 });
 
-afterEach(() => {
-  jest.useRealTimers();
-});
-
-describe('unlinkDeviceForSignOut', () => {
-  it('waits for the unlink to finish', async () => {
-    let finished = false;
-    mockUnregister.mockImplementation(async () => {
-      await Promise.resolve();
-      finished = true;
+describe('beginDeviceSignOut', () => {
+  it('hands the token over at once and releases the work only at start', async () => {
+    let released = false;
+    mockSignOutDevice.mockImplementation(async (_token, ready) => {
+      await ready;
+      released = true;
     });
-    await unlinkDeviceForSignOut();
-    expect(finished).toBe(true);
+
+    const start = beginDeviceSignOut('jwt');
+    expect(mockSignOutDevice).toHaveBeenCalledWith('jwt', expect.any(Promise));
+    await flush();
+    expect(released).toBe(false);
+
+    start();
+    await flush();
+    expect(released).toBe(true);
     expect(Logger.warn).not.toHaveBeenCalled();
   });
 
-  it('gives up at the budget when the unlink hangs, and logs it', async () => {
-    jest.useFakeTimers();
-    mockUnregister.mockReturnValue(new Promise<void>(() => undefined));
-    let done = false;
-    const signingOut = unlinkDeviceForSignOut().then(() => {
-      done = true;
-    });
-
-    await jest.advanceTimersByTimeAsync(SIGN_OUT_UNLINK_BUDGET_MS - 1);
-    expect(done).toBe(false);
-    await jest.advanceTimersByTimeAsync(1);
-    await signingOut;
-    expect(done).toBe(true);
-    expect(Logger.warn).toHaveBeenCalledTimes(1);
+  it('a second start changes nothing', async () => {
+    const start = beginDeviceSignOut(null);
+    start();
+    expect(() => start()).not.toThrow();
+    await flush();
+    expect(mockSignOutDevice).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['rejects', () => mockUnregister.mockRejectedValue(new Error('boom'))],
+    ['rejects', () => mockSignOutDevice.mockRejectedValue(new Error('boom'))],
     [
       'throws',
       () =>
-        mockUnregister.mockImplementation(() => {
+        mockSignOutDevice.mockImplementation(() => {
           throw new Error('native module missing');
         }),
     ],
-  ])('resolves and logs when the unlink %s', async (_case, arrange) => {
+  ])('returns a start and logs when the unlink %s', async (_case, arrange) => {
     arrange();
-    await expect(unlinkDeviceForSignOut()).resolves.toBeUndefined();
+    const start = beginDeviceSignOut('jwt');
+    start();
+    await flush();
     expect(Logger.warn).toHaveBeenCalledTimes(1);
   });
 });

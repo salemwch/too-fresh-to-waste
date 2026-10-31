@@ -8,7 +8,7 @@
 
 import { createAsyncThunk } from '@reduxjs/toolkit';
 
-import { unlinkDeviceForSignOut } from '@/features/notifications/services/deviceSignOut';
+import { beginDeviceSignOut } from '@/features/notifications/services/deviceSignOut';
 import { queryClient } from '@/lib/react-query/queryClient';
 // Static, as session.thunks has it: a leaf, and Jest cannot run an `import()`.
 import { cancelInflightRequests } from '@/services/requestCancellation';
@@ -45,14 +45,20 @@ export const deleteAccountAsync = createAsyncThunk(
       // Call backend DELETE /auth/me
       await authService.deleteAccount(accessToken);
 
-      // Signed out from here on, as a logout is: unlink this phone and delete
-      // its FCM token before the credentials go. After the deletion, not
+      // Signed out from here on, as a logout is. After the deletion, not
       // before: a deletion that fails leaves the user signed in with pushes.
-      // Bounded, never throws.
-      await unlinkDeviceForSignOut();
-
-      // Clear all local storage (same as logout)
-      await SecureStorage.clearAll();
+      // The phone's unlink works in the background once the Keychain is
+      // cleared, never waited for. No access token: the deletion made the
+      // account inactive, so a DELETE with it would only be refused; the
+      // server's `admin.user.deleted` listener turns the account's pushes
+      // off, and the FCM token is deleted on the phone.
+      const startDeviceUnlink = beginDeviceSignOut(null);
+      try {
+        // Clear all local storage (same as logout)
+        await SecureStorage.clearAll();
+      } finally {
+        startDeviceUnlink();
+      }
 
       Logger.info('[AUTH] Account deletion completed');
       return undefined;
