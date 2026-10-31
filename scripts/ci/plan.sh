@@ -66,7 +66,8 @@ classify_diff() {
       # scripts/__tests__/plan.test.mjs scans every test for such reads and
       # fails when one is missing here. Codes and constants both sides need
       # belong in packages/shared (which runs everything), not in a new arm.
-      apps/web/public/.well-known/apple-app-site-association)
+      apps/web/public/.well-known/apple-app-site-association | \
+        apps/web/public/.well-known/assetlinks.json)
         web=true
         mobile=true
         ;;
