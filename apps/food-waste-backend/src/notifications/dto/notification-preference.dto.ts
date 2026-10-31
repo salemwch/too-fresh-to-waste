@@ -14,7 +14,12 @@ import {
   Min,
   Max,
 } from 'class-validator';
-import { DEVICE_OS_PERMISSIONS, type DeviceOsPermission } from '../utils/push-device-result.util';
+import {
+  DEVICE_OS_PERMISSIONS,
+  type DeviceOsPermission,
+  OFFERS_CHANNEL_STATES,
+  type OffersChannelState,
+} from '../utils/push-device-result.util';
 
 class ChannelPreferencesDto {
   @ApiProperty({ description: 'Enable push notifications for this channel' })
@@ -164,6 +169,16 @@ export class AddDeviceTokenDto {
   @IsOptional()
   @IsIn(DEVICE_OS_PERMISSIONS)
   osPermission?: DeviceOsPermission;
+
+  @ApiPropertyOptional({
+    description:
+      'Android only (iOS sends none): the Offers notification channel on this phone, stored only from an Android phone (platform android, or no known platform on a device stored as android). disabled when the channel or its group is off (the whole app off is osPermission denied; Low and Min importance still show, so they are enabled); unknown when the channel does not exist on the phone yet (a failed read sends no value); unsupported below Android 8 (no channels)',
+    enum: [...OFFERS_CHANNEL_STATES],
+    type: String,
+  })
+  @IsOptional()
+  @IsIn(OFFERS_CHANNEL_STATES)
+  offersChannel?: OffersChannelState;
 }
 
 export class RemoveDeviceTokenDto {

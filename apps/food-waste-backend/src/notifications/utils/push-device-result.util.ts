@@ -101,6 +101,16 @@ export function legacyResultOf(devices: readonly DeviceDispatchResult[]): Notifi
 export const DEVICE_OS_PERMISSIONS = ['granted', 'denied', 'unknown'] as const;
 export type DeviceOsPermission = (typeof DEVICE_OS_PERMISSIONS)[number];
 
+/**
+ * The Android Offers notification channel on a phone, as the app reports it:
+ * `disabled` when the channel or its group is off (the whole app off is
+ * `osPermission: denied`); `unknown` when the channel does not exist on the
+ * phone yet (a failed read sends no value); `unsupported` below Android 8
+ * (no channels). iOS reports none.
+ */
+export const OFFERS_CHANNEL_STATES = ['enabled', 'disabled', 'unknown', 'unsupported'] as const;
+export type OffersChannelState = (typeof OFFERS_CHANNEL_STATES)[number];
+
 /** The platforms a device state records; any other reported value is not stored. */
 export const DEVICE_PLATFORMS = ['android', 'ios', 'web'] as const;
 
@@ -108,6 +118,11 @@ export const DEVICE_PLATFORMS = ['android', 'ios', 'web'] as const;
 export interface DeviceReport {
   platform?: string;
   osPermission?: DeviceOsPermission;
+  /**
+   * Stored only from an Android phone, the only phones with channels: `platform`
+   * is `android`, or names no known platform and the device is stored as `android`.
+   */
+  offersChannel?: OffersChannelState;
 }
 
 /**

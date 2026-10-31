@@ -77,7 +77,7 @@ export interface PushPreferences extends ConsentReadable {
   deviceState?: unknown;
 }
 
-/** The projection `preferenceBlockOf` and `targetsOf` need. */
+/** The projection `preferenceBlockOf` and `targetsOf` need (`deviceState` carries each device's OS permission and Offers channel). */
 export const PUSH_PREFERENCE_FIELDS =
   'consents channels globalPushEnabled deviceTokens deviceState';
 
@@ -102,44 +102,94 @@ export function preferenceBlockOf(
   return null;
 }
 
-type Targets = { kind: 'ok'; send: ReadonlySet<string> } | { kind: 'none' } | { kind: 'denied' };
+/**
+ * How long a reported `disabled` Offers channel keeps a device out. The app
+ * reports at every start and at least daily while used, so an older report is
+ * from a phone unopened for a month that may have been turned back on in its
+ * settings: one wasted place is cheaper than a person dropped for good.
+ */
+export const OFFERS_CHANNEL_STATE_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
+
+type Targets =
+  | { kind: 'ok'; send: ReadonlySet<string> }
+  | { kind: 'none' }
+  | { kind: 'denied' }
+  | { kind: 'channel_off' };
+
+/** Why a device is left out: its OS refuses the app, or its Offers channel is off. */
+type Exclusion = 'denied' | 'channel_off';
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
-/** A device state's hash when its OS refuses notifications. A non-null object read field by field is safe as a record of unknowns. */
-const deniedHashOf = (state: unknown): string[] => {
+/**
+ * A device state's hash and why it is left out, if it is. The OS refusal
+ * comes first, so a device that is both counts as `denied`. A `disabled`
+ * channel counts only with a check time no older than
+ * OFFERS_CHANNEL_STATE_MAX_AGE_MS (one written by the server; a later one,
+ * from a clock ahead of `now`, is recent); no check time, an invalid one or
+ * an older one leaves the device in. A non-null object read field by field
+ * is safe as a record of unknowns.
+ */
+const exclusionOf = (state: unknown, now: Date): [string, Exclusion][] => {
   if (typeof state !== 'object' || state === null) {
     return [];
   }
-  const { tokenHash, osPermission } = state as Record<string, unknown>;
-  return osPermission === 'denied' && typeof tokenHash === 'string' ? [tokenHash] : [];
+  const { tokenHash, osPermission, offersChannel, offersChannelCheckedAt } = state as Record<
+    string,
+    unknown
+  >;
+  if (typeof tokenHash !== 'string') {
+    return [];
+  }
+  if (osPermission === 'denied') {
+    return [[tokenHash, 'denied']];
+  }
+  const recent =
+    offersChannelCheckedAt instanceof Date &&
+    now.getTime() - offersChannelCheckedAt.getTime() <= OFFERS_CHANNEL_STATE_MAX_AGE_MS;
+  return offersChannel === 'disabled' && recent ? [[tokenHash, 'channel_off']] : [];
+};
+
+/** Each device's exclusion by hash; a hash recorded twice keeps `denied` over `channel_off`. */
+const exclusionsOf = (deviceState: unknown, now: Date): Map<string, Exclusion> => {
+  const excluded = new Map<string, Exclusion>();
+  const states: unknown[] = Array.isArray(deviceState) ? deviceState : [];
+  for (const [hash, why] of states.flatMap(state => exclusionOf(state, now))) {
+    if (excluded.get(hash) !== 'denied') {
+      excluded.set(hash, why);
+    }
+  }
+  return excluded;
 };
 
 /**
  * The devices a send goes to: the person's devices as `dispatch` selects
- * them (the latest NOTIFICATION_DEVICE_TOKENS_MAX, once each), minus those
- * whose OS refuses notifications, and on a retry only those whose last
- * answer was "not now". `none`: nothing to try (`failed: no_device`);
- * `denied`: devices that all refuse (`skipped: os_denied`). Planning asks
- * without `retrying` and keeps only `ok`.
+ * them (the latest NOTIFICATION_DEVICE_TOKENS_MAX, once each), on a retry
+ * only those whose last answer was "not now" and still in that list, minus
+ * those whose OS refuses notifications or whose Android Offers channel was
+ * reported off (`exclusionOf`, judged at `now`). Judged on the devices it
+ * would go to: `none`: no such device (`failed: no_device`); `denied`:
+ * every one refused by its OS (`skipped: os_denied`); `channel_off`: every
+ * one left out, at least one only by its channel (`skipped: channel_off`).
+ * Planning asks without `retrying` and keeps only `ok`.
  */
-export function targetsOf(prefs: PushPreferences, retrying?: readonly string[]): Targets {
+export function targetsOf(
+  prefs: PushPreferences,
+  now: Date,
+  retrying?: readonly string[],
+): Targets {
   const tokens = Array.isArray(prefs.deviceTokens) ? prefs.deviceTokens.filter(isText) : [];
-  const hashes = latestUnique(tokens).slice(-NOTIFICATION_DEVICE_TOKENS_MAX).map(hashToken);
+  const listed = latestUnique(tokens).slice(-NOTIFICATION_DEVICE_TOKENS_MAX).map(hashToken);
+  const hashes = retrying === undefined ? listed : listed.filter(hash => retrying.includes(hash));
   if (hashes.length === 0) {
     return { kind: 'none' };
   }
-  const denied = new Set(
-    Array.isArray(prefs.deviceState) ? prefs.deviceState.flatMap(deniedHashOf) : [],
-  );
-  const allowed = hashes.filter(hash => !denied.has(hash));
-  if (allowed.length === 0) {
-    return { kind: 'denied' };
-  }
-  const targets =
-    retrying === undefined ? allowed : allowed.filter(hash => retrying.includes(hash));
+  const excluded = exclusionsOf(prefs.deviceState, now);
+  const targets = hashes.filter(hash => !excluded.has(hash));
   if (targets.length === 0) {
-    return { kind: 'none' };
+    return hashes.some(hash => excluded.get(hash) === 'channel_off')
+      ? { kind: 'channel_off' }
+      : { kind: 'denied' };
   }
   return { kind: 'ok', send: new Set(targets) };
 }

@@ -119,6 +119,8 @@ export interface EngineHarness {
   /** Plan 1C: the daily outcome counters. */
   stats: NotificationStatsService;
   factsLoader: FavoriteBackFactsLoader;
+  /** The real push sender, for a spec that sends an order push beside the engine. */
+  push: PushNotificationService;
   /** The real settings service, for a spec that makes its store unreadable. */
   engineSettings: EngineSettingsService;
   queue: { add: jest.Mock };
@@ -232,6 +234,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
     stats: moduleRef.get(NotificationStatsService),
     factsLoader: moduleRef.get(FavoriteBackFactsLoader),
     engineSettings: moduleRef.get(EngineSettingsService),
+    push: moduleRef.get(PushNotificationService),
     queue,
     sentry,
     env,

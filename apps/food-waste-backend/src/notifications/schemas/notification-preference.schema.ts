@@ -12,7 +12,12 @@ import {
   type PushConsentStatus,
 } from '../consent/favorite-back-consent';
 import { NotificationChannel } from '../types/notification.types';
-import { DEVICE_OS_PERMISSIONS, type DeviceOsPermission } from '../utils/push-device-result.util';
+import {
+  DEVICE_OS_PERMISSIONS,
+  type DeviceOsPermission,
+  OFFERS_CHANNEL_STATES,
+  type OffersChannelState,
+} from '../utils/push-device-result.util';
 
 export type NotificationPreferenceDocument = NotificationPreference & Document;
 
@@ -71,6 +76,14 @@ export class DeviceStateEntry {
 
   @Prop({ type: String })
   platform?: string;
+
+  /** Android only: the Offers channel as the app last reported it; missing when it never did. */
+  @Prop({ type: String, enum: OFFERS_CHANNEL_STATES })
+  offersChannel?: OffersChannelState;
+
+  /** When the server took that report (server time, never the phone's clock). */
+  @Prop({ type: Date })
+  offersChannelCheckedAt?: Date;
 
   @Prop({ type: Date, required: true })
   updatedAt!: Date;

@@ -468,7 +468,7 @@ export class WavePlanner {
     const eligible = hexes(users.map(user => user._id));
     const reachable = hexes(
       preferences
-        .filter(prefs => preferenceBlockOf(prefs) === null && targetsOf(prefs).kind === 'ok')
+        .filter(prefs => preferenceBlockOf(prefs) === null && targetsOf(prefs, now).kind === 'ok')
         .map(prefs => prefs.userId),
     );
     const refused = hexes([

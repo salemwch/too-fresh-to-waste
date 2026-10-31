@@ -33,6 +33,25 @@ describe('AddDeviceTokenDto.deviceToken', () => {
   });
 });
 
+describe('AddDeviceTokenDto.offersChannel', () => {
+  it.each(['enabled', 'disabled', 'unknown', 'unsupported', undefined])(
+    'accepts %j',
+    async offersChannel => {
+      const body = {
+        deviceToken: 'tok',
+        ...(offersChannel !== undefined ? { offersChannel } : {}),
+      };
+      expect(await invalidProperties(body)).toEqual([]);
+    },
+  );
+
+  it.each(['off', 'DISABLED', '', 0])('refuses %j', async offersChannel => {
+    expect(await invalidProperties({ deviceToken: 'tok', offersChannel })).toEqual([
+      'offersChannel',
+    ]);
+  });
+});
+
 describe('AddDeviceTokenDto.osPermission', () => {
   it.each(['granted', 'denied', 'unknown', undefined])('accepts %j', async osPermission => {
     const body = { deviceToken: 'tok', ...(osPermission !== undefined ? { osPermission } : {}) };

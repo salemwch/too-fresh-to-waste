@@ -20751,6 +20751,11 @@
             "type": "string",
             "description": "The phone notification permission for this app: granted or denied (on Android below 13, from the app's notification setting), or unknown (an old app, or a phone without notification support)",
             "enum": ["granted", "denied", "unknown"]
+          },
+          "offersChannel": {
+            "type": "string",
+            "description": "Android only (iOS sends none): the Offers notification channel on this phone, stored only from an Android phone (platform android, or no known platform on a device stored as android). disabled when the channel or its group is off (the whole app off is osPermission denied; Low and Min importance still show, so they are enabled); unknown when the channel does not exist on the phone yet (a failed read sends no value); unsupported below Android 8 (no channels)",
+            "enum": ["enabled", "disabled", "unknown", "unsupported"]
           }
         },
         "required": ["deviceToken"]
@@ -21083,7 +21088,7 @@
         "properties": {
           "sent": {
             "type": "number",
-            "description": "Pushes sent: every rate is over this"
+            "description": "Pushes FCM accepted for at least one device: not pushes shown or received (the phone may drop or hide them, for example with a notification channel turned off). Every rate is over this"
           },
           "opened": {
             "type": "number"

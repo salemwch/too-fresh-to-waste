@@ -469,12 +469,15 @@ export class NotificationEngine {
     if (until !== null) {
       return { kind: 'held', until };
     }
-    const targets = targetsOf(prefs, row.retryTokenHashes);
+    const targets = targetsOf(prefs, now, row.retryTokenHashes);
     if (targets.kind === 'none') {
       return { kind: 'end', outcome: { status: 'failed', reason: 'no_device' } };
     }
     if (targets.kind === 'denied') {
       return skipped('os_denied');
+    }
+    if (targets.kind === 'channel_off') {
+      return skipped('channel_off');
     }
     const composed = composeFavoriteBack(
       facts,

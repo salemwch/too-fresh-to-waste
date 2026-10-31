@@ -120,6 +120,176 @@ describe('POST /notifications/device-token (HTTP, real MongoDB)', () => {
     ]);
   });
 
+  describe('the Android Offers channel', () => {
+    const offersOf = async () => {
+      const [state] = await states();
+      return { channel: state?.['offersChannel'], checkedAt: state?.['offersChannelCheckedAt'] };
+    };
+
+    it.each(['enabled', 'disabled', 'unknown', 'unsupported'])(
+      'stores %s from an Android report, checked at the server time',
+      async offersChannel => {
+        const before = Date.now();
+        const reply = await register({ deviceToken: 'tok-a', platform: 'android', offersChannel });
+
+        expect(reply.status).toBe(201);
+        const { channel, checkedAt } = await offersOf();
+        expect(channel).toBe(offersChannel);
+        expect(checkedAt).toBeInstanceOf(Date);
+        // Server time: within the request, never a value the phone sent.
+        expect((checkedAt as Date).getTime()).toBeGreaterThanOrEqual(before - 5_000);
+        expect((checkedAt as Date).getTime()).toBeLessThanOrEqual(Date.now() + 5_000);
+      },
+    );
+
+    it('a report from an iPhone carrying a channel state is not stored', async () => {
+      await register({ deviceToken: 'tok-a', platform: 'ios', offersChannel: 'disabled' });
+
+      expect(await states()).toEqual([
+        {
+          tokenHash: hashToken('tok-a'),
+          osPermission: 'unknown',
+          platform: 'ios',
+          updatedAt: expect.any(Date),
+        },
+      ]);
+    });
+
+    it('a later iPhone report keeps the stored Android state as it was', async () => {
+      await register({ deviceToken: 'tok-a', platform: 'android', offersChannel: 'disabled' });
+      const stored = await offersOf();
+
+      await register({ deviceToken: 'tok-a', platform: 'ios', offersChannel: 'enabled' });
+
+      expect(await offersOf()).toEqual(stored);
+    });
+
+    it.each([
+      ['an unknown platform', { platform: 'windows' }],
+      ['no platform', {}],
+    ])(
+      'a later report from %s on a phone stored as Android is stored, checked again',
+      async (_label, platform) => {
+        await register({ deviceToken: 'tok-a', platform: 'android', offersChannel: 'disabled' });
+        const first = await offersOf();
+        await new Promise(resolve => setTimeout(resolve, 5));
+
+        const reply = await register({
+          deviceToken: 'tok-a',
+          ...platform,
+          offersChannel: 'enabled',
+        });
+
+        expect(reply.status).toBe(201);
+        const second = await offersOf();
+        expect(second.channel).toBe('enabled');
+        expect((second.checkedAt as Date).getTime()).toBeGreaterThan(
+          (first.checkedAt as Date).getTime(),
+        );
+        // The stored platform is the one used, and it stays.
+        expect(await states()).toEqual([expect.objectContaining({ platform: 'android' })]);
+      },
+    );
+
+    it.each<[string, Json | null]>([
+      ['a new device', null],
+      ['a device stored as an iPhone', { platform: 'ios' }],
+      ['a device stored without a platform', { osPermission: 'granted' }],
+    ])(
+      'a report without a known platform for %s stores no channel state',
+      async (_label, earlier) => {
+        if (earlier !== null) {
+          await register({ deviceToken: 'tok-a', ...earlier });
+        }
+
+        const reply = await register({ deviceToken: 'tok-a', offersChannel: 'disabled' });
+
+        expect(reply.status).toBe(201);
+        const [state] = await states();
+        expect(state).not.toHaveProperty('offersChannel');
+        expect(state).not.toHaveProperty('offersChannelCheckedAt');
+      },
+    );
+
+    it('a report without a channel state keeps the stored one and its check time', async () => {
+      await register({ deviceToken: 'tok-a', platform: 'android', offersChannel: 'disabled' });
+      const stored = await offersOf();
+
+      await register({ deviceToken: 'tok-a', platform: 'android', osPermission: 'granted' });
+
+      expect(await offersOf()).toEqual(stored);
+      expect(stored.channel).toBe('disabled');
+    });
+
+    it('a null channel state (let through by @IsOptional) counts as none: the stored one stays', async () => {
+      await register({ deviceToken: 'tok-a', platform: 'android', offersChannel: 'disabled' });
+      const stored = await offersOf();
+
+      const reply = await register({
+        deviceToken: 'tok-a',
+        platform: 'android',
+        offersChannel: null,
+      });
+
+      expect(reply.status).toBe(201);
+      expect(await offersOf()).toEqual(stored);
+    });
+
+    it('a device that never reported one has none', async () => {
+      await register({ deviceToken: 'tok-a', platform: 'android', osPermission: 'granted' });
+
+      const [state] = await states();
+      expect(state).not.toHaveProperty('offersChannel');
+      expect(state).not.toHaveProperty('offersChannelCheckedAt');
+    });
+
+    it('a re-enabled channel replaces the disabled one, with a new check time', async () => {
+      await register({ deviceToken: 'tok-a', platform: 'android', offersChannel: 'disabled' });
+      const first = await offersOf();
+      await new Promise(resolve => setTimeout(resolve, 5));
+
+      await register({ deviceToken: 'tok-a', platform: 'android', offersChannel: 'enabled' });
+
+      const second = await offersOf();
+      expect(second.channel).toBe('enabled');
+      expect((second.checkedAt as Date).getTime()).toBeGreaterThan(
+        (first.checkedAt as Date).getTime(),
+      );
+    });
+
+    it.each(['off', 'ENABLED', 'blocked', 1])(
+      'refuses a channel state it does not know (%j), and stores nothing',
+      async offersChannel => {
+        const reply = await register({ deviceToken: 'tok-a', platform: 'android', offersChannel });
+
+        expect(reply.status).toBe(400);
+        expect(reply.json['errors']).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ field: 'offersChannel', code: 'VALIDATION_ENUM' }),
+          ]),
+        );
+        expect(await states()).toEqual([]);
+      },
+    );
+  });
+
+  it.each<[string, Json | null, string]>([
+    ['keeps the stored permission', { platform: 'android', osPermission: 'denied' }, 'denied'],
+    ['starts a new device at unknown', null, 'unknown'],
+  ])(
+    'a null permission (let through by @IsOptional) counts as none: %s',
+    async (_label, earlier, expected) => {
+      if (earlier !== null) {
+        await register({ deviceToken: 'tok-a', ...earlier });
+      }
+
+      const reply = await register({ deviceToken: 'tok-a', osPermission: null });
+
+      expect(reply.status).toBe(201);
+      expect(await states()).toEqual([expect.objectContaining({ osPermission: expected })]);
+    },
+  );
+
   it('refuses a permission it does not know, and stores nothing', async () => {
     const reply = await register({ deviceToken: 'tok-a', osPermission: 'maybe' });
 

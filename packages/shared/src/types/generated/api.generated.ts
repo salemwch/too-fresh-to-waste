@@ -8633,6 +8633,11 @@ export interface components {
        * @enum {string}
        */
       osPermission?: 'granted' | 'denied' | 'unknown';
+      /**
+       * @description Android only (iOS sends none): the Offers notification channel on this phone, stored only from an Android phone (platform android, or no known platform on a device stored as android). disabled when the channel or its group is off (the whole app off is osPermission denied; Low and Min importance still show, so they are enabled); unknown when the channel does not exist on the phone yet (a failed read sends no value); unsupported below Android 8 (no channels)
+       * @enum {string}
+       */
+      offersChannel?: 'enabled' | 'disabled' | 'unknown' | 'unsupported';
     };
     RemoveDeviceTokenDto: {
       /** @description FCM device token to remove */
@@ -8757,7 +8762,7 @@ export interface components {
       reason: string;
     };
     EngineStatCountsDto: {
-      /** @description Pushes sent: every rate is over this */
+      /** @description Pushes FCM accepted for at least one device: not pushes shown or received (the phone may drop or hide them, for example with a notification channel turned off). Every rate is over this */
       sent: number;
       opened: number;
       /** @description Orders placed within 3 h, after an open */

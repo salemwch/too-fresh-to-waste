@@ -42,6 +42,7 @@ const SKIP_REASONS = [
   'push_disabled',
   'category_off',
   'os_denied',
+  'channel_off',
   'invalid_copy',
   'cap_reached',
 ] as const;

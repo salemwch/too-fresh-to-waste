@@ -318,6 +318,9 @@ export class NotificationsController {
     await this.preferencesService.addDeviceToken(userId, addTokenDto.deviceToken, {
       ...(addTokenDto.platform !== undefined ? { platform: addTokenDto.platform } : {}),
       ...(addTokenDto.osPermission !== undefined ? { osPermission: addTokenDto.osPermission } : {}),
+      ...(addTokenDto.offersChannel !== undefined
+        ? { offersChannel: addTokenDto.offersChannel }
+        : {}),
     });
     return { success: true };
   }

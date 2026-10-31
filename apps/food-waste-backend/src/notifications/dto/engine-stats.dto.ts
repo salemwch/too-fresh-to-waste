@@ -19,7 +19,11 @@ export class EngineStatsQueryDto {
 const REASON_MAP = { type: 'object', additionalProperties: { type: 'number' } } as const;
 
 export class EngineStatCountsDto {
-  @ApiProperty({ type: Number, description: 'Pushes sent: every rate is over this' })
+  @ApiProperty({
+    type: Number,
+    description:
+      'Pushes FCM accepted for at least one device: not pushes shown or received (the phone may drop or hide them, for example with a notification channel turned off). Every rate is over this',
+  })
   sent!: number;
   @ApiProperty({ type: Number }) opened!: number;
   @ApiProperty({ type: Number, description: 'Orders placed within 3 h, after an open' })

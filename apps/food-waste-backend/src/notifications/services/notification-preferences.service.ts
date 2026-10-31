@@ -19,7 +19,13 @@ import {
   NotificationPreferenceDocument,
 } from '../schemas/notification-preference.schema';
 import { NotificationChannel } from '../types/notification.types';
-import { type DeviceReport, DEVICE_PLATFORMS, hashToken } from '../utils/push-device-result.util';
+import {
+  type DeviceReport,
+  DEVICE_OS_PERMISSIONS,
+  DEVICE_PLATFORMS,
+  hashToken,
+  OFFERS_CHANNEL_STATES,
+} from '../utils/push-device-result.util';
 
 /** The OS permission a device state recorded for this token hash, as the document stood. */
 function osPermissionOf(doc: { deviceState?: unknown } | null, tokenHash: string): unknown {
@@ -258,18 +264,37 @@ export class NotificationPreferencesService {
     );
     const token = { $literal: deviceToken };
     const hash = { $literal: tokenHash };
+    // A value outside its list (null included, which @IsOptional lets
+    // through) counts as not reported.
     const platform = DEVICE_PLATFORMS.find(known => known === device.platform);
+    const osPermission = DEVICE_OS_PERMISSIONS.find(known => known === device.osPermission);
+    const offersChannel = OFFERS_CHANNEL_STATES.find(known => known === device.offersChannel);
+    // Only an Android phone has channels: the report's platform says so, or,
+    // when it names none we know, the platform stored for this device.
+    const fromAndroid =
+      platform !== undefined
+        ? { $literal: platform === 'android' }
+        : { $eq: ['$$prev.platform', 'android'] };
     // What the call does not report is kept from this device's earlier state
     // (`$$prev`; today's app sends only the token, and an erased `denied`
     // would make the engine target a phone that refuses). A device new to
-    // this user starts `unknown`, with no platform (a missing value is left out).
+    // this user starts `unknown`, with no platform and no channel state (a
+    // missing value is left out). The channel's check time is the server's.
     const state = {
       tokenHash: hash,
       osPermission:
-        device.osPermission !== undefined
-          ? { $literal: device.osPermission }
+        osPermission !== undefined
+          ? { $literal: osPermission }
           : { $ifNull: ['$$prev.osPermission', 'unknown'] },
       platform: platform !== undefined ? { $literal: platform } : '$$prev.platform',
+      offersChannel:
+        offersChannel !== undefined
+          ? { $cond: [fromAndroid, { $literal: offersChannel }, '$$prev.offersChannel'] }
+          : '$$prev.offersChannel',
+      offersChannelCheckedAt:
+        offersChannel !== undefined
+          ? { $cond: [fromAndroid, '$$NOW', '$$prev.offersChannelCheckedAt'] }
+          : '$$prev.offersChannelCheckedAt',
       updatedAt: '$$NOW',
     };
     const previousState = {
@@ -311,7 +336,7 @@ export class NotificationPreferencesService {
       .lean<{ deviceState?: unknown }>()
       .exec();
     this.logger.log(`Added device token for user ${userId}`);
-    if (device.osPermission === 'denied' && osPermissionOf(before, tokenHash) === 'granted') {
+    if (osPermission === 'denied' && osPermissionOf(before, tokenHash) === 'granted') {
       await announceTurnedOff(this.eventBus, this.logger, OS_DENIED_EVENT, {
         userId,
         at: new Date(),
