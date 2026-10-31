@@ -9,7 +9,7 @@ import { makeOffer } from '../../../../test-utils/fixtures/offer';
 import { Currency } from '@foodwaste/shared';
 
 import { OfferStatus } from '../../types/offer.types';
-import { distanceKm, reserveState, savePercent } from '../offerDetails';
+import { distanceKm, isSoldOutByStock, reserveState, savePercent } from '../offerDetails';
 
 import type { Offer } from '../../types/offer.types';
 
@@ -94,6 +94,39 @@ describe('reserveState', () => {
 
   it('reads an unreadable start as sold out, never "Opens at NaN"', () => {
     expect(reserveState(offer({ availableFrom: 'not a date' }), NOW)).toEqual({ kind: 'soldOut' });
+  });
+});
+
+describe('isSoldOutByStock ("It went fast")', () => {
+  const NO_BAGS = { availableQuantity: 0, isSoldOut: true } as const;
+
+  it.each([
+    ['no bags left, flagged', NO_BAGS],
+    ['no bags left, not yet flagged', { availableQuantity: 0 }],
+    ['a negative count (oversold)', { availableQuantity: -1 }],
+    ['sold out by status', { status: OfferStatus.SOLD_OUT, availableQuantity: 0 }],
+    ['flagged sold out alone', { isSoldOut: true }],
+    ['at the first minute of its window', { ...NO_BAGS, availableFrom: NOW.toISOString() }],
+    ['at the last minute of its window', { ...NO_BAGS, availableUntil: NOW.toISOString() }],
+  ] as const)('is true when the bags ran out while open: %s', (_case, overrides) => {
+    expect(isSoldOutByStock(offer(overrides as Partial<Offer>), NOW)).toBe(true);
+  });
+
+  it.each([
+    ['bags left', {}],
+    ['no bag count at all', { availableQuantity: undefined }],
+    ['ended a minute ago', { ...NO_BAGS, availableUntil: at(-1) }],
+    ['flagged expired', { ...NO_BAGS, isExpired: true }],
+    ['expired by status', { ...NO_BAGS, status: OfferStatus.EXPIRED }],
+    ['paused by the shop', { ...NO_BAGS, isActive: false }],
+    ['suspended', { ...NO_BAGS, status: OfferStatus.SUSPENDED }],
+    ['cancelled', { ...NO_BAGS, status: OfferStatus.CANCELLED }],
+    ['a draft', { ...NO_BAGS, status: OfferStatus.DRAFT }],
+    ['opening in a minute', { ...NO_BAGS, availableFrom: at(1) }],
+    ['an unreadable start', { ...NO_BAGS, availableFrom: 'not a date' }],
+    ['an unreadable end', { ...NO_BAGS, availableUntil: 'not a date' }],
+  ] as const)('is false when %s', (_case, overrides) => {
+    expect(isSoldOutByStock(offer(overrides as Partial<Offer>), NOW)).toBe(false);
   });
 });
 

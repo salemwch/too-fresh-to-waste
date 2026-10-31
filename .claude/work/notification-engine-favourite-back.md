@@ -1362,3 +1362,15 @@ In build order; each lists what it depends on.
     sign-in ask, or move it to the moment it is useful (the first order: "we'll
     tell you when it's ready")? Until answered, the sign-in ask stays and the
     sheet handles every state it leaves (granted, askable, blocked).
+34. Plan 2 lens 1 (non-blocking): a user who mutes only the "Offers" channel in
+    Android settings still reads as `granted` (react-native-permissions checks
+    the app-level permission, not a channel), so the engine counts those pushes
+    as delivered and Settings shows no notice. Seeing it needs a small native
+    read of
+    `NotificationManager.getNotificationChannel("tftw_offers").importance`.
+35. Answered 2026-10-31 (owner: "do the best practice always"): 33. Android's
+    notification permission is no longer asked at sign-in. It is asked only
+    after an action that needs it: the sheet's "Yes" (saved offers) or the first
+    order ("we'll tell you when it's ready"). Follows Android's guidance (ask in
+    context, from a user action). A user who never orders or saves is never
+    asked and has nothing to be notified about.

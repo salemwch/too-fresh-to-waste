@@ -10,6 +10,7 @@
  * - Type-safe with backend schema integration
  */
 
+import { formatOfferPrice } from '@foodwaste/shared';
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import React, { memo, useMemo, useCallback, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -281,6 +282,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   imageAspectRatio = 4 / 3,
   onPress,
   onFavorite,
+  favoriteButtonRef,
   onEstablishmentPress,
   isFavorite = false,
   loading = false,
@@ -654,6 +656,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
       {/* Favorite button moved to content section */}
       {showFavorite && (
         <Pressable
+          ref={favoriteButtonRef}
           onPress={handleFavoritePress}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole='button'
@@ -744,13 +747,11 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
         <View style={styles.priceContainer}>
           {hasDiscount && (
             <Text variant='priceOriginal' color={theme.colors.onSurfaceVariant}>
-              {offer.pricing.currency}
-              {offer.pricing.originalPrice.toFixed(2)}
+              {formatOfferPrice(offer.pricing.originalPrice, offer.pricing.currency)}
             </Text>
           )}
           <Text variant='price' color={priceColor}>
-            {offer.pricing.currency}
-            {offer.pricing.discountedPrice.toFixed(2)}
+            {formatOfferPrice(offer.pricing.discountedPrice, offer.pricing.currency)}
           </Text>
         </View>
       </View>

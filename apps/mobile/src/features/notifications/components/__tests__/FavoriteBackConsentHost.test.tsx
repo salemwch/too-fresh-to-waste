@@ -1,7 +1,8 @@
 /**
  * The first-save consent sheet, end to end from the save signal: the real
  * host, sheet, consent query and mutation run over the HTTP client; the phone
- * is react-native-permissions.
+ * is `fakeNotificationPhone`, which answers only what react-native-permissions
+ * 5.6.2 answers (on Android a check never says `blocked`).
  *
  * Owner decisions pinned here (PLAN.md, 2026-10-31): shown only when the
  * server says `promptEligible`; "Not now" and every dismissal are `not_now`;
@@ -10,10 +11,10 @@
  * ask" only when Android's dialog will follow.
  */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
-import { Linking, Modal } from 'react-native';
+import { AccessibilityInfo, Linking, Modal } from 'react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
 import en from '@/i18n/locales/en.json';
@@ -28,16 +29,14 @@ jest.mock('@/services/apiClient', () => ({
   unwrapBackendResponse: (r: { data: { data: unknown } }) => r.data.data,
 }));
 
-jest.mock('react-native-permissions', () => ({
-  checkNotifications: jest.fn(),
-  requestNotifications: jest.fn(),
-  RESULTS: {
-    UNAVAILABLE: 'unavailable',
-    BLOCKED: 'blocked',
-    DENIED: 'denied',
-    GRANTED: 'granted',
-    LIMITED: 'limited',
-  },
+jest.mock(
+  'react-native-permissions',
+  () => jest.requireActual('@/test-utils/fakeNotificationPhone').permissionsModule,
+);
+
+let mockRole: string | undefined = 'consumer';
+jest.mock('@/hooks/redux', () => ({
+  useAppSelector: (fn: (s: unknown) => unknown) => fn({ auth: { user: { role: mockRole } } }),
 }));
 
 const mockErrorToast = jest.fn();
@@ -62,14 +61,16 @@ jest.mock('react-native-safe-area-context', () => ({
 
 import { checkNotifications, requestNotifications } from 'react-native-permissions';
 
-import { favoriteBackPrompt } from '../../services/favoriteBackPrompt';
+import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
+import { mmkvStorage } from '@/storage/mmkv';
+import { givenPhone, type FakePhone, type PhoneOptions } from '@/test-utils/fakeNotificationPhone';
+
+import { favoriteBackPrompt, type FocusReturn } from '../../services/favoriteBackPrompt';
 import { FavoriteBackConsentHost } from '../FavoriteBackConsentHost';
 import { FavoriteBackSheet, isSwipeDismiss } from '../FavoriteBackSheet';
 
-const mockCheck = checkNotifications as jest.MockedFunction<typeof checkNotifications>;
-const mockRequest = requestNotifications as jest.MockedFunction<typeof requestNotifications>;
-const os = (status: string) =>
-  ({ status, settings: {} }) as unknown as Awaited<ReturnType<typeof checkNotifications>>;
+const mockCheck = checkNotifications as jest.Mock;
+const mockRequest = requestNotifications as jest.Mock;
 
 const copy = en.favoriteBack;
 const consentReply = (status: string, promptEligible: boolean) => ({
@@ -92,16 +93,36 @@ function renderHost() {
 }
 
 /** An offer saved online, as useFavoriteToggle signals it. */
-const save = () =>
+const save = (returnFocus?: FocusReturn) =>
   act(() => {
-    favoriteBackPrompt.request();
+    favoriteBackPrompt.request(returnFocus);
   });
 
-async function openSheet(osStatus = 'denied') {
-  mockCheck.mockResolvedValue(os(osStatus));
+/** Phones Android can still show its dialog on. */
+const ASKABLE: Record<string, PhoneOptions> = {
+  'Android 14, never asked': { state: 'notAsked' },
+  'Android 14, refused once': { state: 'refusedOnce' },
+  'iOS, not decided': { os: 'ios', state: 'notAsked' },
+};
+
+/** Phones that block without a dialog, known before "Yes". */
+const KNOWN_BLOCKED: Record<string, PhoneOptions> = {
+  'Android 12, notifications off': { api: 31, state: 'refusedForGood' },
+  'iOS, refused': { os: 'ios', state: 'refusedForGood' },
+};
+
+let phone: FakePhone;
+
+async function openSheet(options: PhoneOptions = { state: 'notAsked' }) {
+  phone = givenPhone(options);
   renderHost();
   save();
   await screen.findByText(copy.sheet.title);
+}
+
+/** Android 14, refused for good, and this app recorded it (a request answered blocked). */
+function recordBlocked(): void {
+  mmkvStorage.setString(PERMISSION_REQUEST_RECORD_KEY, 'blocked');
 }
 
 /**
@@ -133,11 +154,17 @@ const putBodies = () => mockPut.mock.calls.map(call => call[1] as Record<string,
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRole = 'consumer';
+  mmkvStorage.remove(PERMISSION_REQUEST_RECORD_KEY);
+  givenPhone({ state: 'notAsked' });
   mockGet.mockResolvedValue(consentReply('unknown', true));
   mockPut.mockResolvedValue(consentReply('granted', false));
   jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
 });
-afterEach(() => client?.clear());
+afterEach(() => {
+  client?.clear();
+  onlineManager.setOnline(true);
+});
 
 describe('when the sheet opens', () => {
   it('reads nothing until an offer is saved', () => {
@@ -185,76 +212,165 @@ describe('when the sheet opens', () => {
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
 
     save();
-    await settle(() => expect(mockGet.mock.calls.length + mockCheck.mock.calls.length).toBe(2));
     await act(async () => undefined);
-    expect(screen.queryByText(copy.sheet.title)).toBeNull();
+    await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['merchant', 'admin', 'moderator', undefined])(
+    'a %s saving an offer is never asked, and the consent is not read',
+    async role => {
+      mockRole = role;
+      renderHost();
+      save();
+      await act(async () => undefined);
+      await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+      expect(mockGet).not.toHaveBeenCalled();
+    },
+  );
+
+  describe('a late answer (slow network)', () => {
+    const at = (ms: number) => jest.spyOn(Date, 'now').mockReturnValue(ms);
+    afterEach(() => jest.spyOn(Date, 'now').mockRestore());
+
+    it('opens when the reads land 5 s after the save', async () => {
+      const now = at(1_000_000);
+      let answer!: (v: unknown) => void;
+      mockGet.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+      renderHost();
+      save();
+      now.mockReturnValue(1_000_000 + 5000);
+      await act(async () => {
+        answer(consentReply('unknown', true));
+      });
+      await screen.findByText(copy.sheet.title);
+    });
+
+    it('stays closed when they land later: it would open over another screen', async () => {
+      const now = at(1_000_000);
+      let answer!: (v: unknown) => void;
+      mockGet.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+      renderHost();
+      save();
+      now.mockReturnValue(1_000_000 + 5001);
+      await act(async () => {
+        answer(consentReply('unknown', true));
+      });
+      await settle(() => expect(mockCheck).toHaveBeenCalled());
+      await act(async () => undefined);
+      expect(screen.queryByText(copy.sheet.title)).toBeNull();
+
+      // Not counted as shown: the next save, on time, may ask.
+      now.mockReturnValue(2_000_000);
+      save();
+      await screen.findByText(copy.sheet.title);
+    });
   });
 });
 
 describe('"Next, your phone will ask..."', () => {
-  it('shows when Android can still ask', async () => {
-    await openSheet('denied');
+  it.each(Object.keys(ASKABLE))('shows when Android can still ask (%s)', async label => {
+    await openSheet(ASKABLE[label]);
     expect(screen.getByText(copy.sheet.nextStep)).toBeTruthy();
   });
 
-  it.each(['granted', 'limited', 'blocked', 'unavailable'])(
-    'is hidden when Android will not ask (%s)',
-    async status => {
-      await openSheet(status);
-      expect(screen.queryByText(copy.sheet.nextStep)).toBeNull();
-    },
-  );
+  it.each(Object.keys(KNOWN_BLOCKED))('is hidden when the phone blocks (%s)', async label => {
+    await openSheet(KNOWN_BLOCKED[label]);
+    expect(screen.queryByText(copy.sheet.nextStep)).toBeNull();
+  });
+
+  it('is hidden on Android 14 once a request answered blocked (the check alone says "denied")', async () => {
+    recordBlocked();
+    await openSheet({ state: 'refusedForGood' });
+    expect(screen.queryByText(copy.sheet.nextStep)).toBeNull();
+  });
+
+  it.each<[string, PhoneOptions]>([
+    ['allowed', { state: 'granted' }],
+    ['no notification permission', { state: 'notAsked', unsupported: true }],
+  ])('is hidden when %s', async (_label, options) => {
+    await openSheet(options);
+    expect(screen.queryByText(copy.sheet.nextStep)).toBeNull();
+  });
 });
 
 describe('"Yes, tell me"', () => {
-  it('records granted from the sheet, then closes when notifications are already allowed', async () => {
-    await openSheet('granted');
+  it('records granted from the sheet in its language, then closes when notifications are already allowed', async () => {
+    await openSheet({ state: 'granted' });
     fireEvent.press(screen.getByTestId('favorite-back-yes'));
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
 
-    await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
     expect(putBodies()).toEqual([
-      { decision: 'granted', source: 'first_save_sheet', textVersion: 'sheet-b-v1' },
+      { decision: 'granted', source: 'first_save_sheet', textVersion: 'sheet-b-v1-en' },
     ]);
     expect(mockRequest).not.toHaveBeenCalled();
     expect(mockReport).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ['allowed', 'granted'],
-    ['refused ("Don\'t allow")', 'blocked'],
-  ])('asks Android when it can, and closes whatever the answer: %s', async (_label, answer) => {
-    await openSheet('denied');
-    mockRequest.mockResolvedValue(os(answer));
+  it.each<[string, PhoneOptions]>([
+    ['first dialog, Allow', { state: 'notAsked', answer: 'allow' }],
+    ["first dialog, Don't allow", { state: 'notAsked', answer: 'deny' }],
+    ['repeat dialog, Allow', { state: 'refusedOnce', answer: 'allow' }],
+    ["repeat dialog, Don't allow", { state: 'refusedOnce', answer: 'deny' }],
+    ["iOS dialog, Don't allow", { os: 'ios', state: 'notAsked', answer: 'deny' }],
+  ])('asks Android when it can, and closes whatever the answer: %s', async (_label, options) => {
+    await openSheet(options);
     fireEvent.press(screen.getByTestId('favorite-back-yes'));
 
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
-    expect(mockRequest).toHaveBeenCalledTimes(1);
-    // No settings screen after a fresh refusal.
+    expect(phone.dialogs).toBe(1);
+    // No settings screen after a refusal in the dialog.
     expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull();
     expect(mockReport).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['blocked', 'unavailable'])(
-    'shows the "Open settings" face when the phone was already blocking (%s)',
-    async status => {
-      await openSheet(status);
+  async function expectBlockedFace(): Promise<void> {
+    await screen.findByText(copy.sheet.blockedTitle);
+    expect(screen.getByText(copy.osOff.body)).toBeTruthy();
+    expect(screen.getByText(copy.osOff.hint)).toBeTruthy();
+    expect(phone.dialogs).toBe(0);
+    await settle(() => expect(mockReport).toHaveBeenCalledTimes(1));
+
+    fireEvent.press(screen.getByTestId('favorite-back-open-settings'));
+    expect(Linking.openSettings).toHaveBeenCalledTimes(1);
+    await settle(() => expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull());
+  }
+
+  it.each(Object.keys(KNOWN_BLOCKED))(
+    'shows the "Open settings" face without asking when the phone was already blocking (%s)',
+    async label => {
+      await openSheet(KNOWN_BLOCKED[label]);
       fireEvent.press(screen.getByTestId('favorite-back-yes'));
-
-      await screen.findByText(copy.sheet.blockedTitle);
-      expect(screen.getByText(copy.osOff.body)).toBeTruthy();
-      expect(screen.getByText(copy.osOff.hint)).toBeTruthy();
+      await expectBlockedFace();
       expect(mockRequest).not.toHaveBeenCalled();
-      expect(mockReport).toHaveBeenCalledTimes(1);
-
-      fireEvent.press(screen.getByTestId('favorite-back-open-settings'));
-      expect(Linking.openSettings).toHaveBeenCalledTimes(1);
-      await settle(() => expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull());
     },
   );
 
+  it('shows it without asking on Android 14 once a request answered blocked', async () => {
+    recordBlocked();
+    await openSheet({ state: 'refusedForGood' });
+    fireEvent.press(screen.getByTestId('favorite-back-yes'));
+    await expectBlockedFace();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('shows it when Android answers without a dialog (refused for good before this app recorded it)', async () => {
+    await openSheet({ state: 'refusedForGood' });
+    fireEvent.press(screen.getByTestId('favorite-back-yes'));
+    await expectBlockedFace();
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('just closes on a device without notification permission: no notice, no settings', async () => {
+    await openSheet({ state: 'notAsked', unsupported: true });
+    fireEvent.press(screen.getByTestId('favorite-back-yes'));
+    await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+    expect(screen.queryByText(copy.sheet.blockedTitle)).toBeNull();
+    expect(screen.queryByText(copy.osOff.body)).toBeNull();
+  });
+
   it('"Done" and a dismissal of the blocked face close it without a "not now"', async () => {
-    await openSheet('blocked');
+    await openSheet(KNOWN_BLOCKED['Android 12, notifications off']);
     fireEvent.press(screen.getByTestId('favorite-back-yes'));
     await screen.findByText(copy.sheet.blockedTitle);
 
@@ -264,7 +380,7 @@ describe('"Yes, tell me"', () => {
   });
 
   it('keeps the sheet open with a translated toast when saving fails, and lets the user try again', async () => {
-    await openSheet('granted');
+    await openSheet({ state: 'granted' });
     mockPut.mockRejectedValueOnce(new Error('500'));
     fireEvent.press(screen.getByTestId('favorite-back-yes'));
 
@@ -278,8 +394,40 @@ describe('"Yes, tell me"', () => {
     expect(mockPut).toHaveBeenCalledTimes(2);
   });
 
+  it('offline, fails at once with the toast instead of locking the sheet', async () => {
+    await openSheet({ state: 'granted' });
+    onlineManager.setOnline(false);
+    mockPut.mockRejectedValueOnce(new Error('Network Error'));
+    fireEvent.press(screen.getByTestId('favorite-back-yes'));
+
+    await settle(() => expect(mockErrorToast).toHaveBeenCalledWith(copy.answerFailed));
+    const notNow = screen.getByTestId('favorite-back-not-now');
+    expect(
+      (notNow.props as { accessibilityState?: { disabled?: boolean } }).accessibilityState
+        ?.disabled,
+    ).not.toBe(true);
+
+    // The way out still works: "Not now" closes it.
+    fireEvent.press(notNow);
+    await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+  });
+
+  it('shows no toast once signed out (the host unmounted) while saving', async () => {
+    await openSheet({ state: 'granted' });
+    let fail!: (e: Error) => void;
+    mockPut.mockReturnValueOnce(new Promise((_r, reject) => (fail = reject)));
+    fireEvent.press(screen.getByTestId('favorite-back-yes'));
+    screen.unmount();
+
+    await act(async () => {
+      fail(new Error('canceled'));
+    });
+    await act(async () => undefined);
+    expect(mockErrorToast).not.toHaveBeenCalled();
+  });
+
   it('sends one answer however often it is pressed while saving', async () => {
-    await openSheet('granted');
+    await openSheet({ state: 'granted' });
     let release!: (v: unknown) => void;
     mockPut.mockReturnValueOnce(new Promise(resolve => (release = resolve)));
 
@@ -294,6 +442,35 @@ describe('"Yes, tell me"', () => {
     });
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
     expect(putBodies().map(b => b['decision'])).toEqual(['granted']);
+  });
+});
+
+describe('focus on close (DESIGN.md §13.5)', () => {
+  const heart = { current: { heart: true } } as unknown as FocusReturn;
+
+  it.each([
+    ['"Not now"', () => fireEvent.press(screen.getByTestId('favorite-back-not-now'))],
+    ['"Yes" (allowed)', () => fireEvent.press(screen.getByTestId('favorite-back-yes'))],
+  ])('goes back to the heart that was tapped: %s', async (_label, answer) => {
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
+    givenPhone({ state: 'granted' });
+    renderHost();
+    save(heart);
+    await screen.findByText(copy.sheet.title);
+    focus.mockClear();
+
+    answer();
+    await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+    expect(focus).toHaveBeenCalledWith(heart.current, 'focus');
+  });
+
+  it('moves nothing when the save named no heart', async () => {
+    await openSheet({ state: 'granted' });
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent');
+    focus.mockClear();
+    fireEvent.press(screen.getByTestId('favorite-back-not-now'));
+    await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+    expect(focus).not.toHaveBeenCalled();
   });
 });
 
@@ -325,7 +502,7 @@ describe('"Not now" and every way of closing the question', () => {
 
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
     expect(putBodies()).toEqual([
-      { decision: 'not_now', source: 'first_save_sheet', textVersion: 'sheet-b-v1' },
+      { decision: 'not_now', source: 'first_save_sheet', textVersion: 'sheet-b-v1-en' },
     ]);
     expect(mockRequest).not.toHaveBeenCalled();
   });
@@ -342,7 +519,7 @@ describe('"Not now" and every way of closing the question', () => {
 
 describe('a tap of the same frame', () => {
   it('sends one "yes" for two taps before the sheet re-renders', async () => {
-    await openSheet('granted');
+    await openSheet({ state: 'granted' });
     // The Button's own handler, called twice before React re-renders it disabled.
     const onYes = (
       screen.UNSAFE_getAllByProps({ testID: 'favorite-back-yes' })[0]!.props as {

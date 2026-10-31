@@ -9,7 +9,11 @@
  * The write changes that one preference and nothing else:
  * `PUT /favorites/:id { preferences: { pushNotifications } }` (the server
  * merges it into the stored preferences). It is optimistic; a failure puts the
- * switch back and says so.
+ * switch back and says so. It runs offline too (`networkMode: 'always'`): the
+ * request fails at once and the switch goes back, rather than a paused write
+ * that the app may never send. A favourite removed elsewhere (404
+ * FAVORITE_NOT_FOUND) is not a connection problem: the row hides and the
+ * favourites are refetched, so the heart shows what the server holds.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 
 import { Freshness } from '@/lib/react-query/freshness';
+import { apiErrorCodeOf, httpStatusOf } from '@/utils/errorChain';
 import { Logger } from '@/utils/logger';
 import { ERROR_TOAST_STAYS } from '@/utils/toastTiming';
 
@@ -26,7 +31,7 @@ import { FavoriteType, type CheckFavoriteResponse } from '../types';
 import { favoriteKeys } from './favoriteKeys';
 
 /** The saved favourite's alerts, or undefined while loading, on failure, or when not saved. */
-export interface OfferAlerts {
+interface OfferAlerts {
   readonly favoriteId: string;
   readonly pushNotifications: boolean;
 }
@@ -47,12 +52,19 @@ export function useOfferAlerts(offerId: string, enabled: boolean) {
   });
 }
 
+/** The favourite was removed since the row loaded (web, another phone). */
+const isFavoriteGone = (error: unknown): boolean =>
+  httpStatusOf(error) === 404 && apiErrorCodeOf(error) === 'FAVORITE_NOT_FOUND';
+
+const NOT_SAVED: CheckFavoriteResponse = Object.freeze({ isFavorite: false });
+
 export function useSetOfferAlerts(offerId: string) {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const key = favoriteKeys.check(FavoriteType.OFFER, offerId);
 
   return useMutation({
+    networkMode: 'always',
     mutationFn: async ({
       favoriteId,
       pushNotifications,
@@ -74,6 +86,13 @@ export function useSetOfferAlerts(offerId: string) {
     },
 
     onError: (error, _vars, context) => {
+      if (isFavoriteGone(error)) {
+        Logger.warn('Offer alerts: the favourite is gone', { offerId });
+        queryClient.setQueryData<CheckFavoriteResponse>(key, NOT_SAVED);
+        void queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
+        Toast.show({ type: 'info', text1: t('favoriteBack.offerAlerts.notSaved') });
+        return;
+      }
       if (context?.previous !== undefined) {
         queryClient.setQueryData<CheckFavoriteResponse>(key, context.previous);
       }

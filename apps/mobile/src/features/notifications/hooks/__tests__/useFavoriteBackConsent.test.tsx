@@ -3,7 +3,8 @@
  * unwrap, query and cache run.
  */
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import i18next from 'i18next';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
@@ -17,7 +18,7 @@ jest.mock('@/services/apiClient', () => ({
   unwrapBackendResponse: (r: { data: { data: unknown } }) => r.data.data,
 }));
 
-import { CONSENT_TEXT_VERSION } from '../../services/consentService';
+import { consentTextVersion } from '../../services/consentService';
 import {
   CONSENTS_KEY,
   useDecideFavoriteBack,
@@ -59,6 +60,14 @@ describe('useFavoriteBackConsent', () => {
     expect(result.current.data).toBeUndefined();
   });
 
+  it('reads an answer without favoriteBack as a failed read, not as a spinner forever', async () => {
+    mockGet.mockResolvedValue({ data: { data: {} } });
+    const { result } = renderHook(() => useFavoriteBackConsent(), { wrapper });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
+  });
+
   it('does not read while disabled', () => {
     renderHook(() => useFavoriteBackConsent(false), { wrapper });
     expect(mockGet).not.toHaveBeenCalled();
@@ -70,17 +79,52 @@ describe('useDecideFavoriteBack', () => {
     ['granted', 'first_save_sheet'],
     ['not_now', 'first_save_sheet'],
     ['revoked', 'settings'],
-  ] as const)("PUTs %s from %s with that place's text version", async (decision, source) => {
-    mockPut.mockResolvedValue(envelope({ status: 'granted', promptEligible: false }));
-    const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+  ] as const)(
+    "PUTs %s from %s with that place's text version, in English",
+    async (decision, source) => {
+      mockPut.mockResolvedValue(envelope({ status: 'granted', promptEligible: false }));
+      const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
 
-    await act(() => result.current.mutateAsync({ decision, source }));
+      await act(() => result.current.mutateAsync({ decision, source }));
 
-    expect(mockPut).toHaveBeenCalledWith('/notifications/consents/favorite-back', {
-      decision,
-      source,
-      textVersion: CONSENT_TEXT_VERSION[source],
-    });
+      expect(mockPut).toHaveBeenCalledWith('/notifications/consents/favorite-back', {
+        decision,
+        source,
+        textVersion: `${source === 'settings' ? 'settings-v1' : 'sheet-b-v1'}-en`,
+      });
+    },
+  );
+
+  it.each(['fr', 'ar'])('names the language the wording was read in (%s)', async language => {
+    i18next.addResourceBundle(language, 'translation', { any: 'x' });
+    await act(() => i18next.changeLanguage(language).then(() => undefined));
+    try {
+      mockPut.mockResolvedValue(envelope({ status: 'granted', promptEligible: false }));
+      const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+      await act(() => result.current.mutateAsync({ decision: 'granted', source: 'settings' }));
+      expect(mockPut.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({ textVersion: `settings-v1-${language}` }),
+      );
+    } finally {
+      await act(() => i18next.changeLanguage('en').then(() => undefined));
+      i18next.removeResourceBundle(language, 'translation');
+    }
+  });
+
+  it('fails at once offline instead of waiting for the connection', async () => {
+    onlineManager.setOnline(false);
+    try {
+      mockPut.mockRejectedValue(new Error('Network Error'));
+      const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+      await act(async () => {
+        await expect(
+          result.current.mutateAsync({ decision: 'granted', source: 'first_save_sheet' }),
+        ).rejects.toBeDefined();
+      });
+      expect(mockPut).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("seeds the read with the server's answer", async () => {
@@ -106,5 +150,19 @@ describe('useDecideFavoriteBack', () => {
       ).rejects.toBeDefined();
     });
     expect(client.getQueryData(CONSENTS_KEY)).toEqual(before);
+  });
+});
+
+describe('consentTextVersion', () => {
+  it.each([
+    ['first_save_sheet', 'en', 'sheet-b-v1-en'],
+    ['first_save_sheet', 'ar', 'sheet-b-v1-ar'],
+    ['settings', 'fr', 'settings-v1-fr'],
+    ['settings', 'FR', 'settings-v1-fr'],
+    ['settings', undefined, 'settings-v1-en'],
+    ['settings', 'en-US', 'settings-v1-en'],
+    ['settings', '../x', 'settings-v1-en'],
+  ] as const)('%s in %s -> %s', (source, language, expected) => {
+    expect(consentTextVersion(source, language)).toBe(expected);
   });
 });

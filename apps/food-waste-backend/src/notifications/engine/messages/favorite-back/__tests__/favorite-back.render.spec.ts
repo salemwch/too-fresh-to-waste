@@ -1,3 +1,5 @@
+import { OFFER_PRICE_CASES } from '@foodwaste/shared';
+
 import { FSI, PDI } from '../../../copy/graphemes';
 import { FAVORITE_BACK_DEFAULT_COPY } from '../favorite-back.copy';
 import type { FavoriteBackFacts } from '../favorite-back.facts';
@@ -53,6 +55,19 @@ describe('renderFavoriteBack', () => {
     expect(push.slots).toContain('priceOnly');
     expect(push.body).toBe(`Only 3 left at ${I('Chez Ali')}: 7.00 TND. Pickup today until 19:00.`);
   });
+
+  // The shared table the OfferDetails test iterates too: the push prints each
+  // price exactly as the screen it opens does.
+  it.each(OFFER_PRICE_CASES)(
+    'prints $amount $currency as the offer screen does: $printed',
+    ({ amount, currency, printed }) => {
+      const push = render({ newPrice: amount, oldPrice: null, currency });
+
+      expect(push.body).toBe(
+        `Only 3 left at ${I('Chez Ali')}: ${printed}. Pickup today until 19:00.`,
+      );
+    },
+  );
 
   it.each([
     ['equal to the new price', 7],

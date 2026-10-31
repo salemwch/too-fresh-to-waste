@@ -560,6 +560,38 @@ describe('what a queued write refreshes', () => {
 
     expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
   });
+
+  // The alerts row on OfferDetails reads this offer's own favourite. Its read
+  // can land before the queued save and cache "not saved", hiding the row.
+  it("marks the offer's own favourite (the alerts row's read) stale once a queued write lands", async () => {
+    createServer([]);
+    const check = favoriteKeys.check('offer', OFFER);
+    queryClient.setQueryData(check, { isFavorite: false });
+    offlineWriteQueue.enqueue({
+      id: `FAVORITE_TOGGLE:${OFFER}`,
+      type: 'FAVORITE_TOGGLE',
+      payload: { favoriteType: 'offer', offerId: OFFER, isFavorite: true },
+    });
+
+    await reconnect();
+
+    expect(queryClient.getQueryState(check)?.isInvalidated).toBe(true);
+  });
+});
+
+describe('what a heart tap online refreshes', () => {
+  it("marks the offer's own favourite (the alerts row's read) stale once the write settles", async () => {
+    createServer([]);
+    const view = renderHeart();
+    await heartLoaded(view, false);
+    const check = favoriteKeys.check('offer', OFFER);
+    // A read that raced the save and answered "not saved".
+    queryClient.setQueryData(check, { isFavorite: false });
+
+    await tap(view);
+
+    await waitFor(() => expect(queryClient.getQueryState(check)?.isInvalidated).toBe(true));
+  });
 });
 
 describe('a reply that left before a queued write landed', () => {

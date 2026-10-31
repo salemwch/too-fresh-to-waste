@@ -6,7 +6,6 @@ import { StyleSheet, View, Text, Pressable } from 'react-native';
 import i18n from '@/i18n';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import Toast from 'react-native-toast-message';
 import { Provider as ReduxProvider, useSelector } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 
@@ -21,7 +20,7 @@ import { typographyTokens } from '@/design-system/tokens/typography';
 import { AuthFlowState } from '@/features/auth/types';
 import { authKeys } from '@/features/auth/queryKeys';
 import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
-import { useReportOsPermissionOnResume } from '@/features/notifications/hooks/useReportOsPermissionOnResume';
+import { useNotificationSession } from '@/features/notifications/hooks/useNotificationSession';
 import { QueryProvider } from '@/lib/react-query';
 import { RootNavigator } from '@/navigation';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
@@ -189,39 +188,9 @@ function AppContent(): React.JSX.Element {
   // Real-time socket only while signed in (useRealtimeSocket).
   useRealtimeSocket(flowState);
 
-  /*
-   * Ask for notification permission once the user is signed in.
-   *
-   * This used to fire unconditionally at startup, so a fresh install showed the
-   * OS notification dialog before the user had signed in or seen what the app
-   * does. Android 13+ gives exactly one prompt — a denial there is final and
-   * can only be undone in system settings — and that single prompt was being
-   * spent on someone with no reason yet to say yes, including people who never
-   * signed up at all.
-   *
-   * Authentication is the first point where the permission has a visible
-   * purpose: notifications here are order updates and pickup reminders, which
-   * only exist for an account. `ensurePermission` prompts only when the OS has
-   * not already decided.
-   *
-   * The ref keeps it to one attempt per launch. flowState reaches AUTHENTICATED
-   * again on token refresh and rehydration, and without the guard each of those
-   * would re-enter the request for no benefit.
-   */
-  const hasRequestedNotificationPermission = useRef(false);
-  useEffect(() => {
-    if (flowState !== AuthFlowState.AUTHENTICATED) return;
-    if (hasRequestedNotificationPermission.current) return;
-
-    hasRequestedNotificationPermission.current = true;
-
-    const { notificationService } =
-      require('@/services/NotificationService') as typeof import('@/services/NotificationService');
-
-    void notificationService.ensurePermission().then(granted => {
-      Logger.info('[App] Notification permission resolved after sign-in', { granted });
-    });
-  }, [flowState]);
+  // Push: register / unregister this device with the sign-in, ask for the
+  // permission once after sign-in, report it when it changes.
+  useNotificationSession(flowState);
 
   // ✅ Sync analytics user identity with auth state
   useEffect(() => {
@@ -241,39 +210,6 @@ function AppContent(): React.JSX.Element {
     const owner = queueOwnerFor(flowState, userId);
     if (owner !== undefined) offlineWriteQueue.setOwner(owner);
   }, [flowState, userId]);
-
-  // ✅ Register / unregister FCM token based on auth state. The registration
-  // carries the phone's notification permission as it is now; a later change
-  // is reported on resume, below.
-  useEffect(() => {
-    if (flowState === AuthFlowState.AUTHENTICATED) {
-      const registerNotificationToken = async (): Promise<void> => {
-        const { notificationService } = await import('@/services/NotificationService');
-        const token = await notificationService.getToken();
-        if (!token) return;
-        await notificationService.registerTokenWithBackend(token);
-      };
-
-      registerNotificationToken().catch(error => {
-        Logger.error('[App] Failed to register notification token', {}, error as Error);
-      });
-    } else if (
-      flowState === AuthFlowState.UNAUTHENTICATED ||
-      flowState === AuthFlowState.SESSION_EXPIRED
-    ) {
-      const unregisterNotificationToken = async (): Promise<void> => {
-        const { notificationService } = await import('@/services/NotificationService');
-        await notificationService.unregisterTokenFromBackend();
-      };
-
-      unregisterNotificationToken().catch(error => {
-        Logger.error('[App] Failed to unregister notification token', {}, error as Error);
-      });
-    }
-  }, [flowState]);
-
-  // The phone's notification permission, re-reported on resume when it changed.
-  useReportOsPermissionOnResume(flowState === AuthFlowState.AUTHENTICATED);
 
   // ✅ Sync favorites when user is fully authenticated
   // IMPORTANT: Use flowState instead of isAuthenticated to avoid race condition
@@ -380,32 +316,11 @@ function App(): React.JSX.Element {
       // --- Push notifications ---
       const { notificationService } =
         require('@/services/NotificationService') as typeof import('@/services/NotificationService');
-      notificationService.initialize((data, title, body) => {
-        Toast.show({
-          type: 'info',
-          text1: title,
-          ...(body ? { text2: body } : {}),
-          visibilityTime: 5000,
-          onPress: () => {
-            // The same path as a background or cold-start tap: report the open, then navigate.
-            const navigateFromForegroundNotification = async (): Promise<void> => {
-              const { openFromNotification } =
-                await import('@/features/notifications/services/notificationTap');
-              openFromNotification(data);
-            };
-            navigateFromForegroundNotification().catch(error => {
-              Logger.error(
-                '[App] Failed to navigate from foreground notification tap',
-                {},
-                error as Error,
-              );
-            });
-            Toast.hide();
-          },
-        });
-      });
+      const { showForegroundNotification } =
+        require('@/features/notifications/services/foregroundNotification') as typeof import('@/features/notifications/services/foregroundNotification');
+      notificationService.initialize(showForegroundNotification);
       // Listeners are wired up here, but the permission prompt is NOT. It is
-      // deferred until the user is authenticated — see the effect below.
+      // deferred until the user is authenticated (useNotificationSession).
       deferredCleanups.current.push(() => notificationService.cleanup());
 
       // --- Native module debugging (dev only) ---

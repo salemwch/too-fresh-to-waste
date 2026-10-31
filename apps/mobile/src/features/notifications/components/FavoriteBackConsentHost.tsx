@@ -1,31 +1,42 @@
 /**
  * Decides when the first-save consent sheet opens and what each answer does.
- * Mounted once in the signed-in consumer tree (MainStack).
+ * Mounted once in MainStack, the signed-in tree of every role but driver; it
+ * reads the consent only for a consumer.
  *
- * Opens: an offer was saved online (`favoriteBackPrompt`), the server says
- * `promptEligible`, and the sheet has not been shown since sign-in. A failed
- * consent read shows nothing: no prompt rather than a wrong one.
+ * Opens: a consumer saved an offer online (`favoriteBackPrompt`), the server
+ * says `promptEligible`, the sheet has not been shown since sign-in, and the
+ * save was at most 5 s ago when the reads land (a slow network does not open
+ * it later, over whatever screen the user reached). A failed consent read
+ * shows nothing: no prompt rather than a wrong one.
  *
  * "Yes, tell me": PUT `granted` (source `first_save_sheet`), then the phone:
- * allowed -> close; Android can still ask -> its dialog, then close whatever
- * the answer (no settings screen after a fresh "Don't allow"); already blocked
- * -> the blocked face with "Open settings". Then the permission is reported.
- * A failed PUT keeps the sheet open with a toast and the buttons usable.
+ * allowed or unsupported -> close; Android can still ask -> its dialog, then
+ * close whatever the user answered there (no settings screen after a
+ * "Don't allow"); already blocking -> the blocked face with "Open settings".
+ * "Already blocking" is known before asking (a refusal recorded earlier,
+ * Android below 13), or from a request that answered without showing a
+ * dialog. Then the permission is reported. A failed PUT (offline too: it
+ * fails at once) keeps the sheet open with a toast and the buttons usable.
  *
  * "Not now", the scrim, Android Back and a swipe down: PUT `not_now` once and
  * close; a failure there is only logged (the server asks again in 30 days, or
  * at the next save after a restart).
+ *
+ * On close, a screen reader's focus goes back to the heart that was tapped.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking } from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
+import { UserRole } from '@foodwaste/shared';
+
+import { useAppSelector } from '@/hooks/redux';
 import { Logger } from '@/utils/logger';
 import { showErrorToast } from '@/utils/toast';
 
 import { useDecideFavoriteBack, useFavoriteBackConsent } from '../hooks/useFavoriteBackConsent';
-import { favoriteBackPrompt } from '../services/favoriteBackPrompt';
+import { favoriteBackPrompt, type FocusReturn } from '../services/favoriteBackPrompt';
 import {
   askNotificationPermission,
   readNotificationPermission,
@@ -34,11 +45,15 @@ import { reportOsPermissionIfChanged } from '../services/osPermissionReport';
 
 import { FavoriteBackSheet } from './FavoriteBackSheet';
 
+/** A save older than this when the reads land does not open the sheet. */
+const PROMPT_MAX_DELAY_MS = 5000;
+
 /** idle: closed; checking: reading the consent after a save; ask / blocked: the sheet's faces. */
 type Phase = 'idle' | 'checking' | 'ask' | 'blocked';
 
 export function FavoriteBackConsentHost(): React.JSX.Element {
   const { t } = useTranslation();
+  const isConsumer = useAppSelector(s => s.auth.user?.role) === UserRole.CONSUMER;
   const [phase, setPhase] = useState<Phase>('idle');
   const [canAsk, setCanAsk] = useState(false);
   const [pending, setPending] = useState(false);
@@ -47,15 +62,34 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
   const shownRef = useRef(false);
   /** One answer at a time: no double submit, and one `not_now` per dismissal. */
   const answeringRef = useRef(false);
+  /** When the save that started this check happened, and the heart that was tapped. */
+  const requestedAtRef = useRef(0);
+  const returnFocusRef = useRef<FocusReturn | undefined>(undefined);
+  /** Read in the subscription, which is made once. */
+  const isConsumerRef = useRef(isConsumer);
+  isConsumerRef.current = isConsumer;
+  /** Signed out meanwhile (the tree unmounts): no toast on the sign-in screen. */
+  const mountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   const consent = useFavoriteBackConsent(phase === 'checking');
   const { mutateAsync: decide } = useDecideFavoriteBack();
 
   useEffect(
     () =>
-      favoriteBackPrompt.subscribe(() => {
-        if (shownRef.current) return;
-        setPhase(current => (current === 'idle' ? 'checking' : current));
+      favoriteBackPrompt.subscribe(returnFocus => {
+        if (shownRef.current || !isConsumerRef.current) return;
+        setPhase(current => {
+          if (current !== 'idle') return current;
+          requestedAtRef.current = Date.now();
+          returnFocusRef.current = returnFocus;
+          return 'checking';
+        });
       }),
     [],
   );
@@ -72,6 +106,10 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
     let live = true;
     void readNotificationPermission().then(permission => {
       if (!live) return;
+      if (Date.now() - requestedAtRef.current > PROMPT_MAX_DELAY_MS) {
+        setPhase('idle');
+        return;
+      }
       shownRef.current = true;
       setCanAsk(permission?.access === 'askable');
       setPhase('ask');
@@ -80,6 +118,18 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
       live = false;
     };
   }, [phase, isFetching, isError, data]);
+
+  // Closed after being shown: focus back to the heart.
+  const wasShownRef = useRef(false);
+  useEffect(() => {
+    const visible = phase === 'ask' || phase === 'blocked';
+    if (wasShownRef.current && !visible) {
+      const target = returnFocusRef.current?.current;
+      if (target) AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+      returnFocusRef.current = undefined;
+    }
+    wasShownRef.current = visible;
+  }, [phase]);
 
   const close = useCallback(() => setPhase('idle'), []);
 
@@ -92,26 +142,28 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
       await decide({ decision: 'granted', source: 'first_save_sheet' });
     } catch (error) {
       Logger.warn('[FavoriteBackConsent] Saving "yes" failed', {}, error as Error);
-      showErrorToast(t('favoriteBack.answerFailed'));
       answeringRef.current = false;
+      if (!mountedRef.current) return;
+      showErrorToast(t('favoriteBack.answerFailed'));
       setPending(false);
       return;
     }
 
     const permission = await readNotificationPermission();
+    let blocked = permission?.access === 'blocked';
     if (permission?.access === 'askable') {
-      await askNotificationPermission();
-      close();
-    } else if (permission?.access === 'blocked') {
-      setPhase('blocked');
-    } else {
-      // Allowed already, or unreadable: nothing more to ask for.
-      close();
+      // A refusal in Android's dialog just closes; only a phone that answered
+      // without a dialog was already blocking.
+      blocked = (await askNotificationPermission()) === 'blocked';
     }
+    // Allowed, unsupported or unreadable: nothing more to ask for.
 
     answeringRef.current = false;
-    setPending(false);
     void reportOsPermissionIfChanged();
+    if (!mountedRef.current) return;
+    setPending(false);
+    if (blocked) setPhase('blocked');
+    else close();
   }, [decide, close, t]);
 
   const handleNotNow = useCallback(() => {

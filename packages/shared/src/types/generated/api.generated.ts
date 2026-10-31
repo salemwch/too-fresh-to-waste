@@ -8629,7 +8629,7 @@ export interface components {
       /** @description Device name/identifier */
       deviceName?: string;
       /**
-       * @description The phone notification permission for this app: granted, denied, or unknown (an old app, or Android below 13)
+       * @description The phone notification permission for this app: granted or denied (on Android below 13, from the app's notification setting), or unknown (an old app, or a phone without notification support)
        * @enum {string}
        */
       osPermission?: 'granted' | 'denied' | 'unknown';

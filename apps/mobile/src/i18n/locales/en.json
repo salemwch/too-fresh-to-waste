@@ -2100,7 +2100,8 @@
     },
     "offerAlerts": {
       "title": "Alerts for this offer",
-      "body": "Tell me when this offer is back"
+      "body": "Tell me when this offer is back",
+      "notSaved": "This offer is no longer in your saved offers."
     },
     "sheet": {
       "title": "Want a heads-up when saved offers are back?",
@@ -2117,7 +2118,8 @@
     "osOff": {
       "body": "Notifications are off for this app in your phone settings.",
       "hint": "Turn them on to get the heads-up.",
-      "openSettings": "Open settings"
+      "openSettings": "Open settings",
+      "allow": "Allow notifications"
     },
     "answerFailed": "Could not save your choice. Try again."
   }

@@ -1,26 +1,23 @@
 /**
  * The device registration carries the phone's notification permission
- * (`osPermission`), and a resume re-registers only when it changed since the
- * last value the server took in this process. The seam is the HTTP call
- * (axios.post): the real service, permission mapping and bookkeeping run.
+ * (`osPermission`), and every later report goes through one serialized
+ * reporter: one write at a time, each reading the permission at its turn, an
+ * equal value skipped, nothing while signed out, and the sign-out's DELETE
+ * after any write in flight. The seam is the HTTP call (axios): the real
+ * service, permission mapping and bookkeeping run; the phone is
+ * `fakeNotificationPhone` (only what react-native-permissions 5.6.2 answers).
  */
 
-jest.mock('react-native-permissions', () => ({
-  checkNotifications: jest.fn(),
-  requestNotifications: jest.fn(),
-  RESULTS: {
-    UNAVAILABLE: 'unavailable',
-    BLOCKED: 'blocked',
-    DENIED: 'denied',
-    GRANTED: 'granted',
-    LIMITED: 'limited',
-  },
-}));
+jest.mock(
+  'react-native-permissions',
+  () => jest.requireActual('@/test-utils/fakeNotificationPhone').permissionsModule,
+);
 
 jest.mock('@/utils/logger', () => ({
   Logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
 }));
 
+const mockOnTokenRefresh = jest.fn((_m: unknown, _cb: (token: string) => void) => jest.fn());
 jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging: jest.fn(),
   getToken: jest.fn(() => Promise.resolve('fcm-token')),
@@ -29,7 +26,7 @@ jest.mock('@react-native-firebase/messaging', () => ({
   getInitialNotification: jest.fn(),
   isDeviceRegisteredForRemoteMessages: jest.fn(() => true),
   registerDeviceForRemoteMessages: jest.fn(),
-  onTokenRefresh: jest.fn(() => jest.fn()),
+  onTokenRefresh: (m: unknown, cb: (token: string) => void) => mockOnTokenRefresh(m, cb),
 }));
 
 jest.mock('@/features/notifications/services/notificationTap', () => ({
@@ -42,57 +39,83 @@ jest.mock('@/services/SecureStorage', () => ({
 }));
 
 const mockPost = jest.fn();
+const mockDelete = jest.fn();
 jest.mock('axios', () => ({
   __esModule: true,
-  default: { post: (...a: unknown[]) => mockPost(...a) },
+  default: {
+    post: (...a: unknown[]) => mockPost(...a),
+    delete: (...a: unknown[]) => mockDelete(...a),
+  },
 }));
 
 import { getToken } from '@react-native-firebase/messaging';
 import { checkNotifications } from 'react-native-permissions';
 
+import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
+import { mmkvStorage } from '@/storage/mmkv';
+import { givenPhone, type FakePhone } from '@/test-utils/fakeNotificationPhone';
+
 import { notificationService as service } from '../NotificationService';
 
-const mockCheck = checkNotifications as jest.MockedFunction<typeof checkNotifications>;
+const mockCheck = checkNotifications as jest.Mock;
 const mockGetToken = getToken as jest.MockedFunction<typeof getToken>;
-const status = (s: string) =>
-  ({ status: s, settings: {} }) as unknown as Awaited<ReturnType<typeof checkNotifications>>;
 
-beforeEach(() => {
+/** A POST the test answers by hand. */
+function heldPost(): () => void {
+  let release!: () => void;
+  mockPost.mockImplementationOnce(
+    () => new Promise(resolve => (release = () => resolve({ data: {} }))),
+  );
+  return () => release();
+}
+
+/** Lets queued promise chains run. */
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+let phone: FakePhone;
+
+beforeEach(async () => {
   jest.clearAllMocks();
+  mmkvStorage.remove(PERMISSION_REQUEST_RECORD_KEY);
   mockAccessToken.mockResolvedValue('jwt');
   mockPost.mockResolvedValue({ data: {} });
+  mockDelete.mockResolvedValue({ data: {} });
   mockGetToken.mockResolvedValue('fcm-token');
-  // "The last value reported" is per process; the singleton is one process here,
-  // so each test starts it again as a fresh launch would.
-  (service as unknown as { _lastReportedOsPermission: null })._lastReportedOsPermission = null;
+  phone = givenPhone({ state: 'granted' });
+  // Each test starts signed out, as a fresh launch does.
+  await service.unregisterDevice();
+  jest.clearAllMocks();
 });
 
-const sentBodies = () => mockPost.mock.calls.map(call => call[1] as Record<string, unknown>);
+const sentPermissions = () =>
+  mockPost.mock.calls.map(call => (call[1] as Record<string, unknown>)['osPermission']);
 
 describe('registerTokenWithBackend', () => {
   it('sends the value it is given', async () => {
     await expect(service.registerTokenWithBackend('tok', 'denied')).resolves.toBe(true);
-    expect(sentBodies()).toEqual([
+    expect(mockPost.mock.calls[0]?.[1]).toEqual(
       expect.objectContaining({ deviceToken: 'tok', osPermission: 'denied' }),
-    ]);
+    );
     expect(mockCheck).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['granted', 'granted'],
-    ['blocked', 'denied'],
-    ['unavailable', 'unknown'],
-  ])('reads the permission when not given: %s -> %s', async (osStatus, sent) => {
-    mockCheck.mockResolvedValue(status(osStatus));
+    ['Android 14 granted', { state: 'granted' }, 'granted'],
+    ['Android 14 never asked', { state: 'notAsked' }, 'denied'],
+    ['Android 12 notifications off', { api: 31, state: 'refusedForGood' }, 'denied'],
+    ['no notification permission', { state: 'notAsked', unsupported: true }, 'unknown'],
+  ] as const)('reads the permission when not given: %s -> %s', async (_l, options, sent) => {
+    givenPhone(options);
     await service.registerTokenWithBackend('tok');
-    expect(sentBodies()[0]).toEqual(expect.objectContaining({ osPermission: sent }));
+    expect(sentPermissions()).toEqual([sent]);
   });
 
   it('sends no osPermission rather than a guess when the read fails', async () => {
-    mockCheck.mockRejectedValue(new Error('native'));
+    mockCheck.mockRejectedValueOnce(new Error('native'));
     await service.registerTokenWithBackend('tok');
-    expect(sentBodies()[0]).not.toHaveProperty('osPermission');
-    expect(sentBodies()[0]).toEqual(expect.objectContaining({ deviceToken: 'tok' }));
+    expect(mockPost.mock.calls[0]?.[1]).not.toHaveProperty('osPermission');
   });
 
   it('reports false and sends nothing without an access token', async () => {
@@ -102,61 +125,212 @@ describe('registerTokenWithBackend', () => {
   });
 
   it('reports false when the server refuses it', async () => {
-    mockPost.mockRejectedValue(new Error('500'));
+    mockPost.mockRejectedValueOnce(new Error('500'));
     await expect(service.registerTokenWithBackend('tok', 'granted')).resolves.toBe(false);
   });
 });
 
-describe('reportOsPermissionIfChanged (on resume)', () => {
-  it('sends nothing when the permission is what the server last took', async () => {
-    await service.registerTokenWithBackend('tok', 'granted');
+describe('reportOsPermissionIfChanged', () => {
+  it('sends nothing when the permission is what the sign-in registration sent', async () => {
+    await service.registerDevice();
     mockPost.mockClear();
-    mockCheck.mockResolvedValue(status('granted'));
-
     await service.reportOsPermissionIfChanged();
     expect(mockPost).not.toHaveBeenCalled();
   });
 
   it('re-registers once when it changed, then not again for the same value', async () => {
-    await service.registerTokenWithBackend('tok', 'granted');
+    await service.registerDevice();
     mockPost.mockClear();
-    mockCheck.mockResolvedValue(status('blocked'));
+    phone.state = 'refusedOnce';
 
     await service.reportOsPermissionIfChanged();
     await service.reportOsPermissionIfChanged();
-
-    expect(sentBodies()).toEqual([
-      expect.objectContaining({ deviceToken: 'fcm-token', osPermission: 'denied' }),
-    ]);
-  });
-
-  it('sends when nothing was reported yet in this process', async () => {
-    mockCheck.mockResolvedValue(status('granted'));
-    await service.reportOsPermissionIfChanged();
-    expect(sentBodies()).toEqual([expect.objectContaining({ osPermission: 'granted' })]);
+    expect(sentPermissions()).toEqual(['denied']);
   });
 
   it('retries a change the server did not take', async () => {
-    await service.registerTokenWithBackend('tok', 'granted');
-    mockCheck.mockResolvedValue(status('blocked'));
+    await service.registerDevice();
+    phone.state = 'refusedOnce';
+    mockPost.mockClear();
     mockPost.mockRejectedValueOnce(new Error('offline'));
     await service.reportOsPermissionIfChanged();
-
-    mockPost.mockClear();
     await service.reportOsPermissionIfChanged();
-    expect(sentBodies()).toEqual([expect.objectContaining({ osPermission: 'denied' })]);
+    expect(sentPermissions()).toEqual(['denied', 'denied']);
   });
 
-  it('sends nothing when the permission cannot be read', async () => {
-    mockCheck.mockRejectedValue(new Error('native'));
+  it('sends nothing when the permission cannot be read, or without an FCM token', async () => {
+    await service.registerDevice();
+    phone.state = 'refusedOnce';
+    mockPost.mockClear();
+    mockCheck.mockRejectedValueOnce(new Error('native'));
+    await service.reportOsPermissionIfChanged();
+    mockGetToken.mockRejectedValueOnce(new Error('no play services'));
     await service.reportOsPermissionIfChanged();
     expect(mockPost).not.toHaveBeenCalled();
   });
 
-  it('sends nothing without an FCM token', async () => {
-    mockCheck.mockResolvedValue(status('granted'));
-    mockGetToken.mockRejectedValue(new Error('no play services'));
+  it('sends nothing while signed out', async () => {
+    phone.state = 'refusedOnce';
     await service.reportOsPermissionIfChanged();
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+});
+
+describe('one write at a time, the newest read last', () => {
+  it('a report asked while the sign-in registration is in flight waits, and sends the newer value after it', async () => {
+    // The sign-in dialog is up: the registration reads "denied".
+    phone.state = 'notAsked';
+    const releaseRegister = heldPost();
+    const registered = service.registerDevice();
+    await flush();
+    expect(sentPermissions()).toEqual(['denied']);
+
+    // The user taps Allow; the answer is reported before the registration lands.
+    phone.state = 'granted';
+    const reported = service.reportOsPermissionIfChanged();
+    await flush();
+    expect(mockPost).toHaveBeenCalledTimes(1);
+
+    releaseRegister();
+    await Promise.all([registered, reported]);
+    expect(sentPermissions()).toEqual(['denied', 'granted']);
+  });
+
+  it('two reports asked together send one write', async () => {
+    await service.registerDevice();
+    mockPost.mockClear();
+    phone.state = 'refusedOnce';
+
+    await Promise.all([
+      service.reportOsPermissionIfChanged(),
+      service.reportOsPermissionIfChanged(),
+    ]);
+    expect(sentPermissions()).toEqual(['denied']);
+  });
+
+  it('a report asked during a report reads again after it (last value wins)', async () => {
+    await service.registerDevice();
+    mockPost.mockClear();
+    phone.state = 'refusedOnce';
+    const release = heldPost();
+    const first = service.reportOsPermissionIfChanged();
+    await flush();
+
+    phone.state = 'granted';
+    const second = service.reportOsPermissionIfChanged();
+    release();
+    await Promise.all([first, second]);
+    expect(sentPermissions()).toEqual(['denied', 'granted']);
+  });
+});
+
+describe('sign-out', () => {
+  it('right after sign-in drops the registration not yet sent', async () => {
+    void service.registerDevice();
+    await service.unregisterDevice();
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("a write that lands after it does not count for the next account's reports", async () => {
+    const release = heldPost();
+    void service.registerDevice(); // account A: "granted", in flight
+    await flush();
+    const signedOut = service.unregisterDevice();
+    release();
+    await signedOut;
+
+    // Account B's registration cannot read the permission: the next report must send it.
+    mockPost.mockClear();
+    mockCheck.mockRejectedValueOnce(new Error('native'));
+    await service.registerDevice();
+    await service.reportOsPermissionIfChanged();
+    expect(sentPermissions()).toEqual([undefined, 'granted']);
+  });
+
+  it('waits for a write in flight before the DELETE', async () => {
+    await service.registerDevice();
+    phone.state = 'refusedOnce';
+    const release = heldPost();
+    void service.reportOsPermissionIfChanged();
+    await flush();
+
+    const signedOut = service.unregisterDevice();
+    await flush();
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    release();
+    await signedOut;
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a report queued before it', async () => {
+    await service.registerDevice();
+    mockPost.mockClear();
+    const release = heldPost();
+    phone.state = 'refusedOnce';
+    void service.reportOsPermissionIfChanged(); // in flight
+    await flush();
+    phone.state = 'granted';
+    void service.reportOsPermissionIfChanged(); // queued
+    const signedOut = service.unregisterDevice();
+    release();
+    await signedOut;
+    expect(sentPermissions()).toEqual(['denied']);
+  });
+
+  it('forgets what was reported: the next account reports even the same value', async () => {
+    await service.registerDevice(); // account A: granted
+    await service.unregisterDevice();
+    mockPost.mockClear();
+
+    // Account B's registration cannot read the permission.
+    mockCheck.mockRejectedValueOnce(new Error('native'));
+    await service.registerDevice();
+    expect(mockPost.mock.calls[0]?.[1]).not.toHaveProperty('osPermission');
+
+    await service.reportOsPermissionIfChanged();
+    expect(sentPermissions()).toEqual([undefined, 'granted']);
+  });
+});
+
+describe('a refreshed FCM token', () => {
+  let refresh: (token: string) => void;
+  beforeEach(() => {
+    service.initialize(jest.fn());
+    refresh = mockOnTokenRefresh.mock.calls.at(-1)![1];
+  });
+  afterEach(() => service.cleanup());
+
+  it('is registered while signed in', async () => {
+    await service.registerDevice();
+    mockPost.mockClear();
+    refresh('new-token');
+    await flush();
+    await service.reportOsPermissionIfChanged();
+    expect(mockPost.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({ deviceToken: 'new-token' }),
+    );
+  });
+
+  it('is dropped when the sign-out comes before its turn', async () => {
+    await service.registerDevice();
+    phone.state = 'refusedOnce';
+    const release = heldPost();
+    void service.reportOsPermissionIfChanged(); // in flight
+    await flush();
+    mockPost.mockClear();
+
+    refresh('new-token'); // queued behind it
+    const signedOut = service.unregisterDevice();
+    release();
+    await signedOut;
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('is not registered while signed out', async () => {
+    refresh('new-token');
+    await flush();
     expect(mockPost).not.toHaveBeenCalled();
   });
 });

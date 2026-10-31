@@ -2,10 +2,11 @@
  * OfferDetails reached from a "saved offer is back" push, and its prices.
  *
  * "It went fast" shows only when the push opened the screen (`from:
- * 'favorite_back'`) and the offer has sold out since; its "still saved" line
- * only while the heart says saved. The alerts row mounts only while saved
- * (its own behaviour is in OfferAlertsRow.test). Prices are printed by
- * `formatOfferPrice`, the function the push uses, so the two cannot disagree.
+ * 'favorite_back'`) and the offer ran out of bags while open (never for an
+ * ended, paused, withdrawn or not-yet-open one); its "still saved" line only
+ * while the heart says saved. The alerts row mounts only while saved (its own
+ * behaviour is in OfferAlertsRow.test). Prices are checked against the shared
+ * `OFFER_PRICE_CASES` strings the backend push spec checks too.
  */
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
@@ -13,7 +14,7 @@ import React from 'react';
 import { ThemeProvider } from '../../../../design-system/providers';
 import en from '../../../../i18n/locales/en.json';
 import { makeOffer } from '../../../../test-utils/fixtures/offer';
-import { Currency, formatOfferPrice } from '@foodwaste/shared';
+import { Currency, OFFER_PRICE_CASES } from '@foodwaste/shared';
 
 import { OfferStatus } from '../../types/offer.types';
 import { OfferDetailsScreen } from '../OfferDetailsScreen';
@@ -78,7 +79,8 @@ const offer = (overrides: Partial<Offer> = {}): Offer =>
     },
     ...overrides,
   });
-const soldOut = (): Offer => offer({ availableQuantity: 0, isSoldOut: true });
+const SOLD_OUT_STOCK = { availableQuantity: 0, isSoldOut: true } as const;
+const soldOut = (): Offer => offer(SOLD_OUT_STOCK);
 
 const renderWith = (params: Params) =>
   render(
@@ -128,6 +130,40 @@ describe('OfferDetails - "It went fast"', () => {
     expect(screen.queryByTestId('went-fast-notice')).toBeNull();
   });
 
+  it.each([
+    ['sold out by status', { availableQuantity: 0, status: OfferStatus.SOLD_OUT }],
+    ['no bag count left, not yet flagged', { availableQuantity: 0 }],
+  ] as const)('shows when the bags ran out: %s', (_case, overrides) => {
+    mockOfferState.data = offer(overrides as Partial<Offer>);
+
+    renderWith(FROM_PUSH);
+
+    expect(screen.getByTestId('went-fast-notice')).toBeTruthy();
+  });
+
+  // Each shows the sold out footer, but nobody was quicker: the offer ended,
+  // was paused or withdrawn, or is not open yet.
+  it.each([
+    ['ended (past its window)', { availableFrom: at(-300), availableUntil: at(-10) }],
+    ['ended with no bags left', { ...SOLD_OUT_STOCK, availableUntil: at(-10), isExpired: true }],
+    ['flagged expired', { isExpired: true }],
+    ['expired by status', { status: OfferStatus.EXPIRED }],
+    ['paused by the shop', { isActive: false }],
+    ['paused with no bags left', { ...SOLD_OUT_STOCK, isActive: false }],
+    ['suspended', { status: OfferStatus.SUSPENDED }],
+    ['cancelled', { status: OfferStatus.CANCELLED }],
+    ['a draft', { status: OfferStatus.DRAFT }],
+    ['not open yet, no bags left', { ...SOLD_OUT_STOCK, availableFrom: at(60) }],
+  ] as const)('is not shown on an offer %s', (_case, overrides) => {
+    mockOfferState.data = offer(overrides as Partial<Offer>);
+    mockFavorite.isFavorite = true;
+
+    renderWith(FROM_PUSH);
+
+    expect(screen.queryByTestId('went-fast-notice')).toBeNull();
+    expect(screen.getByText(en.offers.soldOut)).toBeTruthy();
+  });
+
   it('is not shown before it opens (opens-at is not sold out)', () => {
     mockOfferState.data = offer({ availableFrom: at(60) });
 
@@ -175,27 +211,30 @@ describe('OfferDetails - the alerts row mounts only while saved', () => {
 });
 
 describe('OfferDetails - prices as the push prints them', () => {
-  it.each([7, 7.5, 12.25, 0.9])('%s prints as formatOfferPrice does', amount => {
-    mockOfferState.data = offer({
-      pricing: {
-        originalPrice: amount * 2,
-        discountedPrice: amount,
-        discountPercentage: 50,
-        currency: Currency.TND,
-      },
-      availableQuantity: 3,
-    });
+  // The shared table the backend push spec iterates too, with each string
+  // written out: reverting the screen to its own formatting fails here.
+  it.each(OFFER_PRICE_CASES)(
+    '$amount $currency prints as the push does: $printed',
+    ({ amount, currency, printed }) => {
+      mockOfferState.data = offer({
+        pricing: {
+          originalPrice: 1000,
+          discountedPrice: amount,
+          discountPercentage: 50,
+          currency: currency as Currency,
+        },
+        availableQuantity: 3,
+      });
 
-    renderWith({ offerId: OFFER_ID });
+      renderWith({ offerId: OFFER_ID });
 
-    expect(screen.getByText(formatOfferPrice(amount, 'TND'))).toBeTruthy();
-    expect(screen.getByText(formatOfferPrice(amount * 2, 'TND'))).toBeTruthy();
-    expect(
-      screen.getByText(`${en.offers.reserve} · ${formatOfferPrice(amount, 'TND')}`),
-    ).toBeTruthy();
-  });
+      expect(screen.getByText(printed)).toBeTruthy();
+      expect(screen.getByText(`1000.00 ${currency}`)).toBeTruthy();
+      expect(screen.getByText(`${en.offers.reserve} · ${printed}`)).toBeTruthy();
+    },
+  );
 
-  it('the total for two bags is formatOfferPrice of the sum', () => {
+  it('the total for two bags prints the sum: 24.50 TND', () => {
     mockOfferState.data = offer({
       pricing: {
         originalPrice: 25,
@@ -208,8 +247,6 @@ describe('OfferDetails - prices as the push prints them', () => {
     renderWith({ offerId: OFFER_ID });
     fireEvent.press(screen.getByLabelText(en.offers.a11yIncreaseQuantity));
 
-    expect(
-      screen.getByText(`${en.offers.reserve} · ${formatOfferPrice(24.5, 'TND')}`),
-    ).toBeTruthy();
+    expect(screen.getByText(`${en.offers.reserve} · 24.50 TND`)).toBeTruthy();
   });
 });

@@ -1,4 +1,5 @@
 import { formatCurrency, formatOfferPrice } from '../format.utils';
+import { OFFER_PRICE_CASES } from '../offer-price-cases';
 
 /**
  * Intl output is ICU-versioned: separators are non-breaking or narrow
@@ -116,11 +117,14 @@ describe('formatCurrency', () => {
 });
 
 describe('formatOfferPrice', () => {
+  it.each(OFFER_PRICE_CASES)(
+    'prints $amount $currency as the push and OfferDetails do: $printed',
+    ({ amount, currency, printed }) => {
+      expect(formatOfferPrice(amount, currency)).toBe(printed);
+    },
+  );
+
   it.each([
-    [7, 'TND', '7.00 TND'],
-    [7.5, 'TND', '7.50 TND'],
-    [12.25, 'TND', '12.25 TND'],
-    [0.9, 'TND', '0.90 TND'],
     [1000, 'TND', '1000.00 TND'],
     [3.1, 'EUR', '3.10 EUR'],
   ])('prints %p %s as OfferDetails does: %s', (amount, currency, printed) => {

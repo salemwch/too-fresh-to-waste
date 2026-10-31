@@ -1,7 +1,7 @@
 import { formatOfferPrice } from '@foodwaste/shared';
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import { StackActions } from '@react-navigation/native';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, ScrollView, Pressable, Linking, Alert } from 'react-native';
 import FastImage from 'react-native-fast-image';
@@ -37,7 +37,7 @@ import { SkeletonOfferDetails } from '../components/SkeletonOfferDetails';
 import { WentFastNotice } from '../components/WentFastNotice';
 import { useOffer } from '../hooks/useOffers';
 import { isOfferGone } from '../utils/offerLoadError';
-import { distanceKm, reserveState, savePercent } from '../utils/offerDetails';
+import { distanceKm, isSoldOutByStock, reserveState, savePercent } from '../utils/offerDetails';
 import { offerTypeKey } from '../utils/offerTypeLabel';
 
 import type { MainStackParamList } from '@/navigation/types';
@@ -83,12 +83,14 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
       : undefined;
 
   // isFavorite comes from the same hook that writes it, so the heart and the
-  // optimistic cache patch cannot disagree.
+  // optimistic cache patch cannot disagree. The heart's ref is where the
+  // first-save consent sheet sends focus back on close.
+  const heartRef = useRef<React.ComponentRef<typeof View>>(null);
   const {
     toggle: toggleFavorite,
     isLoading: isFavoriteLoading,
     isFavorite,
-  } = useFavoriteToggle(offerId, offer?.title, offer?.images?.[0]);
+  } = useFavoriteToggle(offerId, offer?.title, offer?.images?.[0], heartRef);
   const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
   const [isAllergensOpen, setIsAllergensOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
@@ -300,6 +302,7 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
               />
             </Pressable>
             <Pressable
+              ref={heartRef}
               style={styles.roundButton}
               onPress={handleFavoritePress}
               disabled={isFavoriteLoading}
@@ -322,7 +325,8 @@ export const OfferDetailsScreen: React.FC<OfferDetailsScreenProps> = ({ navigati
 
         {/* --- Sheet --- */}
         <View style={styles.sheet}>
-          {from === 'favorite_back' && reserve.kind === 'soldOut' && (
+          {/* Only when the bags ran out, never for an ended, paused or not-yet-open offer. */}
+          {from === 'favorite_back' && isSoldOutByStock(offer) && (
             <WentFastNotice isSaved={isFavorite} />
           )}
           <View style={styles.between}>

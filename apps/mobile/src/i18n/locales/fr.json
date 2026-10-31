@@ -2180,7 +2180,8 @@
     },
     "offerAlerts": {
       "title": "Alertes pour cette offre",
-      "body": "Me prévenir quand cette offre revient"
+      "body": "Me prévenir quand cette offre revient",
+      "notSaved": "Cette offre n’est plus dans vos favoris."
     },
     "sheet": {
       "title": "On vous prévient quand vos offres enregistrées reviennent ?",
@@ -2197,7 +2198,8 @@
     "osOff": {
       "body": "Les notifications sont désactivées pour cette application dans les réglages de votre téléphone.",
       "hint": "Activez-les pour recevoir l’alerte.",
-      "openSettings": "Ouvrir les réglages"
+      "openSettings": "Ouvrir les réglages",
+      "allow": "Autoriser les notifications"
     },
     "answerFailed": "Impossible d’enregistrer votre choix. Réessayez."
   }

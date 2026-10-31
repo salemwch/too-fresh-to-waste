@@ -63,7 +63,7 @@ const PROMISES = [
   { icon: 'moon-outline', key: 'favoriteBack.sheet.promiseNight' },
 ] as const;
 
-export type FavoriteBackSheetFace = 'ask' | 'blocked';
+type FavoriteBackSheetFace = 'ask' | 'blocked';
 
 export interface FavoriteBackSheetProps {
   visible: boolean;

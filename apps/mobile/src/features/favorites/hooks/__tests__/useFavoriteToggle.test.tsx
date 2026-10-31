@@ -66,7 +66,7 @@ jest.mock('@/utils/logger', () => ({
 // The first-save consent sheet's signal (FavoriteBackConsentHost decides whether to ask).
 const mockConsentRequest = jest.fn();
 jest.mock('@/features/notifications/services/favoriteBackPrompt', () => ({
-  favoriteBackPrompt: { request: () => mockConsentRequest() },
+  favoriteBackPrompt: { request: (...a: unknown[]) => mockConsentRequest(...a) },
 }));
 
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ dispatch: jest.fn() }) }));
@@ -95,9 +95,12 @@ function setup(seedIds: string[] | null = []) {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
 
-  const view = renderHook(() => useFavoriteToggle(OFFER, 'Bag', 'img'), { wrapper });
+  const view = renderHook(() => useFavoriteToggle(OFFER, 'Bag', 'img', HEART), { wrapper });
   return { ...view, queryClient };
 }
+
+/** The heart that toggles: the consent sheet sends focus back to it. */
+const HEART = { current: null };
 
 /** Clients created per test, torn down so their timers do not outlive the run. */
 const createdClients: QueryClient[] = [];
@@ -392,16 +395,18 @@ describe('useFavoriteToggle', () => {
       });
     };
 
-    it('is raised once after an online save lands', async () => {
+    it('is raised once after an online save lands, naming the heart', async () => {
       await toggleWith([]);
       expect(mockConsentRequest).toHaveBeenCalledTimes(1);
+      expect(mockConsentRequest).toHaveBeenCalledWith(HEART);
     });
 
-    it('is raised once after an online save that goes through the queue', async () => {
+    it('is raised once after an online save that goes through the queue, naming the heart', async () => {
       mockMustQueue.mockImplementation(id => id === `FAVORITE_TOGGLE:${OFFER}`);
       await toggleWith([]);
       expect(mockFlush).toHaveBeenCalled();
       expect(mockConsentRequest).toHaveBeenCalledTimes(1);
+      expect(mockConsentRequest).toHaveBeenCalledWith(HEART);
     });
 
     it('is not raised for a removal, online or queued', async () => {

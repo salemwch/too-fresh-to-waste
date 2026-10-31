@@ -50,7 +50,7 @@ describe('OfferCard mascot strip', () => {
     const strip = view.getByTestId('offer-card-mascot-strip');
 
     expect(flat(strip.props['style'])['backgroundColor']).toBe('#D63850');
-    expect(flat(view.getByText('TND10.00').props['style'])['color']).toBe('#D63850');
+    expect(flat(view.getByText('10.00 TND').props['style'])['color']).toBe('#D63850');
   });
 
   it.each([

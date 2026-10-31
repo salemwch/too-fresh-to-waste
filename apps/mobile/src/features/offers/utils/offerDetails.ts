@@ -43,6 +43,29 @@ export function reserveState(offer: Offer, now: Date = new Date()): ReserveState
 }
 
 /**
+ * True only when the offer ran out of bags while open: live now (active or
+ * sold out by status, not paused, inside its window) with no bag left. What
+ * "It went fast" says. Ended, expired, paused, withdrawn (suspended,
+ * cancelled, draft) and not-yet-open offers also get the sold out footer from
+ * `reserveState`, but nobody was quicker there. An unparseable window is never
+ * open (`now >= Invalid Date` is false); a missing bag count with no sold out
+ * flag is not "no bags left".
+ */
+export function isSoldOutByStock(offer: Offer, now: Date = new Date()): boolean {
+  const noBagLeft =
+    offer.isSoldOut === true ||
+    offer.status === OfferStatus.SOLD_OUT ||
+    (typeof offer.availableQuantity === 'number' && offer.availableQuantity <= 0);
+  const live =
+    (offer.status === OfferStatus.ACTIVE || offer.status === OfferStatus.SOLD_OUT) &&
+    offer.isActive &&
+    offer.isExpired !== true &&
+    now >= new Date(offer.availableFrom) &&
+    now <= new Date(offer.availableUntil);
+  return noBagLeft && live;
+}
+
+/**
  * "17:00" in Tunis time, or null when the runtime's Intl cannot format it
  * (Hermes builds without full time zone data throw a RangeError).
  */

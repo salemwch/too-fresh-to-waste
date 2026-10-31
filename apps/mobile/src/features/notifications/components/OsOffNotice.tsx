@@ -2,7 +2,8 @@
  * "Notifications are off for this app in your phone settings": shown when the
  * user said yes to the alerts but the phone blocks them. The app never changes
  * the consent from the phone's state; it only says so and offers the way out
- * (the sheet's blocked state and Settings carry their own "Open settings").
+ * (the sheet's blocked state and Settings carry their own "Open settings",
+ * or, in Settings while Android can still ask, "Allow notifications").
  */
 
 import React, { memo } from 'react';

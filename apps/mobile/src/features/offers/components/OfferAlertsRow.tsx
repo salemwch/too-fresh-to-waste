@@ -15,7 +15,7 @@ import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useOfferAlerts, useSetOfferAlerts } from '@/features/favorites/hooks/useOfferAlerts';
 import { useFavoriteBackConsent } from '@/features/notifications/hooks/useFavoriteBackConsent';
 
-const { base: sp } = spacingTokens;
+const { base: sp, touchTarget } = spacingTokens;
 const { base } = colorTokens;
 
 interface OfferAlertsRowProps {
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: sp.md,
-    minHeight: 56,
+    minHeight: touchTarget.large,
     marginTop: sp.md,
   },
   text: { flex: 1, minWidth: 0 },

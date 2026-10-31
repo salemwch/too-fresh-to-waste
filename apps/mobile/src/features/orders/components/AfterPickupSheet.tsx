@@ -12,6 +12,7 @@
  * first (DESIGN.md §13.5: never a modal inside a modal).
  */
 
+import { formatOfferPrice } from '@foodwaste/shared';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -59,8 +60,6 @@ interface AfterPickupSheetProps {
   /** "Not now", the backdrop or back. */
   onClose: () => void;
 }
-
-const money = (amount: number, currency: string): string => `${amount.toFixed(2)} ${currency}`;
 
 export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
   visible,
@@ -136,7 +135,7 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                 </View>
                 <Text variant='body.small' style={{ color: theme.colors.onSurface }}>
                   {t('afterPickup.donationGave', {
-                    amount: money(donation.amount, donation.currency),
+                    amount: formatOfferPrice(donation.amount, donation.currency),
                   })}
                 </Text>
                 {donation.together ? (
@@ -146,7 +145,7 @@ export const AfterPickupSheet: React.FC<AfterPickupSheetProps> = ({
                     style={{ color: theme.colors.onSuccessContainer }}
                   >
                     {t('afterPickup.donationTogether', {
-                      total: money(donation.together.total, donation.currency),
+                      total: formatOfferPrice(donation.together.total, donation.currency),
                       count: donation.together.meals,
                     })}
                   </Text>

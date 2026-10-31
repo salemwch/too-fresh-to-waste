@@ -157,7 +157,7 @@ export class AddDeviceTokenDto {
 
   @ApiPropertyOptional({
     description:
-      'The phone notification permission for this app: granted, denied, or unknown (an old app, or Android below 13)',
+      "The phone notification permission for this app: granted or denied (on Android below 13, from the app's notification setting), or unknown (an old app, or a phone without notification support)",
     enum: [...DEVICE_OS_PERMISSIONS],
     type: String,
   })

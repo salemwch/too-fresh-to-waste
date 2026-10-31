@@ -10,8 +10,14 @@
  * The consent read has its own states: a spinner while it loads, "Retry"
  * when it failed with nothing known, so the switch never shows a wrong value.
  *
- * With the consent granted and the phone blocking the app's notifications:
- * the notice and "Open settings", re-checked on focus and on resume.
+ * Turning it on while Android can still show its dialog asks Android, then
+ * reports the answer to the server.
+ *
+ * With the consent granted and notifications off for the app: the notice,
+ * with "Allow notifications" (asks Android) while Android can still ask, or
+ * "Open settings" when only the phone's settings can change it. Re-checked on
+ * focus, on resume and after each ask. A device without notification
+ * permission shows no notice.
  */
 
 import React, { memo, useCallback, useState } from 'react';
@@ -29,6 +35,11 @@ import { showErrorToast } from '@/utils/toast';
 
 import { useDecideFavoriteBack, useFavoriteBackConsent } from '../hooks/useFavoriteBackConsent';
 import { useNotificationPermission } from '../hooks/useNotificationPermission';
+import {
+  askNotificationPermission,
+  readNotificationPermission,
+} from '../services/notificationPermission';
+import { reportOsPermissionIfChanged } from '../services/osPermissionReport';
 
 import { OsOffNotice } from './OsOffNotice';
 
@@ -54,24 +65,42 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
     const consent = useFavoriteBackConsent(isConsumer);
     const { mutateAsync: decide, isPending } = useDecideFavoriteBack();
     const granted = consent.data?.status === 'granted';
-    const permission = useNotificationPermission(isConsumer && granted);
+    const { permission, refresh: refreshPermission } = useNotificationPermission(
+      isConsumer && granted,
+    );
 
     /** The value the user just chose, shown until the server answers. */
     const [chosen, setChosen] = useState<boolean | null>(null);
+
+    /** Android's dialog, then the answer to the server and on screen. */
+    const askAndReport = useCallback(async () => {
+      await askNotificationPermission();
+      void reportOsPermissionIfChanged();
+      refreshPermission();
+    }, [refreshPermission]);
 
     const handleChange = useCallback(
       (value: boolean) => {
         setChosen(value);
         decide({ decision: value ? 'granted' : 'revoked', source: 'settings' })
-          .then(() => onOffersPushChange(value))
+          .then(async () => {
+            onOffersPushChange(value);
+            if (!value) return;
+            const now = await readNotificationPermission();
+            if (now?.access === 'askable') await askAndReport();
+          })
           .catch((error: unknown) => {
             Logger.error('Failed to update the saved-offer alerts', undefined, error as Error);
             showErrorToast(t('favoriteBack.answerFailed'));
           })
           .finally(() => setChosen(null));
       },
-      [decide, onOffersPushChange, t],
+      [decide, onOffersPushChange, askAndReport, t],
     );
+
+    const handleAllow = useCallback(() => {
+      void askAndReport();
+    }, [askAndReport]);
 
     const handleOpenSettings = useCallback(() => {
       Linking.openSettings().catch((error: unknown) => {
@@ -88,7 +117,10 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
 
     const isOn = chosen ?? (granted && offersPush !== false);
     // The permission is read only while the consent is granted (null otherwise).
-    const showOsOff = permission !== null && permission.access !== 'allowed';
+    const osOff =
+      permission?.access === 'askable' || permission?.access === 'blocked'
+        ? permission.access
+        : null;
 
     let control: React.ReactNode;
     if (consent.data !== undefined) {
@@ -141,18 +173,30 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
           {control}
         </View>
 
-        {showOsOff && (
+        {osOff !== null && (
           <View style={styles.osOff}>
             <OsOffNotice testID='favorite-back-settings-os-off' withHint={false} />
-            <Button
-              testID='favorite-back-settings-open'
-              variant='outline'
-              size='lg'
-              fullWidth
-              onPress={handleOpenSettings}
-            >
-              {t('favoriteBack.osOff.openSettings')}
-            </Button>
+            {osOff === 'askable' ? (
+              <Button
+                testID='favorite-back-settings-allow'
+                variant='outline'
+                size='lg'
+                fullWidth
+                onPress={handleAllow}
+              >
+                {t('favoriteBack.osOff.allow')}
+              </Button>
+            ) : (
+              <Button
+                testID='favorite-back-settings-open'
+                variant='outline'
+                size='lg'
+                fullWidth
+                onPress={handleOpenSettings}
+              >
+                {t('favoriteBack.osOff.openSettings')}
+              </Button>
+            )}
           </View>
         )}
       </View>

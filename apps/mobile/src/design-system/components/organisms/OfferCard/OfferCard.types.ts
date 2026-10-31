@@ -6,7 +6,8 @@
 import { TUNIS_TIME_ZONE } from '@/utils/tunisCalendar';
 
 import type { OfferListItem } from '@/features/offers/types';
-import type { ViewStyle, ImageStyle } from 'react-native';
+import type { ComponentRef, Ref } from 'react';
+import type { ImageStyle, View, ViewStyle } from 'react-native';
 
 /**
  * Mascot strip variant — maps to the four HomeScreen offer sections
@@ -131,6 +132,12 @@ export interface OfferCardProps {
    * Callback when favorite button is pressed
    */
   onFavorite?: (offer: OfferListItem) => void;
+
+  /**
+   * The favorite button, for the caller to send a screen reader's focus back
+   * to it (the first-save consent sheet does on close, DESIGN.md §13.5).
+   */
+  favoriteButtonRef?: Ref<ComponentRef<typeof View>>;
 
   /**
    * Callback when establishment name is pressed

@@ -13,7 +13,7 @@ import { Text } from '@/design-system/components/atoms';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
-const { base: sp, radius } = spacingTokens;
+const { base: sp, radius, sizing } = spacingTokens;
 const { base } = colorTokens;
 const INK = base.accent[700];
 
@@ -25,7 +25,7 @@ const WentFastNoticeComponent: React.FC<WentFastNoticeProps> = ({ isSaved }) => 
   const { t } = useTranslation();
   return (
     <View style={styles.notice} accessible testID='went-fast-notice'>
-      <IoniconsIcon name='flash-outline' color={INK} size={20} />
+      <IoniconsIcon name='flash-outline' color={INK} size={sizing.icon.md} />
       <View style={styles.text}>
         <Text variant='cardTitle' style={styles.title} accessibilityRole='header'>
           {t('favoriteBack.wentFast.title')}

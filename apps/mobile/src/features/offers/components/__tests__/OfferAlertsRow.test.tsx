@@ -5,12 +5,14 @@
  * preference (`PUT /favorites/:id { preferences: { pushNotifications } }`),
  * at once, and goes back with a translated toast when the write fails.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
 import { ThemeProvider } from '../../../../design-system/providers';
 import en from '../../../../i18n/locales/en.json';
+import { favoriteKeys } from '@/features/favorites/hooks/favoriteKeys';
+
 import { OfferAlertsRow } from '../OfferAlertsRow';
 
 const mockShow = jest.fn();
@@ -84,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   queryClient.clear();
+  onlineManager.setOnline(true);
 });
 
 const theSwitch = () => screen.getByRole('switch', { name: en.favoriteBack.offerAlerts.title });
@@ -232,5 +235,74 @@ describe('OfferAlertsRow - the toggle', () => {
     );
     expect(theSwitch().props['value']).toBe(true);
     expect(theSwitch().props['disabled']).toBe(false);
+  });
+
+  it('offline, fails at once: the switch goes back and the toast shows (nothing waits for a reconnect)', async () => {
+    renderRow();
+    await screen.findByTestId('offer-alerts-switch');
+    // What axios answers with no network.
+    mockUpdate.mockRejectedValue(
+      Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }),
+    );
+    onlineManager.setOnline(false);
+
+    fireEvent(theSwitch(), 'valueChange', false);
+
+    await waitFor(() => expect(mockShow).toHaveBeenCalledTimes(1));
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockShow).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', text1: en.favorites.failedToUpdate }),
+    );
+    expect(theSwitch().props['value']).toBe(true);
+    expect(theSwitch().props['disabled']).toBe(false);
+  });
+});
+
+describe('OfferAlertsRow - a favourite removed elsewhere (web, another phone)', () => {
+  /** The backend's 404 for a favourite that no longer exists, as apiClient passes it on. */
+  const favoriteGone = () =>
+    Object.assign(new Error('Request failed with status code 404'), {
+      response: {
+        status: 404,
+        data: { status: 404, code: 'FAVORITE_NOT_FOUND', message: 'gone', errorId: 'e-1' },
+      },
+    });
+
+  it('hides the row, refreshes the favourites and says it is no longer saved, not "check your connection"', async () => {
+    renderRow();
+    await screen.findByTestId('offer-alerts-switch');
+    const ids = favoriteKeys.ids();
+    queryClient.setQueryData(ids, { ids: [OFFER_ID] });
+    mockUpdate.mockRejectedValue(favoriteGone());
+    // The refetch is slow: the row hides at once all the same, not when it lands.
+    mockGetCheck.mockReturnValue(new Promise(() => undefined));
+
+    fireEvent(theSwitch(), 'valueChange', false);
+
+    await waitFor(() => expect(screen.queryByTestId('offer-alerts-row')).not.toBeOnTheScreen());
+    expect(queryClient.getQueryState(ids)?.isInvalidated).toBe(true);
+    expect(mockShow).toHaveBeenCalledTimes(1);
+    expect(mockShow).toHaveBeenCalledWith(
+      expect.objectContaining({ text1: en.favoriteBack.offerAlerts.notSaved }),
+    );
+    expect(mockShow).not.toHaveBeenCalledWith(
+      expect.objectContaining({ text2: en.favorites.checkConnection }),
+    );
+  });
+
+  it('a 404 with another code is still a failed update, put back', async () => {
+    renderRow();
+    await screen.findByTestId('offer-alerts-switch');
+    mockUpdate.mockRejectedValue(
+      Object.assign(new Error('404'), { response: { status: 404, data: {} } }),
+    );
+
+    fireEvent(theSwitch(), 'valueChange', false);
+
+    await waitFor(() => expect(mockShow).toHaveBeenCalledTimes(1));
+    expect(mockShow).toHaveBeenCalledWith(
+      expect.objectContaining({ text2: en.favorites.checkConnection }),
+    );
+    expect(theSwitch().props['value']).toBe(true);
   });
 });

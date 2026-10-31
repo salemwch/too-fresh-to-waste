@@ -3352,6 +3352,37 @@ MD migration (emoji state icons, its own button style) and keeps that look:
 - Everything is read again when the app comes back from the settings, and, while
   location is off, when the Android notification shade closes.
 
+**E46. "Saved offer is back" alerts: the consent sheet, "It went fast" and the
+alerts row.** `OPEN 2026-10-31` Mobile only. Consent sheet concept B (owner
+pick, `.claude/work/notification-engine-favourite-back.md`). Recorded under §20:
+every colour, spacing, radius and shadow is an existing token, and each size
+maps to an existing one except the drag handle.
+
+- **Consent sheet** (`FavoriteBackSheet`): a bottom sheet on `surface` over the
+  `overlay.dark` scrim, top corners `radius.xl` (16),
+  `shadowTokens.component.modal.sheet`, sides `lg` padding. Each promise sits in
+  a `primaryContainer` circle of 40 (`sizing.avatar.md`) holding a 20 icon
+  (`sizing.icon.md`); the "you're set" check is a circle of 48
+  (`sizing.avatar.lg`) holding a 24 icon (`sizing.icon.lg`). Buttons are the
+  `lg` Button size; the handle row keeps a 44 touch target
+  (`touchTarget.minimum`).
+- **Drag handle 32 x 4, `radius.full`, `outlineVariant`: the exception.** No
+  size token covers a handle. 32 x 4 is Material 3's drag handle; the six older
+  sheets and modals (charity donation, leaderboard privacy, prize info, discount
+  claim, spot locked in, winner celebration) draw 40 x 4 and are not migrated. A
+  third size is not allowed: a new sheet takes 32 x 4, and a token is added the
+  first time code shares it.
+- **"It went fast"** (`WentFastNotice`, OfferDetails opened from the push when
+  the offer ran out of bags while open): the §2.5 coral tint, `accent[50]` with
+  a 1px `accent[200]` border and `accent[700]` title and icon (5.39 on
+  `accent[50]`), body in `neutral[900]` (15.04); `radius.lg`, `md` padding, `sm`
+  gap, a 20 icon (`sizing.icon.md`), `cardTitle` and `body.small`.
+- **Alerts row** (`OfferAlertsRow`, on a saved offer while consent is granted):
+  `body.medium` semibold title in `neutral[900]`, `body.small` hint in
+  `neutral[700]` (6.19 on white), a native Switch on the `neutral[300]` /
+  `primary[500]` track with a `neutral[0]` thumb; the row is at least 56 tall
+  (`touchTarget.large`), `md` gap and top margin.
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does
@@ -3535,3 +3566,4 @@ deliberate decision from a drift.
 | 2026-10-28 | §19-E44 and §16: checkout has no dead ends. The delivery map is shown at once and the point can be set by hand (GPS only pre-fills it; refused, blocked and no-fix each say so with their action); leaving is blocked only while the order is being placed; a gone offer and a failed load are told apart, with "See other offers" or "Retry".                                                                                                                                                                                                                                                                                                                                                             |
 | 2026-10-28 | §19-E44: the delivery point's location states read each platform as it is. Approximate (Android coarse only, iOS Precise off) moves the map near the user without setting the point, with "Use precise location" or "Open settings"; restricted says location is not available on this phone and offers nothing. Android asks for precise and approximate together.                                                                                                                                                                                                                                                                                                                                        |
 | 2026-10-28 | §3.1, §3.4, §3.5: mobile type system (owner decision). Inter, Comfortaa (titles 20px and up) and Noto Sans Arabic bundled, one file per weight; every text by role through the `Text` atom (new roles screenTitle, sectionTitle, cardTitle, button, price, priceLarge, priceOriginal, number, stat), numbers tabular. Fraunces and Bebas Neue retired (§19-E40, E43, E44 typography superseded).                                                                                                                                                                                                                                                                                                           |
+| 2026-10-31 | §19-E46 opened: the "saved offer is back" consent sheet, the "It went fast" notice and the per-offer alerts row (mobile), recorded under §20 against existing tokens: promise circle 40 = `sizing.avatar.md`, check circle 48 = `sizing.avatar.lg`, row height 56 = `touchTarget.large`. The sheet's 32 x 4 drag handle (Material 3) is the one exception; six older sheets keep 40 x 4.                                                                                                                                                                                                                                                                                                                   |

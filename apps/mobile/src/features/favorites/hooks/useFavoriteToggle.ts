@@ -38,7 +38,10 @@ import {
   NEARBY_OFFERS_QUERY_ROOT,
   OFFERS_QUERY_ROOT,
 } from '@/features/offers/hooks/offerQueryRoots';
-import { favoriteBackPrompt } from '@/features/notifications/services/favoriteBackPrompt';
+import {
+  favoriteBackPrompt,
+  type FocusReturn,
+} from '@/features/notifications/services/favoriteBackPrompt';
 import { offlineWriteQueue } from '@/services/OfflineWriteQueue';
 import { apiErrorCodeOf, httpStatusOf } from '@/utils/errorChain';
 import { ERROR_TOAST_STAYS, SUCCESS_TOAST_MS } from '@/utils/toastTiming';
@@ -95,7 +98,16 @@ function showFavorite(queryClient: QueryClient, offerId: string, isFavorite: boo
   }
 }
 
-export const useFavoriteToggle = (offerId: string, offerName?: string, offerImage?: string) => {
+/**
+ * @param returnFocus the heart that toggles: the first-save consent sheet
+ *   sends a screen reader's focus back to it on close.
+ */
+export const useFavoriteToggle = (
+  offerId: string,
+  offerName?: string,
+  offerImage?: string,
+  returnFocus?: FocusReturn,
+) => {
   const queryClient = useQueryClient();
   const navigation = useNavigation();
   const { t } = useTranslation();
@@ -239,7 +251,9 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
           void offlineWriteQueue.flush();
           if (isFavoriteNext) {
             showSaved();
-            favoriteBackPrompt.request();
+            // The sheet may ask before the flush confirms (PLAN.md decision 1):
+            // a save that then fails stays queued and is sent again.
+            favoriteBackPrompt.request(returnFocus);
           }
           return;
         }
@@ -269,10 +283,20 @@ export const useFavoriteToggle = (offerId: string, offerName?: string, offerImag
       if (isFavoriteNext) {
         showSaved();
         // Saved online: the first-save consent sheet may ask (it decides).
-        favoriteBackPrompt.request();
+        favoriteBackPrompt.request(returnFocus);
       }
     },
-    [isPending, mutateAsync, queryClient, navigation, offerId, offerName, offerImage, t],
+    [
+      isPending,
+      mutateAsync,
+      queryClient,
+      navigation,
+      offerId,
+      offerName,
+      offerImage,
+      returnFocus,
+      t,
+    ],
   );
 
   const toggle = useCallback(() => write(!isFavorite), [write, isFavorite]);

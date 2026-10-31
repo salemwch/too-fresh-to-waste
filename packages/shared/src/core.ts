@@ -28,6 +28,7 @@ export * from './utils/deliveryFee';
 export * from './utils/order.utils';
 export * from './utils/order-issue.utils';
 export * from './utils/format.utils';
+export * from './utils/offer-price-cases';
 export * from './utils/date.utils';
 export * from './utils/api.utils';
 export * from './utils/api-error';

@@ -181,7 +181,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
         });
         setPreferences(updated);
       } catch (err) {
-        setPreferences(preferences); // rollback
+        // Roll back only the master switch: a saved-offer alerts answer that
+        // landed meanwhile has already been mirrored into `channels`.
+        const before = preferences.globalPushEnabled;
+        setPreferences(current => (current ? { ...current, globalPushEnabled: before } : current));
         Logger.error(
           'Failed to update push toggle',
           undefined,
@@ -244,6 +247,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
                   </Text>
                 </View>
                 <Switch
+                  testID='settings-push-switch'
                   value={pushEnabled}
                   onValueChange={value => {
                     void handleTogglePush(value);

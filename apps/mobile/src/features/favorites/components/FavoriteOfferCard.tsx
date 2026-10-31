@@ -13,7 +13,8 @@
  * never disagree.
  */
 
-import React, { memo, useCallback } from 'react';
+import React, { memo, useCallback, useRef, type ComponentRef } from 'react';
+import type { View } from 'react-native';
 
 import { OfferCard } from '@/design-system/components/organisms';
 
@@ -41,7 +42,9 @@ const FavoriteOfferCardComponent: React.FC<Omit<OfferCardProps, 'onFavorite'>> =
 
   // isFavorite comes back from the same hook that writes it, so the read and
   // the optimistic patch can never disagree.
-  const { toggle, isFavorite } = useFavoriteToggle(offer.id, offer.title, offer.image);
+  // The heart, where the first-save consent sheet sends focus back on close.
+  const heartRef = useRef<ComponentRef<typeof View>>(null);
+  const { toggle, isFavorite } = useFavoriteToggle(offer.id, offer.title, offer.image, heartRef);
 
   const handleFavoritePress = useCallback(() => {
     void toggle();
@@ -52,6 +55,7 @@ const FavoriteOfferCardComponent: React.FC<Omit<OfferCardProps, 'onFavorite'>> =
       {...props}
       isFavorite={isFavorite}
       onFavorite={handleFavoritePress}
+      favoriteButtonRef={heartRef}
       // ❌ DON'T disable entire card during toggle - useFavoriteToggle has race condition protection
       disabled={props.disabled ?? false}
     />

@@ -1,5 +1,5 @@
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import {
@@ -10,11 +10,22 @@ import {
 /**
  * The phone's notification permission for a screen that shows it, read when
  * the screen gains focus and when the app comes back (the user changes it in
- * the phone's settings, outside the app). Null while disabled, before the
- * first read lands, or when the read fails: callers then show nothing.
+ * the phone's settings, outside the app), and when the caller asks (after
+ * Android's dialog). `permission` is null while disabled, before the first
+ * read lands, or when the read fails: callers then show nothing.
  */
-export function useNotificationPermission(enabled: boolean): NotificationPermission | null {
+export function useNotificationPermission(enabled: boolean): {
+  permission: NotificationPermission | null;
+  refresh: () => void;
+} {
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   const refresh = useCallback(() => {
     let live = true;
@@ -42,5 +53,11 @@ export function useNotificationPermission(enabled: boolean): NotificationPermiss
     };
   }, [enabled, refresh]);
 
-  return enabled ? permission : null;
+  const reread = useCallback(() => {
+    void readNotificationPermission().then(next => {
+      if (mountedRef.current) setPermission(next);
+    });
+  }, []);
+
+  return { permission: enabled ? permission : null, refresh: reread };
 }

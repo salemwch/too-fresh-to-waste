@@ -1,3 +1,4 @@
+import { formatOfferPrice } from '@foodwaste/shared';
 import { CommonActions, StackActions, usePreventRemove } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
@@ -606,7 +607,8 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
       deliveryFee: feeQuote ?? 0,
     });
   const currency = offer?.pricing?.currency ?? 'TND';
-  const money = (amount: number): string => `${amount.toFixed(2)} ${currency}`;
+  // The offer's prices as OfferDetails and the push print them.
+  const money = (amount: number): string => formatOfferPrice(amount, currency);
 
   const handleSuccessModalDismiss = useCallback(() => {
     setSuccessModalVisible(false);

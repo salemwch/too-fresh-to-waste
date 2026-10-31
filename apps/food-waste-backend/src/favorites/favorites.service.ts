@@ -816,16 +816,14 @@ export class FavoritesService {
   }
 
   /**
-   * Whether the user's favourite for this item is active.
-   *
-   * A failure is thrown, never answered as `false`: the app reads this before
-   * replaying a queued favourite, and a false "not a favourite" would make it
-   * drop a queued removal as already done (mobile `favoritesService.setFavorite`).
-   */
-  /**
    * The caller's own active favourite of one item: its id and whether its push
    * alerts are on. A favourite stored without `preferences.pushNotifications`
    * reads as on, the schema default the engine applies too.
+   *
+   * A failure is thrown, never answered as `{ isFavorite: false }`: the app
+   * reads this before replaying a queued favourite, and a false "not a
+   * favourite" would make it drop a queued removal as already done (mobile
+   * `favoritesService.setFavorite`).
    */
   async checkIsFavorite(
     userId: string,
