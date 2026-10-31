@@ -8,8 +8,8 @@ the reasons behind its shape.
 ## 1. One component, one look
 
 Every offer row (Home, Search, Favorites) uses the same card, so the rows cannot
-drift apart. The card has one look per orientation; nothing else switches its
-style.
+drift apart. The card has one look, the image above the content; nothing
+switches its style.
 
 It once declared `variant` (`nearby`, `featured`, `surprise`, `default`) and
 `layout` (`compact`, `standard`, `detailed`) props. The card never read them, so
@@ -20,8 +20,6 @@ test that sees it.
 
 What does vary, and why:
 
-- **`orientation`** - `vertical` puts the image above the content, `horizontal`
-  beside it (120 wide, square). `createStyles` is the only place that reads it.
 - **Mascot strip** (`mascotVariant` + `mascotCopy`) - each Home section has its
   own colour and bag mascot. The copy comes from the caller's `t()`, so the
   design-system component stays out of the app's i18n instance.
@@ -67,11 +65,33 @@ fallback state reset when a recycled cell gets a new image.
 
 The whole card is one button with a translated, generated label (title, shop,
 price, discount, distance, pickup day and window, stock or start time). The
-pickup clause omits the clock emoji. The shop name is a button only when a
-caller passes `onEstablishmentPress`; none does today, so it is exposed as text.
+pickup clause omits the clock emoji. The shop name is plain text, never a button
+inside the card button (see decision 8).
 
 ## 7. Performance
 
 The card is wrapped in `React.memo`; derived values and handlers use `useMemo`
-and `useCallback`. The memo holds only when the caller passes stable handlers
-and styles, as `HomeOfferSection` does.
+and `useCallback`. The StyleSheet is built in a `useMemo` keyed on what it reads
+(`theme`, `imageAspectRatio`), not on every render. The memo holds only when the
+caller passes stable handlers and styles, as `HomeOfferSection` does.
+
+## 8. Decision 2026-11-01: four more props removed, styles memoised
+
+Owner call, after the `variant` / `layout` removal turned up four more items.
+
+- **`orientation` removed**, with the horizontal branch and its styles. No
+  screen passed `'horizontal'`; every card is the vertical card, and a dead
+  branch is code that ships, needs tests and can drift. Rejected: keeping it
+  "for later" - a future horizontal card gets designed and tested when a screen
+  needs it.
+- **`onEstablishmentPress` removed.** No caller passed it. The whole card is
+  already one tap target to the offer; a second target nested inside it is an
+  inner button a screen reader has to reach on its own and a small, competing
+  touch area. The name is now plain text (it was a disabled `Pressable`). Its
+  two a11y strings (`offers.a11yViewEstablishment`,
+  `offers.a11yEstablishmentHint`) went with it, in en / fr / ar.
+- **`loading` removed.** No caller passed it, and it only blocked the press
+  handlers. List loading is `SkeletonOfferCard` (mobile rule 4), not a card
+  prop.
+- **`createStyles` memoised** (performance rule 1: no new allocations per
+  render). It used to build a new StyleSheet on every render of every card.

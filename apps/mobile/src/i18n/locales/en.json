@@ -535,8 +535,6 @@
     "removeFromFavorites": "Remove from favorites",
     "opensAt": "Opens at {{time}}",
     "expired": "EXPIRED",
-    "a11yEstablishmentHint": "Opens establishment details",
-    "a11yViewEstablishment": "View {{name}}",
     "a11yAddFavorite": "Add to favorites",
     "a11yAddFavoriteHint": "Adds this offer to your favorites",
     "a11yRemoveFavorite": "Remove from favorites",

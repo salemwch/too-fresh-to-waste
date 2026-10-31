@@ -579,8 +579,6 @@
     "removeFromFavorites": "إزالة من المفضلة",
     "opensAt": "يفتح في {{time}}",
     "expired": "منتهي",
-    "a11yEstablishmentHint": "يفتح تفاصيل المتجر",
-    "a11yViewEstablishment": "عرض {{name}}",
     "a11yAddFavorite": "إضافة إلى المفضلة",
     "a11yAddFavoriteHint": "يضيف هذا العرض إلى مفضلتك",
     "a11yRemoveFavorite": "إزالة من المفضلة",

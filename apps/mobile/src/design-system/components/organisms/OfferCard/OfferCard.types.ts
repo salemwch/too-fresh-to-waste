@@ -15,11 +15,6 @@ import type { ImageStyle, View, ViewStyle } from 'react-native';
 export type MascotVariant = 'urgent' | 'hottest' | 'today' | 'tomorrow';
 
 /**
- * Card orientation for flexible layouts
- */
-type OfferCardOrientation = 'vertical' | 'horizontal';
-
-/**
  * Core OfferCard props
  */
 export interface OfferCardProps {
@@ -28,13 +23,6 @@ export interface OfferCardProps {
    * Offer data from backend API
    */
   offer: OfferListItem;
-
-  // ==================== Orientation ====================
-  /**
-   * Card orientation
-   * @default 'vertical'
-   */
-  orientation?: OfferCardOrientation;
 
   // ==================== Display Options ====================
   /**
@@ -90,23 +78,12 @@ export interface OfferCardProps {
    */
   favoriteButtonRef?: Ref<ComponentRef<typeof View>>;
 
-  /**
-   * Callback when establishment name is pressed
-   */
-  onEstablishmentPress?: (establishmentId: string) => void;
-
   // ==================== State ====================
   /**
    * Whether this offer is in user's favorites
    * @default false
    */
   isFavorite?: boolean;
-
-  /**
-   * Show loading skeleton
-   * @default false
-   */
-  loading?: boolean;
 
   /**
    * Disable all interactions

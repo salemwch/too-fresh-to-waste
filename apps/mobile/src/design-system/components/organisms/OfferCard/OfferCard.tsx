@@ -3,7 +3,7 @@
  * Production-ready reusable card for displaying food waste offers
  *
  * Features:
- * - One look per orientation (vertical, horizontal), plus an optional mascot strip
+ * - One look (image above content), plus an optional mascot strip
  * - Edge case handling (missing images, long text, zero stock)
  * - Full accessibility support
  * - Performance optimized with React.memo
@@ -271,7 +271,6 @@ const LineReserve = ({
  */
 const OfferCardComponent: React.FC<OfferCardProps> = ({
   offer,
-  orientation = 'vertical',
   showEstablishment = true,
   showPickupTime = true,
   showDistance = true,
@@ -281,9 +280,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   onPress,
   onFavorite,
   favoriteButtonRef,
-  onEstablishmentPress,
   isFavorite = false,
-  loading = false,
   disabled = false,
   style,
   imageStyle,
@@ -296,7 +293,9 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
-  const styles = createStyles(theme, orientation, imageAspectRatio);
+  // Built once per theme and ratio, not per render: a fresh StyleSheet each
+  // render is a new allocation for every card in every row.
+  const styles = useMemo(() => createStyles(theme, imageAspectRatio), [theme, imageAspectRatio]);
 
   // ==================== Image shimmer placeholder ====================
   const [isImageLoaded, setIsImageLoaded] = useState(false);
@@ -381,38 +380,25 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
       Logger.debug('[OfferCard] handleCardPress called', {
         offerId: offer.id,
         disabled,
-        loading,
         hasOnPress: !!onPress,
         isOutOfStock,
         availableQuantity: offer.availableQuantity,
       });
     }
-    if (!disabled && !loading && onPress) {
+    if (!disabled && onPress) {
       onPress(offer);
     }
-  }, [disabled, loading, onPress, offer, isOutOfStock]);
+  }, [disabled, onPress, offer, isOutOfStock]);
 
   const handleFavoritePress = useCallback(
     (event: GestureResponderEvent) => {
       event.stopPropagation();
-      if (!disabled && !loading && onFavorite) {
+      if (!disabled && onFavorite) {
         haptic('selection');
         onFavorite(offer);
       }
     },
-    [disabled, loading, onFavorite, offer],
-  );
-
-  const handleEstablishmentPress = useCallback(
-    (event: GestureResponderEvent) => {
-      event.stopPropagation();
-      if (!disabled && !loading && onEstablishmentPress) {
-        // Note: OfferListItem doesn't expose establishmentId for security
-        // Parent component should navigate using offer.id instead
-        onEstablishmentPress(offer.id);
-      }
-    },
-    [disabled, loading, onEstablishmentPress, offer.id],
+    [disabled, onFavorite, offer],
   );
 
   // ==================== Accessibility ====================
@@ -571,7 +557,9 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   );
 
   /**
-   * Render establishment name with favorite button
+   * The establishment name, as plain text. The whole card is one tap target to
+   * the offer; a second target nested inside it would be an inner button a
+   * screen reader has to reach separately, so the name is not one.
    */
   const renderEstablishment = () => {
     // No name, no line: the text reserve keeps its room, below the text.
@@ -579,40 +567,11 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
 
     return (
       <View style={styles.establishmentRow}>
-        <Pressable
-          onPress={handleEstablishmentPress}
-          disabled={!onEstablishmentPress}
-          /*
-           * Button semantics only when there is actually a handler.
-           *
-           * No caller passes `onEstablishmentPress` today, so this Pressable is
-           * disabled everywhere it renders - a device tap on it falls through
-           * to the card and opens the offer. Advertising
-           * `accessibilityRole='button'` with "View <establishment>" told a
-           * screen-reader user an action existed that does nothing, which is
-           * worse than exposing it as the plain text it currently is.
-           *
-           * When a caller does pass a handler the button semantics and the
-           * hitSlop both apply: the label is a single 20dp line, so
-           * 12 + 20 + 12 brings the touch target to the 44dp minimum without
-           * moving any layout.
-           */
-          {...(onEstablishmentPress
-            ? {
-                accessibilityRole: 'button' as const,
-                accessibilityLabel: t('offers.a11yViewEstablishment', {
-                  name: offer.establishment.name,
-                }),
-                accessibilityHint: t('offers.a11yEstablishmentHint'),
-                hitSlop: { top: 12, bottom: 12, left: 0, right: 0 },
-              }
-            : {})}
-          style={styles.establishmentNameContainer}
-        >
+        <View style={styles.establishmentNameContainer}>
           <Text variant='body.small' color={theme.colors.onSurfaceVariant} numberOfLines={1}>
             {offer.establishment.name}
           </Text>
-        </Pressable>
+        </View>
       </View>
     );
   };
@@ -818,7 +777,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   return (
     <Card
       variant='elevated'
-      pressable={!!onPress && !disabled && !loading}
+      pressable={!!onPress && !disabled}
       pressGuardMs={400}
       onPress={handleCardPress}
       disabled={disabled || (isOutOfStock && !isNotStarted)}
@@ -844,23 +803,17 @@ OfferCardComponent.displayName = 'OfferCard';
 export const OfferCard = memo(OfferCardComponent);
 
 // ==================== Styles ====================
-const createStyles = (
-  theme: ReturnType<typeof useTheme>,
-  orientation: 'vertical' | 'horizontal',
-  imageAspectRatio: number,
-) => {
-  const isHorizontal = orientation === 'horizontal';
-
-  return StyleSheet.create({
+const createStyles = (theme: ReturnType<typeof useTheme>, imageAspectRatio: number) =>
+  StyleSheet.create({
     card: {
       // Fills the height its parent gives it. A carousel row is as tall as its
       // tallest card, so every card in the row ends up one height, wherever the
       // row is (Home, Search, Favorites) - DESIGN.md §13.4. In a vertical list
       // the cell is sized by the card itself, so there is nothing to fill.
       flexGrow: 1,
-      flexDirection: isHorizontal ? 'row' : 'column',
-      minWidth: isHorizontal ? 160 : 170,
-      maxWidth: isHorizontal ? 180 : 270,
+      flexDirection: 'column',
+      minWidth: 170,
+      maxWidth: 270,
       borderRadius: 20,
       padding: 5,
       shadowColor: COLORS.BLACK,
@@ -871,8 +824,8 @@ const createStyles = (
     },
     imageContainer: {
       position: 'relative',
-      width: isHorizontal ? 120 : '100%',
-      aspectRatio: isHorizontal ? 1 : imageAspectRatio,
+      width: '100%',
+      aspectRatio: imageAspectRatio,
       backgroundColor: theme.colors.surfaceVariant,
       borderRadius: 10,
       overflow: 'hidden',
@@ -1072,4 +1025,3 @@ const createStyles = (
       gap: theme.spacing.base.xs,
     },
   });
-};

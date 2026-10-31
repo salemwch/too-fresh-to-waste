@@ -546,8 +546,6 @@
     "removeFromFavorites": "Retirer des favoris",
     "opensAt": "Ouvre à {{time}}",
     "expired": "EXPIRÉ",
-    "a11yEstablishmentHint": "Ouvre les détails du commerce",
-    "a11yViewEstablishment": "Voir {{name}}",
     "a11yAddFavorite": "Ajouter aux favoris",
     "a11yAddFavoriteHint": "Ajoute cette offre à vos favoris",
     "a11yRemoveFavorite": "Retirer des favoris",

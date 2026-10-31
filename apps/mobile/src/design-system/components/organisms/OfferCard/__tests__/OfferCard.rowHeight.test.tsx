@@ -178,7 +178,6 @@ describe('OfferCard text block', () => {
         distance: undefined,
       },
     ],
-    ['the horizontal orientation', { orientation: 'horizontal' }, {}],
     ['a mascot strip', { mascotVariant: 'today', mascotCopy: 'Pick it up today' }, {}],
   ] as const)('keeps the full reserve for %s', (_case, props, overrides) => {
     const full = reserveShape(renderCard());

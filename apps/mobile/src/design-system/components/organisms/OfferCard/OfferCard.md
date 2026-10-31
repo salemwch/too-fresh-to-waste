@@ -4,16 +4,17 @@ Organism that shows one food offer in a row of cards: the Home carousels, Search
 and the Favorites establishment rows. Callers usually render it through
 `FavoriteOfferCard` (`features/favorites`), which adds the favourite toggle.
 
-The card has one look. There are no variants or layouts: the `variant` and
-`layout` props were removed on 2026-11-01 because the card never read them. What
-changes the card is its orientation, the optional mascot strip and the offer
-data itself.
+The card has one look: the image above the content. There are no variants,
+layouts or orientations (removed 2026-11-01, see `ARCHITECTURE.md`). What
+changes the card is the optional mascot strip and the offer data itself.
+
+Loading is not a card prop: a list shows `SkeletonOfferCard` while it loads.
 
 ---
 
 ## What it renders
 
-Top to bottom (vertical orientation):
+Top to bottom:
 
 1. **Image** (`imageAspectRatio`, default `4/3`) with a shimmer until it loads.
    No image means the placeholder image; a failed optimised URL falls back to
@@ -30,7 +31,8 @@ Top to bottom (vertical orientation):
 3. **Text block** with a fixed height (DESIGN.md §13.4):
    - title (two lines at most) with the favourite heart beside it
      (`showFavorite`)
-   - establishment name (`showEstablishment`)
+   - establishment name (`showEstablishment`), plain text: the whole card is the
+     one tap target
    - pickup line: day and window ("Today 10:47 - 00:00"), a dot, then the
      distance (`showPickupTime`, `showDistance`); one line, the time shrinks
      rather than wraps
@@ -44,34 +46,29 @@ Top to bottom (vertical orientation):
 
 The card fills the height its row gives it (`flexGrow: 1`).
 
-**Horizontal orientation** (`orientation='horizontal'`) lays the image (120
-wide, square) beside the content instead of above it. No screen uses it today.
-
 ---
 
 ## Props
 
 `OfferCard.types.ts` is the source of truth. Every prop it declares is read:
 
-| Prop                                       | Default         | Effect                                                     |
-| ------------------------------------------ | --------------- | ---------------------------------------------------------- |
-| `offer`                                    | required        | `OfferListItem`                                            |
-| `orientation`                              | `'vertical'`    | `'vertical'` or `'horizontal'`                             |
-| `imageAspectRatio`                         | `4/3`           | Image ratio (vertical)                                     |
-| `showEstablishment`                        | `true`          | Logo on the image, name line, its reserve line             |
-| `showPickupTime`                           | `true`          | Pickup line and its reserve line                           |
-| `showDistance`                             | `true`          | Distance on the pickup line                                |
-| `showItemsLeft`                            | `true`          | Items-left badge                                           |
-| `showFavorite`                             | `true`          | Heart beside the title                                     |
-| `isFavorite`                               | `false`         | Filled heart and its screen-reader label                   |
-| `onPress` / `onFavorite`                   | -               | Card tap / heart tap, both receive the offer               |
-| `onEstablishmentPress`                     | -               | Makes the name a button (no caller passes it today)        |
-| `favoriteButtonRef`                        | -               | Ref to the heart, for focus return                         |
-| `disabled` / `loading`                     | `false`         | Both block the press handlers; `loading` shows no skeleton |
-| `mascotVariant` / `mascotCopy`             | -               | Mascot strip, see above                                    |
-| `style` / `imageStyle` / `contentStyle`    | -               | Style overrides                                            |
-| `testID`                                   | `'offer-card'`  | Prefix for the inner test IDs                              |
-| `accessibilityLabel` / `accessibilityHint` | translated text | Overrides of the generated label and hint                  |
+| Prop                                       | Default         | Effect                                         |
+| ------------------------------------------ | --------------- | ---------------------------------------------- |
+| `offer`                                    | required        | `OfferListItem`                                |
+| `imageAspectRatio`                         | `4/3`           | Image ratio                                    |
+| `showEstablishment`                        | `true`          | Logo on the image, name line, its reserve line |
+| `showPickupTime`                           | `true`          | Pickup line and its reserve line               |
+| `showDistance`                             | `true`          | Distance on the pickup line                    |
+| `showItemsLeft`                            | `true`          | Items-left badge                               |
+| `showFavorite`                             | `true`          | Heart beside the title                         |
+| `isFavorite`                               | `false`         | Filled heart and its screen-reader label       |
+| `onPress` / `onFavorite`                   | -               | Card tap / heart tap, both receive the offer   |
+| `favoriteButtonRef`                        | -               | Ref to the heart, for focus return             |
+| `disabled`                                 | `false`         | Blocks the press handlers                      |
+| `mascotVariant` / `mascotCopy`             | -               | Mascot strip, see above                        |
+| `style` / `imageStyle` / `contentStyle`    | -               | Style overrides                                |
+| `testID`                                   | `'offer-card'`  | Prefix for the inner test IDs                  |
+| `accessibilityLabel` / `accessibilityHint` | translated text | Overrides of the generated label and hint      |
 
 The card is disabled when it is sold out (and has started). Its screen-reader
 label is built from translated strings: title, shop, price, discount, distance,
