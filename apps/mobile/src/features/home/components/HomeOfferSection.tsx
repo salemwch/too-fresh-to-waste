@@ -53,8 +53,6 @@ interface HomeOfferSectionProps {
   emptyMessage: string;
   /** Subtext to show below empty message */
   emptySubtext: string;
-  /** Card variant for styling */
-  variant?: 'featured' | 'default';
   /** Test ID prefix for testing */
   testIDPrefix: string;
   /** Bag mascot strip variant — passed through to each OfferCard in the section */
@@ -100,7 +98,6 @@ const offerKeyExtractor = (item: OfferListItem): string => item.id;
  *   onOfferPress={handleOfferPress}
  *   emptyMessage="No urgent deals right now"
  *   emptySubtext="Offers expiring within 1 hour will appear here"
- *   variant="featured"
  *   testIDPrefix="urgent"
  * />
  * ```
@@ -115,7 +112,6 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
   onSeeAllPress,
   emptyMessage,
   emptySubtext,
-  variant = 'default',
   testIDPrefix,
   mascotVariant,
   mascotCopy,
@@ -179,7 +175,6 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
     ({ item }: { item: OfferListItem }) => (
       <FavoriteOfferCard
         offer={item}
-        variant={variant}
         imageAspectRatio={1.8}
         onPress={handleOfferPress}
         testID={`${testIDPrefix}-offer-${item.id}`}
@@ -188,7 +183,7 @@ const HomeOfferSectionComponent: React.FC<HomeOfferSectionProps> = ({
         {...(mascotCopy != null ? { mascotCopy } : {})}
       />
     ),
-    [variant, handleOfferPress, testIDPrefix, mascotVariant, mascotCopy, cardStyle],
+    [handleOfferPress, testIDPrefix, mascotVariant, mascotCopy, cardStyle],
   );
 
   // ============================================================================

@@ -75,20 +75,13 @@ describe('HOME_OFFER_SECTIONS', () => {
     });
   });
 
-  it('reuses the shared display config rather than redefining variants', () => {
+  it('reuses the shared section config rather than redefining it', () => {
     expect(HOME_OFFER_SECTIONS.map(s => s.section)).toEqual([
       OFFER_SECTIONS.urgent,
       OFFER_SECTIONS.hottest,
       OFFER_SECTIONS.pickupToday,
       OFFER_SECTIONS.pickupTomorrow,
     ]);
-  });
-
-  // Only the urgent carousel is visually promoted; the rest are peers.
-  it('features only the urgent section', () => {
-    const featured = HOME_OFFER_SECTIONS.filter(s => s.section.variant === 'featured');
-
-    expect(featured.map(s => s.id)).toEqual(['urgentOffers']);
   });
 });
 

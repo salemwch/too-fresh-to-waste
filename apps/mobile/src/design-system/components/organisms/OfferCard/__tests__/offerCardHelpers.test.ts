@@ -1,5 +1,5 @@
 /**
- * OfferCard pure helpers — formatPickupTime, formatDistance, formatStartTime.
+ * OfferCard pure helpers - formatPickupTime, formatDistance, formatStartTime.
  *
  * These render on every offer card in the app. A formatting bug shows wrong
  * pickup times or distances to every user on every screen.
@@ -20,7 +20,7 @@ describe('formatPickupTime', () => {
     expect(formatPickupTime(slots)).toBe('14:00 - 16:00');
   });
 
-  it('ignores later slots — only the first matters', () => {
+  it('ignores later slots - only the first matters', () => {
     const slots = [
       { startTime: '09:30', endTime: '11:00' },
       { startTime: '15:00', endTime: '17:00' },

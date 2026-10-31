@@ -10,33 +10,14 @@ import type { ComponentRef, Ref } from 'react';
 import type { ImageStyle, View, ViewStyle } from 'react-native';
 
 /**
- * Mascot strip variant — maps to the four HomeScreen offer sections
+ * Mascot strip variant - maps to the four HomeScreen offer sections
  */
 export type MascotVariant = 'urgent' | 'hottest' | 'today' | 'tomorrow';
-
-/**
- * Card variant determines visual emphasis and badge display
- */
-type OfferCardVariant = 'nearby' | 'featured' | 'surprise' | 'default';
-
-/**
- * Card layout determines overall structure and sizing
- */
-type OfferCardLayout = 'compact' | 'standard' | 'detailed';
 
 /**
  * Card orientation for flexible layouts
  */
 type OfferCardOrientation = 'vertical' | 'horizontal';
-
-/**
- * Badge configuration for overlay indicators
- */
-interface OfferBadge {
-  label: string;
-  variant?: 'default' | 'success' | 'warning' | 'error' | 'info';
-  icon?: React.ReactNode;
-}
 
 /**
  * Core OfferCard props
@@ -48,19 +29,7 @@ export interface OfferCardProps {
    */
   offer: OfferListItem;
 
-  // ==================== Variant & Layout ====================
-  /**
-   * Visual variant controlling badges and emphasis
-   * @default 'default'
-   */
-  variant?: OfferCardVariant;
-
-  /**
-   * Card layout affecting size and detail level
-   * @default 'standard'
-   */
-  layout?: OfferCardLayout;
-
+  // ==================== Orientation ====================
   /**
    * Card orientation
    * @default 'vertical'
@@ -93,28 +62,10 @@ export interface OfferCardProps {
   showItemsLeft?: boolean;
 
   /**
-   * Show discount percentage badge
-   * @default true
-   */
-  showDiscountBadge?: boolean;
-
-  /**
-   * Show custom badges (e.g., "NEW", "SUPERMARKET")
-   * @default []
-   */
-  badges?: OfferBadge[];
-
-  /**
    * Show favorite button
    * @default true
    */
   showFavorite?: boolean;
-
-  /**
-   * Maximum lines for title
-   * @default 2
-   */
-  titleLines?: number;
 
   /**
    * Image aspect ratio
@@ -197,7 +148,7 @@ export interface OfferCardProps {
   accessibilityHint?: string;
 
   /**
-   * Bag mascot strip variant — shows the personality strip below the photo.
+   * Bag mascot strip variant - shows the personality strip below the photo.
    * Maps to the four HomeScreen sections: urgent, hottest, today, tomorrow.
    * Omit for cards rendered outside those sections (e.g., favorites, search).
    */
@@ -274,7 +225,7 @@ export const formatDistance = (
 
 /**
  * Helper function to format the start time for not-yet-started offers.
- * Stored times are "display times" (Tunisia local) stored as UTC — extract UTC components directly.
+ * Stored times are "display times" (Tunisia local) stored as UTC - extract UTC components directly.
  *
  * @param availableFrom - ISO timestamp of when the offer starts
  * @returns Formatted "HH:MM" string or null on error

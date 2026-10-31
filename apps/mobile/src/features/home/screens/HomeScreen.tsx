@@ -580,7 +580,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
               onSeeAllPress={handleSeeAll}
               emptyMessage={t(config.emptyKey)}
               emptySubtext={t(config.subtextKey)}
-              variant={config.section.variant}
               testIDPrefix={config.section.testIDPrefix}
               mascotVariant={config.mascotVariant}
               mascotCopy={t(config.mascotCopyKey)}

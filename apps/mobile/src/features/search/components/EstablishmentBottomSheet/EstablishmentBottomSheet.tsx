@@ -133,8 +133,6 @@ export const EstablishmentBottomSheet: React.FC<EstablishmentBottomSheetProps> =
       return (
         <FavoriteOfferCard
           offer={offerData}
-          variant='default'
-          layout='compact'
           imageAspectRatio={2.2}
           onPress={() => onOfferPress(offer._id)}
           testID={`est-offer-${offer._id}`}

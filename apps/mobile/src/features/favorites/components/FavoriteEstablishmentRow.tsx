@@ -81,7 +81,6 @@ export const FavoriteEstablishmentRow = React.memo(
         return (
           <FavoriteOfferCard
             offer={item.offer}
-            variant='default'
             imageAspectRatio={1.8}
             onPress={onOfferPress}
             testID={`favorite-offer-${item.offer.id}`}

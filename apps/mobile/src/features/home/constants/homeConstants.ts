@@ -67,28 +67,24 @@ export const HOME_STORAGE_KEYS = {
 // ============================================================================
 
 /**
- * Presentation config for each offer section.
+ * Test identity for each offer section.
  *
- * Only styling/test identity lives here — all user-facing copy comes from the
+ * Only the test ID prefix lives here - all user-facing copy comes from the
  * `home.*` i18n namespace (see HomeScreen), so nothing in this file is ever
  * rendered. Do NOT reintroduce title/empty-state strings here: they would
  * bypass i18n and ship untranslated English to fr/ar users.
  */
 export const OFFER_SECTIONS = {
   urgent: {
-    variant: 'featured' as const,
     testIDPrefix: 'urgent',
   },
   hottest: {
-    variant: 'default' as const,
     testIDPrefix: 'hottest',
   },
   pickupToday: {
-    variant: 'default' as const,
     testIDPrefix: 'pickup-today',
   },
   pickupTomorrow: {
-    variant: 'default' as const,
     testIDPrefix: 'pickup-tomorrow',
   },
 } as const;

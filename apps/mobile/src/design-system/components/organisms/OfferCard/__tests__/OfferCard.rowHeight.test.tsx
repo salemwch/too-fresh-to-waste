@@ -178,12 +178,6 @@ describe('OfferCard text block', () => {
         distance: undefined,
       },
     ],
-    ...(['nearby', 'featured', 'surprise', 'default'] as const).map(
-      variant => [`the ${variant} variant`, { variant }, {}] as const,
-    ),
-    ...(['compact', 'standard', 'detailed'] as const).map(
-      layout => [`the ${layout} layout`, { layout }, {}] as const,
-    ),
     ['the horizontal orientation', { orientation: 'horizontal' }, {}],
     ['a mascot strip', { mascotVariant: 'today', mascotCopy: 'Pick it up today' }, {}],
   ] as const)('keeps the full reserve for %s', (_case, props, overrides) => {

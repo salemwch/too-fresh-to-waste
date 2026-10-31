@@ -3,7 +3,7 @@
  * Production-ready reusable card for displaying food waste offers
  *
  * Features:
- * - Configurable variants (nearby, featured, surprise, default)
+ * - One look per orientation (vertical, horizontal), plus an optional mascot strip
  * - Edge case handling (missing images, long text, zero stock)
  * - Full accessibility support
  * - Performance optimized with React.memo
@@ -271,7 +271,6 @@ const LineReserve = ({
  */
 const OfferCardComponent: React.FC<OfferCardProps> = ({
   offer,
-  layout = 'standard',
   orientation = 'vertical',
   showEstablishment = true,
   showPickupTime = true,
@@ -297,7 +296,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
-  const styles = createStyles(theme, orientation, layout, imageAspectRatio);
+  const styles = createStyles(theme, orientation, imageAspectRatio);
 
   // ==================== Image shimmer placeholder ====================
   const [isImageLoaded, setIsImageLoaded] = useState(false);
@@ -548,14 +547,14 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
         </View>
       )}
 
-      {/* Not started overlay — shown instead of sold out when offer hasn't begun */}
+      {/* Not started overlay - shown instead of sold out when offer hasn't begun */}
       {isNotStarted && startTimeText !== null && (
         <View style={styles.notStartedOverlay}>
           <Badge variant='info' size='md' label={t('offers.startsAt', { time: startTimeText })} />
         </View>
       )}
 
-      {/* Sold out overlay — only when truly out of stock, not when not started */}
+      {/* Sold out overlay - only when truly out of stock, not when not started */}
       {isOutOfStock && !isNotStarted && (
         <View style={styles.soldOutOverlay}>
           <Badge variant='error' size='md' label={t('offers.soldOut')} />
@@ -792,7 +791,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
   };
 
   /**
-   * Solid-color personality strip with bag mascot — shown only when mascotVariant is set
+   * Solid-color personality strip with bag mascot - shown only when mascotVariant is set
    */
   const renderMascotStrip = () => {
     if (mascotVariant == null || mascotCopy == null) return null;
@@ -848,7 +847,6 @@ export const OfferCard = memo(OfferCardComponent);
 const createStyles = (
   theme: ReturnType<typeof useTheme>,
   orientation: 'vertical' | 'horizontal',
-  _layout: 'compact' | 'standard' | 'detailed',
   imageAspectRatio: number,
 ) => {
   const isHorizontal = orientation === 'horizontal';

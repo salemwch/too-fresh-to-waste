@@ -135,7 +135,6 @@ export const PlaceOffersBottomSheet: React.FC<PlaceOffersBottomSheetProps> = ({
       return (
         <FavoriteOfferCard
           offer={offerData}
-          variant='default'
           imageAspectRatio={1.4}
           onPress={() => onOfferPress(item.item._id)}
           testID={`place-offer-${item.item._id}`}

@@ -65,7 +65,6 @@ export const EstablishmentOfferRow = React.memo(
       ({ item }: { item: ProximitySearchResult<NearbyOffer> }) => (
         <FavoriteOfferCard
           offer={nearbyOfferToListItem(item)}
-          variant='default'
           imageAspectRatio={1.8}
           onPress={() => onOfferPress(item)}
           testID={`search-offer-${item.item._id}`}
