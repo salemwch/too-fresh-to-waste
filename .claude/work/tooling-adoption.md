@@ -25,10 +25,11 @@ project", best practice always. Each tool lands as its own commit with an ADR in
 
 ## Tasks & Acceptance
 
-- [ ] 1. API contract check: backend integration specs validate response bodies
+- [x] 1. API contract check: backend integration specs validate response bodies
       against `packages/shared/openapi.json` (Ajv, schema from the spec), for
       the routes they already call. Acceptance: a double-wrapped envelope or a
-      missing required field fails a spec; ADR.
+      missing required field fails a spec; ADR. Done 469abe6f (ADR 0001; broken
+      on purpose: double wrap, dropped field, wrong type all fail).
 - [ ] 2. dependency-cruiser: mobile layering (design-system never imports
       features; atoms/molecules never import services, toast, i18n chains),
       known violations baselined, `check:deps` script in lint. Acceptance: a new
@@ -60,3 +61,11 @@ project", best practice always. Each tool lands as its own commit with an ADR in
 ## Open questions
 
 - Non-blocking: the owner installs the Maestro CLI (task 4).
+- Non-blocking (found by task 1, not started): `GET /offers/{id}` sends the raw
+  offer document, including the populated merchant e-mail;
+  `POST /favorites/bulk/add` puts the raw `error.message` in each failed result;
+  the `PATCH /offers/{id}` family has no response DTO; 8 analytics/audit
+  response DTOs have invalid `type:` strings in openapi.json.
+- Non-blocking (found by the OfferCard cleanup): `ThemeProvider` builds a new
+  context value every render, so every `theme`-keyed memo misses when it
+  re-renders; `SkeletonOfferCard` keeps an unused horizontal branch.
