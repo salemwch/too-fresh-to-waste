@@ -670,11 +670,13 @@ In build order; each lists what it depends on.
       stamps `seq + 1` once; the late expiry release, a CANCELLED reactivation,
       an administrator lifting a suspension, a first publication and an un-hide
       stamp nothing; an aborted transaction stamps nothing.
-- [ ] **2. Shared contracts** (packages/shared; none). `favorite_back`, the
-      notification route registry (plan 1A task 5), the consent and open DTOs
-      through the generated types (with their endpoints: consent in plan 1B,
-      open in 1C, since `pnpm generate` reads the running API). Acceptance: the
-      backend spec and the mobile test both fail on a route without a handler.
+- [x] **2. Shared contracts** (packages/shared; none). Done: route registry in
+      plan 1A, consent types `b9ba566c`, open and stats types `8920d207`.
+      `favorite_back`, the notification route registry (plan 1A task 5), the
+      consent and open DTOs through the generated types (with their endpoints:
+      consent in plan 1B, open in 1C, since `pnpm generate` reads the running
+      API). Acceptance: the backend spec and the mobile test both fail on a
+      route without a handler.
 - [x] **3. Delivery** (none). Every device (max 10), per-device results, token
       hashes, `tag` / `apns-collapse-id`, legacy success = one accepted.
       Acceptance: 3 tokens -> 3 sends; an invalid one pruned while the accepted
@@ -713,22 +715,24 @@ In build order; each lists what it depends on.
       holdout 10 / A 50 / B 50 over 10,000 ids lands within 1 point of 10 / 45 /
       45; a weights change starts a new version and assignment is stable inside
       one.
-- [ ] **8. Episodes and waves** (1, 6, 7). `offer_comebacks`, the event handler,
-      the sweep and cron slot, settle, planner, order, size, stops, wave lease.
-      Acceptance: the event twice, plus the sweep -> one episode; a lost event
-      -> the sweep creates it; a superseded `seq` closes; `ceil(bags x 3)` rows
-      in wave 1 in fairness order; a crashed wave resumes without a second row
-      per user; every stop rule.
+- [x] **8. Episodes and waves** (1, 6, 7). Done in plan 1C: `27d8fc2b`,
+      `c8200d68`, `8920d207`, fixes `03150c4a`. `offer_comebacks`, the event
+      handler, the sweep and cron slot, settle, planner, order, size, stops,
+      wave lease. Acceptance: the event twice, plus the sweep -> one episode; a
+      lost event -> the sweep creates it; a superseded `seq` closes;
+      `ceil(bags x 3)` rows in wave 1 in fairness order; a crashed wave resumes
+      without a second row per user; every stop rule.
 - [x] **9. `favorite_back` message** (1, 5). Done in plan 1B (one wording,
       variant B with the A/B PR): `106a67bd`, `eab8fd4a`, types `b9ba566c`,
       fixes `39166aea`. Facts loader, variants A and B in en / fr / ar.
       Acceptance: the REACT table's R and T rows end to end.
-- [ ] **10. Outcomes** (6). Open endpoint, `order.created` after commit,
-      attribution, opt-out kinds, favourite removal, stats. Acceptance: another
-      user's open refused; a second tap not counted; purchase at 2 h 59 counted,
-      3 h 01 not; a favourite removal never counted as an opt-out; a consent
-      revoke at 23 h counted, at 25 h not; held / skipped / failed / unknown /
-      holdout outside every rate.
+- [x] **10. Outcomes** (6). Done in plan 1C: `8920d207`, fixes `03150c4a`; the
+      purchase event became `order.purchased` (owner 2026-10-31). Open endpoint,
+      `order.created` after commit, attribution, opt-out kinds, favourite
+      removal, stats. Acceptance: another user's open refused; a second tap not
+      counted; purchase at 2 h 59 counted, 3 h 01 not; a favourite removal never
+      counted as an opt-out; a consent revoke at 23 h counted, at 25 h not; held
+      / skipped / failed / unknown / holdout outside every rate.
 - [ ] **11. Mobile, Android** (2, 4, 10; the sheet's build waits for the owner's
       concept pick). Consent client, sheet, permission flow, `osPermission`
       reporting, Settings switch and OS-off notice, registry tap routing, open
@@ -1079,6 +1083,101 @@ In build order; each lists what it depends on.
     report). The real-MongoDB Stryker run does not finish within a timebox (as
     in 1A); the fix waves proved each new line by hand-mutation.
   - Spec tasks 4, 5, 6, 7 (settings) and 9 are done.
+- 2026-10-31, plan 1C decisions (episodes, waves, outcomes; commits `27d8fc2b`,
+  `c8200d68`, `8920d207`, fixes `03150c4a`):
+  1. The code lives in `notifications/engine/messages/favorite-back/episodes/`,
+     not `favorites/offer-back/`. Rejected: `FavoritesModule` depending on the
+     engine for one message type, risking a module cycle.
+  2. One one-minute task (`FavoriteBackComebackTask`, slot `30 * * * * *`, one
+     lock) runs discovery and then the waves, with one settings read per tick
+     shared by both. Rejected: two crons, two slots and two locks for one flow.
+  3. The flag-off cutoff is `notification_engine_state` (`_id: 'favorite_back'`,
+     `flagOffSeenAt`):
+     - every tick with the flag off sets `flagOffSeenAt`;
+     - with the flag on, the lookback floor is `max(now - 24 h, flagOffSeenAt)`;
+     - an open episode whose comeback is older than `flagOffSeenAt` ends
+       `flag_off`, so turning the flag off and on drops the backlog.
+
+     Rejected: an env var set by hand, and a first-seen-on time.
+
+  4. "Last told" comes from `notification_sends` (index `send_user_sent`,
+     `{ userId: 1, type: 1, sentAt: -1 }`, partial on `sentAt`). An `unknown`
+     row counts as told (it may have shown). Rejected: a field on the preference
+     document, which would be a second source of truth.
+  5. Planning spends wave places only on people dispatch would send to. One
+     shared source for each rule (`favorite-back-recipient.check.ts`,
+     `capFullOn`) is used by both planning and dispatch, and one 18-row parity
+     table drives both sides. The rules:
+     - consent;
+     - an ACTIVE consumer;
+     - not the owner;
+     - the master push switch and the offers channel;
+     - a live device that is not OS-denied;
+     - no open order on the offer;
+     - daily cap not reached.
+  6. Stop rules, in order:
+     - flag_off / type_disabled;
+     - not_orderable;
+     - pickup_ending;
+     - shop_inactive;
+     - invalid_facts;
+     - max_waves;
+     - nobody_left;
+     - wave_failed, after 5 failed runs in a row.
+
+     `offer_inactive` was dropped: `isOrderableNow` already requires `isActive`
+     and ACTIVE, so a hidden offer stops as `not_orderable`. No wave is planned
+     inside quiet hours: `nextWaveAt` moves to their end, so waves keep their
+     spacing. The wave lease is renewed before each plan, and a planner that
+     lost it plans no one more. A resumed wave counts every row its crashed run
+     left.
+
+  7. Owner, 2026-10-31: a purchase counts on payment, not on creation. The event
+     is `order.purchased`, emitted once and after commit:
+     - by `OrdersService.create` for a cash order: pickup at RESERVED, the
+       pickup chain's confirmed state; delivery at CONFIRMED;
+     - by `KonnectOrderService.handleOrderWebhook` when the payment commits.
+
+     An unpaid, failed, expired or cancelled-before-payment order never credits.
+     A second webhook credits nothing. The 3-hour window is measured from the
+     order's `createdAt`. The latest sent row in the window is credited, and
+     only if it has no purchase yet, so a replay never credits an older push.
+     Rejected: counting orders placed, and counting then reversing.
+
+  8. Owner, 2026-10-31: turning off the offers channel's push counts as an
+     opt-out (`push_disabled`, within 24 h), like the master switch. Both are
+     one atomic write that reads the old value back and emits on a real
+     `true -> false` only.
+  9. An open is kept for the user's own row in dispatching, retry_wait, sent or
+     unknown, since a tap proves the push was shown. It counts toward `opened`
+     only for a row that is or becomes `sent`. Planned, held, skipped, failed,
+     and another user's row answer 404. Other outcomes stay on sent rows.
+     `unknown` rows stay outside every rate.
+  10. Stats (`notification_stats`, TTL 24 months):
+      - `day` is the Tunis date stored as a UTC-midnight Date;
+      - sent rows and their outcomes count on the day of `sentAt`; other ends
+        count on the day they ended;
+      - a failed increment is logged, never thrown.
+
+      `GET /admin/notifications/engine/stats` allows at most 92 days, counting
+      both ends.
+- 2026-10-31, plan 1C gate (post-fix run, `03150c4a`):
+  - build:deps, check:ts, lint, format, docs, knip and the mobile release bundle
+    all exit 0.
+  - Unit: 4,951 passed; `minPassedTests` raised to 4,951.
+  - `test:db:local --forceExit`: 140 of 143 suites. The other 3 are the Redis
+    suites, which pass 50/50 on the throwaway Redis.
+  - Indexes on a scratch database (361 declared, incl. `episode_key`,
+    `episode_due`, `episode_ttl`, `stat_key`, `stat_ttl`, `send_user_sent`):
+    `verify:indexes:strict` reports 0 missing, 0 mismatched, 0 extra.
+  - Stryker, unit run on `wave-order.ts`, `tick-settings.ts` and
+    `engine-stats.dto.ts`: 3 survivors, all equivalent. Two ids in one wave are
+    never equal (`<` vs `<=`), and `ceil(0 x n)` is 0 (`<= 0` vs `< 0`). The
+    real-MongoDB code was proved by red-first tests and by breaking it by hand.
+  - Lenses, run once over `cb78a493..HEAD`: edge 14, deletion 0, claims 5,
+    verification 10. All were fixed in one wave (`03150c4a`) or recorded below
+    as open questions 24-27.
+  - Spec tasks 2, 8 and 10 are done.
 
 ## Open questions
 
@@ -1151,3 +1250,23 @@ In build order; each lists what it depends on.
     `capDay` alone.
 23. Plan 1C: no stats reader of `favoriteBackConsentOf` exists yet; the stats
     must use it rather than a second mapping.
+24. Non-blocking (noticed in plan 1C): setting one favourite's
+    `preferences.pushNotifications` to false emits no event, so it is neither an
+    opt-out nor a favourite removal in the stats. Count it, and as what?
+25. Owner, non-blocking: a credited purchase that is later cancelled or refunded
+    keeps its credit. Cash pickup is credited at placement (RESERVED, the pickup
+    chain's confirmed state), not at handover (PICKED_UP). Cash delivery has no
+    real-MongoDB test of its own.
+26. Noticed in plan 1C, outside its scope: `OrdersService.updateStatus` lets a
+    merchant or an admin move an order from PENDING_PAYMENT to CONFIRMED with no
+    payment. It is not credited as a purchase, but it confirms an unpaid online
+    order.
+27. Non-blocking: a tap on a row re-claimed into `processing` answers 404,
+    though the push was shown; the open is lost.
+28. Answered 2026-10-31 (plan 1C): 13 (the sweep is a 24 h lookback
+    de-duplicated on `{offerId, seq}`; planning and dispatch re-check
+    `isOrderableNow`, deletion and the shop; a spec asserts the sweep reads
+    through `offers_comeback_at`), 22 (the stats read the row's status and
+    outcome fields, never `capDay`) and 23 (the stats key on the send rows,
+    which dispatch writes only after `favoriteBackConsentOf`; there is no second
+    mapping).
