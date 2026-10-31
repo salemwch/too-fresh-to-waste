@@ -5,12 +5,10 @@ import { Model, Types, Connection, ClientSession } from 'mongoose';
 
 import { MOBILE_APP_SCHEME, OrderStatus, PaymentStatus } from '@foodwaste/shared';
 
-import { EventBusService } from '../../common/services/event-bus/event-bus.service';
 import { perfLog, perfStart } from '../../common/utils/perf-log.util';
 import { Establishment } from '../../establishments/schemas/establishment.schema';
 import { KonnectService, toMillimes } from '../../subscription/services/konnect.service';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
-import { announceOrderPurchased } from '../../orders/utils/order-purchased-event.util';
 import { MerchantWallet } from '../schemas/merchant-wallet.schema';
 import { PaymentAttempt } from '../schemas/payment-attempt.schema';
 import { PlatformTransaction } from '../schemas/platform-transaction.schema';
@@ -70,7 +68,6 @@ export class KonnectOrderService implements OnModuleInit {
     private readonly establishmentModel: Model<Establishment>,
     @InjectModel(RefundRequest.name)
     private readonly refundRequestModel: Model<RefundRequest>,
-    private readonly eventBus: EventBusService,
   ) {
     this.paymentTimeoutMinutes = this.configService.get<number>(
       'KONNECT_PAYMENT_TIMEOUT_MINUTES',
@@ -347,9 +344,6 @@ export class KonnectOrderService implements OnModuleInit {
       });
 
       this.logger.log(`Webhook: order ${order._id} confirmed PAID via ref ${paymentRef}`);
-      // The order is now a purchase, once: only the delivery whose transaction
-      // moved it out of PENDING_PAYMENT gets here, after the commit.
-      await announceOrderPurchased(this.eventBus, message => this.logger.error(message), order);
     } catch (txError) {
       if (txError instanceof OrderClosedBeforePayment) {
         // The transaction rolled back: no 'paid' attempt, no sale records.

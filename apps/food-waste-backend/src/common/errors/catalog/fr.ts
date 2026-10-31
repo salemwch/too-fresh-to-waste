@@ -268,6 +268,8 @@ export const FR: Readonly<Record<ErrorCode, string>> = {
   ORDER_NOT_LOCKED: 'Cette commande n’est pas verrouillée.',
   ORDER_STATUS_NOT_SETTABLE:
     'Le statut {status} ne peut pas être défini directement. Utilisez l’action correspondante.',
+  ORDER_PAYMENT_NOT_VERIFIED:
+    'Cette commande ne peut pas encore être confirmée : son paiement en ligne n’a pas été confirmé.',
   ORDER_NOT_YOURS: 'Vous ne pouvez pas gérer cette commande.',
   INVITATION_ALREADY_PENDING: 'Cette adresse a déjà une invitation en attente.',
   ORGANIZATION_LAST_ESTABLISHMENT:

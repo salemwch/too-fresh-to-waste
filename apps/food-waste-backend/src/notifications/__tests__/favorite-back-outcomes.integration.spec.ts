@@ -1,14 +1,17 @@
 /**
  * What a sent favourite-back push led to (plan 1C, Task 3), on a real replica
- * set: the open, the purchase within 3 hours (after an open or without one),
- * the opt-outs within 24 hours, the OS revoke and the favourite removal, each
- * written once onto the send row, and the listener that hands each event to
- * the recorder. Real: the engine harness (the engine sends each row, FCM
- * stubbed), OutcomeRecorder, OutcomeListener.
+ * set: the open, the attributed order within 3 hours (after an open or
+ * without one), its successful purchase and the take-back (owner ruling R2,
+ * fix wave 2 part P), the opt-outs within 24 hours, the OS revoke and the
+ * favourite removal, each written once onto the send row, and the listener
+ * that hands each event to the recorder. Real: the engine harness (the engine
+ * sends each row, FCM stubbed), OutcomeRecorder, OutcomeListener,
+ * PaidCompletionCheck. The order services that emit the order events are in
+ * test/flows/push-purchase-outcome-flow.
  *
  *   pnpm --filter @foodwaste/backend test:db:local src/notifications/__tests__/favorite-back-outcomes
  */
-import { Types } from 'mongoose';
+import { type Model, Types } from 'mongoose';
 
 import {
   type EngineHarness,
@@ -18,10 +21,21 @@ import {
   oid,
   type Sendable,
 } from '../../../test/helpers/notification-engine-harness';
-import { OrderPurchasedEvent } from '../../common/events/order.events';
+import {
+  OrderCompletedEvent,
+  OrderCreatedEvent,
+  OrderRefundedEvent,
+} from '../../common/events/order.events';
 import { FavoriteRemovedEvent } from '../../common/events/favorite.events';
 import type { SentryService } from '../../common/services/sentry.service';
+import {
+  DriverDeliveryCash,
+  type DriverDeliveryCashDocument,
+  DriverDeliveryCashSchema,
+} from '../../drivers/schemas/driver-delivery-cash.schema';
+import { Order, type OrderDocument } from '../../orders/schemas/order.schema';
 import { OutcomeListener } from '../outcomes/outcome.listener';
+import { PaidCompletionCheck } from '../outcomes/paid-completion.check';
 
 import type { TokenMessage } from 'firebase-admin/messaging';
 
@@ -42,7 +56,18 @@ describe('favourite-back outcomes (real MongoDB)', () => {
 
   beforeAll(async () => {
     h = await engineHarness(`favorite_back_outcomes_${Date.now()}`);
-    listener = new OutcomeListener(h.recorder, h.sentry as unknown as SentryService);
+    listener = new OutcomeListener(
+      h.recorder,
+      h.sentry as unknown as SentryService,
+      new PaidCompletionCheck(
+        h.connection.model<OrderDocument>(Order.name),
+        // The schema's hydrated type is not the model's generic: the cast every driver-cash spec uses.
+        h.connection.model(
+          DriverDeliveryCash.name,
+          DriverDeliveryCashSchema,
+        ) as unknown as Model<DriverDeliveryCashDocument>,
+      ),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -84,14 +109,20 @@ describe('favourite-back outcomes (real MongoDB)', () => {
     createdAt: Date,
     offerIds = [s.offerId],
     orderId = new Types.ObjectId(),
-  ) => new OrderPurchasedEvent(orderId.toHexString(), s.userId, offerIds, createdAt);
+  ) => new OrderCreatedEvent(orderId.toHexString(), s.userId, offerIds, createdAt);
+  /** `order.completed` as the order services build it; the listener reads only the id and the time. */
+  const completed = (orderId: string, at: Date) =>
+    new OrderCompletedEvent(orderId, '', '', '', 0, at);
   const outcomeOf = async (id: string): Promise<Json> => {
     const row = await h.row(id);
     const fields = [
       'openedAt',
+      'attributedAt',
+      'attributionKind',
+      'orderId',
       'purchasedAt',
       'purchaseKind',
-      'orderId',
+      'purchaseReversedAt',
       'optOutAt',
       'optOutKind',
       'osPermissionRevokedAt',
@@ -173,35 +204,37 @@ describe('favourite-back outcomes (real MongoDB)', () => {
     });
   });
 
-  describe('the purchase (3 hours)', () => {
+  describe('the attributed order (3 hours, P1)', () => {
     it.each([
-      ['2 h 59 after the push: counted', 2 * HOUR + 59 * MINUTE, true],
-      ['exactly 3 h after: counted', 3 * HOUR, true],
-      ['3 h 01 after: not counted', 3 * HOUR + MINUTE, false],
-      ['before the push: not counted', -MINUTE, false],
+      ['2 h 59 after the push: attributed', 2 * HOUR + 59 * MINUTE, true],
+      ['exactly 3 h after: attributed', 3 * HOUR, true],
+      ['3 h 01 after: not attributed', 3 * HOUR + MINUTE, false],
+      ['before the push: not attributed', -MINUTE, false],
     ])('%s', async (_label, after, counted) => {
       const s = await h.sendable(NOON);
       const id = await sent(s);
 
-      await h.recorder.purchase(order(s, plus(NOON, after)));
+      await expect(h.recorder.attribute(order(s, plus(NOON, after)))).resolves.toBe(counted);
 
-      expect((await outcomeOf(id))['purchasedAt']).toEqual(counted ? plus(NOON, after) : undefined);
+      expect((await outcomeOf(id))['attributedAt']).toEqual(
+        counted ? plus(NOON, after) : undefined,
+      );
     });
 
-    it('opened before the order: after_open, with the order', async () => {
+    it('opened before the order: after_open, with the order, and no successful purchase yet', async () => {
       const s = await h.sendable(NOON);
       const id = await sent(s);
       await h.recorder.open(s.userId, id, plus(NOON, 10 * MINUTE));
       const orderId = new Types.ObjectId();
 
       await expect(
-        h.recorder.purchase(order(s, plus(NOON, HOUR), [s.offerId], orderId)),
-      ).resolves.toBe(1);
+        h.recorder.attribute(order(s, plus(NOON, HOUR), [s.offerId], orderId)),
+      ).resolves.toBe(true);
 
       expect(await outcomeOf(id)).toEqual({
         openedAt: plus(NOON, 10 * MINUTE),
-        purchasedAt: plus(NOON, HOUR),
-        purchaseKind: 'after_open',
+        attributedAt: plus(NOON, HOUR),
+        attributionKind: 'after_open',
         orderId,
       });
     });
@@ -216,9 +249,9 @@ describe('favourite-back outcomes (real MongoDB)', () => {
         await h.recorder.open(s.userId, id, plus(NOON, openedAfter));
       }
 
-      await h.recorder.purchase(order(s, plus(NOON, HOUR)));
+      await h.recorder.attribute(order(s, plus(NOON, HOUR)));
 
-      expect((await outcomeOf(id))['purchaseKind']).toBe('without_open');
+      expect((await outcomeOf(id))['attributionKind']).toBe('without_open');
     });
 
     it('opened at the very instant of the order: after_open', async () => {
@@ -226,55 +259,88 @@ describe('favourite-back outcomes (real MongoDB)', () => {
       const id = await sent(s);
       await h.recorder.open(s.userId, id, plus(NOON, HOUR));
 
-      await h.recorder.purchase(order(s, plus(NOON, HOUR)));
+      await h.recorder.attribute(order(s, plus(NOON, HOUR)));
 
-      expect((await outcomeOf(id))['purchaseKind']).toBe('after_open');
+      expect((await outcomeOf(id))['attributionKind']).toBe('after_open');
     });
 
-    it('the same event replayed counts once', async () => {
-      const s = await h.sendable(NOON);
-      const id = await sent(s);
-      const event = order(s, plus(NOON, HOUR));
-
-      await expect(h.recorder.purchase(event)).resolves.toBe(1);
-      await expect(h.recorder.purchase(event)).resolves.toBe(0);
-
-      expect((await outcomeOf(id))['orderId']).toEqual(oid(event.orderId));
-    });
-
-    it('a second order of the same offer neither credits the push again nor an older push', async () => {
-      const s = await h.sendable(NOON);
-      const older = await sent(s);
-      // A later push of the same offer, as a second comeback after a released key would leave.
-      const row = await h.row(older);
+    /** A later push of the same offer, as a second comeback after a released key would leave. */
+    const laterPush = async (olderId: string, at: Date): Promise<string> => {
+      const row = await h.row(olderId);
       const latest = new Types.ObjectId();
       await h.col('notification_sends').insertOne({
         ...row,
         _id: latest,
         sendKey: `later:${latest.toHexString()}`,
         holdsKey: false,
-        sentAt: plus(NOON, 30 * MINUTE),
+        sentAt: at,
       });
-      const first = order(s, plus(NOON, HOUR));
+      return latest.toHexString();
+    };
 
-      await h.recorder.purchase(first);
-      await h.recorder.purchase(order(s, plus(NOON, 2 * HOUR)));
+    it('the same event replayed, then twice at once: one push, the older one left alone', async () => {
+      const s = await h.sendable(NOON);
+      const older = await sent(s);
+      const latest = await laterPush(older, plus(NOON, 30 * MINUTE));
+      const event = order(s, plus(NOON, HOUR));
 
-      expect((await outcomeOf(latest.toHexString()))['orderId']).toEqual(oid(first.orderId));
+      await expect(h.recorder.attribute(event)).resolves.toBe(true);
+      await expect(
+        Promise.all([h.recorder.attribute(event), h.recorder.attribute(event)]),
+      ).resolves.toEqual([false, false]);
+
+      expect((await outcomeOf(latest))['orderId']).toEqual(oid(event.orderId));
       expect(await outcomeOf(older)).toEqual({});
+      expect((await h.stats.read('2026-10-29', '2026-10-29')).total.counts).toMatchObject({
+        attributedWithoutOpen: 1,
+      });
     });
 
-    it('an order with two offers is attributed to each push', async () => {
+    it('two first announcements of one order at once: the unique order index lets one through', async () => {
+      const s = await h.sendable(NOON);
+      const older = await sent(s);
+      const latest = await laterPush(older, plus(NOON, 30 * MINUTE));
+      const event = order(s, plus(NOON, HOUR));
+
+      const results = await Promise.all([h.recorder.attribute(event), h.recorder.attribute(event)]);
+
+      expect(results.filter(Boolean)).toHaveLength(1);
+      const credited = [await outcomeOf(older), await outcomeOf(latest)].filter(
+        row => row['orderId'] !== undefined,
+      );
+      expect(credited).toHaveLength(1);
+      expect((await h.stats.read('2026-10-29', '2026-10-29')).total.counts).toMatchObject({
+        attributedWithoutOpen: 1,
+      });
+    });
+
+    it('a second order of the same offer goes to the latest push not attributed yet', async () => {
+      const s = await h.sendable(NOON);
+      const older = await sent(s);
+      const latest = await laterPush(older, plus(NOON, 30 * MINUTE));
+      const first = order(s, plus(NOON, HOUR));
+      const second = order(s, plus(NOON, 2 * HOUR));
+
+      await h.recorder.attribute(first);
+      await h.recorder.attribute(second);
+      await expect(h.recorder.attribute(order(s, plus(NOON, 2 * HOUR)))).resolves.toBe(false);
+
+      expect((await outcomeOf(latest))['orderId']).toEqual(oid(first.orderId));
+      expect((await outcomeOf(older))['orderId']).toEqual(oid(second.orderId));
+    });
+
+    it('an order with two offers is one attributed order: the latest of their pushes', async () => {
       const s = await h.sendable(NOON);
       const other = await anotherOffer(s);
-      const [a, b] = [await sent(s), await sent(other)];
+      const a = await sent(s);
+      const b = await sent(other, plus(NOON, 20 * MINUTE));
 
       await expect(
-        h.recorder.purchase(order(s, plus(NOON, HOUR), [s.offerId, other.offerId])),
-      ).resolves.toBe(2);
+        h.recorder.attribute(order(s, plus(NOON, HOUR), [s.offerId, other.offerId])),
+      ).resolves.toBe(true);
 
-      expect((await outcomeOf(a))['purchasedAt']).toEqual(plus(NOON, HOUR));
-      expect((await outcomeOf(b))['purchasedAt']).toEqual(plus(NOON, HOUR));
+      expect((await outcomeOf(b))['attributedAt']).toEqual(plus(NOON, HOUR));
+      expect(await outcomeOf(a)).toEqual({});
     });
 
     it('an order of an offer the person was not told about, or by someone else: nothing', async () => {
@@ -283,13 +349,77 @@ describe('favourite-back outcomes (real MongoDB)', () => {
       const elsewhere = await h.sendable(NOON);
 
       await expect(
-        h.recorder.purchase(order(s, plus(NOON, HOUR), [elsewhere.offerId])),
-      ).resolves.toBe(0);
+        h.recorder.attribute(order(s, plus(NOON, HOUR), [elsewhere.offerId])),
+      ).resolves.toBe(false);
       await expect(
-        h.recorder.purchase(order(elsewhere, plus(NOON, HOUR), [s.offerId])),
-      ).resolves.toBe(0);
+        h.recorder.attribute(order(elsewhere, plus(NOON, HOUR), [s.offerId])),
+      ).resolves.toBe(false);
+      await expect(h.recorder.attribute(order(s, plus(NOON, HOUR), []))).resolves.toBe(false);
+      await expect(h.recorder.attribute(order(s, plus(NOON, HOUR), ['not-an-id']))).resolves.toBe(
+        false,
+      );
 
       expect(await outcomeOf(id)).toEqual({});
+    });
+  });
+
+  describe('the successful purchase and its take-back (P2, P3)', () => {
+    it('credits the attributed push once, of its kind; nothing for an order with no push', async () => {
+      const s = await h.sendable(NOON);
+      const id = await sent(s);
+      await h.recorder.open(s.userId, id, plus(NOON, MINUTE));
+      const event = order(s, plus(NOON, HOUR));
+      await h.recorder.attribute(event);
+
+      await expect(h.recorder.awaitsPurchase(event.orderId)).resolves.toBe(true);
+      await expect(h.recorder.purchaseCompleted(event.orderId, plus(NOON, 2 * HOUR))).resolves.toBe(
+        true,
+      );
+      await expect(h.recorder.awaitsPurchase(event.orderId)).resolves.toBe(false);
+      await expect(h.recorder.purchaseCompleted(event.orderId, plus(NOON, 3 * HOUR))).resolves.toBe(
+        false,
+      );
+      const stranger = new Types.ObjectId().toHexString();
+      await expect(h.recorder.awaitsPurchase(stranger)).resolves.toBe(false);
+      await expect(h.recorder.purchaseCompleted(stranger, NOON)).resolves.toBe(false);
+      await expect(h.recorder.purchaseCompleted('not-an-id', NOON)).resolves.toBe(false);
+
+      expect(await outcomeOf(id)).toMatchObject({
+        purchasedAt: plus(NOON, 2 * HOUR),
+        purchaseKind: 'after_open',
+      });
+      expect((await h.stats.read('2026-10-29', '2026-10-29')).total.counts).toMatchObject({
+        attributedAfterOpen: 1,
+        purchasedAfterOpen: 1,
+        purchasedWithoutOpen: 0,
+      });
+    });
+
+    it('a reversal only of a successful purchase, once, on its own field and counter', async () => {
+      const s = await h.sendable(NOON);
+      const id = await sent(s);
+      const event = order(s, plus(NOON, HOUR));
+      await h.recorder.attribute(event);
+
+      await expect(h.recorder.purchaseReversed(event.orderId, plus(NOON, 2 * HOUR))).resolves.toBe(
+        false,
+      );
+      await h.recorder.purchaseCompleted(event.orderId, plus(NOON, 2 * HOUR));
+      await expect(h.recorder.purchaseReversed(event.orderId, plus(NOON, 3 * HOUR))).resolves.toBe(
+        true,
+      );
+      await expect(h.recorder.purchaseReversed(event.orderId, plus(NOON, 4 * HOUR))).resolves.toBe(
+        false,
+      );
+
+      expect(await outcomeOf(id)).toMatchObject({
+        purchasedAt: plus(NOON, 2 * HOUR),
+        purchaseReversedAt: plus(NOON, 3 * HOUR),
+      });
+      expect((await h.stats.read('2026-10-29', '2026-10-29')).total).toMatchObject({
+        counts: { purchasedWithoutOpen: 1, purchaseReversed: 1 },
+        rates: { purchase: 0, attributed: 1 },
+      });
     });
   });
 
@@ -379,7 +509,18 @@ describe('favourite-back outcomes (real MongoDB)', () => {
       const id = await sent(s);
       const at = plus(NOON, HOUR);
 
-      await listener.onOrderPurchased(order(s, at));
+      const placed = order(s, at);
+      await listener.onOrderCreated(placed);
+      await h.col('orders').insertOne({
+        _id: oid(placed.orderId),
+        status: 'picked_up',
+        paymentStatus: 'paid',
+        deliveryMode: 'pickup',
+      });
+      await listener.onOrderCompleted(completed(placed.orderId, plus(at, MINUTE)));
+      await listener.onOrderRefunded(
+        new OrderRefundedEvent(placed.orderId, 'spoiled', plus(at, 2 * MINUTE)),
+      );
       await listener.onConsentRevoked({ userId: s.userId, at });
       await listener.onOsDenied({ userId: s.userId, at });
       await listener.onFavoriteRemoved(
@@ -393,12 +534,43 @@ describe('favourite-back outcomes (real MongoDB)', () => {
       );
 
       expect(await outcomeOf(id)).toMatchObject({
-        purchasedAt: at,
+        attributedAt: at,
+        purchasedAt: plus(at, MINUTE),
+        purchaseReversedAt: plus(at, 2 * MINUTE),
         optOutAt: at,
         optOutKind: 'consent_revoked',
         osPermissionRevokedAt: at,
         favoriteRemovedAt: at,
       });
+    });
+
+    it.each([
+      ['not paid yet', { status: 'picked_up', paymentStatus: 'pending', deliveryMode: 'pickup' }],
+      [
+        'refunded already',
+        { status: 'refunded', paymentStatus: 'refunded', deliveryMode: 'pickup' },
+      ],
+      ['gone', null],
+    ])('a completion of an order %s is no successful purchase', async (_label, stored) => {
+      const s = await h.sendable(NOON);
+      const id = await sent(s);
+      const placed = order(s, plus(NOON, HOUR));
+      await listener.onOrderCreated(placed);
+      if (stored !== null) {
+        await h.col('orders').insertOne({ _id: oid(placed.orderId), ...stored });
+      }
+
+      await listener.onOrderCompleted(completed(placed.orderId, plus(NOON, 2 * HOUR)));
+
+      expect((await outcomeOf(id))['purchasedAt']).toBeUndefined();
+    });
+
+    it('a completion of an order no push led to never reads the order', async () => {
+      const read = jest.spyOn(PaidCompletionCheck.prototype, 'isCompletedAndPaid');
+
+      await listener.onOrderCompleted(completed(new Types.ObjectId().toHexString(), NOON));
+
+      expect(read).not.toHaveBeenCalled();
     });
 
     it('the push switch going off is a push_disabled opt-out', async () => {

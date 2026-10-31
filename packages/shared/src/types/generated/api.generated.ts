@@ -8754,8 +8754,16 @@ export interface components {
       /** @description Pushes sent: every rate is over this */
       sent: number;
       opened: number;
+      /** @description Orders placed within 3 h, after an open */
+      attributedAfterOpen: number;
+      /** @description Orders placed within 3 h, without an open */
+      attributedWithoutOpen: number;
+      /** @description Attributed orders completed and paid, after an open */
       purchasedAfterOpen: number;
+      /** @description Attributed orders completed and paid, without an open */
       purchasedWithoutOpen: number;
+      /** @description Successful purchases refunded afterwards */
+      purchaseReversed: number;
       optOutConsentRevoked: number;
       optOutPushDisabled: number;
       osPermissionRevoked: number;
@@ -8776,9 +8784,9 @@ export interface components {
     };
     EngineStatRatesDto: {
       open: number;
-      purchaseAfterOpen: number;
-      purchaseWithoutOpen: number;
-      /** @description After an open and without one */
+      /** @description Attributed orders, after an open and without one */
+      attributed: number;
+      /** @description Successful purchases (completed and paid), net of refunds */
       purchase: number;
       /** @description Consent revoked and push switched off */
       optOut: number;

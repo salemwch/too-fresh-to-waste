@@ -22,8 +22,19 @@ export class EngineStatCountsDto {
   @ApiProperty({ type: Number, description: 'Pushes sent: every rate is over this' })
   sent!: number;
   @ApiProperty({ type: Number }) opened!: number;
-  @ApiProperty({ type: Number }) purchasedAfterOpen!: number;
-  @ApiProperty({ type: Number }) purchasedWithoutOpen!: number;
+  @ApiProperty({ type: Number, description: 'Orders placed within 3 h, after an open' })
+  attributedAfterOpen!: number;
+  @ApiProperty({ type: Number, description: 'Orders placed within 3 h, without an open' })
+  attributedWithoutOpen!: number;
+  @ApiProperty({ type: Number, description: 'Attributed orders completed and paid, after an open' })
+  purchasedAfterOpen!: number;
+  @ApiProperty({
+    type: Number,
+    description: 'Attributed orders completed and paid, without an open',
+  })
+  purchasedWithoutOpen!: number;
+  @ApiProperty({ type: Number, description: 'Successful purchases refunded afterwards' })
+  purchaseReversed!: number;
   @ApiProperty({ type: Number }) optOutConsentRevoked!: number;
   @ApiProperty({ type: Number }) optOutPushDisabled!: number;
   @ApiProperty({ type: Number }) osPermissionRevoked!: number;
@@ -40,9 +51,12 @@ export class EngineStatCountsDto {
 /** Each over `sent`; 0 when nothing was sent. */
 export class EngineStatRatesDto {
   @ApiProperty({ type: Number }) open!: number;
-  @ApiProperty({ type: Number }) purchaseAfterOpen!: number;
-  @ApiProperty({ type: Number }) purchaseWithoutOpen!: number;
-  @ApiProperty({ type: Number, description: 'After an open and without one' })
+  @ApiProperty({ type: Number, description: 'Attributed orders, after an open and without one' })
+  attributed!: number;
+  @ApiProperty({
+    type: Number,
+    description: 'Successful purchases (completed and paid), net of refunds',
+  })
   purchase!: number;
   @ApiProperty({ type: Number, description: 'Consent revoked and push switched off' })
   optOut!: number;

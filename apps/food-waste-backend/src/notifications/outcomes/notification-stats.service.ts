@@ -18,8 +18,11 @@ import { NotificationStat, NotificationStatDocument } from '../schemas/notificat
 export const STAT_COUNTERS = [
   'sent',
   'opened',
+  'attributedAfterOpen',
+  'attributedWithoutOpen',
   'purchasedAfterOpen',
   'purchasedWithoutOpen',
+  'purchaseReversed',
   'optOutConsentRevoked',
   'optOutPushDisabled',
   'osPermissionRevoked',
@@ -68,8 +71,9 @@ export type StatCounts = Record<StatCounter, number> & {
 
 export interface StatRates {
   open: number;
-  purchaseAfterOpen: number;
-  purchaseWithoutOpen: number;
+  /** Orders placed after a push (owner ruling R2), after an open or without one. */
+  attributed: number;
+  /** Successful purchases (completed and paid), net of the ones refunded since. */
   purchase: number;
   optOut: number;
   optOutConsentRevoked: number;
@@ -105,12 +109,17 @@ const ratio = (part: number, sent: number): number => (sent > 0 ? part / sent : 
 /** Counts over `sent`: zeros, never NaN, when nothing was sent. */
 export function ratesOf(counts: StatCounts): StatRates {
   const { sent } = counts;
-  const purchase = counts.purchasedAfterOpen + counts.purchasedWithoutOpen;
+  const attributed = counts.attributedAfterOpen + counts.attributedWithoutOpen;
+  // A reversal is counted on the row, so in the bucket, of a purchase already
+  // counted there: below 0 only if an increment was lost.
+  const purchase = Math.max(
+    0,
+    counts.purchasedAfterOpen + counts.purchasedWithoutOpen - counts.purchaseReversed,
+  );
   const optOut = counts.optOutConsentRevoked + counts.optOutPushDisabled;
   return {
     open: ratio(counts.opened, sent),
-    purchaseAfterOpen: ratio(counts.purchasedAfterOpen, sent),
-    purchaseWithoutOpen: ratio(counts.purchasedWithoutOpen, sent),
+    attributed: ratio(attributed, sent),
     purchase: ratio(purchase, sent),
     optOut: ratio(optOut, sent),
     optOutConsentRevoked: ratio(counts.optOutConsentRevoked, sent),
@@ -123,8 +132,11 @@ export function ratesOf(counts: StatCounts): StatRates {
 const emptyCounts = (): StatCounts => ({
   sent: 0,
   opened: 0,
+  attributedAfterOpen: 0,
+  attributedWithoutOpen: 0,
   purchasedAfterOpen: 0,
   purchasedWithoutOpen: 0,
+  purchaseReversed: 0,
   optOutConsentRevoked: 0,
   optOutPushDisabled: 0,
   osPermissionRevoked: 0,

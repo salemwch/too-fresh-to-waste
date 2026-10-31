@@ -155,16 +155,32 @@ export class NotificationSend {
   @Prop({ type: Date })
   openedAt?: Date;
 
-  /** When an order of this offer followed within PURCHASE_WINDOW_MS of `sentAt`. */
+  /**
+   * When the order attributed to this push was placed: an order of this
+   * offer within PURCHASE_WINDOW_MS of `sentAt` (owner ruling R2), paid or not.
+   */
   @Prop({ type: Date })
-  purchasedAt?: Date;
+  attributedAt?: Date;
 
   /** `after_open` when it was opened at or before the order, else `without_open`. */
   @Prop({ type: String, enum: [...PURCHASE_KINDS] })
-  purchaseKind?: PurchaseKind;
+  attributionKind?: PurchaseKind;
 
+  /** The attributed order: at most one per push, and one push per order. */
   @Prop({ type: Types.ObjectId, ref: 'Order' })
   orderId?: Types.ObjectId;
+
+  /** When the attributed order was completed and paid: a successful purchase (owner ruling R2). */
+  @Prop({ type: Date })
+  purchasedAt?: Date;
+
+  /** The attribution's kind, copied when the purchase succeeded. */
+  @Prop({ type: String, enum: [...PURCHASE_KINDS] })
+  purchaseKind?: PurchaseKind;
+
+  /** The successful purchase was refunded afterwards: taken back once, never erased. */
+  @Prop({ type: Date })
+  purchaseReversedAt?: Date;
 
   /** The person turned these pushes off within OUTCOME_WINDOW_MS of `sentAt`. */
   @Prop({ type: Date })
@@ -202,6 +218,19 @@ NotificationSendSchema.index({ userId: 1, offerId: 1, createdAt: -1 }, { name: '
 NotificationSendSchema.index(
   { createdAt: 1 },
   { expireAfterSeconds: 90 * 86_400, name: 'send_ttl' },
+);
+/**
+ * An order's push (owner ruling R2): the completion and the refund find the
+ * row by its order, and unique makes "one push per order" hold even for two
+ * attributions of the same order at once. Partial: only attributed rows.
+ */
+NotificationSendSchema.index(
+  { orderId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { orderId: { $exists: true } },
+    name: 'send_order',
+  },
 );
 /**
  * "Last told" for a wave's order (plan 1C): a person's latest favourite-back

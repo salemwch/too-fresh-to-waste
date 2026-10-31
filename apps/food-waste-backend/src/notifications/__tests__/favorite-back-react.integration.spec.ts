@@ -73,12 +73,12 @@ describe('favorite_back: relevance and urgency at dispatch (real MongoDB)', () =
       });
     });
 
-    it('a favourite whose own push switch is off', async () => {
+    it('a favourite whose own push switch is off: the offer is muted, not unsaved', async () => {
       const { outcome } = await sendNow({
         favourite: { preferences: { pushNotifications: false } },
       });
 
-      expect(outcome).toEqual({ status: 'skipped', reason: 'not_favourite' });
+      expect(outcome).toEqual({ status: 'skipped', reason: 'offer_muted' });
     });
 
     it.each([

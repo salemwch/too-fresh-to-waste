@@ -21079,11 +21079,25 @@
           "opened": {
             "type": "number"
           },
+          "attributedAfterOpen": {
+            "type": "number",
+            "description": "Orders placed within 3 h, after an open"
+          },
+          "attributedWithoutOpen": {
+            "type": "number",
+            "description": "Orders placed within 3 h, without an open"
+          },
           "purchasedAfterOpen": {
-            "type": "number"
+            "type": "number",
+            "description": "Attributed orders completed and paid, after an open"
           },
           "purchasedWithoutOpen": {
-            "type": "number"
+            "type": "number",
+            "description": "Attributed orders completed and paid, without an open"
+          },
+          "purchaseReversed": {
+            "type": "number",
+            "description": "Successful purchases refunded afterwards"
           },
           "optOutConsentRevoked": {
             "type": "number"
@@ -21123,8 +21137,11 @@
         "required": [
           "sent",
           "opened",
+          "attributedAfterOpen",
+          "attributedWithoutOpen",
           "purchasedAfterOpen",
           "purchasedWithoutOpen",
+          "purchaseReversed",
           "optOutConsentRevoked",
           "optOutPushDisabled",
           "osPermissionRevoked",
@@ -21140,15 +21157,13 @@
           "open": {
             "type": "number"
           },
-          "purchaseAfterOpen": {
-            "type": "number"
-          },
-          "purchaseWithoutOpen": {
-            "type": "number"
+          "attributed": {
+            "type": "number",
+            "description": "Attributed orders, after an open and without one"
           },
           "purchase": {
             "type": "number",
-            "description": "After an open and without one"
+            "description": "Successful purchases (completed and paid), net of refunds"
           },
           "optOut": {
             "type": "number",
@@ -21169,8 +21184,7 @@
         },
         "required": [
           "open",
-          "purchaseAfterOpen",
-          "purchaseWithoutOpen",
+          "attributed",
           "purchase",
           "optOut",
           "optOutConsentRevoked",

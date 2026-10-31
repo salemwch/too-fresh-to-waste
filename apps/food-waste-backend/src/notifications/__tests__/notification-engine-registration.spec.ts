@@ -13,7 +13,11 @@ import { SCHEDULE_CRON_OPTIONS } from '@nestjs/schedule/dist/schedule.constants'
 
 import { CronSchedule } from '../../common/constants/cron-schedule.constant';
 import { FAVORITE_REMOVED_EVENT } from '../../common/events/favorite.events';
-import { ORDER_PURCHASED_EVENT } from '../../common/events/order.events';
+import {
+  ORDER_COMPLETED_EVENT,
+  ORDER_CREATED_EVENT,
+  ORDER_REFUNDED_EVENT,
+} from '../../common/events/order.events';
 import { NotificationConsentController } from '../controllers/notification-consent.controller';
 import { NotificationEngineAdminController } from '../controllers/notification-engine-admin.controller';
 import { NotificationOpenController } from '../controllers/notification-open.controller';
@@ -41,6 +45,7 @@ import {
 } from '../outcomes/outcome-events';
 import { OutcomeRecorder } from '../outcomes/outcome-recorder';
 import { OutcomeListener } from '../outcomes/outcome.listener';
+import { PaidCompletionCheck } from '../outcomes/paid-completion.check';
 import { NotificationConsentService } from '../services/notification-consent.service';
 
 import type { Job } from 'bull';
@@ -63,6 +68,10 @@ describe('notification engine registration', () => {
     ['the one-minute comeback task (plan 1C)', FavoriteBackComebackTask],
     ['the outcome recorder (plan 1C)', OutcomeRecorder],
     ['the outcome listener (plan 1C)', OutcomeListener],
+    [
+      'the completed-and-paid check of a successful purchase (owner ruling R2)',
+      PaidCompletionCheck,
+    ],
     ['the daily outcome stats (plan 1C)', NotificationStatsService],
   ])('NotificationsModule provides %s', (_label, provider) => {
     expect(metadata(MODULE_METADATA.PROVIDERS, NotificationsModule)).toContain(provider);
@@ -108,7 +117,9 @@ describe('notification engine registration', () => {
   });
 
   it.each([
-    [ORDER_PURCHASED_EVENT, 'onOrderPurchased'],
+    [ORDER_CREATED_EVENT, 'onOrderCreated'],
+    [ORDER_COMPLETED_EVENT, 'onOrderCompleted'],
+    [ORDER_REFUNDED_EVENT, 'onOrderRefunded'],
     [FAVORITE_REMOVED_EVENT, 'onFavoriteRemoved'],
     [CONSENT_REVOKED_EVENT, 'onConsentRevoked'],
     [PUSH_DISABLED_EVENT, 'onPushDisabled'],

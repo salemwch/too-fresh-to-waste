@@ -3,9 +3,14 @@
  * that report it, their payloads, and the values a send row records. Every
  * event is emitted on a transition only, after the write that made it, by:
  *
- * - `order.purchased`: a cash order placed (`OrdersService.create`) or an
- *   online order's payment confirmed (`KonnectOrderService.handleOrderWebhook`),
- *   after the commit (owner ruling 2026-10-31 a);
+ * - `order.created`: every order placed (`OrdersService.create`), cash or
+ *   still waiting for its online payment, after the commit: the attributed
+ *   order (owner ruling R2, 2026-10-31);
+ * - `order.completed`: the pickup-code confirmation (`OrdersService.confirmPickup`)
+ *   and the delivery handed over (`DriversService.markDelivered`): the
+ *   successful purchase, when the order is also paid (`isCompletedAndPaid`);
+ * - `order.refunded`: the admin refunds of a completed sale (online and in
+ *   person, `OrderManagementService`): the successful purchase taken back;
  * - `favorite.removed`: every removal path of `FavoritesService` (the
  *   account-closure cascade is not a removal);
  * - `notification.consent.revoked`: `NotificationConsentService`, granted to revoked;

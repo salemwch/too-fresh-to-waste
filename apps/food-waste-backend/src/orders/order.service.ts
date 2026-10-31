@@ -25,7 +25,7 @@ import { Queue } from 'bull';
 import { Model, Types, ClientSession, FlattenMaps, PipelineStage } from 'mongoose';
 
 import { buildOrderCompletedEvent } from './utils/order-completed-event.util';
-import { announceOrderPurchased } from './utils/order-purchased-event.util';
+import { announceOrderCreated } from './utils/order-created-event.util';
 import { pickupReminderAt } from './services/pickup-reminder.service';
 import { EventBusService } from '../common/services/event-bus/event-bus.service';
 import { AppLoggerService } from '../common/services/logger.service';
@@ -695,17 +695,15 @@ export class OrdersService {
         } satisfies DeliveryOrderCreatedEvent);
       }
 
-      // A cash order is a purchase once placed: it is created confirmed. An
-      // online one becomes a purchase when its payment is confirmed
-      // (KonnectOrderService.handleOrderWebhook). After the commit: the order
+      // Every order placed, cash or still waiting for its online payment, is
+      // an attributed order (owner ruling R2); whether it became a successful
+      // purchase is read on `order.completed`. After the commit: the order
       // stands whether or not a listener hears of it.
-      if (createdOrder.status !== OrderStatus.PENDING_PAYMENT) {
-        await announceOrderPurchased(
-          this.eventBus,
-          message => this.appLogger.error(message, 'OrderService.create'),
-          createdOrder,
-        );
-      }
+      await announceOrderCreated(
+        this.eventBus,
+        message => this.appLogger.error(message, 'OrderService.create'),
+        createdOrder,
+      );
 
       return createdOrder;
     } catch (error) {
@@ -1245,8 +1243,29 @@ export class OrdersService {
       }
     }
 
-    const updatedOrder = await this.orderModel.findByIdAndUpdate(
-      orderId,
+    /*
+     * Owner ruling R4: an online order leaves PENDING_PAYMENT only once its
+     * payment is verified. `paymentStatus: PAID` is written only by the
+     * verified confirmation (KonnectOrderService.handleOrderWebhook, which the
+     * app's check, the reconciliation and the expiry task all go through), so
+     * a merchant or an admin can never confirm an unpaid online order by
+     * hand. The write repeats the condition, so a payment status that changes
+     * between the read and the write cannot slip past it. Cash orders are
+     * never PENDING_PAYMENT and are unaffected.
+     */
+    const awaitingPayment = order.status === OrderStatus.PENDING_PAYMENT;
+    if (awaitingPayment && order.paymentStatus !== OrderPaymentStatus.PAID) {
+      throw new BadRequestException(appError('ORDER_PAYMENT_NOT_VERIFIED'));
+    }
+
+    const updatedOrder = await this.orderModel.findOneAndUpdate(
+      {
+        _id: orderId,
+        ...(awaitingPayment && {
+          status: OrderStatus.PENDING_PAYMENT,
+          paymentStatus: OrderPaymentStatus.PAID,
+        }),
+      },
       {
         status: updateDto.status,
         merchantNotes: updateDto.notes,
@@ -1256,7 +1275,11 @@ export class OrdersService {
     );
 
     if (!updatedOrder) {
-      throw new NotFoundException(appError('ORDER_NOT_FOUND'));
+      // Awaiting payment: the order or its payment moved since the read, and
+      // it is not a verified payment waiting to be confirmed any more.
+      throw awaitingPayment
+        ? new BadRequestException(appError('ORDER_PAYMENT_NOT_VERIFIED'))
+        : new NotFoundException(appError('ORDER_NOT_FOUND'));
     }
 
     void this.invalidateOrderCaches(

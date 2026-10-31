@@ -6,8 +6,16 @@
  */
 
 /**
+ * The name `OrderCompletedEvent` is emitted under. Its emitters
+ * (OrdersService.confirmPickup, DriversService.markDelivered) and the
+ * loyalty and donations listeners still spell it out.
+ */
+export const ORDER_COMPLETED_EVENT = 'order.completed';
+
+/**
  * Emitted when an order is successfully completed
- * Listeners: Loyalty (award points), Donations (process round-up), Analytics, Notifications
+ * Listeners: Loyalty (award points), Donations (process round-up), Analytics,
+ * the push outcomes (the successful purchase)
  */
 export class OrderCompletedEvent {
   constructor(
@@ -38,34 +46,28 @@ export class OrderCompletedEvent {
   ) {}
 }
 
-export const ORDER_PURCHASED_EVENT = 'order.purchased';
+export const ORDER_CREATED_EVENT = 'order.created';
 
 /**
- * An order became a purchase (owner ruling 2026-10-31: a purchase counts on
- * payment). Emitted once, after the commit of the write that made it:
- *
- * - a cash order, by `OrdersService.create`: it is created already confirmed
- *   (RESERVED for a pickup, CONFIRMED for a delivery), with no payment step
- *   before the hand-over;
- * - an online order, by `KonnectOrderService.handleOrderWebhook`, when its
- *   payment is confirmed (PENDING_PAYMENT to RESERVED / CONFIRMED, PAID).
- *   Every online confirmation goes through it: the webhook, the app's check,
- *   the reconciliation and the expiry task all call it.
- *
- * Never for an online order that is only created, whose payment fails or
- * times out, or that is cancelled or expired before it is paid; never twice
- * for a replayed webhook or an idempotent order replay. Listener: the push
- * outcomes (`notifications/outcomes`), which credit the favourite-back push
- * sent at most 3 h before `createdAt`. In process: a lost event costs a
- * statistic, never money.
+ * An order was placed (owner ruling R2, 2026-10-31: an order created after a
+ * push is that push's attributed order, paid or not). Emitted once by
+ * `OrdersService.create`, after the commit of its transaction, for every
+ * order it creates: a cash order (RESERVED / CONFIRMED) and an online one
+ * still waiting for its payment (PENDING_PAYMENT) alike. Never for an order
+ * whose transaction aborted, and never for an idempotent replay, which
+ * returns the first order. Listener: the push outcomes
+ * (`notifications/outcomes`), which attribute it to the favourite-back push
+ * sent at most 3 h before `createdAt`. Whether it became a successful
+ * purchase is read later, on `order.completed`, and taken back on
+ * `order.refunded`. In process: a lost event costs a statistic, never money.
  */
-export class OrderPurchasedEvent {
+export class OrderCreatedEvent {
   constructor(
     public readonly orderId: string,
     public readonly userId: string,
     /** Every offer the order holds, once each. */
     public readonly offerIds: readonly string[],
-    /** When the order was placed: the purchase window is read from it. */
+    /** When the order was placed: the attribution window is read from it. */
     public readonly createdAt: Date,
   ) {}
 }
@@ -74,9 +76,12 @@ export class OrderPurchasedEvent {
  * Emitted when an order is cancelled
  * Listeners: Inventory (release items), Payments (refund), Notifications
  */
+export const ORDER_REFUNDED_EVENT = 'order.refunded';
+
 /**
  * Emitted when a completed sale is refunded - it no longer happened.
- * Listeners: Donations (reverse the order's charity contribution).
+ * Listeners: Donations (reverse the order's charity contribution), the push
+ * outcomes (take the successful purchase back).
  */
 export class OrderRefundedEvent {
   constructor(

@@ -264,6 +264,8 @@ export const EN = {
   ORDER_NOT_LOCKED: 'This order is not locked.',
   ORDER_STATUS_NOT_SETTABLE:
     'The status {status} cannot be set directly. Use the matching order action.',
+  ORDER_PAYMENT_NOT_VERIFIED:
+    'This order cannot be confirmed yet: its online payment has not been confirmed.',
   ORDER_NOT_YOURS: 'You cannot manage this order.',
   INVITATION_ALREADY_PENDING: 'This email already has a pending invitation.',
   ORGANIZATION_LAST_ESTABLISHMENT:

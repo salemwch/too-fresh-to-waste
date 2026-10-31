@@ -1,7 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { ORDER_PURCHASED_EVENT, type OrderPurchasedEvent } from '../../common/events/order.events';
+import {
+  ORDER_COMPLETED_EVENT,
+  ORDER_CREATED_EVENT,
+  ORDER_REFUNDED_EVENT,
+  type OrderCompletedEvent,
+  type OrderCreatedEvent,
+  type OrderRefundedEvent,
+} from '../../common/events/order.events';
 import {
   FAVORITE_REMOVED_EVENT,
   type FavoriteRemovedEvent,
@@ -16,6 +23,7 @@ import {
   type UserTurnedOffEvent,
 } from './outcome-events';
 import { OutcomeRecorder } from './outcome-recorder';
+import { PaidCompletionCheck } from './paid-completion.check';
 
 /**
  * Hands each outcome event to `OutcomeRecorder` (plan 1C). In process and
@@ -30,12 +38,36 @@ export class OutcomeListener {
   constructor(
     private readonly recorder: OutcomeRecorder,
     private readonly sentry: SentryService,
+    private readonly paidCompletion: PaidCompletionCheck,
   ) {}
 
-  @OnEvent(ORDER_PURCHASED_EVENT)
-  async onOrderPurchased(event: OrderPurchasedEvent): Promise<void> {
-    await this.safely(ORDER_PURCHASED_EVENT, async () => {
-      await this.recorder.purchase(event);
+  /** Every order placed: the attributed order (P1). */
+  @OnEvent(ORDER_CREATED_EVENT)
+  async onOrderCreated(event: OrderCreatedEvent): Promise<void> {
+    await this.safely(ORDER_CREATED_EVENT, async () => {
+      await this.recorder.attribute(event);
+    });
+  }
+
+  /** The pickup-code confirmation or the delivery: a successful purchase when also paid (P2). */
+  @OnEvent(ORDER_COMPLETED_EVENT)
+  async onOrderCompleted(event: OrderCompletedEvent): Promise<void> {
+    await this.safely(ORDER_COMPLETED_EVENT, async () => {
+      // Most orders follow no push: only those that do read the order.
+      if (
+        (await this.recorder.awaitsPurchase(event.orderId)) &&
+        (await this.paidCompletion.isCompletedAndPaid(event.orderId))
+      ) {
+        await this.recorder.purchaseCompleted(event.orderId, event.completedAt);
+      }
+    });
+  }
+
+  /** A completed sale refunded: the successful purchase taken back (P3). */
+  @OnEvent(ORDER_REFUNDED_EVENT)
+  async onOrderRefunded(event: OrderRefundedEvent): Promise<void> {
+    await this.safely(ORDER_REFUNDED_EVENT, async () => {
+      await this.recorder.purchaseReversed(event.orderId, event.refundedAt);
     });
   }
 

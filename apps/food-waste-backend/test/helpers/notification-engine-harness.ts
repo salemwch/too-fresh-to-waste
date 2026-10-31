@@ -127,6 +127,8 @@ export interface EngineHarness {
   env: Record<string, string>;
   firebase: { ready: boolean };
   col(name: string): Collection;
+  /** The harness's connection, for a spec that runs other services on the same database (fix wave 2, part P). */
+  connection: Connection;
   /** A shop, an orderable offer (3 of 5 bags left, 7.00 instead of 12.00 TND, open from an hour ago to 3 hours on), a consumer who saved it, granted consent, one device. */
   sendable(now: Date, options?: SendableOptions): Promise<Sendable>;
   /** Another consumer who saved an existing offer (user, favourite, granted consent, one device); the options as for `sendable`. Returns the user id. */
@@ -235,6 +237,7 @@ export async function engineHarness(dbName: string): Promise<EngineHarness> {
     env,
     firebase,
     col,
+    connection,
 
     async sendable(now, options = {}) {
       const ownerId = new Types.ObjectId();

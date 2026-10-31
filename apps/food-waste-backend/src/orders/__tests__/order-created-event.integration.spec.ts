@@ -1,13 +1,13 @@
 /**
- * `order.purchased` (owner ruling 2026-10-31: a purchase counts on payment).
- * A cash order is a purchase when it is placed (created RESERVED / CONFIRMED,
- * no payment step); an online order only when its payment is confirmed
- * (PENDING_PAYMENT to RESERVED / CONFIRMED, PAID). Announced once, after the
- * commit of the write that made it, and never for an online order that is
- * only created, whose payment fails, that was cancelled or expired before it
- * was paid, or whose confirmation rolled back. The push outcomes credit a
- * purchase from this event only (`OutcomeListener.onOrderPurchased`), so an
- * order that announces nothing credits nothing.
+ * `order.created` (owner ruling R2, 2026-10-31: an order placed after a push
+ * is that push's attributed order, paid or not). Every order
+ * `OrdersService.create` places announces it once, after the commit of its
+ * transaction: a cash order (RESERVED / CONFIRMED) and an online one still
+ * waiting for its payment (PENDING_PAYMENT) alike. Never for a transaction
+ * that aborted, never for an idempotent replay. The payment confirmation
+ * (`KonnectOrderService.handleOrderWebhook`) announces no outcome event of
+ * its own: a successful purchase is read at completion (`order.completed`),
+ * so a paid order that is never completed stays attributed only.
  *
  * Real: OrdersService.create and KonnectOrderService.handleOrderWebhook on a
  * replica set (transactions, stock, order, payment attempt, refund case).
@@ -15,12 +15,12 @@
  * reports), createSaleRecords (a marker in the same transaction) and the side
  * channels.
  *
- *   pnpm --filter @foodwaste/backend test:db:local src/orders/__tests__/order-purchased-event
+ *   pnpm --filter @foodwaste/backend test:db:local src/orders/__tests__/order-created-event
  */
 import mongoose, { type ClientSession, type Connection, type Model, Types } from 'mongoose';
 
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
-import { ORDER_PURCHASED_EVENT } from '../../common/events/order.events';
+import { ORDER_CREATED_EVENT } from '../../common/events/order.events';
 import { EstablishmentSchema } from '../../establishments/schemas/establishment.schema';
 import { OfferSchema, OfferStatus, type OfferDocument } from '../../offers/schemas/offer.schema';
 import {
@@ -40,7 +40,7 @@ const SLOT = { startTime: '17:00', endTime: '18:00' };
 
 type Emitted = Array<[string, Record<string, unknown>]>;
 
-describe('order.purchased (real MongoDB)', () => {
+describe('order.created (real MongoDB)', () => {
   let connection: Connection;
   let orderModel: Model<OrderDocument>;
   let offerModel: Model<OfferDocument>;
@@ -65,7 +65,7 @@ describe('order.purchased (real MongoDB)', () => {
 
   beforeAll(async () => {
     connection = mongoose.createConnection(requireMongoTestUri(), {
-      dbName: `order_purchased_event_${process.pid}`,
+      dbName: `order_created_event_${process.pid}`,
     });
     await connection.asPromise();
     orderModel = connection.model('Order', OrderSchema) as unknown as Model<OrderDocument>;
@@ -117,6 +117,7 @@ describe('order.purchased (real MongoDB)', () => {
       paymentAttemptModel: attemptModel,
       refundRequestModel: refundModel,
       logger: noop(),
+      // It has no bus any more; one handed over here would record anything it announced.
       eventBus: bus,
       createSaleRecords: saleRecords,
       konnectService: {
@@ -228,12 +229,12 @@ describe('order.purchased (real MongoDB)', () => {
       status: string;
       paymentStatus: string;
     };
-  const purchased = (order: OrderDocument, who: string, offerIds: string[]) => [
-    ORDER_PURCHASED_EVENT,
+  const created = (order: OrderDocument, who: string, offerIds: string[]) => [
+    ORDER_CREATED_EVENT,
     { orderId: String(order._id), userId: who, offerIds, createdAt: order.createdAt },
   ];
 
-  describe('a cash order: a purchase when it is placed', () => {
+  describe('a cash order: announced when it is placed', () => {
     it('announces the committed order once, with its customer, every offer and its creation time', async () => {
       const [who, where] = [await customer(), await shop()];
       const [first, second] = [await bag(where, 3), await bag(where, 3)];
@@ -241,7 +242,7 @@ describe('order.purchased (real MongoDB)', () => {
       const order = await orders.create(request([first, second], where), who);
 
       expect(order.status).toBe(OrderStatus.RESERVED);
-      expect(emitted).toEqual([purchased(order, who, [first.toHexString(), second.toHexString()])]);
+      expect(emitted).toEqual([created(order, who, [first.toHexString(), second.toHexString()])]);
       expect(order.createdAt).toBeInstanceOf(Date);
     });
 
@@ -284,7 +285,7 @@ describe('order.purchased (real MongoDB)', () => {
       await orders.createIdempotent(request([offer], where), who, key);
       await orders.createIdempotent(request([offer], where), who, key);
 
-      expect(emitted.map(([name]) => name)).toEqual([ORDER_PURCHASED_EVENT]);
+      expect(emitted.map(([name]) => name)).toEqual([ORDER_CREATED_EVENT]);
     });
 
     it('a bus that throws does not fail the committed order', async () => {
@@ -298,41 +299,33 @@ describe('order.purchased (real MongoDB)', () => {
     });
   });
 
-  describe('an online order: a purchase only when its payment is confirmed', () => {
-    it('placing it announces nothing: it is not paid yet', async () => {
-      const { order } = await online();
+  describe('an online order: announced when it is placed, not again when it is paid', () => {
+    it('placing it announces it once, still waiting for its payment', async () => {
+      const { order, who } = await online();
 
       expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
-      expect(emitted).toEqual([]);
+      expect(emitted).toEqual([created(order, who, [String(order.items[0]?.offerId)])]);
     });
 
-    it('its payment confirmed: announced once, with the time the order was placed', async () => {
-      const { order, who, ref } = await online();
+    it('its payment confirmed, by a webhook received twice and twice at once: nothing more', async () => {
+      const { order, ref } = await online();
+      emitted.length = 0;
 
+      await Promise.all([konnect.handleOrderWebhook(ref), konnect.handleOrderWebhook(ref)]);
       await konnect.handleOrderWebhook(ref);
 
       expect(await statusOf(order)).toEqual({
         status: OrderStatus.RESERVED,
         paymentStatus: 'paid',
       });
-      expect(emitted).toEqual([purchased(order, who, [String(order.items[0]?.offerId)])]);
-    });
-
-    it('the webhook received twice, one after the other or at once: announced once', async () => {
-      const { order, ref } = await online();
-
-      await Promise.all([konnect.handleOrderWebhook(ref), konnect.handleOrderWebhook(ref)]);
-      await konnect.handleOrderWebhook(ref);
-
-      expect(emitted.map(([name, event]) => [name, event['orderId']])).toEqual([
-        [ORDER_PURCHASED_EVENT, String(order._id)],
-      ]);
+      expect(emitted).toEqual([]);
     });
 
     it.each(['failed', 'pending', 'expired'])(
       'Konnect reports the payment %s: nothing',
       async status => {
         const { order, ref } = await online();
+        emitted.length = 0;
         reported.set(ref, status);
 
         await konnect.handleOrderWebhook(ref);
@@ -343,9 +336,10 @@ describe('order.purchased (real MongoDB)', () => {
     );
 
     it.each([OrderStatus.CANCELLED, OrderStatus.EXPIRED])(
-      '%s before the payment came: the late payment is set aside for a refund, nothing announced',
+      '%s before the payment came: the late payment is set aside for a refund, nothing more announced',
       async closed => {
         const { order, ref } = await online();
+        emitted.length = 0;
         await orderModel.updateOne({ _id: order._id }, { $set: { status: closed } });
 
         await konnect.handleOrderWebhook(ref);
@@ -356,8 +350,9 @@ describe('order.purchased (real MongoDB)', () => {
       },
     );
 
-    it('a confirmation whose transaction aborts after the order was written: nothing', async () => {
+    it('a confirmation whose transaction aborts after the order was written: nothing more', async () => {
       const { order, ref } = await online();
+      emitted.length = 0;
       saleRecords.mockRejectedValueOnce(new Error('ledger down'));
 
       await expect(konnect.handleOrderWebhook(ref)).rejects.toThrow('ledger down');
@@ -369,12 +364,12 @@ describe('order.purchased (real MongoDB)', () => {
       expect(emitted).toEqual([]);
     });
 
-    it('a bus that throws does not undo or fail the confirmed payment', async () => {
-      const { order, ref } = await online();
+    it('a bus that throws on its placement does not fail the order, nor its payment after', async () => {
       bus.emit.mockRejectedValueOnce(new Error('listener exploded'));
+      const { order, ref } = await online();
 
+      expect(order.status).toBe(OrderStatus.PENDING_PAYMENT);
       await expect(konnect.handleOrderWebhook(ref)).resolves.toBeUndefined();
-
       expect(await statusOf(order)).toEqual({
         status: OrderStatus.RESERVED,
         paymentStatus: 'paid',

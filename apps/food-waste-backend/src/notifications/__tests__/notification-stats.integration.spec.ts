@@ -17,7 +17,7 @@ import {
   oid,
   type Sendable,
 } from '../../../test/helpers/notification-engine-harness';
-import { OrderPurchasedEvent } from '../../common/events/order.events';
+import { OrderCreatedEvent } from '../../common/events/order.events';
 import { SWEEP_BATCH } from '../engine/ledger/send-ledger';
 import { statsKeyOf } from '../outcomes/notification-stats.service';
 
@@ -68,10 +68,10 @@ describe('notification stats (real MongoDB)', () => {
   const dayOf = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
   describe('counted once per transition', () => {
-    it('a sent push, opened, bought after the open, then the person opted out: each counter once, replays included', async () => {
+    it('a sent push, opened, an order after the open, completed, refunded, then the person opted out: each counter once, replays included', async () => {
       const s = await h.sendable(NOON);
       const id = await sent(s);
-      const order = new OrderPurchasedEvent(
+      const order = new OrderCreatedEvent(
         new Types.ObjectId().toHexString(),
         s.userId,
         [s.offerId],
@@ -80,7 +80,9 @@ describe('notification stats (real MongoDB)', () => {
 
       for (let replay = 0; replay < 2; replay += 1) {
         await h.recorder.open(s.userId, id, plus(NOON, 5 * MINUTE));
-        await h.recorder.purchase(order);
+        await h.recorder.attribute(order);
+        await h.recorder.purchaseCompleted(order.orderId, plus(NOON, 90 * MINUTE));
+        await h.recorder.purchaseReversed(order.orderId, plus(NOON, 100 * MINUTE));
         await h.recorder.optOut(s.userId, 'push_disabled', plus(NOON, 2 * HOUR));
         await h.recorder.osPermissionRevoked(s.userId, plus(NOON, 3 * HOUR));
         await h.recorder.favoriteRemoved(s.userId, s.offerId, plus(NOON, 4 * HOUR));
@@ -96,7 +98,9 @@ describe('notification stats (real MongoDB)', () => {
           locale: 'en',
           sent: 1,
           opened: 1,
+          attributedAfterOpen: 1,
           purchasedAfterOpen: 1,
+          purchaseReversed: 1,
           optOutPushDisabled: 1,
           osPermissionRevoked: 1,
           favoriteRemoved: 1,
@@ -104,24 +108,49 @@ describe('notification stats (real MongoDB)', () => {
       ]);
     });
 
-    it('a purchase without an open, and a consent revoke, land on their own counters', async () => {
+    it('an order without an open, completed, and a consent revoke, land on their own counters', async () => {
+      const s = await h.sendable(NOON);
+      await sent(s);
+      const order = new OrderCreatedEvent(
+        new Types.ObjectId().toHexString(),
+        s.userId,
+        [s.offerId],
+        plus(NOON, HOUR),
+      );
+
+      await h.recorder.attribute(order);
+      await h.recorder.purchaseCompleted(order.orderId, plus(NOON, 2 * HOUR));
+      await h.recorder.optOut(s.userId, 'consent_revoked', plus(NOON, HOUR));
+
+      expect(await buckets()).toEqual([
+        expect.objectContaining({
+          sent: 1,
+          attributedWithoutOpen: 1,
+          purchasedWithoutOpen: 1,
+          optOutConsentRevoked: 1,
+        }),
+      ]);
+      expect((await buckets())[0]).not.toHaveProperty('attributedAfterOpen');
+      expect((await buckets())[0]).not.toHaveProperty('purchasedAfterOpen');
+      expect((await buckets())[0]).not.toHaveProperty('purchaseReversed');
+    });
+
+    it('an attributed order never completed is no successful purchase', async () => {
       const s = await h.sendable(NOON);
       await sent(s);
 
-      await h.recorder.purchase(
-        new OrderPurchasedEvent(
+      await h.recorder.attribute(
+        new OrderCreatedEvent(
           new Types.ObjectId().toHexString(),
           s.userId,
           [s.offerId],
           plus(NOON, HOUR),
         ),
       );
-      await h.recorder.optOut(s.userId, 'consent_revoked', plus(NOON, HOUR));
 
-      expect(await buckets()).toEqual([
-        expect.objectContaining({ sent: 1, purchasedWithoutOpen: 1, optOutConsentRevoked: 1 }),
-      ]);
-      expect((await buckets())[0]).not.toHaveProperty('purchasedAfterOpen');
+      const { counts, rates } = (await h.stats.read(DAY, DAY)).total;
+      expect(counts).toMatchObject({ attributedWithoutOpen: 1, purchasedWithoutOpen: 0 });
+      expect(rates).toMatchObject({ attributed: 1, purchase: 0 });
     });
 
     it('two first writes to a new bucket at once: one bucket, both counted', async () => {
@@ -188,8 +217,7 @@ describe('notification stats (real MongoDB)', () => {
       });
       expect(read.total.rates).toEqual({
         open: 0,
-        purchaseAfterOpen: 0,
-        purchaseWithoutOpen: 0,
+        attributed: 0,
         purchase: 0,
         optOut: 0,
         optOutConsentRevoked: 0,
@@ -408,14 +436,18 @@ describe('notification stats (real MongoDB)', () => {
       return { id: id.toHexString(), userId: userId.toHexString(), offerId: offerId.toHexString() };
     };
     const order = (p: { userId: string; offerId: string }, at: Date) =>
-      new OrderPurchasedEvent(new Types.ObjectId().toHexString(), p.userId, [p.offerId], at);
+      new OrderCreatedEvent(new Types.ObjectId().toHexString(), p.userId, [p.offerId], at);
 
-    it('the open, both purchases, both opt-outs, the OS revoke and the favourite removal', async () => {
+    it('the open, both attributions and purchases, a reversal, both opt-outs, the OS revoke and the favourite removal', async () => {
       const a = await sentLate();
       const b = await sentLate();
       await h.recorder.open(a.userId, a.id, plus(LATE, 40 * MINUTE));
-      await h.recorder.purchase(order(a, plus(LATE, HOUR)));
-      await h.recorder.purchase(order(b, plus(LATE, HOUR)));
+      const [forA, forB] = [order(a, plus(LATE, HOUR)), order(b, plus(LATE, HOUR))];
+      await h.recorder.attribute(forA);
+      await h.recorder.attribute(forB);
+      await h.recorder.purchaseCompleted(forA.orderId, plus(LATE, 90 * MINUTE));
+      await h.recorder.purchaseCompleted(forB.orderId, plus(LATE, 90 * MINUTE));
+      await h.recorder.purchaseReversed(forB.orderId, plus(LATE, 3 * HOUR));
       await h.recorder.optOut(a.userId, 'consent_revoked', plus(LATE, 2 * HOUR));
       await h.recorder.optOut(b.userId, 'push_disabled', plus(LATE, 2 * HOUR));
       await h.recorder.osPermissionRevoked(a.userId, plus(LATE, 2 * HOUR));
@@ -425,8 +457,11 @@ describe('notification stats (real MongoDB)', () => {
         expect.objectContaining({
           day: dayOf('2026-10-29'),
           opened: 1,
+          attributedAfterOpen: 1,
+          attributedWithoutOpen: 1,
           purchasedAfterOpen: 1,
           purchasedWithoutOpen: 1,
+          purchaseReversed: 1,
           optOutConsentRevoked: 1,
           optOutPushDisabled: 1,
           osPermissionRevoked: 1,

@@ -130,9 +130,19 @@ describe('wave planning and dispatch agree (real MongoDB)', () => {
     ['a merchant', saver({ user: { role: UserRole.MERCHANT } }), skipped('user_ineligible')],
     ['a removed favourite', saver({ favourite: { isActive: false } }), skipped('not_favourite')],
     [
-      "the favourite's pushes off",
+      'this offer muted (its favourite kept, its pushes off)',
       saver({ favourite: { preferences: { pushNotifications: false } } }),
+      skipped('offer_muted'),
+    ],
+    [
+      'a muted favourite since removed',
+      saver({ favourite: { isActive: false, preferences: { pushNotifications: false } } }),
       skipped('not_favourite'),
+    ],
+    [
+      'a favourite saved before the per-offer switch existed',
+      saver({ favourite: { preferences: {} } }),
+      sent,
     ],
     [
       'the shop owner',

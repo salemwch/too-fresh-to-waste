@@ -242,6 +242,7 @@ export const AR: Readonly<Record<ErrorCode, string>> = {
   ORDER_ALREADY_CANCELLED: 'تم إلغاء هذا الطلب بالفعل.',
   ORDER_NOT_LOCKED: 'هذا الطلب غير مقفل.',
   ORDER_STATUS_NOT_SETTABLE: 'لا يمكن تعيين الحالة {status} مباشرة. استخدم إجراء الطلب المناسب.',
+  ORDER_PAYMENT_NOT_VERIFIED: 'لا يمكن تأكيد هذا الطلب بعد: لم يتم تأكيد دفعه عبر الإنترنت.',
   ORDER_NOT_YOURS: 'لا يمكنك إدارة هذا الطلب.',
   INVITATION_ALREADY_PENDING: 'لهذا البريد دعوة معلّقة بالفعل.',
   ORGANIZATION_LAST_ESTABLISHMENT:

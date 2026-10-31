@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { type FilterQuery, Model, Types } from 'mongoose';
 
 import type { AppLocale } from '../../common/i18n/request-locale';
-import { objectIdHexOf } from '../../common/utils/mongo.utils';
+import { isDuplicateKeyError, objectIdHexOf } from '../../common/utils/mongo.utils';
 import { favoriteBackMessage } from '../engine/messages/favorite-back/favorite-back.message';
 import { NotificationSend, NotificationSendDocument } from '../schemas/notification-send.schema';
 
@@ -35,6 +35,10 @@ const SENT_ROW_FIELDS = '_id type sentAt copyVersion locale';
 const OPT_OUT_COUNTERS: Record<OptOutKind, StatCounter> = {
   consent_revoked: 'optOutConsentRevoked',
   push_disabled: 'optOutPushDisabled',
+};
+const ATTRIBUTION_COUNTERS: Record<PurchaseKind, StatCounter> = {
+  after_open: 'attributedAfterOpen',
+  without_open: 'attributedWithoutOpen',
 };
 const PURCHASE_COUNTERS: Record<PurchaseKind, StatCounter> = {
   after_open: 'purchasedAfterOpen',
@@ -101,75 +105,148 @@ export class OutcomeRecorder {
   }
 
   /**
-   * An order: for each of its offers, the person's latest `sent`
-   * favourite-back push of that offer from the PURCHASE_WINDOW_MS before it
-   * is its purchase, `after_open` when it was opened at or before the order.
-   * A push already credited with a purchase is not credited again, and an
-   * older push is not looked for instead: a replay counts once. Returns how
-   * many pushes it credited.
+   * An order was placed (P1, owner ruling R2): it is attributed to one push,
+   * the person's latest `sent` favourite-back push of any of its offers from
+   * the PURCHASE_WINDOW_MS before it that no other order was attributed to;
+   * `after_open` when that push was opened at or before the order. One
+   * atomic write picks and claims the row. An order already attributed is
+   * not attributed again (a replay, or two at once: the unique `send_order`
+   * index refuses the second). Returns whether it attributed the order.
    */
-  async purchase(order: {
+  async attribute(order: {
     orderId: string;
     userId: string;
     offerIds: readonly string[];
     createdAt: Date;
-  }): Promise<number> {
+  }): Promise<boolean> {
     const user = idOf(order.userId);
     const orderId = idOf(order.orderId);
-    if (user === null || orderId === null || Number.isNaN(order.createdAt.getTime())) {
-      return 0;
-    }
+    const offers = [...new Set(order.offerIds)].map(idOf).filter(id => id !== null);
     const at = order.createdAt;
-    let credited = 0;
-    for (const offerId of new Set(order.offerIds)) {
-      const offer = idOf(offerId);
-      if (offer === null) {
-        continue;
-      }
-      const latest = await this.sendModel
-        .findOne({
-          userId: user,
-          offerId: offer,
-          type: favoriteBackMessage.type,
-          status: 'sent',
-          sentAt: { $gte: new Date(at.getTime() - PURCHASE_WINDOW_MS), $lte: at },
-        })
-        .sort({ sentAt: -1 })
-        .select('_id')
-        .lean<{ _id: Types.ObjectId }>()
-        .exec();
-      if (latest === null) {
-        continue;
-      }
-      const openedFirst = {
-        $and: [{ $eq: [{ $type: '$openedAt' }, 'date'] }, { $lte: ['$openedAt', at] }],
-      };
-      const credit = await this.sendModel
+    if (user === null || orderId === null || offers.length === 0 || Number.isNaN(at.getTime())) {
+      return false;
+    }
+    const already = await this.sendModel.exists({ orderId }).exec();
+    if (already !== null) {
+      return false;
+    }
+    const openedFirst = {
+      $and: [{ $eq: [{ $type: '$openedAt' }, 'date'] }, { $lte: ['$openedAt', at] }],
+    };
+    let credit: (SentRow & { attributionKind: PurchaseKind }) | null;
+    try {
+      credit = await this.sendModel
         .findOneAndUpdate(
-          { _id: latest._id, purchasedAt: { $exists: false } },
+          {
+            userId: user,
+            offerId: { $in: offers },
+            type: favoriteBackMessage.type,
+            status: 'sent',
+            sentAt: { $gte: new Date(at.getTime() - PURCHASE_WINDOW_MS), $lte: at },
+            orderId: { $exists: false },
+          },
           [
             {
               $set: {
-                purchasedAt: { $literal: at },
+                attributedAt: { $literal: at },
                 orderId: { $literal: orderId },
-                purchaseKind: { $cond: [openedFirst, 'after_open', 'without_open'] },
+                attributionKind: { $cond: [openedFirst, 'after_open', 'without_open'] },
               },
             },
           ],
-          { new: true },
+          { new: true, sort: { sentAt: -1, _id: -1 } },
         )
-        .select(`${SENT_ROW_FIELDS} purchaseKind`)
-        .lean<SentRow & { purchaseKind: PurchaseKind }>()
+        .select(`${SENT_ROW_FIELDS} attributionKind`)
+        .lean<SentRow & { attributionKind: PurchaseKind }>()
         .exec();
-      if (credit !== null) {
-        credited += 1;
-        await this.stats.increment(
-          statsKeyOf(credit, credit.sentAt),
-          PURCHASE_COUNTERS[credit.purchaseKind],
-        );
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        return false;
       }
+      throw error;
     }
-    return credited;
+    if (credit === null) {
+      return false;
+    }
+    await this.stats.increment(
+      statsKeyOf(credit, credit.sentAt),
+      ATTRIBUTION_COUNTERS[credit.attributionKind],
+    );
+    return true;
+  }
+
+  /** Whether the order has a push still waiting for its successful purchase: most orders have none. */
+  async awaitsPurchase(orderId: string): Promise<boolean> {
+    const order = idOf(orderId);
+    if (order === null) {
+      return false;
+    }
+    const pending = await this.sendModel
+      .exists({ orderId: order, purchasedAt: { $exists: false } })
+      .exec();
+    return pending !== null;
+  }
+
+  /**
+   * The order's push gets its successful purchase (P2, owner rulings R1 /
+   * R2), once, of the attribution's kind. The caller has just read the order
+   * completed AND paid (`PaidCompletionCheck`); a replayed completion
+   * matches nothing. Returns whether it credited.
+   */
+  async purchaseCompleted(orderId: string, at: Date): Promise<boolean> {
+    const order = idOf(orderId);
+    if (order === null || Number.isNaN(at.getTime())) {
+      return false;
+    }
+    const credit = await this.sendModel
+      .findOneAndUpdate(
+        { orderId: order, purchasedAt: { $exists: false } },
+        [{ $set: { purchasedAt: { $literal: at }, purchaseKind: '$attributionKind' } }],
+        { new: true },
+      )
+      .select(`${SENT_ROW_FIELDS} purchaseKind`)
+      .lean<SentRow & { purchaseKind?: PurchaseKind }>()
+      .exec();
+    if (credit === null) {
+      return false;
+    }
+    // Every attributed row has a kind (`attribute` writes both at once).
+    await this.stats.increment(
+      statsKeyOf(credit, credit.sentAt),
+      PURCHASE_COUNTERS[credit.purchaseKind ?? 'without_open'],
+    );
+    return true;
+  }
+
+  /**
+   * A successful purchase was refunded (P3): recorded once on its push, its
+   * own field and counter, never a decrement, so the rate is read net of it.
+   * Nothing for an order that was never a successful purchase. Returns
+   * whether it recorded the reversal.
+   */
+  async purchaseReversed(orderId: string, at: Date): Promise<boolean> {
+    const order = idOf(orderId);
+    if (order === null || Number.isNaN(at.getTime())) {
+      return false;
+    }
+    const reversed = await this.sendModel
+      .findOneAndUpdate(
+        {
+          orderId: order,
+          purchasedAt: { $exists: true },
+          purchaseReversedAt: { $exists: false },
+        },
+        { $set: { purchaseReversedAt: at } },
+        { new: true },
+      )
+      .select(SENT_ROW_FIELDS)
+      .lean<SentRow>()
+      .exec();
+    if (reversed === null) {
+      return false;
+    }
+    await this.stats.increment(statsKeyOf(reversed, reversed.sentAt), 'purchaseReversed');
+    return true;
   }
 
   /** Consent revoked or the master push switched off, within OUTCOME_WINDOW_MS of each push: one opt-out per push. */

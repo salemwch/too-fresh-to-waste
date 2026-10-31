@@ -799,7 +799,11 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
           copyVersion: 0,
           locale: 'ar',
           sent: 1,
+          attributedAfterOpen: 1,
+          attributedWithoutOpen: 1,
           purchasedAfterOpen: 1,
+          purchasedWithoutOpen: 1,
+          purchaseReversed: 1,
         },
       ]);
 
@@ -816,12 +820,21 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
         expect.objectContaining({
           day: '2026-10-02',
           locale: 'ar',
-          rates: expect.objectContaining({ purchase: 1 }),
+          rates: expect.objectContaining({ attributed: 2, purchase: 1 }),
         }),
       ]);
       expect(body['total']).toMatchObject({
-        counts: { sent: 5, opened: 2, purchasedAfterOpen: 1, skipped: { cap_reached: 3 } },
-        rates: { open: 0.4, purchaseAfterOpen: 0.2, purchase: 0.2 },
+        counts: {
+          sent: 5,
+          opened: 2,
+          attributedAfterOpen: 1,
+          attributedWithoutOpen: 1,
+          purchasedAfterOpen: 1,
+          purchasedWithoutOpen: 1,
+          purchaseReversed: 1,
+          skipped: { cap_reached: 3 },
+        },
+        rates: { open: 0.4, attributed: 0.4, purchase: 0.2 },
       });
     });
 

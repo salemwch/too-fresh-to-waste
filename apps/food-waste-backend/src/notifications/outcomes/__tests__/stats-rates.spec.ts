@@ -1,7 +1,8 @@
 /**
- * `ratesOf`: every rate over `sent`, each read from its own counter, the two
- * sums (purchase, opt-out) from both of theirs; zeros, never NaN, when
- * nothing was sent. Each counter has its own value so a rate read from the
+ * `ratesOf`: every rate over `sent`, each read from its own counter, the
+ * sums (attributed, opt-out) from both of theirs, the successful purchase
+ * net of its reversals (owner ruling R2); zeros, never NaN, when nothing was
+ * sent. Each counter has its own value so a rate read from the
  * wrong counter, or a sum missing a term, shows (lens 4 #5).
  */
 import { ratesOf, type StatCounts } from '../notification-stats.service';
@@ -9,8 +10,11 @@ import { ratesOf, type StatCounts } from '../notification-stats.service';
 const counts = (overrides: Partial<StatCounts> = {}): StatCounts => ({
   sent: 1000,
   opened: 300,
+  attributedAfterOpen: 110,
+  attributedWithoutOpen: 40,
   purchasedAfterOpen: 70,
   purchasedWithoutOpen: 20,
+  purchaseReversed: 4,
   optOutConsentRevoked: 5,
   optOutPushDisabled: 3,
   osPermissionRevoked: 2,
@@ -25,9 +29,8 @@ describe('ratesOf', () => {
   it('each rate from its own counter over sent; skipped, failed and unknown in none', () => {
     expect(ratesOf(counts())).toEqual({
       open: 0.3,
-      purchaseAfterOpen: 0.07,
-      purchaseWithoutOpen: 0.02,
-      purchase: 0.09,
+      attributed: 0.15,
+      purchase: 0.086,
       optOut: 0.008,
       optOutConsentRevoked: 0.005,
       optOutPushDisabled: 0.003,
@@ -39,7 +42,23 @@ describe('ratesOf', () => {
   it('nothing sent: every rate 0, never NaN or Infinity', () => {
     const rates = ratesOf(counts({ sent: 0 }));
 
-    expect(Object.values(rates)).toEqual(Array.from({ length: 9 }, () => 0));
+    expect(Object.values(rates)).toEqual(Array.from({ length: 8 }, () => 0));
+  });
+
+  it('a reversal is taken off the successful purchases, never off the attributed orders', () => {
+    const rates = ratesOf(
+      counts({ purchasedAfterOpen: 1, purchasedWithoutOpen: 1, purchaseReversed: 2 }),
+    );
+
+    expect(rates.purchase).toBe(0);
+    expect(rates.attributed).toBe(0.15);
+  });
+
+  it('more reversals than purchases (a lost increment): 0, never a negative rate', () => {
+    expect(
+      ratesOf(counts({ purchasedAfterOpen: 0, purchasedWithoutOpen: 0, purchaseReversed: 1 }))
+        .purchase,
+    ).toBe(0);
   });
 
   it('one sent: a rate is the counter itself', () => {

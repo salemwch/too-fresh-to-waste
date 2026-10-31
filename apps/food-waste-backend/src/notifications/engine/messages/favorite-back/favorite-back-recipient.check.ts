@@ -39,12 +39,29 @@ export const RECIPIENT_ACCOUNT = Object.freeze({
   role: UserRole.CONSUMER,
 });
 
-/** The favourites that still ask about this offer: active, of the offer, its pushes not turned off. */
-export const liveFavouriteOf = (offerId: Types.ObjectId): Record<string, unknown> => ({
+/** The offer's saved favourites: active, of this offer, muted or not. */
+const savedFavouriteOf = (offerId: Types.ObjectId): Record<string, unknown> => ({
   type: FavoriteType.OFFER,
   itemId: offerId,
   isActive: true,
-  'preferences.pushNotifications': { $ne: false },
+});
+
+/**
+ * Muting one offer (owner ruling R3): the favourite's own push switch set to
+ * exactly `false`. It stops the pushes about that offer only; the favourite
+ * stays saved, and it is never an opt-out or a removal. Missing, null or
+ * anything else is not a mute (a favourite saved before the switch existed).
+ */
+const OFFER_MUTED = Object.freeze({ 'preferences.pushNotifications': false });
+
+/** `OFFER_MUTED` read on one lean favourite, at dispatch. */
+const isOfferMuted = (favourite: { preferences?: { pushNotifications?: unknown } }): boolean =>
+  favourite.preferences?.pushNotifications === OFFER_MUTED['preferences.pushNotifications'];
+
+/** The favourites that still ask about this offer: saved and not muted (`OFFER_MUTED`). */
+export const liveFavouriteOf = (offerId: Types.ObjectId): Record<string, unknown> => ({
+  ...savedFavouriteOf(offerId),
+  'preferences.pushNotifications': { $ne: OFFER_MUTED['preferences.pushNotifications'] },
 });
 
 /** The orders that mean this bag is already coming to the person (`OPEN_ORDER_STATUSES`). */
@@ -130,6 +147,7 @@ export function targetsOf(prefs: PushPreferences, retrying?: readonly string[]):
 export const RECIPIENT_REASONS = [
   'user_ineligible',
   'not_favourite',
+  'offer_muted',
   'owner',
   'open_order',
 ] as const;
@@ -164,7 +182,11 @@ export class FavoriteBackRecipientCheck {
         .select('preferences.language')
         .lean<{ preferences?: { language?: unknown } }>()
         .exec(),
-      this.favoriteModel.exists({ userId: person, ...liveFavouriteOf(offer) }),
+      this.favoriteModel
+        .findOne({ userId: person, ...savedFavouriteOf(offer) })
+        .select('preferences.pushNotifications')
+        .lean<{ preferences?: { pushNotifications?: unknown } }>()
+        .exec(),
       this.orderModel.exists({ customerId: person, ...openOrderOn(offer) }),
     ]);
     if (user === null) {
@@ -172,6 +194,9 @@ export class FavoriteBackRecipientCheck {
     }
     if (favourite === null) {
       return { ok: false, reason: 'not_favourite' };
+    }
+    if (isOfferMuted(favourite)) {
+      return { ok: false, reason: 'offer_muted' };
     }
     if (facts.ownerIds.includes(hex)) {
       return { ok: false, reason: 'owner' };

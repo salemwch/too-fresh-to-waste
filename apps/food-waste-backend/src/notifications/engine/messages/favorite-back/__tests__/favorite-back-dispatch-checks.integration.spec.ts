@@ -258,7 +258,10 @@ describe('favourite-back checks at dispatch (real MongoDB)', () => {
 
     it.each([
       ['removed the favourite', { isActive: false }],
-      ["turned this favourite's push off", { preferences: { pushNotifications: false } }],
+      [
+        'removed a favourite whose push was off',
+        { isActive: false, preferences: { pushNotifications: false } },
+      ],
       ['saved the shop, not the offer', { type: FavoriteType.ESTABLISHMENT }],
     ])('skips a person who %s', async (_label, over) => {
       const offerId = await seedOffer();
@@ -268,6 +271,28 @@ describe('favourite-back checks at dispatch (real MongoDB)', () => {
       await expect(recipients.check(userId.toHexString(), facts(offerId))).resolves.toEqual({
         ok: false,
         reason: 'not_favourite',
+      });
+    });
+
+    it('skips a person who muted this offer, as offer_muted: the favourite is still theirs', async () => {
+      const offerId = await seedOffer();
+      const userId = await seedUser();
+      await saveOffer(userId, offerId, { preferences: { pushNotifications: false } });
+
+      await expect(recipients.check(userId.toHexString(), facts(offerId))).resolves.toEqual({
+        ok: false,
+        reason: 'offer_muted',
+      });
+    });
+
+    it('only an explicit false mutes: a null switch still hears about the offer', async () => {
+      const offerId = await seedOffer();
+      const userId = await seedUser();
+      await saveOffer(userId, offerId, { preferences: { pushNotifications: null } });
+
+      await expect(recipients.check(userId.toHexString(), facts(offerId))).resolves.toEqual({
+        ok: true,
+        locale: 'fr',
       });
     });
 

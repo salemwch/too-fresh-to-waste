@@ -41,11 +41,23 @@ export class NotificationStat {
   @Prop({ type: Number })
   opened?: number;
 
+  /** Orders placed after the push (owner ruling R2), opened first. */
+  @Prop({ type: Number })
+  attributedAfterOpen?: number;
+
+  @Prop({ type: Number })
+  attributedWithoutOpen?: number;
+
+  /** Attributed orders completed and paid: successful purchases. */
   @Prop({ type: Number })
   purchasedAfterOpen?: number;
 
   @Prop({ type: Number })
   purchasedWithoutOpen?: number;
+
+  /** Successful purchases refunded afterwards. */
+  @Prop({ type: Number })
+  purchaseReversed?: number;
 
   @Prop({ type: Number })
   optOutConsentRevoked?: number;

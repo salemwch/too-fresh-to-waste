@@ -5,6 +5,10 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { CommonModule } from '../common/common.module';
+import {
+  DriverDeliveryCash,
+  DriverDeliveryCashSchema,
+} from '../drivers/schemas/driver-delivery-cash.schema';
 import { Establishment, EstablishmentSchema } from '../establishments/schemas/establishment.schema';
 import { Favorite, FavoriteSchema } from '../favorites/schemas/favorite.schema';
 import { Offer, OfferSchema } from '../offers/schemas/offer.schema';
@@ -26,6 +30,7 @@ import { NOTIFICATION_JOB_OPTIONS, NOTIFICATION_QUEUE } from './notifications.co
 import { NotificationStatsService } from './outcomes/notification-stats.service';
 import { OutcomeRecorder } from './outcomes/outcome-recorder';
 import { OutcomeListener } from './outcomes/outcome.listener';
+import { PaidCompletionCheck } from './outcomes/paid-completion.check';
 import { NotificationProcessor } from './processors/notification.processor';
 
 import { NotificationEngineAdminController } from './controllers/notification-engine-admin.controller';
@@ -92,6 +97,8 @@ import { TemplateService } from './services/template.service';
       { name: Establishment.name, schema: EstablishmentSchema },
       { name: Favorite.name, schema: FavoriteSchema },
       { name: Order.name, schema: OrderSchema },
+      // What a driver collected at the door: a cash delivery's payment (PaidCompletionCheck).
+      { name: DriverDeliveryCash.name, schema: DriverDeliveryCashSchema },
     ]),
   ],
   controllers: [
@@ -130,6 +137,7 @@ import { TemplateService } from './services/template.service';
     // Plan 1C: what each sent push led to, and the daily counters.
     OutcomeRecorder,
     OutcomeListener,
+    PaidCompletionCheck,
     NotificationStatsService,
   ],
   exports: [
