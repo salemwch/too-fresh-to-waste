@@ -131,8 +131,15 @@ edit costs minutes and output without catching anything the final gate misses.
 ## Mutation testing is a command (backend)
 
 `pnpm --filter @foodwaste/backend mutate:changed [files]` runs StrykerJS on the
-backend files the branch changed (unit suites; `STRYKER_SUITE=db` runs the
-real-MongoDB suites, one runner at a time) and prints every surviving mutant. A
-survivor is a line no test would notice breaking: add the test or say why the
-line cannot matter. Incremental: a rerun only re-tests what changed. Web and
-mobile still mutate by hand (rule 5).
+**lines** the branch changed in the backend files it changed (unit suites;
+`STRYKER_SUITE=db` runs the real-MongoDB suites, one runner at a time) and
+prints every surviving mutant. Unchanged lines are never mutated: a whole
+service under `STRYKER_SUITE=db` ran an hour for two edited lines (2026-10-31).
+`MUTATE_WHOLE_FILE=1` mutates every line, and only when that is the task.
+Changed lines miss one gap: a change can make an untouched line reachable. Once
+a month, locally (not CI), run `MUTATE_WHOLE_FILE=1` over the critical modules
+(orders, payments, the notification engine) with the unit suites; Stryker's
+incremental report keeps the rerun to what changed since. A survivor is a line
+no test would notice breaking: add the test or say why the line cannot matter.
+Incremental: a rerun only re-tests what changed. Web and mobile still mutate by
+hand (rule 5).

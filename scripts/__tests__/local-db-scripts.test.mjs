@@ -196,6 +196,7 @@ describe('mutate-changed.sh', () => {
     const { status, output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/x.ts`, {
       ...FIXTURE,
       STRYKER_SUITE: 'db',
+      MUTATE_WHOLE_FILE: '1',
       LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
     });
 
@@ -211,11 +212,23 @@ describe('mutate-changed.sh', () => {
 
     const { status, output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/x.ts`, {
       STRYKER_SUITE: 'db',
+      MUTATE_WHOLE_FILE: '1',
       LOCAL_DB_ENV_FILE: envFile('', PASSWORD),
     });
 
     assert.equal(status, 2, output);
     assert.ok(!output.includes('stryker ran'), output);
+  });
+
+  it('hands Stryker the changed ranges, not the files (a new file is changed throughout)', () => {
+    const dir = shims({ npx: 'echo "npx $*"; exit 1' });
+
+    const { output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/no-such-file-for-this-test.ts`, {
+      MUTATE_BASE: 'HEAD',
+    });
+
+    assert.match(output, /1 changed range\(s\)/);
+    assert.match(output, /npx stryker run --mutate src\/no-such-file-for-this-test\.ts( |$)/m);
   });
 
   // RG-6: without a merge base only the working tree would be compared.
@@ -293,6 +306,53 @@ describe('changed_backend_files', () => {
       'src/kept.service.ts',
       'src/untracked.util.ts',
     ]);
+  });
+
+  const ranges = (root, files, base = 'main') =>
+    bash(`. "${LISTING}"; changed_line_ranges "${posix(root)}" "${base}" ${files.join(' ')}`);
+  const lines = (count, value) =>
+    Array.from({ length: count }, (_, i) => `export const v${i} = ${value};\n`).join('');
+
+  it('gives only the changed lines of a tracked file, committed and unstaged alike', () => {
+    const root = repo();
+    const file = `${SRC}/old/name.service.ts`;
+    const base = 'export const a = 1;\n'.repeat(20).split('\n');
+    base[2] = 'export const a = 3;';
+    write(root, file, base.join('\n'));
+    git(root, 'commit', '-q', '-am', 'edit line 3');
+    base[14] = 'export const a = 15;';
+    base[15] = 'export const a = 16;';
+    write(root, file, base.join('\n'));
+
+    const { status, output } = ranges(root, ['src/old/name.service.ts']);
+
+    assert.equal(status, 0, output);
+    assert.deepEqual(output.split('\n').filter(Boolean), [
+      'src/old/name.service.ts:3-3',
+      'src/old/name.service.ts:15-16',
+    ]);
+  });
+
+  it('gives an untracked file whole, and nothing for a deletion or an unchanged file', () => {
+    const root = repo();
+    write(root, `${SRC}/old/name.service.ts`, 'export const a = 1;\n'.repeat(18));
+    write(root, `${SRC}/fresh.util.ts`, lines(3, 1));
+
+    const { status, output } = ranges(root, [
+      'src/old/name.service.ts',
+      'src/kept.service.ts',
+      'src/fresh.util.ts',
+    ]);
+
+    assert.equal(status, 0, output);
+    assert.deepEqual(output.split('\n').filter(Boolean), ['src/fresh.util.ts']);
+  });
+
+  it('returns 2 for the ranges when the base has no merge base with HEAD', () => {
+    const { status, output } = ranges(repo(), ['src/kept.service.ts'], 'no-such-base');
+
+    assert.equal(status, 2);
+    assert.match(output, /no merge base with no-such-base/);
   });
 
   it('returns 2 when the base has no merge base with HEAD', () => {
