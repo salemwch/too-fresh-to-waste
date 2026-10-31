@@ -82,7 +82,7 @@ classify_diff() {
       apps/food-waste-backend/*) backend=true ;;
       apps/mobile/*) mobile=true ;;
       apps/web/*) web=true ;;
-      *.md | .claude/* | docs/*) ;;
+      *.md | .claude/* | docs/* | .mcp.json) ;;
       *) everything ;;
     esac
   done <<CHANGED
