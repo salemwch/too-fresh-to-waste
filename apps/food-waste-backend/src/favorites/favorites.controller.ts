@@ -28,6 +28,7 @@ import { GetUser } from '../common/decorators/get-user.decorator';
 
 import {
   AddFavoriteDto,
+  FavoriteCheckResponseDto,
   UpdateFavoriteDto,
   FavoritesFilterDto,
   CreateFavoriteListDto,
@@ -120,16 +121,25 @@ export class FavoritesController {
   }
 
   @Get('check/:type/:itemId')
-  @ApiOperation({ summary: 'Check if item is favorited' })
-  @ApiResponse({ status: 200, description: 'Favorite status checked' })
+  @ApiOperation({
+    summary: 'Check if item is favorited',
+    description:
+      'A saved item also answers its favoriteId and pushNotifications; ' +
+      'an item not saved answers { isFavorite: false } alone.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Favorite status checked',
+    type: FavoriteCheckResponseDto,
+  })
   @ApiParam({ name: 'type', enum: FavoriteType })
   async checkIsFavorite(
     @GetUser('id') userId: string,
     @Param('type') type: FavoriteType,
     @ObjectIdParam('itemId') itemId: string,
-  ) {
-    const isFavorite = await this.favoritesService.checkIsFavorite(userId, type, itemId);
-    return { isFavorite };
+  ): Promise<FavoriteCheckResponseDto> {
+    const result = await this.favoritesService.checkIsFavorite(userId, type, itemId);
+    return result;
   }
 
   // ============================================================================

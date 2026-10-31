@@ -110,7 +110,9 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
 
   describe('the check', () => {
     it('answers false for an item the user never favourited', async () => {
-      expect(await favorites.checkIsFavorite(newId(), FavoriteType.OFFER, newId())).toBe(false);
+      expect(await favorites.checkIsFavorite(newId(), FavoriteType.OFFER, newId())).toEqual({
+        isFavorite: false,
+      });
     });
 
     it('answers true once the toggle has added it', async () => {
@@ -118,7 +120,9 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
 
       expect(await favorites.toggleFavorite(user, FavoriteType.OFFER, offer)).toBe(true);
 
-      expect(await favorites.checkIsFavorite(user, FavoriteType.OFFER, offer)).toBe(true);
+      expect((await favorites.checkIsFavorite(user, FavoriteType.OFFER, offer)).isFavorite).toBe(
+        true,
+      );
     });
 
     it('answers false once the toggle has removed it, although the row is kept', async () => {
@@ -127,7 +131,9 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
 
       expect(await favorites.toggleFavorite(user, FavoriteType.OFFER, offer)).toBe(false);
 
-      expect(await favorites.checkIsFavorite(user, FavoriteType.OFFER, offer)).toBe(false);
+      expect((await favorites.checkIsFavorite(user, FavoriteType.OFFER, offer)).isFavorite).toBe(
+        false,
+      );
       const row = await connection.collection('favorites').findOne({
         userId: new Types.ObjectId(user),
         itemId: new Types.ObjectId(offer),
@@ -142,32 +148,43 @@ describe('Favourite reads - against a real MongoDB replica set', () => {
 
       await favorites.toggleFavorite(user, FavoriteType.OFFER, offer);
 
-      expect(await favorites.checkIsFavorite(user, FavoriteType.OFFER, offer)).toBe(true);
+      expect((await favorites.checkIsFavorite(user, FavoriteType.OFFER, offer)).isFavorite).toBe(
+        true,
+      );
     });
 
     it("does not answer for someone else's favourite", async () => {
       const [owner, other, offer] = [newId(), newId(), await liveOffer()];
       await favorites.toggleFavorite(owner, FavoriteType.OFFER, offer);
 
-      expect(await favorites.checkIsFavorite(other, FavoriteType.OFFER, offer)).toBe(false);
+      expect((await favorites.checkIsFavorite(other, FavoriteType.OFFER, offer)).isFavorite).toBe(
+        false,
+      );
     });
 
     it('does not take a favourite of one type for another with the same id', async () => {
       const [user, id] = [newId(), await live('establishments')];
       await favorites.toggleFavorite(user, FavoriteType.ESTABLISHMENT, id);
 
-      expect(await favorites.checkIsFavorite(user, FavoriteType.OFFER, id)).toBe(false);
-      expect(await favorites.checkIsFavorite(user, FavoriteType.ESTABLISHMENT, id)).toBe(true);
+      expect((await favorites.checkIsFavorite(user, FavoriteType.OFFER, id)).isFavorite).toBe(
+        false,
+      );
+      expect(
+        (await favorites.checkIsFavorite(user, FavoriteType.ESTABLISHMENT, id)).isFavorite,
+      ).toBe(true);
     });
 
-    it('answers the app as { isFavorite }, the field it reads', async () => {
+    it('answers the app as { isFavorite, favoriteId, pushNotifications }', async () => {
       const [user, offer] = [newId(), await liveOffer()];
       await favorites.toggleFavorite(user, FavoriteType.OFFER, offer);
 
       const controller = new FavoritesController(favorites);
 
+      // The row the real toggle writes: alerts on by default.
       expect(await controller.checkIsFavorite(user, FavoriteType.OFFER, offer)).toEqual({
         isFavorite: true,
+        favoriteId: expect.stringMatching(/^[a-f0-9]{24}$/),
+        pushNotifications: true,
       });
     });
 

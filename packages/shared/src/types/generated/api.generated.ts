@@ -7373,7 +7373,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Check if item is favorited */
+    /**
+     * Check if item is favorited
+     * @description A saved item also answers its favoriteId and pushNotifications; an item not saved answers { isFavorite: false } alone.
+     */
     get: operations['FavoritesController_checkIsFavorite_api/v1'];
     put?: never;
     post?: never;
@@ -11636,6 +11639,13 @@ export interface components {
       tags?: string[];
       notes?: string;
       isActive?: boolean;
+    };
+    FavoriteCheckResponseDto: {
+      isFavorite: boolean;
+      /** @description The favourite id, only when isFavorite is true */
+      favoriteId?: string;
+      /** @description Push alerts for this favourite (true when never set), only when isFavorite */
+      pushNotifications?: boolean;
     };
     ToggleFavoriteDto: {
       /** @enum {string} */
@@ -24692,7 +24702,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['FavoriteCheckResponseDto'];
+        };
       };
     };
   };

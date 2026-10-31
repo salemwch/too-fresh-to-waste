@@ -18042,6 +18042,7 @@
     },
     "/api/v1/favorites/check/{type}/{itemId}": {
       "get": {
+        "description": "A saved item also answers its favoriteId and pushNotifications; an item not saved answers { isFavorite: false } alone.",
         "operationId": "FavoritesController_checkIsFavorite_api/v1",
         "parameters": [
           {
@@ -18064,7 +18065,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Favorite status checked"
+            "description": "Favorite status checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteCheckResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -26226,6 +26234,23 @@
             "type": "boolean"
           }
         }
+      },
+      "FavoriteCheckResponseDto": {
+        "type": "object",
+        "properties": {
+          "isFavorite": {
+            "type": "boolean"
+          },
+          "favoriteId": {
+            "type": "string",
+            "description": "The favourite id, only when isFavorite is true"
+          },
+          "pushNotifications": {
+            "type": "boolean",
+            "description": "Push alerts for this favourite (true when never set), only when isFavorite"
+          }
+        },
+        "required": ["isFavorite"]
       },
       "ToggleFavoriteDto": {
         "type": "object",

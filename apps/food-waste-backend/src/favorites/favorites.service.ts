@@ -37,6 +37,7 @@ import {
   UpdateFavoriteListDto,
   AddToListDto,
   ShareListDto,
+  FavoriteCheckResponseDto,
   FavoriteStatsDto,
   RecommendationDto,
   RecommendationsResponseDto,
@@ -821,15 +822,36 @@ export class FavoritesService {
    * replaying a queued favourite, and a false "not a favourite" would make it
    * drop a queued removal as already done (mobile `favoritesService.setFavorite`).
    */
-  async checkIsFavorite(userId: string, type: FavoriteType, itemId: string): Promise<boolean> {
-    const favorite = await this.favoriteModel.exists({
-      userId: new Types.ObjectId(userId),
-      type,
-      itemId: new Types.ObjectId(itemId),
-      isActive: true,
-    });
+  /**
+   * The caller's own active favourite of one item: its id and whether its push
+   * alerts are on. A favourite stored without `preferences.pushNotifications`
+   * reads as on, the schema default the engine applies too.
+   */
+  async checkIsFavorite(
+    userId: string,
+    type: FavoriteType,
+    itemId: string,
+  ): Promise<FavoriteCheckResponseDto> {
+    const favorite = await this.favoriteModel
+      .findOne(
+        {
+          userId: new Types.ObjectId(userId),
+          type,
+          itemId: new Types.ObjectId(itemId),
+          isActive: true,
+        },
+        { _id: 1, 'preferences.pushNotifications': 1 },
+      )
+      .lean<{ _id: Types.ObjectId; preferences?: { pushNotifications?: boolean } }>();
 
-    return favorite !== null;
+    if (favorite === null) {
+      return { isFavorite: false };
+    }
+    return {
+      isFavorite: true,
+      favoriteId: favorite._id.toHexString(),
+      pushNotifications: favorite.preferences?.pushNotifications !== false,
+    };
   }
 
   async createFavoriteList(

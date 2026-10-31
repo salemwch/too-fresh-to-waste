@@ -1,4 +1,5 @@
 import type { FavoriteType } from '../enums';
+import type { ApiSchemas } from './generated';
 import type { Offer, OfferListItem } from './offer.types';
 
 /**
@@ -112,8 +113,7 @@ export interface FavoritesFilterRequest {
 }
 
 /**
- * Check favorite status response
+ * GET /favorites/check/:type/:itemId. A saved item also carries `favoriteId`
+ * and `pushNotifications`; generated from the backend DTO.
  */
-export interface CheckFavoriteResponse {
-  isFavorite: boolean;
-}
+export type CheckFavoriteResponse = ApiSchemas['FavoriteCheckResponseDto'];

@@ -340,6 +340,31 @@ export class ShareListDto implements ShareListInput {
   message?: string | undefined;
 }
 
+/**
+ * `GET /favorites/check/:type/:itemId`. A saved item also carries the
+ * favourite's id and whether its push alerts are on, so a screen can mute one
+ * favourite (`PUT /favorites/:id { preferences: { pushNotifications } }`)
+ * without another read. An item not saved answers `{ isFavorite: false }` alone.
+ */
+export class FavoriteCheckResponseDto {
+  @ApiProperty({ type: Boolean })
+  isFavorite!: boolean;
+
+  @ApiProperty({
+    type: String,
+    required: false,
+    description: 'The favourite id, only when isFavorite is true',
+  })
+  favoriteId?: string | undefined;
+
+  @ApiProperty({
+    type: Boolean,
+    required: false,
+    description: 'Push alerts for this favourite (true when never set), only when isFavorite',
+  })
+  pushNotifications?: boolean | undefined;
+}
+
 export class FavoriteStatsDto {
   @ApiProperty()
   totalFavorites!: number;
