@@ -34,6 +34,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Types } from 'mongoose';
 
+import { assertFetchContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -281,6 +282,7 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
   async function list(path: string, who: Caller): Promise<{ ids: string[]; total: unknown }> {
     caller = who;
     const res = await fetch(`${base}${path}`);
+    await assertFetchContract('GET', path, res);
     const json = (await res.json()) as Json;
     expect(res.status).toBe(200);
     const rows = json['data'] as Json[];
@@ -488,6 +490,26 @@ describe('Offer lists show drafts only to who works on the shop (real MongoDB, H
     it('the assigned location manager gets every offer of the shop', async () => {
       const { ids: got } = await list('/offers/my-offers?limit=50', MANAGER);
       expect(got).toEqual(ALL_OF_A);
+    });
+  });
+
+  /**
+   * The admin list of offers about to end. Its page is nested one level deeper
+   * than the other lists (`data: { data, total }`, ExpiringOffersPageDto); the
+   * contract check is what keeps that shape from changing under the web hook.
+   */
+  describe('GET /offers/expiring', () => {
+    it('answers one { data, total } page of the active, visible offers ending in the window', async () => {
+      caller = as(UserRole.ADMIN);
+      const path = '/offers/expiring?hours=5';
+      const res = await fetch(`${base}${path}`);
+      await assertFetchContract('GET', path, res);
+      const json = (await res.json()) as Json;
+
+      expect(res.status).toBe(200);
+      const page = json['data'] as { data: Json[]; total: unknown };
+      expect(page.data.map(r => String(r['id'])).sort()).toEqual(hex(ids.active, ids.activeB));
+      expect(page.total).toBe(2);
     });
   });
 });

@@ -8639,6 +8639,9 @@ export interface components {
        */
       offersChannel?: 'enabled' | 'disabled' | 'unknown' | 'unsupported';
     };
+    DeviceTokenResponseDto: {
+      success: boolean;
+    };
     RemoveDeviceTokenDto: {
       /** @description FCM device token to remove */
       deviceToken: string;
@@ -8975,6 +8978,72 @@ export interface components {
        * @example false
        */
       isPickupTomorrow: boolean;
+    };
+    OfferCardPricingDto: {
+      /** @description Shown struck through (not sensitive) */
+      originalPrice: number;
+      discountedPrice: number;
+      discountPercentage: number;
+      /** @enum {string} */
+      currency: 'TND' | 'EUR' | 'USD';
+    };
+    OfferCardPickupSlotDto: {
+      /** @example 18:00 */
+      startTime: string;
+      /** @example 19:30 */
+      endTime: string;
+    };
+    OfferCardEstablishmentDto: {
+      name: string;
+      /** @description 0-5 rating for display */
+      averageRating?: number;
+      totalReviews?: number;
+      /** @description Merchant profile image or logo */
+      profileImage?: string;
+    };
+    OfferCardDto: {
+      id: string;
+      title: string;
+      /** @enum {string} */
+      type: 'surprise_bag' | 'specific_items' | 'meal_deal' | 'parcels_bag';
+      /** @description First image only */
+      image?: string;
+      pricing: components['schemas']['OfferCardPricingDto'];
+      /** @description totalQuantity - sold - reserved */
+      availableQuantity: number;
+      /** Format: date-time */
+      availableFrom: string;
+      /** Format: date-time */
+      availableUntil: string;
+      pickupTimeSlots?: components['schemas']['OfferCardPickupSlotDto'][];
+      establishment: components['schemas']['OfferCardEstablishmentDto'];
+      /** @description Only for geolocation queries */
+      distance?: number;
+      /**
+       * @description Computed state for the UI
+       * @enum {string}
+       */
+      ctaState: 'available' | 'low_stock' | 'sold_out' | 'not_started';
+      /** @enum {string} */
+      status: 'draft' | 'active' | 'sold_out' | 'expired' | 'cancelled' | 'suspended';
+      /** @description Only when signed in */
+      isFavorite?: boolean;
+      /** @description isFeaturedManual || isFeaturedAuto */
+      isFeatured: boolean;
+      /** @description Featured by an admin */
+      isFeaturedManual?: boolean;
+      /** @description Featured by the urgency cron */
+      isFeaturedAuto?: boolean;
+      /** Format: date-time */
+      featuredAt?: string;
+      /** @description In the "Pickup Today" section */
+      isPickupToday?: boolean;
+      /** @description In the "Pickup Tomorrow" section */
+      isPickupTomorrow?: boolean;
+    };
+    ExpiringOffersPageDto: {
+      data: components['schemas']['OfferCardDto'][];
+      total: number;
     };
     ReactivatePickupTimeSlotDto: Record<string, never>;
     ReactivatePricingDto: Record<string, never>;
@@ -11639,6 +11708,39 @@ export interface components {
       tags?: string[];
       notes?: string;
     };
+    FavoritePreferencesResponseDto: {
+      notifications: boolean;
+      emailAlerts: boolean;
+      pushNotifications: boolean;
+      preferredTimes: string[];
+      preferredDays: number[];
+      maxDistance: number;
+    };
+    FavoriteResponseDto: {
+      _id: string;
+      userId: string;
+      /** @enum {string} */
+      type: 'establishment' | 'offer' | 'category';
+      itemId: string;
+      itemName?: string;
+      itemImage?: string;
+      preferences: components['schemas']['FavoritePreferencesResponseDto'];
+      /** Format: date-time */
+      addedAt: string;
+      /** Format: date-time */
+      lastNotified?: string;
+      notificationCount: number;
+      interactionCount: number;
+      /** Format: date-time */
+      lastInteraction?: string;
+      isActive: boolean;
+      tags: string[];
+      notes?: string;
+      /** Format: date-time */
+      createdAt?: string;
+      /** Format: date-time */
+      updatedAt?: string;
+    };
     UpdateFavoriteDto: {
       preferences?: components['schemas']['FavoritePreferenceDto'];
       tags?: string[];
@@ -11744,6 +11846,20 @@ export interface components {
        * @description First instant after the period (exclusive): the next Tunis midnight for `day`, the time of the request otherwise
        */
       periodEndDate: string;
+    };
+    BulkAddFavoriteResultDto: {
+      success: boolean;
+      favorite?: components['schemas']['FavoriteResponseDto'];
+      /** @description Why the item was not saved */
+      error?: string;
+      /** @description The item not saved */
+      item?: components['schemas']['AddFavoriteDto'];
+    };
+    BulkAddFavoritesResponseDto: {
+      totalProcessed: number;
+      successful: number;
+      failed: number;
+      results: components['schemas']['BulkAddFavoriteResultDto'][];
     };
     LocationDto: {
       /**
@@ -13658,11 +13774,13 @@ export interface operations {
     };
     responses: {
       /** @description Device token added successfully */
-      200: {
+      201: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['DeviceTokenResponseDto'];
+        };
       };
     };
   };
@@ -13684,7 +13802,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['DeviceTokenResponseDto'];
+        };
       };
     };
   };
@@ -14544,11 +14664,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Offer cards, pagination in meta */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['OfferCardDto'][];
+        };
       };
     };
   };
@@ -14687,7 +14810,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['OfferCardDto'][];
+        };
       };
     };
   };
@@ -14758,11 +14883,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Offer cards, pagination in meta */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['OfferCardDto'][];
+        };
       };
     };
   };
@@ -14780,11 +14908,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Offer cards, pagination in meta */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['OfferCardDto'][];
+        };
       };
     };
   };
@@ -14799,11 +14930,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Offers ending within `hours`, as one { data, total } page */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ExpiringOffersPageDto'];
+        };
       };
     };
   };
@@ -24586,7 +24720,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['FavoriteResponseDto'];
+        };
       };
       /** @description OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: the item does not exist, was deleted, or was never public (a draft offer, an establishment not approved) */
       404: {
@@ -24624,7 +24760,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['FavoriteResponseDto'];
+        };
       };
       /** @description Favorite not found */
       404: {
@@ -25098,7 +25236,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['BulkAddFavoritesResponseDto'];
+        };
       };
       /** @description VALIDATION_FAILED: not an array, more than 50 items, or an invalid item */
       400: {

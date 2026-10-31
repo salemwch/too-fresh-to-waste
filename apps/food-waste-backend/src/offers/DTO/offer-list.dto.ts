@@ -1,5 +1,6 @@
 import { CtaState } from '@foodwaste/shared';
 import type { OfferCard } from '@foodwaste/shared';
+import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsString,
@@ -16,70 +17,107 @@ import { OfferStatus, OfferType, Currency } from '../schemas/offer.schema';
 
 export { CtaState };
 
+export class OfferCardPricingDto {
+  @ApiProperty({ type: Number, description: 'Shown struck through (not sensitive)' })
+  originalPrice!: number;
+
+  @ApiProperty({ type: Number })
+  discountedPrice!: number;
+
+  @ApiProperty({ type: Number })
+  discountPercentage!: number;
+
+  @ApiProperty({ enum: Currency })
+  currency!: Currency;
+}
+
+export class OfferCardPickupSlotDto {
+  @ApiProperty({ type: String, example: '18:00' })
+  startTime!: string;
+
+  @ApiProperty({ type: String, example: '19:30' })
+  endTime!: string;
+}
+
+export class OfferCardEstablishmentDto {
+  @ApiProperty({ type: String })
+  name!: string;
+
+  @ApiProperty({ type: Number, required: false, description: '0-5 rating for display' })
+  averageRating?: number | undefined;
+
+  @ApiProperty({ type: Number, required: false })
+  totalReviews?: number | undefined;
+
+  @ApiProperty({ type: String, required: false, description: 'Merchant profile image or logo' })
+  profileImage?: string | undefined;
+}
+
 /**
  * OfferCardDto - Presentation layer for offer list/card display
  * ✅ SECURITY: No merchant PII (firstName/lastName removed)
  * ✅ SECURITY: No internal metrics (soldQuantity/reservedQuantity removed)
  * ✅ PRIVACY: No full establishment address (only name)
  * ✅ UX: Includes computed CTA state for frontend
+ *
+ * The `@ApiProperty` set mirrors `OfferCardSchema` in `packages/shared`; the
+ * integration specs hold real list responses to it (test/helpers/api-contract).
  */
 export class OfferCardDto implements OfferCard {
+  @ApiProperty({ type: String })
   @IsString()
   id!: string;
 
+  @ApiProperty({ type: String })
   @IsString()
   title!: string;
 
+  @ApiProperty({ enum: OfferType })
   @IsEnum(OfferType)
   type!: OfferType;
 
+  @ApiProperty({ type: String, required: false, description: 'First image only' })
   @IsOptional()
   @IsString()
-  image?: string | undefined; // First image only for card display
+  image?: string | undefined;
 
+  @ApiProperty({ type: () => OfferCardPricingDto })
   @ValidateNested()
-  pricing!: {
-    originalPrice: number; // Included for UI strikethrough display (not sensitive)
-    discountedPrice: number;
-    discountPercentage: number;
-    currency: Currency;
-  };
+  pricing!: OfferCardPricingDto;
 
+  @ApiProperty({ type: Number, minimum: 0, description: 'totalQuantity - sold - reserved' })
   @IsNumber()
   @Min(0)
-  availableQuantity!: number; // Computed: totalQuantity - sold - reserved
+  availableQuantity!: number;
 
+  @ApiProperty({ type: String, format: 'date-time' })
   @IsDateString()
-  availableFrom!: string; // When offer becomes available for ordering
+  availableFrom!: string;
 
+  @ApiProperty({ type: String, format: 'date-time' })
   @IsDateString()
   availableUntil!: string;
 
+  @ApiProperty({ type: [OfferCardPickupSlotDto], required: false })
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => Object)
-  pickupTimeSlots?:
-    | Array<{
-        startTime: string;
-        endTime: string;
-      }>
-    | undefined;
+  pickupTimeSlots?: OfferCardPickupSlotDto[] | undefined;
 
+  @ApiProperty({ type: () => OfferCardEstablishmentDto })
   @ValidateNested()
-  establishment!: {
-    name: string;
-    averageRating?: number | undefined; // 0-5 rating for display
-    totalReviews?: number | undefined; // Number of reviews
-    profileImage?: string | undefined; // Merchant profile image/logo
-  };
+  establishment!: OfferCardEstablishmentDto;
 
+  @ApiProperty({ type: Number, required: false, description: 'Only for geolocation queries' })
   @IsOptional()
   @IsNumber()
-  distance?: number | undefined; // Only present for geolocation queries
+  distance?: number | undefined;
 
+  @ApiProperty({ enum: CtaState, description: 'Computed state for the UI' })
   @IsEnum(CtaState)
-  ctaState!: CtaState; // Computed state for UI
+  ctaState!: CtaState;
 
+  @ApiProperty({ enum: OfferStatus })
   @IsEnum(OfferStatus)
   status!: OfferStatus;
 
@@ -87,38 +125,59 @@ export class OfferCardDto implements OfferCard {
   // FAVORITE STATUS (for authenticated users)
   // =========================================================================
 
+  @ApiProperty({ type: Boolean, required: false, description: 'Only when signed in' })
   @IsOptional()
   @IsBoolean()
-  isFavorite?: boolean | undefined; // True if current user has favorited (only when authenticated)
+  isFavorite?: boolean | undefined;
 
   // =========================================================================
   // FEATURING METADATA
   // =========================================================================
 
+  @ApiProperty({ type: Boolean, description: 'isFeaturedManual || isFeaturedAuto' })
   @IsBoolean()
-  isFeatured!: boolean; // Computed: isFeaturedManual || isFeaturedAuto
+  isFeatured!: boolean;
 
+  @ApiProperty({ type: Boolean, required: false, description: 'Featured by an admin' })
   @IsOptional()
   @IsBoolean()
-  isFeaturedManual?: boolean | undefined; // True if manually featured by admin
+  isFeaturedManual?: boolean | undefined;
 
+  @ApiProperty({ type: Boolean, required: false, description: 'Featured by the urgency cron' })
   @IsOptional()
   @IsBoolean()
-  isFeaturedAuto?: boolean | undefined; // True if auto-featured by cron (urgency-based)
+  isFeaturedAuto?: boolean | undefined;
 
+  @ApiProperty({ type: String, format: 'date-time', required: false })
   @IsOptional()
   @IsDateString()
-  featuredAt?: string | undefined; // When the offer was featured (manual or auto)
+  featuredAt?: string | undefined;
 
   // =========================================================================
   // PICKUP CATEGORIZATION
   // =========================================================================
 
+  @ApiProperty({ type: Boolean, required: false, description: 'In the "Pickup Today" section' })
   @IsOptional()
   @IsBoolean()
-  isPickupToday?: boolean | undefined; // True if merchant set this offer for "Pickup Today" section
+  isPickupToday?: boolean | undefined;
 
+  @ApiProperty({ type: Boolean, required: false, description: 'In the "Pickup Tomorrow" section' })
   @IsOptional()
   @IsBoolean()
-  isPickupTomorrow?: boolean | undefined; // True if merchant set this offer for "Pickup Tomorrow" section
+  isPickupTomorrow?: boolean | undefined;
+}
+
+/**
+ * `GET /offers/expiring` as it is sent today: the service's `{ data, total }`
+ * page sits inside the envelope's `data` (so the rows are at `data.data`).
+ * The web admin hook unwraps it there; documenting it keeps that second level
+ * a stated contract instead of a surprise.
+ */
+export class ExpiringOffersPageDto {
+  @ApiProperty({ type: [OfferCardDto] })
+  data!: OfferCardDto[];
+
+  @ApiProperty({ type: Number, minimum: 0 })
+  total!: number;
 }

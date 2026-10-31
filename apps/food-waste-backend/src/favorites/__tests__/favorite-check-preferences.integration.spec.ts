@@ -16,6 +16,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -100,6 +101,12 @@ describe('GET /favorites/check - the saved favourite and its push alerts (real M
     const res = await fetch(`${base}/favorites/check/${type}/${itemId}`);
     expect(res.status).toBe(200);
     const json = (await res.json()) as { data: unknown };
+    assertResponseContract({
+      method: 'GET',
+      path: `/favorites/check/${type}/${itemId}`,
+      status: res.status,
+      body: json,
+    });
     return json.data;
   }
 

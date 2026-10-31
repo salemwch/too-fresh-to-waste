@@ -574,3 +574,112 @@ export class TrendsFiltersDto implements TrendsFiltersInput {
   @Min(1)
   minFavoriteCount?: number | undefined;
 }
+
+/**
+ * Preferences as stored: every field is filled in by the schema defaults, so a
+ * response always carries all of them (the request DTO's are optional).
+ */
+export class FavoritePreferencesResponseDto {
+  @ApiProperty({ type: Boolean })
+  notifications!: boolean;
+
+  @ApiProperty({ type: Boolean })
+  emailAlerts!: boolean;
+
+  @ApiProperty({ type: Boolean })
+  pushNotifications!: boolean;
+
+  @ApiProperty({ type: [String] })
+  preferredTimes!: string[];
+
+  @ApiProperty({ type: [Number] })
+  preferredDays!: number[];
+
+  @ApiProperty({ type: Number })
+  maxDistance!: number;
+}
+
+/**
+ * A saved favourite as `POST /favorites`, `PUT /favorites/:id` and
+ * `POST /favorites/bulk/add` send it: the stored row, ids as strings.
+ */
+export class FavoriteResponseDto {
+  @ApiProperty({ type: String })
+  _id!: string;
+
+  @ApiProperty({ type: String })
+  userId!: string;
+
+  @ApiProperty({ enum: FavoriteType })
+  type!: FavoriteType;
+
+  @ApiProperty({ type: String })
+  itemId!: string;
+
+  @ApiProperty({ type: String, required: false })
+  itemName?: string | undefined;
+
+  @ApiProperty({ type: String, required: false })
+  itemImage?: string | undefined;
+
+  @ApiProperty({ type: () => FavoritePreferencesResponseDto })
+  preferences!: FavoritePreferencesResponseDto;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  addedAt!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', required: false })
+  lastNotified?: string | undefined;
+
+  @ApiProperty({ type: Number })
+  notificationCount!: number;
+
+  @ApiProperty({ type: Number })
+  interactionCount!: number;
+
+  @ApiProperty({ type: String, format: 'date-time', required: false })
+  lastInteraction?: string | undefined;
+
+  @ApiProperty({ type: Boolean })
+  isActive!: boolean;
+
+  @ApiProperty({ type: [String] })
+  tags!: string[];
+
+  @ApiProperty({ type: String, required: false })
+  notes?: string | undefined;
+
+  @ApiProperty({ type: String, format: 'date-time', required: false })
+  createdAt?: string | undefined;
+
+  @ApiProperty({ type: String, format: 'date-time', required: false })
+  updatedAt?: string | undefined;
+}
+
+export class BulkAddFavoriteResultDto {
+  @ApiProperty({ type: Boolean })
+  success!: boolean;
+
+  @ApiProperty({ type: () => FavoriteResponseDto, required: false })
+  favorite?: FavoriteResponseDto | undefined;
+
+  @ApiProperty({ type: String, required: false, description: 'Why the item was not saved' })
+  error?: string | undefined;
+
+  @ApiProperty({ type: () => AddFavoriteDto, required: false, description: 'The item not saved' })
+  item?: AddFavoriteDto | undefined;
+}
+
+export class BulkAddFavoritesResponseDto {
+  @ApiProperty({ type: Number })
+  totalProcessed!: number;
+
+  @ApiProperty({ type: Number })
+  successful!: number;
+
+  @ApiProperty({ type: Number })
+  failed!: number;
+
+  @ApiProperty({ type: [BulkAddFavoriteResultDto] })
+  results!: BulkAddFavoriteResultDto[];
+}

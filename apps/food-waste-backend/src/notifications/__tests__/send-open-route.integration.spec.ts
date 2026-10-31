@@ -13,6 +13,7 @@ import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { type Connection, Types } from 'mongoose';
 
+import { assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -96,7 +97,14 @@ describe('the push open route (HTTP, real MongoDB)', () => {
       method: 'POST',
       headers: { 'accept-language': lang },
     });
-    return { status: res.status, json: (await res.json()) as Json };
+    const json = (await res.json()) as Json;
+    assertResponseContract({
+      method: 'POST',
+      path: `/notifications/sends/${sendId}/open`,
+      status: res.status,
+      body: json,
+    });
+    return { status: res.status, json };
   };
   const openedAt = async (sendId: string): Promise<unknown> =>
     (

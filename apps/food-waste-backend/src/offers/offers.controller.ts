@@ -31,6 +31,7 @@ import { SupabaseStorageService } from '../common/services/supabase-storage.serv
 import { QueryOptimizer } from '../common/utils/query-optimization.util';
 
 import { CreateOfferDto } from './DTO/create-offer.dto';
+import { ExpiringOffersPageDto, OfferCardDto } from './DTO/offer-list.dto';
 import { ReactivateOfferDto } from './DTO/reactivate-offer.dto';
 import { SearchOffersDto } from './DTO/search-offers.dto';
 import { UpdateOfferDto } from './DTO/update-offer.dto';
@@ -135,6 +136,11 @@ export class OffersController {
   }
 
   @Get()
+  @ApiResponse({
+    status: 200,
+    description: 'Offer cards, pagination in meta',
+    type: [OfferCardDto],
+  })
   async findAll(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
     @Query('limit', new DefaultValuePipe(12), ParseIntPipe) limit: number,
@@ -337,6 +343,7 @@ export class OffersController {
   @ApiResponse({
     status: 200,
     description: '✅ Urgent offers retrieved successfully',
+    type: [OfferCardDto],
   })
   async getUrgentOffers(
     @Query('hoursUntilExpiry', new DefaultValuePipe(1), ParseIntPipe) hoursUntilExpiry: number,
@@ -473,6 +480,11 @@ export class OffersController {
     description:
       'Filter by establishment ID (enterprise owners only; ignored for location managers)',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Offer cards, pagination in meta',
+    type: [OfferCardDto],
+  })
   async getMyOffers(
     @GetUser() user: SafeUserResponse, // Required: merchant must be authenticated
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
@@ -498,6 +510,11 @@ export class OffersController {
   }
 
   @Get('establishment/:establishmentId')
+  @ApiResponse({
+    status: 200,
+    description: 'Offer cards, pagination in meta',
+    type: [OfferCardDto],
+  })
   async getOffersByEstablishment(
     @ObjectIdParam('establishmentId') establishmentId: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
@@ -516,6 +533,11 @@ export class OffersController {
   @Get('expiring')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
+  @ApiResponse({
+    status: 200,
+    description: 'Offers ending within `hours`, as one { data, total } page',
+    type: ExpiringOffersPageDto,
+  })
   async getExpiringOffers(@Query('hours', new DefaultValuePipe(24), ParseIntPipe) hours: number) {
     const offers = await this.offersService.getExpiringOffers(hours);
 

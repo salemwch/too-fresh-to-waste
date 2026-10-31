@@ -15,6 +15,7 @@ import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import mongoose, { type Connection, Types } from 'mongoose';
 
+import { assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -126,7 +127,9 @@ describe('engine admin routes (HTTP, real MongoDB)', () => {
       headers: { 'content-type': 'application/json', 'accept-language': lang },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: res.status, json: (await res.json()) as Json };
+    const json = (await res.json()) as Json;
+    assertResponseContract({ method, path: `${BASE}${path}`, status: res.status, body: json });
+    return { status: res.status, json };
   };
   const data = (reply: { json: Json }) => reply.json['data'] as Json;
   const saveSettings = async (baseVersion: number, settings: Json = {}, reason = 'test') => {

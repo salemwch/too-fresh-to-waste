@@ -16,6 +16,7 @@ import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { type Connection, Types } from 'mongoose';
 
+import { assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CONSENT_HISTORY_MAX } from '../../common/constants/document-limits.constant';
@@ -107,7 +108,9 @@ describe('favourite-back consent routes (HTTP, real MongoDB)', () => {
       headers: { 'content-type': 'application/json', 'accept-language': lang },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: res.status, json: (await res.json()) as Json };
+    const json = (await res.json()) as Json;
+    assertResponseContract({ method, path, status: res.status, body: json });
+    return { status: res.status, json };
   };
   const decide = async (body: Json) => {
     const reply = await call('PUT', '/notifications/consents/favorite-back', body);

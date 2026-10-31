@@ -186,3 +186,9 @@ export class RemoveDeviceTokenDto {
   @IsString()
   deviceToken!: string;
 }
+
+/** What registering or removing a device token answers. */
+export class DeviceTokenResponseDto {
+  @ApiProperty({ type: Boolean })
+  success!: boolean;
+}

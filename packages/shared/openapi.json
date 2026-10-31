@@ -2323,8 +2323,15 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Device token added successfully"
+          "201": {
+            "description": "Device token added successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2350,7 +2357,14 @@
         },
         "responses": {
           "200": {
-            "description": "Device token removed successfully"
+            "description": "Device token removed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3585,7 +3599,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Offer cards, pagination in meta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferCardDto"
+                  }
+                }
+              }
+            }
           }
         },
         "tags": ["Offers Management"]
@@ -3826,7 +3850,17 @@
         ],
         "responses": {
           "200": {
-            "description": "✅ Urgent offers retrieved successfully"
+            "description": "✅ Urgent offers retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferCardDto"
+                  }
+                }
+              }
+            }
           }
         },
         "summary": "🚨 Get urgent offers (expiring soon)",
@@ -3973,7 +4007,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Offer cards, pagination in meta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferCardDto"
+                  }
+                }
+              }
+            }
           }
         },
         "tags": ["Offers Management"]
@@ -4010,7 +4054,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Offer cards, pagination in meta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferCardDto"
+                  }
+                }
+              }
+            }
           }
         },
         "tags": ["Offers Management"]
@@ -4031,7 +4085,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Offers ending within `hours`, as one { data, total } page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiringOffersPageDto"
+                }
+              }
+            }
           }
         },
         "tags": ["Offers Management"]
@@ -17815,7 +17876,14 @@
         },
         "responses": {
           "201": {
-            "description": "Item added to favorites successfully"
+            "description": "Item added to favorites successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "OFFER_NOT_FOUND / ESTABLISHMENT_NOT_FOUND: the item does not exist, was deleted, or was never public (a draft offer, an establishment not approved)"
@@ -17986,7 +18054,14 @@
         },
         "responses": {
           "200": {
-            "description": "Favorite updated successfully"
+            "description": "Favorite updated successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Favorite not found"
@@ -18619,7 +18694,14 @@
         },
         "responses": {
           "201": {
-            "description": "Items added to favorites successfully"
+            "description": "Items added to favorites successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkAddFavoritesResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "VALIDATION_FAILED: not an array, more than 50 items, or an invalid item"
@@ -20760,6 +20842,15 @@
         },
         "required": ["deviceToken"]
       },
+      "DeviceTokenResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": ["success"]
+      },
       "RemoveDeviceTokenDto": {
         "type": "object",
         "properties": {
@@ -21581,6 +21672,174 @@
             "default": false
           }
         }
+      },
+      "OfferCardPricingDto": {
+        "type": "object",
+        "properties": {
+          "originalPrice": {
+            "type": "number",
+            "description": "Shown struck through (not sensitive)"
+          },
+          "discountedPrice": {
+            "type": "number"
+          },
+          "discountPercentage": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["TND", "EUR", "USD"]
+          }
+        },
+        "required": ["originalPrice", "discountedPrice", "discountPercentage", "currency"]
+      },
+      "OfferCardPickupSlotDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "example": "18:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "19:30"
+          }
+        },
+        "required": ["startTime", "endTime"]
+      },
+      "OfferCardEstablishmentDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "averageRating": {
+            "type": "number",
+            "description": "0-5 rating for display"
+          },
+          "totalReviews": {
+            "type": "number"
+          },
+          "profileImage": {
+            "type": "string",
+            "description": "Merchant profile image or logo"
+          }
+        },
+        "required": ["name"]
+      },
+      "OfferCardDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["surprise_bag", "specific_items", "meal_deal", "parcels_bag"]
+          },
+          "image": {
+            "type": "string",
+            "description": "First image only"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/OfferCardPricingDto"
+          },
+          "availableQuantity": {
+            "type": "number",
+            "minimum": 0,
+            "description": "totalQuantity - sold - reserved"
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupTimeSlots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferCardPickupSlotDto"
+            }
+          },
+          "establishment": {
+            "$ref": "#/components/schemas/OfferCardEstablishmentDto"
+          },
+          "distance": {
+            "type": "number",
+            "description": "Only for geolocation queries"
+          },
+          "ctaState": {
+            "type": "string",
+            "enum": ["available", "low_stock", "sold_out", "not_started"],
+            "description": "Computed state for the UI"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "sold_out", "expired", "cancelled", "suspended"]
+          },
+          "isFavorite": {
+            "type": "boolean",
+            "description": "Only when signed in"
+          },
+          "isFeatured": {
+            "type": "boolean",
+            "description": "isFeaturedManual || isFeaturedAuto"
+          },
+          "isFeaturedManual": {
+            "type": "boolean",
+            "description": "Featured by an admin"
+          },
+          "isFeaturedAuto": {
+            "type": "boolean",
+            "description": "Featured by the urgency cron"
+          },
+          "featuredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isPickupToday": {
+            "type": "boolean",
+            "description": "In the \"Pickup Today\" section"
+          },
+          "isPickupTomorrow": {
+            "type": "boolean",
+            "description": "In the \"Pickup Tomorrow\" section"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type",
+          "pricing",
+          "availableQuantity",
+          "availableFrom",
+          "availableUntil",
+          "establishment",
+          "ctaState",
+          "status",
+          "isFeatured"
+        ]
+      },
+      "ExpiringOffersPageDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferCardDto"
+            }
+          },
+          "total": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["data", "total"]
       },
       "ReactivatePickupTimeSlotDto": {
         "type": "object",
@@ -26220,6 +26479,120 @@
         },
         "required": ["type", "itemId"]
       },
+      "FavoritePreferencesResponseDto": {
+        "type": "object",
+        "properties": {
+          "notifications": {
+            "type": "boolean"
+          },
+          "emailAlerts": {
+            "type": "boolean"
+          },
+          "pushNotifications": {
+            "type": "boolean"
+          },
+          "preferredTimes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preferredDays": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "maxDistance": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "notifications",
+          "emailAlerts",
+          "pushNotifications",
+          "preferredTimes",
+          "preferredDays",
+          "maxDistance"
+        ]
+      },
+      "FavoriteResponseDto": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["establishment", "offer", "category"]
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "itemImage": {
+            "type": "string"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/FavoritePreferencesResponseDto"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastNotified": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notificationCount": {
+            "type": "number"
+          },
+          "interactionCount": {
+            "type": "number"
+          },
+          "lastInteraction": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "_id",
+          "userId",
+          "type",
+          "itemId",
+          "preferences",
+          "addedAt",
+          "notificationCount",
+          "interactionCount",
+          "isActive",
+          "tags"
+        ]
+      },
       "UpdateFavoriteDto": {
         "type": "object",
         "properties": {
@@ -26545,6 +26918,51 @@
           "periodStartDate",
           "periodEndDate"
         ]
+      },
+      "BulkAddFavoriteResultDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "favorite": {
+            "$ref": "#/components/schemas/FavoriteResponseDto"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the item was not saved"
+          },
+          "item": {
+            "description": "The item not saved",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddFavoriteDto"
+              }
+            ]
+          }
+        },
+        "required": ["success"]
+      },
+      "BulkAddFavoritesResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalProcessed": {
+            "type": "number"
+          },
+          "successful": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkAddFavoriteResultDto"
+            }
+          }
+        },
+        "required": ["totalProcessed", "successful", "failed", "results"]
       },
       "LocationDto": {
         "type": "object",

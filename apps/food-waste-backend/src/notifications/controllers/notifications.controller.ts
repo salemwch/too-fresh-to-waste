@@ -23,6 +23,7 @@ import {
   UpdateNotificationPreferencesDto,
   AddDeviceTokenDto,
   RemoveDeviceTokenDto,
+  DeviceTokenResponseDto,
   NotificationStatsQueryDto,
 } from '../dto';
 import {
@@ -309,11 +310,15 @@ export class NotificationsController {
 
   @Post('device-token')
   @ApiOperation({ summary: 'Add device token for push notifications' })
-  @ApiResponse({ status: HttpStatus.OK, description: 'Device token added successfully' })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'Device token added successfully',
+    type: DeviceTokenResponseDto,
+  })
   async addDeviceToken(
     @Req() req: AuthRequest,
     @Body() addTokenDto: AddDeviceTokenDto,
-  ): Promise<{ success: boolean }> {
+  ): Promise<DeviceTokenResponseDto> {
     const userId = req.user.userId;
     await this.preferencesService.addDeviceToken(userId, addTokenDto.deviceToken, {
       ...(addTokenDto.platform !== undefined ? { platform: addTokenDto.platform } : {}),
@@ -327,11 +332,15 @@ export class NotificationsController {
 
   @Delete('device-token')
   @ApiOperation({ summary: 'Remove device token' })
-  @ApiResponse({ status: HttpStatus.OK, description: 'Device token removed successfully' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Device token removed successfully',
+    type: DeviceTokenResponseDto,
+  })
   async removeDeviceToken(
     @Req() req: AuthRequest,
     @Body() removeTokenDto: RemoveDeviceTokenDto,
-  ): Promise<{ success: boolean }> {
+  ): Promise<DeviceTokenResponseDto> {
     const userId = req.user.userId;
     await this.preferencesService.removeDeviceToken(userId, removeTokenDto.deviceToken);
     return { success: true };

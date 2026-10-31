@@ -28,6 +28,7 @@ import {
   fcmError,
   oid,
 } from '../../../test/helpers/notification-engine-harness';
+import { assertFetchContract, assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -148,7 +149,12 @@ describe('Android Offers channel and favourite-back eligibility (HTTP, real Mong
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    await res.json();
+    assertResponseContract({
+      method: 'POST',
+      path: '/notifications/device-token',
+      status: res.status,
+      body: await res.json(),
+    });
     return res.status;
   };
 
@@ -429,6 +435,11 @@ describe('Android Offers channel and favourite-back eligibility (HTTP, real Mong
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ deviceToken: token, ...(report === 'signed_out' ? {} : report) }),
         });
+        await assertFetchContract(
+          report === 'signed_out' ? 'DELETE' : 'POST',
+          '/notifications/device-token',
+          res,
+        );
         expect(res.ok).toBe(true);
       }
       mockFcmSend.mockClear();

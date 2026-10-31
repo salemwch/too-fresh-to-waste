@@ -22,6 +22,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AR } from '../../common/errors/catalog/ar';
@@ -120,6 +121,12 @@ describe('Favourite request bodies - validated at the boundary (real MongoDB, HT
       body: JSON.stringify(body),
     });
     const json = (await res.json()) as Json;
+    assertResponseContract({
+      method: 'POST',
+      path: `/favorites/${path}`,
+      status: res.status,
+      body: json,
+    });
     return { status: res.status, json };
   }
 

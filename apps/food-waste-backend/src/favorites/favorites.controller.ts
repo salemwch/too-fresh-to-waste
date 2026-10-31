@@ -28,7 +28,9 @@ import { GetUser } from '../common/decorators/get-user.decorator';
 
 import {
   AddFavoriteDto,
+  BulkAddFavoritesResponseDto,
   FavoriteCheckResponseDto,
+  FavoriteResponseDto,
   UpdateFavoriteDto,
   FavoritesFilterDto,
   CreateFavoriteListDto,
@@ -56,7 +58,11 @@ export class FavoritesController {
 
   @Post()
   @ApiOperation({ summary: 'Add item to favorites' })
-  @ApiResponse({ status: 201, description: 'Item added to favorites successfully' })
+  @ApiResponse({
+    status: 201,
+    description: 'Item added to favorites successfully',
+    type: FavoriteResponseDto,
+  })
   @ApiResponse({ status: 409, description: 'Item is already in favorites' })
   @ApiResponse({
     status: 404,
@@ -109,7 +115,11 @@ export class FavoritesController {
       'Only the fields and preferences sent change: { preferences: { pushNotifications: false } } ' +
       'mutes this favourite and keeps its other preferences. A list preference is replaced whole.',
   })
-  @ApiResponse({ status: 200, description: 'Favorite updated successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Favorite updated successfully',
+    type: FavoriteResponseDto,
+  })
   @ApiResponse({ status: 404, description: 'Favorite not found' })
   async updateFavorite(
     @GetUser('id') userId: string,
@@ -423,7 +433,11 @@ export class FavoritesController {
   @Post('bulk/add')
   @ApiOperation({ summary: 'Bulk add multiple items to favorites' })
   @ApiBody({ type: [AddFavoriteDto], description: `At most ${BULK_ADD_FAVORITES_MAX} items` })
-  @ApiResponse({ status: 201, description: 'Items added to favorites successfully' })
+  @ApiResponse({
+    status: 201,
+    description: 'Items added to favorites successfully',
+    type: BulkAddFavoritesResponseDto,
+  })
   @ApiResponse({
     status: 400,
     description: `VALIDATION_FAILED: not an array, more than ${BULK_ADD_FAVORITES_MAX} items, or an invalid item`,

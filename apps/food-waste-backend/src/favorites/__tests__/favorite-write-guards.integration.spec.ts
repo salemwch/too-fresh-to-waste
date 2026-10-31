@@ -27,6 +27,7 @@ import type { CanActivate, ExecutionContext, INestApplication } from '@nestjs/co
 import { Test } from '@nestjs/testing';
 import mongoose, { Connection, Model, Types } from 'mongoose';
 
+import { assertResponseContract } from '../../../test/helpers/api-contract';
 import { requireMongoTestUri } from '../../../test/helpers/mongo-test-uri';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { createAppValidationPipe } from '../../common/errors/validation-pipe';
@@ -129,7 +130,9 @@ describe('Favourite writes - what they refuse (real MongoDB, HTTP)', () => {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await res.text();
-    const json = (text ? JSON.parse(text) : {}) as Json;
+    const parsed: unknown = text ? JSON.parse(text) : undefined;
+    assertResponseContract({ method, path: `/favorites${path}`, status: res.status, body: parsed });
+    const json = (parsed ?? {}) as Json;
     return { status: res.status, json };
   }
 

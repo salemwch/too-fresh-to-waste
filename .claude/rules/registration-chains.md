@@ -45,6 +45,7 @@ command that proves it.
 | A Mongoose schema field                                | Every aggregation that reads the old shape                                                           | `test:db`                                                                          |
 | A schema index                                         | `verify:indexes:strict`, then `db:create-indexes`                                                    | `verify:indexes:strict`                                                            |
 | A backend response type                                | The mirrored type in `apps/web/src/types/`                                                           | nothing - see below                                                                |
+| A route response shape (envelope and `data`)           | `@ApiResponse({ type })`, `openapi.json` regenerated, `assertFetchContract` in its spec              | `test/helpers/api-contract.ts` via `test:db`; ADR 0001                             |
 | A UI file with spacing                                 | Regenerate the spacing baseline                                                                      | `check:design`                                                                     |
 | A `package.json` edit                                  | `pnpm fix:lockfile`, same commit                                                                     | `check:lockfile`                                                                   |
 | A route or query id                                    | `@ObjectIdParam` / `@ObjectIdQuery`, or a `nosemgrep` saying why                                     | Semgrep `wfa-route-id-must-be-validated` (CI gate)                                 |
@@ -74,7 +75,7 @@ next-intl's translator or as a bare `(key: string) => string`, is listed as
 unresolved until its namespace is known; call `useTranslations` where the keys
 are used.
 
-### The two with no automated proof
+### The one with no automated proof
 
 **Backend type ↔ frontend type.** They are hand-mirrored across the HTTP
 boundary, so nothing compares them. `CommissionLedgerRow.createdAt` stayed
@@ -82,10 +83,21 @@ boundary, so nothing compares them. `CommissionLedgerRow.createdAt` stayed
 the compiler was satisfied on both sides. Prefer generated types
 (`packages/shared`, `pnpm generate`) for anything new.
 
-**Response envelope shape.** `/offers/expiring` is double-nested -
-`OffersService` returns `{ data, total }` and the controller wraps it again - so
-`r.data.data` is the wrapper, not the array. A call site cast it with
-`as ExpiringOfferItem[]` and shipped `.map is not a function`.
+### Response envelope shape: proved per route, where documented
+
+`/offers/expiring` is double-nested - `OffersService` returns `{ data, total }`
+and the controller wraps it again - so `r.data.data` is the wrapper, not the
+array. A call site cast it with `as ExpiringOfferItem[]` and shipped
+`.map is not a function`. The HTTP specs of notifications, favorites and the
+offer lists now hold every 2xx body they receive to
+`packages/shared/openapi.json` (`assertFetchContract` /
+`assertResponseContract`, `docs/decisions/0001-api-contract-check.md`): the
+envelope, the status, and `data` against the route's documented schema. A route
+with no documented body fails the check, so a new HTTP spec on it means
+documenting it first. What it cannot see: a route no HTTP spec calls, extra
+fields (nothing sets `additionalProperties: false`), and error bodies. Not yet
+adopted: `GET /offers/{id}` and the `PATCH /offers/{id}` family, which send the
+raw offer document and have no response DTO.
 
 ---
 
