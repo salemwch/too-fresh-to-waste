@@ -126,15 +126,15 @@
     },
     "apps/mobile/ios/FoodWasteApp/Images.xcassets/AppIcon.appiconset/AppIcon-1024.png": {
       "size": "1024x1024",
-      "sha256": "4de3f22a4aa2ba1e0212a5009a38426285e4beeeff996081cf406a38f698f588"
+      "sha256": "9d80e4ccd4c46ad53356023666e1b44f7cfcc112b5e46193b8ba6a149cecd340"
     },
     "apps/mobile/android/app/src/main/ic_launcher-playstore.png": {
       "size": "512x512",
-      "sha256": "ef4693494936212143a35e4228a4a0db9df6f92fc8472f354b5da6d5070388b3"
+      "sha256": "d159775b3078783568cc508dc1af8f520d1ba5d5b74e5002fd8524034af8cc11"
     },
     "apps/web/public/icon-192.png": {
       "size": "192x192",
-      "sha256": "00a7516b36692d80451e3be11423021eab532771986ecbd92d1b5238ff9ff9bb"
+      "sha256": "a7b1a505ba3804c4897bcfa2c91a10999da2f12e136c2cf83338489781bd09a9"
     },
     "apps/web/public/icon-192-maskable.png": {
       "size": "192x192",
@@ -142,7 +142,7 @@
     },
     "apps/web/public/icon-512.png": {
       "size": "512x512",
-      "sha256": "ef4693494936212143a35e4228a4a0db9df6f92fc8472f354b5da6d5070388b3"
+      "sha256": "d159775b3078783568cc508dc1af8f520d1ba5d5b74e5002fd8524034af8cc11"
     },
     "apps/web/public/icon-512-maskable.png": {
       "size": "512x512",
@@ -150,7 +150,7 @@
     },
     "apps/web/public/apple-touch-icon.png": {
       "size": "180x180",
-      "sha256": "30615e3f6c7a6bf17fcde1f947a71e41ad3f7dc7e63ac16cba3b18b925f2a6ad"
+      "sha256": "771a26c581e3a967917d6de8bc04f1a9d53405e655f348e63457947a0f026892"
     },
     "apps/web/public/favicon-16x16.png": {
       "size": "16x16",

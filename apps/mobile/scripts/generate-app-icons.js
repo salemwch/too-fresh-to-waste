@@ -54,8 +54,13 @@ const VIEWBOX_W = Number(/viewBox="0 0 ([\d.]+) [\d.]+"/.exec(WHITE_SVG)[1]);
 const LEAF = {
   /** Adaptive foreground, 108 dp canvas; must stay in the 66 dp safe circle. */
   adaptive: 60.75 / 108,
-  /** Full-bleed squares the platform rounds itself (iOS, Play, web "any"). */
-  square: 0.76,
+  /**
+   * Full-bleed squares the platform rounds itself (iOS, Play, web "any").
+   * The launcher shows the leaf at 60.75 of its 72 dp visible disc (84%), so
+   * the store icon matches what is on the phone. The leaf's widest points sit
+   * mid-edge, clear of the rounded corners.
+   */
+  square: 0.84,
   /** Web maskable: must stay inside the 80% circle any mask keeps. */
   maskable: 0.64,
   /** 16-48 px favicons: as large as fits, so the strokes survive. */
