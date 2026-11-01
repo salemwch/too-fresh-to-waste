@@ -6,8 +6,9 @@
  * Two rules make that hold (DESIGN.md §13.4):
  *
  * 1. Every card has the same height before any layout: the text block (title,
- *    shop, pickup line) is held at the height of its longest version by one
- *    hidden reserve - two title lines, the shop line, the pickup line - and
+ *    shop, pickup line) is held at one height by one hidden reserve - the
+ *    title line (and the favourite button's box), the shop line, the pickup
+ *    line - and
  *    the collection-window line never wraps. So a taller card mounting
  *    mid-swipe cannot grow the row: there is no taller card. The real lines
  *    sit together over it from the top; unused room is left once, below them.
@@ -127,12 +128,11 @@ const shownRows = (view: ReturnType<typeof renderCard>) =>
     row => (row === null ? null : flat((row.props as { style: unknown }).style)),
   );
 
-/** What a reserve says: non-breaking spaces, one line or two. */
+/** What a reserve line says: one non-breaking space. */
 const ONE_LINE = String.fromCharCode(0xa0);
-const TWO_LINES = [ONE_LINE, ONE_LINE].join('\n');
 
 describe('OfferCard text block', () => {
-  it('reserves the longest block: two title lines, the shop line, the pickup line', () => {
+  it('reserves the block: the title line, the shop line, the pickup line', () => {
     const view = renderCard();
     const shape = reserveShape(view);
     const shown = view.getByTestId('offer-card-text');
@@ -141,7 +141,7 @@ describe('OfferCard text block', () => {
     // user's font size; each in the same row style as its real line, so the
     // gaps between them match too.
     expect(shape.lines).toEqual([
-      { type: typeOf(within(shown).getByText('Delicious Surprise Bag')), text: TWO_LINES },
+      { type: typeOf(within(shown).getByText('Delicious Surprise Bag')), text: ONE_LINE },
       {
         type: typeOf(within(shown).getByText('Mövenpick Resort & Marine Spa Sousse')),
         text: ONE_LINE,
@@ -157,7 +157,7 @@ describe('OfferCard text block', () => {
   it.each([
     ['a one-line title', {}, { title: 'Panier surprise gourmand' }],
     [
-      'a title longer than two lines',
+      'a title longer than one line',
       {},
       { title: 'Grand panier du boulanger avec viennoiseries du matin et pain' },
     ],
@@ -191,7 +191,40 @@ describe('OfferCard text block', () => {
     const { lines } = reserveShape(view);
 
     expect(lines).toHaveLength(1);
-    expect(lines[0]?.text).toBe(TWO_LINES);
+    expect(lines[0]?.text).toBe(ONE_LINE);
+  });
+
+  // At font scale 1 the favourite button (28, less its -4 top margin) is taller
+  // than one title line (22): a reserve without its box would be 2 short, and
+  // the real lines would run into the price row.
+  it.each([
+    ['holds the favourite button box', true, 1],
+    ['holds no button box without the button', false, 0],
+  ] as const)('the reserve title row %s', (_case, showFavorite, boxes) => {
+    const view = renderCard({ showFavorite });
+    const reserveTitleRow = (
+      reserveOf(view).props['children'] as React.ReactElement[]
+    )[0] as React.ReactElement<{ children: Array<React.ReactElement | false> }>;
+    const parts = reserveTitleRow.props.children.filter(part => part !== false);
+
+    expect(parts).toHaveLength(1 + boxes);
+    if (boxes === 1) {
+      const box = parts[1] as React.ReactElement<{
+        style: unknown;
+        children: React.ReactElement<{ style: unknown }>;
+      }>;
+      const shownTitleRow = (
+        view.getByTestId('offer-card-text').props['children'] as React.ReactElement<{
+          children: Array<React.ReactElement | false>;
+        }>[]
+      )[0];
+      const shownButton = shownTitleRow?.props.children[1] as React.ReactElement<{
+        style: unknown;
+      }>;
+      // Same padding and margins as the real button, and the icon's size.
+      expect(flat(box.props.style)).toEqual(flat(shownButton.props.style));
+      expect(flat(box.props.children.props.style)).toEqual({ width: 20, height: 20 });
+    }
   });
 
   it('lays the real lines over the reserve from the top, at their own height', () => {
@@ -206,7 +239,7 @@ describe('OfferCard text block', () => {
     expect(style['insetInlineEnd']).toBe(0);
   });
 
-  it('puts the shop name right under a one-line title, with no reserved line between', () => {
+  it('puts the shop name right under the title, with no reserved line between', () => {
     const title = 'Panier surprise gourmand';
     const view = renderCard({}, { title });
     const shown = view.getByTestId('offer-card-text');
@@ -216,9 +249,10 @@ describe('OfferCard text block', () => {
     // line under a one-line title.
     expect(reservesIn(shown)).toHaveLength(0);
     expect(reservesIn(slot)).toHaveLength(0);
-    // In flow, at its own height, still cut at two lines.
+    // In flow, at its own height, cut at one line (the full title is on the
+    // offer's page).
     expect(flat(within(slot).getByText(title).props['style'])['position']).toBeUndefined();
-    expect(within(slot).getByText(title).props['numberOfLines']).toBe(2);
+    expect(within(slot).getByText(title).props['numberOfLines']).toBe(1);
     // Title row, then the shop row, then the pickup row: nothing between.
     const rows = shown.props['children'] as Array<React.ReactElement | null>;
     expect(rows).toHaveLength(3);

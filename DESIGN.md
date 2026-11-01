@@ -1375,15 +1375,22 @@ acceptable and often better.
   caller doing anything:
   - **The text block has a fixed height**, so cards are one height before any
     layout and a taller card mounting mid-swipe cannot grow the row. One hidden
-    reserve holds the block at its longest version - two title lines, the shop
-    line, the pickup line, each in its real line's type and row style - so it
-    follows the user's font size with no measuring. The real title, shop name
-    and pickup line sit over it, together, from the top at their natural
-    heights; a one-line title, a shop with no name or a card with no window or
+    reserve holds the block - the title line (with the favourite button's box
+    beside it), the shop line, the pickup line, each in its real line's type and
+    row style - so it follows the user's font size with no measuring. The real
+    title, shop name and pickup line sit over it, together, from the top at
+    their natural heights; a shop with no name or a card with no window or
     distance leaves its unused room once, below the pickup line and above the
     price row, never between two lines of text. (Until 2026-10-31 each line had
     its own reserve, which put an empty line between a one-line title and the
     shop name.)
+  - **The title is one line**, cut with an ellipsis; the full title is on the
+    offer's page (2026-11-01, owner request). The two-line reserve it replaced
+    left an empty line under every one-line title.
+  - **The Home mascot strip is sized by its content** (`xs` 4 vertical padding,
+    no minimum height): every card in a section carries the same copy, so a row
+    keeps one strip height. The 62 floor it replaced left two-line copy floating
+    in empty colour (2026-11-01, owner request).
   - **The card fills the height its row gives it**, and the price row pins to
     the bottom so prices line up.
 - **The collection-window line** is one line, never wrapped, never cut:

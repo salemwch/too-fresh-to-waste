@@ -14,7 +14,7 @@
  * which is the branch a carousel uses.
  *
  * The cards are also one height before any layout - one hidden reserve holds
- * the text block at its longest (two title lines, shop, pickup line) whatever
+ * the text block at one height (the title line, shop, pickup line) whatever
  * the card says - so a taller card mounting mid-swipe cannot grow the row. Jest runs no layout, so this pins the style and structure that decide
  * it on device.
  */
@@ -194,8 +194,8 @@ describe.each(CAROUSELS)('$name', carousel => {
         variant.title,
       );
 
-      // Two lines in the title's own type.
-      expect(own[0]).toEqual([flat(title.props['style'])['lineHeight'], '\u00A0\n\u00A0']);
+      // One line in the title's own type.
+      expect(own[0]).toEqual([flat(title.props['style'])['lineHeight'], '\u00A0']);
       for (const cardID of mounted) {
         expect(linesOf(view.getByTestId(`${cardID}-text-reserve`, HIDDEN))).toEqual(own);
         // No reserve among the shown lines: a one-line title has the shop

@@ -86,6 +86,8 @@ const MASCOT_CONFIG: Record<MascotVariant, { color: string }> = {
  * it.
  */
 const BAG_MASCOT_HEIGHT = 32;
+/** The favourite heart beside the title; the text reserve holds its box too. */
+const FAVORITE_ICON_SIZE = 20;
 const BAG_MASCOT_WIDTH = Math.round((BAG_MASCOT_HEIGHT * 44) / 52);
 
 const BagMascotSvg: React.FC<{ variant: MascotVariant }> = ({ variant }) => (
@@ -240,18 +242,16 @@ const HeartIcon: React.FC<{ filled: boolean; size?: number; color?: string }> = 
   />
 );
 /**
- * One line (or two) of nothing, in the type the real line is set in, so the
+ * One line of nothing, in the type the real line is set in, so the
  * room it holds follows the user's font size exactly. The card's text reserve
  * is built from these (DESIGN.md §13.4). Says nothing, so screen readers skip
  * it.
  */
 const LineReserve = ({
   variant,
-  lines = 1,
   style,
 }: {
   variant: TypographyVariant;
-  lines?: 1 | 2;
   style?: StyleProp<TextStyle>;
 }) => (
   <Text
@@ -261,7 +261,7 @@ const LineReserve = ({
     importantForAccessibility='no-hide-descendants'
     testID='offer-card-line-reserve'
   >
-    {lines === 2 ? '\u00A0\n\u00A0' : '\u00A0'}
+    {'\u00A0'}
   </Text>
 );
 
@@ -589,11 +589,11 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
    */
   const renderTitle = () => (
     <View style={styles.titleRow}>
-      {/* Its natural height: a one-line title has the shop name right under
-          it. The room a second line would take is held by the text reserve,
-          below the pickup line (DESIGN.md §13.4). */}
+      {/* One line, cut with an ellipsis: the full title is on the offer's
+          page. Two lines left an empty line under every one-line title
+          (DESIGN.md §13.4, 2026-11-01). */}
       <View style={styles.titleSlot} testID={`${testID}-title-slot`}>
-        <Text variant='cardTitle' color={theme.colors.onSurface} numberOfLines={2}>
+        <Text variant='cardTitle' color={theme.colors.onSurface} numberOfLines={1}>
           {offer.title}
         </Text>
       </View>
@@ -612,7 +612,7 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
           }
           style={styles.favoriteButtonContent}
         >
-          <HeartIcon filled={isFavorite} size={20} />
+          <HeartIcon filled={isFavorite} size={FAVORITE_ICON_SIZE} />
         </Pressable>
       )}
     </View>
@@ -681,18 +681,18 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
    * Title, shop name and pickup line, kept together, in a block whose height
    * does not depend on what they say (DESIGN.md §13.4).
    *
-   * The reserve is an invisible copy of the block's longest version - two
-   * title lines, the shop line, the pickup line, each in its own type and in
-   * the same row style as the real line - and sets the block's height, so it
-   * follows the user's font size with no measuring. The real lines are laid
-   * over it from the top at their natural heights. A one-line title, a shop
-   * with no name or a card with no window leaves its unused room once, under
-   * the pickup line and above the price row, never between two lines of text.
-   * So every card in a row is one height before any layout.
+   * The reserve is an invisible copy of the block - the title line, the shop
+   * line, the pickup line, each in its own type and in the same row style as
+   * the real line - and sets the block's height, so it follows the user's font
+   * size with no measuring. The real lines are laid over it from the top. A
+   * shop with no name or a card with no window leaves its unused room once,
+   * under the pickup line and above the price row, never between two lines of
+   * text. So every card in a row is one height before any layout.
    *
-   * The two title lines (44 at font scale 1) are taller than the favourite
-   * button beside the title (28, less its -4 top margin), so the reserve's
-   * title row is never shorter than the real one.
+   * The title row also holds the favourite button's box when the button shows:
+   * at font scale 1 the button (28, less its -4 top margin) is taller than one
+   * title line (22), and at a large font the line is, so the row is the taller
+   * of the two, exactly as the real one.
    */
   const renderTextBlock = () => (
     <View>
@@ -702,7 +702,14 @@ const OfferCardComponent: React.FC<OfferCardProps> = ({
         testID={`${testID}-text-reserve`}
       >
         <View style={styles.titleRow}>
-          <LineReserve variant='cardTitle' lines={2} />
+          <View style={styles.titleSlot}>
+            <LineReserve variant='cardTitle' />
+          </View>
+          {showFavorite && (
+            <View style={styles.favoriteButtonContent}>
+              <View style={styles.favoriteIconReserve} />
+            </View>
+          )}
         </View>
         {showEstablishment && (
           <View style={styles.establishmentRow}>
@@ -936,11 +943,13 @@ const createStyles = (theme: ReturnType<typeof useTheme>, imageAspectRatio: numb
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 10,
-      paddingVertical: 7,
+      // Sized by its content (the bag, or the copy's lines), no fixed floor:
+      // every card in a section carries the same copy, so a row still has one
+      // strip height. The 62 floor left two-line copy floating in empty colour.
+      paddingVertical: theme.spacing.base.xs,
       gap: 8,
       borderBottomLeftRadius: 10,
       borderBottomRightRadius: 10,
-      minHeight: 62,
     },
     // body.small, bold: a label role's tracking pushes the English Urgent line
     // onto a second line at 360dp. The approved strip is set without tracking.
@@ -966,6 +975,10 @@ const createStyles = (theme: ReturnType<typeof useTheme>, imageAspectRatio: numb
       padding: 4,
       marginTop: -4,
       marginEnd: -4,
+    },
+    favoriteIconReserve: {
+      width: FAVORITE_ICON_SIZE,
+      height: FAVORITE_ICON_SIZE,
     },
     titleRow: {
       // Title and favourite share the lead line. flexDirection row flips
