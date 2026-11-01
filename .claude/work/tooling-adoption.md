@@ -34,9 +34,10 @@ project", best practice always. Each tool lands as its own commit with an ADR in
       features; atoms/molecules never import services, toast, i18n chains),
       known violations baselined, `check:deps` script in lint. Acceptance: a new
       atom importing a feature fails `check:deps`; ADR.
-- [ ] 3. context7 MCP (library docs on demand) in the project MCP config.
+- [x] 3. context7 MCP (library docs on demand) in the project MCP config.
       Acceptance: docs lookup works in a session; ADR notes what leaves the
-      machine (library names and questions only).
+      machine (library names and questions only). Done 2026-11-01: a live lookup
+      (Maestro install docs) answered from `/mobile-dev-inc/maestro-docs`.
 - [ ] 4. Maestro flows for the release device pass (notification permission,
       Offers channel notice, sign-up 360x800, ar RTL, largest text). Needs the
       owner to install the Maestro CLI. Acceptance: one command runs them on the
@@ -47,6 +48,20 @@ project", best practice always. Each tool lands as its own commit with an ADR in
       before code).
 
 ## Decisions
+
+- 2026-11-01: Maestro CLI pinned to 2.11.0 (2.12.0 is 6 days old, under the
+  7-day cooldown Dependabot uses). Its official MCP server (`maestro mcp`, per
+  maestro-docs `introduction/get-started/maestro-mcp.md`) is how Claude drives
+  the OPPO: one tool for repeatable flows and for exploratory checks.
+  mobile-next/mobile-mcp (Apache-2.0) rejected for now: a second tool doing the
+  same adb + UI Automator work.
+- 2026-11-01: bamlab/flashlight rejected: no release since v0.18.0 (2024-07-04).
+  Reassure (task 5) gates render counts instead.
+- 2026-11-01: oraios/serena not adopted: Claude Code has a built-in LSP tool for
+  symbol navigation, so it would add a Python runtime for the same job.
+- 2026-11-01: secret scanning already exists (`.gitleaks.toml`,
+  `scripts/ci/secrets-*.sh`), dependency-cruiser already guards the backend;
+  task 2 extends it to mobile instead of adding a tool.
 
 - 2026-10-31: Renovate rejected: `.github/dependabot.yml` already groups weekly
   updates with a 7-day cooldown and SHA-pinned Actions; a swap gains little.
