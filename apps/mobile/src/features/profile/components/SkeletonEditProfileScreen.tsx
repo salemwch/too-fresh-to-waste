@@ -6,7 +6,11 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 
-import { SkeletonBox, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  SkeletonBox,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { useTheme } from '@/design-system/providers';
 
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -61,8 +65,14 @@ export const SkeletonEditProfileScreen: React.FC = () => {
   const theme = useTheme();
   const anim = useShimmerAnimation('pulse');
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }, reveal.style]}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Avatar Section */}
         <View style={[styles.card, { backgroundColor: theme.colors.surface }]}>

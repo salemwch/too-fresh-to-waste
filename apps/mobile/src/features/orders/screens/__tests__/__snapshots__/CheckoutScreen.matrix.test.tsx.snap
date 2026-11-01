@@ -156,6 +156,7 @@ exports[`CheckoutScreen loading the offer loading large-light-en 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",
@@ -322,6 +323,7 @@ exports[`CheckoutScreen loading the offer loading small-dark-en 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",
@@ -488,6 +490,7 @@ exports[`CheckoutScreen loading the offer loading small-light-en 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",
@@ -654,6 +657,7 @@ exports[`CheckoutScreen loading the offer loading standard-dark-ar 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",
@@ -820,6 +824,7 @@ exports[`CheckoutScreen loading the offer loading standard-dark-en 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",
@@ -986,6 +991,7 @@ exports[`CheckoutScreen loading the offer loading standard-light-ar 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",
@@ -1152,6 +1158,7 @@ exports[`CheckoutScreen loading the offer loading standard-light-en 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",
@@ -1318,6 +1325,7 @@ exports[`CheckoutScreen loading the offer loading standard-light-fr 1`] = `
   },
   "checkout-skeleton": {
     "backgroundColor": "#FFFFFF",
+    "opacity": 0,
   },
   "checkout-skeleton-close": {
     "backgroundColor": "#FFFFFF",

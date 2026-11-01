@@ -6,7 +6,11 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Platform } from 'react-native';
 
-import { SkeletonBox, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  SkeletonBox,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
@@ -17,8 +21,14 @@ export const SkeletonOrderDetailsScreen: React.FC = () => {
   const styles = useStyles();
   const anim = useShimmerAnimation('pulse');
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <View style={styles.container}>
+    <View
+      style={[styles.container, reveal.style]}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={styles.header}>

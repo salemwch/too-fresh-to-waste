@@ -14,6 +14,7 @@ import { ShimmerBlock, useShimmerAnimation } from '../../atoms/ShimmerBlock';
 
 import type { StyleProp, ViewStyle } from 'react-native';
 import { spacingTokens } from '@/design-system/tokens/spacing';
+import { useSkeletonReveal } from '@/design-system/components/atoms/ShimmerBlock';
 
 const { base: sp } = spacingTokens;
 
@@ -43,8 +44,16 @@ const SkeletonOfferCardComponent: React.FC<SkeletonOfferCardProps> = ({
     [theme, orientation, imageAspectRatio],
   );
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <Card variant='elevated' style={[styles.card, style]} testID={testID}>
+    <Card
+      variant='elevated'
+      style={[styles.card, style, reveal.style]}
+      testID={testID}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       {/* Image Skeleton */}
       <View style={styles.imageContainer}>
         <ShimmerBlock animValue={anim} colors={colors} style={styles.imageSkeleton} />

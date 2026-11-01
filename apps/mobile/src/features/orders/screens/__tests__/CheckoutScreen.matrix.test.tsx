@@ -262,7 +262,8 @@ describe('state gates', () => {
     expect(result.queryByTestId('checkout-offer-gone')).toBeNull();
     expect(result.queryByTestId('checkout-load-failed')).toBeNull();
     expect(result.queryByText('Subtotal')).toBeNull();
-    expect(result.getByTestId('checkout-skeleton')).toBeTruthy();
+    // The branch; its 300 ms reveal is covered in CheckoutScreen.designC.test.tsx.
+    expect(result.getByTestId('checkout-skeleton', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('the offer-gone case renders the gone branch', async () => {

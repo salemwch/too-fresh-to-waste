@@ -10,7 +10,11 @@
 import { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
 
-import { ShimmerBlock, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  ShimmerBlock,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 const { base: sp } = spacingTokens;
@@ -24,8 +28,15 @@ const SkeletonHomeSearchBarComponent = ({
 }: SkeletonHomeSearchBarProps) => {
   const anim = useShimmerAnimation();
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <View style={styles.container} testID={testID}>
+    <View
+      style={[styles.container, reveal.style]}
+      testID={testID}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       {/* Search Input Skeleton */}
       <View style={styles.searchInputWrapper}>
         <ShimmerBlock animValue={anim} style={styles.searchInputSkeleton} />

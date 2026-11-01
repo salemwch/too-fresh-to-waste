@@ -6,7 +6,11 @@
 import React, { memo } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 
-import { ShimmerBlock, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  ShimmerBlock,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -24,8 +28,14 @@ const SkeletonOrderCardComponent: React.FC = () => {
     SHIMMER_BASE,
   ];
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <View style={styles.card}>
+    <View
+      style={[styles.card, reveal.style]}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       {/* Status badge placeholder */}
       <ShimmerBlock animValue={anim} colors={colors} style={styles.statusPlaceholder} />
 

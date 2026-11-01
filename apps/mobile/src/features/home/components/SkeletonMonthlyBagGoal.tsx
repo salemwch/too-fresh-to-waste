@@ -2,7 +2,11 @@ import { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
 
 import { colorTokens } from '@/design-system/tokens/colors';
-import { ShimmerBlock, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  ShimmerBlock,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import {
   HERO_CARD_HEIGHT,
@@ -28,8 +32,15 @@ const SkeletonMonthlyBagGoalComponent = ({
 }: SkeletonMonthlyBagGoalProps) => {
   const anim = useShimmerAnimation();
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <View style={styles.container} testID={testID}>
+    <View
+      style={[styles.container, reveal.style]}
+      testID={testID}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       <View style={styles.card}>
         <View style={styles.collapsedRow}>
           <ShimmerBlock animValue={anim} style={styles.iconSkeleton} />

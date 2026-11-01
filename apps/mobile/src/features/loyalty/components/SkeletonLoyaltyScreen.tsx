@@ -6,7 +6,11 @@
 import React, { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
 
-import { ShimmerBlock, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  ShimmerBlock,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { useTheme } from '@/design-system/providers';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
@@ -21,8 +25,14 @@ const SkeletonLoyaltyScreenComponent: React.FC = () => {
     theme.colors.surfaceVariant,
   ];
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }, reveal.style]}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       {/* Hero card placeholder */}
       <ShimmerBlock animValue={anim} colors={colors} style={styles.heroCard} />
 

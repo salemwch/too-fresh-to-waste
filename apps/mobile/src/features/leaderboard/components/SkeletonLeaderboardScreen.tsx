@@ -1,7 +1,11 @@
 import React, { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
 
-import { ShimmerBlock, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  ShimmerBlock,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
 import { BG_CREAM, GOLD_15 } from '../constants/palette';
@@ -20,8 +24,14 @@ const COLORS: [string, string, string] = [SHIMMER_BASE, SHIMMER_HIGHLIGHT, SHIMM
 const SkeletonLeaderboardComponent: React.FC = () => {
   const anim = useShimmerAnimation();
 
+  const reveal = useSkeletonReveal();
+
   return (
-    <View style={styles.container}>
+    <View
+      style={[styles.container, reveal.style]}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+    >
       {/* Block 1: Header + Countdown */}
       <View style={styles.headerBlock}>
         <View style={styles.headerTop}>

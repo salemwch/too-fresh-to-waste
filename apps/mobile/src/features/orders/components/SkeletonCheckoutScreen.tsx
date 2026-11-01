@@ -12,7 +12,11 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/design-system/components/atoms';
-import { SkeletonBox, useShimmerAnimation } from '@/design-system/components/atoms/ShimmerBlock';
+import {
+  SkeletonBox,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { shadowTokens } from '@/design-system/tokens/shadows';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -42,10 +46,14 @@ export const SkeletonCheckoutScreen: React.FC<SkeletonCheckoutScreenProps> = ({ 
   const insets = useSafeAreaInsets();
   const anim = useShimmerAnimation('pulse');
 
+  const reveal = useSkeletonReveal();
+
   return (
     <View style={styles.container}>
       <View
-        style={styles.container}
+        style={[styles.container, reveal.style]}
+        accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+        importantForAccessibility={reveal.importantForAccessibility}
         accessible
         accessibilityRole='progressbar'
         accessibilityLabel={t('common.a11yLoading')}

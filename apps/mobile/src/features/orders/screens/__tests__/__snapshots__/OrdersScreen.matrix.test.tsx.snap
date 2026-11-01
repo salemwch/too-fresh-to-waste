@@ -1238,6 +1238,7 @@ exports[`OrdersScreen states loading loading small-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[0]/View[0]": {
@@ -1373,6 +1374,7 @@ exports[`OrdersScreen states loading loading small-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[1]/View[0]": {
@@ -1508,6 +1510,7 @@ exports[`OrdersScreen states loading loading small-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[2]/View[0]": {
@@ -1643,6 +1646,7 @@ exports[`OrdersScreen states loading loading small-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[3]/View[0]": {
@@ -1823,6 +1827,7 @@ exports[`OrdersScreen states loading loading standard-dark-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[0]/View[0]": {
@@ -1958,6 +1963,7 @@ exports[`OrdersScreen states loading loading standard-dark-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[1]/View[0]": {
@@ -2093,6 +2099,7 @@ exports[`OrdersScreen states loading loading standard-dark-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[2]/View[0]": {
@@ -2228,6 +2235,7 @@ exports[`OrdersScreen states loading loading standard-dark-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[3]/View[0]": {
@@ -2408,6 +2416,7 @@ exports[`OrdersScreen states loading loading standard-light-ar 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[0]/View[0]": {
@@ -2543,6 +2552,7 @@ exports[`OrdersScreen states loading loading standard-light-ar 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[1]/View[0]": {
@@ -2678,6 +2688,7 @@ exports[`OrdersScreen states loading loading standard-light-ar 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[2]/View[0]": {
@@ -2813,6 +2824,7 @@ exports[`OrdersScreen states loading loading standard-light-ar 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[3]/View[0]": {
@@ -2993,6 +3005,7 @@ exports[`OrdersScreen states loading loading standard-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[0]/View[0]": {
@@ -3128,6 +3141,7 @@ exports[`OrdersScreen states loading loading standard-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[1]/View[0]": {
@@ -3263,6 +3277,7 @@ exports[`OrdersScreen states loading loading standard-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[2]/View[0]": {
@@ -3398,6 +3413,7 @@ exports[`OrdersScreen states loading loading standard-light-en 1`] = `
     "backgroundColor": "#FFFFFF",
     "borderRadius": 16,
     "marginBottom": 12,
+    "opacity": 0,
     "padding": 16,
   },
   "View[0]/View[1]/View[3]/View[0]": {

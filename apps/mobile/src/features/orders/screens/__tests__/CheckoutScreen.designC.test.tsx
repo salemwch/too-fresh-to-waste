@@ -24,6 +24,7 @@ import {
 } from 'react-native-permissions';
 
 import { ThemeProvider } from '@/design-system/providers';
+import { LOADING_STATE_DELAY_MS } from '@/hooks/useShowAfterDelay';
 import { BUNDLED_FACES, typographyTokens } from '@/design-system/tokens/typography';
 import {
   NEARBY_OFFERS_QUERY_ROOT,
@@ -318,10 +319,15 @@ describe('checkout design C - what is being bought', () => {
     expect(screen.getByTestId('checkout-bag-line').props['children']).toBe('Surprise Bag × 1');
   });
 
-  it('shows the loading shape while the offer is on its way', () => {
+  it('shows the loading shape past 300 ms while the offer is on its way, Close usable at once', async () => {
     mockOffer.current = new Promise(() => undefined);
     renderCheckout();
 
+    // DESIGN.md §15.3: nothing flashes inside the first 300 ms, but the way out is there.
+    expect(screen.queryByTestId('checkout-skeleton')).toBeNull();
+    expect(screen.getByTestId('checkout-skeleton-close')).toBeTruthy();
+
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, LOADING_STATE_DELAY_MS + 20)));
     expect(screen.getByTestId('checkout-skeleton')).toBeTruthy();
     expect(screen.queryByTestId('checkout-confirm')).toBeNull();
   });
