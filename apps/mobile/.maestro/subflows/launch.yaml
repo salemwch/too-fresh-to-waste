@@ -18,6 +18,11 @@ appId: com.toofreshtowaste.app.dev
       id: floating-tab-bar-capsule
     timeout: 45000
     optional: true
+# Back on the consent sheet answers it "Not now" on the account (production for
+# the dev flavor), so the flow stops instead of pressing Back over it.
+- assertNotVisible:
+    id: favorite-back-sheet
+    label: "The favourite-back consent sheet is open: answer it by hand, then rerun"
 - repeat:
     times: 4
     while:

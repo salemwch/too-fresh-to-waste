@@ -1414,3 +1414,19 @@ In build order; each lists what it depends on.
     once; a legacy logout (token without a session id) revokes the token before
     the device DELETE, so the server prunes that device on its next send
     instead. Both are covered by the local FCM `deleteToken`.
+37. Device pass 2026-11-01 (non-blocking, unproven): on the OPPO (old dev APK,
+    production API) the sheet's "Yes, tell me" stayed in its saving state for at
+    least 30 s (tap 12:34:56, still spinning at the 12:35:25 screenshot, a scrim
+    tap at 12:35:42 ignored). The consent did end `granted`. Every native read
+    after the PUT always settles (`NotificationChannelsModule` resolves or
+    rejects; Android 11 skips the dialog), so the wait was the PUT: 10 s
+    timeout, plus one refresh-and-retry after a 401, so up to ~30 s. No JS log
+    reaches logcat or Metro on this build and the server does not log consent
+    writes, so the cause is not shown. Not reproducible on this account (granted
+    cannot go back to "not asked"). If seen again: time the PUT (Sentry
+    breadcrumb or a debug log) before changing anything.
+38. Device pass 2026-11-01: `notifications-settings.yaml` green on the OPPO.
+    With the Offers channel off, Settings shows the notice and "Open phone
+    settings" lands on the channel page; on again, the notice goes away. The
+    first runs proved nothing: `rightOf: "Allow notifications"` also matched the
+    "Set to silent" switch, so the flow never turned the channel off.

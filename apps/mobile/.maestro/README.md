@@ -85,3 +85,8 @@ from `maestro hierarchy` or the MCP `inspect_screen`, never from a screenshot.
   `subflows/launch.yaml` therefore resumes a running app (`stopApp: false`).
 - The first tap on a tab right after launch is sometimes dropped;
   `subflows/open-settings.yaml` retries it.
+- Leave the phone alone while a flow runs. A run on 2026-11-01 met the
+  favourite-back consent sheet opened by hand mid-run, then the recent apps
+  cleared: the flow pressed Back over the sheet and lost the app. Back on that
+  sheet answers it "Not now" on the account, so `subflows/launch.yaml` now stops
+  when the sheet is open instead of pressing Back.

@@ -20,6 +20,15 @@ appId: com.android.settings
     centerElement: true
 - tapOn: "Notification & status bar"
 - tapOn: "Manage notifications"
+# Jumps to "T" on the A-Z bar (one drawn view, oppo_spell_bar [672,380][720,1352]
+# on this 720x1600 screen, so a point): scrolling ~100 apps from the top ran
+# out the 60 s timeout at "B" on 2026-11-01.
+- extendedWaitUntil:
+    visible:
+      id: "com.coloros.notificationmanager:id/oppo_spell_bar"
+    timeout: 10000
+- tapOn:
+    point: "96%,68%"
 - scrollUntilVisible:
     element:
       text: "TFTW Dev"
@@ -31,27 +40,35 @@ appId: com.android.settings
 - tapOn:
     text: "TFTW Dev"
     id: "com.coloros.notificationmanager:id/title"
+# Not centred: Settings can reopen this page scrolled to the end, where the
+# last row cannot be centred and the scroll would run until its timeout.
 - scrollUntilVisible:
     element:
       text: "Offers"
       id: "com.coloros.notificationmanager:id/title"
     direction: DOWN
-    centerElement: true
 - tapOn:
     text: "Offers"
     id: "com.coloros.notificationmanager:id/title"
 - extendedWaitUntil:
     visible: "Allow notifications"
     timeout: 10000
+# The "Allow notifications" switch is the first one right of its title.
+# `rightOf` alone is a position filter, not a row: "Set to silent" further
+# down is right of the title too, and its "Off" once passed for this one.
+- copyTextFrom:
+    id: "android:id/switch_widget"
+    rightOf: "Allow notifications"
+    index: 0
 - runFlow:
     when:
-      notVisible:
-        id: "android:id/switch_widget"
-        text: ${CHANNEL_STATE}
-        rightOf: "Allow notifications"
+      true: ${maestro.copiedText != CHANNEL_STATE}
     commands:
       - tapOn: "Allow notifications"
-- assertVisible:
-    id: "android:id/switch_widget"
-    text: ${CHANNEL_STATE}
-    rightOf: "Allow notifications"
+      - copyTextFrom:
+          id: "android:id/switch_widget"
+          rightOf: "Allow notifications"
+          index: 0
+- assertTrue:
+    condition: ${maestro.copiedText == CHANNEL_STATE}
+    label: "The Offers channel is ${CHANNEL_STATE}"

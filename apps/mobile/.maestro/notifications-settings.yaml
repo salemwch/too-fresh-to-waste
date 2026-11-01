@@ -64,10 +64,14 @@ onFlowComplete:
     timeout: 10000
 - assertVisible: "Offers" # the channel's page, not the app's
 - tapOn: "Allow notifications"
-- assertVisible:
+# The first switch right of the title is this row's (see oppo-offers-channel.yaml).
+- copyTextFrom:
     id: "android:id/switch_widget"
-    text: "On"
     rightOf: "Allow notifications"
+    index: 0
+- assertTrue:
+    condition: ${maestro.copiedText == 'On'}
+    label: "The Offers channel is On"
 - back
 - extendedWaitUntil:
     visible:
