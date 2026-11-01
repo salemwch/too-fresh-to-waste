@@ -151,6 +151,83 @@ describe('useDecideFavoriteBack', () => {
     });
     expect(client.getQueryData(CONSENTS_KEY)).toEqual(before);
   });
+
+  it.each([
+    ['granted', 'unknown', 'granted'],
+    ['revoked', 'granted', 'revoked'],
+    ['not_now', 'unknown', 'unknown'],
+    ['not_now', 'revoked', 'revoked'],
+  ] as const)(
+    '%s from %s shows %s in the cache before the server answers, and asks no more',
+    async (decision, from, shown) => {
+      client.setQueryData(CONSENTS_KEY, { favoriteBack: { status: from, promptEligible: true } });
+      mockPut.mockReturnValue(new Promise(() => undefined));
+      const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+
+      act(() => {
+        result.current.mutate({ decision, source: 'first_save_sheet' });
+      });
+
+      await waitFor(() =>
+        expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+          favoriteBack: { status: shown, promptEligible: false },
+        }),
+      );
+      expect(result.current.isPending).toBe(true);
+    },
+  );
+
+  it('puts the earlier consent back when the answer fails after showing it', async () => {
+    const before = { favoriteBack: { status: 'unknown', promptEligible: true } };
+    client.setQueryData(CONSENTS_KEY, before);
+    let fail!: (e: Error) => void;
+    mockPut.mockReturnValue(new Promise((_r, reject) => (fail = reject)));
+    const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+
+    let done!: Promise<unknown>;
+    act(() => {
+      done = result.current
+        .mutateAsync({ decision: 'granted', source: 'first_save_sheet' })
+        .catch(() => undefined);
+    });
+    await waitFor(() =>
+      expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+        favoriteBack: { status: 'granted', promptEligible: false },
+      }),
+    );
+
+    await act(async () => {
+      fail(new Error('500'));
+      await done;
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toEqual(before);
+  });
+
+  it('a read in flight when the answer starts cannot overwrite it', async () => {
+    client.setQueryData(CONSENTS_KEY, {
+      favoriteBack: { status: 'unknown', promptEligible: true },
+    });
+    let answerRead!: (v: unknown) => void;
+    mockGet.mockReturnValue(new Promise(resolve => (answerRead = resolve)));
+    void client.refetchQueries({ queryKey: CONSENTS_KEY });
+    mockPut.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useDecideFavoriteBack(), { wrapper });
+
+    act(() => {
+      result.current.mutate({ decision: 'granted', source: 'settings' });
+    });
+    await waitFor(() =>
+      expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+        favoriteBack: { status: 'granted', promptEligible: false },
+      }),
+    );
+    await act(async () => {
+      answerRead(envelope({ status: 'unknown', promptEligible: true }));
+    });
+    expect(client.getQueryData(CONSENTS_KEY)).toEqual({
+      favoriteBack: { status: 'granted', promptEligible: false },
+    });
+  });
 });
 
 describe('consentTextVersion', () => {

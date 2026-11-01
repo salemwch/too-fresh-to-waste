@@ -19,6 +19,8 @@ import {
 import LinearGradient from 'react-native-linear-gradient';
 import { SvgProps } from 'react-native-svg';
 
+import { UserRole } from '@foodwaste/shared';
+
 import FacebookIcon from '@/assets/social/facebook.svg';
 import InstagramIcon from '@/assets/social/instagram.svg';
 import LinkedInIcon from '@/assets/social/linkedin.svg';
@@ -32,9 +34,10 @@ import { DonationImpactCard } from '@/features/donations';
 import { useLeaderboardConsent } from '@/features/leaderboard/hooks/useLeaderboardConsent';
 import { getTierConfig, tierLabel } from '@/features/loyalty/constants/tiers';
 import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
+import { usePrefetchFavoriteBackConsent } from '@/features/notifications/hooks/useFavoriteBackConsent';
 import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
 import { usePrefetchNotificationPreferences } from '@/features/profile/hooks/useNotificationPreferences';
-import { useAppDispatch } from '@/hooks/redux';
+import { useAppDispatch, useAppSelector } from '@/hooks/redux';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { BiometricAuth, BiometricType } from '@/services/BiometricAuth';
 import { SecureStorage } from '@/services/SecureStorage';
@@ -223,8 +226,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
 
   // Leaderboard real-name consent
   const leaderboardConsentMutation = useLeaderboardConsent();
-  // Settings opens with its notification preferences already on the way.
+  // Settings opens with its data already here: read while Profile is on screen
+  // (and again on the tap), each a no-op inside its freshness window.
   const prefetchNotificationPreferences = usePrefetchNotificationPreferences();
+  const prefetchFavoriteBackConsent = usePrefetchFavoriteBackConsent();
+  const isConsumer = useAppSelector(s => s.auth.user?.role) === UserRole.CONSUMER;
+  const prefetchSettings = useCallback(() => {
+    prefetchNotificationPreferences();
+    if (isConsumer) prefetchFavoriteBackConsent();
+  }, [prefetchNotificationPreferences, prefetchFavoriteBackConsent, isConsumer]);
+  useEffect(
+    () => navigation.addListener('focus', prefetchSettings),
+    [navigation, prefetchSettings],
+  );
   const showRealName = loyaltyAccount?.leaderboardConsent?.showRealName ?? false;
 
   /**
@@ -347,9 +361,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
    * Navigate to settings
    */
   const handleNavigateToSettings = useCallback(() => {
-    prefetchNotificationPreferences();
+    prefetchSettings();
     navigation.navigate('Settings');
-  }, [navigation, prefetchNotificationPreferences]);
+  }, [navigation, prefetchSettings]);
 
   /**
    * Navigate to security

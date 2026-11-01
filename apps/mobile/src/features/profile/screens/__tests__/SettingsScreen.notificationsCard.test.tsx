@@ -19,6 +19,7 @@ import { ActivityIndicator } from 'react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
 import i18n from '@/i18n';
+import { LOADING_STATE_DELAY_MS } from '@/hooks/useShowAfterDelay';
 import ar from '@/i18n/locales/ar.json';
 import en from '@/i18n/locales/en.json';
 
@@ -136,12 +137,23 @@ beforeEach(async () => {
 });
 afterEach(() => client.clear());
 
+/** Real time past the DESIGN.md §15.3 window in which a wait shows nothing. */
+const pastLoadingDelay = () =>
+  act(() => new Promise<void>(resolve => setTimeout(resolve, LOADING_STATE_DELAY_MS + 20)));
+
 describe('first load', () => {
-  it('shows skeleton rows, not a spinner, until the preferences arrive', async () => {
+  it('shows nothing for 300 ms, then skeleton rows (not a spinner) until the preferences arrive', async () => {
     let answer!: (v: unknown) => void;
     preferences = () => new Promise(resolve => (answer = resolve));
     renderSettings();
 
+    // Inside the window: the rows hold their place but are not shown or announced.
+    expect(screen.queryByTestId('settings-notifications-skeleton')).toBeNull();
+    expect(
+      screen.getByTestId('settings-notifications-skeleton', { includeHiddenElements: true }),
+    ).toBeTruthy();
+
+    await pastLoadingDelay();
     expect(screen.getByTestId('settings-notifications-skeleton')).toBeTruthy();
     expect(screen.queryByTestId('settings-push-switch')).toBeNull();
     expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
@@ -150,17 +162,31 @@ describe('first load', () => {
       answer(reply(PREFS));
     });
     await settle(() => expect(master()).toBeTruthy());
-    expect(screen.queryByTestId('settings-notifications-skeleton')).toBeNull();
+    expect(
+      screen.queryByTestId('settings-notifications-skeleton', { includeHiddenElements: true }),
+    ).toBeNull();
   });
 
-  it('a consumer sees two skeleton rows (push and saved offers), anyone else one', () => {
+  it('an answer inside 300 ms goes straight to the rows, never showing the skeleton', async () => {
+    renderSettings();
+    expect(screen.queryByTestId('settings-notifications-skeleton')).toBeNull();
+    await settle(() => expect(master()).toBeTruthy());
+    await pastLoadingDelay();
+    expect(
+      screen.queryByTestId('settings-notifications-skeleton', { includeHiddenElements: true }),
+    ).toBeNull();
+  });
+
+  it('a consumer sees two skeleton rows (push and saved offers), anyone else one', async () => {
     preferences = () => new Promise(() => undefined);
     renderSettings();
+    await pastLoadingDelay();
     expect(screen.getAllByTestId('settings-notifications-skeleton-row')).toHaveLength(2);
     screen.unmount();
 
     mockRole = 'merchant';
     renderSettings();
+    await pastLoadingDelay();
     expect(screen.getAllByTestId('settings-notifications-skeleton-row')).toHaveLength(1);
   });
 });

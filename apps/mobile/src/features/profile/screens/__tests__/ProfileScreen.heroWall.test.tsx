@@ -55,10 +55,13 @@ jest.mock('@/lib/react-query', () => ({
   },
 }));
 
+/** The signed-in role the screen reads from the store. */
+let mockRole: string | undefined;
+
 jest.mock('@/hooks/redux', () => ({
   useAppDispatch: () => jest.fn(),
   useAppSelector: (fn: (s: unknown) => unknown) =>
-    fn({ auth: { isLoading: false, isAuthenticated: true } }),
+    fn({ auth: { isLoading: false, isAuthenticated: true, user: { role: mockRole } } }),
 }));
 
 jest.mock('@/features/auth/hooks/useCurrentUser', () => ({
@@ -120,14 +123,14 @@ const account = {
 };
 
 const clients: QueryClient[] = [];
-let lastNavigation: { navigate: jest.Mock } | undefined;
+let lastNavigation: { navigate: jest.Mock; addListener: jest.Mock } | undefined;
 
 const renderProfile = () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   clients.push(queryClient);
-  const navigation = { navigate: jest.fn() };
+  const navigation = { navigate: jest.fn(), addListener: jest.fn(() => jest.fn()) };
   lastNavigation = navigation;
   render(
     <QueryClientProvider client={queryClient}>
@@ -155,6 +158,7 @@ let alertSpy: jest.SpyInstance;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRole = undefined;
   alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 });
 
@@ -277,5 +281,40 @@ describe('Profile tab - the Settings row', () => {
         mockGet.mock.calls.filter(([url]) => url === '/notifications/preferences'),
       ).toHaveLength(1),
     );
+  });
+
+  /** Fires the Profile tab's focus listener, as the tab navigator does. */
+  const focusProfile = () => {
+    const focusCall = lastNavigation?.addListener.mock.calls.find(([event]) => event === 'focus');
+    if (focusCall === undefined) throw new Error('ProfileScreen registered no focus listener');
+    act(() => (focusCall[1] as () => void)());
+  };
+  const getsOf = (url: string) => mockGet.mock.calls.filter(([called]) => called === url);
+
+  it.each([
+    ['consumer', 1],
+    ['merchant', 0],
+    ['admin', 0],
+    [undefined, 0],
+  ])('on focus, a %s gets the Settings reads ahead (consents: %i)', async (role, consents) => {
+    mockRole = role;
+    const replies: Record<string, unknown> = {
+      '/loyalty/account': account,
+      '/notifications/consents': { favoriteBack: { status: 'unknown', promptEligible: false } },
+    };
+    mockGet.mockImplementation((url: string) => Promise.resolve(envelope(replies[url] ?? {})));
+    renderProfile();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy());
+
+    focusProfile();
+
+    await waitFor(() => expect(getsOf('/notifications/preferences')).toHaveLength(1));
+    expect(getsOf('/notifications/consents')).toHaveLength(consents);
+
+    // A second focus inside the freshness window reads nothing again.
+    focusProfile();
+    await act(async () => {});
+    expect(getsOf('/notifications/preferences')).toHaveLength(1);
+    expect(getsOf('/notifications/consents')).toHaveLength(consents);
   });
 });

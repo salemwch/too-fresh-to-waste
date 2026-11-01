@@ -9,7 +9,8 @@
  * it later, over whatever screen the user reached). A failed consent read
  * shows nothing: no prompt rather than a wrong one.
  *
- * "Yes, tell me": PUT `granted` (source `first_save_sheet`), then the phone:
+ * "Yes, tell me": PUT `granted` (source `first_save_sheet`) in the background,
+ * and at once the phone:
  * allowed or unsupported -> close; Android can still ask -> its dialog, then
  * close whatever the user answered there (no settings screen after a
  * "Don't allow"); already blocking -> the blocked face with "Open settings".
@@ -18,8 +19,9 @@
  * dialog. Allowed, but the Offers channel off on the phone (Android): the
  * channel face with "Open phone settings" (the channel's page), so the sheet
  * never promises alerts the phone hides. Then the permission is reported. A
- * failed PUT (offline too: it
- * fails at once) keeps the sheet open with a toast and the buttons usable.
+ * `pending` covers only those phone steps, so the scrim cannot turn a "yes"
+ * into "not now" mid-way. A failed PUT (offline too: it fails at once) puts
+ * the cached consent back and says so with a toast pointing at Settings.
  *
  * "Not now", the scrim, Android Back and a swipe down: PUT `not_now` once and
  * close; a failure there is only logged (the server asks again in 30 days, or
@@ -149,16 +151,13 @@ export function FavoriteBackConsentHost(): React.JSX.Element {
     answeringRef.current = true;
     setPending(true);
 
-    try {
-      await decide({ decision: 'granted', source: 'first_save_sheet' });
-    } catch (error) {
+    // Saved in the background: the sheet moves on with the phone's own steps
+    // and never waits on the network. A failure is put back in the cache by
+    // the mutation and said here, pointing at Settings (the sheet is gone).
+    decide({ decision: 'granted', source: 'first_save_sheet' }).catch((error: unknown) => {
       Logger.warn('[FavoriteBackConsent] Saving "yes" failed', {}, error as Error);
-      answeringRef.current = false;
-      if (!mountedRef.current) return;
-      showErrorToast(t('favoriteBack.answerFailed'));
-      setPending(false);
-      return;
-    }
+      if (mountedRef.current) showErrorToast(t('favoriteBack.answerFailedLater'));
+    });
 
     const permission = await readNotificationPermission();
     let blocked = permission?.access === 'blocked';

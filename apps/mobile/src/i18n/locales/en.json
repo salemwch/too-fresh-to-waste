@@ -2126,7 +2126,8 @@
       "hint": "Your phone hides offer alerts, so the heads-up cannot reach you.",
       "openSettings": "Open phone settings"
     },
-    "answerFailed": "Could not save your choice. Try again."
+    "answerFailed": "Could not save your choice. Try again.",
+    "answerFailedLater": "Could not save your choice. You can turn it on in Settings."
   },
   "notificationAccess": {
     "allow": "Allow notifications",

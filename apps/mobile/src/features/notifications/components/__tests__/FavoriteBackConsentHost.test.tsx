@@ -503,37 +503,32 @@ describe('"Yes, tell me"', () => {
     expect(putBodies().map(b => b['decision'])).toEqual(['granted']);
   });
 
-  it('keeps the sheet open with a translated toast when saving fails, and lets the user try again', async () => {
+  it('closes without waiting for the save, and a failed save says so, pointing at Settings', async () => {
     await openSheet({ state: 'granted' });
-    mockPut.mockRejectedValueOnce(new Error('500'));
+    let fail!: (e: Error) => void;
+    mockPut.mockReturnValueOnce(new Promise((_r, reject) => (fail = reject)));
     fireEvent.press(screen.getByTestId('favorite-back-yes'));
 
-    await settle(() => expect(mockErrorToast).toHaveBeenCalledWith(copy.answerFailed));
-    expect(screen.getByText(copy.sheet.title)).toBeTruthy();
-    expect(mockRequest).not.toHaveBeenCalled();
-    expect(mockReport).not.toHaveBeenCalled();
-
-    fireEvent.press(screen.getByTestId('favorite-back-yes'));
+    // The PUT is still in flight: the sheet is already gone.
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
-    expect(mockPut).toHaveBeenCalledTimes(2);
+    expect(mockPut).toHaveBeenCalledTimes(1);
+    expect(mockErrorToast).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fail(new Error('500'));
+    });
+    await settle(() => expect(mockErrorToast).toHaveBeenCalledWith(copy.answerFailedLater));
+    expect(mockErrorToast).toHaveBeenCalledTimes(1);
   });
 
-  it('offline, fails at once with the toast instead of locking the sheet', async () => {
+  it('offline, closes at once and says the choice was not saved', async () => {
     await openSheet({ state: 'granted' });
     onlineManager.setOnline(false);
     mockPut.mockRejectedValueOnce(new Error('Network Error'));
     fireEvent.press(screen.getByTestId('favorite-back-yes'));
 
-    await settle(() => expect(mockErrorToast).toHaveBeenCalledWith(copy.answerFailed));
-    const notNow = screen.getByTestId('favorite-back-not-now');
-    expect(
-      (notNow.props as { accessibilityState?: { disabled?: boolean } }).accessibilityState
-        ?.disabled,
-    ).not.toBe(true);
-
-    // The way out still works: "Not now" closes it.
-    fireEvent.press(notNow);
     await settle(() => expect(screen.queryByText(copy.sheet.title)).toBeNull());
+    await settle(() => expect(mockErrorToast).toHaveBeenCalledWith(copy.answerFailedLater));
   });
 
   it('shows no toast once signed out (the host unmounted) while saving', async () => {

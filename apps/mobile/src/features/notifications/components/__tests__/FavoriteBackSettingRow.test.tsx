@@ -14,7 +14,7 @@ import {
 } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
-import { AppState, Linking, type AppStateStatus } from 'react-native';
+import { ActivityIndicator, AppState, Linking, type AppStateStatus } from 'react-native';
 
 import { ThemeProvider } from '@/design-system/providers';
 import en from '@/i18n/locales/en.json';
@@ -80,6 +80,7 @@ import { checkNotifications } from 'react-native-permissions';
 import { NotificationAndroidChannel } from '@foodwaste/shared';
 
 import { PERMISSION_REQUEST_RECORD_KEY } from '@/features/notifications/services/notificationPermission';
+import { LOADING_STATE_DELAY_MS } from '@/hooks/useShowAfterDelay';
 import { Freshness } from '@/lib/react-query/freshness';
 import { initializePlatformManagers } from '@/lib/react-query/platformSetup';
 import { mmkvStorage } from '@/storage/mmkv';
@@ -235,10 +236,17 @@ describe('on or off', () => {
 });
 
 describe('the consent read', () => {
-  it('shows a spinner, not a switch, while loading', () => {
+  it('shows nothing for 300 ms, then a switch skeleton (no spinner, no switch) while loading', async () => {
     mockGet.mockReturnValue(new Promise(() => undefined));
     renderRow();
+    expect(screen.queryByTestId('favorite-back-loading')).toBeNull();
+    expect(
+      screen.getByTestId('favorite-back-loading', { includeHiddenElements: true }),
+    ).toBeTruthy();
+
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, LOADING_STATE_DELAY_MS + 20)));
     expect(screen.getByTestId('favorite-back-loading')).toBeTruthy();
+    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
     expect(screen.queryByTestId('favorite-back-switch')).toBeNull();
   });
 

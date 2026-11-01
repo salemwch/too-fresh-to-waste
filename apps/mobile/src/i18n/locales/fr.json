@@ -2206,7 +2206,8 @@
       "hint": "Votre téléphone masque les alertes d’offres, l’alerte ne peut donc pas vous parvenir.",
       "openSettings": "Ouvrir les réglages du téléphone"
     },
-    "answerFailed": "Impossible d’enregistrer votre choix. Réessayez."
+    "answerFailed": "Impossible d’enregistrer votre choix. Réessayez.",
+    "answerFailedLater": "Impossible d’enregistrer votre choix. Vous pouvez l’activer dans Paramètres."
   },
   "notificationAccess": {
     "allow": "Autoriser les notifications",

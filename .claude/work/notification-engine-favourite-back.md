@@ -1284,6 +1284,20 @@ In build order; each lists what it depends on.
   orders included. The same holds for an API rollback after the app is out.
   Rejected: the app retrying without the field on a 400 (a workaround that hides
   a broken rollout).
+- 2026-11-01, owner choice (after open question 37): the consent answer is
+  optimistic. "Yes, tell me" no longer waits on the PUT: the cache takes the
+  answer at once (`useDecideFavoriteBack` onMutate, read cancelled first), the
+  sheet moves on with the phone steps only, and a failed PUT puts the earlier
+  consent back with "Could not save your choice. You can turn it on in
+  Settings." Rejected: a hard 3 s cap with the spinner (slow networks fail
+  answers), and an on-phone outbox (most code, and the server would need the
+  client's answer time as evidence). DESIGN.md §15.3 allows optimistic for an
+  action that practically cannot fail; a consent is not a payment.
+- 2026-11-01, Settings loading: per DESIGN.md §15.3 a wait under 300 ms shows
+  nothing (`useShowAfterDelay`, `SkeletonReveal`: the skeleton holds its place
+  invisibly, so nothing moves), and the saved-offers row shows a switch skeleton
+  instead of a spinner. Profile prefetches the preferences and (consumers) the
+  consents on focus, so Settings usually opens with data.
 
 ## Open questions
 

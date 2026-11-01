@@ -7,7 +7,7 @@
  * switch moves at once and goes back with a toast if the write fails. It stays
  * disabled while the master switch is off, as before.
  *
- * The consent read has its own states: a spinner while it loads, "Retry"
+ * The consent read has its own states: a switch skeleton past 300 ms, "Retry"
  * when it failed with nothing known, so the switch never shows a wrong value.
  *
  * Turning it on while Android can still show its dialog asks Android, then
@@ -30,12 +30,13 @@
 
 import React, { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, StyleSheet, Switch, View } from 'react-native';
+import { Linking, StyleSheet, Switch, View } from 'react-native';
 
 import { UserRole } from '@foodwaste/shared';
 
 import { Button, Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
+import { SkeletonSwitch } from '@/features/profile/components/SkeletonNotificationRows';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { useAppSelector } from '@/hooks/redux';
 import { Logger } from '@/utils/logger';
@@ -163,15 +164,7 @@ export const FavoriteBackSettingRow = memo<FavoriteBackSettingRowProps>(
         </Button>
       );
     } else {
-      control = (
-        <ActivityIndicator
-          testID='favorite-back-loading'
-          size='small'
-          color={theme.colors.primary}
-          accessibilityLabel={t('common.loading')}
-          accessibilityHint={t('common.a11yLoadingHint')}
-        />
-      );
+      control = <SkeletonSwitch testID='favorite-back-loading' />;
     }
 
     return (
