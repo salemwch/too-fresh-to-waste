@@ -3455,6 +3455,20 @@ token or the geometry itself.
   records every stack screen's options and fails on a headerless screen that is
   neither protected nor exempt with a reason.
 
+**E49. Mobile launch fallback: the splash's own icon sizes.**
+`ACCEPTED 2026-11-01` Mobile only. `LaunchView` (what shows if the Android
+launch screen's cap passes, and on iOS) must be the Android launch screen, or
+the handover is visible. Its sizes are the platform's, not ours: the adaptive
+icon drawn at **288 dp** and shown through a **192 dp** circle
+(core-splashscreen 1.2.0, no icon background;
+developer.android.com/develop/ui/views/launch/splash-screen#dimensions). Neither
+is in §5: they are not reusable sizes, they copy a system surface. The circle is
+`primary[500]` (the icon's background layer) on `light.background`
+(`app_background`); the leaf is the launcher foreground layer, bundled byte for
+byte as `launch-mark*.png`. **Enforced**:
+`navigation/__tests__/LaunchView.splashParity.test.tsx` (bytes per density,
+circle colour, sizes, ground).
+
 ## 20. Governance Rule
 
 **When a new design decision is introduced and is likely to be reused, it does

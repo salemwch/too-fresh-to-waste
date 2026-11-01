@@ -91,10 +91,24 @@ once (optimistic) and saves in the background.
   on the server, so the next leaderboard visit asks again. That is the recovery,
   not a retry loop.
 
+- 2026-11-01: LaunchView copies the Android splash instead of drawing its own
+  mark. The first version drew the white `leaf-logo.svg` on cream (invisible);
+  the green SVG was visible but still not the splash (48 px leaf, no circle), so
+  the handover showed. The SVG cannot be made exact: its leaf is 1.61 wide to 1
+  tall, the launcher's 1.54. So the launcher's foreground layer is bundled byte
+  for byte as `launch-mark*.png` (all five densities) on a 192 dp `primary[500]`
+  circle, drawn at 288 dp like `Theme.SplashScreen`. Rejected: a native image
+  reference (Android only; RN does not resolve mipmaps), and resizing the SVG to
+  fit (close, never equal). DESIGN.md §19-E49.
+- 2026-11-01: `leaf-logo.svg` is `green-logo.svg` in white: its centre leaf
+  moved up one unit to match. `logoParity.test.ts` fails if they differ in
+  anything but the paint colour. The round launcher icon (`ic_launcher_round`,
+  still the React Native template robot) is left as is on the owner's word.
+
 ## Open questions
 
-- Non-blocking: `OrderHistoryScreen` is registered in MainStack but nothing
-  navigates to it, and its pull to refresh is a 1 s fake. Left as is; remove or
-  wire it in a separate change.
+- Resolved 2026-11-01: `OrderHistoryScreen` removed (34432f03).
 - Non-blocking: iOS has no native launch-screen hold (native iOS work needs
-  explicit confirmation and macOS); `LaunchView` covers the gap there.
+  explicit confirmation and macOS); `LaunchView` covers the gap there. Its
+  `LaunchScreen.storyboard` is still the template ("FoodWasteApp", "Powered by
+  React Native" on white), so iOS shows that before LaunchView.

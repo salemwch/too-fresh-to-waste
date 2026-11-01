@@ -4,7 +4,7 @@
 		.s1 { fill: none;stroke: #ffffff;stroke-linecap: round;stroke-miterlimit:4;stroke-width: 47 } 
 		.s2 { fill: none;stroke: #ffffff;stroke-linecap: round;stroke-miterlimit:4;stroke-width: 52 } 
 	</style>
-	<path id="Background" fill-rule="evenodd" class="s0" d="M629 238C629 326.83 578.19 403.61 504 440.91C429.81 403.61 379 326.83 379 238C379 149.17 429.81 72.39 504 35.09C578.19 72.39 629 149.17 629 238Z"/>
+	<path id="Background" fill-rule="evenodd" class="s0" d="M629 237C629 325.83 578.19 402.61 504 439.91C429.81 402.61 379 325.83 379 237C379 148.17 429.81 71.39 504 34.09C578.19 71.39 629 148.17 629 237Z"/>
 	<path id="Layer 1 copy 2" fill-rule="evenodd" class="s0" d="M742.33 348.12C825.8 317.74 915.33 339.22 975.75 396.18C966.07 478.66 911.3 552.66 827.83 583.04C744.36 613.43 654.83 591.94 594.4 534.98C604.08 452.51 658.85 378.5 742.33 348.12Z"/>
 	<path id="Layer 1 copy 3" fill-rule="evenodd" class="s0" d="M265.83 348.12C349.3 378.5 404.07 452.51 413.75 534.98C353.33 591.94 263.8 613.43 180.33 583.04C96.85 552.66 42.08 478.66 32.4 396.18C92.83 339.22 182.36 317.74 265.83 348.12Z"/>
 	<path id="Shape 1" fill-rule="evenodd" class="s1" d="m503.5 466.01h1v90.3h-1z"/>
