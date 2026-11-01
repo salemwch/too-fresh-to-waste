@@ -760,3 +760,64 @@ build of the commit. **Not yet verified: a Hermes device run.** The shared
 schemas are built when the app imports `@foodwaste/shared`, and Jest runs them
 on Node, not Hermes. The mobile app ships only through a release build, so the
 next one smoke-tests sign-in and registration on a device before upload.
+
+## react-native-screens 4.28.0 for a Fabric SIGSEGV on cold launch (2026-11-01)
+
+**Why.** The owner's OPPO CPH1937 (Android 11, dev flavor) wrote four tombstones
+on 2026-11-01 (10:36, 10:43, 11:10, 11:18), each a `SIGSEGV` (`SEGV_MAPERR`,
+null pointer dereference) on `mqt_v_js` inside
+`facebook::react::MountingCoordinator::pullTransaction`, reached from
+`UIManager::completeSurface` on a cold launch. `pullTransaction` consults the
+mounting override delegate react-native-screens registers,
+`RNSScreenRemovalListener`. In 4.27.0 `NativeProxy::nativeAddMutationsListener`
+can run twice at once (from `ScreensModule.initialize()` and `onHostResume()`),
+and the listener captured `this` by raw pointer, so a delegate could outlive the
+`NativeProxy` it called into. Upstream fixed it in
+[#4413](https://github.com/software-mansion/react-native-screens/pull/4413)
+(merged 2026-08-13), shipped in 4.28.0; issue
+[#4654](https://github.com/software-mansion/react-native-screens/issues/4654)
+reports the same signature; the maintainer closed it on 2026-09-21 as answered
+by #4413.
+
+**Evidence.** Read from the published tarballs (`npm pack` of 4.27.0 and
+4.28.0), not from the changelog: 4.28.0's `android/src/main/cpp/NativeProxy.cpp`
+replaces the per-proxy `screenRemovalListener_` with one process-lifetime
+listener (a function-local static, initialised thread-safely), swaps its
+callback under `installMutex_` with an ownership token, captures a copy of the
+global ref instead of `this`, and clears the callback in `invalidateNative()`.
+The tombstones are kept in the session scratchpad, not the repo.
+
+**Version.** `4.28.0` exact, published 2026-09-14, 48 days old: past the 7-day
+Dependabot cooldown. Release notes and the tarball diff: no JavaScript change
+(`src/` and `lib/` are identical), so no Jest snapshot can move. Native changes
+besides #4413: Android Tabs (gamma) fixes we do not use (our tabs are JS
+`@react-navigation/bottom-tabs`); Stack v4 #4571 (preloaded and dismissed
+fragments when popping opaque to translucent; we have no translucent
+presentation, `modal` only); #4519 (the `SwipeRefreshLayout` transition filler
+is appended instead of inserted, which touches screens with a `RefreshControl`
+during a native-stack transition); iOS window-traits orientation lookup and a
+removed unused status-bar-height method. Nothing touches `statusBarStyle`,
+`headerConfig.ts`, StatusBarProtection or edge-to-edge.
+
+**Rejected.** 4.30.1: three minors more change than the fix needs, and published
+2026-10-28, inside the cooldown. Backporting #4413 onto 4.27.0 with a pnpm
+patch: a native C++ patch we would have to regenerate on every bump, for a fix
+an upstream release already carries. No pnpm patch on react-native-screens
+existed, so none had to be dropped.
+
+**Lockfile.** The only resolved version that changes is react-native-screens.
+Re-resolution also rewrote peer contexts with no version change: Jest's optional
+`ts-node` peer and webpack's `@swc/core` peer are no longer recorded on some
+importers, and the backend's `ts-jest` / `babel-jest` now take `@babel/core`
+7.29.7 as their peer instead of 8.0.9, which is what the 2026-10-25 Babel entry
+above intended (the Babel 8 copies of the optional syntax plugins go away).
+Windows hit the hoisted-linker `_tmp_` ENOENT (pnpm#6534) on exactly those
+packages; each folder was deleted and the install rerun, per the rule.
+
+Verified: `check:lockfile`, mobile `type-check`, mobile Jest (344 suites, 6748
+tests, 458 snapshots unchanged), `check:release-bundle` (5.45 MB, 2512 modules),
+`pnpm knip`, `test:perf` (5 scenarios, no render count up). **Not yet verified:
+a device run.** The fix is native, so the installed dev APK still runs 4.27.0
+until it is rebuilt (`assembleDevDebug`); then cold-launch the OPPO repeatedly
+and confirm no new `SYSTEM_TOMBSTONE` in `dumpsys dropbox`, and pull to refresh
+during a stack transition on one list screen (#4519).
