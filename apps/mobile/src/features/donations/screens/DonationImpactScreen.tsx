@@ -5,6 +5,7 @@ import { View, StyleSheet, ScrollView } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
 import { Button, Text, Icon } from '@/design-system/components/atoms';
+import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import { useTheme } from '@/design-system/providers';
 
 import { textAlignEnd } from '@/utils/rtl';
@@ -41,6 +42,8 @@ const WHITE = '#FFFFFF';
 const WHITE_90 = 'rgba(255,255,255,0.9)';
 const WHITE_60 = 'rgba(255,255,255,0.6)';
 const WHITE_20 = 'rgba(255,255,255,0.20)';
+/** The category rows' icon tile (`categoryIcon`), so the skeleton holds their shape. */
+const LOADING_ROW_LEADING = { size: 36, borderRadius: 10 } as const;
 
 function CategoryRow({
   icon,
@@ -145,9 +148,12 @@ export const DonationImpactScreen: React.FC = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={styles.loadingContainer}>
-          <Text variant='body.small' color='secondary'>
-            {t('donations.loadingImpact')}
-          </Text>
+          <SkeletonRows
+            rows={4}
+            leading={LOADING_ROW_LEADING}
+            label={t('donations.loadingImpact')}
+            testID='donation-impact-loading'
+          />
         </View>
       </View>
     );
@@ -297,9 +303,7 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    padding: sp[5],
   },
   heroBanner: {
     paddingHorizontal: sp[5],

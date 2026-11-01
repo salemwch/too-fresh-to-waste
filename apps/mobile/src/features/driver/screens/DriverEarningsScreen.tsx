@@ -9,11 +9,13 @@
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, RefreshControl, StyleSheet, View } from 'react-native';
+import { Platform, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 
+import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
 import { useDriverEarnings, useDriverOrderHistory } from '../hooks/useDriverOrders';
 import type { DriverAvailableOrder, DriverEarningsSummary } from '../services/driver.service';
 
@@ -169,7 +171,6 @@ export default function DriverEarningsScreen() {
   const {
     data: earnings,
     isLoading: earningsLoading,
-    isRefetching: earningsRefetching,
     refetch: refetchEarnings,
   } = useDriverEarnings();
 
@@ -179,10 +180,11 @@ export default function DriverEarningsScreen() {
     refetch: refetchHistory,
   } = useDriverOrderHistory(1);
 
-  const handleRefresh = useCallback(() => {
-    void refetchEarnings();
-    void refetchHistory();
-  }, [refetchEarnings, refetchHistory]);
+  const refreshAll = useCallback(
+    () => Promise.all([refetchEarnings(), refetchHistory()]),
+    [refetchEarnings, refetchHistory],
+  );
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   const keyExtractor = useCallback((item: DriverAvailableOrder) => item._id, []);
   const renderItem = useCallback(
@@ -192,12 +194,7 @@ export default function DriverEarningsScreen() {
 
   if (earningsLoading || historyLoading) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size='large' color={colors.primary} />
-        <Text variant='cardTitle' style={styles.loadingTitle}>
-          {t('driver.loadingEarnings')}
-        </Text>
-      </View>
+      <DriverLoadingSkeleton label={t('driver.loadingEarnings')} testID='driver-earnings-loading' />
     );
   }
 
@@ -242,7 +239,7 @@ export default function DriverEarningsScreen() {
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
-          refreshing={earningsRefetching}
+          refreshing={refreshing}
           onRefresh={handleRefresh}
           tintColor={colors.primary}
           colors={[colors.primary]}

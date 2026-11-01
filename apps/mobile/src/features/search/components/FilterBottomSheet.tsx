@@ -11,15 +11,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Dimensions,
-  ActivityIndicator,
-  Modal,
-} from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Dimensions, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Icon } from '@/design-system/components/atoms';
@@ -259,21 +251,17 @@ export const FilterBottomSheet: React.FC<FilterBottomSheetProps> = ({
               style={[styles.applyButton, { backgroundColor: colors.primary }]}
               onPress={handleApply}
             >
-              {isLoading ? (
-                <ActivityIndicator color='#FFFFFF' />
-              ) : (
-                <>
-                  <Text variant='button' style={styles.applyButtonText}>
-                    {t('search.applyFilters')}
+              {/* Apply works at once: the label never gives way to a spinner, and the
+                  count shows only once the offers it counts have loaded. */}
+              <Text variant='button' style={styles.applyButtonText}>
+                {t('search.applyFilters')}
+              </Text>
+              {resultCount !== undefined && !isLoading && (
+                <View style={styles.resultBadge}>
+                  <Text variant='number' style={primaryTextStyle}>
+                    {resultCount}
                   </Text>
-                  {resultCount !== undefined && (
-                    <View style={styles.resultBadge}>
-                      <Text variant='number' style={primaryTextStyle}>
-                        {resultCount}
-                      </Text>
-                    </View>
-                  )}
-                </>
+                </View>
               )}
             </Pressable>
           </View>

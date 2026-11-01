@@ -11,19 +11,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { readingGradient } from '@/utils/rtl';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  Modal,
-  Pressable,
-  TextInput,
-  Platform,
-  ActivityIndicator,
-  ScrollView,
-} from 'react-native';
+import { View, StyleSheet, Modal, Pressable, TextInput, Platform, ScrollView } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 
 import { Text, Icon } from '@/design-system/components/atoms';
+import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import { TEXT_INPUT_RESET } from '@/design-system/components/atoms/Input/textInputReset';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
@@ -182,12 +174,19 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({
         <View style={styles.modalContainer}>
           <View style={styles.card}>
             {showLoading ? (
-              /* ── Loading state: same card frame, spinner inside ── */
+              /* ── Placing the order: same card frame, the message at once and the
+                  receipt's rows as a skeleton past 300 ms. Never shown as placed
+                  before the server says so (DESIGN.md §15.3: never optimistic). ── */
               <View style={styles.loadingContent}>
-                <ActivityIndicator size='large' color={PRIMARY} />
                 <Text variant='body.medium' style={styles.loadingText}>
                   {t('checkout.placingOrder')}
                 </Text>
+                <SkeletonRows
+                  rows={3}
+                  rowStyle={styles.loadingRow}
+                  label={t('checkout.placingOrder')}
+                  testID='order-success-skeleton'
+                />
               </View>
             ) : (
               /* ── Order content: morphs in once data arrives ── */
@@ -467,12 +466,14 @@ const styles = StyleSheet.create({
   // Loading state
   loadingContent: {
     padding: 40,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
   },
   loadingText: {
-    marginTop: 16,
+    marginBottom: 16,
     color: TEXT_MUTED,
+    textAlign: 'center' as const,
+  },
+  loadingRow: {
+    marginBottom: 16,
   },
 
   // Content: shrinks and scrolls rather than push the footer off screen

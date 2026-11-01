@@ -26,6 +26,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, Icon, Input } from '@/design-system/components/atoms';
+import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import { useTheme } from '@/design-system/providers';
 import { useLocationSearch, type GeocodeResult } from '@/features/offers/hooks';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -34,6 +35,8 @@ const { base: sp } = spacingTokens;
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MODAL_HEIGHT = SCREEN_HEIGHT * 0.65;
+/** styles.searchResultIcon, the skeleton's leading tile. */
+const SEARCH_RESULT_SKELETON_LEADING = { size: 32, borderRadius: 8 } as const;
 const BACKDROP = '#000';
 const MODAL_SHADOW = '#000';
 const THUMB_SHADOW = '#000';
@@ -350,12 +353,16 @@ export const LocationFilterModal: React.FC<LocationFilterModalProps> = ({
           {showSearchResults && searchQuery.length >= 2 && (
             <View style={[styles.searchResults, { backgroundColor: theme.colors.surface }]}>
               {isSearching ? (
-                <View style={styles.searchLoading}>
-                  <ActivityIndicator size='small' color={theme.colors.primary} />
-                  <Text variant='body.small' color='secondary' style={styles.searchLoadingText}>
-                    {t('search.searching')}
-                  </Text>
-                </View>
+                <SkeletonRows
+                  rows={3}
+                  leading={SEARCH_RESULT_SKELETON_LEADING}
+                  rowStyle={[
+                    styles.searchResultItem,
+                    { borderBottomColor: theme.colors.outlineVariant },
+                  ]}
+                  label={t('search.searching')}
+                  testID='location-filter-skeleton'
+                />
               ) : searchResults && searchResults.length > 0 ? (
                 <FlashList
                   data={searchResults}
@@ -530,15 +537,6 @@ const styles = StyleSheet.create({
   searchResultText: {
     flex: 1,
     marginEnd: 8,
-  },
-  searchLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-  },
-  searchLoadingText: {
-    marginStart: 8,
   },
   noResults: {
     alignItems: 'center',

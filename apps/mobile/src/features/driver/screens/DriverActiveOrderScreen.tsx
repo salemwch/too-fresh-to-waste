@@ -49,14 +49,13 @@ import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
 import { textAlignEnd } from '@/utils/rtl';
 
-import { useTheme } from '@/design-system/providers';
-
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import type {
   DriverActiveOrderNavigationProp,
   DriverActiveOrderRouteProp,
 } from '@/navigation/types';
 
+import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
 import { ConfirmCashSheet } from '../components/ConfirmCashSheet';
 import { DeliveryMoneyCard } from '../components/DeliveryMoneyCard';
 import { ReportProblemSheet } from '../components/ReportProblemSheet';
@@ -195,7 +194,6 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
    * being last, was pushed off the card edge entirely. Stack them instead.
    */
   const stackHeader = shouldStackAtFontScale(PixelRatio.getFontScale());
-  const { colors } = useTheme();
   const { t } = useTranslation();
   const { orderId, order: passedOrder } = route.params;
 
@@ -353,12 +351,7 @@ export default function DriverActiveOrderScreen({ navigation, route }: Props) {
 
   if (isLoading && !passedOrder) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size='large' color={colors.primary} />
-        <Text variant='body.medium' style={styles.loadingText}>
-          {t('driver.loadingDelivery')}
-        </Text>
-      </View>
+      <DriverLoadingSkeleton label={t('driver.loadingDelivery')} testID='driver-active-loading' />
     );
   }
 

@@ -7,24 +7,23 @@
  * Two buttons — no text input, no multi-step flow:
  *   "Show my name & photo"  → PATCH { showRealName: true }
  *   "Stay anonymous"        → PATCH { showRealName: false }
+ *
+ * A tap closes the sheet at once and the PATCH runs in the background
+ * (`useLeaderboardConsent` writes the answer to the cache first), so the
+ * user never waits on the network. A failed save rolls the cache back and
+ * says so in a toast; the consent stays unset, so the next leaderboard visit
+ * asks again.
  */
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ActivityIndicator,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colorTokens } from '@/design-system/tokens/colors';
+import { showErrorToast } from '@/utils/toast';
 
 import { useLeaderboardConsent } from '../hooks/useLeaderboardConsent';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -41,7 +40,7 @@ const INVERSE_TEXT = '#FFFFFF';
 
 export interface PrivacyConsentModalProps {
   visible: boolean;
-  /** Called after the PATCH succeeds and query cache is invalidated */
+  /** Called as soon as the user answers; the save carries on in the background. */
   onConsentSaved: () => void;
 }
 
@@ -55,8 +54,9 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
 
   const handleChoice = (showRealName: boolean) => {
     mutation.mutate(showRealName, {
-      onSuccess: onConsentSaved,
+      onError: () => showErrorToast(t('leaderboard.consentSaveFailed')),
     });
+    onConsentSaved();
   };
 
   const sheetBottomPad = Math.max(insets.bottom, 20);
@@ -108,33 +108,23 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
           {/* Primary button — real identity */}
           <Pressable
             accessibilityRole='button'
-            style={[styles.btnPrimary, mutation.isPending && styles.btnDisabled]}
+            style={styles.btnPrimary}
             onPress={() => handleChoice(true)}
-            disabled={mutation.isPending}
           >
-            {mutation.isPending && mutation.variables === true ? (
-              <ActivityIndicator color={INVERSE_TEXT} size='small' />
-            ) : (
-              <Text variant='button' style={styles.btnPrimaryTxt}>
-                {t('leaderboard.showNameAndPhoto')}
-              </Text>
-            )}
+            <Text variant='button' style={styles.btnPrimaryTxt}>
+              {t('leaderboard.showNameAndPhoto')}
+            </Text>
           </Pressable>
 
           {/* Secondary button — anonymous */}
           <Pressable
             accessibilityRole='button'
-            style={[styles.btnOutline, mutation.isPending && styles.btnDisabled]}
+            style={styles.btnOutline}
             onPress={() => handleChoice(false)}
-            disabled={mutation.isPending}
           >
-            {mutation.isPending && mutation.variables === false ? (
-              <ActivityIndicator color={PRIMARY} size='small' />
-            ) : (
-              <Text variant='button' style={styles.btnOutlineTxt}>
-                {t('leaderboard.stayAnonymous')}
-              </Text>
-            )}
+            <Text variant='button' style={styles.btnOutlineTxt}>
+              {t('leaderboard.stayAnonymous')}
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -217,9 +207,6 @@ const styles = StyleSheet.create({
     borderColor: PRIMARY,
     minHeight: 50,
     justifyContent: 'center',
-  },
-  btnDisabled: {
-    opacity: 0.6,
   },
   btnPrimaryTxt: {
     color: INVERSE_TEXT,

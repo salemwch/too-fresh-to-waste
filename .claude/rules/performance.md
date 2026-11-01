@@ -36,6 +36,39 @@ regression, however much cleaner it reads.
 
 ---
 
+## No visible wait (owner rule, 2026-11-01)
+
+A spinner is a bad answer to a wait. Every wait is designed away first, and
+whatever is left follows DESIGN.md §15.3. In order of preference:
+
+1. **Make it not a wait.** Read ahead (`prefetchQuery` on focus, on the screen
+   before, on the page before - `ProfileScreen` for Settings, `LoyaltyScreen`
+   for the referral link, `DiscountClaimModal` for "Show more"), seed the cache
+   from a request that already ran, or keep stale data on screen while it
+   refreshes.
+2. **Answer at once.** An action that practically cannot fail (a consent, a
+   switch, a favourite) writes the cache in `onMutate`, closes or flips at once,
+   saves in the background, rolls back in `onError` and says so in a toast -
+   `useDecideFavoriteBack`, `useLeaderboardConsent`. **Never** for money, stock,
+   orders or claims.
+3. **Under 300 ms, nothing.** `LOADING_STATE_DELAY_MS`: skeletons spread
+   `useSkeletonReveal()` on their root (place held, opacity 0, silent to a
+   screen reader); background work uses `BusyIndicator`.
+4. **Past 300 ms, a skeleton the shape of what is coming** (`SkeletonRows`, the
+   screen skeletons), never a centred spinner or a "Loading..." line.
+5. **Pull to refresh spins only for a pull:** `usePullToRefresh`, never
+   `refreshing={isRefetching}` (true for every focus, poll and invalidation).
+6. **Cold start:** the Android launch screen holds until the first screen draws
+   (`LaunchScreenModule`); `LaunchView` covers what is left. No spinner.
+
+What keeps its spinner: a button's own feedback after a tap that moves money,
+stock or an order, or sends a code (pay, place order, claim, pick up, deliver,
+accept, unassign, send code, change password), and "use my location" (a GPS fix
+cannot be prefetched). Adding any other `<ActivityIndicator>` needs a reason in
+a comment.
+
+---
+
 ## Lists
 
 Long lists are where mobile jank shows first.

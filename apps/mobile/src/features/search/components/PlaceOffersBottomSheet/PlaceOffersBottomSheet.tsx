@@ -11,17 +11,11 @@
 
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  Animated,
-  Pressable,
-  ActivityIndicator,
-  useWindowDimensions,
-} from 'react-native';
+import { View, StyleSheet, Animated, Pressable, useWindowDimensions } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 
 import { Text, Icon } from '@/design-system/components/atoms';
+import { SkeletonOfferCard } from '@/design-system/components/molecules';
 import { useTheme } from '@/design-system/providers';
 import { FavoriteOfferCard } from '@/features/favorites';
 import { useFloatingTabBarInset } from '@/navigation/hooks/useFloatingTabBarInset';
@@ -148,11 +142,10 @@ export const PlaceOffersBottomSheet: React.FC<PlaceOffersBottomSheetProps> = ({
   const renderEmpty = useCallback(() => {
     if (isLoading) {
       return (
-        <View style={styles.centerContent}>
-          <ActivityIndicator size='large' color={theme.colors.primary} />
-          <Text variant='body.small' color='secondary' style={styles.loadingText}>
-            {t('search.loadingOffers')}
-          </Text>
+        // The cards that are coming, unseen for their first 300 ms (SkeletonOfferCard).
+        <View testID='place-offers-skeleton'>
+          <SkeletonOfferCard imageAspectRatio={1.4} style={styles.offerCard} />
+          <SkeletonOfferCard imageAspectRatio={1.4} style={styles.offerCard} />
         </View>
       );
     }
@@ -299,9 +292,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 32,
-  },
-  loadingText: {
-    marginTop: sp[3],
   },
   emptyText: {
     marginTop: sp[3],

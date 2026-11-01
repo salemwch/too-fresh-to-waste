@@ -26,9 +26,10 @@ import {
 } from 'react-native';
 import FastImage from 'react-native-fast-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Icon, Text } from '@/design-system/components/atoms';
+import { SkeletonReveal } from '@/design-system/components/atoms/ShimmerBlock';
 import {
   CATEGORY_BY_TYPE,
   ESTABLISHMENT_CATEGORIES,
@@ -105,6 +106,30 @@ interface EstablishmentItem {
 interface EstablishmentPage {
   establishments: EstablishmentItem[];
   total: number;
+}
+
+/** One key per (search, how many rows): "Show more" reads the next one from cache. */
+const establishmentsKey = (search: string, limit: number) =>
+  ['establishments', 'active', search, limit] as const;
+
+async function fetchEstablishments(
+  search: string,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<EstablishmentPage> {
+  const params = {
+    status: 'active' as const,
+    page: 1,
+    limit,
+    ...(search.trim().length > 0 ? { search: search.trim() } : {}),
+  };
+  const response = await apiClient.get<BackendApiResponse<EstablishmentItem[]>>('/establishments', {
+    params,
+    ...(signal !== undefined && { signal }),
+  });
+  const establishments = unwrapBackendResponse(response, 'establishments') as EstablishmentItem[];
+  const total = (response.data?.meta?.total as number) ?? establishments.length;
+  return { establishments, total };
 }
 
 // ─── Props ──────────────────────────────────────────────────────────────────
@@ -205,26 +230,10 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
   }, [visible, hasClaimed]);
 
   // Fetch active establishments with search + pagination
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['establishments', 'active', debouncedSearch, visibleCount],
-    queryFn: async ({ signal }) => {
-      const params = {
-        status: 'active' as const,
-        page: 1,
-        limit: visibleCount,
-        ...(debouncedSearch.trim().length > 0 ? { search: debouncedSearch.trim() } : {}),
-      };
-      const response = await apiClient.get<BackendApiResponse<EstablishmentItem[]>>(
-        '/establishments',
-        { params, signal },
-      );
-      const establishments = unwrapBackendResponse(
-        response,
-        'establishments',
-      ) as EstablishmentItem[];
-      const total = (response.data?.meta?.total as number) ?? establishments.length;
-      return { establishments, total } as EstablishmentPage;
-    },
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: establishmentsKey(debouncedSearch, visibleCount),
+    queryFn: ({ signal }) => fetchEstablishments(debouncedSearch, visibleCount, signal),
     enabled: visible && !hasClaimed,
     staleTime: Freshness.SHORT,
     placeholderData: prev => prev,
@@ -233,6 +242,18 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
   const establishments = data?.establishments ?? [];
   const total = data?.total ?? 0;
   const hasMore = visibleCount < total;
+
+  // The next "Show more" is read while this page is on screen, so the tap
+  // answers from cache instead of waiting on the network.
+  useEffect(() => {
+    if (!visible || hasClaimed || data === undefined || !hasMore) return;
+    const next = visibleCount + PAGE_SIZE;
+    void queryClient.prefetchQuery({
+      queryKey: establishmentsKey(debouncedSearch, next),
+      queryFn: ({ signal }) => fetchEstablishments(debouncedSearch, next, signal),
+      staleTime: Freshness.SHORT,
+    });
+  }, [visible, hasClaimed, data, hasMore, visibleCount, debouncedSearch, queryClient]);
 
   // Derive the selected establishment name for the button label
   const selectedName = establishments.find(e => e._id === selectedId)?.name;
@@ -396,8 +417,8 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                 </Text>
               </View>
             ) : isLoading ? (
-              /* ── Loading skeletons ── */
-              <>
+              /* ── Loading skeletons, unseen for their first 300 ms ── */
+              <SkeletonReveal testID='discount-claim-skeleton'>
                 {[1, 2, 3, 4, 5].map(i => (
                   <View key={i} style={styles.skeletonRow}>
                     <View style={styles.skeletonAvatar} />
@@ -407,7 +428,7 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                     </View>
                   </View>
                 ))}
-              </>
+              </SkeletonReveal>
             ) : establishments.length === 0 ? (
               /* ── Empty state ── */
               <View style={styles.emptyState}>
@@ -500,26 +521,14 @@ export const DiscountClaimModal: React.FC<DiscountClaimModalProps> = ({
                   <Pressable
                     style={styles.showMoreBtn}
                     onPress={handleShowMore}
-                    disabled={isFetching}
                     accessibilityRole='button'
                     accessibilityLabel={t('leaderboard.a11yShowMoreBusinesses')}
                     accessibilityHint={t('common.a11yAppliesActionHint')}
                   >
-                    {isFetching ? (
-                      <ActivityIndicator size='small' color={PRIMARY} />
-                    ) : (
-                      <>
-                        <Text variant='button' style={styles.showMoreText}>
-                          {t('leaderboard.showMore')}
-                        </Text>
-                        <Icon
-                          name='chevron-down-outline'
-                          family='Ionicons'
-                          size={16}
-                          color={PRIMARY}
-                        />
-                      </>
-                    )}
+                    <Text variant='button' style={styles.showMoreText}>
+                      {t('leaderboard.showMore')}
+                    </Text>
+                    <Icon name='chevron-down-outline' family='Ionicons' size={16} color={PRIMARY} />
                   </Pressable>
                 )}
               </>

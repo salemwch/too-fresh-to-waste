@@ -3,7 +3,9 @@
  * Bottom sheet for sharing the user's referral link.
  *
  * Actions: Copy to clipboard, native Share, WhatsApp deep-link.
- * Shows loading spinner while fetching and error state on failure.
+ * The link comes from the query cache (useReferralLink), read ahead by the
+ * Loyalty screen; past 300 ms of waiting a skeleton shows, and a failure the
+ * error state.
  *
  * Rationale: Modal-based bottom sheet avoids adding a third-party
  * bottom-sheet library for a single use-case.
@@ -11,24 +13,19 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  Modal,
-  Pressable,
-  Share,
-  Linking,
-  Alert,
-  ActivityIndicator,
-  Platform,
-} from 'react-native';
+import { View, StyleSheet, Modal, Pressable, Share, Linking, Alert, Platform } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 
 import { Card, Icon, Text } from '@/design-system/components/atoms';
+import {
+  SkeletonBox,
+  useShimmerAnimation,
+  useSkeletonReveal,
+} from '@/design-system/components/atoms/ShimmerBlock';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 
-import { loyaltyService } from '../services/loyaltyService';
+import { useReferralLink } from '../hooks/useReferralLink';
 
 // ---------------------------------------------------------------------------
 // Constants (matching StreakCard palette for visual cohesion)
@@ -54,26 +51,58 @@ interface ReferralBottomSheetProps {
 // Component
 // ---------------------------------------------------------------------------
 
+/** Three share actions (copy, share, WhatsApp), as drawn below. */
+const SKELETON_ACTIONS = 3;
+/** An action tile: 24 icon + 4 gap + a label line, inside actionBtn's 8 + 8 padding. */
+const SKELETON_ACTION_HEIGHT = 8 + 24 + 4 + 16 + 8;
+/** The link line inside the outlined card. */
+const SKELETON_LINK_HEIGHT = 20;
+
+/** The link card and the share actions while the link loads; unseen for its first 300 ms. */
+const ReferralSkeleton: React.FC = () => {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const anim = useShimmerAnimation('pulse');
+  const reveal = useSkeletonReveal();
+  const color = theme.colors.outlineVariant;
+  return (
+    <View
+      testID='referral-skeleton'
+      style={reveal.style}
+      accessibilityElementsHidden={reveal.accessibilityElementsHidden}
+      importantForAccessibility={reveal.importantForAccessibility}
+      accessible
+      accessibilityRole='progressbar'
+      accessibilityLabel={t('common.a11yLoading')}
+      accessibilityHint={t('common.a11yLoadingHint')}
+    >
+      <Card variant='outlined' style={styles.linkCard}>
+        <SkeletonBox animValue={anim} width='100%' height={SKELETON_LINK_HEIGHT} color={color} />
+      </Card>
+      <View style={styles.actions}>
+        {Array.from({ length: SKELETON_ACTIONS }, (_, index) => (
+          <SkeletonBox
+            key={index}
+            animValue={anim}
+            width={styles.actionBtn.minWidth}
+            height={SKELETON_ACTION_HEIGHT}
+            borderRadius={styles.actionBtn.borderRadius}
+            color={color}
+          />
+        ))}
+      </View>
+    </View>
+  );
+};
+
 export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visible, onClose }) => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const [referralLink, setReferralLink] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  // Usually already cached: the Loyalty screen reads it ahead (usePrefetchReferralLink).
+  const linkQuery = useReferralLink(visible);
+  const referralLink = linkQuery.data ?? null;
+  const loading = linkQuery.isLoading;
   const [copied, setCopied] = useState(false);
-
-  // Fetch referral link when sheet becomes visible
-  useEffect(() => {
-    if (visible && !referralLink) {
-      setLoading(true);
-      loyaltyService
-        .getReferralLink()
-        .then(data => setReferralLink(data.referralLink))
-        .catch(() => {
-          // Error state is shown via the null referralLink fallback
-        })
-        .finally(() => setLoading(false));
-    }
-  }, [visible, referralLink]);
 
   // Auto-reset the "copied" label after 2 seconds
   useEffect(() => {
@@ -139,7 +168,7 @@ export const ReferralBottomSheet: React.FC<ReferralBottomSheetProps> = ({ visibl
           </Text>
 
           {loading ? (
-            <ActivityIndicator size='large' color={theme.colors.primary} style={styles.loader} />
+            <ReferralSkeleton />
           ) : referralLink ? (
             <>
               <Card variant='outlined' style={styles.linkCard}>
@@ -295,9 +324,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 16,
     paddingHorizontal: 8,
-  },
-  loader: {
-    marginVertical: 32,
   },
   linkCard: {
     padding: 8,

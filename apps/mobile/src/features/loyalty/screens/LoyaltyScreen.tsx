@@ -18,6 +18,7 @@ import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 
 import { Text, Icon } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 
 import { BadgeScroll } from '../components/BadgeScroll';
 import { HowYouEarnGrid } from '../components/HowYouEarnGrid';
@@ -28,6 +29,7 @@ import { SkeletonLoyaltyScreen } from '../components/SkeletonLoyaltyScreen';
 import { StreakCard } from '../components/StreakCard';
 import { useLoginStreak } from '../hooks/useLoginStreak';
 import { useLoyalty } from '../hooks/useLoyalty';
+import { usePrefetchReferralLink } from '../hooks/useReferralLink';
 import { ReferralBottomSheet } from '../components/ReferralBottomSheet';
 import { WriteReviewSheet } from '../components/WriteReviewSheet';
 import { useSocialPostBox } from '../hooks/useSocialPostBox';
@@ -50,7 +52,12 @@ function reviewUpToPoints(points: { review: number; video: number } | undefined)
 export const LoyaltyScreen: React.FC<LoyaltyScreenProps> = ({ navigation, route }) => {
   const { t } = useTranslation();
   const theme = useTheme();
-  const { account, gamification, isLoading, isRefetching, error, refetch } = useLoyalty();
+  const { account, gamification, isLoading, error, refetch } = useLoyalty();
+  // "Refer and earn" opens with its link: read while this screen is up.
+  const prefetchReferralLink = usePrefetchReferralLink();
+  useEffect(() => {
+    prefetchReferralLink();
+  }, [prefetchReferralLink]);
   const { cycle: votingCycle } = useActiveVotingCycle();
   const votingLive =
     votingCycle !== null &&
@@ -80,9 +87,7 @@ export const LoyaltyScreen: React.FC<LoyaltyScreenProps> = ({ navigation, route 
     setWriteReviewVisible(false);
   }, []);
 
-  const handleRefresh = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
+  const { refreshing, onRefresh } = usePullToRefresh(refetch);
 
   // Loading state
   if (isLoading && !account) {
@@ -121,10 +126,8 @@ export const LoyaltyScreen: React.FC<LoyaltyScreenProps> = ({ navigation, route 
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => {
-              void handleRefresh();
-            }}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
           />

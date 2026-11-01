@@ -36,10 +36,9 @@ import type {
   DriverOrderDetailRouteProp,
 } from '@/navigation/types';
 
+import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
 import { useAvailableOrders, useAcceptOrder } from '../hooks/useDriverOrders';
 import { getDriverErrorMessage, type DriverAvailableOrder } from '../services/driver.service';
-
-import { useTheme } from '@/design-system/providers';
 
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 
@@ -157,7 +156,6 @@ const SectionCard: React.FC<SectionCardProps> = ({ title, children }) => {
 
 export default function DriverOrderDetailScreen({ navigation, route }: Props) {
   const styles = useStyles();
-  const { colors } = useTheme();
   const { t } = useTranslation();
   const { orderId } = route.params;
   const [coords, setCoords] = useState<Coords | null>(null);
@@ -227,12 +225,10 @@ export default function DriverOrderDetailScreen({ navigation, route }: Props) {
 
   if (!hasCoords || (isLoading && orders.length === 0)) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size='large' color={colors.primary} />
-        <Text variant='body.medium' style={styles.loadingText}>
-          {t('driver.loadingOrderDetails')}
-        </Text>
-      </View>
+      <DriverLoadingSkeleton
+        label={t('driver.loadingOrderDetails')}
+        testID='driver-order-loading'
+      />
     );
   }
 

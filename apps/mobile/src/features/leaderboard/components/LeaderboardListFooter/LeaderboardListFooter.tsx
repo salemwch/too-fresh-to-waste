@@ -8,9 +8,9 @@
 
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Icon, Text } from '@/design-system/components/atoms';
+import { BusyIndicator, Icon, Text } from '@/design-system/components/atoms';
 
 import { NeighborhoodSection } from '../NeighborhoodSection';
 
@@ -22,7 +22,8 @@ import { spacingTokens } from '@/design-system/tokens/spacing';
 const { base: sp } = spacingTokens;
 
 const styles = StyleSheet.create({
-  loadMoreSpinner: { alignItems: 'center', paddingVertical: 16 },
+  // Holds a small ActivityIndicator's height while BusyIndicator waits its 300 ms.
+  loadMoreSpinner: { alignItems: 'center', paddingVertical: 16, minHeight: 16 * 2 + 20 },
   viewMoreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -75,7 +76,7 @@ const LeaderboardListFooterComponent: React.FC<LeaderboardListFooterProps> = ({
     <>
       {showSpinner && (
         <View style={styles.loadMoreSpinner}>
-          <ActivityIndicator size='small' color={CHAMPION_GOLD} />
+          <BusyIndicator busy color={CHAMPION_GOLD} testID='leaderboard-next-page-busy' />
         </View>
       )}
 

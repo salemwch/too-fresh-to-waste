@@ -1245,7 +1245,6 @@
     "offersAvailable_few": "{{count}} عروض متاحة",
     "offersAvailable_many": "{{count}} عرضًا متاحًا",
     "offersAvailable_other": "{{count}} عرض متاح",
-    "loadingOffers": "جارٍ تحميل العروض...",
     "noOffersAtLocation": "لا توجد عروض متاحة في هذا الموقع",
     "sheetEmptyTitle": "لا يوجد شيء متاح حاليًا.",
     "sheetEmptySubtitle": "عد إلينا لاحقًا!",
@@ -1963,7 +1962,6 @@
     "a11yCashFieldHint": "أدخل النقود التي أعطاك إياها الحريف",
     "a11yChoiceHint": "يختار هذه الإجابة",
     "mayHaveBeenTaken": "ربما قبل سائق آخر هذا الطلب.",
-    "serverWakingUp": "قد يكون الخادم قيد التشغيل - قد يستغرق ذلك حتى دقيقة واحدة.",
     "noOrdersAvailable": "لا توجد طلبات متاحة",
     "liveOrdersNearYou": "طلبات مباشرة بالقرب منك"
   },
@@ -2004,6 +2002,7 @@
     "viewMore": "عرض المزيد",
     "leaderboardDisplay": "العرض في لوحة الصدارة",
     "changeAnyTime": "يمكنك تغيير ذلك في أي وقت من إعدادات الخصوصية.",
+    "consentSaveFailed": "تعذّر حفظ اختيارك. يمكنك ضبطه من إعدادات الخصوصية.",
     "stayAnonymous": "البقاء مجهولاً",
     "yourNeighborhood": "محيطك",
     "nearbyCompetitors": "المنافسون القريبون من ترتيبك",

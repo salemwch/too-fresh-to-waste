@@ -1,8 +1,9 @@
 import React, { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
+import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import FastImage from 'react-native-fast-image';
 
 import { getBadgeTitleKey } from '@/features/loyalty/constants/badges';
@@ -23,6 +24,10 @@ const TEXT_DARK = '#0F2628';
 const TEXT_MUTED = '#4B6264';
 const TEXT_LIGHT = '#8FA6A9';
 const BORDER = '#E8EEEF';
+
+/** The anchor and its neighbours, the rows the section usually shows. */
+const NEIGHBORHOOD_SKELETON_ROWS = 3;
+const NEIGHBORHOOD_SKELETON_LEADING = { size: 38, borderRadius: 19 } as const; // styles.avatar
 
 interface NeighborhoodSectionProps {
   entries: LeaderboardNeighborhoodEntry[];
@@ -101,7 +106,13 @@ const NeighborhoodSectionComponent: React.FC<NeighborhoodSectionProps> = ({
   if (isLoading) {
     return (
       <View style={styles.loadingWrap}>
-        <ActivityIndicator size='small' color={PRIMARY_DARK} />
+        <SkeletonRows
+          rows={NEIGHBORHOOD_SKELETON_ROWS}
+          leading={NEIGHBORHOOD_SKELETON_LEADING}
+          rowStyle={styles.row}
+          label={t('leaderboard.yourNeighborhood')}
+          testID='neighborhood-skeleton'
+        />
       </View>
     );
   }
@@ -146,7 +157,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   loadingWrap: {
-    alignItems: 'center',
+    paddingHorizontal: sp[5],
     paddingVertical: 24,
   },
   row: {

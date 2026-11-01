@@ -9,17 +9,9 @@
 
 import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  Modal,
-  Pressable,
-  ActivityIndicator,
-  ScrollView,
-  Dimensions,
-} from 'react-native';
+import { View, StyleSheet, Modal, Pressable, ScrollView, Dimensions } from 'react-native';
 
-import { Text, Icon } from '@/design-system/components/atoms';
+import { Text, Icon, BusyIndicator } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
 
 import { ManualLocationModal } from '../ManualLocationModal';
@@ -225,10 +217,11 @@ export const LocationSelectionModal = memo<LocationSelectionModalProps>(
                     </Pressable>
                   </View>
 
-                  {/* Loading Indicator */}
+                  {/* Finding the phone's position (GPS, not the network): the words at
+                      once, a small indicator only if it takes past 300 ms. */}
                   {isLoading && (
                     <View style={styles.loadingContainer}>
-                      <ActivityIndicator size='large' color={theme.colors.primary} />
+                      <BusyIndicator busy testID={`${testID}-locating`} />
                       <Text variant='body.small' color='secondary' style={styles.loadingText}>
                         {t('location.gettingLocation')}
                       </Text>

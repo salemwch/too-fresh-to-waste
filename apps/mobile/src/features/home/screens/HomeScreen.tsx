@@ -40,6 +40,7 @@ import { useTheme } from '@/design-system/providers';
 import { FilterBottomSheet } from '@/features/search/components';
 import { useAppDispatch } from '@/hooks/redux';
 import { useLocation } from '@/hooks/useLocation';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { LocationPickerBottomSheet, LocationHeader } from '@/navigation/components';
 import { reverseGeocodeAsync } from '@/store/slices/locationSlice';
 import { Logger } from '@/utils/logger';
@@ -275,7 +276,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
     dispatch,
   });
 
-  const [refreshing, setRefreshing] = useState(false);
   const [isFilterVisible, setIsFilterVisible] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -387,16 +387,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
    * Handle pull-to-refresh
    * Wrapped to prevent returning promise to event handler
    */
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    void Promise.all([
-      refetch.all(),
-      queryClient.invalidateQueries({ queryKey: ['donations', 'stats'] }),
-      queryClient.invalidateQueries({ queryKey: MONTHLY_BAG_GOAL_QUERY_KEY }),
-    ]).finally(() => {
-      setRefreshing(false);
-    });
-  }, [refetch, queryClient]);
+  const refreshAll = useCallback(
+    () =>
+      Promise.all([
+        refetch.all(),
+        queryClient.invalidateQueries({ queryKey: ['donations', 'stats'] }),
+        queryClient.invalidateQueries({ queryKey: MONTHLY_BAG_GOAL_QUERY_KEY }),
+      ]),
+    [refetch, queryClient],
+  );
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   /**
    * Navigate to offer details — prefetch before navigate so data is in cache during transition

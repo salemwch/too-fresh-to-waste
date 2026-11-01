@@ -8,7 +8,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import MapView from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Text, Button, Icon } from '@/design-system/components/atoms';
+import { BusyIndicator, Text, Button, Icon } from '@/design-system/components/atoms';
 import {
   StatusBarProtection,
   iconStyleForGround,
@@ -1040,7 +1040,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({ navigation, rout
                       </>
                     ) : (
                       <>
-                        <ActivityIndicator color={PRIMARY} />
+                        <BusyIndicator busy color={PRIMARY} testID='checkout-locating' />
                         <Text variant='body.small' style={styles.addressMuted}>
                           {t('checkout.gettingLocation')}
                         </Text>

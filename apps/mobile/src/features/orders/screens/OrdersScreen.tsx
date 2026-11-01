@@ -15,17 +15,11 @@
 import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  RefreshControl,
-  Platform,
-  Pressable,
-  ActivityIndicator,
-} from 'react-native';
+import { View, StyleSheet, RefreshControl, Platform, Pressable } from 'react-native';
 
-import { Text, Icon, Button } from '@/design-system/components/atoms';
+import { BusyIndicator, Text, Icon, Button } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 import { OrderCard } from '../components/OrderCard';
@@ -248,16 +242,9 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ navigation }) => {
   const theme = useTheme();
   const [selectedTab, setSelectedTab] = useState<TabKey>('active');
 
-  const {
-    activeOrders,
-    historyOrders,
-    isLoading,
-    isRefetching,
-    refetch,
-    loadMore,
-    isFetchingNextPage,
-    error,
-  } = useOrders();
+  const { activeOrders, historyOrders, isLoading, refetch, loadMore, isFetchingNextPage, error } =
+    useOrders();
+  const pull = usePullToRefresh(refetch);
   const prefetchOrder = usePrefetchOrder();
 
   const currentOrders = useMemo(
@@ -343,13 +330,16 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ navigation }) => {
           onEndReachedThreshold={0.5}
           ListFooterComponent={
             isFetchingNextPage && selectedTab === 'history' ? (
-              <ActivityIndicator style={styles.loadingFooter} color={theme.colors.primary} />
+              // The footer holds its height; the indicator shows only past 300 ms.
+              <View style={styles.loadingFooter}>
+                <BusyIndicator busy testID='orders-next-page-busy' />
+              </View>
             ) : null
           }
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={handleRefresh}
+              refreshing={pull.refreshing}
+              onRefresh={pull.onRefresh}
               tintColor={theme.colors.primary}
               colors={[theme.colors.primary]}
             />
@@ -423,6 +413,8 @@ const styles = StyleSheet.create({
   },
   loadingFooter: {
     paddingVertical: 16,
+    // A small ActivityIndicator's height, held while the indicator waits its 300 ms.
+    minHeight: 16 * 2 + 20,
   },
 
   // Empty state

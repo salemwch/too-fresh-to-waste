@@ -2,7 +2,6 @@ import { FlashList } from '@shopify/flash-list';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ActivityIndicator,
   AppState,
   Linking,
   Platform,
@@ -16,7 +15,8 @@ import {
 import Geolocation from '@react-native-community/geolocation';
 import { openSettings } from 'react-native-permissions';
 
-import { Text } from '@/design-system/components/atoms';
+import { Text, BusyIndicator } from '@/design-system/components/atoms';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { NotificationAccessCard } from '@/features/notifications/components/NotificationAccessCard';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -37,6 +37,7 @@ import {
   useDriverProfile,
   useSetOnlineStatus,
 } from '../hooks/useDriverOrders';
+import { DriverLoadingSkeleton } from '../components/DriverLoadingSkeleton';
 import { useLocationHeartbeat } from '../hooks/useLocationHeartbeat';
 import type { DriverAvailableOrder } from '../services/driver.service';
 
@@ -593,10 +594,10 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
   const {
     data: orders = [],
     isLoading: ordersLoading,
-    isRefetching,
     isError: ordersError,
     refetch,
   } = useAvailableOrders(coords?.lat ?? 0, coords?.lng ?? 0, hasCoords && isOnline && !activeOrder);
+  const pull = usePullToRefresh(refetch);
 
   // ── Handlers ─────────────────────────────────────────────────────────────
 
@@ -626,7 +627,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
   if (permState === 'checking' || permState === 'requesting') {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size='large' color={colors.primary} />
+        <BusyIndicator busy testID='driver-permission-busy' />
         <Text variant='cardTitle' style={styles.loadingTitle}>
           {permState === 'checking' ? t('driver.startingUp') : t('driver.requestingLocation')}
         </Text>
@@ -647,15 +648,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
 
   if (profileLoading) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size='large' color={colors.primary} />
-        <Text variant='cardTitle' style={styles.loadingTitle}>
-          {t('driver.loadingProfile')}
-        </Text>
-        <Text variant='body.small' style={styles.loadingSubtitle}>
-          {t('driver.serverWakingUp')}
-        </Text>
-      </View>
+      <DriverLoadingSkeleton label={t('driver.loadingProfile')} testID='driver-profile-loading' />
     );
   }
 
@@ -819,7 +812,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
             </>
           ) : (
             <>
-              <ActivityIndicator size='large' color={colors.primary} />
+              <BusyIndicator busy testID='driver-locating-busy' />
               <Text variant='cardTitle' style={styles.loadingTitle}>
                 {t('driver.locatingYou')}
               </Text>
@@ -837,12 +830,7 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
     return (
       <View style={styles.container}>
         {statusBar}
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size='large' color={colors.primary} />
-          <Text variant='cardTitle' style={styles.loadingTitle}>
-            {t('driver.searchingOrders')}
-          </Text>
-        </View>
+        <DriverLoadingSkeleton label={t('driver.searchingOrders')} testID='driver-orders-loading' />
       </View>
     );
   }
@@ -878,10 +866,8 @@ export default function DriverOrdersListScreen({ navigation }: Props) {
         estimatedItemSize={140}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => {
-              void refetch();
-            }}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
             tintColor={colors.primary}
             colors={[colors.primary]}
           />

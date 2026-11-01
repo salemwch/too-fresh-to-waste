@@ -6,7 +6,7 @@
  * request for the page already in flight.
  */
 
-import { fireEvent, render as renderUnthemed } from '@testing-library/react-native';
+import { act, fireEvent, render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
 
 import { ThemeProvider } from '@/design-system/providers';
@@ -14,6 +14,9 @@ import { ThemeProvider } from '@/design-system/providers';
 // The real Text atom: it is what sets each role's type.
 jest.mock('@/design-system/components/atoms', () => ({
   Icon: () => null,
+  BusyIndicator: jest.requireActual<
+    typeof import('@/design-system/components/atoms/BusyIndicator')
+  >('@/design-system/components/atoms/BusyIndicator').BusyIndicator,
   Text: jest.requireActual<typeof import('@/design-system/components/atoms/Text')>(
     '@/design-system/components/atoms/Text',
   ).Text,
@@ -70,15 +73,26 @@ describe('LeaderboardListFooter', () => {
     });
 
     // Otherwise a second tap queues a duplicate request for the same page.
-    it('replaces the button with a spinner while fetching', () => {
-      const { queryByText, toJSON } = setup({ hasNextPage: true, isFetchingNextPage: true });
+    describe.each([
+      ['another page exists', true],
+      ['it is the last page', false],
+    ])('while the next page loads and %s', (_, hasNextPage) => {
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
 
-      expect(queryByText(VIEW_MORE)).toBeNull();
-      expect(toJSON()).not.toBeNull();
-    });
+      it('holds the place of the button, with an indicator only past 300 ms', () => {
+        const { queryByText, queryByTestId, toJSON } = setup({
+          hasNextPage,
+          isFetchingNextPage: true,
+        });
 
-    it('shows the spinner even on the last page fetch', () => {
-      expect(setup({ hasNextPage: false, isFetchingNextPage: true }).toJSON()).not.toBeNull();
+        expect(queryByText(VIEW_MORE)).toBeNull();
+        expect(toJSON()).not.toBeNull();
+        expect(queryByTestId('leaderboard-next-page-busy')).toBeNull();
+
+        act(() => jest.advanceTimersByTime(300));
+        expect(queryByTestId('leaderboard-next-page-busy')).not.toBeNull();
+      });
     });
 
     it('calls onViewMore when tapped', () => {

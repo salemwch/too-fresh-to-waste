@@ -33,14 +33,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import {
   launchCamera,
   launchImageLibrary,
@@ -50,6 +43,7 @@ import {
 } from 'react-native-image-picker';
 
 import { Button, Card, Icon, Input, Text } from '@/design-system/components/atoms';
+import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import { createThemedStyles, type ThemePalette } from '@/design-system/hooks/createThemedStyles';
 import { useTheme } from '@/design-system/providers';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -187,17 +181,17 @@ const StateView: React.FC<StateViewProps> = ({
   );
 };
 
+/** The form's rows while the order or its report loads (usually a cache hit from OrderDetails). */
 const LoadingView: React.FC = () => {
   const styles = useStyles();
-  const { colors } = useTheme();
   const { t } = useTranslation();
   return (
-    <View style={styles.centered} testID='report-problem-loading'>
-      <ActivityIndicator
-        size='large'
-        color={colors.primary}
-        accessibilityLabel={t('orderIssue.a11yLoading')}
-        accessibilityHint={t('common.a11yLoadingHint')}
+    <View style={styles.loadingContainer}>
+      <SkeletonRows
+        rows={5}
+        rowStyle={styles.loadingRow}
+        label={t('orderIssue.a11yLoading')}
+        testID='report-problem-loading'
       />
     </View>
   );
@@ -608,6 +602,14 @@ const useStyles = createThemedStyles((c: ThemePalette) =>
     scrollContent: {
       padding: sp.md,
       gap: sp.lg,
+    },
+    loadingContainer: {
+      flex: 1,
+      padding: sp.lg,
+      backgroundColor: c.background,
+    },
+    loadingRow: {
+      marginBottom: sp.lg,
     },
     centered: {
       flex: 1,

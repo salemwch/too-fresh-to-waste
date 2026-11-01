@@ -48,7 +48,7 @@ const NO_FILTERS: FilterState = {
   minDiscount: null,
 };
 
-const renderSheet = (visible = true) => {
+const renderSheet = (visible = true, count: { resultCount?: number; isLoading?: boolean } = {}) => {
   const onClose = jest.fn();
   const onApply = jest.fn();
   const onClear = jest.fn();
@@ -59,6 +59,7 @@ const renderSheet = (visible = true) => {
       onClose={onClose}
       onApply={onApply}
       onClear={onClear}
+      {...count}
     />,
   );
   return { ...view, onClose, onApply, onClear };
@@ -118,4 +119,22 @@ it('shows the option labels in Arabic, not their keys', async () => {
   expect(getByText(ar.offers.types.meal_deal)).toBeTruthy();
   expect(getByText(ar.search.applyFilters)).toBeTruthy();
   expect(queryByText(/^(offers|search)\.[a-z_.]+$/iu)).toBeNull();
+});
+
+describe('the apply button while the count loads', () => {
+  it.each([
+    ['loading', { resultCount: 12, isLoading: true }, false],
+    ['loaded', { resultCount: 12, isLoading: false }, true],
+    ['with no count', { isLoading: false }, false],
+  ])(
+    '%s: keeps its label and applies at once; the count shows only once loaded',
+    (_, count, countShown) => {
+      const { getByText, queryByText, onApply } = renderSheet(true, count);
+
+      fireEvent.press(getByText(en.search.applyFilters));
+
+      expect(onApply).toHaveBeenCalledTimes(1);
+      expect(queryByText('12') !== null).toBe(countShown);
+    },
+  );
 });

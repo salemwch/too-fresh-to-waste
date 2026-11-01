@@ -14,13 +14,13 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
   Keyboard,
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, Button, Icon, Input } from '@/design-system/components/atoms';
+import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import { useTheme } from '@/design-system/providers';
 import { useLocationSearch, type GeocodeResult } from '@/features/offers/hooks';
 
@@ -31,6 +31,8 @@ const { base: sp } = spacingTokens;
 
 // One stable empty array: `?? []` would hand FlashList new data every render.
 const NO_RESULTS: readonly GeocodeResult[] = Object.freeze([]);
+/** The result row's pin icon (20) as the skeleton's leading mark. */
+const RESULT_SKELETON_LEADING = { size: 20, borderRadius: 10 } as const;
 
 export const ManualLocationModal = memo<ManualLocationModalProps>(
   ({ visible, onClose, onLocationSelect, initialQuery = '', style, testID }) => {
@@ -104,13 +106,15 @@ export const ManualLocationModal = memo<ManualLocationModalProps>(
 
     const renderEmptyState = useCallback(() => {
       if (isLoading) {
+        // The result rows (pin, city, region) past 300 ms of searching.
         return (
-          <View style={styles.emptyState}>
-            <ActivityIndicator size='large' color={theme.colors.primary} />
-            <Text variant='body.medium' color='secondary' style={styles.emptyText}>
-              {t('location.searchingLocations')}
-            </Text>
-          </View>
+          <SkeletonRows
+            rows={4}
+            leading={RESULT_SKELETON_LEADING}
+            rowStyle={[styles.resultItem, { borderBottomColor: theme.colors.outlineVariant }]}
+            label={t('location.searchingLocations')}
+            testID='manual-location-skeleton'
+          />
         );
       }
 

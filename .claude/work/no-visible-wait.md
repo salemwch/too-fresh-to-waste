@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: in-review
 scope: mobile
 gate: pnpm --filter @foodwaste/mobile test (+ type-check, check:deps)
 ---
@@ -31,20 +31,32 @@ once (optimistic) and saves in the background.
       (`9aff6e20`).
 - [x] Every existing skeleton (12 components, 16 screens) hidden for its first
       300 ms with its place held: `useSkeletonReveal` on each root.
-- [ ] Section spinners -> skeletons revealed past 300 ms, consumer screens
-      first: Search map overlay and results dropdown, PlaceOffersBottomSheet,
-      FilterBottomSheet, OrderSuccessModal, NeighborhoodSection,
-      DiscountClaimModal (fetch), ReferralBottomSheet, ReportProblemScreen.
-- [ ] Driver screens (DriverActiveOrder, DriverEarnings, DriverOrderDetail,
-      DriverOrdersList): same.
-- [ ] List footers (Orders history, Leaderboard): inline spinner only past 300
-      ms.
-- [ ] Optimistic candidates, same pattern as the favourite-back consent: the
-      leaderboard real-name consent (PrivacyConsentModal), the Heroes Wall
-      switches (HeroWallSettings).
-- [ ] Not mobile code, owner decision: the API runs on Render's free plan, which
-      sleeps after 15 min idle and takes about a minute to wake; every first
-      request after a quiet spell waits that long.
+- [x] Section spinners -> skeletons revealed past 300 ms: Search results
+      dropdown, PlaceOffersBottomSheet, OrderSuccessModal, NeighborhoodSection,
+      ReportProblemScreen, ManualLocationModal, LocationFilterModal search,
+      DonationImpactScreen (`SkeletonRows`); Search map overlay ->
+      `BusyIndicator`; FilterBottomSheet keeps its Apply label and hides only
+      the count.
+- [x] Read ahead: the referral link (`useReferralLink`, LoyaltyScreen prefetch),
+      DiscountClaimModal's next "Show more" page.
+- [x] Driver screens (DriverActiveOrder, DriverEarnings, DriverOrderDetail,
+      DriverOrdersList): `DriverLoadingSkeleton`; GPS waits -> `BusyIndicator`.
+- [x] List footers (Orders, Leaderboard): `BusyIndicator` past 300 ms, place
+      held.
+- [x] Optimistic: PrivacyConsentModal closes at once and saves behind; the
+      Heroes Wall switches already were (they ignore a second tap while the
+      first saves, so a rollback cannot race).
+- [x] Pull to refresh spins only for a pull (`usePullToRefresh`): Orders,
+      Search, Loyalty, Favorites, Home, DriverEarnings, DriverOrdersList.
+- [x] Cold start: Android launch screen held until the first screen draws
+      (core-splashscreen 1.2.0, `LaunchScreenModule`); `LaunchView` instead of
+      the RootNavigator spinner; ProtectedRoute never swaps a signed-in screen
+      for a spinner.
+- [x] The rule: `.claude/rules/performance.md` "No visible wait"; the check:
+      `design-system/__tests__/spinnerAllowlist.test.ts`.
+- [ ] Device pass (owner build): cold launch x10 with no tombstone, the icon
+      giving way straight to the first screen; Settings, consent sheets, pull to
+      refresh on Orders.
 
 ## Decisions
 
@@ -59,7 +71,30 @@ once (optimistic) and saves in the background.
   record the opacity 0 of the first frame; the reveal itself is asserted in
   `useShowAfterDelay.test.ts`, `CheckoutScreen.designC.test.tsx` and the
   Settings tests.
+- 2026-11-01: the Render free-plan item is withdrawn. The owner runs a cron that
+  pings the API every 14 minutes, so it never sleeps; a slow first request is
+  not a cold start and is not to be blamed on one.
+- 2026-11-01: `usePullToRefresh` owns the RefreshControl state everywhere. React
+  Query's `isRefetching` is true on every focus refetch, poll and invalidation,
+  so five screens spun the pull wheel when nobody pulled; three others
+  hand-rolled the right state, each differently. Rejected: binding to
+  `isRefetching && !isFetchingNextPage` (still true on focus).
+- 2026-11-01: a new spinner is caught by a test, not a reminder: the allowlist
+  pins each file and its count. Kept on purpose: after-tap feedback on money,
+  stock, order and code actions, and GPS waits.
+- 2026-11-01: `SkeletonRows` takes `label`, not `accessibilityLabel`: the a11y
+  lint rule reads that prop name on any element and cannot see that the
+  component adds the hint itself. It is imported from its own folder, not the
+  molecules barrel, which pulls Redux into every consumer (performance rule 5).
+- 2026-11-01: the leaderboard consent closes before the PATCH returns. On a
+  failed save the cache rolls back and a toast says so; the consent stays unset
+  on the server, so the next leaderboard visit asks again. That is the recovery,
+  not a retry loop.
 
 ## Open questions
 
-- Non-blocking: Render plan (above) is the owner's call.
+- Non-blocking: `OrderHistoryScreen` is registered in MainStack but nothing
+  navigates to it, and its pull to refresh is a 1 s fake. Left as is; remove or
+  wire it in a separate change.
+- Non-blocking: iOS has no native launch-screen hold (native iOS work needs
+  explicit confirmation and macOS); `LaunchView` covers the gap there.

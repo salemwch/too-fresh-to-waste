@@ -11,7 +11,7 @@
  * The seam is the HTTP client: the real query, unwrap and render all run.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render as renderUnthemed } from '@testing-library/react-native';
+import { act, fireEvent, render as renderUnthemed } from '@testing-library/react-native';
 import React from 'react';
 
 import { ThemeProvider } from '@/design-system/providers';
@@ -308,5 +308,46 @@ describe('why the discount and not the grand prize (grandPrizeMiss)', () => {
     const { queryByTestId } = renderModal(over);
 
     expect(queryByTestId('discount-bags-short')).toBeNull();
+  });
+});
+
+describe('"Show more"', () => {
+  /** A directory of `total` businesses, answered `limit` at a time as the server does. */
+  const directoryOf = (total: number) => {
+    const all = Array.from({ length: total }, (_, i) => est(`e${i}`, `Shop ${i}`, 'bakery'));
+    mockGet.mockImplementation((_url: string, config: { params: { limit: number } }) =>
+      Promise.resolve({
+        data: { status: 200, data: all.slice(0, config.params.limit), meta: { total } },
+      }),
+    );
+  };
+  const limitsRequested = () =>
+    mockGet.mock.calls.map(([, config]) => (config as { params: { limit: number } }).params.limit);
+
+  it('reads the next rows while this page is on screen, so the tap needs no request', async () => {
+    directoryOf(12);
+    const { findByText, getByText, queryByText } = renderModal();
+
+    expect(await findByText('Shop 4')).toBeTruthy();
+    await act(async () => {});
+    expect(limitsRequested()).toEqual([5, 10]);
+    expect(queryByText('Shop 5')).toBeNull();
+
+    fireEvent.press(getByText(ar.leaderboard.showMore));
+
+    // On screen in the same pass: the rows came from the cache.
+    expect(getByText('Shop 9')).toBeTruthy();
+    await act(async () => {});
+    expect(limitsRequested()).toEqual([5, 10, 15]);
+  });
+
+  it('reads nothing ahead when every business is already shown', async () => {
+    directoryOf(4);
+    const { findByText, queryByText } = renderModal();
+
+    expect(await findByText('Shop 3')).toBeTruthy();
+    await act(async () => {});
+    expect(limitsRequested()).toEqual([5]);
+    expect(queryByText(ar.leaderboard.showMore)).toBeNull();
   });
 });

@@ -22,6 +22,7 @@ import LinearGradient from 'react-native-linear-gradient';
 
 import { Text, Button, Card, Icon } from '@/design-system/components/atoms';
 import { SkeletonOfferCard } from '@/design-system/components/molecules';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useTheme } from '@/design-system/providers';
 import { colorTokens } from '@/design-system/tokens/colors';
 import { ESTABLISHMENT_CATEGORIES } from '@/features/offers/constants/establishmentCategories';
@@ -262,7 +263,6 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
   const prefetchOffer = usePrefetchOffer();
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
   const [establishmentType, setEstablishmentType] = useState<string | undefined>(undefined);
-  const [refreshing, setRefreshing] = useState(false);
 
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, error, refetch } =
     useFavoritesInfinite({
@@ -318,12 +318,7 @@ export const FavoritesScreen: React.FC<FavoritesScreenProps> = ({ navigation }) 
     }, [refetch]),
   );
 
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    void refetch().finally(() => {
-      setRefreshing(false);
-    });
-  }, [refetch]);
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refetch);
 
   const handleBrowseOffers = useCallback(() => {
     navigation.navigate('Search');

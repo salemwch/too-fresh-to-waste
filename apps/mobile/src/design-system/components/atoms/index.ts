@@ -20,3 +20,5 @@ export { Text } from './Text';
 // EnteringView (mount-entrance animation primitive)
 export { EnteringView } from './EnteringView';
 // ShimmerBlock (skeleton loading primitives)
+// BusyIndicator (background work, shown only past 300 ms)
+export { BusyIndicator } from './BusyIndicator';

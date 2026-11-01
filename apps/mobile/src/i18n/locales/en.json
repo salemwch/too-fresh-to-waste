@@ -1145,7 +1145,6 @@
     "retry": "Retry",
     "offersAvailable_one": "{{count}} offer available",
     "offersAvailable_other": "{{count}} offers available",
-    "loadingOffers": "Loading offers...",
     "noOffersAtLocation": "No offers available at this location",
     "sheetEmptyTitle": "Nothing available right now.",
     "sheetEmptySubtitle": "Check back later!",
@@ -1775,7 +1774,6 @@
     "a11yCashFieldHint": "Enter the cash the customer gave you",
     "a11yChoiceHint": "Selects this answer",
     "mayHaveBeenTaken": "This order may have been accepted by another driver.",
-    "serverWakingUp": "The server may be waking up - this can take up to a minute.",
     "noOrdersAvailable": "No orders available",
     "liveOrdersNearYou": "Live orders near you"
   },
@@ -1816,6 +1814,7 @@
     "viewMore": "View More",
     "leaderboardDisplay": "Leaderboard Display",
     "changeAnyTime": "You can change this any time in Privacy settings.",
+    "consentSaveFailed": "Could not save your choice. You can set it in Privacy settings.",
     "stayAnonymous": "Stay anonymous",
     "yourNeighborhood": "Your Neighborhood",
     "nearbyCompetitors": "Nearby competitors around your rank",

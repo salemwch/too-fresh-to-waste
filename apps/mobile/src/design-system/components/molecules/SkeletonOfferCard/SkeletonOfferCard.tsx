@@ -10,11 +10,10 @@ import { View } from 'react-native';
 
 import { useTheme } from '../../../providers';
 import { Card } from '../../atoms/Card';
-import { ShimmerBlock, useShimmerAnimation } from '../../atoms/ShimmerBlock';
+import { ShimmerBlock, useShimmerAnimation, useSkeletonReveal } from '../../atoms/ShimmerBlock';
 
 import type { StyleProp, ViewStyle } from 'react-native';
 import { spacingTokens } from '@/design-system/tokens/spacing';
-import { useSkeletonReveal } from '@/design-system/components/atoms/ShimmerBlock';
 
 const { base: sp } = spacingTokens;
 

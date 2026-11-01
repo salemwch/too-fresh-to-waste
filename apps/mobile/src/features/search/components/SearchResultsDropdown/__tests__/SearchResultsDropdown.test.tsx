@@ -72,10 +72,13 @@ describe('SearchResultsDropdown', () => {
   });
 
   describe('loading and empty states', () => {
-    it('shows the spinner while searching with nothing yet', () => {
-      const { getByText } = setup({ isSearching: true });
+    // Unseen for its first 300 ms (useSkeletonReveal): a fast answer shows nothing.
+    it('holds a row skeleton while searching with nothing yet', () => {
+      const { getByTestId } = setup({ isSearching: true });
 
-      expect(getByText('Searching...')).toBeTruthy();
+      const skeleton = getByTestId('search-dropdown-skeleton', { includeHiddenElements: true });
+      expect(skeleton).toHaveProp('accessibilityLabel', 'Searching...');
+      expect(skeleton).toHaveStyle({ opacity: 0 });
     });
 
     // Results already on screen should not be replaced by a spinner on the next

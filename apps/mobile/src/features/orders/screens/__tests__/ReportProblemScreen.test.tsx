@@ -180,7 +180,10 @@ describe('screen states', () => {
   it('shows a loading state while the order loads', () => {
     mockGetOrderById.mockReturnValue(new Promise(() => undefined));
     renderScreen();
-    expect(screen.getByTestId('report-problem-loading')).toBeTruthy();
+    // Unseen for its first 300 ms (useSkeletonReveal): a cache hit shows no skeleton at all.
+    expect(
+      screen.getByTestId('report-problem-loading', { includeHiddenElements: true }),
+    ).toHaveStyle({ opacity: 0 });
     expect(screen.queryByTestId('report-problem-form')).toBeNull();
   });
 

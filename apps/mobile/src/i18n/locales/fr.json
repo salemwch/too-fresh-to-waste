@@ -1170,7 +1170,6 @@
     "offersAvailable_one": "{{count}} offre disponible",
     "offersAvailable_many": "{{count}} offres disponibles",
     "offersAvailable_other": "{{count}} offres disponibles",
-    "loadingOffers": "Chargement des offres...",
     "noOffersAtLocation": "Aucune offre disponible à cet endroit",
     "sheetEmptyTitle": "Rien de disponible pour le moment.",
     "sheetEmptySubtitle": "Revenez plus tard !",
@@ -1822,7 +1821,6 @@
     "a11yCashFieldHint": "Saisissez les espèces remises par le client",
     "a11yChoiceHint": "Sélectionne cette réponse",
     "mayHaveBeenTaken": "Cette commande a peut-être été acceptée par un autre livreur.",
-    "serverWakingUp": "Le serveur est peut-être en train de démarrer - cela peut prendre jusqu’à une minute.",
     "noOrdersAvailable": "Aucune commande disponible",
     "liveOrdersNearYou": "Commandes en direct près de vous"
   },
@@ -1863,6 +1861,7 @@
     "viewMore": "Voir plus",
     "leaderboardDisplay": "Affichage dans le classement",
     "changeAnyTime": "Vous pouvez modifier ce choix à tout moment dans les réglages de confidentialité.",
+    "consentSaveFailed": "Impossible d’enregistrer votre choix. Vous pouvez le définir dans les réglages de confidentialité.",
     "stayAnonymous": "Rester anonyme",
     "yourNeighborhood": "Votre voisinage",
     "nearbyCompetitors": "Concurrents proches de votre rang",

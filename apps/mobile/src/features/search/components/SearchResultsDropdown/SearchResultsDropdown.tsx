@@ -10,9 +10,10 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon, Text } from '@/design-system/components/atoms';
+import { SkeletonRows } from '@/design-system/components/molecules/SkeletonRows';
 import { useTheme } from '@/design-system/providers';
 
 import type { NearbyEstablishment, ProximitySearchResult } from '@/features/offers/hooks';
@@ -42,15 +43,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: sp[3],
     paddingBottom: 8,
-  },
-  loading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-  },
-  loadingText: {
-    marginStart: 8,
   },
   empty: {
     paddingVertical: 16,
@@ -86,6 +78,10 @@ const styles = StyleSheet.create({
     marginEnd: 8,
   },
 });
+
+/** Rows the lookup usually fills; the skeleton draws this many while it runs. */
+const SKELETON_ROWS = 3;
+const SKELETON_LEADING = { size: 32, borderRadius: 8 } as const; // styles.itemIcon
 
 export interface SearchResultsDropdownProps {
   /** Whether the panel is shown at all (field focused / query present). */
@@ -128,12 +124,13 @@ export const SearchResultsDropdown: React.FC<SearchResultsDropdownProps> = ({
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {showLoading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator size='small' color={theme.colors.primary} />
-          <Text variant='body.small' color='secondary' style={styles.loadingText}>
-            {t('search.searching')}
-          </Text>
-        </View>
+        <SkeletonRows
+          rows={SKELETON_ROWS}
+          leading={SKELETON_LEADING}
+          rowStyle={[styles.item, styles.itemLast]}
+          label={t('search.searching')}
+          testID='search-dropdown-skeleton'
+        />
       ) : showEmpty ? (
         <View style={styles.empty}>
           <Text variant='body.small' color='secondary'>

@@ -39,12 +39,15 @@ describe('DonationImpactScreen states', () => {
     mockState.refetch = jest.fn().mockResolvedValue(undefined);
   });
 
-  it('shows the loading state while the first request is in flight', () => {
+  it('holds the skeleton while the first request is in flight', () => {
     mockState.isLoading = true;
 
     renderScreen();
 
-    expect(screen.getByText(en.donations.loadingImpact)).toBeTruthy();
+    // Unseen for its first 300 ms (useSkeletonReveal), so a fast answer shows nothing.
+    expect(
+      screen.getByTestId('donation-impact-loading', { includeHiddenElements: true }),
+    ).toHaveStyle({ opacity: 0 });
     expect(screen.queryByText(en.donations.loadFailed)).toBeNull();
   });
 
@@ -54,7 +57,9 @@ describe('DonationImpactScreen states', () => {
     renderScreen();
 
     expect(screen.getByText(en.donations.loadFailed)).toBeTruthy();
-    expect(screen.queryByText(en.donations.loadingImpact)).toBeNull();
+    expect(
+      screen.queryByTestId('donation-impact-loading', { includeHiddenElements: true }),
+    ).toBeNull();
   });
 
   it('retries the request from the error state', () => {

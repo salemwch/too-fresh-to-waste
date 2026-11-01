@@ -14,21 +14,15 @@
 import { FlashList } from '@shopify/flash-list';
 import React, { useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  Dimensions,
-  ActivityIndicator,
-  RefreshControl,
-  Pressable,
-} from 'react-native';
+import { View, StyleSheet, Dimensions, RefreshControl, Pressable } from 'react-native';
 import MapView, { Circle, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { environment } from '@/config/environment';
-import { Text, Input, Icon } from '@/design-system/components/atoms';
+import { BusyIndicator, Text, Input, Icon } from '@/design-system/components/atoms';
 import { SkeletonOfferCard } from '@/design-system/components/molecules';
 import { useTheme } from '@/design-system/providers';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import {
   useNearbyOffers,
   useMapEstablishments,
@@ -88,7 +82,6 @@ const NO_ESTABLISHMENTS: ProximitySearchResult<MapEstablishment>[] = [];
 
 const INITIAL_RADIUS_KM = 15;
 const TRANSPARENT = 'transparent';
-const MAP_LOADING_OVERLAY = 'rgba(255, 255, 255, 0.7)';
 const SURFACE_SHADOW = '#000';
 
 // ============================================================================
@@ -262,9 +255,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
 
   const clearMapError = useCallback(() => setMapError(null), [setMapError]);
 
-  const handleRefresh = useCallback(() => {
-    void refetch();
-  }, [refetch]);
+  const pull = usePullToRefresh(refetch);
 
   const handleRadiusChange = useCallback(
     (radius: number) => {
@@ -495,18 +486,13 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
                 <Icon name='locate' family='Ionicons' size={22} color={theme.colors.primary} />
               </Pressable>
 
-              {/* Loading overlay */}
-              {/* Full overlay only on first load; a small indicator handles re-fetches */}
-              {isLoadingOffers && displayOffers.length === 0 && (
-                <View style={styles.mapLoadingOverlay}>
-                  <ActivityIndicator size='large' color={theme.colors.primary} />
-                </View>
-              )}
-              {(isLoadingOffers || isRefetching) && displayOffers.length > 0 && (
-                <View style={styles.mapRefetchIndicator} pointerEvents='none'>
-                  <ActivityIndicator size='small' color={theme.colors.primary} />
-                </View>
-              )}
+              {/* The map stays usable while offers load: a small indicator past
+                  300 ms (DESIGN.md §15.3 background), never an overlay. */}
+              <BusyIndicator
+                busy={isLoadingOffers || isRefetching}
+                style={styles.mapRefetchIndicator}
+                testID='search-map-busy'
+              />
 
               {/* Establishment bottom sheet (marker tap) */}
               {!selectedPlace && (
@@ -546,8 +532,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ navigation }) => {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={handleRefresh}
+              refreshing={pull.refreshing}
+              onRefresh={pull.onRefresh}
               tintColor={theme.colors.primary}
               progressViewOffset={insets.top + 120}
             />
@@ -634,12 +620,6 @@ const styles = StyleSheet.create({
   },
   map: {
     ...StyleSheet.absoluteFill,
-  },
-  mapLoadingOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: MAP_LOADING_OVERLAY,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   mapRefetchIndicator: {
     position: 'absolute',
