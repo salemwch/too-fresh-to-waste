@@ -30,10 +30,11 @@ project", best practice always. Each tool lands as its own commit with an ADR in
       the routes they already call. Acceptance: a double-wrapped envelope or a
       missing required field fails a spec; ADR. Done 469abe6f (ADR 0001; broken
       on purpose: double wrap, dropped field, wrong type all fail).
-- [ ] 2. dependency-cruiser: mobile layering (design-system never imports
+- [x] 2. dependency-cruiser: mobile layering (design-system never imports
       features; atoms/molecules never import services, toast, i18n chains),
       known violations baselined, `check:deps` script in lint. Acceptance: a new
-      atom importing a feature fails `check:deps`; ADR.
+      atom importing a feature fails `check:deps`; ADR. Done 95606d4d (ADR
+      0003); the 7 baselined breaches fixed in 7b4c6839, both baselines empty.
 - [x] 3. context7 MCP (library docs on demand) in the project MCP config.
       Acceptance: docs lookup works in a session; ADR notes what leaves the
       machine (library names and questions only). Done 2026-11-01: a live lookup
@@ -42,7 +43,8 @@ project", best practice always. Each tool lands as its own commit with an ADR in
       Offers channel notice, sign-up 360x800, ar RTL, largest text). Needs the
       owner to install the Maestro CLI. Acceptance: one command runs them on the
       OPPO.
-- [ ] 5. Reassure render-performance baselines for Home, OfferCard, lists.
+- [x] 5. Reassure render-performance baselines for Home, OfferCard, lists. Done
+      1a8e304d (ADR 0004; memo, useCallback and useMemo breaks each fail).
 - [ ] 6. `@axe-core/playwright` accessibility checks, with web admin task 12.
 - [ ] 7. BullMQ migration from Bull 4: design + ADR first (risky; owner confirms
       before code).
