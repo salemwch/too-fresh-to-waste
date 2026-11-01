@@ -45,7 +45,7 @@ export function usePrefetchFavoriteBackConsent() {
 type FavoriteBackDecision = Pick<FavoriteBackConsentAnswer, 'decision' | 'source'>;
 
 /** The cached consent as the answer will leave it, before the server says so. */
-export function applyFavoriteBackDecision(
+function applyFavoriteBackDecision(
   consents: Consents,
   decision: FavoriteBackConsentAnswer['decision'],
 ): Consents {
