@@ -42,7 +42,10 @@ project", best practice always. Each tool lands as its own commit with an ADR in
 - [ ] 4. Maestro flows for the release device pass (notification permission,
       Offers channel notice, sign-up 360x800, ar RTL, largest text). Needs the
       owner to install the Maestro CLI. Acceptance: one command runs them on the
-      OPPO.
+      OPPO. Partly done cbbdcb06 (`test:device`): Arabic RTL green; largest text
+      green at scale 1.0 only (ColorOS refuses `settings put system font_scale`
+      over adb); Offers-channel flow opt-in until favourite-back consent is
+      granted; signed-out flows unrun.
 - [x] 5. Reassure render-performance baselines for Home, OfferCard, lists. Done
       1a8e304d (ADR 0004; memo, useCallback and useMemo breaks each fail).
 - [ ] 6. `@axe-core/playwright` accessibility checks, with web admin task 12.
@@ -86,3 +89,8 @@ project", best practice always. Each tool lands as its own commit with an ADR in
 - Non-blocking (found by the OfferCard cleanup): `ThemeProvider` builds a new
   context value every render, so every `theme`-keyed memo misses when it
   re-renders; `SkeletonOfferCard` keeps an unused horizontal branch.
+- Non-blocking (found by the Maestro flows, 2026-11-01): SIGSEGV in Fabric
+  `MountingCoordinator::pullTransaction` when Maestro cold-starts the debug
+  build and reads the screen (3 of 5 runs); release build and TalkBack not yet
+  checked. Settings "Notifications" card fetches preferences in a `useEffect` on
+  every visit, no cache, spinner over 15 s on production, no error state.
