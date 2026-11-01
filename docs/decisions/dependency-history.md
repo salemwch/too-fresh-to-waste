@@ -848,3 +848,23 @@ runner); there the in-app `LaunchView` covers the gap.
 Verified: `./gradlew :app:compileDevDebugKotlin` (BUILD SUCCESSFUL), mobile
 `type-check`, the chain test. **Not yet verified: a device run** (cold launch on
 the OPPO, the icon giving way straight to the first screen).
+
+## joi 18.3.1 inside its major, in place of Dependabot #164 (2026-11-01)
+
+**Why.** 18.3.0 and 18.3.1 reject `__proto__` as a messages language and as a
+renamed key, and split `email({ multiple })` input in linear time. No advisory
+yet; the fixes are the kind that become one. The one consumer is the backend's
+`config/env.validation.ts` (boot-time env schema); mobile resolves it only
+through its build tooling.
+
+**How.** Dependabot's branch was cut from an older master and its lockfile
+rewrote 561 lines, so it was not merged as is: the backend declaration and the
+root `joi` override moved to `^18.3.1` on top of master, and `pnpm fix:lockfile`
+changed 16 lockfile lines, all joi.
+
+**Not in this change.** `pnpm audit --audit-level=high` still reports, from
+master: `follow-redirects` 1.16.0-1.16.1 under the backend's `axios`
+(GHSA-mrwp-f3q8-3g9p, patched in 1.16.2, ships at runtime), and `simple-git` < 4
+under mobile's `reassure` (GHSA-v5rq-49vh-5v5c, GHSA-x6jw-m9v5-85vh,
+GHSA-g4wm-2vf7-vfgr, GHSA-858h-whjf-mvg5; dev tooling, the fix crosses a major).
+Each needs its own change.

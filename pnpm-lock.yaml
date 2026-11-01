@@ -59,7 +59,7 @@ overrides:
   js-yaml@^4: ^4.3.2
   js-yaml@^3: ^3.15.2
   websocket-driver: ^0.7.5
-  joi: ^18.2.9
+  joi: ^18.3.1
   '@opentelemetry/core': ^2.8.0
   esbuild: ^0.28.1
   engine.io: ^6.6.10
@@ -326,8 +326,8 @@ importers:
         specifier: ^1.0.2
         version: 1.0.2
       joi:
-        specifier: ^18.2.9
-        version: 18.2.9
+        specifier: ^18.3.1
+        version: 18.3.1
       libphonenumber-js:
         specifier: ^1.13.13
         version: 1.13.14
@@ -9478,8 +9478,8 @@ packages:
   jju@1.4.0:
     resolution: {integrity: sha512-8wb9Yw966OSxApiCt0K3yNJL8pnNeIv+OEq2YMidz4FKP6nonSRoOXc80iXY4JaN2FC11B9qsNmDsm+ZOfMROA==}
 
-  joi@18.2.9:
-    resolution: {integrity: sha512-2mD929bUVKUhOLQQEVhlf6EZ0Mlo0DeRb5MO7cViR9AXLtBauuccEtB1py9Ocxpo/P7ucnh442iY/iOwrh3IQw==}
+  joi@18.3.1:
+    resolution: {integrity: sha512-mV9M4Llh4va3NT90p7KBtQhoZqjs8xLX7EWYE4y/GG3yLF6REbIBEHSUb0UX1JXRht2w5tiLSsvmpYc5akiqIw==}
     engines: {node: '>= 20'}
 
   jose@4.15.9:
@@ -17034,7 +17034,7 @@ snapshots:
       cosmiconfig: 9.0.1(typescript@5.9.3)
       deepmerge: 4.3.1
       fast-glob: 3.3.3
-      joi: 18.2.9
+      joi: 18.3.1
       picocolors: 1.1.1
     transitivePeerDependencies:
       - typescript
@@ -17111,7 +17111,7 @@ snapshots:
 
   '@react-native-community/cli-types@20.2.0':
     dependencies:
-      joi: 18.2.9
+      joi: 18.3.1
 
   '@react-native-community/cli@20.2.0(typescript@5.9.3)':
     dependencies:
@@ -22790,7 +22790,7 @@ snapshots:
 
   jju@1.4.0: {}
 
-  joi@18.2.9:
+  joi@18.3.1:
     dependencies:
       '@hapi/address': 5.1.1
       '@hapi/formula': 3.0.2
