@@ -10,7 +10,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import LeafLogo from '@/assets/images/leaf-logo.svg';
+// The green mark: `leaf-logo.svg` is the white one, for dark grounds (onboarding).
+import GreenLogo from '@/assets/images/green-logo.svg';
 import { colorTokens } from '@/design-system/tokens/colors';
 
 /** DESIGN.md §5.2 `3xl` (48px), the largest icon size in the fixed set. */
@@ -27,7 +28,7 @@ export const LaunchView: React.FC = () => {
       accessibilityLabel={t('common.a11yLoading')}
       accessibilityHint={t('common.a11yLoadingHint')}
     >
-      <LeafLogo width={MARK_SIZE} height={MARK_SIZE} accessible={false} />
+      <GreenLogo width={MARK_SIZE} height={MARK_SIZE} accessible={false} />
     </View>
   );
 };
