@@ -71,6 +71,14 @@ classify_diff() {
         web=true
         mobile=true
         ;;
+      # Mobile appIcons.test.ts: the manifest and layout name the web icons,
+      # and the icons are hash-locked outputs of mobile's icons:generate.
+      apps/web/public/site.webmanifest | apps/web/src/app/\[locale\]/layout.tsx | \
+        apps/web/public/favicon* | apps/web/public/icon-* | apps/web/public/apple-touch-icon.png | \
+        apps/web/public/images/green-leaf-logo.png | apps/web/public/images/white-leaf-logo.png)
+        web=true
+        mobile=true
+        ;;
       apps/mobile/src/i18n/locales/*)
         mobile=true
         backend=true
