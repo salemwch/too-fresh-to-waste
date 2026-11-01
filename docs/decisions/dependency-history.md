@@ -868,3 +868,28 @@ master: `follow-redirects` 1.16.0-1.16.1 under the backend's `axios`
 under mobile's `reassure` (GHSA-v5rq-49vh-5v5c, GHSA-x6jw-m9v5-85vh,
 GHSA-g4wm-2vf7-vfgr, GHSA-858h-whjf-mvg5; dev tooling, the fix crosses a major).
 Each needs its own change.
+
+## follow-redirects 1.16.2 and reassure 1.6.1 (simple-git 4) (2026-11-01)
+
+The two advisories left open by the joi entry above.
+
+**follow-redirects.** GHSA-mrwp-f3q8-3g9p, patched in 1.16.2. It ships at
+runtime: axios depends on it in the backend, web and mobile (axios 1.21.0 still
+asks for `^1.16.0`, so bumping axios would not move it). The existing root
+override `follow-redirects@^1` moved from `^1.16.1` to `^1.16.2`, a patch inside
+the major. No app declares follow-redirects, so there is no manifest to fix.
+
+**simple-git.** GHSA-v5rq-49vh-5v5c, GHSA-x6jw-m9v5-85vh, GHSA-g4wm-2vf7-vfgr,
+GHSA-858h-whjf-mvg5, fixed only in simple-git 4. Its one consumer is
+`@callstack/reassure-cli` (mobile dev tooling, `pnpm why simple-git -P` finds it
+in no app's production tree), which uses it for two calls: the branch and the
+commit hash recorded with a perf run. reassure 1.6.1 (a patch of our exact pin)
+moves its CLI to `simple-git ^4.0.2`, so the major move is reassure's own, not
+an override of ours. Cross-major, so proved by running the consumer:
+`getGitBranch()` and `getGitCommitHash()` from the installed reassure-cli
+returned this branch and HEAD on simple-git 4.0.2, and an OfferCard perf test
+ran through reassure-measure 1.6.1.
+
+`pnpm audit --audit-level=high` exits 0 after both (1 low, 11 moderate remain).
+The install hit the Windows `_tmp_` ENOENT on reassure-measure; the Never rule's
+fix (delete that package's folder, reinstall) cleared it.
