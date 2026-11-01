@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultReactActivityDelegate
@@ -32,6 +33,10 @@ class MainActivity : ReactActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Before super.onCreate (the API requires it): the launch screen stays up
+    // until JS has drawn its first screen, see LaunchScreenModule.
+    LaunchScreenModule.onShown()
+    installSplashScreen().setKeepOnScreenCondition { LaunchScreenModule.shouldKeepOnScreen() }
     // RN already draws edge-to-edge: `edgeToEdgeEnabled=true` (gradle.properties)
     // makes loadReactNative() set its feature flag in MainApplication, and
     // ReactActivityDelegate then runs RN's WindowUtil.enableEdgeToEdge() inside

@@ -29,4 +29,17 @@
         <item name="android:windowBackground">@color/app_background</item>
     </style>
 
+    <!--
+      The launch screen (androidx core-splashscreen): the app icon on the app
+      background from the first frame, kept up by MainActivity until JS says
+      its first screen is drawn (LaunchScreenModule.hide), then AppTheme. No
+      spinner between the system splash and the app.
+      https://developer.android.com/develop/ui/views/launch/splash-screen
+    -->
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/app_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
+
 </resources>

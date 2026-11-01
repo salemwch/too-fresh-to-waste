@@ -24,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
               add(ScreenCapturePackage())
               add(LastKnownLocationPackage())
               add(NotificationChannelsPackage())
+              add(LaunchScreenPackage())
             },
     )
   }

@@ -821,3 +821,30 @@ a device run.** The fix is native, so the installed dev APK still runs 4.27.0
 until it is rebuilt (`assembleDevDebug`); then cold-launch the OPPO repeatedly
 and confirm no new `SYSTEM_TOMBSTONE` in `dumpsys dropbox`, and pull to refresh
 during a stack transition on one list screen (#4519).
+
+## androidx core-splashscreen 1.2.0 for the Android launch screen (2026-11-01)
+
+**Why.** Cold start showed a blank window, then a full-screen spinner while the
+app read its session. The owner's rule (2026-11-01): no spinner on any wait.
+`androidx.core:core-splashscreen` is Google's backport of the Android 12
+SplashScreen API to API 23+: the system draws the app icon on the app background
+from the first frame, and `setKeepOnScreenCondition` holds it until the
+navigator has drawn its first screen (`LaunchScreenModule.hide()`, with an 8 s
+cap so a JS failure cannot keep it up). Source:
+https://developer.android.com/develop/ui/views/launch/splash-screen
+
+**Version.** 1.2.0, stable, released 2025-11-05: far past the 7-day cooldown.
+Pinned exactly in `android/app/build.gradle`; the chain (gradle, manifest theme,
+`Theme.App.Starting`, `installSplashScreen()` before `super.onCreate`, the
+package registration, the JS module name) is held by
+`src/native/__tests__/androidLaunchScreen.test.ts`.
+
+**Rejected.** `react-native-bootsplash`: a third-party native module and asset
+generator for what the platform library already does. A `windowBackground`
+drawable alone: it cannot be held, so the blank gap before the first screen
+stays. iOS is unchanged (native iOS work needs explicit confirmation and a macOS
+runner); there the in-app `LaunchView` covers the gap.
+
+Verified: `./gradlew :app:compileDevDebugKotlin` (BUILD SUCCESSFUL), mobile
+`type-check`, the chain test. **Not yet verified: a device run** (cold launch on
+the OPPO, the icon giving way straight to the first screen).

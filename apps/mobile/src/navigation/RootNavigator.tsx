@@ -19,7 +19,7 @@ import {
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, ActivityIndicator, StyleSheet, Alert, Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import { OfflineBanner } from '@/design-system/components/molecules';
 import { useTheme } from '@/design-system/providers';
@@ -47,9 +47,10 @@ import { linkingConfig } from './linking';
 import { MainStack } from './MainStack';
 import { navigationRef } from './navigationRef';
 import { networkBannerMessage } from './networkBannerMessage';
+import { LaunchView } from './LaunchView';
+import { hideLaunchScreen } from '@/native/LaunchScreen';
 
 import type { RootNavigatorParamList } from './types';
-import { colorTokens } from '@/design-system/tokens/colors';
 
 const Stack = createNativeStackNavigator<RootNavigatorParamList>();
 
@@ -373,6 +374,7 @@ export const RootNavigator: React.FC = () => {
   const handleNavigationReady = () => {
     // First useful JS-driven render: the navigator and its first screen are mounted.
     startupTelemetry.markPhase('first_render');
+    hideLaunchScreen();
     routeNameRef.current = navigationRef.getCurrentRoute()?.name;
     Logger.info('[RootNavigator] Navigation ready', { initialRoute: routeNameRef.current });
 
@@ -436,11 +438,7 @@ export const RootNavigator: React.FC = () => {
    * never on a second launch, because MMKV then holds a real flowState.
    */
   if (!canRenderNavigator({ isAppReady, isNavigationReady, flowState })) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size='large' color={colorTokens.base.success[500]} />
-      </View>
-    );
+    return <LaunchView />;
   }
 
   return (
@@ -463,12 +461,3 @@ export const RootNavigator: React.FC = () => {
     </>
   );
 };
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colorTokens.light.background,
-  },
-});

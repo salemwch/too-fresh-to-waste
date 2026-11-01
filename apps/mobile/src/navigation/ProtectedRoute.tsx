@@ -6,7 +6,7 @@
 
 import React, { useEffect, useEffectEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 
 import { Text } from '@/design-system/components/atoms';
 import { useTheme } from '@/design-system/providers';
@@ -33,7 +33,6 @@ const hasRenderableNode = (
  * Features:
  * - Automatic token refresh when token is about to expire
  * - Role-based access control
- * - Loading states during auth checks
  *
  * @param children - The protected content to render
  * @param requiredRoles - Array of roles allowed to access this route (optional)
@@ -137,18 +136,15 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   };
 
-  const renderLoading = () => (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ActivityIndicator size='large' color={theme.colors.primary} />
-    </View>
-  );
-
-  if (isLoading) {
-    return renderLoading();
-  }
-
+  // A signed-in screen stays on screen while auth works (a profile save, a
+  // sign-out starting): `isLoading` alone never replaces it. Signed out and
+  // still resolving, the plain background shows for that moment, no spinner.
   if (!isAuthenticated) {
-    return renderUnauthorized();
+    return isLoading ? (
+      <View style={[styles.fill, { backgroundColor: theme.colors.background }]} />
+    ) : (
+      renderUnauthorized()
+    );
   }
 
   if (user?.isEmailVerified !== true && isUserSynced) {
@@ -174,6 +170,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 };
 
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     justifyContent: 'center',
