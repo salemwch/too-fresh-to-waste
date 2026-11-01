@@ -44,6 +44,7 @@ if [ "${STRYKER_SUITE:-unit}" = db ]; then
   # shellcheck source=local-db-env.sh
   . "$ROOT/scripts/local-db-env.sh"
   load_local_db_env || exit 2
+  ensure_local_redis || exit 2
 fi
 
 set -o pipefail

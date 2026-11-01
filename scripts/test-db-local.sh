@@ -12,6 +12,7 @@ ENV_FILE="${LOCAL_DB_ENV_FILE:-$ROOT/.env}"
 # shellcheck source=local-db-env.sh
 . "$ROOT/scripts/local-db-env.sh"
 load_local_db_env || exit 2
+ensure_local_redis || exit 2
 
 cd "$ROOT/apps/food-waste-backend" || exit 2
 set -o pipefail

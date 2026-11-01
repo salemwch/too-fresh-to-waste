@@ -4,11 +4,12 @@
 // credential put back on a command line, or a listing that skips a renamed
 // file fails here rather than in a terminal or an agent transcript.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, it } from 'node:test';
+import { after, afterEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,6 +55,52 @@ function shims(commands) {
   }
   return dir;
 }
+
+/**
+ * A stand-in Redis in a process of its own (spawnSync blocks this one's event
+ * loop, so a server here would never answer): it gives `replies` in order,
+ * one per command received. Resolves to its port.
+ */
+const servers = [];
+async function fakeRedis(replies) {
+  const child = spawn(
+    process.execPath,
+    [
+      '-e',
+      `const replies = JSON.parse(process.env.REPLIES);
+       require('net').createServer(c => c.on('data', d => {
+         const n = (d.toString().match(/^\\*\\d+\\r$/gm) ?? []).length;
+         for (let i = 0; i < n; i++) c.write((replies.shift() ?? '-ERR none left') + '\\r\\n');
+       })).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`,
+    ],
+    { env: { ...process.env, REPLIES: JSON.stringify(replies) } },
+  );
+  servers.push(child);
+  let stderr = '';
+  child.stderr.on('data', d => (stderr += d));
+  const port = await new Promise((resolve, reject) => {
+    child.stdout.once('data', d => resolve(String(d).trim()));
+    child.once('exit', code => reject(new Error(`fake Redis exited (${code}): ${stderr}`)));
+  });
+  return port;
+}
+after(() => servers.forEach(child => child.kill()));
+
+/** A port nothing listens on. */
+async function closedPort() {
+  const server = createServer().listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  return String(port);
+}
+
+const REDIS_OK = ['+OK', '+PONG'];
+/** What the password-less Valkey on 6379 answered on 2026-11-01. */
+const REDIS_NO_PASSWORD = [
+  '-ERR AUTH <password> called without any password configured for the default user. Are you sure your configuration is correct?',
+  '+PONG',
+];
 
 function bash(source, env = {}) {
   const result = spawnSync('bash', ['-c', source], {
@@ -156,7 +203,7 @@ describe('local-db-env.sh', () => {
 });
 
 describe('test-db-local.sh', () => {
-  it('masks every form of the credentials in what the suites print', () => {
+  it('masks every form of the credentials in what the suites print', async () => {
     const dir = shims({ pnpm: LEAKS });
 
     const { status, output } = bash(
@@ -164,6 +211,8 @@ describe('test-db-local.sh', () => {
       {
         ...FIXTURE,
         LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
+        REDIS_HOST: '127.0.0.1',
+        REDIS_PORT: await fakeRedis(REDIS_OK),
       },
     );
 
@@ -187,10 +236,94 @@ describe('test-db-local.sh without credentials', () => {
   });
 });
 
+describe('test-db-local.sh against the wrong Redis', () => {
+  const run = (port, docker) =>
+    bash(
+      `${withPath(shims({ pnpm: 'echo "suites ran"', docker }), ['pnpm', 'docker'])}bash "${posix(join(SCRIPTS, 'test-db-local.sh'))}"`,
+      {
+        LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
+        REDIS_HOST: '127.0.0.1',
+        REDIS_PORT: port,
+      },
+    );
+
+  it('stops with exit 2 before the suites, naming the container that holds the port', async () => {
+    const { status, output } = run(
+      await fakeRedis(REDIS_NO_PASSWORD),
+      '[ "$1" = ps ] && echo dp-valkey; exit 0',
+    );
+
+    assert.equal(status, 2, output);
+    assert.ok(!output.includes('suites ran'), output);
+    assert.match(output, /refused the password: ERR AUTH <password> called without any password/);
+    assert.match(output, /docker stop dp-valkey && docker start foodwaste-redis/);
+  });
+
+  it('says the passwords differ when the project Redis itself refuses it', async () => {
+    const { status, output } = run(
+      await fakeRedis(['-WRONGPASS invalid username-password pair', '-NOAUTH']),
+      '[ "$1" = ps ] && echo foodwaste-redis; exit 1',
+    );
+
+    assert.equal(status, 2, output);
+    assert.ok(!output.includes('suites ran'), output);
+    assert.match(output, /WRONGPASS/);
+    assert.match(
+      output,
+      /foodwaste-redis is running on \d+: its --requirepass and REDIS_TEST_PASSWORD differ/,
+    );
+    assert.ok(!output.includes('docker stop foodwaste-redis'), output);
+  });
+
+  it('stops with exit 2 on a REDIS_PORT that is not a port', () => {
+    const { status, output } = run('63 79', 'exit 1');
+
+    assert.equal(status, 2, output);
+    assert.ok(!output.includes('suites ran'), output);
+    assert.match(output, /REDIS_PORT is not a port: 63 79/);
+  });
+
+  it('stops with exit 2 when nothing listens, and says how to start it', async () => {
+    const { status, output } = run(await closedPort(), 'exit 1');
+
+    assert.equal(status, 2, output);
+    assert.ok(!output.includes('suites ran'), output);
+    assert.match(output, /unreachable \(ECONNREFUSED\)/);
+    assert.match(output, /docker compose up -d redis/);
+  });
+
+  it('never puts the Redis password on a command line', async () => {
+    const log = join(tempDir(), 'argv.log');
+    const realNode = posix(process.execPath);
+    const dir = shims({
+      node: `printf '%s\n' "$@" >> "${posix(log)}"
+exec "${realNode}" "$@"`,
+      pnpm: 'echo "suites ran"',
+    });
+
+    const { status, output } = bash(
+      `${withPath(dir, ['node', 'pnpm'])}bash "${posix(join(SCRIPTS, 'test-db-local.sh'))}"`,
+      {
+        LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
+        REDIS_TEST_PASSWORD: PASSWORD,
+        REDIS_HOST: '127.0.0.1',
+        REDIS_PORT: await fakeRedis(REDIS_OK),
+      },
+    );
+
+    assert.equal(status, 0, output);
+    assert.match(output, /suites ran/);
+    assert.ok(
+      !readFileSync(log, 'utf8').includes(PASSWORD),
+      'the Redis password was on a command line',
+    );
+  });
+});
+
 describe('mutate-changed.sh', () => {
   const SCRIPT = posix(join(SCRIPTS, 'mutate-changed.sh'));
 
-  it('masks every form of the credentials in what Stryker prints (STRYKER_SUITE=db)', () => {
+  it('masks every form of the credentials in what Stryker prints (STRYKER_SUITE=db)', async () => {
     const dir = shims({ npx: `${LEAKS}; exit 1` });
 
     const { status, output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/x.ts`, {
@@ -198,6 +331,8 @@ describe('mutate-changed.sh', () => {
       STRYKER_SUITE: 'db',
       MUTATE_WHOLE_FILE: '1',
       LOCAL_DB_ENV_FILE: envFile(USER, PASSWORD),
+      REDIS_HOST: '127.0.0.1',
+      REDIS_PORT: await fakeRedis(REDIS_OK),
     });
 
     assert.equal(status, 1, output);
@@ -223,9 +358,12 @@ describe('mutate-changed.sh', () => {
   it('hands Stryker the changed ranges, not the files (a new file is changed throughout)', () => {
     const dir = shims({ npx: 'echo "npx $*"; exit 1' });
 
-    const { output } = bash(`${withPath(dir, ['npx'])}bash "${SCRIPT}" src/no-such-file-for-this-test.ts`, {
-      MUTATE_BASE: 'HEAD',
-    });
+    const { output } = bash(
+      `${withPath(dir, ['npx'])}bash "${SCRIPT}" src/no-such-file-for-this-test.ts`,
+      {
+        MUTATE_BASE: 'HEAD',
+      },
+    );
 
     assert.match(output, /1 changed range\(s\)/);
     assert.match(output, /npx stryker run --mutate src\/no-such-file-for-this-test\.ts( |$)/m);

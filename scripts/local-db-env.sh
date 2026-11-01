@@ -53,3 +53,36 @@ load_local_db_env() {
   export REDIS_PASSWORD="${REDIS_TEST_PASSWORD:-redis_dev_password}"
   return 0
 }
+
+LOCAL_DB_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ensure_local_redis: after load_local_db_env, the Redis the suites will use
+# must accept REDIS_PASSWORD (scripts/redis-preflight.mjs). On the default port
+# it starts the docker-compose `foodwaste-redis` when that is all it takes.
+# Otherwise returns 2 within seconds, naming the container that holds the port:
+# a run against the wrong Redis hangs Jest and writes into someone else's data.
+ensure_local_redis() {
+  local port="${REDIS_PORT:-6379}" why holder
+  why=$(node "$LOCAL_DB_SCRIPTS/redis-preflight.mjs") && return 0
+  if [ "$port" = 6379 ] && docker start foodwaste-redis >/dev/null 2>&1; then
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      sleep 1
+      why=$(node "$LOCAL_DB_SCRIPTS/redis-preflight.mjs") && {
+        echo "local-db-env: started foodwaste-redis"
+        return 0
+      }
+    done
+  fi
+  echo "local-db-env: the suites' Redis is not usable: $why" >&2
+  holder=$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | head -1)
+  if [ "$holder" = foodwaste-redis ]; then
+    echo "  foodwaste-redis is running on $port: its --requirepass and REDIS_TEST_PASSWORD differ" >&2
+  elif [ -n "$holder" ]; then
+    echo "  port $port is held by '$holder', not this project's Redis:" >&2
+    echo "  docker stop $holder && docker start foodwaste-redis" >&2
+  else
+    echo "  start it: docker compose up -d redis" >&2
+  fi
+  echo "  or use another Redis with this password: REDIS_PORT=<port> (REDIS_TEST_PASSWORD overrides it)" >&2
+  return 2
+}
