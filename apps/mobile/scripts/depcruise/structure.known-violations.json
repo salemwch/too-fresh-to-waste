@@ -1,0 +1,42 @@
+[
+  {
+    "type": "dependency",
+    "from": "src/design-system/components/organisms/ManualLocationModal/ManualLocationModal.tsx",
+    "to": "src/features/offers/hooks/index.ts",
+    "unresolvedTo": "@/features/offers/hooks",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "ds-not-to-app-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/design-system/components/organisms/OfferCard/OfferCard.tsx",
+    "to": "src/features/offers/types/index.ts",
+    "unresolvedTo": "@/features/offers/types",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "ds-not-to-app-layers"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/design-system/components/organisms/OfferCard/OfferCard.types.ts",
+    "to": "src/features/offers/types/index.ts",
+    "unresolvedTo": "@/features/offers/types",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "ds-not-to-app-layers"
+    }
+  }
+]
