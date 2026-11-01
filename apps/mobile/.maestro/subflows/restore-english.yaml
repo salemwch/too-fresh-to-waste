@@ -1,0 +1,12 @@
+# Leaves the app in English whatever happened before: a cold start, Settings,
+# the English pill. Runs from onFlowComplete, so a failed step earlier in the
+# flow still ends with the phone back in English.
+appId: com.toofreshtowaste.app.dev
+---
+- runFlow: launch.yaml
+- runFlow: open-settings.yaml
+- runFlow:
+    file: set-language.yaml
+    env:
+      LANGUAGE_LABEL: '.*\(English\)'
+- assertVisible: "Settings"

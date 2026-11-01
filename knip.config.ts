@@ -51,7 +51,9 @@ const config: KnipConfig = {
   // packages/shared's devDependency and treats the `npx `-prefixed call as
   // satisfied, and recognises the second as a system binary. Re-adding them
   // only produces a "remove from ignoreBinaries" hint.
-  ignoreBinaries: ['pm2', 'dot', 'gradlew', 'pod', 'fastlane', 'semgrep'],
+  // `adb` (Android SDK) and `maestro` (CLI 2.11.0, installed per machine) are
+  // spawned by apps/mobile/scripts/device-pass.mjs.
+  ignoreBinaries: ['pm2', 'dot', 'gradlew', 'pod', 'fastlane', 'semgrep', 'adb', 'maestro'],
 
   ignoreDependencies: [
     ...FLAT_COMPAT_ESLINT_PLUGINS,

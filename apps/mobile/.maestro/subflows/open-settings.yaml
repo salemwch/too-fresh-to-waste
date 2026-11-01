@@ -1,0 +1,30 @@
+# From any tab: Profile tab, then its Settings row, in whichever language the
+# app is in. The row is scrolled to the middle first: at the bottom of the
+# screen the floating tab bar covers it and the tap lands on a tab instead.
+appId: com.toofreshtowaste.app.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: tab-Profile
+      - extendedWaitUntil:
+          visible:
+            id: tab-Profile
+            selected: true
+          timeout: 5000
+- scrollUntilVisible:
+    element:
+      text: "Settings|Paramètres|الإعدادات"
+    direction: DOWN
+    centerElement: true
+- tapOn: "Settings|Paramètres|الإعدادات"
+# The language pills render at once; the notification switches wait for the
+# preferences request, which took over 15 s on production at times.
+- extendedWaitUntil:
+    visible: '.*\(English\)'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: settings-push-switch
+    timeout: 45000

@@ -1,0 +1,80 @@
+# Notification settings and the Offers channel notice, signed in, OPPO.
+#
+# Settings shows the "Saved offers back in stock" row. With the Offers channel
+# turned off in the phone's settings, the row says so (favorite-back-channel-off)
+# and its "Open phone settings" button opens the channel's page; turned back on
+# there, the notice goes away. The channel is put back on at the end, also when
+# a step fails (onFlowComplete).
+#
+# Precondition: the account's favourite-back consent is granted (the switch is
+# on). The notice only exists for a granted consent, and the app has no way
+# back to "not asked yet" once it is answered, so the flow never answers it:
+# it stops at the precondition instead. Tagged `consent-granted`, which
+# `pnpm test:device` leaves out unless asked (see README).
+appId: com.toofreshtowaste.app.dev
+name: Notification settings and Offers channel notice
+tags:
+  - notifications
+  - signed-in
+  - oppo
+  - consent-granted
+onFlowComplete:
+  - runFlow:
+      file: subflows/oppo-offers-channel.yaml
+      env:
+        CHANNEL_STATE: "On"
+  - launchApp:
+      clearState: false
+      stopApp: false
+      permissions: {}
+---
+- runFlow: subflows/launch.yaml
+- runFlow: subflows/open-settings.yaml
+- assertVisible: "Saved offers back in stock" # settings.favoriteBackTitle
+- assertVisible: "A heads-up when an offer you saved is on sale again" # settings.favoriteBackDescription
+- assertVisible:
+    id: favorite-back-switch
+    checked: true
+    label: "Precondition: the favourite-back consent is granted on this account"
+- assertNotVisible:
+    id: favorite-back-channel-off
+
+# Channel off, from the phone's settings
+- runFlow:
+    file: subflows/oppo-offers-channel.yaml
+    env:
+      CHANNEL_STATE: "Off"
+- launchApp:
+    clearState: false
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible:
+      id: favorite-back-channel-off
+    timeout: 15000
+- assertVisible: "Offers notifications are off on this phone." # favoriteBack.channelOff.body
+- assertVisible: "Your phone hides offer alerts, so the heads-up cannot reach you." # favoriteBack.channelOff.hint
+
+# Channel on, through the app's own "Open phone settings" button
+- assertVisible: "Open phone settings" # favoriteBack.channelOff.openSettings
+- tapOn:
+    id: favorite-back-channel-open
+- extendedWaitUntil:
+    visible: "Allow notifications"
+    timeout: 10000
+- assertVisible: "Offers" # the channel's page, not the app's
+- tapOn: "Allow notifications"
+- assertVisible:
+    id: "android:id/switch_widget"
+    text: "On"
+    rightOf: "Allow notifications"
+- back
+- extendedWaitUntil:
+    visible:
+      id: favorite-back-switch
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: favorite-back-channel-off
+    timeout: 15000
+- back

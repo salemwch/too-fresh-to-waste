@@ -1,0 +1,33 @@
+# On the Settings screen: picks a language pill, and when the layout direction
+# changes, answers the app's "Restart required" dialog with its own restart
+# button (android:id/button1, whatever language the dialog is in). Picking the
+# language already selected is a no-op: no dialog, nothing to answer.
+#
+# env:
+#   LANGUAGE_LABEL  the pill's accessibility label, as a regex
+#                   (English: '.*\(English\)', Arabic: '.*\(العربية\)')
+appId: com.toofreshtowaste.app.dev
+---
+- tapOn: ${LANGUAGE_LABEL}
+# The dialog opens on a timer after the tap.
+- extendedWaitUntil:
+    visible:
+      id: "android:id/button1"
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "android:id/button1"
+    commands:
+      - tapOn:
+          id: "android:id/button1"
+- extendedWaitUntil:
+    visible:
+      text: ${LANGUAGE_LABEL}
+      selected: true
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: settings-push-switch
+    timeout: 45000

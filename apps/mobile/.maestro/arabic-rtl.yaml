@@ -1,0 +1,40 @@
+# Arabic and right-to-left, signed in: switches the in-app language to Arabic
+# through Settings (the app's own restart included), then walks Home, an
+# offer's details, Orders, Profile and Settings asserting Arabic copy from
+# ar.json, a mirrored tab bar, and no raw i18n key. Ends in English, also when
+# a step fails (onFlowComplete).
+appId: com.toofreshtowaste.app.dev
+name: Arabic RTL pass
+tags:
+  - locale
+  - signed-in
+onFlowComplete:
+  - runFlow: subflows/restore-english.yaml
+---
+- runFlow: subflows/launch.yaml
+- runFlow: subflows/open-settings.yaml
+- runFlow:
+    file: subflows/set-language.yaml
+    env:
+      LANGUAGE_LABEL: '.*\(العربية\)'
+- assertVisible: "الإعدادات" # navigation.settings
+# Back to Home through the tab bar, which the restart has rebuilt right to left.
+- runFlow: subflows/launch.yaml
+- assertVisible:
+    id: tab-Home
+    rightOf:
+      id: tab-Profile
+    label: The tab bar is mirrored (Home on the right)
+- runFlow:
+    file: subflows/tour.yaml
+    env:
+      HOTTEST_TITLE: "أفضل العروض.*" # home.hottestDeals
+      PICKUP_TODAY: "استلام اليوم" # home.pickupToday
+      RESERVE: "حجز · .*" # offers.reserve
+      MY_ORDERS: "طلباتي" # navigation.myOrders
+      ORDERS_ACTIVE: "نشطة" # orders.active
+      ORDERS_HISTORY: "السجل" # orders.history
+      MY_PROFILE: "ملفي الشخصي" # navigation.myProfile
+      NOTIFICATIONS: "الإشعارات" # settings.notifications
+      FAVORITE_BACK_TITLE: "عودة العروض المحفوظة" # settings.favoriteBackTitle
+      LANGUAGE: "اللغة" # settings.language

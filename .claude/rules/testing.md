@@ -101,6 +101,10 @@ It proves the app _launches_ cleanly, not that the first-run UI is right. Still
 confirm by hand that the location chooser appears and that **no permission
 dialog is shown before sign-in**.
 
+The signed-in device pass (Arabic RTL, largest font, notification settings) is
+`pnpm --filter @foodwaste/mobile test:device`: Maestro flows on the USB phone,
+see `apps/mobile/.maestro/README.md`.
+
 **When writing tests, model the cold state rather than the warm one.** The
 navigator regression is covered without a device by driving the decision as a
 pure predicate over every `AuthFlowState` — see

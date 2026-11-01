@@ -1,0 +1,28 @@
+# Largest system font, signed in, English: the same read-only walk as the
+# Arabic pass, asserting the key controls stay on screen (the tab bar, the Home
+# section titles, an offer card's price, Reserve, the Settings switches).
+#
+# The font scale is the phone's, not the app's: `pnpm test:device` sets it to
+# the largest value before this flow and puts the old one back afterwards. Run
+# alone, the flow checks whatever scale the phone has.
+appId: com.toofreshtowaste.app.dev
+name: Largest text pass
+tags:
+  - a11y
+  - signed-in
+---
+# A cold start, so the app lays out at the scale the phone has now.
+- runFlow: subflows/launch.yaml
+- runFlow:
+    file: subflows/tour.yaml
+    env:
+      HOTTEST_TITLE: "Hottest Deals.*" # home.hottestDeals
+      PICKUP_TODAY: "Pickup Today" # home.pickupToday
+      RESERVE: "Reserve · .*" # offers.reserve
+      MY_ORDERS: "My Orders" # navigation.myOrders
+      ORDERS_ACTIVE: "Active" # orders.active
+      ORDERS_HISTORY: "History" # orders.history
+      MY_PROFILE: "My Profile" # navigation.myProfile
+      NOTIFICATIONS: "Notifications" # settings.notifications
+      FAVORITE_BACK_TITLE: "Saved offers back in stock" # settings.favoriteBackTitle
+      LANGUAGE: "Language" # settings.language

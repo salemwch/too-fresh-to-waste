@@ -1,0 +1,35 @@
+# Brings the app to the front with its session: never clearState (that would
+# sign the owner out), and `permissions: {}` so Maestro grants nothing (its
+# default is to grant every permission the app declares).
+#
+# `stopApp: false`: a running app is resumed, not force-stopped and cold
+# started. On the OPPO debug build, a cold start while Maestro reads the
+# screen crashed the app (SIGSEGV in Fabric's MountingCoordinator) in about
+# half the runs; see README "Known issues". Back is pressed until the tab bar
+# shows, in case the app was left on a pushed screen, then Home is opened.
+appId: com.toofreshtowaste.app.dev
+---
+- launchApp:
+    clearState: false
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible:
+      id: floating-tab-bar-capsule
+    timeout: 45000
+    optional: true
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: floating-tab-bar-capsule
+    commands:
+      - back
+      - waitForAnimationToEnd
+- tapOn:
+    id: tab-Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen-scroll
+    timeout: 45000
+- waitForAnimationToEnd

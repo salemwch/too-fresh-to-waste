@@ -1,0 +1,101 @@
+# Read-only walk over the release device-pass screens: Home, one offer's
+# details, Orders, Profile, Settings. Nothing is tapped that writes: the offer
+# card is opened by its title (the favourite heart sits outside that slot) and
+# left with Back; Reserve is only looked at.
+#
+# On every screen: the floating tab bar (or the offer's Reserve button) is on
+# screen, the given copy is visible, and no raw i18n key is (a missing key
+# renders as its path, such as `favoriteBack.channelOff.body`).
+#
+# env (copy from the locale file under test, as regexes):
+#   HOTTEST_TITLE, PICKUP_TODAY, RESERVE, MY_ORDERS, ORDERS_ACTIVE,
+#   ORDERS_HISTORY, MY_PROFILE, NOTIFICATIONS, FAVORITE_BACK_TITLE, LANGUAGE
+appId: com.toofreshtowaste.app.dev
+env:
+  # A dotted path that starts with one of en.json's top-level namespaces.
+  RAW_KEY: '(?s).*\b(common|update|tabs|welcome|onboarding2|onboarding3|auth|register|forgotPassword|resetPassword|verifyEmail|verifyPhone|mfa|home|establishmentCategories|offers|orders|afterPickup|orderIssue|checkout|payment|profile|settings|favorites|search|loyalty|donations|location|navigation|errors|driver|leaderboard|voting|reviews|validation|biometric|offlineQueue|storageRecovery|favoriteBack|notificationAccess)\.[a-z][A-Za-z0-9_]*.*'
+---
+# Home
+- tapOn:
+    id: tab-Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen-scroll
+    timeout: 20000
+- runFlow: assert-tab-bar.yaml
+- scrollUntilVisible:
+    element:
+      text: ${HOTTEST_TITLE}
+    direction: DOWN
+    centerElement: true
+- assertNotVisible: ${RAW_KEY}
+- scrollUntilVisible:
+    element:
+      id: "hottest-offer-[0-9a-f]{24}-price-row"
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    text: "[0-9]+[.,][0-9]{2} TND"
+    label: An offer card shows its price
+- runFlow: assert-tab-bar.yaml
+- scrollUntilVisible:
+    element:
+      text: ${PICKUP_TODAY}
+    direction: DOWN
+    centerElement: true
+- assertNotVisible: ${RAW_KEY}
+
+# One offer's details, read only
+- scrollUntilVisible:
+    element:
+      id: "hottest-offer-[0-9a-f]{24}-title-slot"
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: "hottest-offer-[0-9a-f]{24}-title-slot"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: offer-details-scroll
+    timeout: 20000
+- assertVisible:
+    id: offer-facts
+- assertVisible:
+    text: ${RESERVE}
+    label: The Reserve button is on screen (looked at, never tapped)
+- assertNotVisible: ${RAW_KEY}
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen-scroll
+    timeout: 15000
+
+# Orders
+- tapOn:
+    id: tab-Orders
+- extendedWaitUntil:
+    visible: ${MY_ORDERS}
+    timeout: 15000
+- assertVisible: ${ORDERS_ACTIVE}
+- assertVisible: ${ORDERS_HISTORY}
+- runFlow: assert-tab-bar.yaml
+- assertNotVisible: ${RAW_KEY}
+
+# Profile
+- tapOn:
+    id: tab-Profile
+- extendedWaitUntil:
+    visible: ${MY_PROFILE}
+    timeout: 15000
+- runFlow: assert-tab-bar.yaml
+- assertNotVisible: ${RAW_KEY}
+
+# Notification settings
+- runFlow: open-settings.yaml
+- assertVisible: ${NOTIFICATIONS}
+- assertVisible: ${FAVORITE_BACK_TITLE}
+- assertVisible:
+    id: favorite-back-switch
+- assertVisible: ${LANGUAGE}
+- assertNotVisible: ${RAW_KEY}
+- back

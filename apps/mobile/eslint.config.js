@@ -39,9 +39,10 @@ module.exports = [
    * server.mjs was linted with React Native globals only and reported
    * `'Buffer' is not defined`. Scoping by directory instead of by filename
    * means a second tool script does not have to be added to a list.
+   * `scripts/*.mjs` (the device pass) are Node ES modules for the same reason.
    */
   {
-    files: ['tools/**/*.{js,mjs,cjs}'],
+    files: ['tools/**/*.{js,mjs,cjs}', 'scripts/**/*.mjs'],
     languageOptions: {
       globals: globals.node,
       sourceType: 'module',

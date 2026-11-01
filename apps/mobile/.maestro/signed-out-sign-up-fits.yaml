@@ -1,0 +1,45 @@
+# Signed out, English: Login's "Sign Up" opens the sign-up form, and on a
+# 360x800 dp phone every field, the password rules and the submit button are
+# on screen without scrolling. Nothing is typed or submitted.
+#
+# UNRUN: needs a signed-out phone. `pnpm test:device` leaves `signed-out` out
+# by default; run it with `--include-tags signed-out --exclude-tags none`.
+appId: com.toofreshtowaste.app.dev
+name: Sign-up form fits 360x800 (signed out)
+tags:
+  - signed-out
+---
+- launchApp:
+    clearState: false
+    permissions: {}
+- extendedWaitUntil:
+    visible:
+      id: "welcome-get-started-button|login-layout"
+    timeout: 45000
+- runFlow:
+    when:
+      visible:
+        id: welcome-get-started-button
+    commands:
+      - tapOn: "Skip" # welcome.skip
+- extendedWaitUntil:
+    visible:
+      id: login-layout
+    timeout: 15000
+- tapOn: "Sign Up" # auth.signUp
+- extendedWaitUntil:
+    visible:
+      id: register-layout
+    timeout: 15000
+- assertVisible: "Create your account" # register.title
+- assertVisible:
+    id: register-firstName-input
+- assertVisible:
+    id: register-email-input
+- assertVisible:
+    id: register-password-input
+- assertVisible:
+    id: register-password-rules
+- assertVisible:
+    id: register-submit-button
+    label: The submit button is on screen without scrolling

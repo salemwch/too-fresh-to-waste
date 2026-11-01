@@ -1,0 +1,57 @@
+# OPPO ColorOS 11 only: sets the app's "Offers" notification channel through
+# the phone's own Settings app (Settings > Notification & status bar > Manage
+# notifications > TFTW Dev > Offers > Allow notifications). Every selector was
+# read from this phone's screen; another vendor's Settings needs its own copy.
+#
+# Taps titles, never the per-app switches in the list, which would turn off
+# a whole app's notifications.
+#
+# env:
+#   CHANNEL_STATE  'On' or 'Off', the switch text ColorOS shows
+appId: com.android.settings
+---
+- launchApp:
+    appId: com.android.settings
+    permissions: {}
+- scrollUntilVisible:
+    element:
+      text: "Notification & status bar"
+    direction: DOWN
+    centerElement: true
+- tapOn: "Notification & status bar"
+- tapOn: "Manage notifications"
+- scrollUntilVisible:
+    element:
+      text: "TFTW Dev"
+      id: "com.coloros.notificationmanager:id/title"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+    speed: 60
+- tapOn:
+    text: "TFTW Dev"
+    id: "com.coloros.notificationmanager:id/title"
+- scrollUntilVisible:
+    element:
+      text: "Offers"
+      id: "com.coloros.notificationmanager:id/title"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: "Offers"
+    id: "com.coloros.notificationmanager:id/title"
+- extendedWaitUntil:
+    visible: "Allow notifications"
+    timeout: 10000
+- runFlow:
+    when:
+      notVisible:
+        id: "android:id/switch_widget"
+        text: ${CHANNEL_STATE}
+        rightOf: "Allow notifications"
+    commands:
+      - tapOn: "Allow notifications"
+- assertVisible:
+    id: "android:id/switch_widget"
+    text: ${CHANNEL_STATE}
+    rightOf: "Allow notifications"

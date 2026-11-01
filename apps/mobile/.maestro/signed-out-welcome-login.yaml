@@ -1,0 +1,35 @@
+# Signed out, English: the welcome pager's Skip leads to Login, which shows
+# its form. Nothing is typed. A phone that has already seen the welcome pages
+# opens on Login directly, so the Skip step only runs when they show.
+#
+# UNRUN: needs a signed-out phone. `pnpm test:device` leaves `signed-out` out
+# by default; run it with `--include-tags signed-out --exclude-tags none`.
+appId: com.toofreshtowaste.app.dev
+name: Welcome to Login (signed out)
+tags:
+  - signed-out
+---
+- launchApp:
+    clearState: false
+    permissions: {}
+- extendedWaitUntil:
+    visible:
+      id: "welcome-get-started-button|login-layout"
+    timeout: 45000
+- runFlow:
+    when:
+      visible:
+        id: welcome-get-started-button
+    commands:
+      - tapOn: "Skip" # welcome.skip
+- extendedWaitUntil:
+    visible:
+      id: login-layout
+    timeout: 15000
+- assertVisible: "Welcome Back" # auth.welcomeBack
+- assertVisible:
+    id: login-email-input
+- assertVisible:
+    id: login-password-input
+- assertVisible:
+    id: login-submit-button

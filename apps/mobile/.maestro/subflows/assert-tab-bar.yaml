@@ -1,0 +1,15 @@
+# The floating tab bar and its five tabs are on screen.
+appId: com.toofreshtowaste.app.dev
+---
+- assertVisible:
+    id: floating-tab-bar-capsule
+- assertVisible:
+    id: tab-Home
+- assertVisible:
+    id: tab-Search
+- assertVisible:
+    id: tab-Favorites
+- assertVisible:
+    id: tab-Orders
+- assertVisible:
+    id: tab-Profile
