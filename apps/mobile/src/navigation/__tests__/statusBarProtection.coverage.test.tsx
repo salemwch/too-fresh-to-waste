@@ -195,8 +195,8 @@ describe('status-bar protection coverage (DESIGN.md §19-E48)', () => {
     for (const { file } of STACKS) {
       expect([...registered].some(key => key.startsWith(`${file}/`))).toBe(true);
     }
-    expect(registered.has('MainStack/OrderHistory')).toBe(true);
-    expect(headerless.has('MainStack/OrderHistory')).toBe(false);
+    expect(registered.has('MainStack/Leaderboard')).toBe(true);
+    expect(headerless.has('MainStack/Leaderboard')).toBe(false);
   });
 
   it('lists exactly the screens that hide their header', () => {

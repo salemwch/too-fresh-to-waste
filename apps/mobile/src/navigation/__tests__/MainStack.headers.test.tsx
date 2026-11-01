@@ -98,6 +98,6 @@ describe('MainStack headers', () => {
 
   it('still shows it on a screen that has no button of its own', () => {
     // Proves the recorder sees a group's header turned on.
-    expect(mockScreens['OrderHistory']?.['headerShown']).toBe(true);
+    expect(mockScreens['Leaderboard']?.['headerShown']).toBe(true);
   });
 });

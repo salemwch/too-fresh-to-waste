@@ -61,7 +61,6 @@ export interface MainStackParamList extends Record<string, object | undefined> {
   OfferDetails: { offerId: string; from?: 'favorite_back' };
 
   // Order Modals (OrderDetails moved to OrdersStack)
-  OrderHistory: undefined;
   Checkout: { offerId: string; quantity?: number };
 
   // Loyalty. openWriteReview: a social_post_decided push tap, so the link box

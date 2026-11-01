@@ -21,7 +21,6 @@ import { LoyaltyScreen } from '@/features/loyalty/screens/LoyaltyScreen';
 import { FavoriteBackConsentHost } from '@/features/notifications/components/FavoriteBackConsentHost';
 import { OfferDetailsScreen } from '@/features/offers/screens/OfferDetailsScreen';
 import { CheckoutScreen } from '@/features/orders/screens/CheckoutScreen';
-import { OrderHistoryScreen } from '@/features/orders/screens/OrderHistoryScreen';
 import { PrivacyScreen } from '@/features/profile/screens/PrivacyScreen';
 import { SecurityScreen } from '@/features/profile/screens/SecurityScreen';
 import { SettingsScreen } from '@/features/profile/screens/SettingsScreen';
@@ -82,11 +81,6 @@ export const MainStack: React.FC = () => {
           screenLayout={protectedScreenLayout}
           screenOptions={({ navigation }) => ({ ...defaultOptions(navigation), headerShown: true })}
         >
-          <Stack.Screen
-            name='OrderHistory'
-            component={OrderHistoryScreen}
-            options={{ title: t('navigation.orderHistory') }}
-          />
           <Stack.Screen
             name='Checkout'
             component={CheckoutScreen}
