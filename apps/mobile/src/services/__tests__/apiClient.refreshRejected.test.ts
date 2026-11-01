@@ -9,6 +9,7 @@
 
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 
+import { registerSessionHandlers } from '@/features/auth/store/registerSessionHandlers';
 import { SecureStorage } from '@/services/SecureStorage';
 import {
   capturedAccessTokens,
@@ -67,6 +68,12 @@ const flush = async () => {
 const clearAll = SecureStorage.clearAll as jest.Mock;
 
 describe('apiClient when the server refuses the refresh', () => {
+  beforeAll(() => {
+    // The real wiring, as the store setup runs it: the sign-out below goes
+    // through the handlers it registers, not through an import of the slice.
+    registerSessionHandlers();
+  });
+
   beforeEach(() => {
     clearAll.mockClear();
     mockRefresh.mockResolvedValue({
@@ -116,5 +123,53 @@ describe('apiClient when the server refuses the refresh', () => {
     await flush();
     expect(signOutSteps).toEqual([]);
     expect(capturedAccessTokens).toEqual([]);
+  });
+});
+
+/**
+ * Cold start: a 401 that lands before the store setup registered the session
+ * handlers. Nothing can refresh yet and nothing says the token is dead, so the
+ * request fails as it would offline and the session stays: no refresh, no
+ * Keychain clear, no logout, no unlink. A fresh module registry stands in for
+ * an app whose store has not been created yet.
+ */
+describe('apiClient before the session handlers are registered', () => {
+  it('rejects the 401 and keeps the session and the device link', async () => {
+    let coldClient!: typeof apiClient;
+    let steps!: string[];
+    let tokens!: (string | null)[];
+    let coldClearAll!: jest.Mock;
+    let log!: { error: jest.Mock };
+    /* eslint-disable @typescript-eslint/no-require-imports -- a fresh registry needs require */
+    jest.isolateModules(() => {
+      ({ apiClient: coldClient } = require('../apiClient') as typeof import('../apiClient'));
+      const order =
+        require('@/test-utils/signOutOrder') as typeof import('@/test-utils/signOutOrder');
+      order.givenUnlink('ok');
+      steps = order.signOutSteps;
+      tokens = order.capturedAccessTokens;
+      coldClearAll = (
+        require('@/services/SecureStorage') as typeof import('@/services/SecureStorage')
+      ).SecureStorage.clearAll as jest.Mock;
+      ({ Logger: log } = require('@/utils/logger') as { Logger: { error: jest.Mock } });
+    });
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    mockRefresh.mockClear();
+
+    const outcome = await coldClient
+      .get('/orders', { adapter: unauthorized })
+      .catch((e: AxiosError) => e.response?.status);
+    await flush();
+
+    expect(outcome).toBe(401);
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(coldClearAll).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+    expect(tokens).toEqual([]);
+    expect(log.error).toHaveBeenCalledWith(
+      '[API-CLIENT] 401 before the session handlers were registered, session preserved',
+      { url: '/orders' },
+      expect.any(Error),
+    );
   });
 });

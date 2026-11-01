@@ -19,7 +19,6 @@
 import axios, { type AxiosInstance, type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 import { environment } from '@/config/environment';
-import { beginDeviceSignOut } from '@/features/notifications/services/deviceSignOut';
 import { getCurrentLanguage } from '@/i18n';
 import { getInFlightRefresh, refreshTokenSafe } from '@/services/authRefresh';
 import {
@@ -28,6 +27,7 @@ import {
 } from '@/services/requestCancellation';
 import { SecureStorage } from '@/services/SecureStorage';
 import { recordServerTime } from '@/services/serverClock';
+import { getSessionHandlers } from '@/services/sessionHandlers';
 import { getAppDispatch } from '@/store/storeAccessor';
 import { categorizeError } from '@/utils/errorCategorization';
 import { Logger, NetworkLogger } from '@/utils/logger';
@@ -344,6 +344,21 @@ const createApiClient = (): AxiosInstance => {
           url: originalRequest.url,
         });
 
+        // The session work (refresh, sign-out) is handed in by the store
+        // setup, not imported: the auth slice reaches this file, so importing
+        // it back made a cycle (services/sessionHandlers.ts). A 401 before
+        // that wiring cannot refresh and has no verdict on the token, so the
+        // session is kept, as for any refresh that failed to run.
+        const sessionHandlers = getSessionHandlers();
+        if (sessionHandlers === null) {
+          Logger.error(
+            '[API-CLIENT] 401 before the session handlers were registered, session preserved',
+            { url: originalRequest.url },
+            new Error('Session handlers not registered'),
+          );
+          return Promise.reject(error);
+        }
+
         originalRequest._retry = true;
 
         const dispatch = getAppDispatch<AppDispatch>();
@@ -397,22 +412,10 @@ const createApiClient = (): AxiosInstance => {
           new Error(refreshResult.error ?? 'Token refresh failed'),
         );
 
-        // The phone's unlink works in the background once the Keychain is
-        // cleared, never waited for. No access token: the server has just
-        // refused this session, so a DELETE with its token would be refused.
-        const startDeviceUnlink = beginDeviceSignOut(null);
-
-        // Required here rather than imported: authSlice reaches this file
-        // through authService. A `require`, not `import()`, which Jest
-        // cannot run (no --experimental-vm-modules).
-        /* eslint-disable @typescript-eslint/no-require-imports -- lazy, see above */
-        const { forceLocalLogout } =
-          require('@/features/auth/store/authSlice') as typeof import('@/features/auth/store/authSlice');
-        const { queryClient } =
-          require('@/lib/react-query/queryClient') as typeof import('@/lib/react-query/queryClient');
-        /* eslint-enable @typescript-eslint/no-require-imports */
-        queryClient.clear();
-        dispatch(forceLocalLogout());
+        // Begins the phone's unlink (with no access token), clears the query
+        // cache and resets the auth state, in that order. The unlink works in
+        // the background once the Keychain is cleared, never waited for.
+        const startDeviceUnlink = sessionHandlers.endRejectedSession(dispatch);
 
         // SecureStorage is already imported statically at the top of this file
         // (and used in the request interceptor), so the dynamic import that used

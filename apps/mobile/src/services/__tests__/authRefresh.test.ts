@@ -13,6 +13,7 @@
  */
 
 import { refreshTokenAsync } from '@/features/auth/store/authSlice';
+import { registerSessionHandlers } from '@/features/auth/store/registerSessionHandlers';
 import { getInFlightRefresh, refreshTokenSafe } from '../authRefresh';
 
 import type { AppDispatch } from '@/store';
@@ -20,6 +21,7 @@ import type { AppDispatch } from '@/store';
 jest.mock('@/utils/logger', () => ({
   Logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
+jest.mock('@/lib/react-query/queryClient', () => ({ queryClient: { clear: jest.fn() } }));
 
 jest.mock('@/features/auth/store/authSlice', () => {
   const thunk = jest.fn(() => ({ type: 'auth/refreshToken' }));
@@ -44,7 +46,67 @@ function deferredDispatch() {
   return { dispatch, release };
 }
 
+/**
+ * Cold start: the refresh thunk reaches this module only through the handlers
+ * the store setup registers. Asked before that, it must say so and keep the
+ * session, never throw and never report a rejected token. A fresh module
+ * registry stands in for an app whose store has not been created yet.
+ */
+describe('refreshTokenSafe before the session handlers are registered', () => {
+  const loadUnwired = () => {
+    let mod!: typeof import('../authRefresh');
+    let log!: typeof import('@/utils/logger').Logger;
+    let wire!: () => void;
+    /* eslint-disable @typescript-eslint/no-require-imports -- a fresh registry needs require */
+    jest.isolateModules(() => {
+      mod = require('../authRefresh') as typeof import('../authRefresh');
+      ({ Logger: log } = require('@/utils/logger') as typeof import('@/utils/logger'));
+      ({ registerSessionHandlers: wire } =
+        require('@/features/auth/store/registerSessionHandlers') as typeof import('@/features/auth/store/registerSessionHandlers'));
+    });
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    return { ...mod, log, wire };
+  };
+
+  it('starts no refresh, keeps the session and logs why', async () => {
+    const unwired = loadUnwired();
+    const dispatch = jest.fn() as unknown as AppDispatch;
+
+    await expect(unwired.refreshTokenSafe(dispatch)).resolves.toEqual({
+      success: false,
+      isNetworkError: false,
+      isTokenRejected: false,
+      error: 'Session handlers not registered',
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(unwired.log.error).toHaveBeenCalledWith(
+      '[AUTH-REFRESH] Refresh requested before the session handlers were registered',
+      {},
+      expect.any(Error),
+    );
+  });
+
+  // A lock left set by the early answer would hand every later caller that
+  // same "not registered" result, even once the store setup has wired it.
+  it('holds no lock, so the first refresh after the wiring runs', async () => {
+    const unwired = loadUnwired();
+    await unwired.refreshTokenSafe(jest.fn() as unknown as AppDispatch);
+    expect(unwired.getInFlightRefresh()).toBeNull();
+
+    unwired.wire();
+    const dispatch = jest.fn().mockResolvedValue(fulfilled) as unknown as AppDispatch;
+    await expect(unwired.refreshTokenSafe(dispatch)).resolves.toEqual({ success: true });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('refreshTokenSafe', () => {
+  beforeAll(() => {
+    // The real wiring, as the store setup runs it: proves the registered
+    // handler dispatches refreshTokenAsync and reads its outcome.
+    registerSessionHandlers();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     (refreshTokenAsync as unknown as jest.Mock).mockReturnValue({ type: 'auth/refreshToken' });

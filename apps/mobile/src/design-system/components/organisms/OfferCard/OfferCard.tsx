@@ -10,7 +10,7 @@
  * - Type-safe with backend schema integration
  */
 
-import { formatOfferPrice } from '@foodwaste/shared';
+import { CtaState, formatOfferPrice } from '@foodwaste/shared';
 import IoniconsIcon from '@react-native-vector-icons/ionicons';
 import React, { memo, useMemo, useCallback, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -25,7 +25,6 @@ import {
 import FastImage from 'react-native-fast-image';
 import Svg, { Circle, Ellipse, G, Path, Polygon, Rect } from 'react-native-svg';
 
-import { CtaState } from '@/features/offers/types';
 import { useTunisToday } from '@/hooks/useTunisToday';
 import { haptic } from '@/utils/haptics';
 import { getOptimizedImageUrl, IMAGE_PRESETS } from '@/utils/imageTransform';

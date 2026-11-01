@@ -17,6 +17,7 @@ import {
 
 import { environment } from '@/config/environment';
 import authReducer from '@/features/auth/store/authSlice';
+import { registerSessionHandlers } from '@/features/auth/store/registerSessionHandlers';
 import locationReducer from '@/store/slices/locationSlice';
 import { Logger } from '@/utils/logger';
 import { isMMKVAvailable, mmkvStorage } from '@/utils/mmkvStorage';
@@ -78,6 +79,9 @@ export const store = configureStore({
 });
 
 setAppStore(store);
+// The network layer's refresh and sign-out, handed in now so they exist
+// whenever a dispatch does (services/sessionHandlers.ts).
+registerSessionHandlers();
 
 export const persistor = persistStore(store, undefined, () => {
   const backend = isMMKVAvailable() ? 'MMKV' : 'memory (storage recovery)';

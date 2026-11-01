@@ -5,7 +5,7 @@
  */
 import { TUNIS_TIME_ZONE } from '@/utils/tunisCalendar';
 
-import type { OfferListItem } from '@/features/offers/types';
+import type { OfferListItem } from '@foodwaste/shared';
 import type { ComponentRef, Ref } from 'react';
 import type { ImageStyle, View, ViewStyle } from 'react-native';
 

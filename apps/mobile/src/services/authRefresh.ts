@@ -28,7 +28,7 @@
  * - No logout side-effects. Callers decide what to do with a failure.
  */
 
-import { refreshTokenAsync } from '@/features/auth/store/authSlice';
+import { getSessionHandlers } from '@/services/sessionHandlers';
 import { Logger } from '@/utils/logger';
 
 import type { AppDispatch } from '@/store';
@@ -86,17 +86,39 @@ export function refreshTokenSafe(dispatch: AppDispatch): Promise<RefreshResult> 
     return sharedLock;
   }
 
+  // The refresh thunk is handed in by the store setup rather than imported
+  // (services/sessionHandlers.ts). Before that, no refresh can run: say so and
+  // keep the session, as for any refresh that never reached a verdict. Checked
+  // before the lock is taken: an early return inside the IIFE below would run
+  // its `finally` before `sharedLock` is assigned, leaving the lock set forever.
+  const handlers = getSessionHandlers();
+  if (handlers === null) {
+    // i18n-exempt: logged and sent to analytics (authSessionMiddleware), never shown.
+    const message = 'Session handlers not registered';
+    Logger.error(
+      '[AUTH-REFRESH] Refresh requested before the session handlers were registered',
+      {},
+      new Error(message),
+    );
+    return Promise.resolve({
+      success: false,
+      isNetworkError: false,
+      isTokenRejected: false,
+      error: message,
+    });
+  }
+
   sharedLock = (async (): Promise<RefreshResult> => {
     try {
-      const action = await dispatch(refreshTokenAsync());
+      const settled = await handlers.refresh(dispatch);
 
-      if (refreshTokenAsync.fulfilled.match(action)) {
+      if (settled.fulfilled) {
         Logger.info('[AUTH-REFRESH] Shared refresh completed successfully');
         return { success: true };
       }
 
       // Rejected path. The thunk classifies the failure on the payload.
-      const payload = action.payload as
+      const payload = settled.payload as
         { message?: string; isNetworkError?: boolean; isTokenRejected?: boolean } | undefined;
 
       const isNetworkError = payload?.isNetworkError === true;

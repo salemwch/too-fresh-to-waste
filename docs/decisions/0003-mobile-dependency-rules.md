@@ -47,18 +47,22 @@ already does with dependency-cruiser.
 Option A, as two configs in `apps/mobile/scripts/depcruise/` (options shared in
 `shared.js`), each with its own `*.known-violations.json`:
 
-| Config         | Graph                     | Rule                      | Baseline |
-| -------------- | ------------------------- | ------------------------- | -------- |
-| `structure.js` | type imports included     | `ds-not-to-app-layers`    | 3        |
-| `structure.js` |                           | `alias-must-resolve`      | 0        |
-| `runtime.js`   | type-only imports dropped | `atoms-molecules-shallow` | 0        |
-| `runtime.js`   |                           | `no-circular`             | 4        |
+| Config         | Graph                     | Rule                      | Baseline  |
+| -------------- | ------------------------- | ------------------------- | --------- |
+| `structure.js` | type imports included     | `ds-not-to-app-layers`    | 0 (was 3) |
+| `structure.js` |                           | `alias-must-resolve`      | 0         |
+| `runtime.js`   | type-only imports dropped | `atoms-molecules-shallow` | 0         |
+| `runtime.js`   |                           | `no-circular`             | 0 (was 4) |
 
 - `ds-not-to-app-layers`: `src/design-system/**` never imports `features`,
   `screens`, `navigation` or `store`, not even a type (a type there is a
-  layering leak). Tests are exempt. Baselined: `ManualLocationModal` ->
+  layering leak). Tests are exempt. First baselined: `ManualLocationModal` ->
   `features/offers/hooks`, `OfferCard.tsx` and `OfferCard.types.ts` ->
-  `features/offers/types`.
+  `features/offers/types`. Fixed 2026-11-01: the card imports `OfferListItem`
+  and `CtaState` from `@foodwaste/shared` (the same types the feature
+  re-exports), and `ManualLocationModal` with its only user
+  `LocationSelectionModal` moved to `features/home/components` (single-use
+  first-run location flow that fetches feature data).
 - `atoms-molecules-shallow`: atoms and molecules never reach, directly or
   through any chain, `src/services/**`, `src/features/*/services/**`,
   `src/utils/toast*`, `react-native-toast-message`, `src/i18n/index.ts` or the
@@ -66,9 +70,13 @@ Option A, as two configs in `apps/mobile/scripts/depcruise/` (options shared in
   `@/i18n/direction` (a leaf, React Native only) and seven of them call
   `useTranslation` from `react-i18next` (no locale files in the graph); both are
   allowed.
-- `no-circular`: runtime cycles only. Baselined: the four edges of the
+- `no-circular`: runtime cycles only. First baselined: the four edges of the
   `authSlice -> thunks -> deviceSignOut -> NotificationService -> notificationTap -> apiClient -> authSlice`
-  knot (with `authRefresh`).
+  knot (with `authRefresh`). Fixed 2026-11-01: `apiClient` and `authRefresh` no
+  longer import the slice or `deviceSignOut`; the refresh thunk and the
+  rejected-session sign-out are injected through
+  `src/services/sessionHandlers.ts`, filled by `registerSessionHandlers()` in
+  the store setup.
 - `alias-must-resolve`: an `@/` or `@foodwaste/shared` import that does not
   resolve fails, so a wrong tsconfig path cannot silently hide edges from the
   other rules.

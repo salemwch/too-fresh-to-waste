@@ -69,7 +69,9 @@ jest.mock('@/hooks/useLocation', () => {
 });
 
 // Sheets and modals are closed in every test here; none of them is a section.
-jest.mock('@/design-system/components/organisms', () => ({ LocationSelectionModal: () => null }));
+jest.mock('../../components/LocationSelectionModal', () => ({
+  LocationSelectionModal: () => null,
+}));
 jest.mock('@/features/search/components', () => ({ FilterBottomSheet: () => null }));
 jest.mock('@/navigation/components', () => ({
   LocationPickerBottomSheet: () => null,

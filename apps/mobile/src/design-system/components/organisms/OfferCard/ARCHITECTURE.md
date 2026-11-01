@@ -29,11 +29,12 @@ What does vary, and why:
 
 ## 2. Data: `OfferListItem` as is
 
-The card takes the list item type (`features/offers/types`) with no mapping
-layer. Formatting lives in exported helpers in `OfferCard.types.ts`
-(`formatPickupTime`, `formatDistance`, `formatStartTime`), tested on their own.
-The pickup day (today, tomorrow, a date) follows Tunis time through
-`useTunisToday`, so a card left on screen past midnight updates.
+The card takes the list item type (`OfferListItem` from `@foodwaste/shared`, the
+type `features/offers/types` re-exports; the design system never imports a
+feature) with no mapping layer. Formatting lives in exported helpers in
+`OfferCard.types.ts` (`formatPickupTime`, `formatDistance`, `formatStartTime`),
+tested on their own. The pickup day (today, tomorrow, a date) follows Tunis time
+through `useTunisToday`, so a card left on screen past midnight updates.
 
 ## 3. Every card in a row is one height (DESIGN.md §13.4)
 

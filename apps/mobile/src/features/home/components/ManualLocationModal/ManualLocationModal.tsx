@@ -20,10 +20,9 @@ import {
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text, Button, Icon, Input } from '@/design-system/components/atoms';
+import { useTheme } from '@/design-system/providers';
 import { useLocationSearch, type GeocodeResult } from '@/features/offers/hooks';
-
-import { useTheme } from '../../../providers';
-import { Text, Button, Icon, Input } from '../../atoms';
 
 import type { ManualLocationModalProps, ManualLocationResult } from './ManualLocationModal.types';
 import { spacingTokens } from '@/design-system/tokens/spacing';

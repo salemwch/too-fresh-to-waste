@@ -36,7 +36,6 @@ import {
 } from 'react-native';
 import { useSelector } from 'react-redux';
 
-import { LocationSelectionModal } from '@/design-system/components/organisms';
 import { useTheme } from '@/design-system/providers';
 import { FilterBottomSheet } from '@/features/search/components';
 import { useAppDispatch } from '@/hooks/redux';
@@ -55,6 +54,7 @@ import {
   SkeletonHomeSearchBar,
   CharityDonationBottomSheet,
 } from '../components';
+import { LocationSelectionModal } from '../components/LocationSelectionModal';
 import { HOME_OFFER_SECTIONS } from '../constants/homeConstants';
 import { buildHomeSections } from '../constants/homeSections';
 
