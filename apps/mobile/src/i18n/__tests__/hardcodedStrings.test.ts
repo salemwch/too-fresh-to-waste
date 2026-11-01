@@ -75,6 +75,8 @@ const SRC = join(__dirname, '..', '..');
 const isExempt = (rel: string): boolean =>
   rel.includes('__tests__') ||
   rel.includes('.test.') ||
+  // Reassure render-count tests: never bundled, never shown to a user.
+  rel.includes('__perf__') ||
   rel.includes('test-utils') ||
   rel.includes('__mocks__') ||
   /^dev[\\/]/u.test(rel) ||
