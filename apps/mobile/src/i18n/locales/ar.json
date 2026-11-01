@@ -1150,6 +1150,8 @@
     "pushDescription": "تفعيل أو تعطيل جميع الإشعارات الفورية",
     "favoriteBackTitle": "عودة العروض المحفوظة",
     "favoriteBackDescription": "تنبيه عندما يعود عرض محفوظ للبيع",
+    "notificationsLoadFailed": "تعذّر تحميل إعدادات الإشعارات. تحقّق من اتصالك وحاول مرة أخرى.",
+    "pushUpdateFailed": "تعذّر حفظ هذا التغيير. يرجى المحاولة مرة أخرى.",
     "language": "اللغة",
     "languageDescription": "اختر لغتك المفضلة",
     "currentLanguage": "الحالية: {{language}}",

@@ -120,6 +120,7 @@ const account = {
 };
 
 const clients: QueryClient[] = [];
+let lastNavigation: { navigate: jest.Mock } | undefined;
 
 const renderProfile = () => {
   const queryClient = new QueryClient({
@@ -127,6 +128,7 @@ const renderProfile = () => {
   });
   clients.push(queryClient);
   const navigation = { navigate: jest.fn() };
+  lastNavigation = navigation;
   render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
@@ -254,5 +256,26 @@ describe('Profile tab - the tier badge', () => {
     expect(label).not.toBe('Gold');
     expect(await screen.findByText(label)).toBeTruthy();
     expect(screen.queryByText(/^gold$/iu)).toBeNull();
+  });
+});
+
+describe('Profile tab - the Settings row', () => {
+  it('starts the notification preferences read before Settings opens', async () => {
+    mockGet.mockImplementation((url: string) =>
+      url === '/loyalty/account'
+        ? Promise.resolve(envelope(account))
+        : Promise.resolve(envelope({})),
+    );
+    renderProfile();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy());
+
+    fireEvent.press(screen.getByRole('button', { name: 'Settings' }));
+
+    expect(lastNavigation?.navigate).toHaveBeenCalledWith('Settings');
+    await waitFor(() =>
+      expect(
+        mockGet.mock.calls.filter(([url]) => url === '/notifications/preferences'),
+      ).toHaveLength(1),
+    );
   });
 });

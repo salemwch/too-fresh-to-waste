@@ -3,33 +3,30 @@
  * App settings and preferences
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Alert,
-  Linking,
-  View,
-  StyleSheet,
-  ScrollView,
-  Switch,
-  ActivityIndicator,
-  Pressable,
-} from 'react-native';
+import { Alert, Linking, View, StyleSheet, ScrollView, Switch, Pressable } from 'react-native';
 import RNRestart from 'react-native-restart';
 
 import { persistNativeDirection, setAppDirection } from '@/i18n/direction';
-import { Text, Card } from '@/design-system/components/atoms';
+import { UserRole } from '@foodwaste/shared';
+
+import { Button, Text, Card } from '@/design-system/components/atoms';
 import { SUPPORTED_LANGUAGES, setStoredLanguage, getCurrentLanguage } from '@/i18n';
 import type { AppLanguage } from '@/i18n';
 import { DARK_MODE_ENABLED, useTheme } from '@/design-system/providers';
 import { FavoriteBackSettingRow } from '@/features/notifications/components/FavoriteBackSettingRow';
+import { useAppSelector } from '@/hooks/redux';
 import { Logger } from '@/utils/logger';
-import { runWhenIdle } from '@/utils/runWhenIdle';
 
-import { notificationPreferencesService } from '../services/notificationPreferencesService';
+import { SkeletonNotificationRows } from '../components/SkeletonNotificationRows';
+import {
+  useMirrorOffersPush,
+  useNotificationPreferences,
+  useUpdatePushEnabled,
+} from '../hooks/useNotificationPreferences';
 
 import type { ThemeMode } from '@/design-system/types';
-import type { NotificationPreferences } from '../services/notificationPreferencesService';
 import type { MainStackParamList } from '@/navigation/types';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { spacingTokens } from '@/design-system/tokens/spacing';
@@ -143,81 +140,23 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
     [currentLang, i18n, t],
   );
 
-  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
+  // ── Notification preferences: one cached read, shared with the Profile prefetch ─
+  const preferencesQuery = useNotificationPreferences();
+  const preferences = preferencesQuery.data;
+  const { refetch: refetchPreferences } = preferencesQuery;
+  const { mutate: updatePushEnabled, isPending: isUpdatingPush } = useUpdatePushEnabled();
+  const handleOffersPushChange = useMirrorOffersPush();
+  // The saved-offers row renders for consumers only; the skeleton matches it.
+  const isConsumer = useAppSelector(s => s.auth.user?.role) === UserRole.CONSUMER;
 
-  // ── Load preferences on mount — deferred until navigation animation completes ─
-  useEffect(() => {
-    return runWhenIdle(() => {
-      const load = async () => {
-        try {
-          const prefs = await notificationPreferencesService.getPreferences();
-          setPreferences(prefs);
-        } catch (err) {
-          Logger.error(
-            'Failed to load notification preferences',
-            undefined,
-            err instanceof Error ? err : undefined,
-          );
-        } finally {
-          setIsLoading(false);
-        }
-      };
-      void load();
-    });
-  }, []);
-
-  // ── Toggle handlers ─────────────────────────────────────────────────────────
   const handleTogglePush = useCallback(
-    async (value: boolean) => {
-      if (!preferences) return;
-      setUpdatingKey('globalPush');
-      const optimistic = { ...preferences, globalPushEnabled: value };
-      setPreferences(optimistic);
-      try {
-        const updated = await notificationPreferencesService.updatePreferences({
-          globalPushEnabled: value,
-        });
-        setPreferences(updated);
-      } catch (err) {
-        // Roll back only the master switch: a saved-offer alerts answer that
-        // landed meanwhile has already been mirrored into `channels`.
-        const before = preferences.globalPushEnabled;
-        setPreferences(current => (current ? { ...current, globalPushEnabled: before } : current));
-        Logger.error(
-          'Failed to update push toggle',
-          undefined,
-          err instanceof Error ? err : undefined,
-        );
-      } finally {
-        setUpdatingKey(null);
-      }
-    },
-    [preferences],
+    (value: boolean) => updatePushEnabled(value),
+    [updatePushEnabled],
   );
 
-  /**
-   * The saved-offer alerts switch writes the consent, and the server sets the
-   * offers category with it: mirror that here so the row reads the new value.
-   */
-  const handleOffersPushChange = useCallback((push: boolean) => {
-    setPreferences(current =>
-      current
-        ? {
-            ...current,
-            channels: {
-              ...current.channels,
-              offers: {
-                push,
-                email: current.channels.offers?.email ?? false,
-                sms: current.channels.offers?.sms ?? false,
-              },
-            },
-          }
-        : current,
-    );
-  }, []);
+  const handleRetryPreferences = useCallback(() => {
+    void refetchPreferences();
+  }, [refetchPreferences]);
 
   // ── Derived values ──────────────────────────────────────────────────────────
   const pushEnabled = preferences?.globalPushEnabled ?? false;
@@ -232,9 +171,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
             {t('settings.notifications')}
           </Text>
 
-          {isLoading ? (
-            <ActivityIndicator size='small' color={theme.colors.primary} style={styles.loader} />
-          ) : (
+          {preferences !== undefined ? (
             <>
               {/* Master push toggle */}
               <View style={[styles.row, { borderBottomColor: theme.colors.outlineVariant }]}>
@@ -249,10 +186,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
                 <Switch
                   testID='settings-push-switch'
                   value={pushEnabled}
-                  onValueChange={value => {
-                    void handleTogglePush(value);
-                  }}
-                  disabled={updatingKey === 'globalPush'}
+                  onValueChange={handleTogglePush}
+                  disabled={isUpdatingPush}
                   trackColor={{ false: theme.colors.outlineVariant, true: theme.colors.primary }}
                   thumbColor={theme.colors.surface}
                   ios_backgroundColor={theme.colors.outlineVariant}
@@ -262,11 +197,32 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation: _nav
               {/* Saved offers back in stock (consumers only): the consent switch. */}
               <FavoriteBackSettingRow
                 pushEnabled={pushEnabled}
-                offersPush={preferences?.channels?.offers?.push}
-                busy={updatingKey !== null}
+                offersPush={preferences.channels?.offers?.push}
+                busy={isUpdatingPush}
                 onOffersPushChange={handleOffersPushChange}
               />
             </>
+          ) : preferencesQuery.isError && !preferencesQuery.isFetching ? (
+            <View testID='settings-notifications-error' style={styles.errorRow}>
+              <Text
+                variant='body.medium'
+                color='secondary'
+                style={styles.errorText}
+                accessibilityRole='alert'
+              >
+                {t('settings.notificationsLoadFailed')}
+              </Text>
+              <Button
+                testID='settings-notifications-retry'
+                variant='outline'
+                size='sm'
+                onPress={handleRetryPreferences}
+              >
+                {t('common.retry')}
+              </Button>
+            </View>
+          ) : (
+            <SkeletonNotificationRows rows={isConsumer ? 2 : 1} />
           )}
         </Card>
 
@@ -415,8 +371,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     marginBottom: 8,
   },
-  loader: {
-    marginVertical: 32,
+  errorRow: {
+    alignItems: 'flex-start',
+    gap: sp[3],
+    paddingVertical: sp[3],
+  },
+  errorText: {
+    alignSelf: 'stretch',
   },
   row: {
     flexDirection: 'row',

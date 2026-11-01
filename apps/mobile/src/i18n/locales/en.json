@@ -1054,6 +1054,8 @@
     "pushDescription": "Enable or disable all push notifications",
     "favoriteBackTitle": "Saved offers back in stock",
     "favoriteBackDescription": "A heads-up when an offer you saved is on sale again",
+    "notificationsLoadFailed": "We couldn't load your notification settings. Check your connection and try again.",
+    "pushUpdateFailed": "We couldn't save that change. Please try again.",
     "language": "Language",
     "languageDescription": "Choose your preferred language",
     "currentLanguage": "Current: {{language}}",

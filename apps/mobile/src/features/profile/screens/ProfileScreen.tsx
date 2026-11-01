@@ -33,6 +33,7 @@ import { useLeaderboardConsent } from '@/features/leaderboard/hooks/useLeaderboa
 import { getTierConfig, tierLabel } from '@/features/loyalty/constants/tiers';
 import { useLoyalty } from '@/features/loyalty/hooks/useLoyalty';
 import { HeroWallSettings } from '@/features/profile/components/HeroWallSettings';
+import { usePrefetchNotificationPreferences } from '@/features/profile/hooks/useNotificationPreferences';
 import { useAppDispatch } from '@/hooks/redux';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { BiometricAuth, BiometricType } from '@/services/BiometricAuth';
@@ -222,6 +223,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
 
   // Leaderboard real-name consent
   const leaderboardConsentMutation = useLeaderboardConsent();
+  // Settings opens with its notification preferences already on the way.
+  const prefetchNotificationPreferences = usePrefetchNotificationPreferences();
   const showRealName = loyaltyAccount?.leaderboardConsent?.showRealName ?? false;
 
   /**
@@ -344,8 +347,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
    * Navigate to settings
    */
   const handleNavigateToSettings = useCallback(() => {
+    prefetchNotificationPreferences();
     navigation.navigate('Settings');
-  }, [navigation]);
+  }, [navigation, prefetchNotificationPreferences]);
 
   /**
    * Navigate to security

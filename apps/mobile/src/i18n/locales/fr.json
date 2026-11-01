@@ -1078,6 +1078,8 @@
     "pushDescription": "Activer ou désactiver toutes les notifications push",
     "favoriteBackTitle": "Offres enregistrées de retour",
     "favoriteBackDescription": "Une alerte quand une offre enregistrée est de nouveau en vente",
+    "notificationsLoadFailed": "Impossible de charger vos réglages de notifications. Vérifiez votre connexion et réessayez.",
+    "pushUpdateFailed": "Impossible d’enregistrer ce changement. Veuillez réessayer.",
     "language": "Langue",
     "languageDescription": "Choisissez votre langue préférée",
     "currentLanguage": "Actuelle : {{language}}",

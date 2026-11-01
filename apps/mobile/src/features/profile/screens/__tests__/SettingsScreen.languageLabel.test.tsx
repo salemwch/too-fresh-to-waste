@@ -20,11 +20,21 @@ import { SettingsScreen } from '../SettingsScreen';
 
 import type { AppLanguage } from '@/i18n';
 
-jest.mock('../../services/notificationPreferencesService', () => ({
-  notificationPreferencesService: {
-    getPreferences: jest.fn().mockResolvedValue({ pushEnabled: true, favoriteStoreOffers: true }),
-    updatePreferences: jest.fn().mockResolvedValue(undefined),
-  },
+// The notifications card reads React Query and the store; it has its own suite
+// (SettingsScreen.notificationsCard.test.tsx). Here it is loaded and idle.
+jest.mock('../../hooks/useNotificationPreferences', () => ({
+  useNotificationPreferences: () => ({
+    data: { globalPushEnabled: true, globalEmailEnabled: false, channels: {} },
+    isError: false,
+    isFetching: false,
+    refetch: jest.fn(),
+  }),
+  useUpdatePushEnabled: () => ({ mutate: jest.fn(), isPending: false }),
+  useMirrorOffersPush: () => jest.fn(),
+}));
+
+jest.mock('@/hooks/redux', () => ({
+  useAppSelector: (fn: (s: unknown) => unknown) => fn({ auth: { user: { role: 'consumer' } } }),
 }));
 
 jest.mock('react-native-restart', () => ({ restart: jest.fn() }));
