@@ -161,7 +161,15 @@ const config: KnipConfig = {
         '@sentry/core',
       ],
       jest: {
-        entry: ['src/**/*.test.{ts,tsx}', 'src/**/*.spec.{ts,tsx}'],
+        // The perf config's setupFiles (jest.perf.setup.js) load the render probe.
+        config: ['jest.config.js', 'jest.perf.config.js'],
+        entry: [
+          'src/**/*.test.{ts,tsx}',
+          'src/**/*.spec.{ts,tsx}',
+          // Reassure render baselines, run by `test:perf` through
+          // jest.perf.config.js (docs/decisions/0004).
+          'src/**/__perf__/*.perf-test.tsx',
+        ],
       },
     },
 

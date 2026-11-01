@@ -71,6 +71,10 @@ When splitting a screen:
 
 ## Verification
 
-There is no automated perf gate. Before reporting a UI change done, reason
-explicitly about: what re-renders now that did not before, what allocates per
-render, and how many requests the screen makes on mount and on focus.
+Mobile render counts have a local gate:
+`pnpm --filter @foodwaste/mobile test:perf --baseline` on the code before the
+change, then `test:perf` after it; it fails when a render count goes up
+(`docs/decisions/0004-reassure-render-baselines.md`). It covers OfferCard, the
+Home carousel and the Search list only. Before reporting a UI change done,
+reason explicitly about: what re-renders now that did not before, what allocates
+per render, and how many requests the screen makes on mount and on focus.

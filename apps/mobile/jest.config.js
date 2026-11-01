@@ -10,6 +10,10 @@ module.exports = {
   // Native module mocks required before any test file loads
   setupFiles: ['./jest.setup.js'],
 
+  // Reassure render-performance tests run only under `test:perf`
+  // (jest.perf.config.js, docs/decisions/0004), never in the unit run.
+  testPathIgnorePatterns: ['/node_modules/', '/__perf__/', '\\.perf-test\\.[jt]sx?$'],
+
   /*
    * Coverage floor, not a coverage target.
    *

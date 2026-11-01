@@ -37,6 +37,7 @@ module.exports = {
       files: [
         '*.config.js',
         'jest.setup.js',
+        'jest.perf.setup.js',
         '.eslintrc.js',
         'react-native.config.js',
         'metro.config.js',

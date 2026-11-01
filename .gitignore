@@ -239,6 +239,9 @@ gitlab-token.md
 file.md
 image.png
 
+# Reassure render baselines (apps/mobile test:perf): per machine, never committed
+apps/mobile/.reassure/
+
 # StrykerJS (apps/food-waste-backend/stryker.config.mjs)
 .stryker-tmp/
 apps/food-waste-backend/reports/
