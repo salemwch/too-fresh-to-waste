@@ -107,6 +107,13 @@ export const adminKeys = {
 
   // Notifications
   notificationStats: () => [...adminKeys.all, 'notification-stats'] as const,
+  engineSettings: () => [...adminKeys.all, 'engine', 'settings'] as const,
+  engineHistory: () => [...adminKeys.all, 'engine', 'history'] as const,
+  engineCopy: () => [...adminKeys.all, 'engine', 'copy'] as const,
+  engineCopyPreview: (copy: string, offerId: string | null) =>
+    [...adminKeys.all, 'engine', 'copy-preview', copy, offerId] as const,
+  engineStats: (from: string, to: string) =>
+    [...adminKeys.all, 'engine', 'stats', from, to] as const,
 
   // Leaderboards
   leaderboardStats: () => [...adminKeys.all, 'leaderboard-stats'] as const,

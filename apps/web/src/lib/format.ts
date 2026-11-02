@@ -288,6 +288,19 @@ export function formatDecimal(locale: string, value: number, maximumFractionDigi
   return formatter.format(value);
 }
 
+const percentFormatters = new Map<string, Intl.NumberFormat>();
+
+/** A fraction as a percentage in the locale's own form - 0.314 is `31.4%` in English, `31,4 %` in French. */
+export function formatPercent(locale: string, fraction: number, maximumFractionDigits = 1): string {
+  const key = `${locale}:${maximumFractionDigits}`;
+  let formatter = percentFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits });
+    percentFormatters.set(key, formatter);
+  }
+  return formatter.format(fraction);
+}
+
 const compactFormatters = new Map<string, Intl.NumberFormat>();
 
 /**

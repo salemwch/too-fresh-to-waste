@@ -1827,6 +1827,25 @@ a path locally.
   The postmark sits in normal flow at the end of its card, so it cannot cover
   the address at 320px.
 
+### 13.17 Switch (web)
+
+An on / off setting that applies when saved or at once, never a choice between
+two named options (use a segmented control or radio group for those). Added
+2026-11-02 with the notification engine admin, as `components/ui/switch.tsx`.
+
+- **Anatomy:** the `bg-input` track (off) or `bg-primary` (on), 36 x 20 px, a
+  16px `bg-background` knob. No new value: `bg-input` is the control boundary
+  §19-E4 already covers.
+- **RTL:** the knob is placed by flex alignment (`justify-start` /
+  `justify-end`), never a `translate-x`, so "on" is at the end in both
+  directions.
+- **ARIA:** `role="switch"` with `aria-checked`, named by its visible label
+  (`aria-labelledby`), described by its hint.
+- **States:** focus ring per §11.3; disabled per §12.
+- Three hand-rolled toggles predate it (admin settings, merchant establishment,
+  merchant profile leaderboard) and still use `translate-x`; they move to the
+  component in their own change (notification engine spec, open questions).
+
 ---
 
 ## 14. UX Standards
@@ -2228,8 +2247,9 @@ decorative dividers, cards and separators.
 | merchant-signup dark on card | `174 30% 20%` | `174 30% 38%` | ~1.23 -> **3.22** |
 
 Scope: every consumer of `border-input` - Input, Select, Textarea, Button
-(outline variant) and the one `bg-input` toggle. Card, Separator, Dialog, Tabs
-and other `border-border` consumers are unaffected.
+(outline variant), the hand-rolled `bg-input` toggles and the Switch (§13.17).
+Card, Separator, Dialog, Tabs and other `border-border` consumers are
+unaffected.
 
 Gated by `tests/visual/contrast.spec.ts` "input boundary meets 1.4.11", which
 measures the browser's resolved `borderColor` against both the inside and
